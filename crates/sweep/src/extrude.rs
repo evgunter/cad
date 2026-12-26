@@ -578,7 +578,7 @@ impl ExtrudeError {
                 f,
                 "{}",
                 source.undecided(
-                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
+                    if source.predicate == ExtrusionRead::Obliquity.erased() {
                         "whether the extrusion's slide leans it off the sketch plane's normal, \
                          as only a profile of straight segments may,"
                     } else {
@@ -887,9 +887,9 @@ fn leaned<T: Real>(
     across: Vec2<T>,
     reversed: bool,
 ) -> (T, Course<T>) {
-    let normal = place.w().get();
+    let normal = place.linear().c2;
     let axis = if reversed { -normal } else { normal };
-    let lean = place.u().get() * (across.x / rise) + place.v().get() * (across.y / rise);
+    let lean = place.linear().c0 * (across.x / rise) + place.linear().c1 * (across.y / rise);
     (
         rise * (T::one() + lean.dot(lean)).sqrt(),
         Course {
@@ -1192,7 +1192,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             let reversed = side == ExtrudeSide::Against;
             let (length, course) = leaned(place, depth, slide, reversed);
             let rise = normal * if reversed { -depth } else { depth };
-            let across = place.u().get() * slide.x + place.v().get() * slide.y;
+            let across = place.linear().c0 * slide.x + place.linear().c1 * slide.y;
             (rise + across, length, course)
         }
         Extrusion::Vector(v) => {
@@ -1212,7 +1212,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             // expression and not in the value. The Zeros such a
             // coordinate rested on are the vector's and the frame's, and
             // `lean` still reads both.
-            let (su, sv) = (place.u().get(), place.v().get());
+            let (su, sv) = (place.linear().c0, place.linear().c1);
             let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
                 Some(_) => T::zero(),
                 None => c,
@@ -1589,7 +1589,7 @@ fn side_surface<T: Decide>(
             // `(1, lean · r)` and cycled back. A zero lean spins by
             // nothing.
             let about_d = permuted(wall, (1, false), (2, false));
-            let tilt = course.lean.dot(about_d.v().get());
+            let tilt = course.lean.dot(about_d.linear().c1);
             let spun = about_d.spun_toward(Vec2::new(T::one(), tilt));
             let wall = permuted(spun, (2, false), (0, false));
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
@@ -1733,7 +1733,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ExtrusionRead::NormalComponent.erased()),
+                predicate: ExtrusionRead::NormalComponent.erased(),
                 terminal_sliver: false,
             },
         }

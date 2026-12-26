@@ -70,7 +70,7 @@ fn skin(spans: usize, out: f64) -> Curve3<f64> {
 fn line(from: [f64; 2], to: [f64; 2]) -> (Curve3<f64>, (f64, f64)) {
     let d = Vec3::new(to[0] - from[0], to[1] - from[1], 0.0);
     let len = d.norm();
-    let dir = UnitVec3::held(d * (1.0 / len));
+    let dir = UnitVec3::along(d);
     (
         Curve3::line(Point3::new(from[0], from[1], 0.0), dir),
         (0.0, len),
@@ -187,7 +187,7 @@ fn a_spiric_is_not_read() {
     let said = read((&oval, (0.0, 1.0)), (&at, run));
     assert_eq!(said, Err(NotApart::Unread));
     let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
-    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], up(), band());
+    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(up()), band());
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
@@ -643,7 +643,7 @@ fn the_door_reads_two_spans_side_by_side_by_their_nets() {
         &a,
         &b,
         &[],
-        up(),
+        Some(up()),
         band()
     ));
 }

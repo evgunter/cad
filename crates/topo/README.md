@@ -67,6 +67,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,spheroid,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
 | Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Which way a face leans against a pull, whether a body releases along one, and whether faces have a least draft | `lean.rs` (`docs/SELECT-DESIGN.md` §1), `release.rs` and `least_draft.rs` (`docs/DRAFT-DESIGN.md` DR6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
@@ -255,6 +256,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **A spline wall on a plane** has no closed form, and is read by a
+    certificate (`crates/geom-brep/src/wall_touch.rs`): the wall comes
+    near the plane once, bends away from it every way there, and stays
+    near it over an arc whose length is enclosed. The bend is a sign the
+    enclosure proves, so a slight bulge is read as one, and both faces
+    must hold the whole arc.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
@@ -301,7 +308,12 @@ four.
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
 nothing. So an edge that bounds a face glued to F as one surface lies on
-F's surface, at every later step. Where it lies in F is still read. Two
+F's surface, at every later step. Where it lies in F is still read. So
+what such an edge's tangent measures off F is an error of the tangent, and
+not a side. The reader of faces about a shared line reads the edge in its
+own face's plane, and refuses where the edge stands no clearer of the line
+than that error. *Not yet* at a corner
+(`work/sectarms/a-fitted-edges-tangent-is-ordered-against-other-faces-with-no-charge-for-its-error.md`). Two
 faces that no glue decided are never read as one surface. A
 corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
@@ -378,12 +390,14 @@ the *one-sided cover*:
   circle. The pose is asked once, where the pair is glued
   (`meet_at_the_rim_alone`), and a junction whose pose does not show it
   is read as one whose kinds prove no side. It holds of a sphere with a
-  cylinder or a cone, and of a ring torus with a plane, a cylinder or a sphere.
+  cylinder or a cone, of a ring torus with a plane, a cylinder, a sphere or
+  another ring torus, and of some ring tori with a cone.
   - A cone's surface is both its nappes. A plane through the axis cuts it in
     two lines, one the mirror image of the other. A sphere on the axis is its
     own mirror image, so both lines touch it at the one circle and nowhere
-    else. A torus with a cone claims nothing: the other line may cross the
-    tube.
+    else. A cone's other line may cross a torus's tube, so the pose of
+    those two shows the circle to be all they share only where it decides
+    that line clear of the tube.
   - Two surfaces the band reads as touching may cross beside the circle, by
     less than the band. Then they stand within the band of each other the
     whole way, and one circle says where they meet.
@@ -392,15 +406,10 @@ the *one-sided cover*:
     within the band of that surface, so a reading against it decides nothing.
     The edge touches where it meets the circle, and there it is placed in the
     face. A plane face still reads an edge against its plane.
-  - Either of the edge's two faces may say so, and one is enough. It says so
-    where the side of the other surface that the face is on is read. A corner
-    of the face that is in band of that surface can leave the side unread, and
-    then the face says nothing.
-  *Not yet*: an edge's end is still read by its side of the other surface,
-  so a cut a little off the circle refuses
-  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
-  and two tori about one axis claim nothing, though they touch once too
-  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
+  - Both of the edge's faces are asked, and an end of the edge on either's
+    circle is on the circle. An end off it touches nothing, however near the
+    other surface it is: that nearness is how slowly the two surfaces part.
+    Which side of the other surface the face is on is not asked.
 - **How an edge leaves a junction's circle** is by the side its own surface
   is on, at any junction whose glue holds that side. An edge lies on both its
   faces, so either's junction says it: a flat side of a quarter ball leaves by
@@ -421,9 +430,10 @@ the *one-sided cover*:
     near the curve nowhere but where it meets it, or once if it never
     does. That holds of a straight edge. It holds of a circle or an ellipse
     against a straight line, and against a circle that runs round the
-    cylinder, sphere or cone it lies on. In the circle's own plane, or on
-    a torus, it is not known to hold, and the edge refuses unless each
-    stretch is off the face.
+    cylinder, sphere or cone it lies on, and of a circle round a torus's
+    tube against one about the torus's axis. In the circle's own plane, or
+    for any other curve on a torus, it is not known to hold, and the edge
+    refuses unless each stretch is off the face.
   - A straight edge against a cylinder or a sphere, with an end that
     touches, is read by its ends alone and not against that curve. It is
     in the band over one stretch, and the end's record stands for all of
@@ -809,6 +819,10 @@ promises. Here is how each is checked.
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
+  Two loops apart along a wall can touch in space where the wall comes back
+  on itself, which this rule does not ask. *Not yet*: no gate asks the
+  embedding question, which does
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read

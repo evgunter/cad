@@ -210,7 +210,7 @@ fn a_whole_spheroid_is_at_rest() {
 fn a_spheroids_body_is_at_rest_in_any_pose() {
     let to = RigidMotion::rotation_about_axis(
         Point3::new(0.3, -0.2, 0.5),
-        UnitVec3::squared(Vec3::new(1.0, 2.0, -0.7)),
+        UnitVec3::along(Vec3::new(1.0, 2.0, -0.7)),
         1.1,
     )
     .unwrap();

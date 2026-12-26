@@ -8,7 +8,7 @@
 use crate::blocks::{failure, run};
 use crate::fixture::{self, against, band, desc, insert, len, len2, plane_on, scl, table};
 use editor_core::{
-    AuthoredNode, Bodies, BodyRead, Formula, Frame, LoopProgram, Node, Operand, ProfileDoc,
+    AuthoredNode, Bodies, BodyRead, Formula, LoopProgram, Node, Operand, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, Sense,
 };
 use geom_core::Tol;
@@ -224,9 +224,9 @@ fn extruded(
             ProgramStep::ArcTo(ProgramArcData::Bulge { target, b })
         }
     });
-    let chain = core::iter::once(ProgramStep::At(at(0))).chain(sides);
+    let chain = core::iter::once(ProgramStep::Start(at(0))).chain(sides);
     let profile = ProfileProgram {
-        loops: vec![LoopProgram::Chain(chain.collect())],
+        loops: vec![LoopProgram::Chain(chain.collect()).into()],
         ids: Vec::new(),
         on: None,
     };
@@ -251,7 +251,7 @@ fn over_two_bars(
     split: bool,
     verb: Verb,
 ) -> Vec<Vec<Sense>> {
-    let turned = |axis, by, to| Frame::rotate_then_translate(axis, by, to, band()).unwrap();
+    let turned = |axis, by, to| editor_core::rotate_then_translate(axis, by, to, band()).unwrap();
     let doc = ProfileDoc::empty_derived("crossing-sense-bars", Tol::witness());
     let (doc, lower) = extruded(doc, outline, 0.5);
     let read = fixture::body_read(&doc, lower.into());
@@ -275,22 +275,14 @@ fn over_two_bars(
     let tool = [(-LONG, 0.0, 0.0), (LONG, 0.0, 0.0), (0.0, LONG, 0.0)];
     let (doc, tool) = extruded(doc, &tool, 20.0);
     let [bearing, tilt, spin] = turns;
-    let about = [
-        ([1.0, 0.0, 0.0], spin),
-        ([0.0, 1.0, 0.0], -tilt),
-        ([0.0, 0.0, 1.0], bearing),
-    ];
-    let columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|column| {
-        about.iter().fold(column, |v, &(axis, by)| {
-            let turn = turned(axis, by, [0.0; 3]).columns;
-            [0, 1, 2].map(|i| (0..3).map(|k| turn[k][i] * v[k]).sum())
-        })
+    let at = [
+        turned([0.0, 1.0, 0.0], -tilt, [0.0; 3]),
+        turned([0.0, 0.0, 1.0], bearing, [0.0, 0.0, 0.5]),
+    ]
+    .into_iter()
+    .fold(turned([1.0, 0.0, 0.0], spin, [0.0; 3]), |at, by| {
+        by.compose(at).unwrap()
     });
-    let translation = [0.0, 0.0, 0.5];
-    let at = Frame {
-        columns,
-        translation,
-    };
     let (doc, tool) = against(doc, lower, tool, &at);
     let (doc, out) = insert(doc, verb.of(bars, tool.into()));
     let ev = run(&doc);

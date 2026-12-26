@@ -110,13 +110,13 @@ impl<T: Real> Wall<T> {
             Line {
                 origin: Point3::origin()
                     + pick(d, a.origin - Point3::origin(), b.origin - Point3::origin()),
-                dir: UnitVec3::squared(pick(d, a.dir.get(), b.dir.get())),
+                dir: UnitVec3::along(pick(d, a.dir.get(), b.dir.get())),
             }
         };
         match self {
             Self::Plane { origin, normal } => Line {
                 origin: through - *normal * (through - *origin).dot(*normal),
-                dir: UnitVec3::squared(m.cross(*normal)),
+                dir: UnitVec3::along(m.cross(*normal)),
             },
             Self::Cylinder { axis, radius } => {
                 let foot = axis.foot(through);
@@ -133,7 +133,7 @@ impl<T: Real> Wall<T> {
             } => {
                 let of = |out: Vec3<T>| Line {
                     origin: *apex,
-                    dir: UnitVec3::squared(*axis * *cos + out * *sin),
+                    dir: UnitVec3::along(*axis * *cos + out * *sin),
                 };
                 two(&of, m.cross(*axis))
             }
@@ -306,10 +306,10 @@ mod tests {
     }
 
     fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
-        let (seam, _) = UnitVec3::squared(axis).orthonormal_basis();
+        let (seam, _) = UnitVec3::along(axis).orthonormal_basis();
         Frame::of_motion(&RigidMotion::squared_about_stated(
             Point3::origin() + at,
-            UnitVec3::squared(axis),
+            UnitVec3::along(axis),
             seam,
         ))
     }
@@ -510,7 +510,7 @@ mod tests {
                 };
                 assert_eq!(
                     undecided.predicate,
-                    Some(SharedRulingRead::Rulings.erased()),
+                    SharedRulingRead::Rulings.erased(),
                     "{name}"
                 );
             }

@@ -51,7 +51,7 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     let plate_loop =
         LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]).unwrap();
     let plate_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![plate_loop],
+        loops: vec![plate_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -65,7 +65,7 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     // metering the SAME document shape.
     let boss_loop = LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0).unwrap();
     let boss_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![boss_loop],
+        loops: vec![boss_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -221,7 +221,7 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
     // v4: the declared-tangent joints [2, 3] author structurally —
     // `.tangent()` before the arc and before the leg out of it.
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.75]))),
         ProgramStep::Tangent,
@@ -235,7 +235,7 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![lp],
+        loops: vec![lp.into()],
         ids: Vec::new(),
         on: None,
     }));

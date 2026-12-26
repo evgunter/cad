@@ -339,8 +339,12 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// span. Read as two points, a vertex that is a box stands as far from
     /// itself as the box is wide.
     ///
-    /// That they are one vertex is the caller's to hold. In debug builds,
-    /// panics where the two points are proved past `band` of each other.
+    /// **That they are one vertex is the caller's to hold.** A release build reads
+    /// no distance between them, and two ends wrongly named so are a meeting that
+    /// hides whatever is near it. In debug builds, panics where the two points are
+    /// proved past the escalation of `band` from each other.
+    ///
+    /// The ends named are these alone: a second call replaces the first's.
     #[must_use]
     pub fn sharing(self, vertices: &[(SpanEnd, SpanEnd)], band: Band) -> Self {
         debug_assert!(
@@ -395,7 +399,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let given = |m| self.given(m);
         match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
             Ok(m) => Ok(Meetings {
-                joined: m.joined.iter().map(|&(k, m)| (k, given(m))).collect(),
+                took_in: m.took_in.iter().map(|&(k, m)| (k, given(m))).collect(),
                 points: m.points.into_iter().map(given).collect(),
                 ..m
             }),
@@ -525,7 +529,8 @@ impl<T: Decide> Chart<T> {
         // rounds is of the conic's size.
         let p = own.eval(mid);
         let to = self.vector(at.u_ref() * p.x + at.v_ref() * p.y);
-        let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
+        let moved =
+            Vec3::new(to.x, to.y, T::zero()) - (run.linear().c0 * p.x + run.linear().c1 * p.y);
         Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
 

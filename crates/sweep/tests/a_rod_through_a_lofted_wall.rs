@@ -772,6 +772,34 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     );
 }
 
+/// What an operation answers on a rod 30 ε into the barrel's bulge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThinGraze {
+    /// It builds, at its volume.
+    Builds,
+    /// The result's volume is under what its quadrature reads, and nothing
+    /// else is found.
+    SignUnresolved,
+    /// The rod's seam crosses the wall under the crossing search's floor.
+    CrossingUnsettled,
+}
+
+impl ThinGraze {
+    /// Whether the operation answered this. `Builds` is `builds_at`'s to
+    /// hold, with the volume.
+    fn is<B>(self, got: &Result<B, BooleanError>) -> bool {
+        match (self, got) {
+            (Self::Builds, Ok(_))
+            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. })) => true,
+            (Self::SignUnresolved, Err(BooleanError::ResultInvalid { findings })) => matches!(
+                findings.as_slice(),
+                [topo::ValidationError::VolumeSignUnresolved { .. }]
+            ),
+            _ => false,
+        }
+    }
+}
+
 /// **A thin loop**: a rod that grazes the barrel's bulge to a depth of
 /// 0.01 builds in every operation. ∩ and ∖ lose the rod's seam between the
 /// loop's two arcs, so each keeps a corner that the join reads and drops.
@@ -779,15 +807,15 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// its volume is asked at a width of 1e-4 of the depth: about 4e-4 of the
 /// volume, which is a quarter of the depth by the lens's area.
 ///
-/// At 30 ε deep each builds, or refuses at the section, whose search cannot
-/// part so small a loop from a touch, or, where 30 ε is under the crossing
-/// search's own floor (at 1e-12), at the rod's seam crossing the wall. The
-/// lens is asked there at ε, the finest width there is, and the budget runs
-/// out short of it
-/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// At 30 ε deep the row states what each operation answers at each ε
+/// ([`ThinGraze`]). At 1e-6 all build. The lens is asked there at ε, the
+/// finest width there is, and the budget runs out short of it
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
-/// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
-/// 1e-9 and 1e-12 a graze so shallow refuses.
+/// and no evidence for the lens's volume. At 1e-9 the union and the
+/// difference build, and the lens, of 8e-16 m³, is too thin for the finish to
+/// decide its volume's sign (the same row). At the least ε, 30 ε is under the crossing
+/// search's own floor, and each refuses at the rod's seam crossing the wall.
 #[test]
 fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
@@ -806,16 +834,26 @@ fn a_rod_grazing_the_bulge_builds() {
             (BooleanOp::Subtract, host.volume - rod.shared, thick),
         ] {
             if depth < 1e-2 {
-                let refused = match run(op, operands, t) {
-                    // The section's whole reading, which accounts for every
-                    // cell or refuses.
-                    Err(BooleanError::GermSectionUnbuilt { why, .. }) => {
-                        format!("{why:?}").starts_with("Refused(Unaccounted")
+                let answers = match test_utils::eps_row(t.eps()).as_str() {
+                    "1e-6" => ThinGraze::Builds,
+                    "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
+                    "1e-9" => ThinGraze::Builds,
+                    "least" => ThinGraze::CrossingUnsettled,
+                    _ => {
+                        test_utils::vacuity::clause_not_asked(
+                            "a_rod_grazing_the_bulge_builds",
+                            "what a graze 30 ε deep answers",
+                            "its answers are stated at 1e-6, 1e-9 and the least ε",
+                        );
+                        continue;
                     }
-                    Err(BooleanError::SplineCrossingUnsettled { .. }) => true,
-                    _ => false,
                 };
-                if refused {
+                if answers != ThinGraze::Builds {
+                    let got = run(op, operands, t).map(|_| "it builds");
+                    assert!(
+                        answers.is(&got),
+                        "a rod {depth} deep, {op:?}: {answers:?} is stated, got {got:?}"
+                    );
                     continue;
                 }
             }

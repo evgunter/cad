@@ -107,7 +107,7 @@ use pncad::document::{
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
-use pncad::prelude::{ArrivesTangent, AuthoredNode, Open, StableName, p2};
+use pncad::prelude::{ArrivesTangent, AuthoredNode, StableName, p2, start};
 use pncad::profile::End;
 use pncad::select::{
     EntityKind, GeomPred, NamePat, RoleSeg, Selector, SurfaceKindSet, select_where,
@@ -466,7 +466,8 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             loops: vec![
                 // From the joint at 0 to the next at `LINK_LENGTH`.
                 LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
-                    .expect("finite bar sides"),
+                    .expect("finite bar sides")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -486,10 +487,13 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         let profile = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [x, Formula::zero(Dimension::Length)],
-                    radius: len(PIN_RADIUS),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [x, Formula::zero(Dimension::Length)],
+                        radius: len(PIN_RADIUS),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -674,7 +678,7 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
         let profile = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops,
+                loops: loops.into_iter().map(Into::into).collect(),
                 ids: Vec::new(),
                 on: None,
             }),
@@ -785,7 +789,7 @@ pub fn fit_narration(tol: Tol) {
 /// centres, and the straights between them.
 fn link_outline(tol: Tol) -> pncad::profile::ClosedLoop<f64> {
     let r = LINK_HEIGHT / 2.0;
-    Open.at(p2(0.0, -r))
+    start(p2(0.0, -r))
         .line_to(p2(LINK_LENGTH, -r), tol)
         .expect("the lower straight")
         .tangent()
