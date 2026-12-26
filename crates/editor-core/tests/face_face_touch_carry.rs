@@ -25,12 +25,15 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
     let (doc, disc) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::CircleSplit {
-                centre: len2([0.0, 2.5]),
-                radius: len(0.5),
-                n: 2,
-                phase: Formula::zero(Dimension::Angle),
-            }],
+            loops: vec![
+                LoopProgram::CircleSplit {
+                    centre: len2([0.0, 2.5]),
+                    radius: len(0.5),
+                    n: 2,
+                    phase: Formula::zero(Dimension::Angle),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
