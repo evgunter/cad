@@ -31,3 +31,13 @@ an `atan2` and is in work with the arcsine's.
 **Done** when the L, by its wall and by its radius, answers over ±1e-3 without that search, or this row says what stops it.
 
 On main `e3c2872b30` (2026-12-26) `meet` still refuses the pair on `LevelArc`; the reading behind it now shows the two apart (PR 10556).
+
+## Whose it is (2026-12-26)
+
+The half that reads the form is built in the arcsine's unit (`boxfinish/the-sine-and-cosine-of-an-arcsine`, at `98347dfebb`, not merged):
+`atan2(Y, 0)` is a quarter turn where `Y` has a sign by its form. On the pair alone `meet` then answers at every box tried where the wall
+moves, up to ±1e-2, where main refuses from ±1e-4 up. The whole document was not run on it.
+
+**What stays open here is the boxed radius**, refused at ±3e-4 and ±1e-3 there as on main. A radius `0.2 + s` has no sign in its form, and
+the tier reads none off the box, so the sign that the trial above read off it is not to be built. Where the arc's start is written, the
+quarter turn may be known outright; which site writes it has not been found.
