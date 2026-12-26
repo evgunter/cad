@@ -37,11 +37,10 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, eval, failures};
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar,
-    LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, SlotId, StepArg, VarName, persist,
+    Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar, LoopEntry,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, SlotId, StepArg, VarName, persist,
 };
 use fixture::digest::digest;
 use fixture::{ang, insert, len, revolve_about, scl, square, step, tol};
@@ -514,17 +513,6 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     );
 }
 
-/// One evaluation, optionally served from a prior one.
-fn memo_eval(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol(),
-    )
-}
-
 /// **The memo never serves a sweep under a spelling the document no
 /// longer holds.**
 ///
@@ -540,7 +528,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let doc = doc_with_r("seat7-memo");
     let (doc, profile_a, a) = extruded(doc, vec![circle_loop(param("r")).into()]);
     let (doc, _, b) = extruded(doc, vec![circle_loop(param("r")).into()]);
-    let ev1 = memo_eval(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(failures(&ev1).is_empty(), "{:?}", failures(&ev1));
 
     // A's carrier radius becomes the LITERAL of the same value.
@@ -557,7 +545,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = memo_eval(&doc, Some(&ev1));
+    let ev2 = fixture::run_after(&doc, Some(&ev1), &EvalOptions::default());
     assert!(failures(&ev2).is_empty(), "{:?}", failures(&ev2));
     assert!(
         ev2.reused > 0,
@@ -579,7 +567,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
             fresh: Vec::new(),
         },
     );
-    let ev3 = memo_eval(&doc, Some(&ev2));
+    let ev3 = fixture::run_after(&doc, Some(&ev2), &EvalOptions::default());
     assert!(failures(&ev3).is_empty(), "{:?}", failures(&ev3));
     let ra = cylinder_walls(&(body_of(&ev3, a)))[0].1;
     let rb = cylinder_walls(&(body_of(&ev3, b)))[0].1;
@@ -683,7 +671,7 @@ fn a_chain_arcs_radius_spelling_moves_the_profiles_key() {
     let doc = doc_with_r("seat7-chain-arc");
     let (doc, profile_a, a) = extruded(doc, vec![one_arc_chain(param("r")).into()]);
     let (doc, _, peg) = extruded(doc, vec![circle_loop(param("r")).into()]);
-    let ev1 = memo_eval(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(failures(&ev1).is_empty(), "{:?}", failures(&ev1));
     let walls = cylinder_walls(&(body_of(&ev1, a)));
     assert_eq!(
@@ -707,7 +695,7 @@ fn a_chain_arcs_radius_spelling_moves_the_profiles_key() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = memo_eval(&doc, Some(&ev1));
+    let ev2 = fixture::run_after(&doc, Some(&ev1), &EvalOptions::default());
     assert!(failures(&ev2).is_empty(), "{:?}", failures(&ev2));
     assert_ne!(
         key_of(&ev1, profile_a),

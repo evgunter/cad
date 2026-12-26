@@ -68,6 +68,7 @@ pub mod certify;
 pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
+pub mod coaxial_cones;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
 pub mod contact;
@@ -161,6 +162,7 @@ pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_ruling;
 pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
@@ -175,7 +177,7 @@ pub use carrier_eq::{
     ConsumedExtent, CylinderPairData, carrier_eq,
 };
 pub use carrier_image::WallFoot;
-pub use carrier_net::CarrierEnclosureRefusal;
+pub use carrier_net::{CarrierEnclosureRefusal, spiric_taylor_over};
 pub use carrier_pose::PoseRead;
 pub use carrier_pose::{
     CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair, PlaneRound, Posed, RoundPair,
@@ -184,14 +186,15 @@ pub use carrier_pose::{
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    StraightEdge, WindingReading, WindowReader, certify_side_row, is_side_row, line_through,
-    sample_param, schedule_param, side_row,
+    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
+    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
+    is_side_row, line_through, sample_param, schedule_param, side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
+pub use coaxial_cones::{CoaxialConesRead, coaxial_cones_circle};
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use conic_distance::ConicDistanceRead;
@@ -236,9 +239,10 @@ pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
     CarrierDomainRefusal, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
     Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
-    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
-    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
-    sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, kind_unbuilt,
+    nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick,
+    sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
+    sub_arc_joint_part, sub_arc_tan_quarter, unbuilt_kind,
 };
 pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
@@ -392,13 +396,16 @@ pub use reach::{
     ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
-pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use row_contact::{
+    RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
+};
 pub use section_circle::{
     CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,
     shared_section_circle,
 };
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
+pub use shared_ruling::{SharedRulingRead, TouchingRuling, may_cross_on_a_ruling, shared_ruling};
 pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,

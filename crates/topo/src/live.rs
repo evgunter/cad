@@ -2590,7 +2590,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     fn production_reads_an_edges_curve_only_through_the_view() {
         use crate::policy_lane::origin_census::production;
         /// `(file under crates/, fn)`: the raw curve-arena readers.
-        const RAW: [(&str, &str); 26] = [
+        const RAW: [(&str, &str); 27] = [
             ("topo/src/body.rs", "get_curve_geom"),
             ("topo/src/live.rs", "curve"),
             ("topo/src/transform.rs", "map_isometry"),
@@ -2609,6 +2609,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // re-stated, or every entry walked.
             ("topo/src/body.rs", "add_curve"),
             ("topo/src/body.rs", "add_null_curve"),
+            ("topo/src/body.rs", "add_withheld_curve"),
             ("topo/src/body.rs", "remove_curve_if_orphaned"),
             ("topo/src/body.rs", "remove_surface_if_orphaned"),
             ("topo/src/body.rs", "release_curve"),

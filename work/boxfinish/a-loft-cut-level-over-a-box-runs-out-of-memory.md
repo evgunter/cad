@@ -23,3 +23,20 @@ succeeds.
 a minute.
 
 **Done** when the cut answers over a box, or refuses, in a bounded memory.
+
+## Read 2026-12-26 (nothing run)
+
+**What holds the memory is likely a table of expression nodes, by the size of the allocation that fails.** The
+symbolic tier keeps `nodes: IdMap<SymNode>` (`crates/geom-core/src/sym/memo.rs`, in `DriveMemo`'s `Inner` and again in
+each leaf's `Warm`). A `SymId` is a `u128` and a `SymNode` an op, a `u64` and three ids, so an entry is likely 80
+bytes, and 81 with the map's control byte. 679,477,264 is exactly 2^23 × 81 + 16: that map growing to 2^23 slots,
+which it does past about 3.67 million nodes.
+
+The same arithmetic fits a trace already made. In
+`after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing` the failing allocation is
+2,717,909,008 bytes, exactly 2^25 × 81 + 16, and its stack names `DriveMemo::record_node`.
+
+So what is likely growing is a search that writes its arithmetic as new expressions, and one size at every width
+fits that. **Not known:** which search it is. Nothing here shows that it is the one of that row.
+
+**Next step:** a stack at the failing allocation, as that row has, to name the search.

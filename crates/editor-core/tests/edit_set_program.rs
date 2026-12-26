@@ -1066,7 +1066,7 @@ fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
         other => panic!("an old file refuses Unreadable, got {other:?}"),
     };
     // No ids on the program.
-    let (header, body) = text.split_once('\n').expect("an id line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let program = v["snapshot"]["nodes"][r.profile.0.to_string()]["Profile"]
         .as_object_mut()
@@ -1121,7 +1121,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     let stray = never_minted(&doc);
     let text = save(&doc, tol()).expect("saves");
     assert!(load(&text, tol()).is_ok(), "the untouched file loads");
-    let (header, body) = text.split_once('\n').expect("an id line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let edited = |edit: &dyn Fn(&mut serde_json::Value)| {
         let mut v = body.clone();
@@ -1282,7 +1282,7 @@ fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
     let (doc, profile, _) = extruded("load-step-id-shape", vec![square.into()]);
     let text = save(&doc, tol()).expect("saves");
     assert!(load(&text, tol()).is_ok(), "the untouched file loads");
-    let (header, body) = text.split_once('\n').expect("an id line, then the body");
+    let (header, body) = crate::wire::header_and_body(&text);
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let authored = ids_of(&doc, profile)[0].len();
     let ids_with = |edit: &dyn Fn(&mut Vec<serde_json::Value>)| {
@@ -2563,16 +2563,16 @@ fn report_through(
         .partition()
         .unwrap_or_else(|e| panic!("{label}: the new program walks: {e}"));
     let by_value: std::collections::BTreeSet<String> = new_partition
-        .pieces()
+        .possible_pieces()
         .iter()
         .filter(|p| !drawn.contains(p))
         .map(|p| format!("{p:?}"))
         .collect();
     // Every piece either structure spells, as a name spells it.
     let known: std::collections::BTreeSet<String> = old_partition
-        .pieces()
+        .possible_pieces()
         .iter()
-        .chain(new_partition.pieces())
+        .chain(new_partition.possible_pieces())
         .map(|p| format!("{p:?}"))
         .collect();
     // A name a value took: every piece it spans is one the new

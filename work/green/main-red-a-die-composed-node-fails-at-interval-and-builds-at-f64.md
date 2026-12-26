@@ -25,3 +25,15 @@ slow set, so no PR's gate ran it.
 
 **Done** when the node builds at `Interval` as it does at `f64`, or the
 refusal is right and the row says why.
+
+## Read 2026-12-26 (nothing run)
+
+- The test can say no more than this row does: it compares `outcome_row`
+  strings, `failed` against a body, and drops the refusal. The error has to
+  be read off the node itself at `Interval`.
+- Of the first-parent merges between `6cb5361b3` and `da1eed6f3`, these are
+  likelier to reach it, judged from titles and lists of files in `topo` and
+  `geom-brep`, with no diff read, so others are not ruled out: 10923, 10891,
+  11043, 10977, 10934, 10504, 10527, 10873, 10925, 11005.
+- Next step: print the refusal of node 93 at `Interval` first. Its decision's
+  name likely picks one of those without a bisect.

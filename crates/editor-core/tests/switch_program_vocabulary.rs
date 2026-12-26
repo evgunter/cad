@@ -240,6 +240,11 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .map(|kind| ProgramStep::LineTo(target_witness(*kind))),
     );
+    // The two targets that `line_to` lowers to a verb of the kernel's own.
+    steps.extend([
+        ProgramStep::LineTo(ProgramTarget::AtX(len(3.25))),
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.25))),
+    ]);
     steps.extend(
         ArcMode::ALL
             .iter()
@@ -597,7 +602,13 @@ fn every_table_verb_is_a_document_program() {
             authored.len()
         );
         for (i, (step, verb)) in authored.iter().zip(lifted.iter()).enumerate() {
-            let from = variant_name(&format!("{step:?}"));
+            // `line_to` a coordinate is its own verb in the kernel's table.
+            let from = match step {
+                ProgramStep::LineTo(ProgramTarget::AtX(_) | ProgramTarget::AtY(_)) => {
+                    "LineToCoordinate".to_owned()
+                }
+                step => variant_name(&format!("{step:?}")),
+            };
             let to = variant_name(&format!("{verb:?}"));
             assert_eq!(
                 to,
@@ -725,6 +736,7 @@ fn every_target_form_is_a_document_program() {
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
@@ -815,6 +827,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::LineTo(_)
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
@@ -1019,7 +1032,10 @@ fn unwitnessed_report(vocabulary: &str, declared: &[&str], witnessed: &[String])
 ///
 /// There are five such construct hops and this covers all five:
 /// `res_step`, `res_spec`, `res_target`, `LoopProgram::resolve`, and
-/// `resolve_loops` over the entries of a list.
+/// `resolve_loops` over the entries of a list. That last one builds no
+/// step of its own but a block's members, which want a document: this
+/// file witnesses that a block is declared and persists, and
+/// `repeat_a_loop_with_each.rs` that it draws one loop a value.
 ///
 /// # Two bijections, one per level
 ///
@@ -1423,6 +1439,20 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
             target(t, arg == A::TargetX)
         }
+        (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at,
+            },
+            A::TargetX,
+        )
+        | (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::Y,
+                at,
+            },
+            A::TargetY,
+        ) => Some(*at),
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),

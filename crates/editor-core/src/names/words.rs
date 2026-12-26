@@ -1221,20 +1221,21 @@ fn head<'n, 's>(
     items
 }
 
-/// Whether a segment names a part of the whole the segment before it
-/// names.
+/// Whether a segment is SAID of the whole the segments before it name:
+/// a piece of it ([`RoleSeg::is_piece`], the narrower question that a name
+/// pattern asks), or what lies on it, as a joint, a strut's end, a turn or
+/// a leg.
 fn cuts(seg: &RoleSeg) -> bool {
-    matches!(
-        seg,
-        RoleSeg::SubArc(_)
-            | RoleSeg::SubArcJoint(_)
-            | RoleSeg::AtStrut(_)
-            | RoleSeg::Between(..)
-            | RoleSeg::AtFacing(..)
-            | RoleSeg::Turn(_)
-            | RoleSeg::Leg(_)
-            | RoleSeg::LegJoint(_)
-    )
+    seg.is_piece()
+        || matches!(
+            seg,
+            RoleSeg::SubArcJoint(_)
+                | RoleSeg::AtStrut(_)
+                | RoleSeg::AtFacing(..)
+                | RoleSeg::Turn(_)
+                | RoleSeg::Leg(_)
+                | RoleSeg::LegJoint(_)
+        )
 }
 
 /// A crossing's sense as the verb its line takes before what it is

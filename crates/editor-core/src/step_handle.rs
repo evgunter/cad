@@ -14,7 +14,7 @@
 //! valid, one loop placed twice resolves to two ids, and a reshape that
 //! changes the prefix refuses it.
 
-use profile::{FormLowered, FormTarget, PieceRole, RoleList, Step, Verb};
+use profile::{CoordinateAxis, FormLowered, FormTarget, PieceRole, RoleList, Step, Verb};
 
 use crate::names::ProfileEdgeRef;
 use crate::node::StepId;
@@ -42,8 +42,10 @@ pub enum TargetShape {
 }
 
 impl TargetShape {
-    /// Whether the pen finds this target: a trace's crossing or a
-    /// written coordinate.
+    /// Whether the pen finds this target: a trace's crossing, or a
+    /// written coordinate in a step the kernel has no form for (an arc's
+    /// end). `line_to` a written coordinate is the kernel's own step
+    /// ([`profile::StepForm::LineToCoordinate`]), and carries no target.
     #[must_use]
     pub fn found_from_the_pen(self) -> bool {
         matches!(self, Self::OnTrace | Self::AtX | Self::AtY)
@@ -117,6 +119,8 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::Cusp => F::Cusp,
         ProgramStep::Turn(_) => F::Turn,
         ProgramStep::Line(_) => F::Line,
+        ProgramStep::LineTo(ProgramTarget::AtX(_)) => F::LineToCoordinate(CoordinateAxis::X),
+        ProgramStep::LineTo(ProgramTarget::AtY(_)) => F::LineToCoordinate(CoordinateAxis::Y),
         ProgramStep::LineTo(t) => F::LineTo(target_of_program(t)),
         ProgramStep::ArcTo(spec) => F::ArcTo(arc_of_program(spec)),
         ProgramStep::EllipseTo {
@@ -144,16 +148,13 @@ pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran
     /// onto.
     Heading,
-    /// `line_to` a trace or a coordinate: a `line` along the pen's
-    /// heading, ending on the trace (`onto_trace`) or at the coordinate.
-    Leg {
-        /// Whether it ends on a trace's crossing.
-        onto_trace: bool,
-    },
+    /// `line_to` a trace: a `line` along the pen's heading, ending on the
+    /// trace's crossing.
+    Leg,
     /// `arc_to` about a centre onto a trace's crossing: the centre arc
     /// to the point it crosses at.
     Arc,
-    /// Any other step that reads a trace or a coordinate: not a run
+    /// Any other step that ends on a trace or at a coordinate: not a run
     /// (`TraceStepFault::NotARun`).
     NotARun,
 }
@@ -163,18 +164,13 @@ impl PenRun {
     /// reads.
     #[must_use]
     pub fn reaches_a_trace(self) -> bool {
-        matches!(
-            self,
-            Self::Leg {
-                onto_trace: true,
-                ..
-            } | Self::Arc
-        )
+        matches!(self, Self::Leg | Self::Arc)
     }
 }
 
-/// **How `shape` lowers from the pen**, where it reads a trace or a
-/// written coordinate; `None` for every other step.
+/// **How `shape` lowers from the pen**, where it reads a trace, or runs
+/// anything but a straight leg to a written coordinate; `None` for every
+/// other step.
 #[must_use]
 pub fn pen_run(shape: StepShape) -> Option<PenRun> {
     use profile::StepForm as F;
@@ -182,11 +178,10 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
     let arc_pen = |a: ArcShape| a.target().is_some_and(pen);
     Some(match shape {
         F::Lowered(PenStep::AlongTrace) => PenRun::Heading,
-        F::LineTo(t) if pen(t) => PenRun::Leg {
-            onto_trace: t == TargetShape::OnTrace,
-        },
+        F::LineTo(TargetShape::OnTrace) => PenRun::Leg,
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,
-        F::EllipseTo(_, t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
+        // `line_to` a coordinate is erased as the kernel's own step.
+        F::LineTo(t) | F::EllipseTo(_, t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
         _ => return None,
@@ -202,7 +197,7 @@ pub fn step_kernel(shape: StepShape) -> profile::StepForm {
     use profile::StepForm as F;
     match pen_run(shape) {
         Some(PenRun::Heading) => F::Toward,
-        Some(PenRun::Leg { .. }) => F::Line,
+        Some(PenRun::Leg) => F::Line,
         _ => shape.lower(FormTarget::kernel, |x| match x {
             PenStep::AlongTrace => F::Toward,
         }),
@@ -246,19 +241,6 @@ impl<S> LoopProgram<S> {
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
             LoopProgram::Ellipse { .. } => vec![StepShape::Ellipse],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
-        }
-    }
-}
-
-impl<S: crate::expr::Slot> LoopEntry<S> {
-    /// [`LoopProgram::shape`], a block's its body's; none for a face's
-    /// loop, whose one step has no verb.
-    #[must_use]
-    pub fn shape(&self) -> Vec<StepShape> {
-        match self {
-            LoopEntry::Drawn(drawn) => drawn.shape(),
-            LoopEntry::Each { body, .. } => body.shape(),
-            LoopEntry::OfFace(_) => Vec::new(),
         }
     }
 }
@@ -322,16 +304,11 @@ impl AuthoredStep {
         &self.prefix
     }
 
-    /// Whether this is an address in `program`: its prefix is
-    /// `program`'s own.
+    /// Whether this is an address in `entry`: its prefix is that of
+    /// `entry`'s own steps.
     #[must_use]
-    pub fn is_in<S>(&self, program: &LoopProgram<S>) -> bool {
-        self.is_on(&program.shape())
-    }
-
-    /// Whether this is an address in a loop of shape `shape`.
-    fn is_on(&self, shape: &[StepShape]) -> bool {
-        shape.starts_with(&self.prefix)
+    pub fn is_in<S: crate::expr::Slot>(&self, entry: &LoopEntry<S>) -> bool {
+        entry.shape().starts_with(&self.prefix)
     }
 }
 
@@ -437,7 +414,7 @@ impl ProfileProgram {
             index: h.index(),
         };
         let lp = self.loops.get(loop_ as usize).ok_or_else(off)?;
-        if !h.is_on(&lp.shape()) {
+        if !h.is_in(lp) {
             return Err(off());
         }
         if !self.carries_step_ids() {
@@ -518,11 +495,10 @@ pub fn keep_grid<S: crate::expr::Slot>(
         .map(|(li, kept)| {
             let loop_ = program_index(li);
             // A loop the program does not have holds no step.
-            let of = loops.get(li);
-            let shape = of.map_or_else(Vec::new, LoopEntry::shape);
-            let mut row = vec![None; of.map_or(0, LoopEntry::authored_steps)];
+            let entry = loops.get(li);
+            let mut row = vec![None; entry.map_or(0, LoopEntry::authored_steps)];
             for (h, id) in kept {
-                if !h.is_on(&shape) {
+                if !entry.is_some_and(|entry| h.is_in(entry)) {
                     return Err(StepHandleRefusal::OffProgram {
                         loop_,
                         index: h.index(),

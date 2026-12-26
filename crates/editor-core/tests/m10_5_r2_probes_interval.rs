@@ -1260,7 +1260,7 @@ fn the_unsupported_arm_names_its_carrier_class_when_it_fires() {
     // named class and a face, and `name()` is stable for goldening —
     // the engine's, and the document door's, which forwards it.
     let refusal = EngineRefusal::Unsupported {
-        carrier: "an approximated face",
+        carrier: "a face whose carrier does not certify",
         face: topo::entity::FaceKey::default(),
         side: Which::First,
     };

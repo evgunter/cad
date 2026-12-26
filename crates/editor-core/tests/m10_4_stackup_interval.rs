@@ -924,8 +924,8 @@ fn the_binding_is_red_capable_on_a_stale_build() {
         }))
     );
     assert!(
-        got.is_some_and(|r| r.to_string().contains("EvalOptions::pin")),
-        "the refusal names the option that pins"
+        got.is_some_and(|r| r.to_string().contains("with its content pin recorded")),
+        "the refusal says what to do"
     );
 
     // Stale by a parameter edit: another revision.
