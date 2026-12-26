@@ -658,6 +658,38 @@ pub fn patch_cells_across_creases(
     cells_across_creases(&n.included())
 }
 
+/// **[`patch_cells`] of a wall that a screw sweeps**: the cells of the one
+/// span that every span is, moved ([`geom::surfaces::screw_fit::ScrewNet::span`]), each once for
+/// every span of the chart along the screw, in ascending `(u, v)`. The
+/// vectors of a cell are its own span's turned into the first's, so only
+/// what a rigid motion keeps is to be read of them. `None` where the wall
+/// has no such span.
+///
+/// # Errors
+///
+/// As [`patch_cells`].
+pub fn screw_cells(
+    net: &geom::surfaces::screw_fit::ScrewNet,
+) -> Option<Result<Vec<PatchCell>, PatchBoundError>> {
+    let one = net.span()?;
+    let (spans, width) = net.spans();
+    Some(cells(&one).map(|cells| {
+        cells
+            .iter()
+            .flat_map(|c| {
+                (0..spans).map(move |k| {
+                    #[allow(clippy::cast_precision_loss)] // a count of spans, far below 2^53
+                    let at = |k: usize| k as f64 * width;
+                    PatchCell {
+                        v: (at(k), at(k + 1)),
+                        ..*c
+                    }
+                })
+            })
+            .collect()
+    }))
+}
+
 /// [`patch_cells_across_creases`] of a patch over a box ([`cells`]).
 pub(crate) fn cells_across_creases(
     n: &NurbsSurface<Interval>,
@@ -693,6 +725,15 @@ pub(crate) fn chart_key(net: &NurbsSurface<Interval>) -> Vec<u64> {
             .flat_map(ends),
     );
     key
+}
+
+impl PatchCell {
+    /// The cell's sup bounds.
+    #[must_use]
+    pub fn sups(&self) -> CellSups {
+        let signed = [self.s_u, self.s_v, self.s_uu, self.s_uv, self.s_vv];
+        CellSups::of((self.u, self.v), signed)
+    }
 }
 
 /// **A cell's five sup bounds and nothing else of it**: what a chart's
@@ -816,8 +857,7 @@ pub fn chart_sups(n: &NurbsSurface<f64>) -> Result<ChartSups, PatchBoundError> {
 /// [`chart_sups`], formed.
 fn form_chart_sups(n: &NurbsSurface<Interval>) -> Result<ChartSups, PatchBoundError> {
     if n.constant_weight().is_some() {
-        let of = |c: &PatchCell| CellSups::of((c.u, c.v), [c.s_u, c.s_v, c.s_uu, c.s_uv, c.s_vv]);
-        return Ok(cells(n)?.iter().map(of).collect());
+        return Ok(cells(n)?.iter().map(PatchCell::sups).collect());
     }
     gate(n, true)?;
     let blocks = SpanBlocks::of(n)?;
