@@ -549,6 +549,13 @@ failure-output = "immediate-final"
 # The same module's marched and scalar rows (a cloud session's box, one at a time, scaled by the row above):
 #    0.9 s  editor-core::all a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar
 #    0.5 s  editor-core::all a_face_leans_against_a_pull::the_bounds_hold_the_marched_run
+# Every edge's turn against an angle measured round it at three stations (a cloud session's box, one at a time):
+#    1.2 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy
+#    1.0 s  editor-core::all an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out
+#    0.8 s  editor-core::all an_edges_turn_is_its_angle_of_material::fillets_and_a_ball
+#    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_unread_seams_are_like_its_read_ones
+#    0.5 s  editor-core::all an_edges_turn_is_its_angle_of_material::pocket_boss_void_and_a_mirror
+#    0.4 s  editor-core::all an_edges_turn_is_its_angle_of_material::an_edge_parted_at_a_vertex
 # What is lit, and what can be picked again (a cloud session's box, one at a time,
 # the pattern member on the gate's build and the driven ones on the viewer job's):
 #   3.50 s  viewer::all blend_authoring::the_all_edges_door_loads_a_pattern_members_edges
@@ -4860,9 +4867,8 @@ failure-output = "immediate-final"
 #    1.9  s  step-import::all spiric_roundtrip::a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume
 #    6.6  s  sweep::all spiric_rim::a_filleted_plate_cut_beside_its_corner_exports
 #    0.40 s  sweep::all spiric_rim::the_spiric_body_exports_one_spline_per_rim_with_its_bound_stated
-# Two that main's gate timed over its bar (12.1 s and 0.83 s alone, on a
-# runner at 0.79x the median one):
-#   12.1 s  step-import build::tests::a_ball_that_rests_in_a_bend_joins_it
+# One that main's gate timed over its bar, alone, on a runner at 0.79x the
+# median one:
 #    0.83 s step-import::all each_length_is_read_in_its_own_contexts_unit::an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count
 # Its turned twin (11.9 s alone on a box where the two above take 21.4 s and 9.8 s):
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
@@ -5768,6 +5774,12 @@ not (
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::a_rounded_cubes_blends_lean_with_their_cap)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::the_bounds_hold_the_marched_run)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_tilted_tool_and_a_turned_copy)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::drilled_bossed_and_broken_out)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::fillets_and_a_ball)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::a_wrapped_lofts_unread_seams_are_like_its_read_ones)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::pocket_boss_void_and_a_mirror)) |
+  (binary_id(editor-core::all) & test(=an_edges_turn_is_its_angle_of_material::an_edge_parted_at_a_vertex)) |
   (binary_id(sweep::all) & (test(=a_corner_walls_slices_stay_simple::a_cones_mesh_stays_within_its_chordal_tolerance) | test(=a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume) | test(=a_corner_walls_slices_stay_simple::an_arc_of_any_width_runs_to_one_corner) | test(=a_corner_walls_slices_stay_simple::a_pinned_corner_stands_beside_corner_walls_elsewhere) | test(=a_corner_walls_slices_stay_simple::two_ends_at_the_band_share_a_point_stand_apart_or_refuse) | test(=a_corner_walls_slices_stay_simple::two_orders_between_two_points_each_are_settled_at_a_point_of_one) | test(=a_corner_walls_slices_stay_simple::a_loft_whose_walls_cross_builds_and_says_nothing))) |
   (binary_id(mesh) & (test(=trimmed::collapsed_rows::a_corner_beside_an_arc_cut_by_another_sections_joint_meshes) | test(=trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings) | test(=nurbs_cert_fuzz::a_cones_certificate_dominates_its_triangles))) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file)) |
@@ -5964,7 +5976,6 @@ not (
   (binary_id(sweep::all) & test(=snowman::a_pole_to_pole_cut_of_a_ball_wedge_builds)) |
   (binary_id(step-export) & (test(=spiric::tests::the_bound_holds_the_sampled_distance) | test(=spiric::tests::the_search_stops_at_the_node_cap))) |
   (binary_id(step-import::all) & test(=spiric_roundtrip::a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume)) |
-  (binary_id(step-import) & test(=build::tests::a_ball_that_rests_in_a_bend_joins_it)) |
   (binary_id(step-import::all) & test(=each_length_is_read_in_its_own_contexts_unit::an_assembly_that_doubles_at_every_level_is_laid_out_or_refused_by_its_count)) |
   (binary_id(sweep::all) & test(=spiric_rim::a_filleted_plate_cut_beside_its_corner_exports)) |
   (binary_id(sweep::all) & test(=split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly)) |
