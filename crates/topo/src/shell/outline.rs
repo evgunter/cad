@@ -87,7 +87,8 @@ fn sign<T: Decide>(read: ShellRead, margin: Margin<T>, band: Band) -> Result<Sig
 
 /// Every place where the two outlines cross, in the order that the opened
 /// face's outline is walked; none where the two stand clear of each other.
-/// `opened_sense` is the opened face's sense of the surface.
+/// `opened_sense` is the opened face's sense of `surface`, the chart that the
+/// rim is on: a void's opened face has a chart of its own, the other way up.
 ///
 /// # Errors
 ///
@@ -97,12 +98,10 @@ fn sign<T: Decide>(read: ShellRead, margin: Margin<T>, band: Band) -> Result<Sig
 pub(super) fn crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     outlines: &Outlines,
-    opened_sense: FaceSense,
+    (surface, opened_sense): (&geom::Surface<T>, FaceSense),
     thickness: T,
     band: Band,
 ) -> Result<Vec<Cut<T>>, ShellError<T>> {
-    let face = proven(&body.loops, outlines.opened, EntityId::Loop).face;
-    let surface = body.proven_face(face).expect_described();
     let planar = matches!(surface, geom::Surface::Plane { .. });
     match crate::validate::ring_outer_contact(body, outlines.opened, outlines.hollow, band) {
         // The arms that find a crossing read a plane alone.
