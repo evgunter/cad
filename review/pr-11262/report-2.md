@@ -15,7 +15,7 @@ About 3,780 presses, 3,224 of them comparable with the last head and 3,422 with 
 | `9ef6a1c362` | 38 | 363 |
 | main | 162 | 353 |
 
-I read every kind of change of volume. All 38 against the last head are what M1 to M4, m3 and "one member comes as itself" ask for. Of the 162 against main, 159 are right, and three are d3.
+I read every kind of change of volume. All 38 against the last head are what M1 to M4, m3 and "one member comes as itself" ask for. Of the 162 against main, three are d3, and ten are worse than main (corrected after the verdict: I had counted them as right, reading by kind and not one by one). There a placed group that is not in the product lists the pattern, a second pattern repeats it, and there is a shell of each copy or of box 0: an add of the pattern places it again beside its group, where main refuses. The author had found it too.
 
 Every landed add was undone bit for bit, and saved and opened to the same volume. The second pass has a stricter check, corners of the product that stand on each other, so that a body there twice is found even where the volume looks right. It covers the group, alone and world tables but for `t_wl2`, `t_wl3`, `t_wn2`, `t_wf`, `t_gla`, which ran in the first pass only. Where a press on a *feature* doubles a body (a shell added over its box in the world, a pattern over a shell), main does the same.
 
