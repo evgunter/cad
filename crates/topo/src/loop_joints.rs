@@ -1,7 +1,7 @@
 //! **A face's loop, joint by joint, read off the body**: at each vertex
 //! of each loop of a face, the two loop edges that meet there and the
-//! third edge, the one between their two walls, read a corner or a
-//! tangent ([`face_loop_joints`]).
+//! third edge, the one between their two walls, read a corner, a tangent
+//! or a cusp ([`face_loop_joints`]).
 //!
 //! A joint is a fact of the body, so it is read where the body states
 //! it, never decided off the two loop edges' directions, which meet at
@@ -14,23 +14,25 @@
 //! or a `TangentIntersection` (a tangency); and only then the
 //! whole-edge fold ([`crate::edge_wedge()`]), whose class must be a
 //! decided crease or seam. A stored tangency is a seam or an end, and an
-//! end is a cusp of the loop, no tangent joint, so a stored tangency is
-//! read only beside the fold: the store states the tangency, and the
-//! fold must not decide an end ([`LoopJointRefusal::Cusp`]) and must
-//! have a reach to read over ([`LoopJointRefusal::Unread`]).
+//! end is where the loop turns back on itself, so a stored tangency is
+//! read beside the fold: the store states the tangency, and the fold
+//! says which of the two it is. It must have a reach to read over
+//! ([`LoopJointRefusal::Unread`]).
 
 use geom_core::Band;
 
 use crate::{Body, EdgeKey, FaceKey, LoopKey, LoopRole, VertexKey};
 
-/// **What a loop's joint is**: the two loop edges meet at a corner, or
-/// run on through it tangentially.
+/// **What a loop's joint is**: the two loop edges meet at a corner, run
+/// on through it tangentially, or turn back on each other there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoopJointKind {
     /// The walls meet at a crease: the loop turns there.
     Corner,
     /// The walls meet at a seam: the loop runs on smoothly.
     Tangent,
+    /// The walls are tangent at an end: the loop turns back on itself.
+    Cusp,
 }
 
 /// **Where a joint's kind was read**, so a reader can tell a fact the
@@ -41,9 +43,9 @@ pub enum JointRead {
     /// identity, no margin read.
     OneSurface,
     /// The third edge's stored description states it: `Intersection` a
-    /// crease, no margin read; `TangentIntersection` a tangency, which
-    /// the fold read beside it does not refute (module docs): the kind
-    /// is the store's, but the fold ran.
+    /// crease, no margin read; `TangentIntersection` a tangency, whose
+    /// fold, read beside it, says whether the walls run on or turn back
+    /// (module docs).
     Stored,
     /// The whole-edge fold decided it ([`crate::edge_wedge()`]), on a
     /// margin.
@@ -130,19 +132,6 @@ pub enum LoopJointRefusal {
         /// The fold's class.
         class: geom_brep::WedgeClass,
     },
-    /// The edge between the walls states a tangency and the fold
-    /// decides an end there: the walls turn back on each other, a cusp
-    /// of the loop, no tangent joint.
-    Cusp {
-        /// The vertex.
-        vertex: VertexKey,
-        /// The loop edge arriving.
-        arriving: EdgeKey,
-        /// The loop edge leaving.
-        leaving: EdgeKey,
-        /// The edge between their walls.
-        between: EdgeKey,
-    },
     /// The edge between the walls has no wedge to read: it carries no
     /// certified curve, a face beside it has no surface yet, or the fold
     /// it needs has no reach to read over.
@@ -211,17 +200,6 @@ impl core::fmt::Display for LoopJointRefusal {
                     }
                 }
             }
-            Self::Cusp {
-                vertex,
-                arriving,
-                leaving,
-                between,
-            } => write!(
-                f,
-                "{vertex}, where {arriving} meets {leaving}: the edge between their walls, \
-                 {between}, states a tangency where the walls turn back on each other, a cusp: \
-                 no tangent joint"
-            ),
             Self::Unread {
                 vertex,
                 arriving,
@@ -321,12 +299,6 @@ fn joint<T: crate::props::AtRestPolicy>(
             between,
             class,
         },
-        NoJoint::Cusp => LoopJointRefusal::Cusp {
-            vertex,
-            arriving: arriving_edge,
-            leaving: leaving_edge,
-            between,
-        },
         NoJoint::Unread => LoopJointRefusal::Unread {
             vertex,
             arriving: arriving_edge,
@@ -347,7 +319,6 @@ fn joint<T: crate::props::AtRestPolicy>(
 /// Why an edge between two walls makes no joint ([`wedge_of`]).
 enum NoJoint {
     Undecided(geom_brep::WedgeClass),
-    Cusp,
     Unread,
 }
 
@@ -373,7 +344,7 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     let class =
         crate::edge_wedge::edge_wedge_fold_class(body, edge, band).ok_or(NoJoint::Unread)?;
     match (stored, class) {
-        (true, C::End { .. }) => Err(NoJoint::Cusp),
+        (true, C::End { .. }) => Ok((LoopJointKind::Cusp, JointRead::Stored)),
         (true, C::Lamina) => Err(NoJoint::Undecided(class)),
         (true, _) => Ok((LoopJointKind::Tangent, JointRead::Stored)),
         (false, C::Crease) => Ok((LoopJointKind::Corner, JointRead::Fold(class))),

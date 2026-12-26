@@ -448,28 +448,35 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
     );
 }
 
-/// **A drawn cusp is no tangent joint**: the lune's kiss stores a
-/// tangency (the two walls are tangent cylinders), and the fold decides
-/// an end there, so the read refuses it as a cusp, at every lane.
+/// **A drawn cusp reads a cusp**: the lune's kiss stores a tangency (the
+/// two walls are tangent cylinders), and the fold decides an end there,
+/// so the read answers a cusp and no tangent, at every lane; the lune's
+/// other two joints are corners.
 #[test]
-fn a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay() {
+fn a_lunes_drawn_cusp_reads_a_cusp_at_f64_interval_and_in_the_replay() {
     let f = a_lune();
     for (lane, read) in [
         ("f64", at_f64(&f)),
         ("Interval", at_interval(&f)),
         ("the replay", in_the_replay(&f)),
     ] {
-        match read {
-            Err(Refused::Joint(topo::LoopJointRefusal::Cusp {
-                arriving,
-                leaving,
-                between,
-                ..
-            })) => assert!(
-                between != arriving && between != leaving,
-                "{lane}: the edge between the walls is no loop edge"
+        let loops = read.unwrap_or_else(|e| panic!("{lane}: every joint reads: {e:?}"));
+        let [(LoopRole::Outer, joints)] = loops.as_slice() else {
+            panic!("{lane}: the lune has one loop: {loops:?}")
+        };
+        let kinds = |k| joints.iter().filter(|(kind, _)| *kind == k).count();
+        assert_eq!(
+            (
+                kinds(LoopJointKind::Corner),
+                kinds(LoopJointKind::Cusp),
+                kinds(LoopJointKind::Tangent)
             ),
-            other => panic!("{lane}: the lune's cusp refuses: {other:?}"),
-        }
+            (2, 1, 0),
+            "{lane}: {joints:?}"
+        );
+        assert!(
+            joints.contains(&(LoopJointKind::Cusp, Read::Stored)),
+            "{lane}: the body states the tangency: {joints:?}"
+        );
     }
 }
