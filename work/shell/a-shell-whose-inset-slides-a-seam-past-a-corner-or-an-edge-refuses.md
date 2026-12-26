@@ -56,4 +56,5 @@ keeps the cuts its author wrote.
 What still refuses is filed:
 `a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses`,
 `two-seams-that-end-at-one-loop-vertex-part-when-shelled`,
-`a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`.
+`a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`,
+`a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`.
