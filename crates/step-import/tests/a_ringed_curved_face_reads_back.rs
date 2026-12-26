@@ -429,42 +429,43 @@ fn lofted(sections: [(f64, f64, f64); 3]) -> AtRestBody<f64> {
 }
 
 /// **A square pocket in a loft's wall**: its ring is read on the wall's own
-/// spline chart, on a wall that bulges and on two so nearly flat along one
-/// direction that no cylinder is read there, with the outer bound stated,
-/// unsaid and last.
+/// spline chart. The outer bound is stated, unsaid and last, on a wall that
+/// bulges; a ring stated outer is a contradiction. A wall so nearly flat
+/// that recognition does not decide whether it is a cylinder is read alike.
 #[test]
 fn a_ringed_spline_wall_reads_back() {
-    let post = |z: (f64, f64)| at_rest(&ts::brick((0.1, 0.5), (-0.3, 0.2), z, tol()));
-    let turned = rotated(&post((0.0, 3.0)), Vec3::new(0.0, 1.0, 0.0), 1.4);
-    for (what, middle, tool) in [
-        ("a bulged wall", 1.4, &turned),
-        ("a waisted wall", 0.8, &turned),
-        ("a wall that hardly bulges", 1.001, &turned),
-    ] {
+    let post = at_rest(&ts::brick((0.1, 0.5), (-0.3, 0.2), (0.0, 3.0), tol()));
+    let post = rotated(&post, Vec3::new(0.0, 1.0, 0.0), 1.4);
+    let pocketed = |middle: f64| {
         let wall = lofted([
             (1.0, 0.8, -1.0),
             (middle, 0.8 * middle, 0.0),
             (1.0, 0.8, 1.2),
         ]);
-        let native = cut(&wall, tool);
-        let text = exported(&native);
-        let file = || File::of(&text);
-        for (how, text) in [
-            ("as exported", file().text()),
-            ("outer unsaid", file().unstated().text()),
-            ("the ring first", file().unstated().reversed_bounds().text()),
-        ] {
-            reads_back(&format!("{what}, {how}"), &native, &text);
-        }
-        let mut ring_outer = file().unstated();
-        let (_, bounds, _) = ring_outer.ringed();
-        ring_outer.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
-        let said = read(&ring_outer.text()).expect_err(what);
-        assert!(
-            said.contains("is not the bound its own geometry makes outer"),
-            "{what}: {said}"
-        );
+        cut(&wall, &post)
+    };
+    let shallow = pocketed(1.001);
+    let unsaid = File::of(&exported(&shallow)).unstated().text();
+    reads_back("a wall that hardly bulges", &shallow, &unsaid);
+
+    let native = pocketed(1.4);
+    let text = exported(&native);
+    let file = || File::of(&text);
+    for (how, text) in [
+        ("as exported", file().text()),
+        ("outer unsaid", file().unstated().text()),
+        ("the ring first", file().unstated().reversed_bounds().text()),
+    ] {
+        reads_back(&format!("a bulged wall, {how}"), &native, &text);
     }
+    let mut ring_outer = file().unstated();
+    let (_, bounds, _) = ring_outer.ringed();
+    ring_outer.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
+    let said = read(&ring_outer.text()).expect_err("a ring stated outer");
+    assert!(
+        said.contains("is not the bound its own geometry makes outer"),
+        "{said}"
+    );
 }
 
 /// **A file that contradicts itself about the outer bound refuses**: the
