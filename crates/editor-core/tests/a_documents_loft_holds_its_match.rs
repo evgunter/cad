@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 
 use crate::fixture::{
-    in_space, index, insert, len, place, point, run, run_with_prior, scalar_of, scl, section_ids,
-    split_world as split, step,
+    ang, in_space, index, insert, len, place, point, run, run_with_prior, scalar_of, scl,
+    section_ids, split_world as split, step,
 };
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
@@ -134,11 +134,33 @@ fn lofted(a: RecipeNodeId, b: RecipeNodeId, h: f64, matching: Match) -> editor_c
     }
 }
 
+/// `profile` a unit up and spun an eighth of a radian about the first
+/// section's normal: a wall between two sides drawn parallel twists, so no
+/// two of a cut side's walls are one plane.
+fn spun(profile: RecipeNodeId) -> LoftSection<editor_core::Operand, Formula> {
+    let mut section = up(profile, 1.0);
+    section.station.push(StationMove::Spin {
+        about: Axis3::Z,
+        by: ang(0.125),
+    });
+    section
+}
+
 /// `SetLoftSections` keeping both sections of a loft and writing its
 /// match.
 fn rewritten(
     doc: &ProfileDoc,
-    [a, b, loft]: [RecipeNodeId; 3],
+    nodes: [RecipeNodeId; 3],
+    matching: Match,
+) -> Result<ProfileDoc, EditError> {
+    rewritten_on(doc, nodes, up(nodes[1], 1.0), matching)
+}
+
+/// [`rewritten`], the second section standing as `section` says.
+fn rewritten_on(
+    doc: &ProfileDoc,
+    [a, _, loft]: [RecipeNodeId; 3],
+    section: LoftSection<editor_core::Operand, Formula>,
     matching: Match,
 ) -> Result<ProfileDoc, EditError> {
     let ids = section_ids(doc, loft);
@@ -149,7 +171,7 @@ fn rewritten(
             first_id: Some(ids[0]),
             then: vec![LoftSection {
                 id: Some(ids[1]),
-                ..up(b, 1.0)
+                ..section
             }],
             matching,
             fresh: Vec::new(),
@@ -425,13 +447,21 @@ fn cut_square([p, q]: [StepId; 2], fraction: f64) -> Match {
 /// **A strut's names hold under edits that do not touch it.** Sliding it
 /// and listing the struts in another order rename nothing; dropping it
 /// takes away exactly the names that spell it; and what the corners name
-/// is what `in_order` names.
+/// is what `in_order` names. The head is spun, so the cut side's two walls
+/// twist and stay two faces.
 #[test]
 fn a_struts_names_hold_under_edits_that_do_not_touch_it() {
     let (doc, nodes, at) = cut_box("loft-match-names");
     let loft = nodes[2];
     let ids = strut_ids(&doc, loft);
     let keep: Vec<_> = ids.iter().copied().map(Some).collect();
+    let doc = rewritten_on(
+        &doc,
+        nodes,
+        spun(nodes[1]),
+        keeping(cut_square(at, 0.5), &keep),
+    );
+    let doc = doc.unwrap();
     let before = names(&doc, loft);
     let cut: BTreeSet<_> = before
         .iter()
@@ -443,17 +473,23 @@ fn a_struts_names_hold_under_edits_that_do_not_touch_it() {
     assert_eq!(cut.len(), 9, "{cut:#?}");
     assert!(cut.iter().all(|n| spells(n) == [ids[4]]), "{cut:#?}");
 
-    let slid = rewritten(&doc, nodes, keeping(cut_square(at, 0.3), &keep)).unwrap();
+    let slid = rewritten_on(
+        &doc,
+        nodes,
+        spun(nodes[1]),
+        keeping(cut_square(at, 0.3), &keep),
+    )
+    .unwrap();
     assert_eq!(names(&slid, loft), before, "sliding renames nothing");
 
     let LoftMatch::Struts(mut listed) = keeping(cut_square(at, 0.5), &keep) else {
         unreachable!()
     };
     listed.rotate_left(2);
-    let turned = rewritten(&doc, nodes, LoftMatch::Struts(listed)).unwrap();
+    let turned = rewritten_on(&doc, nodes, spun(nodes[1]), LoftMatch::Struts(listed)).unwrap();
     assert_eq!(names(&turned, loft), before, "the list's order is no name");
 
-    let whole = rewritten(&doc, nodes, LoftMatch::InOrder).unwrap();
+    let whole = rewritten_on(&doc, nodes, spun(nodes[1]), LoftMatch::InOrder).unwrap();
     let whole = names(&whole, loft);
     assert!(whole.is_superset(&(&before - &cut)));
     // The side whole again: its wall and two rims, under names that no part
@@ -463,7 +499,13 @@ fn a_struts_names_hold_under_edits_that_do_not_touch_it() {
     // A strut written again without its id is another strut.
     let mut fresh = keep.clone();
     fresh[4] = None;
-    let again = rewritten(&doc, nodes, keeping(cut_square(at, 0.5), &fresh)).unwrap();
+    let again = rewritten_on(
+        &doc,
+        nodes,
+        spun(nodes[1]),
+        keeping(cut_square(at, 0.5), &fresh),
+    )
+    .unwrap();
     assert_ne!(strut_ids(&again, loft)[4], ids[4]);
     assert!(names(&again, loft).is_disjoint(&cut));
 }
@@ -504,7 +546,12 @@ fn a_fraction_is_counted_the_way_the_side_was_drawn() {
         fraction: scl(0.25),
     };
     ends.push([quarter(&p[0]), quarter(&q[0])]);
-    let (doc, loft) = insert(doc, lofted(a, b, 1.0, struts(ends)));
+    // Spun, so that the cut side's walls stay two and the strut is there.
+    let mut node = lofted(a, b, 1.0, struts(ends));
+    if let Node::Loft { then, .. } = &mut node {
+        *then = vec![spun(b)];
+    }
+    let (doc, loft) = insert(doc, node);
     let cut = strut_ids(&doc, loft)[4];
     let ev = run(&doc, &EvalOptions::default());
     let body = body(&ev, loft);
@@ -521,9 +568,10 @@ fn a_fraction_is_counted_the_way_the_side_was_drawn() {
             else {
                 panic!("one vertex, got {entry:?}")
             };
-            let p = point(&body, *vertex);
-            (p.x, p.y)
+            point(&body, *vertex)
         })
+        .filter(|p| p.z == 0.0)
+        .map(|p| (p.x, p.y))
         .collect();
     at.dedup();
     assert_eq!(
@@ -951,7 +999,9 @@ fn corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file() {
         .iter()
         .filter(|n| n.kind == editor_core::EntityKind::Face)
         .count();
-    assert_eq!(faces, 9 + 4 + 2, "each wall and cap has a name of its own");
+    // Three of the hexagon's sides run parallel to the triangle's, and the
+    // strut across each such wall parts two triangles of one plane.
+    assert_eq!(faces, 9 - 3 + 4 + 2, "each face has a name of its own");
     let text = editor_core::save(&doc, Tol::witness()).unwrap();
     let back = editor_core::load(&text, Tol::witness()).unwrap();
     assert_eq!(names(&back, loft), before, "a file renames nothing");

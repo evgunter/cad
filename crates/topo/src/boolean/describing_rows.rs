@@ -190,17 +190,26 @@ fn a_boundary_is_read_as_it_stands() {
     assert_eq!(POINTS_WALKED.get() - walked, 2 * 6 + 6 * 4 + 2);
 }
 
-/// The unit cube under a bumped net, one top edge of it, and the plane of
+/// The unit cube under `net`, its top edge on `y = 0`, and the plane of
 /// the wall that the edge rests on moved `off` along its normal and made
 /// `wide` either way: the edge's chart as it stood, and what describing it
 /// answers.
 fn beside_a_moved_plane<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    net: &geom::NurbsSurface<f64>,
     off: T,
 ) -> (bool, Result<(), crate::merge_faces::DescribeRefusal>) {
-    let net = crate::test_support_fixtures::raised_top(0.3).fixture_at(T::from_f64);
+    let net = net.fixture_at(T::from_f64);
     let (mut body, top) = crate::test_support_fixtures::cube_topped_by::<T>(net);
+    let on_front = |e| {
+        let (a, b) = crate::query::edge_ends(&body, e);
+        [a, b].iter().all(|&v| {
+            let y = body.resolve_vertex_point(v, crate::live::Proven).y;
+            y.point_value() == T::zero().point_value()
+        })
+    };
     let (edge, wall) = body
         .edges()
+        .filter(|&(e, _)| on_front(e))
         .find_map(|(e, _)| {
             let sides = crate::readback::edge_sides_of(&body, e, body.get_edge(e).unwrap());
             match (sides.plus.face, sides.minus.face) {
@@ -209,7 +218,7 @@ fn beside_a_moved_plane<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 _ => None,
             }
         })
-        .expect("the net's edges");
+        .expect("the net's edge on the front wall");
     let key = body.get_face(wall).unwrap().surface;
     let geom::Surface::Plane { frame, .. } = body.face_surface(wall).unwrap() else {
         panic!("a cube's wall is a plane")
@@ -246,16 +255,67 @@ fn beside_a_moved_plane<T: geom_core::Decide + crate::props::AtRestPolicy>(
 fn a_chart_edge_is_kept_only_where_no_certificate_is_held() {
     use geom_core::Interval;
     let eps = Tol::witness().eps();
-    let (kept, described) = beside_a_moved_plane::<f64>(0.0);
+    let net = crate::test_support_fixtures::raised_top(0.3);
+    let (kept, described) = beside_a_moved_plane::<f64>(&net, 0.0);
     assert!(described.is_ok(), "at f64: {described:?}");
     assert!(!kept, "at f64 the edge is the crossing of its faces");
-    let (kept, described) = beside_a_moved_plane(Interval::from_bounds(-0.1 * eps, 0.1 * eps));
+    let (kept, described) =
+        beside_a_moved_plane(&net, Interval::from_bounds(-0.1 * eps, 0.1 * eps));
     assert!(described.is_ok(), "a wide plane: {described:?}");
     assert!(kept, "beside a wide plane the edge keeps its chart");
     let off = 1e3 * eps;
-    let (_, described) = beside_a_moved_plane::<f64>(off);
+    let (_, described) = beside_a_moved_plane::<f64>(&net, off);
     assert!(described.is_err(), "an edge off its plane at f64");
     let wide = Interval::from_bounds(off - 0.1 * eps, off + 0.1 * eps);
-    let (_, described) = beside_a_moved_plane(wide);
+    let (_, described) = beside_a_moved_plane(&net, wide);
     assert!(described.is_err(), "an edge off its plane at an enclosure");
+}
+
+/// **An edge that keeps its chart beside a net is held to its plane**: at
+/// `f64` where the two faces meet smoothly, whose tangency no rule reads
+/// beside a spline, and at a dual, which reads no dihedral there at all. The
+/// edge stays as it is described only while its curve lies on the plane that
+/// is its other face. On it, and 0.9 tolerances off, it stays; 3 off is
+/// undecided; 30, and a millimetre, are off.
+///
+/// Red where the edge keeps its chart and nothing reads it on the plane.
+#[test]
+fn an_edge_that_keeps_its_chart_is_held_to_its_plane() {
+    use crate::merge_faces::DescribeRefusal;
+    use geom_core::{Dual64, Real};
+    type At = fn(f64) -> (bool, Result<(), DescribeRefusal>);
+    let smooth: At = |off| {
+        let net = crate::test_support_fixtures::overhung_top(0.3);
+        beside_a_moved_plane::<f64>(&net, off)
+    };
+    let dual: At = |off| {
+        let net = crate::test_support_fixtures::raised_top(0.3);
+        beside_a_moved_plane(&net, Dual64::from_f64(off))
+    };
+    let eps = Tol::witness().eps();
+    for (what, at) in [("smooth at f64", smooth), ("at a dual", dual)] {
+        for off in [0.0, 0.9 * eps] {
+            let (kept, described) = at(off);
+            assert!(described.is_ok(), "{what}, {off:e} off: {described:?}");
+            assert!(kept, "{what}, {off:e} off");
+        }
+        let (_, described) = at(3.0 * eps);
+        assert!(
+            matches!(described, Err(DescribeRefusal::OffFace { .. })),
+            "{what}, in the band: {described:?}"
+        );
+        for off in [30.0 * eps, 1e-3] {
+            let (_, described) = at(off);
+            assert!(
+                matches!(
+                    described,
+                    Err(DescribeRefusal::Failed {
+                        failure: crate::merge_faces::EdgeDescribeFailure::Pair,
+                        ..
+                    })
+                ),
+                "{what}, {off:e} off: {described:?}"
+            );
+        }
+    }
 }

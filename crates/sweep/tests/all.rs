@@ -224,6 +224,10 @@ mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
 mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+#[path = "a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones.rs"]
+mod a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones;
+#[path = "a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones.rs"]
+mod a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones;
 #[path = "a_loop_past_an_open_wedge_is_out_at_a_dual.rs"]
 mod a_loop_past_an_open_wedge_is_out_at_a_dual;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
@@ -588,6 +592,8 @@ mod join_door_is_whole;
 mod lane1_r2_probes;
 #[path = "line_contact_support.rs"]
 mod line_contact_support;
+#[path = "long_edges_drawn_over_two_tied_solids.rs"]
+mod long_edges_drawn_over_two_tied_solids;
 #[path = "offb_r1_loft_probes.rs"]
 mod offb_r1_loft_probes;
 #[path = "offc_r1_probes.rs"]
@@ -768,6 +774,8 @@ mod two_loft_walls_on_one_net_read_as_one;
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
 mod two_rods_one_tilted_union;
+#[path = "two_round_rods_that_cross.rs"]
+mod two_round_rods_that_cross;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]

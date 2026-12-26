@@ -273,7 +273,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
 /// arc's image holds some thousands of knots, which the measure's cost
 /// does not follow. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show
-/// (`pair_section::spline_implicit::cells::rows`); a run that read a
+/// (`pair_section::cells::rows`); a run that read a
 /// site on both arcs would abort in the join, before either stop.
 ///
 /// Red against: a carry that holds no two arcs apart, where a site on

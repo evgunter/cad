@@ -1375,6 +1375,7 @@ pub(crate) fn merge_reads(refusal: &topo::MergeCoplanarError) -> bool {
         | E::UnsupportedConfiguration { .. }
         | E::PeriodClosure { .. }
         | E::CapWithNoVertex { .. }
+        | E::WithheldRunNotWhole { .. }
         | E::Op { .. }
         | E::PairExtentUnread { .. }
         | E::MergedFaceRoleAmbiguous { .. }

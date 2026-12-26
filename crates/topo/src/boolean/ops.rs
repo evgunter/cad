@@ -4561,6 +4561,41 @@ fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
     )
 }
 
+/// **Holds an edge that keeps its chart to its faces' analytic surfaces**,
+/// `sides`: `carrier` within the band of each over all of `interval`
+/// ([`geom_brep::ValueLanes::within_band`], on the value channel). The
+/// image holds the edge to the chart that it cites and to nothing else, and
+/// a merge can have made the plane beside that chart another than the one
+/// the edge was built on.
+fn held_to_its_faces<T: Decide + crate::props::AtRestPolicy>(
+    edge: crate::entity::EdgeKey,
+    carrier: &geom::Curve3<T>,
+    interval: (T, T),
+    sides: [&geom::Surface<T>; 2],
+    band: Band,
+) -> Result<(), DescribeRefusal> {
+    let off = || DescribeRefusal::failed(edge, EdgeDescribeFailure::Pair);
+    let analytic = sides.into_iter().filter(|s| s.spline_chart().is_none());
+    for surface in analytic {
+        match T::within_band(
+            geom_brep::Reader::EdgeOperand,
+            &carrier.value_view(),
+            (interval.0.without_tangent(), interval.1.without_tangent()),
+            &surface.value_view(),
+            band,
+        ) {
+            Ok(geom_brep::BandReading::Within { .. }) => {}
+            Err(geom_brep::BandRefusal::Gap(diag)) => {
+                return Err(DescribeRefusal::off_face(edge, diag));
+            }
+            Ok(geom_brep::BandReading::Off { .. }) | Err(geom_brep::BandRefusal::Limit(_)) => {
+                return Err(off());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
 /// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
@@ -4572,7 +4607,8 @@ fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
 /// certified as it stands, and keeps that description where this scalar
 /// cannot give it another: beside a spline face with no spline lane to
 /// read the dihedral by ([`crate::props::AtRestPolicy::nurbs_lane`],
-/// a dual), or
+/// a dual), smooth beside one, whose tangency no rule here reads, each once
+/// the edge is read on its analytic face ([`held_to_its_faces`]); or
 /// transverse where the gate read the edge on both faces and holds no
 /// certificate that they cross along it alone ([`no_certificate_here`], an
 /// enclosure). A certificate that is read and fails refuses. `skipped` is
@@ -4629,11 +4665,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             )
         });
         let beside_a_spline = [surf1, surf2].iter().any(|s| s.spline_chart().is_some());
-        if rests_on_a_side && beside_a_spline && T::nurbs_lane().is_none() {
-            continue;
-        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
+        if rests_on_a_side && beside_a_spline && T::nurbs_lane().is_none() {
+            held_to_its_faces(edge, carrier, interval, [surf1, surf2], band)?;
+            continue;
+        }
         let reach_read =
             pass.points()
                 .wedge_reach([sides.plus.face, sides.minus.face], carrier, interval, band);
@@ -4689,6 +4726,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     }
                     Ok(_) => {}
                 }
+            }
+            // The must-carry rule reads a face by its implicit form, which a
+            // spline has not, so it demands no tangency of the pair, and the
+            // image on a side's chart is where the edge rests.
+            geom_brep::DihedralClass::Smooth if rests_on_a_side && beside_a_spline => {
+                held_to_its_faces(edge, carrier, interval, [surf1, surf2], band)?;
             }
             geom_brep::DihedralClass::Smooth => {
                 // F1 (the declared-merge SKIP lane): a SURVIVING

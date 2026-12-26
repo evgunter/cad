@@ -1,6 +1,6 @@
 //! **A cone across a lofted wall is joined on the pair's section
-//! value.** The loft prism's walls are held as splines, its two flat ones
-//! too (`loft_prism_on_nets`); a cone standing through
+//! value.** The loft prism's two flat walls are stored as planes, and are
+//! read as splines too (`loft_prism_on_nets`); a cone standing through
 //! the prism's floor beside a wall meets the wall in an arc from the
 //! floor's rim back to it, which the join reads as the carried component
 //! the section value lists. Every operation builds, at the volume an
@@ -8,8 +8,7 @@
 //! nappe of its frame. The section is of carriers, and a cone's carrier
 //! has a second nappe its face does not hold: a cone wholly inside the
 //! prism, whose far nappe alone meets a wall, joins as the nested bodies
-//! it is. The prism as the loft stores it has planes for its flat walls,
-//! and there the join has no carrier for the hyperbola and refuses typed.
+//! it is.
 //!
 //! Each run is at the witness tolerance. Red against main before the
 //! arm took a cone, where a germ on a cone and a spline has no frame
@@ -17,7 +16,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use sweep::test_support::{finished, loft_prism_on_nets, revolved_about_y};
+use sweep::test_support::{finished, loft_prism, loft_prism_on_nets, revolved_about_y};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The loft prism's volume in closed form: `4 + 3v(1 − v)` square metres
@@ -96,37 +95,49 @@ fn cone_inside_the_prism(inside: impl Fn(f64) -> f64) -> f64 {
 }
 
 /// **Every operation of the prism and `cone` builds a body tier 3 holds,
-/// at the volume `common`, their common part, gives it**; an empty
-/// difference builds no body, and is the volume 0.
-fn every_operation_builds(
+/// at the volume `common`, their common part, gives it**, the prism's flat
+/// walls stored as planes and as splines; an empty difference builds no
+/// body, and is the volume 0.
+fn every_operation_builds(what: &str, cone: &AtRestBody<f64>, volumes: (f64, f64), t: Tol) {
+    for (walls, prism) in [
+        ("plane walls", loft_prism(t)),
+        ("spline walls", loft_prism_on_nets(t)),
+    ] {
+        let prism = finished("the loft prism", prism, t);
+        every_operation_with(&format!("{what}, {walls}"), &prism, cone, volumes, t);
+    }
+}
+
+/// [`every_operation_builds`] for one `prism`.
+fn every_operation_with(
     what: &str,
+    prism: &AtRestBody<f64>,
     cone: &AtRestBody<f64>,
     (cone_volume, common): (f64, f64),
     t: Tol,
 ) {
-    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     type Run = Result<BooleanResult<f64>, BooleanError>;
     type Row<'a> = (&'a str, &'a dyn Fn() -> Run, f64);
     let rows: [Row<'_>; 5] = [
         (
             "prism ∪ cone",
-            &|| topo::union(&prism, cone, t),
+            &|| topo::union(prism, cone, t),
             PRISM_VOLUME + cone_volume - common,
         ),
         (
             "cone ∪ prism",
-            &|| topo::union(cone, &prism, t),
+            &|| topo::union(cone, prism, t),
             PRISM_VOLUME + cone_volume - common,
         ),
-        ("prism ∩ cone", &|| topo::intersect(&prism, cone, t), common),
+        ("prism ∩ cone", &|| topo::intersect(prism, cone, t), common),
         (
             "prism ∖ cone",
-            &|| topo::subtract(&prism, cone, t),
+            &|| topo::subtract(prism, cone, t),
             PRISM_VOLUME - common,
         ),
         (
             "cone ∖ prism",
-            &|| topo::subtract(cone, &prism, t),
+            &|| topo::subtract(cone, prism, t),
             cone_volume - common,
         ),
     ];
@@ -209,39 +220,6 @@ fn a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation() {
     );
 }
 
-/// **On the plane that the loft stores for its flat wall, the same cuts
-/// refuse by name**: a plane and a cone meet in a hyperbola, which the
-/// section carries no edge for, as an extrusion's wall and a cone do.
-#[test]
-fn a_cone_across_a_lofts_plane_wall_refuses_its_hyperbola() {
-    let t = Tol::witness();
-    let prism = finished("the loft prism", sweep::test_support::loft_prism(t), t);
-    for (what, cone) in [
-        ("the mirror nappe", standing(0.1, 0.9, t)),
-        ("the opening nappe", hanging(0.1, 0.9, t)),
-    ] {
-        for (op, ran) in [
-            ("∪", topo::union(&prism, &cone, t)),
-            ("∩", topo::intersect(&prism, &cone, t)),
-            ("∖", topo::subtract(&prism, &cone, t)),
-        ] {
-            assert!(
-                matches!(
-                    ran,
-                    Err(BooleanError::GermSectionOpenConic {
-                        a_kind: geom::SurfaceKind::Plane,
-                        b_kind: geom::SurfaceKind::Cone,
-                        conic: geom_brep::OpenConic::Hyperbola,
-                        ..
-                    })
-                ),
-                "{what}: prism {op} cone: {:?}",
-                ran.err()
-            );
-        }
-    }
-}
-
 /// **A cone across the prism's ruled wall and its floor**: at height `z`
 /// the wall's line runs from `(1, 1)` to `(1 + k, −1)`,
 /// `k = 0.375·z(2 − z)`, so the wall is no quadric and the arc no conic. The
@@ -253,8 +231,10 @@ fn a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation() {
         let k = 0.375 * z * (2.0 - z);
         0.9 * k / k.hypot(2.0)
     };
-    every_operation_builds(
+    // The wall is a net in the prism as stored.
+    every_operation_with(
         "the ruled wall",
+        &finished("the loft prism", loft_prism(t), t),
         &standing(1.0, 0.1, t),
         (STANDING, cone_inside_the_prism(inside)),
         t,

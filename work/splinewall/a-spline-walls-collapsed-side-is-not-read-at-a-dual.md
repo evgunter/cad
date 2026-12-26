@@ -54,10 +54,6 @@ not beside it.
 (`a_wall_comes_to_a_corner_at_every_scalar`) pins the refusal, so it goes
 red when this lands.
 
-**A loft stores a flat wall as a plane since SECTARMS' `a-lofts-flat-wall-is-stored-as-a-spline`**, so the
-third loft of the table builds at a dual, and the row pins the refusal on nets. What is left is a wall that
-is a net: a piece of a cone from an arc to a corner, and a twisted wall beside a pinned one.
-
 ## 2026-12-26 — taken by SPLINEWALL, and P1
 
 Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg (a spline meridian that ends on the axis) builds at `f64`
@@ -66,3 +62,7 @@ one, while the same wall clear of the axis finishes at the dual, so
 the cause is likely this one (not traced). The egg
 has to build at every lane scalar (`the-egg-and-the-elliptic-prism-meet-the-bar`), so
 this row blocks it. Moved here from DUALFINISH by `git mv`.
+
+**A loft stores a flat wall as a plane since SECTARMS' `a-lofts-flat-wall-is-stored-as-a-spline`**, so the
+third loft of the table builds at a dual, and the row pins the refusal on nets. What is left is a wall that
+is a net: a piece of a cone from an arc to a corner, and a twisted wall beside a pinned one.

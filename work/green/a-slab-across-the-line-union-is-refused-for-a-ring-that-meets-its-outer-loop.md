@@ -21,3 +21,8 @@ Four closed rows on this test were about a volume off its pin. This is
 another failure: the union no longer builds. Not bisected. Found by PERF's
 own-pairs lane (PR 10591), whose change does not cause it: the row fails
 alike with and without it.
+
+**2026-12-26:** `a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`
+in the same file is refused the same way, at the same member and on two
+faces. Seen by SECTARMS on PR 11433, which changes how a loft's walls are
+stored; neither row holds a loft. Not run on plain main.
