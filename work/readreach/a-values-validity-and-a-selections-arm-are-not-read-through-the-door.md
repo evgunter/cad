@@ -66,57 +66,51 @@ Ends whose expression holds an open selector, of the ends asked:
 Whether an unsettled sign over one would settle with the arm read
 through the door was not measured.
 
-## Closed (2026-12-26): a selection's arm was the readers' already, but for one case
+## Closed (2026-12-26, PR 11645)
 
-**Where the arm is read.** Every read of a moving value is the door's
-since PR 9980, and the door's walk (`walk` and `node` in
-`crates/geom-core/src/sym/read.rs`) takes the arm of a `select`, `min`,
-`max`, `abs` and `copysign` from its own reading of the selector. The
-number a selection is made with may still be the hull of its arms, and
-no reader answers with it. Counted at the door, with the selector's own
-interval open: about 0.33 M arms decided over 97 editor-core interval
-tests, and 1.38 M over the corpus documents (each variable moved, 45 s a
-document, so not every variable), every one with ends. Sweep's boxed
-tests have 621 without, where the arm taken has no value itself. An
-expression that holds an iterate is E12's exception and is read on its
-number.
+**The arm is read where the value is.** The number a selection is made
+with may be the hull of its arms, and stays so. The door's walk (`walk` and
+`node`, `crates/geom-core/src/sym/read.rs`) takes the arm, and every read of
+a moving value's ends, validity and sign is met with it. Two places did
+not conform and now do:
 
-**What did not conform**: `min` and `max` were ordered by their
-operands' ranges and not by the difference, so `max(x, x + ½)` over a
-box was read as both arms. The difference decides it now. The arm is
-taken so 3,987 times over the same 97 tests, and no verdict, leaf count
-or printed table of them moves.
+- `min` and `max` were ordered by their operands' ranges and not by the
+  difference, so `max(x, x + ½)` was read as both arms.
+- `Real::left_out` made its opaque remainder from the bound's own number,
+  which no later read could narrow. It takes the bound's ends.
 
-**The makers this row names:**
+**What still reads the number itself**, from a search for its readers
+(`own_number`, `Sym::value`, `point_value`, the hull, the `LaneBox` impls):
 
-- `select_le_zero`, `min`, `max`: the number is made as the plain run
-  makes it, and stays so. Taking the arm there instead certifies the same
-  leaves of the tilted cut (± 0.025 to ± 0.4) and the three-parameter
-  plate, and takes a quarter to three fifths longer over five timings (an
-  upper bound: the trial walked more than it had to).
-- `sym/signed.rs`'s `enclose_form_deep`: read from enclosures of the
-  arguments' forms, not from the value's interval.
-- `Period::run_from` and the other choices of `Period` leave the value
-  world (a count, a branch). Each is asked as a sign, and so reads the
-  door in full already. Nothing is added to any record.
+- a value whose expression holds an iterate, E12's own exception, and a
+  margin from `Decide::free_identity`, whose number bounds another real
+  than its expression (E12 states both);
+- `SpanLocate::point_value`, `plain_constant` and `Real::same_number`,
+  which name the number the build computed with, and answer at a point;
+- a number made from other numbers (each operation's, a hull's, a meet's),
+  whose own reads are the door's again;
+- `SolveScalar::upper`
+  (`work/msolve/a-mate-on-an-axis-reads-an-upper-end-as-a-sign-past-the-read-door.md`),
+  and beside it `quoted`, a proposal that is checked, and `exactly_zero`,
+  which answers only at `[0, 0]`;
+- an arm whose selector is a meet of two readings, which is taken from the
+  expression alone
+  (`an-arm-chosen-by-a-met-value-is-taken-from-its-expression-alone`).
 
-**The unsettled asks.** The two counts are M26's, before the door read
-ends. Counted again (default ε, before the change above) over the plate
-whose hole moves, the gather, the half ball on a rod, the moved pocket and
-the tilted cut at ± 0.2 and ± 0.4:
+**The makers named above** need no change. `Period`'s choices are asked as
+signs, and `enclose_form_deep` reads its arguments' forms.
+
+**The unsettled asks**, recounted (default ε; a plate whose hole moves, the
+gather, a half ball on a rod, the moved pocket, the tilted cut at ± 0.2 and
+± 0.4):
 
 - `period_near_mark`, 95: nearly all are a value within rounding (about
-  1e-14) of half a period from its reference, and a few a box that really
-  spans it. `near` takes the upper copy, and either copy names the same
-  point. 52 hold a selector.
+  1e-14) of half a period from its reference, and a few a box that spans
+  it. `near` takes the upper copy, and either copy names the same point.
 - `curve_pair_span_end_side`, 16: a box whose parameter really passes the
-  end of its span (−0.01 to 0.15). None holds a selector.
+  end of its span.
 
-Reading every open `select` by its normal form as well settles none of
-them, nor any sign the tilted cut leaves open over a selector (4 of 94 at
-± 0.2, 14 of 2,748 at ± 0.4). The segment boss and the rounded pad left no
-sign open in the runs made here, so the table's 2 and 12 are not
-explained.
-
-What is left, a selector that is zero at every member, is on
-`a-selections-value-over-a-box-is-the-hull-of-its-arms`.
+A `select` read harder, by its normal form, settles none of them. The
+table's 2 (segment boss) and 12 (rounded pad) are not explained: neither
+left a sign open in these runs. A selector that is zero at every member is
+on `a-selections-value-over-a-box-is-the-hull-of-its-arms`.
