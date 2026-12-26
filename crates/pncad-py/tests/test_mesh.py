@@ -440,7 +440,7 @@ class TestATriangleWithNoAreaInTheFileIsNotWritten(unittest.TestCase):
     def stepped(self, x):
         doc = Doc()
         outline = (
-            Open.at((x * m, 0 * m))
+            start((x * m, 0 * m))
             .line_to(((x + 1.0) * m, 0 * m))
             .line_to(((x + 1.0) * m, 1 * m))
             .line_to(((x + 1.0 - 1e-5) * m, 1 * m))
