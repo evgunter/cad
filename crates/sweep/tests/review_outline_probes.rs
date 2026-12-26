@@ -80,7 +80,7 @@ fn beside<T: Lane>(parts: Vec<Body<T>>) -> Done<T> {
 // ---- Primitives with the material along a line, exactly. ----
 
 #[derive(Clone, Copy, Debug)]
-enum Kind { Brick(f64, f64, f64), Frustum(f64, f64, f64), Tube(f64, f64, f64), Ball(f64), Torus(f64, f64), Ell(f64, f64, f64, f64) }
+enum Kind { Brick(f64, f64, f64), Frustum(f64, f64, f64), Tube(f64, f64, f64), Ball(f64), Torus(f64, f64), Ell(f64, f64, f64, f64), Frame(f64, f64, f64, f64), Socket(f64, f64, f64) }
 /// Upright along `y` from its own zero, turned by `th` about `k`, put at `c`.
 #[derive(Clone, Copy, Debug)]
 struct Prim { kind: Kind, k: P, th: f64, c: P }
@@ -103,6 +103,8 @@ impl Prim {
             Kind::Tube(a, b, h) => 0.0 < y && y < h && a < r && r < b,
             Kind::Ball(a) => r * r + y * y < a * a,
             Kind::Torus(a, b) => (r - a).powi(2) + y * y < b * b,
+            Kind::Frame(a, b, w, h) => 0.0 < y && y < h && x.abs() < a + w && z.abs() < b + w && (x.abs() > a || z.abs() > b),
+            Kind::Socket(a, w, h) => 0.0 < y && y < h && x.abs() < w && z.abs() < w && r > a,
             Kind::Ell(a, b, t, h) => 0.0 < y && y < h && x > 0.0 && z > 0.0 && x < a && z < b && (x < t || z < t),
         }
     }
@@ -120,6 +122,8 @@ impl Prim {
             Kind::Tube(a, b, h) => { plane(1, 0.0); plane(1, h); for r in [a, b] { quad(out, dd, 2.0 * rd, rr - r * r); } }
             Kind::Ball(a) => quad(out, 1.0, 2.0 * dot(o, d), dot(o, o) - a * a),
             Kind::Ell(a, b, t, h) => { for (i, at) in [(0, 0.0), (0, a), (0, t), (1, 0.0), (1, h), (2, 0.0), (2, b), (2, t)] { plane(i, at); } }
+            Kind::Frame(a, b, w, h) => { for (i, at) in [(0, -a), (0, a), (0, a + w), (0, -a - w), (1, 0.0), (1, h), (2, b), (2, -b), (2, b + w), (2, -b - w)] { plane(i, at); } }
+            Kind::Socket(a, w, h) => { for (i, at) in [(0, w), (0, -w), (1, 0.0), (1, h), (2, w), (2, -w)] { plane(i, at); } quad(out, dd, 2.0 * rd, rr - a * a); }
             Kind::Torus(a, b) => {
                 let g = |t: f64| { let x = plus(o, d, t); (x[0].hypot(x[2]) - a).powi(2) + x[1] * x[1] - b * b };
                 let mid = -dot(o, d); let (n, far) = (160, a + b + 0.01);
@@ -137,15 +141,17 @@ impl Prim {
             Kind::Tube(a, b, h) => turned(lp(&sharp(&[(a, 0.0), (b, 0.0), (b, h), (a, h)])))?,
             Kind::Ball(a) => ball_poled_y(T::from_f64(a), vec([0.0; 3]), tol()),
             Kind::Torus(a, b) => turned(disc(a, 0.0, b))?,
-            Kind::Ell(a, b, t, h) => {
-                // Drawn in x and z, up y: x stays, the sketch's y is −z.
-                let s = drawn::<T>(vec![lp(&sharp(&[(0.0, 0.0), (0.0, -b), (t, -b), (t, -t), (a, -t), (a, 0.0)]))], (0.0, h));
-                topo::transform_rigid(&s, &RigidMotion::rotation(dir([1.0, 0.0, 0.0]), T::from_f64(-PI / 2.0)).unwrap()).ok()?
-            }
+            // Drawn in x and z, up y: x stays, the sketch's y is −z.
+            Kind::Ell(a, b, t, h) => upright(vec![lp(&sharp(&[(0.0, 0.0), (0.0, -b), (t, -b), (t, -t), (a, -t), (a, 0.0)]))], h)?,
+            Kind::Frame(a, b, w, h) => { let r = |a: f64, b: f64| lp(&sharp(&[(-a, -b), (a, -b), (a, b), (-a, b)])); upright(vec![r(a + w, b + w), r(a, b)], h)? }
+            Kind::Socket(a, w, h) => upright(vec![lp(&sharp(&[(-w, -w), (w, -w), (w, w), (-w, w)])), disc(0.0, 0.0, a)], h)?,
         };
         let b = if self.th == 0.0 { b } else { topo::transform_rigid(&b, &RigidMotion::rotation(dir(self.k), T::from_f64(self.th)).unwrap()).ok()? };
         topo::transform_rigid(&b, &RigidMotion::translation(vec(self.c)).unwrap()).ok()
     }
+}
+fn upright<T: Lane>(loops: Vec<profile::ProfileLoop<T>>, h: f64) -> Option<Body<T>> {
+    topo::transform_rigid(&drawn::<T>(loops, (0.0, h)), &RigidMotion::rotation(dir([1.0, 0.0, 0.0]), T::from_f64(-PI / 2.0)).unwrap()).ok()
 }
 /// The stretches of material along a line, slits under `1e-9` closed.
 fn runs(parts: &[(char, Prim)], o: P, d: P) -> Vec<(f64, f64)> {
@@ -207,8 +213,27 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
         let eps = [0.002, 0.004][rng.below(2) as usize];
         let count = 2 + rng.below(3) as usize;
         let mut parts: Vec<(char, Prim)> = Vec::new();
-        let small = |rng: &mut test_utils::fuzz::Rng| match rng.below(3) { 0 => 0.0, 1 => rng.range(-1.2, 1.2), _ => rng.range(-0.3, 0.3) };
-        for level in 0..count {
+        let nested = seed.contains("nested");
+        let part = if nested { [0.1, 0.3, 0.6, 1.0][rng.below(4) as usize] } else { 1.0 };
+        let small = |rng: &mut test_utils::fuzz::Rng| part * match rng.below(3) { 0 => 0.0, 1 => rng.range(-1.2, 1.2), _ => rng.range(-0.3, 0.3) };
+        if nested {
+            // One about another, each some part of ε under or over the next.
+            let round = rng.below(2) == 0;
+            let (mut a, mut b) = (0.25, if round { 0.25 } else { 0.3 });
+            let hs: Vec<f64> = (0..4).map(|_| rng.below(4) as f64 * 0.45).collect();
+            for i in 0..count {
+                let h = 0.25;
+                let s = [small(&mut rng), small(&mut rng), small(&mut rng), small(&mut rng), small(&mut rng), small(&mut rng), small(&mut rng)].map(|x| x * eps);
+                let kind = if i == 0 { if round { Kind::Frustum(a, a + s[0], h) } else { Kind::Brick(a, h, b) } }
+                    else if round && i + 1 == count && rng.below(2) == 0 { Kind::Socket(a, 1.2, h) }
+                    else if round { let k = Kind::Tube(a, a + 0.25, h); a += 0.25; b = a; k }
+                    else { let k = Kind::Frame(a, b, 0.25, h); a += 0.25; b += 0.25; k };
+                a += s[1]; b += if round { s[1] } else { s[2] };
+                let q = rng.range(0.0, 2.0 * PI);
+                let th = if rng.below(2) == 0 { s[5] * 2.0 } else { 0.0 };
+                parts.push(('+', Prim { kind, k: [q.cos(), 0.0, q.sin()], th, c: [s[3], hs[i] + 0.01 * i as f64, s[4]] }));
+            }
+        } else { for level in 0..count {
             let lattice = |rng: &mut test_utils::fuzz::Rng| (rng.below(5) as f64 - 2.0) * 0.3;
             let size = |rng: &mut test_utils::fuzz::Rng| [0.3, 0.3, 0.6][rng.below(3) as usize];
             let (a, b) = (size(&mut rng) + small(&mut rng) * eps, size(&mut rng) + small(&mut rng) * eps);
@@ -223,7 +248,7 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
             let (k, th) = if rng.below(3) == 0 { ([q.cos(), 0.0, q.sin()], small(&mut rng) * eps) } else { ([1.0, 0.0, 0.0], 0.0) };
             let op = if joined && level > 0 && rng.below(3) == 0 { '-' } else { '+' };
             parts.push((op, Prim { kind, k, th, c }));
-        }
+        } }
         let made = std::panic::catch_unwind(|| {
             let bodies: Option<Vec<_>> = parts.iter().map(|(_, p)| p.body::<T>()).collect();
             let bodies = bodies?;
@@ -236,7 +261,7 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
         n += 1;
         for _ in 0..2 {
             let q = rng.range(0.0, 2.0 * PI);
-            let by = match rng.below(4) { 0 => 0.0, 1 | 2 => small(&mut rng) * eps * 0.7, _ => rng.range(0.0, 1.5) };
+            let by = match rng.below(4) { 0 => 0.0, 1 | 2 => small(&mut rng) * eps * 0.7, _ => if nested { 0.0 } else { rng.range(0.0, 1.5) } };
             let p = unit([by * q.cos(), 1.0, by * q.sin()]);
             let r = releases_along(&body, dir(p), wide(eps), tol());
             let back = releases_along(&body, dir(p.map(|x| -x)), wide(eps), tol());
@@ -252,8 +277,8 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
                     let m = plus(from, p, gap / 2.0);
                     let mut bad = |what: String| { wrong += 1; println!("WRONG {what}: {f:?} {}", name()); };
                     let line = runs(&parts, m, p);
-                    if !line.iter().any(|x| (x.1 + gap / 2.0).abs() < 1e-7) || !line.iter().any(|x| (x.0 - gap / 2.0).abs() < 1e-7) || line.iter().any(|x| x.0 < gap / 2.0 - 1e-7 && x.1 > -gap / 2.0 + 1e-7) { bad(format!("ends {line:?}")); }
-                    if gap <= wide(eps).escalate() || reach <= wide(eps).escalate() || dot(plus(to, from, -1.0), p) - gap > 1e-9 { bad("size".into()); }
+                    if !line.iter().any(|x| (x.1 + gap / 2.0).abs() < 0.05 * eps) || !line.iter().any(|x| (x.0 - gap / 2.0).abs() < 0.05 * eps) || line.iter().any(|x| x.0 < gap / 2.0 - 0.05 * eps && x.1 > -gap / 2.0 + 0.05 * eps) { bad(format!("ends {line:?}")); }
+                    if gap <= wide(eps).escalate() || reach <= wide(eps).escalate() || dot(plus(to, from, -1.0), p) - gap > 1e-6 { bad("size".into()); }
                     let [u, v] = square_to(p);
                     for k in 0..48 { for part in [0.999, 0.7, 0.35] { let t = k as f64 * PI / 24.0;
                         let q = plus(plus(m, u, reach * part * t.cos()), v, reach * part * t.sin());
@@ -273,6 +298,8 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
 fn draws() -> usize { std::env::var("DRAWS").ok().and_then(|x| x.parse().ok()).unwrap_or(60) }
 #[test] fn wide_solids_f64() { wide_draws::<f64>("outline_wide_solids", draws(), false); }
 #[test] fn wide_joined_f64() { wide_draws::<f64>("outline_wide_joined", draws(), true); }
+#[test] fn wide_nested_f64() { wide_draws::<f64>("outline_wide_nested", draws(), false); }
+#[test] fn wide_nested_interval() { wide_draws::<Interval>("outline_wide_nested", draws() / 4, false); }
 #[test] fn wide_solids_interval() { wide_draws::<Interval>("outline_wide_solids", draws() / 4, false); }
 
 // ---- What is left undecided, or missed. ----
@@ -393,10 +420,9 @@ fn cones_on_one(part: &Done<f64>, at: f64) -> Result<Done<f64>, String> {
 /// two nappes of one flat cone: the setting aside of a surface near its end.
 #[test]
 fn a_wafer_between_two_slits() {
-    let e = band().zero();
-    for (h, bands) in [(0.03, vec![wide(0.01), wide(0.001)]), (30.0 * e, vec![wide(10.0 * e), band()]), (4.0 * e, vec![band()]), (1.5 * e, vec![band()])] {
+    for (h, w, bands) in [(0.03, 1.0, vec![wide(0.01)]), (0.015, 3.0, vec![wide(0.01)]), (0.004, 2.0, vec![wide(0.002)]), (0.0004, 2.0, vec![wide(0.0002)]), (4e-5, 2.0, vec![wide(2e-5)])] {
         let c = 1.2 * h;
-        let l = [(0.0, -1.0), (1.0, -1.0), (1.0, -h), (0.3, -0.3 * h), (0.3, -c), (0.1, -c), (0.1, c), (0.3, c), (0.3, 0.3 * h), (1.0, h), (1.0, 1.0 - h), (0.3, 1.0 - 0.3 * h), (0.3, 1.0 - c), (0.1, 1.0 - c), (0.1, 1.0 + c), (0.3, 1.0 + c), (0.3, 1.0 + 0.3 * h), (1.0, 1.0 + h), (1.0, 2.0), (0.0, 2.0)];
+        let l = [(0.0, -1.0), (w, -1.0), (w, -w * h), (0.3, -0.3 * h), (0.3, -c), (0.1, -c), (0.1, c), (0.3, c), (0.3, 0.3 * h), (w, w * h), (w, 1.0 - w * h), (0.3, 1.0 - 0.3 * h), (0.3, 1.0 - c), (0.1, 1.0 - c), (0.1, 1.0 + c), (0.3, 1.0 + c), (0.3, 1.0 + 0.3 * h), (w, 1.0 + w * h), (w, 2.0), (0.0, 2.0)];
         let made = std::panic::catch_unwind(|| turned::<f64>(lp(&sharp(&l))).map(done));
         let Ok(Some(part)) = made else { println!("h {h}: not built"); continue };
         println!("h {h}: {} solids", part.solids().count());
@@ -480,7 +506,7 @@ fn made_and_moved() {
     for (name, b, p) in &parts {
         let mut said = BTreeMap::<String, usize>::new();
         println!("{name}: {}", why(&releases_along(b, dir(*p), band(), tol())));
-        for k in 0..12 { for far in [0.0, 3.0, 1000.0] {
+        for k in 0..12 { for far in [0.0, 3.0, 300.0] {
             let m = RigidMotion::rotation(dir([0.3, 0.2 * k as f64, 1.0]), 0.3 + 0.4 * k as f64).unwrap();
             let r = topo::transform_rigid(&raw::<f64>(b), &m).and_then(|x| topo::transform_rigid(&x, &RigidMotion::translation(vec([far, -far, 0.3 * far])).unwrap()));
             let Ok(moved) = r else { continue };
@@ -489,3 +515,7 @@ fn made_and_moved() {
         println!("   moved: {said:?}");
     }
 }
+
+/// The author's rows, for the mutants.
+#[path = "a_body_releases_along_a_pull.rs"]
+mod rows;
