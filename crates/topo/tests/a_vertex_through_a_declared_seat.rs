@@ -6,8 +6,8 @@
 //! minted at it, and every operation runs on the whole body, the seat's
 //! record carried (`vtxfac::Wall`).
 //!
-//! - **Built**: the seat cut by a post, a pin, a bead, an over or a cap
-//!   keeps both pieces, and the seat's record where both still meet over
+//! - **Built**: the seat cut by a post, a pin, a bead, an over, a cap or a
+//!   collar keeps both pieces, and the seat's record where both still meet over
 //!   it; a post, a bead, an over, a cap or a collar met with the seat is
 //!   two pieces on the seat; a bead on the bolt alone unites with it and
 //!   leaves the plate a piece of its own; a cap over the whole seat
@@ -15,8 +15,8 @@
 //!   3 and 3′, its solids, faces, volume and material the op's, no shell
 //!   holding both faces of a carried record, at rest and turned; and a
 //!   crossing vertex's edges are In the seat on both sides.
-//! - **A bridged union touches itself**: a post, a bead, a ledge, a slab
-//!   or an over joining the bolt and the plate leaves them lying on each
+//! - **A bridged union touches itself**: a post, a bead, a ledge, a slab,
+//!   an over or a collar joining the bolt and the plate leaves them lying on each
 //!   other over the rest of the seat inside one shell, `TouchesItself`
 //!   naming the record.
 //! - **A cut by the seat reads it as material**: the bolt and the plate
@@ -30,9 +30,8 @@
 //!   vertex that only touches the seat, pairs on it, crosses it with an
 //!   edge in it, or holds a face on it, wherever the seat's pieces are
 //!   kept.
-//! - **Refused at the carry**: a collar round the bolt's foot united with
-//!   or cut from the seat, and a seat met with a tool that carries
-//!   records of its own, refuse `CarryRefused`
+//! - **Refused at the carry**: a seat met with or united with a tool that
+//!   carries records of its own refuses `CarryRefused`
 //!   (`work/seal/a-declared-wall-is-read-only-by-a-vertex-crossing-it.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -384,7 +383,14 @@ fn a_cut_or_meet_through_a_seat_builds_on_the_whole_body() {
             bool,
             [[f64; 3]; 2],
         );
-        let rows: [Row<'_>; 14] = [
+        let rows: [Row<'_>; 15] = [
+            (
+                BooleanOp::Subtract,
+                [&s, &collar],
+                (2, 27, 0.891),
+                true,
+                [[0.0, 0.0, 0.15], [0.3, 0.0, 0.15]],
+            ),
             (
                 BooleanOp::Subtract,
                 [&s, &post],
@@ -555,8 +561,8 @@ fn a_wall_vertexs_edges_are_in_the_seat_on_both_sides() {
 /// **A bead on one piece unites with it; a block joining both pieces
 /// touches itself.** A bead against the bolt alone leaves the plate a
 /// piece of its own and the seat a record between them. A post, a bead,
-/// a ledge, a slab or an over joining the bolt and the plate leaves the
-/// rest of the seat inside one shell, its two faces on each other, which
+/// a ledge, a slab, an over or a collar joining the bolt and the plate leaves
+/// the rest of the seat inside one shell, its two faces on each other, which
 /// refuses `TouchesItself` naming the seat's record and faces, in either
 /// operand order. Red where a bridge builds or refuses anything else.
 #[test]
@@ -582,6 +588,7 @@ fn a_union_bridging_a_seat_touches_itself_and_one_on_a_piece_builds() {
             Shape::Block("ledge", &b.ledge),
             Shape::Block("slab", &b.slab),
             Shape::Block("over", &b.over),
+            Shape::Block("collar", &b.collar),
         ] {
             for (operands, operand) in [([&s, &bridge], Operand::A), ([&bridge, &s], Operand::B)] {
                 let what = seat.label(BooleanOp::Union, operands);
@@ -919,22 +926,20 @@ fn a_vertex_on_a_seat_that_is_no_crossing_of_it_reads_twice() {
     }
 }
 
-/// **What the carry refuses, today**: the seat's record carried onto
-/// faces a collar's ring divides it into, and a meet or union of the
-/// seat with a tool carrying a seat of its own, refuse `CarryRefused`
+/// **What the carry refuses, today**: a meet or union of the seat with a
+/// tool carrying a seat of its own refuses `CarryRefused`
 /// reading the seat's record (`Unread`: the census reads no lane for one
 /// pair of its images), but for a cut: the seat cut by the split post is
 /// cut by its material, the post, and the split post cut by the seat is
-/// the typed empty result. The carry onto a seat divided along the
-/// wall is `work/seal/a-declared-wall-is-read-only-by-a-vertex-crossing-it.md`'s.
+/// the typed empty result. The refusal is
+/// `work/seal/a-declared-wall-is-read-only-by-a-vertex-crossing-it.md`'s.
 /// Red where one of these builds or refuses otherwise, either way a
 /// change the row should hear of.
 #[test]
-fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
+fn a_seat_met_with_a_seat_refuses_at_the_carry() {
     let seat = Seat::at(Pose::rest());
     let b = Blocks::of(&seat);
     let s = Shape::Seat;
-    let collar = Shape::Block("collar", &b.collar);
     let unread = |what: &str, r: Result<BooleanResult<f64>, BooleanError>| match r {
         Err(BooleanError::CarryRefused {
             refusal: topo::CarryRefusal::Unread { record: 0, .. },
@@ -942,13 +947,6 @@ fn a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry() {
         }) => {}
         other => panic!("{what}: refuses CarryRefused, got {:?}", other.map(|_| ())),
     };
-    for (op, operands) in [
-        (BooleanOp::Union, [&s, &collar]),
-        (BooleanOp::Union, [&collar, &s]),
-        (BooleanOp::Subtract, [&s, &collar]),
-    ] {
-        unread(&seat.label(op, operands), seat.run(op, operands, true));
-    }
     let both = |op, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
         topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, t())
     };
