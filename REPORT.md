@@ -75,8 +75,8 @@ How it was tested: `crates/step-import/examples/r11443.rs` on this branch reads 
 Run: six seam rows of `shell_pipe_tee.rs` (slides past, leaves the loop, moves alone, passes on a slant, two crossed holes, grazes).
 
 - **Caught:** 4, 5 (displaced only on a rise, or a fall), 7 (corners always new), 10 (ring side), 13 (wider ball), 15 (split order), 16 (first piece only), 17 (faces not traced), 22 (outer loop).
-- **Not caught:** 6 (the two halves of a parted face traced to the wrong old faces: `df` goes from 1.7 to 7.8 mm on a tee and from 2.1 to 13.4 on a bored rod), 9 and 23 (sketch record not moved, or dropped: `tee-pass` keeps 9 records of 10), 21 (sides not swapped in `along`), 24 (`Crossing::starts` inverted).
-- **Not caught, and I saw no wrong result either:** 8, 12, 18, 19.
+- **Not caught, with a wrong result:** 6 (the two halves of a parted face traced to the wrong old faces: `df`, the same distance for faces, goes from 1.7 to 7.8 mm on a tee and from 2.1 to 13.4 on a bored rod), 23 (sketch record dropped: `tee-pass` keeps 9 records of 10), 24 (`Crossing::starts` inverted, which the map then states).
+- **Not caught, and I saw no wrong result either:** 8, 9 (record not moved: the records still lie on their edges), 12, 18, 19 on these rows' bodies, 21 (sides not swapped in `along`).
 - The editor-core names row and topo's own tests were not run under mutants. They may catch 6 and 24.
 
 `a_hole_that_moves_alone_cuts_a_seam_and_leaves_one` (l. 637) asserts only that each origin is a live key of the old body. A swapped map passes it, which is how MAJOR 1 stands. No row compares an origin with where the cell is.
