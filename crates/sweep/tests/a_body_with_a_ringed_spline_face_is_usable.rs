@@ -414,7 +414,8 @@ fn edges_that_meet_off_a_vertex_refuse_on_a_spline_face() {
         )
     };
     type Is = fn(&V) -> bool;
-    let rows: [(&str, Vec<Vec<Point3<f64>>>, Option<Is>); 4] = [
+    type Rims = Vec<Vec<Point3<f64>>>;
+    let rows: [(&str, Rims, Option<Is>); 4] = [
         ("an ell", vec![ell], None),
         (
             "through the outer loop",

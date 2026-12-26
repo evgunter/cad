@@ -179,7 +179,6 @@ fn plane_the_pending(body: &mut Body<f64>) {
 /// outer loop and the rings, and what tier 3 finds.
 struct Planted {
     face: FaceKey,
-    outer: LoopKey,
     rings: Vec<LoopKey>,
     found: Vec<ValidationError>,
 }
@@ -196,7 +195,6 @@ fn planted(windows: &[[(f64, f64); 4]]) -> Planted {
     topo::mint_pcurves(&mut body, tol()).unwrap();
     Planted {
         face,
-        outer: body.get_face(face).unwrap().outer,
         rings,
         found: topo::validate_geometric(&body, tol())
             .err()
