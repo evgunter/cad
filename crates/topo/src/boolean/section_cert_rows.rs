@@ -1726,10 +1726,10 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1947,10 +1947,10 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
-        &[],
+        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,

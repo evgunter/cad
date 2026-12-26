@@ -84,3 +84,19 @@ that they are one curve only to `u·a`.
 - The gap past first order in `MᵀM − I` (of order `u²`), and the
   `Interval` lane's own enclosure of the frame, which was not read.
 - Surfaces: only conics were measured.
+
+## Read 2026-12-26 (nothing run)
+
+Does nothing state which of the two is the conic? The code's docs now say
+something for the frame. `RigidMotion`'s module docs ("Crossing scalars",
+`crates/geom-core/src/linalg/rigid_motion.rs`) say that `f64` entries "are the
+rounding of one rotation", that an `Interval`'s enclose it, and that `f64`
+enters `Interval` as the enclosure of the stored entries' polar factor;
+`crates/geom/src/scalar_lift.rs` repeats it for a curve's frame. So as
+documented the frame is a rotation and the stored entries are its rounding.
+Not found in the parts of `crates/geom/src/curves/conic.rs` read: a statement
+of the resulting `u·a` gap on a conic's points. An ellipse held on its arc
+(`Ellipse::anchored_at`) sums from the anchor, so near it the gap likely
+scales with the offset from the anchor and not with `a`; circles are still
+summed from the centre. Next step: say whether the exact oracle should take
+the polar factor, as those docs imply.

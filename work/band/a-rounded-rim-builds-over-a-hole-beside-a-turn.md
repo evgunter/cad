@@ -2,8 +2,10 @@
 id: a-rounded-rim-builds-over-a-hole-beside-a-turn
 kind: issue
 title: Rounding a rim whose arcs meet at a corner can build over a hole that ends in what the fillet takes, and the wrong body passes in silence
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+branch: band/round-rim-corner-carve
 priority: P0
 cost: M
 ---
@@ -35,3 +37,29 @@ and not in these. PR 11184's draft has the same hole beside a patch.
 its ends, whatever the corner is, with the bound derived from it.
 
 Probes: `analysis/review/round-corner-patch/` at `776d4907ba7`.
+
+## It was on main, and at straight corners too
+
+Run on main's reach on 2026-12-25: random outlines of 3 to 6 sides, straight
+and round, both verbs, holes 2 mm wide, about half of them ending near the
+edge of what goes. Of 3,600 holes 29 built a wrong body in silence. One of
+them stands at a corner of two straight sides that points in: there each
+band's window ended at the other wall's plane, before PR 11084 as after it. A
+bit of material floating over a pocket's floor or at a boss's foot was built
+over too.
+
+## Closed
+
+Each band's own reach ends at its edge's own end, and what the two take beside
+the vertex past both ends, which only a corner that points in has, is one
+region: under the shared face, short of both trims, outside both bands, within
+the ball that holds their seam (`reach::turn_reach`; the crate README, "The
+band's reach"). Its docs say why nothing else goes. The other wall's carrier
+bounds a band beside a round rim only near the vertex of a corner that points
+out (`reach::walls_near`). Rows:
+`crates/sweep/tests/band_turn_bits.rs`, both poses above among them.
+
+**Straight sides too, far from any corner.** A 2 by 2 plate with an arched top
+and one clipped corner, chamfered at 0.08 over a blind hole at (1.97, 0.45)
+ending 0.01 under the face, built wrong: the arch's circle cut the side's
+reach. The review found it.

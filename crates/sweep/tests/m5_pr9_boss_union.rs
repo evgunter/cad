@@ -124,10 +124,9 @@ fn the_curved_inventory_is_admitted_and_the_bogus_record_is_stale() {
 /// **The M9-2 acceptance: the touching curved result at 3′.** The boss
 /// rests ON the plate (a two-instance touching assembly — the graft
 /// currency, same as an ASM placement): with its interface DECLARED
-/// at the census's granularity, the pair of faces and the rim's joints,
-/// it validates at 3′; undeclared it is the F1 hard error. The boss's
-/// curved walls and arc rims ride through the admitted curved inventory
-/// in both directions.
+/// by its pair of faces, with the rim's joints or without, it validates at
+/// 3′; undeclared it is the F1 hard error. The boss's curved walls and arc
+/// rims ride through the admitted curved inventory in both directions.
 #[test]
 fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
     let a = plate();
@@ -153,7 +152,8 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
     );
 
     // DECLARED: the pair of faces that meet over an area, the plate's top
-    // and the boss's foot, and the three joints of the rim on the top.
+    // and the boss's foot. The walls stand on the seat and nowhere else, so
+    // the rim's three joints on the top say no more.
     let seat: Vec<topo::FaceKey> = body
         .faces()
         .filter(|&(k, _)| match body.face_surface(k) {
@@ -195,11 +195,16 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
         let records: topo::ContactRecords = records.iter().cloned().collect();
         topo::validate_pseudomanifold(&body, &records, Tol::witness())
     };
-    assert_eq!(
-        validate(&[&pair[..], &joints[..]].concat()),
-        Ok(()),
-        "the declared touching curved assembly validates at 3′"
-    );
+    for (held, records) in [
+        ("the pair", pair.to_vec()),
+        ("the pair and the joints", [&pair[..], &joints[..]].concat()),
+    ] {
+        assert_eq!(
+            validate(&records),
+            Ok(()),
+            "the touching curved assembly validates at 3′ with {held}"
+        );
+    }
 
     // The joints alone name no area: the pair is unrecorded.
     let refused = validate(&joints).expect_err("three points do not say an area");
@@ -214,24 +219,6 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
         )),
         "{refused:?}"
     );
-
-    // The pair alone says nothing of the walls about it: each is within
-    // reach of the plate's top, and a joint's record is what answers.
-    let walls = validate(&pair).expect_err("the walls are unread");
-    let near_top = walls
-        .iter()
-        .filter(|e| {
-            matches!(
-                e,
-                topo::ValidationError::CensusUndecidable {
-                    a: topo::EntityId::Face(a),
-                    b: topo::EntityId::Face(b),
-                    ..
-                } if a == &top || b == &top
-            )
-        })
-        .count();
-    assert_eq!(near_top, 3, "{walls:?}");
 }
 
 // ---------------------------------------------------------------------

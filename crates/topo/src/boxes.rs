@@ -76,14 +76,14 @@
 //!   pair that is genuinely separated.
 //! - `boolean::ops`'s sphere-extent fallback refuses typed unless the
 //!   ball's certified extent CLEARS the face's box (the same
-//!   `face_rows` box), so a bigger box
+//!   `FaceRow`'s), so a bigger box
 //!   turns a separated sphere × approximated-face pair into
 //!   `CurvedBooleanUnsupported`, and a plane face's boundary-edge box
 //!   met by a section circle's box ([`circle_box`], the circle's own
 //!   extent) into `FallbackExtentUnsupported` unless the narrow phase
 //!   parts the edge and the circle.
 //! - `boolean::ops`'s section certificate (`walk_pairs` over the boxes
-//!   `face_rows` builds once per face, taken by `section_pairs` on both
+//!   the operands hold, read by `section_pairs` on both
 //!   paths and by `sphere_faces_apart`, the sphere-extent fallback's
 //!   reading of a crossing sphere pair's faces) EXAMINES every pair
 //!   whose two face boxes overlap and the narrow phase does not part,

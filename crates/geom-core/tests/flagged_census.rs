@@ -12,7 +12,7 @@
 //! one) or a name holding `row`, is a door, its row at
 //! that parameter's index, unless [`NON_ROW_DOORS`] names it
 //! ([`home_doors`]): `unlogged`, `check_unlogged`, `respell`,
-//! `steer`, `decide_flagged` and its reporting form today, and a door added there
+//! `steer`, `quote`, `decide_flagged` and its reporting form today, and a door added there
 //! tomorrow with no list here to update. A door of the home is that
 //! module's fn, not its verb: a call counts when it goes through
 //! `k_stats` (or an `as` name of it, or `self` in the home), or bare
@@ -109,14 +109,15 @@ struct Door {
 /// ledger row: each must be one ([`home_doors`] refuses a stale entry).
 /// `new` is the mark sites' constructors (`QuerySite`, `TestSite`), whose
 /// `words` say what a site asks; `one_sided`, `prove_one_sided`, `proved`,
-/// `reading`, `step` and `supersede` take a site's `why`, an argument in words and no row.
-const NON_ROW_DOORS: [&str; 8] = [
+/// `reading`, `shown`, `step` and `supersede` take a site's `why`, an argument in words and no row.
+const NON_ROW_DOORS: [&str; 9] = [
     "one_sided",
     "identity_pass_set",
     "new",
     "prove_one_sided",
     "proved",
     "reading",
+    "shown",
     "step",
     "supersede",
 ];
