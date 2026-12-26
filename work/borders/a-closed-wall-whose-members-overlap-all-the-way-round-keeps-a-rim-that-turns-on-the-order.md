@@ -28,6 +28,16 @@ merge refuses the glue that closes it (`Body::adopt_most` in
 `crates/topo/src/merge_faces.rs`), so two pieces stay. The place where one's
 copy ends is where the first listed member's wall does.
 
+## A wall cut up and put back waits on the same thing
+
+A rod cut into three equal sectors and united again has three faces on its wall
+in every order, five in all, and in four quarters six. Main `2fbbdaef7aa` has
+four in both, two of them the wall, and which rims are left turns on the order:
+three sets of names for the thirds and four for the quarters. Every rim there is
+one where two members' walls meet, and nothing says which of three equal rims
+should go, so the rule keeps them all. One face with one seam is the only smaller
+answer that no order shows in.
+
 ## Done when
 
 The wall is one face with one seam at a place that the wall alone fixes, or two

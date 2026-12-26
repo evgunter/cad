@@ -1227,8 +1227,15 @@ there stays, and its run with it.
   (`work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`,
   which waits for
   `work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
-- **Two members' walls that meet along a full rim** stay two faces, though
-  no author wrote the rim as a cut
+- **A wall that was cut up and united again** keeps every rim where two of its
+  pieces meet, so a rod in three thirds comes back with three faces on its
+  wall. One face with one seam would be the maximal one, at a place that the
+  carrier fixes, since nothing in three equal rims says which of them stays.
+  An edge with one face on both its sides rests only as a wrap edge today, so
+  a rim cannot be that seam
+  (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
+  Two members' walls that meet along a full rim
+  stay two faces likewise
   (`work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`).
 - **A wall whose members overlap all the way round** has no cut left that
   keeps it open, and stays two faces. Which rim parts them turns on the order
