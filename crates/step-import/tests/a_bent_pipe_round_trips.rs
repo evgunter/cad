@@ -1075,7 +1075,7 @@ fn a_flare_at_either_end_of_a_bend_imports_on_its_circles() {
 /// width, is undecided there, and no smaller tolerance is offered. Along the
 /// pipe the circle is a row of both walls still, and whether they touch on
 /// it is not asked: what the file misses is the flare's far rim, printed off
-/// its wall.
+/// its wall, or a vertex on it, by which of the two reads in the band.
 #[test]
 fn a_flare_off_the_section_circle_refuses_in_band() {
     let flare = Leg::Flare {
@@ -1102,7 +1102,8 @@ fn a_flare_off_the_section_circle_refuses_in_band() {
             refused,
             Err(StepImportError::Interpretation {
                 refusal: InterpretationRefusal::MissInBand {
-                    reading: InterpretationReading::EdgeOnDescription,
+                    reading: InterpretationReading::EdgeOnDescription
+                        | InterpretationReading::VertexBuilt,
                     ..
                 },
                 ..

@@ -3248,8 +3248,7 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
         (Some(a), Some(b)) if a.old_key != b.old_key => {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return plan_between_moved(
-                (body, edge),
-                (start, end, sides),
+                (body, edge, (start, end, sides)),
                 (
                     curve,
                     region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
@@ -3782,8 +3781,7 @@ fn edge_side_keys<T: Real>(
 /// section of the two MOVED surfaces through C5, seeded by the old
 /// carrier for branch and sense ([`derive_edge`]).
 fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
-    (body, edge): (&Body<T>, EdgeKey),
-    (start, end, sides): (VertexKey, VertexKey, [SurfaceKey; 2]),
+    (body, edge, (start, end, sides)): (&Body<T>, EdgeKey, (VertexKey, VertexKey, [SurfaceKey; 2])),
     (curve, region): (
         &geom_brep::EdgeCurve<T>,
         Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,

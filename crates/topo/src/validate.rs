@@ -3420,11 +3420,12 @@ pub enum WedgeCheck {
     /// kernel holds no chart point to read its normal at
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
-    /// What every station beside a spline face agrees on, carried across
-    /// the spans between them, where the faces' normal bound does not
-    /// carry a crease over some span, or a tangency, which no span carries
-    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations. Check 4 reads it
+    /// What every station agrees on, carried across the spans between them
+    /// ([`geom_brep::WedgeRung::Span`]): beside a spline face, where the
+    /// faces' normal bound does not carry a crease over some span, or a
+    /// tangency, which no span carries; on any faces, a tangency that the
+    /// contact reader does not decide over the whole edge. A kernel gap, a
+    /// bound's slack or a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -9157,10 +9158,9 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed. A reading every station beside a spline face
-/// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// stations disagreed. A reading that every station agrees on and nothing
+/// carries across the spans between them
+/// ([`geom_brep::WedgeRung::Span`], [`WedgeCheck::Span`]) is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
 /// no class.
 pub(crate) fn wedge_reading(
