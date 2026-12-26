@@ -8,7 +8,7 @@ def prof(doc,V):
     p=Open.at((L(V[0][0]),L(V[0][1]))); n=len(V)
     for i in range(n):
         q=V[(i+1)%n]; T=Start if i==n-1 else (L(q[0]),L(q[1])); b=V[i][2]
-        p=p.tangent().arc_to(End(T)) if len(V[i])>3 else p.line_to(T) if b==0 else p.arc_to(Bulge(T,b))
+        p=(p.tangent().line_to(T) if b==0 else p.tangent().arc_to(End(T))) if len(V[i])>3 else p.line_to(T) if b==0 else p.arc_to(Bulge(T,b))
     return doc.insert(Node.profile(p))
 def build(s,feat=True):
     H=1.0; r=s['r']; doc=Doc(); pose=s.get('pose')
