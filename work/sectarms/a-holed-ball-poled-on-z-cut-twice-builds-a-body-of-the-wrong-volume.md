@@ -31,10 +31,24 @@ place of one.
 
 ## Where
 
-Not traced. A sphere face read on its wrong side would explain both
-answers: the meet's face is caught by its sense, and the difference's is
-not. `CurvedSenseInverted` is check 6's; why it passes the difference is
-part of the question.
+`apply_cut_ins` (`boolean/ops.rs`). The circle at `y` = 0.2 crosses no edge
+of the sphere's face, so the face is first divided along a meridian. That
+`mef` moves none of the face's rings, so the first cut's rim stays on the old
+lune though it lies in the new one, and the join, which homes rings rightly
+from there, sends it off with the piece above. What is left is the plain ball
+below 0.2: a sound body of the wrong set, so no tier has anything to find.
+The row is `orbit/a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`,
+and PR 11398 cures it.
+
+**One cut reaches it too.** The ball less two balls of radius 0.2 about
+`(−0.6, 0.8, 0)` and `(−0.6, −0.8, 0)`, poled on `z`, less everything above
+`y` = 0.2, has volume 2.714336053 where 2.698837529 is right: the lower
+dimple is filled in.
+
+Balls dimpled, bumped, pegged and slotted, cut twice across `y` at four
+poles, give 15 wrong volumes among 755 results, all poled on `z`, and none
+with PR 11398's branch merged in. Each expression was held against itself at
+the other poles, which needs no closed form.
 
 ## Done when
 
