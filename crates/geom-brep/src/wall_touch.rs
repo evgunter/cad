@@ -212,38 +212,28 @@ impl Cell {
         (self.u.ends, self.v.ends)
     }
 
-    /// `H`'s least and greatest over `part`, and the least of its corner
-    /// values from above: at a corner a Bernstein net is the function.
-    fn height(&self, part: Rect) -> Option<(f64, f64)> {
+    /// Whether `part` may hold a point of the wall no higher than `m`: one
+    /// of its coefficients is not certified above it. A coefficient that no
+    /// bracket holds is not. And whether the wall is through the plane at
+    /// a corner of `part`, lower than `-m`, where a Bernstein net is the
+    /// function.
+    fn near(&self, part: Rect, m: f64) -> Option<(bool, bool)> {
         let axes = (&self.u, &self.v);
         let (h, w) = (
             self.height[0].restrict(axes, part)?,
             self.weight[0].restrict(axes, part)?,
         );
-        let ratio = |k: usize| {
-            let quotient = h.at[k] / w.at[k];
-            (certified_lo(w.at[k]) > 0.0).then_some(quotient)
-        };
-        let mut least = f64::INFINITY;
-        for k in 0..h.at.len() {
-            let lo = certified_lo(ratio(k)?);
-            if lo.is_nan() {
-                return None;
-            }
-            least = least.min(lo);
-        }
+        let ratio = |k: usize| h.at[k] / w.at[k];
         let last = h.at.len() - 1;
-        let mut corner = f64::INFINITY;
-        for k in [0, h.nv - 1, last + 1 - h.nv, last] {
-            corner = corner.min(certified_hi(ratio(k)?));
-        }
-        Some((least, corner))
+        let mut corners = [0, h.nv - 1, last + 1 - h.nv, last].into_iter();
+        Some((
+            !(0..=last).all(|k| certified_lo(ratio(k)) > m),
+            corners.any(|k| certified_hi(ratio(k)) < -m),
+        ))
     }
 
     /// `H`'s jet over `part`, by the quotient rule over the partials'
-    /// hulls; none where the weight is not certified positive.
-    // The negated comparisons refuse a NaN.
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    /// hulls.
     fn jet(&self, part: Rect) -> Option<Jet> {
         let axes = (&self.u, &self.v);
         let read = |nets: &[Net]| -> Option<Vec<Interval>> {
@@ -252,9 +242,6 @@ impl Cell {
                 .collect()
         };
         let (n, w) = (read(&self.height)?, read(&self.weight)?);
-        if !(certified_lo(w[0]) > 0.0) {
-            return None;
-        }
         let two = at_point(2.0);
         let h = n[0] / w[0];
         let hu = (n[1] - h * w[1]) / w[0];
@@ -388,6 +375,12 @@ fn size(x: Interval) -> f64 {
     certified_hi(x).max(-certified_lo(x))
 }
 
+/// The greater eigenvalue of the symmetric form `a, b, c`.
+fn greater(a: Interval, b: Interval, c: Interval) -> Interval {
+    let two = at_point(2.0);
+    (a + c + ((a - c).powi(2) + (two * b).powi(2)).sqrt()) / two
+}
+
 /// `H`'s convexity on a rectangle: the least eigenvalue of
 /// its Hessian in lengths along the wall, from below, `scale` metres to
 /// each parameter; none where it is not certified positive.
@@ -395,9 +388,8 @@ fn bend(jet: &Jet, scale: (f64, f64)) -> Option<f64> {
     let (su, sv) = (at_point(scale.0), at_point(scale.1));
     let (a, b, c) = (jet[3] / su.powi(2), jet[4] / (su * sv), jet[5] / sv.powi(2));
     let determinant = a * c - b.powi(2);
-    // Both eigenvalues are positive, so the lesser is the determinant
-    // over the greater, which the trace bounds.
-    let least = certified_lo(determinant / (a + c));
+    // The lesser eigenvalue is the determinant over the greater.
+    let least = certified_lo(determinant / greater(a, b, c));
     (certified_lo(a) > 0.0 && certified_lo(c) > 0.0 && least > 0.0).then_some(least)
 }
 
@@ -408,6 +400,35 @@ fn speeds(wall: &NurbsSurface<Interval>, part: Rect) -> (f64, f64) {
     let jet = wall.point_ders(middle(part.0), middle(part.1));
     let speed = |d: Vec3<Interval>| d.norm().middle().unwrap_or(f64::NAN);
     (speed(jet.du), speed(jet.dv))
+}
+
+/// The most the chart stretches a length read at `scale`, over `part`: the
+/// greater singular value of its first partials, from above. They are read
+/// along `outward` and two directions square to it, one of them the way
+/// `along` runs, so the reading is the wall's however it is turned: over a
+/// near arc the partials turn by little and first toward `outward`, which
+/// adds to their length at second order alone.
+fn stretch(
+    wall: &NurbsSurface<Interval>,
+    part: Rect,
+    scale: (f64, f64),
+    (along, outward): (Vec3<Interval>, Vec3<Interval>),
+) -> Option<Interval> {
+    let e = outward.cross(along);
+    let e = e * (at_point(1.0) / e.norm());
+    let axes = (e.cross(outward), e, outward);
+    let turned = wall.map_points(|p| {
+        let p = p - Point3::origin();
+        Point3::new(p.dot(axes.0), p.dot(axes.1), p.dot(axes.2))
+    });
+    let (su, sv, _) = turned.rect_jet(part.0, part.1)?;
+    let (u, v) = (at_point(scale.0), at_point(scale.1));
+    let (a, b, c) = (
+        su.norm_squared() / u.powi(2),
+        su.dot(sv) / (u * v),
+        sv.norm_squared() / v.powi(2),
+    );
+    Some(greater(a, b, c).sqrt())
 }
 
 /// Each cell cut across its longer way at `scale`; none where a cell has
@@ -476,11 +497,14 @@ pub fn wall_touch(
     let (w, scale, least) = loop {
         let mut kept = Vec::new();
         for (k, part) in near {
-            let (lo, corner) = height.cells[k].height(part)?;
-            if corner < -m {
+            let (is_near, through) = height.cells[k].near(part, m)?;
+            if through {
+                // Such a wall is refused at its lowest point in any case:
+                // stopping here saves a crossing pair the walk, a hundred
+                // times what it costs otherwise.
                 return None;
             }
-            if lo <= m {
+            if is_near {
                 kept.push((k, part));
             }
         }
@@ -547,12 +571,11 @@ pub fn wall_touch(
         }
     }
     let (w, run) = held;
-    let (su, sv, _) = wall.rect_jet(w.0, w.1)?;
-    let stretch =
-        ((su.norm() / at_point(scale.0)).powi(2) + (sv.norm() / at_point(scale.1)).powi(2)).sqrt();
+    let ders = wall.point_ders(at.0, at.1);
+    let stretch = stretch(wall, w, scale, (ders.du, outward))?;
+    // A point of the plane within `m` of the wall is that much further off.
     let arc = certified_hi(at_point(run) * stretch + at_point(m));
     // The wall's outward side at the point, against the plane's.
-    let ders = wall.point_ders(at.0, at.1);
     let facing = ders.du.cross(ders.dv).dot(outward);
     let opposed = if same_sense {
         certified_hi(facing) < 0.0

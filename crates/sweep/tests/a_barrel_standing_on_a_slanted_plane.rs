@@ -173,99 +173,115 @@ fn a_barrel_standing_on_a_slanted_plane_builds() {
     }
 }
 
-/// **Either side of the touch, a pose builds what is there or refuses by
-/// name.** `d` is how far off the slab stands, in ε. Within the band it
-/// is the touch; past it, clear or crossing, the pair refuses at its
-/// section's certificate
-/// (`work/sectarms/a-plane-standing-just-clear-of-a-spline-wall-refuses-the-operation.md`),
-/// or builds two solids that do not meet, or the lens the slab cuts.
-/// Never a sliver: the pieces fill the barrel.
-fn builds_what_is_there_or_refuses_by_name(off: &[f64]) {
-    let barrel = barrel();
-    let whole = volume(&barrel);
-    let eps = tol().eps();
-    for &d in off {
-        let slab = slab(30.0, 1.4 + d * eps, WIDE);
-        let what = format!("{d} ε off");
-        if d.abs() < 1.0 {
-            meet_at_a_point(&what, (&barrel, whole), (&slab, (SLAB, 0.0)));
-            continue;
-        }
-        let meet = topo::intersect(&barrel, &slab, tol());
-        let less = topo::subtract(&barrel, &slab, tol());
-        // The far poses cost minutes an operation, and the union reads the
-        // pair as the other two do.
-        if d.abs() < 10.0 {
-            let union = topo::union(&barrel, &slab, tol());
-            assert_eq!(union.is_ok(), meet.is_ok(), "{what}: ∪ {:?}", union.err());
-        }
-        let (meet, less) = match (meet, less) {
-            (Ok(meet), Ok(BooleanResult::Body(less))) => (meet, less),
-            (Err(a), Err(b)) => {
-                for e in [a, b] {
-                    // Either no crossing layer saw an event, or the
-                    // section's search ran out of the cells it may read.
-                    assert!(
-                        matches!(
-                            e,
-                            BooleanError::FallbackExtentUnsupported { .. }
-                                | BooleanError::GermSectionUnbuilt {
-                                    why: topo::SectionUnbuilt::Refused(
-                                        geom_brep::SectionError::Spent(_)
-                                    ),
-                                    ..
-                                }
-                        ),
-                        "{what}: {e:?}"
-                    );
-                }
-                continue;
-            }
-            (meet, less) => panic!(
-                "{what}: one of the two builds alone, ∩ {:?} ∖ {:?}",
-                meet.map(|_| "built"),
-                less.map(|_| "built or empty")
-            ),
-        };
-        match meet {
-            BooleanResult::Empty => {
-                // At one ε the pose is on the band's edge, and either
-                // side of it is rounding.
-                assert!(d >= -1.0, "{what}: a crossing missed");
-                measures(&what, &less.body, whole);
-            }
-            BooleanResult::Body(lens) => {
-                assert!(d < 0.0, "{what}: a lens of a slab standing clear");
-                let (l, lp) = volume(&lens.body);
-                assert!(l > lp, "{what}: a sliver, {l} ± {lp:e}");
-                let (r, rp) = volume(&less.body);
-                assert!(
-                    (l + r - whole.0).abs() <= lp + rp + whole.1,
-                    "{what}: {l} and {r} do not fill {whole:?}"
-                );
-            }
+/// The barrel and the slab standing `d` ε further off than the barrel
+/// reaches.
+fn off_by(d: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    (barrel(), slab(30.0, 1.4 + d * tol().eps(), WIDE))
+}
+
+/// **Within the band either way the two touch, and just past it every
+/// operation refuses by name**, clear or crossing: nothing is glued
+/// across a gap, and no crossing is read as nothing there or as the whole
+/// barrel.
+#[test]
+fn a_few_eps_either_side_of_the_touch_is_the_touch_or_refuses_by_name() {
+    for d in [0.3, -0.3] {
+        let (barrel, slab) = off_by(d);
+        let whole = volume(&barrel);
+        meet_at_a_point(
+            &format!("{d} ε off"),
+            (&barrel, whole),
+            (&slab, (SLAB, 0.0)),
+        );
+    }
+    for d in [1.1, -1.1, 3.0, -3.0] {
+        let (barrel, slab) = off_by(d);
+        for e in refusals(&format!("{d} ε off"), &barrel, &slab) {
+            assert!(
+                matches!(e, BooleanError::FallbackExtentUnsupported { .. }),
+                "{d} ε off: {e:?}"
+            );
         }
     }
 }
 
-#[test]
-fn a_few_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
-    builds_what_is_there_or_refuses_by_name(&[0.3, -0.3, 1.0, -1.0, 3.0, -3.0]);
+/// **Further off, what is there is built or the pair refuses by name**,
+/// and which of them it is turns on the offset in metres:
+///
+/// | the slab stands | the answer |
+/// |---|---|
+/// | under 0.02 mm clear, or 0.1 mm in | the section's search is spent (`work/sectarms/a-plane-standing-just-clear-of-a-spline-wall-refuses-the-operation.md`) |
+/// | further clear | two solids that do not meet |
+/// | in, by up to 1 cm | a closed loop inside both faces, refused |
+/// | further in | the lens the slab cuts, and the rest of the barrel |
+fn builds_what_is_there_or_refuses_by_name(d: f64) {
+    let (barrel, slab) = off_by(d);
+    let whole = volume(&barrel);
+    let what = format!("{d} ε off");
+    let run = (
+        topo::intersect(&barrel, &slab, tol()),
+        topo::subtract(&barrel, &slab, tol()),
+    );
+    let metres = d * tol().eps();
+    if (-1e-4..2e-5).contains(&metres) {
+        for e in [run.0.map(|_| ()), run.1.map(|_| ())] {
+            assert!(
+                matches!(
+                    e,
+                    Err(BooleanError::GermSectionUnbuilt {
+                        why: topo::SectionUnbuilt::Refused(geom_brep::SectionError::Spent(_)),
+                        ..
+                    })
+                ),
+                "{what}: {e:?}"
+            );
+        }
+        return;
+    }
+    if (-1e-2..0.0).contains(&metres) {
+        for e in [run.0.map(|_| ()), run.1.map(|_| ())] {
+            assert!(
+                matches!(e, Err(BooleanError::FallbackExtentUnsupported { .. })),
+                "{what}: {e:?}"
+            );
+        }
+        return;
+    }
+    let (Ok(meet), Ok(BooleanResult::Body(less))) = run else {
+        panic!("{what}: refused, or nothing left of the barrel");
+    };
+    if metres > 0.0 {
+        assert!(matches!(meet, BooleanResult::Empty), "{what}: ∩");
+        measures(&what, &less.body, whole);
+        return;
+    }
+    let BooleanResult::Body(lens) = meet else {
+        panic!("{what}: a crossing missed");
+    };
+    let ((l, lp), (r, rp)) = (volume(&lens.body), volume(&less.body));
+    assert!(l > lp, "{what}: a sliver, {l} ± {lp:e}");
+    assert!(
+        (l + r - whole.0).abs() <= lp + rp + whole.1,
+        "{what}: {l} and {r} do not fill {whole:?}"
+    );
 }
 
 #[test]
 fn thirty_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
-    builds_what_is_there_or_refuses_by_name(&[30.0, -30.0]);
+    builds_what_is_there_or_refuses_by_name(30.0);
+    builds_what_is_there_or_refuses_by_name(-30.0);
 }
 
 #[test]
 fn a_thousand_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
-    builds_what_is_there_or_refuses_by_name(&[1e3, -1e3]);
+    builds_what_is_there_or_refuses_by_name(1e3);
+    builds_what_is_there_or_refuses_by_name(-1e3);
 }
 
 #[test]
 fn a_million_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
-    builds_what_is_there_or_refuses_by_name(&[1e6, -1e6]);
+    builds_what_is_there_or_refuses_by_name(1e6);
+    builds_what_is_there_or_refuses_by_name(-1e6);
 }
 
 /// **A slab that ends inside the near arc is not a point touch**, and the
@@ -424,4 +440,71 @@ fn the_census_reads_a_walls_record_on_the_same_certificate() {
         ["interferes", "refused"],
         "the neck"
     );
+}
+
+/// **A pocket in the slab's near face beside the touch**, `beside` from
+/// it. The union is both solids, to the volume, and so is what a later
+/// operation makes of it. The at-rest census reads it where the pocket
+/// stands 30 cm off. At 5 cm it refuses by name, `CensusUndecidable`: the
+/// barrel stands a millimetre off the pocket's walls, which is inside the
+/// cover it reads the barrel's wall by
+/// (`work/sectarms/a-pocket-beside-a-spline-walls-point-touch-leaves-the-census-undecidable.md`).
+#[test]
+fn a_pocket_beside_the_touch_unions_right_and_its_census_reads_it_or_refuses_by_name() {
+    let band = Band::linear(tol()).unwrap();
+    let up = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), StandIn::Reading, band).unwrap();
+    let floor = RigidMotion::from_aim_and_reference(
+        Point3::new(0.0, 0.0, 0.5),
+        up,
+        Vec3::new(1.0, 0.0, 0.0),
+        StandIn::Reading,
+        band,
+    );
+    let floor = profile::SketchPlane::from_frame(floor.unwrap());
+    let (s, c) = 30f64.to_radians().sin_cos();
+    let at = |p: f64, q: f64| (Point2::new(c * p - s * q, s * p + c * q), 0.0);
+    let barrel = barrel();
+    let (v, pad) = volume(&barrel);
+    let far = brick::<f64>((10.0, 11.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let far = finished("the far brick", far, tol());
+    let body = |what: &str, run: Result<BooleanResult<f64>, BooleanError>| match run {
+        Ok(BooleanResult::Body(body)) => body,
+        other => panic!("{what}: wanted a body, got {:?}", other.map(|_| "empty")),
+    };
+    for (beside, read) in [(0.05, false), (0.3, true)] {
+        let what = format!("a pocket {beside} from the touch");
+        let corners = vec![
+            at(1.3, beside),
+            at(1.6, beside),
+            at(1.6, beside + 0.2),
+            at(1.3, beside + 0.2),
+        ];
+        let tool = finished("the pocket", prism_on(floor, corners, 1.0, tol()), tol());
+        let slab = slab(30.0, 1.4, WIDE);
+        let slab = body(&what, topo::subtract(&slab, &tool, tol()));
+        // The pocket is 0.2 by 1, and 0.2 deep past the near face.
+        let sum = v + SLAB - 0.04;
+        let united = body(&what, topo::union(&barrel, &slab.body, tol()));
+        assert_eq!(united.body.solids().count(), 2, "{what}: its solids");
+        assert_eq!(united.contacts().rows().len(), 1, "{what}: its record");
+        measures(&what, &united.body, (sum, pad));
+        let census = united
+            .body
+            .validate_pseudomanifold(united.contacts(), tol());
+        if read {
+            assert_eq!(census, Ok(()), "{what}");
+        } else {
+            let errors = census.expect_err("the census reads the pocket: its row can close");
+            assert!(
+                errors
+                    .iter()
+                    .all(|e| matches!(e, ValidationError::CensusUndecidable { .. })),
+                "{what}: {errors:?}"
+            );
+        }
+        let more = body(&what, topo::union(&united.body, &far, tol()));
+        measures(&what, &more.body, (sum + 1.0, pad));
+        let less = body(&what, topo::subtract(&united.body, &far, tol()));
+        measures(&what, &less.body, (sum, pad));
+    }
 }

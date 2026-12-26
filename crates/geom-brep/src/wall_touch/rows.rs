@@ -299,3 +299,52 @@ fn a_chart_that_ends_short_of_the_lowest_point_is_none() {
     let wall = sum_graph(&[low * low, -2.0 * low, 1.0], &[0.0, 0.0, 1.0]);
     assert_eq!(read(&wall, 0.0), None);
 }
+
+/// **The arc is the wall's own near part and `m` past it**, where the bend
+/// is even and the chart is flat at the touch: `x² + y²` is within `m` of
+/// the plane to `√m` from the point, and a point of the plane within `m`
+/// of the wall there is up to `m` further off.
+#[test]
+fn the_arc_of_a_round_bowl_is_its_own_and_a_band_past_it() {
+    let m = near_height(band());
+    let touch = read(&graph(quadric(1.0, 1.0, 0.0), EVEN), 0.0).expect("bulged");
+    let own = m.sqrt() + m;
+    assert!(
+        touch.arc >= own && touch.arc < own * (1.0 + 1e-4),
+        "{touch:?} against {own}"
+    );
+}
+
+/// **A wall and its plane turned together give the same touch**: the point
+/// and the arc are read along the wall's and the plane's own ways, and not
+/// the world's. Red where the chart's stretch is read along the world's
+/// axes, by up to a thousandth of the arc at `ε = 1e-6`.
+#[test]
+fn a_touch_is_the_same_however_the_pair_is_turned() {
+    let m = near_height(band());
+    // A height's rounding, as a part of the height the arc is read to.
+    let slack = 1e-5 + 1e-14 / m;
+    for (a, b, c) in [(1.0, 0.7, 0.3), (0.2, 1.0, 0.0), (0.4, 0.3, -0.5)] {
+        let wall = graph(quadric(a, b, c), EVEN);
+        let flat = read(&wall, 0.0).expect("bulged");
+        for (yaw, pitch) in [(0.0, 0.5), (0.8, 0.7), (2.0, -1.1), (-0.4, 1.6)] {
+            let ((s, c), (t, d)) = (f64::sin_cos(yaw), f64::sin_cos(pitch));
+            let turn = |v: Vec3<f64>| {
+                let v = Vec3::new(c * v.x - s * v.y, s * v.x + c * v.y, v.z);
+                Vec3::new(d * v.x + t * v.z, v.y, d * v.z - t * v.x)
+            };
+            let turned = wall.map_points(|p| Point3::origin() + turn(p - Point3::origin()));
+            let touch = wall_touch(
+                (&turned.included(), false),
+                Point3::<f64>::origin().included(),
+                turn(Vec3::new(0.0, 0.0, 1.0)).included(),
+                band(),
+            )
+            .unwrap_or_else(|| panic!("{a} {b} {c} turned {yaw} {pitch}: none"));
+            assert!(
+                (touch.arc - flat.arc).abs() <= slack * flat.arc,
+                "{a} {b} {c} turned {yaw} {pitch}: {touch:?} against {flat:?}"
+            );
+        }
+    }
+}

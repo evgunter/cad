@@ -4,6 +4,8 @@ kind: issue
 title: A spline wall's height, slopes and bends along a direction over a rectangle are read in the touch certificate alone, and Surface::jet_along answers none for a spline
 status: open
 opened: 2026-12-26
+priority: P2
+cost: M
 ---
 
 
