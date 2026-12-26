@@ -7973,7 +7973,7 @@ pub fn validate_geometric_certificate<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    validate_composed(body, tol).map(|(certificate, _, handed)| {
+    validate_composed(body, None, tol).map(|(certificate, _, handed)| {
         handed.left_to_the_gate();
         certificate
     })
@@ -7987,10 +7987,11 @@ pub fn validate_geometric_certificate<
 /// the certified half's.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
-fn validate_composed<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
-    body: &Body<T>,
+fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
+    body: &'b Body<T>,
+    boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
     tol: Tol,
-) -> Result<Composed<'_, T>, Vec<ValidationError>> {
+) -> Result<Composed<'b, T>, Vec<ValidationError>> {
     // This pair is the composition that
     // `validate_geometric_certified`'s privacy exists to enforce: no
     // caller takes the certified half without the structural one, so no
@@ -8008,10 +8009,10 @@ fn validate_composed<T: geom_core::CertifiedBounds + crate::props::CertifiedPoli
     let mut entered = crate::props::EnteredFaces::none(body);
     match structural_via(body, tol, PlusVCheck::Next(&mut entered)) {
         Ok((_, facts, handed)) => {
-            validate_geometric_certified(&entered, tol).map(|kept| (kept, facts, handed))
+            validate_geometric_certified(&entered, boxes, tol).map(|kept| (kept, facts, handed))
         }
         Err(joinable) if joinable.iter().all(ValidationError::is_maximal_form) => {
-            let mut errors = validate_geometric_certified(&entered, tol)
+            let mut errors = validate_geometric_certified(&entered, boxes, tol)
                 .err()
                 .unwrap_or_default();
             errors.extend(joinable);
@@ -8454,6 +8455,7 @@ fn validate_geometric_certified<
     T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 >(
     entered: &crate::props::EnteredFaces<'b, T>,
+    boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
     let band = match Band::linear(tol) {
@@ -8461,7 +8463,7 @@ fn validate_geometric_certified<
         Err(error) => return Err(vec![ValidationError::Band { error }]),
     };
     let quad = Some(CertifiedLanes::<T>::held().quad);
-    let kept = plus_v_by_sign(entered, band, tol, quad, outward_volume!())?;
+    let kept = plus_v_by_sign(entered, boxes, band, tol, quad, outward_volume!())?;
     // Check 10, behind a clean check 7 (`shell_winding_errors`).
     let errors = shell_winding_errors(entered.body(), band, tol, quad);
     if errors.is_empty() {
@@ -8517,6 +8519,7 @@ fn validate_geometric_certified<
 /// back clean without a certificate to hand on.
 fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
     entered: &crate::props::EnteredFaces<'b, T>,
+    boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
     band: Band,
     tol: Tol,
     quad: Option<T::QuadLane>,
@@ -8565,7 +8568,13 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
                 .next()
                 .map(|(role, part)| plus_v_verdict(role, || bracket(part))),
         };
-        errors.extend(plus_v_errors(body, solid, faces, verdict.as_ref(), band));
+        errors.extend(plus_v_errors(
+            body,
+            (solid, faces),
+            verdict.as_ref(),
+            boxes,
+            band,
+        ));
     }
     if errors.is_empty() {
         // A seam region whose census refused, where nothing else says so.
@@ -8950,7 +8959,8 @@ fn plus_v_verdict(
 /// [`ValidationError::VolumeSignUnresolved`]). The walk's own refusal
 /// to measure ([`ValidationError::VolumeUncomputable`]) is reported
 /// whatever the rays read: it is the certificate's, which the door
-/// hands on.
+/// hands on. The rays' reach is read off `boxes`, where a finish makes
+/// them.
 ///
 /// **A volume definitely negative refuses whatever the rays read**: it
 /// breaks tier 3's positive-volume invariant on its own (D1 check 7:
@@ -8963,9 +8973,9 @@ fn plus_v_verdict(
 /// way round); this holds where it leaves one unread.
 fn plus_v_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    solid: SolidKey,
-    faces: Vec<FaceKey>,
+    (solid, faces): (SolidKey, Vec<FaceKey>),
     walked: Option<&PlusVVerdict>,
+    boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
     band: Band,
 ) -> Vec<ValidationError> {
     use crate::side_reader::{SideUnread, side_at_infinity};
@@ -8991,7 +9001,13 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
         Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
         Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
     };
-    let read = SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(&sel, band, volume));
+    let read = SolidFaces::select(body, faces).and_then(|sel| {
+        let sel = match boxes {
+            Some(boxes) => sel.finishing(boxes),
+            None => sel,
+        };
+        side_at_infinity(&sel, band, volume)
+    });
     match read {
         Ok(Ok(Strict::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
@@ -10524,7 +10540,7 @@ pub(crate) fn tier3_local_checks_marked<
         // for it — the same function `validate_geometric` makes check 7
         // through, so the two tiers cannot disagree on it at one lane.
         if let PlusVCheck::Through(quad) = plus_v {
-            match plus_v_by_sign(&entered, band, tol, quad, outward_volume!()) {
+            match plus_v_by_sign(&entered, None, band, tol, quad, outward_volume!()) {
                 Ok(derived) => certificate = Some(derived),
                 Err(verdicts) => errors.extend(verdicts),
             }
@@ -13825,7 +13841,8 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     bar: Bar,
     kept: crate::finish::KeptTier3<T>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
-    /// Its face boxes, once a search has asked
+    /// Its face boxes, made where its finish sizes check 7's rays or once
+    /// a search has asked
     /// ([`crate::face_boxes::HeldBoxes`]).
     boxes: crate::face_boxes::HeldBoxes<T>,
 }
@@ -13850,8 +13867,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
+        let boxes = crate::face_boxes::HeldBoxes::default();
+        let finishing = crate::face_boxes::Finishing::into_held(&boxes);
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
-            validate_composed(&body, tol)
+            validate_composed(&body, Some(&finishing), tol)
                 .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
         // The records, each read where it lies: one the census read and
@@ -13886,7 +13905,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             bar,
             kept: crate::finish::KeptTier3::new(sign, facts),
             held: None,
-            boxes: crate::face_boxes::HeldBoxes::default(),
+            boxes,
         })
     }
 
@@ -14017,6 +14036,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
         let (arrivals, parts, kept) = arrivals.into_parts();
+        let boxes = crate::face_boxes::HeldBoxes::default();
         let kept = match kept {
             Some(kept) => crate::finish::KeptTier3 {
                 sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
@@ -14024,10 +14044,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             },
             None => {
                 crate::finish::count_finish();
+                let finishing = crate::face_boxes::Finishing::into_held(&boxes);
                 let (sign, facts, handed) = geom_core::k_stats::checking(|| {
-                    validate_composed(&body, tol).map(|(certificate, facts, handed)| {
-                        (certificate.into_parts(), facts, handed)
-                    })
+                    validate_composed(&body, Some(&finishing), tol).map(
+                        |(certificate, facts, handed)| (certificate.into_parts(), facts, handed),
+                    )
                 })?;
                 // The census below finds every meeting tier 3 handed on, a
                 // coincidence, or a face's boundary touching itself at a
@@ -14090,7 +14111,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 bar,
                 kept,
                 held: None,
-                boxes: crate::face_boxes::HeldBoxes::default(),
+                boxes,
             },
             rows: recorded.rows,
             findings: recorded.findings,
