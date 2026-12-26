@@ -864,11 +864,10 @@ pub(crate) struct Rim {
     pub(crate) ends: [VertexKey; 2],
     /// **A plane line edge's chart image at the pair**: at the curve's
     /// start then its end, each chart coordinate `(p − origin)·u_ref`,
-    /// `·v_ref` computed in the body's scalar and read through the read
-    /// door, where the coordinate moves over the box the body speaks
-    /// for (`CertifiedEnclosure::door_bracket`). `None` where it does
-    /// not move, and for every scalar with no door, where the chart image
-    /// of the lifted carrier ([`Rim::plane_chart`]) is the read.
+    /// `·v_ref` computed in the body's scalar and read at its certified
+    /// ends (`crate::clearance`'s `pair_chart`). `None` where those do
+    /// not certify, and at a scalar that rounds, where the chart image of
+    /// the lifted carrier ([`Rim::plane_chart`]) is the read.
     pub(crate) pair_chart: [[Option<Interval>; 2]; 2],
     /// The face's half-edges on it: two on a seam.
     pub(crate) uses: Vec<Use>,
@@ -5821,11 +5820,12 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
-/// A [`Presented::dotted`] reading's key: `n`'s bounds and whether each
-/// component certifies (a reading certifies only off a certified `n`, and
-/// no reader reads a decoration past that cut), and the rectangle's
-/// bounds.
-type DottedKey = ([(u64, u64, bool); 3], [u64; 4]);
+/// A [`Presented::dotted`] reading's key: `n`'s certified bounds and the
+/// rectangle's. A component that does not certify is keyed by `NaN`
+/// ([`certified_lo`]), which no certified one's bounds are, so it never
+/// answers for a certified one of the same ends; no reader reads a
+/// decoration past that cut.
+type DottedKey = ([(u64, u64); 3], [u64; 4]);
 
 /// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
 /// the first ones and the mixed one, or all five.
@@ -6244,13 +6244,7 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            let enclosure = |c: Interval| {
-                (
-                    certified_lo(c).to_bits(),
-                    certified_hi(c).to_bits(),
-                    c.is_certified(),
-                )
-            };
+            let enclosure = |c: Interval| (certified_lo(c).to_bits(), certified_hi(c).to_bits());
             ([n.x, n.y, n.z].map(enclosure), cell)
         };
         if let Some((_, _, d)) = self
@@ -24201,6 +24195,27 @@ pub(crate) mod rates_on_rows {
         assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
     }
 
+    /// **A refused direction is not answered from a certified one's cached
+    /// reading**: `√[−1, 4]` is refused and has the ends of a certified
+    /// enclosure, and one presentation asked along the certified one and
+    /// then along the refused one, over one rectangle, certifies the first
+    /// reading alone. Red if [`Presented::dotted`]'s key takes a
+    /// direction's ends without asking whether they certify.
+    #[test]
+    fn a_refused_direction_is_not_answered_from_a_certified_ones_reading() {
+        use geom_core::Real as _;
+        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
+        let sure = Interval::from_bounds(refused.lo(), refused.hi());
+        assert!(sure.is_certified() && !refused.is_certified());
+        let surface = cone();
+        let (x, y) = ((0.2, 0.4), (0.5, 0.6));
+        let p = presented(&surface, x, y);
+        let along = |c: Interval| p.dotted(Vec3::new(c, at(0.0), at(0.0)), x, y).y;
+        let (first, second) = (along(sure), along(refused));
+        assert!(first.is_certified(), "the certified direction: {first:?}");
+        assert!(!second.is_certified(), "the refused direction: {second:?}");
+    }
+
     /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
     /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
     /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
@@ -24246,7 +24261,8 @@ pub(crate) mod rates_on_rows {
     /// is read over the box beside it on one side alone ([`hair`]), or if
     /// the flat rectangle defers to its own whole rectangle's jet
     /// ([`Presented::jet_on`] reading [`Presented::jet`] while that jet is
-    /// being read, which panics).
+    /// being read, which recurses until the stack overflows, so the row
+    /// aborts and names no assertion).
     #[test]
     fn a_flat_spline_rectangle_reads_its_jet_on_its_own_line() {
         let surface = sheet();
@@ -58702,9 +58718,10 @@ mod presentation_rows {
                 linear: geom_core::Mat3::from_cols(u, v, w),
                 translation: o - Point3::origin(),
             };
-            geom::Frame::of_motion(
-                &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-            )
+            geom::Frame::of_motion(&geom_core::test_support::rigid(
+                &map,
+                geom_core::Tol::witness(),
+            ))
         };
         let rim = |f: geom::Frame<f64>, stated: bool| {
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
@@ -58837,9 +58854,10 @@ mod presentation_rows {
                 linear: geom_core::Mat3::from_cols(x, v, z),
                 translation: Vec3::new(0.3, -1.1, 2.9),
             };
-            geom::Frame::of_motion(
-                &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-            )
+            geom::Frame::of_motion(&geom_core::test_support::rigid(
+                &map,
+                geom_core::Tol::witness(),
+            ))
         };
         let tilted_v = Vec3::new(y.x, y.y, y.z + 1e-17);
         assert!(
@@ -59062,9 +59080,10 @@ mod presentation_rows {
                 translation: Vec3::new(0.3, -1.1, 2.9),
             };
             geom::Ellipse::new(
-                geom::Frame::of_motion(
-                    &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-                ),
+                geom::Frame::of_motion(&geom_core::test_support::rigid(
+                    &map,
+                    geom_core::Tol::witness(),
+                )),
                 geom_core::Size::fixture(2.0),
                 geom_core::Size::fixture(1.0),
             )
@@ -59717,7 +59736,7 @@ mod presentation_rows {
                 }
             });
             assert!(
-                mapped.weights().iter().any(|w| w.lo() == to.lo()),
+                mapped.held_weights().iter().any(|w| w.lo() == to.lo()),
                 "the middle weight is {to:?}"
             );
             Surface::Nurbs(std::sync::Arc::new(mapped))

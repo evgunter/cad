@@ -572,7 +572,7 @@ fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
     ] {
         match offset_surface(&torus(2.0, 1.0), d, b) {
             Err(OffsetError::Escalated { source }) => {
-                assert_eq!(source.predicate, Some(row), "{what}");
+                assert_eq!(source.predicate, row, "{what}");
             }
             other => panic!("{what} in the band escalates, got {other:?}"),
         }
@@ -613,14 +613,14 @@ fn ambiguity_band_escalates_with_predicate_names() {
     let d = -(1.0 - 3.0 * eps);
     match offset_surface(&cyl(1.0), d, band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.erased()));
+            assert_eq!(source.predicate, geom::RadiusMint::Offset.erased());
         }
         other => panic!("expected the floor escalation, got {other:?}"),
     }
     let d_ring = 1.0 - 3.0 * eps;
     match offset_surface(&torus(2.0, 1.0), d_ring, band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some(geom::RingConvention::Ring.erased()));
+            assert_eq!(source.predicate, geom::RingConvention::Ring.erased());
         }
         other => panic!("expected the ring escalation, got {other:?}"),
     }
@@ -704,7 +704,7 @@ mod interval {
         let d = Interval::from_f64(-1.0);
         match offset_surface(&mk(Interval::from_bounds(0.9, 1.1)), d, band()) {
             Err(OffsetError::Escalated { source }) => {
-                assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.erased()));
+                assert_eq!(source.predicate, geom::RadiusMint::Offset.erased());
             }
             other => panic!("a straddling enclosure must escalate, got {other:?}"),
         }

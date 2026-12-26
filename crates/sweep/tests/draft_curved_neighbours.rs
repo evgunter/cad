@@ -27,7 +27,7 @@ use super::draft_plane_walls::{
 };
 
 /// The round bar of radius `r` whose axis runs from `from` to `to`.
-fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
+pub(super) fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
     let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
     let along = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let length = along.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -55,7 +55,7 @@ fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
     )
 }
 
-fn with<T: Lane>(base: Body<T>, more: Body<T>) -> Body<T> {
+pub(super) fn with<T: Lane>(base: Body<T>, more: Body<T>) -> Body<T> {
     let (base, more) = (
         finished("the base", base, tol()),
         finished("the boss", more, tol()),
@@ -66,7 +66,7 @@ fn with<T: Lane>(base: Body<T>, more: Body<T>) -> Body<T> {
 }
 
 /// The block's `x = 4` wall, and its `x = 0` one.
-fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
+pub(super) fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
     [
         facing(body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]),
         facing(body, [-1.0, 0.0, 0.0], [0.0, 0.1, 0.1]),
@@ -76,16 +76,24 @@ fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
 /// The body's volume holds `want`. A face that an ellipse bounds is
 /// integrated in cells, so the bracket is wider than a box's.
 #[track_caller]
-fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+    volume_within::<T>(body, want, 1e-4);
+}
+
+/// `body`'s volume is `want`, read no wider than `width`. Its bracket's own
+/// width is handed back.
+#[track_caller]
+fn volume_within<T: Lane>(body: &Done<T>, want: f64, width: f64) -> f64 {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
         .volume_bracket();
     let (lo, hi) = (v.lo() - 1e-10, v.hi() + 1e-10);
     assert!(
-        lo <= want && want <= hi && hi - lo <= 1e-4,
-        "volume [{lo}, {hi}], closed form {want}"
+        lo <= want && want <= hi && hi - lo <= width,
+        "volume [{lo}, {hi}], closed form {want}, no wider than {width}"
     );
+    hi - lo
 }
 
 /// Drafts `walls` and holds the result to `want` and the operand's keys.
@@ -237,7 +245,7 @@ fn a_dimple_matches_its_cap_at_interval() {
 
 /// `body`, built about the `y` axis at the origin, with that axis turned
 /// onto `x` and the origin moved to `to`.
-fn along_x<T: Lane>(body: &Body<T>, to: [f64; 3]) -> Body<T> {
+pub(super) fn along_x<T: Lane>(body: &Body<T>, to: [f64; 3]) -> Body<T> {
     let zero = || Point3::new(T::zero(), T::zero(), T::zero());
     let turn = geom_core::Affine3::rotation_about_axis(
         zero(),
@@ -354,7 +362,14 @@ fn a_spline_walled_hole_matches_its_closed_form() {
     let wall = ends(&body)[0];
     let angle = 3.0 * DEG;
     let want = 64.0 - 32.0 * angle.tan() - PI * (4.0 - 2.0 * angle.tan());
-    drafts_to(body, &[wall], 0.0, angle, want);
+    // A face beside a spline is measured to a width that ε sets, so the
+    // drafted body's is held to the operand's.
+    let operand = at_rest(body);
+    let width = volume_within::<f64>(&operand, 64.0 - 4.0 * PI, f64::INFINITY);
+    let out = draft_faces(&operand, &[wall], from_level(0.0, angle), tol())
+        .unwrap_or_else(|e| panic!("{e}\n{e:?}"));
+    volume_within::<f64>(&out.body, want, 1.25 * width + 1e-4);
+    assert_eq!(keys::<f64>(&operand), keys::<f64>(&out.body));
 }
 
 /// A straight-sided slot with round ends, through the wall: its flat
@@ -571,9 +586,8 @@ fn a_wall_that_leaves_a_dimple_behind_refuses() {
 }
 
 /// **A cone the turned wall would cut in an open curve**: past the angle
-/// of the cone's own side the section is a hyperbola, which no edge is
-/// made of. Drafting first is no way through, since the cut would meet the
-/// same curve, and the refusal does not offer it.
+/// of the cone's own side the section is a hyperbola, which the draft makes
+/// no edge of. A cut makes one, so drafting first is the way through.
 #[test]
 fn a_cone_cut_in_a_hyperbola_refuses() {
     let body = less(block::<f64>(), cone(0.9));
@@ -592,7 +606,7 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
         ),
         "{error:?}"
     );
-    names(&error, wall, "use an angle nearer to zero");
+    names(&error, wall, "draft the wall first");
     let plain = at_rest(block::<f64>());
     let first = draft_faces(
         &plain,
@@ -601,8 +615,8 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
         tol(),
     );
     let first = first.unwrap();
-    let cut = topo::subtract(&first.body, &at_rest(cone::<f64>(0.9)), tol());
-    assert!(cut.is_err(), "the cut serves, so the refusal can offer it");
+    let first: &Body<f64> = &first.body;
+    less(first.clone(), cone(0.9));
 }
 
 /// A ball whose poles are on the old wall: the wall uncovers one.
@@ -623,6 +637,32 @@ fn a_ball_whose_pole_the_wall_uncovers_refuses() {
     .unwrap();
     let first: &Body<f64> = &first.body;
     less(first.clone(), ball());
+}
+
+/// **Of two walls that cross one ball, the one that uncovers its pole is
+/// named**, whichever is selected first: the other drafts alone.
+#[test]
+fn the_wall_that_uncovers_a_pole_is_the_one_named() {
+    let ball = sweep::test_support::ball_poled_z(0.5, Vec3::new(4.0, 2.7, 1.0), tol());
+    let body = less(block::<f64>(), ball);
+    let wall = ends(&body)[0];
+    let side = facing(&body, [0.0, 1.0, 0.0], [0.5, 3.0, 0.5]);
+    let operand = at_rest(body);
+    draft(&operand, side, 1.0, 5.0).unwrap();
+    for walls in [[wall, side], [side, wall]] {
+        let error = draft_faces(&operand, &walls, from_level(1.0, 5.0 * DEG), tol()).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                DraftError::NeighbourUnserved {
+                    wall: named,
+                    why: NeighbourLimit::Uncovered,
+                    ..
+                } if named == wall
+            ),
+            "{error:?}"
+        );
+    }
 }
 
 /// **A window through a boss**: a loop of the boss's round face, which the

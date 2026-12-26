@@ -227,8 +227,9 @@ impl Scene {
     fn stands(&self) -> Affine3<f64> {
         let (doc, ev) = self.session.landed_pair().expect("landed");
         pncad::document::SolvedPoses::of(doc, ev)
-            .relative_map(self.copies[RIGHT])
+            .relative(self.copies[RIGHT])
             .expect("the copy stands")
+            .to_affine()
     }
 
     /// Where the copy's point `at`, off its body's axis at its foot, is.
@@ -1175,8 +1176,9 @@ impl Scene {
             self.session.tol(),
         );
         pncad::document::SolvedPoses::of(doc, &ev)
-            .relative_map(self.copies[RIGHT])
+            .relative(self.copies[RIGHT])
             .expect("the copy stands")
+            .to_affine()
     }
 
     /// Where the block's foot and head stand.
@@ -1493,8 +1495,10 @@ fn a_bolt_seats_head_up_whichever_way_its_axis_runs() {
         let doc = pncad::document::Doc::empty_derived("bolt", tol);
         let plate = Node::Profile(ProfileProgram {
             loops: vec![
-                viewer::test_support::rectangle_loop([-0.025, -0.025], 0.05, 0.05),
-                pncad::document::LoopProgram::circle(0.0, 0.0, HOLE).expect("a circle"),
+                viewer::test_support::rectangle_loop([-0.025, -0.025], 0.05, 0.05).into(),
+                pncad::document::LoopProgram::circle(0.0, 0.0, HOLE)
+                    .expect("a circle")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,

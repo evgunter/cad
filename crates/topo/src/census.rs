@@ -3633,7 +3633,8 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
         OneCarrier::Distinct | OneCarrier::Unread(_) => return None,
     }
     // A point touch on the point lane's own carriers ([`point::face_face`]):
-    // a sphere and a plane, or two spheres. A sphere against any other
+    // a sphere and a plane, two spheres, or a spline wall on a plane
+    // (below). A sphere against any other
     // carrier is the locus lane's, whose coaxial circle this reading has
     // no contact for: only a line is one.
     let kind = |f: FaceKey| body.face(f).and_then(|d| Some(d.surface().ok()?.kind()));
@@ -3646,6 +3647,9 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
             return Some(PairContact::Point);
         }
         _ => {}
+    }
+    if point::wall_on_plane(body, fx, fy, band).is_some() {
+        return Some(PairContact::Point);
     }
     match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
         Ok(crate::boolean::RestTangent::Locus {
@@ -3834,7 +3838,7 @@ fn edges_overlap<T: geom::StoresFoot>(
             margin: MarginDiag::INVALID,
             terminal_sliver: false,
             band,
-            predicate: Some(CensusRead::EdgesShareRun.erased()),
+            predicate: CensusRead::EdgesShareRun.erased(),
         }))
     };
     k_stats::unlogged_but_escalations("F54", read, Result::is_err)
@@ -6643,11 +6647,13 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
 /// halves a seam cuts a bore into are one cylinder, so whichever holds the
 /// foot answers. A wall that ends on the cylinder where they meet, a
 /// plug's side across its bore, holds no such point. `false` where
-/// anything there is undecided, and for a cone, whose second meeting is
-/// not parallel to the line.
+/// anything there is undecided, and for a cone, whose second meeting is not
+/// parallel to the line. What the search went without leaves one reading on the
+/// record where a smaller box may settle it, since some members of the box may
+/// then be through.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not, but for one reading of what it went without over a box"
 )]
 fn wall_comes_back<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -6685,12 +6691,32 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
     let foot = c + (past - c).normalize() * (p - c).norm();
     let along = |at: Point3<T>| e.p0 + (at - p);
-    let positive = |name, m| matches!(decide(name, Margin::of(m), band), Ok(Sign::Positive));
+    // What the search went without, which some member of a box may be shown: the
+    // parts of the search that are read whole, by their records, and the runs by
+    // what was refused of them.
+    let open = core::cell::Cell::new(Wanting::default());
+    let note = |left: &k_stats::Recorded| open.set(open.get().then(Wanting::left_by(left)));
+    let positive = |name: CensusRead, m| decide(name, Margin::of(m), band) == Ok(Sign::Positive);
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
-        let unread = |_, _, refused: &mut Vec<()>| refused.push(());
-        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), unread)
+        let refused = |_, why: crate::line_runs::FaceUnread, _: &mut Vec<()>| {
+            let left = why.may_be_inside();
+            note(&k_stats::Recorded {
+                escalations: (left.into_iter())
+                    .map(|source| k_stats::Escalation { source })
+                    .collect(),
+                ..Default::default()
+            });
+        };
+        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), refused)
             .unwrap_or_default()
+    };
+    // A part of the search read whole: an open reading of it that a smaller box
+    // may settle may let a member go on, at a zero as at a sign.
+    let whole = |part: &dyn Fn() -> bool| {
+        let read = geom_core::k_stats::sealed(part);
+        note(read.recorded());
+        read.splice()
     };
     let behind = |f| {
         let (p0, p1) = (along(foot), along(foot) + e.dir.get() * e.len);
@@ -6710,24 +6736,32 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
-    // Found through, its decisions are the answer; else the wall is clear
-    // by what it parts by, and nothing rests on them.
-    geom_core::k_stats::sealed(|| {
+    let read = geom_core::k_stats::sealed(|| {
         let walls = runs(wall, past);
         !walls.is_empty()
             && body
                 .faces()
                 .map(|(f, _)| f)
                 .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
-                .filter(|&f| matches!(surface(f), geom::Surface::Cylinder { .. }) && behind(f))
+                .filter(|&f| {
+                    matches!(surface(f), geom::Surface::Cylinder { .. }) && whole(&|| behind(f))
+                })
                 .flat_map(|f| runs(f, foot))
                 .any(|(b0, b1)| {
-                    walls
-                        .iter()
-                        .any(|&(a0, a1)| positive(CensusRead::SpanGap, a1.min(b1) - a0.max(b0)))
+                    let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
+                    let shared = |a| positive(CensusRead::SpanGap, meets(a));
+                    whole(&|| walls.iter().any(shared))
                 })
-    })
-    .splice_where(|&through| through)
+    });
+    // Found through, its decisions are the answer. Else the wall is clear by
+    // what it parts by, and nothing rests on them, but where the search went
+    // without a reading that a smaller box may settle: some members may be
+    // through, which is another answer, so that reading stands.
+    let through = read.splice_where(|&through| through);
+    if !through && open.get().may_settle() {
+        let _ = open.get().rests();
+    }
+    through
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:
@@ -11244,7 +11278,7 @@ const fn meets_sign(meet: bool) -> Sign {
 /// ([`AreaUnread::Deduced`]).
 fn area_deduced(refusal: &ChartRegionError) -> bool {
     matches!(refusal, ChartRegionError::Escalated(diag)
-        if diag.predicate == Some(ChartRegionRead::Area.erased())
+        if diag.predicate == ChartRegionRead::Area.erased()
             && diag.margin.rejected_sign().is_some())
 }
 
@@ -12440,7 +12474,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
     errors
         .iter()
         .filter_map(|e| match e {
-            ValidationError::CensusEscalated { cause, .. } => cause.predicate,
+            ValidationError::CensusEscalated { cause, .. } => Some(cause.predicate),
             _ => None,
         })
         .collect()
@@ -17026,7 +17060,8 @@ enum Reading {
 ///
 /// - **One carrier, or two planes**: the patch doors ([`confirm_patch`]),
 ///   whose carrier door contradicts two distinct planes.
-/// - **A sphere and a plane, or two spheres**: their point touch
+/// - **A sphere and a plane, two spheres, or a spline wall and a plane
+///   it stands on at one point**: their point touch
 ///   ([`point::face_face`]).
 /// - **Two other carriers**: the closed-form tangent line they derive
 ///   and both faces' extents along it
@@ -18037,6 +18072,43 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
         }
     }
     interiors_meet(&ea, &eb, band, &mut undecided).ok_or_else(|| escalation_pushed(undecided))
+}
+
+/// **Whether two straight segments that share one end come near each
+/// other again**: the free end of each on the other's or on its interior,
+/// read as [`line_segments_meet`] reads them, or the two run back over
+/// each other ([`line_segments_overlap`]). `at_start` says of each whether
+/// the end that they share is its first.
+///
+/// # Errors
+///
+/// The first reading the band could not call.
+pub fn line_segments_fold<T: geom::StoresFoot>(
+    a: (Point3<T>, Point3<T>),
+    b: (Point3<T>, Point3<T>),
+    at_start: [bool; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let mut errors = Vec::new();
+    let free = |s: (Point3<T>, Point3<T>), first: bool| if first { s.1 } else { s.0 };
+    let (p, q) = (free(a, at_start[0]), free(b, at_start[1]));
+    match gap_zero_reading(
+        CensusRead::VertexVertex,
+        Margin::norm3(p - q),
+        band,
+        &mut errors,
+    ) {
+        Some(Some(_)) => return Ok(true),
+        Some(None) => {}
+        None => return Err(escalation_pushed(errors)),
+    }
+    for (q, e) in [(p, segment(b)), (q, segment(a))] {
+        // question-mark: hand-rolled — work/censusread/two-segments-meeting-is-refused-ahead-of-a-later-end-that-meets
+        if on_edge_interior_reading(q, &e, band)?.is_some() {
+            return Ok(true);
+        }
+    }
+    line_segments_overlap(a, b, band)
 }
 
 /// **Door 1 of a recorded face pair at rest**: carrier identity and
@@ -20100,7 +20172,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         }
     }
@@ -20609,7 +20681,7 @@ mod tests {
                 diag: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                    predicate: None,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             }),
@@ -22163,27 +22235,15 @@ mod tests {
     #[test]
     fn the_isolator_pair_answers_false_with_the_door_in_hand_too() {
         let tol = Tol::witness();
-        let post: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-            0.0,
-            0.5,
-            tol,
-        );
-        let shelf: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-            0.5,
-            0.54,
-            tol,
-        );
+        let seat = crate::test_support_fixtures::straddle_seat(tol);
         let block: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
             &[(0.10, 0.30), (0.30, 0.30), (0.30, 0.50), (0.10, 0.50)],
             0.5,
             0.54,
             tol,
         );
-        let post_top = post.top_face;
-        let mut body = post.body;
-        let _ = crate::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
+        let post_top = seat.post_top;
+        let mut body = seat.body;
         let bkeys = crate::graft_disjoint_all_keyed(&mut body, &block.body).unwrap();
         let block_bottom = bkeys.face(block.bottom_face).unwrap();
         for region in [Some(RegionLane::certified()), None] {
@@ -22307,7 +22367,7 @@ mod tests {
                 assert!(met.is_none(), "{what}");
                 assert_eq!(
                     cause.predicate,
-                    Some(geom_brep::curve_pair::EdgePairPose::Offset.erased()),
+                    geom_brep::curve_pair::EdgePairPose::Offset.erased(),
                     "{what}"
                 );
                 assert!(
@@ -22322,10 +22382,7 @@ mod tests {
                     .iter()
                     .map(|e| match e {
                         ValidationError::CensusEscalated { cause, .. } => {
-                            format!(
-                                "escalated {}",
-                                cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-                            )
+                            format!("escalated {}", cause.predicate)
                         }
                         ValidationError::UnrecordedContact { contact, .. } => match contact {
                             CensusContact::EdgeEdgeCross { side: None, .. } => {
@@ -22414,10 +22471,7 @@ mod tests {
         let Err(ContainError::Escalated { diag, .. }) = read.clone() else {
             panic!("the band's own parting: {read:?}");
         };
-        assert_eq!(
-            diag.predicate,
-            Some(geom_brep::SpanRead::EndStraddle.erased())
-        );
+        assert_eq!(diag.predicate, geom_brep::SpanRead::EndStraddle.erased());
         let mut errors = PairFindings::stand_in();
         assert_eq!(read_containment(cap, read, &mut errors), None);
         let null = EntityId::Face(FaceKey::default());
@@ -24163,7 +24217,7 @@ mod tests {
             let ValidationError::CensusEscalated { cause, .. } = e else {
                 panic!("a non-escalation on separated cubes: {e:?}");
             };
-            predicates.insert(cause.predicate.expect("a named predicate"));
+            predicates.insert(cause.predicate);
         }
         assert!(
             !predicates.iter().any(|&p| matches!(
@@ -27993,7 +28047,7 @@ mod two_carrier_records {
                 matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause, .. }]
-                        if cause.predicate == Some(PointTouchRead::Kappa.erased())
+                        if cause.predicate == PointTouchRead::Kappa.erased()
                 ),
                 "phi {phi:e}: {errors:?}"
             );
@@ -31121,10 +31175,9 @@ mod same_solid_tangent_lines {
                     subject: CensusSubject::FacePair(x, y),
                     cause: CensusUnsupportedCause::ContactLane(r),
                 } if pair(*x, *y) => Some(format!("unsupported {r:?}")),
-                ValidationError::CensusEscalated { cause, .. } => Some(format!(
-                    "escalated {}",
-                    cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-                )),
+                ValidationError::CensusEscalated { cause, .. } => {
+                    Some(format!("escalated {}", cause.predicate))
+                }
                 _ => None,
             })
             .collect();

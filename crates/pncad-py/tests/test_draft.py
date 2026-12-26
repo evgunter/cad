@@ -217,6 +217,24 @@ class TestDraft(unittest.TestCase):
         self.assertEqual(caught.exception.variant, "slot_var_kind")
         self.assertEqual(caught.exception.slot, "pull")
 
+    def test_a_slot_is_written_with_what_the_constructor_takes_there(self):
+        doc = Doc()
+        box = block(doc)
+        node = draft(doc, box, upright(doc, box), 1.0, 2 * deg)
+        # A pose defined at the slot, which no other node holds or names.
+        doc.apply(DocEdit.set_param(node, "neutral", level(doc, box, 2.0)))
+        self.assertAlmostEqual(volume(doc, node), box_volume(2.0, 2), delta=1e-9)
+        # A plane read through its normal: the way the box's floor looks.
+        ev = evaluate(doc)
+        floor = next(f for f in ev.all_faces(box) if normal(ev, box, f)[2] < -0.5)
+        down = RoleRead(PoseDef.plane(box, floor), "normal")
+        doc.apply(DocEdit.set_param(node, "pull", down))
+        self.assertAlmostEqual(volume(doc, node), box_volume(2.0, -2), delta=1e-9)
+        # The role goes with the read that is replaced: a plane is no way.
+        with self.assertRaises(EditError) as caught:
+            doc.apply(DocEdit.set_param(node, "pull", PoseDef.plane(box, floor)))
+        self.assertEqual(caught.exception.variant, "slot_var_kind")
+
     def test_a_wall_that_runs_into_another_refuses_naming_both(self):
         doc = Doc()
         # The pocket stands 0.1 inside the block's x = 4 wall, and its
@@ -239,10 +257,11 @@ class TestDraft(unittest.TestCase):
         node = draft(doc, part, [inside], 0.5, (meets + 0.1) * deg)
         refusal = self.refusal(doc, node)
         self.assertEqual((refusal.kind, refusal.inner_kind), ("draft", "interfere"))
-        self.assertIn(" runs into ", str(refusal))
-        # Both walls are said as the document says them, and no kernel
+        # The wall carries the pocket's side into the block's wall.
+        self.assertRegex(str(refusal), " carries .* into ")
+        # All three are said as the document says them, and no kernel
         # key is.
-        self.assertEqual(str(refusal).count("side wall"), 2)
+        self.assertEqual(str(refusal).count("side wall"), 3)
         self.assertNotRegex(str(refusal), r"Key|\d+v\d+")
         self.assertIn("Recourse: use an angle nearer to zero", str(refusal))
         doc.apply(

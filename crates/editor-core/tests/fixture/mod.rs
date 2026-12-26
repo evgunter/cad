@@ -58,9 +58,9 @@ use editor_core::AuthoredNode;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
-    ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
-    names::EntityKey, names::Entry, solve_document,
+    LoopEntry, LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces,
+    ProfileProgram, ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName,
+    VarId, VarName, names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -141,15 +141,41 @@ pub fn on_table<R>(table: &std::sync::Arc<geom_core::sym::DriveMemo>, f: impl Fn
     geom_core::sym::with_session_memo_retry(dials.budget(), dials.rules, dials.retry, table, f).0
 }
 
-/// **`doc` evaluated over `prior`**: what the memo reuses by key.
+/// **`doc` evaluated under `o`, over `prior` where there is one**: a
+/// session's next evaluation. Only a run over a prior can serve a stale
+/// result, since one with none computes every node.
+pub fn run_after(
+    doc: &editor_core::ProfileDoc,
+    prior: Option<&Evaluation<f64>>,
+    o: &EvalOptions,
+) -> Evaluation<f64> {
+    evaluate::<f64>(doc, prior, &CancelToken::new(), o, Tol::witness())
+}
+
+/// **`doc` evaluated over `prior`** at the default options: what the
+/// memo reuses by key.
 pub fn run_with_prior(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
+    run_after(doc, Some(prior), &EvalOptions::default())
+}
+
+/// The default options, with the nodes evaluated in parallel or not.
+pub fn parallel(parallel: bool) -> EvalOptions {
+    EvalOptions {
+        parallel,
+        ..EvalOptions::default()
+    }
+}
+
+/// **The default options under the idealized sweep**, for a suite whose
+/// subject is the verdict log: this sweep keeps a scenario that crosses
+/// an interaction boundary (overlapping ↔ disjoint) verdict-rich on
+/// both sides. The realized sweep prunes the disjoint side's pair space
+/// empty, which is its job, and `m4_pr4_banked` pins that under both.
+pub fn idealized() -> EvalOptions {
+    EvalOptions {
+        boolean_sweep: topo::SweepStrategy::Idealized,
+        ..EvalOptions::default()
+    }
 }
 
 /// **Every placement whose bundle holds a mate**, in document order:
@@ -513,7 +539,7 @@ pub fn bundle_edits(
         edits.push(DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         });
     }
@@ -546,7 +572,7 @@ pub fn into_new_space(doc: ProfileDoc, placement: RecipeNodeId) -> (ProfileDoc, 
         DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         },
     )
@@ -679,7 +705,7 @@ pub fn solve(doc: &editor_core::ProfileDoc, o: &EvalOptions, tol: Tol) -> Solved
 /// pose ([`pin`]).
 pub fn pinned_where_solved(doc: ProfileDoc, o: &EvalOptions) -> ProfileDoc {
     let poses = solve(&doc, o, Tol::witness());
-    let placed: Vec<(RecipeNodeId, editor_core::Frame)> = doc
+    let placed: Vec<(RecipeNodeId, geom_core::RigidMotion<f64>)> = doc
         .placements()
         .into_iter()
         .filter(|&p| !bundle(&doc, p).is_empty() && !on_world(&doc, p))
@@ -701,7 +727,7 @@ pub fn pinned_where_solved(doc: ProfileDoc, o: &EvalOptions) -> ProfileDoc {
 pub fn pin(
     doc: ProfileDoc,
     placement: RecipeNodeId,
-    pose: &editor_core::Frame,
+    pose: &geom_core::RigidMotion<f64>,
     _o: &EvalOptions,
 ) -> ProfileDoc {
     let placed =
@@ -756,7 +782,7 @@ pub fn with_values(
 
 /// [`pin`] at the identity.
 pub fn pinned(doc: ProfileDoc, placement: RecipeNodeId, o: &EvalOptions) -> ProfileDoc {
-    pin(doc, placement, &editor_core::Frame::IDENTITY, o)
+    pin(doc, placement, &geom_core::RigidMotion::identity(), o)
 }
 
 /// **`node` inserted and pinned to the world at the identity**
@@ -1529,7 +1555,7 @@ pub fn xform(
     axis: [f64; 3],
     angle: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::rotate_then_translate(axis, angle, translation, band())
+    let at = editor_core::rotate_then_translate(axis, angle, translation, band())
         .expect("a rotation axis with a direction");
     against(doc, input, input, &at)
 }
@@ -1540,7 +1566,7 @@ pub const DEPTH: f64 = 0.125;
 pub const DIE_VOLUME: f64 = 7.8359375;
 
 /// **The witnessed band a placement axis is decided under** — what
-/// `Frame::rotate_then_translate` asks the direction door with. Rows
+/// `editor_core::rotate_then_translate` asks the direction door with. Rows
 /// whose axis is a literal pass this and unwrap; a row whose SUBJECT
 /// is the axis decision reads the refusal instead.
 /// The K funnel name a fixture decides a mate-frame axis or normal
@@ -1568,7 +1594,7 @@ pub use editor_core::test_support::{ang, axes_at, every_body, gathered, len, len
 pub fn in_world(
     doc: ProfileDoc,
     body: impl Into<editor_core::Operand>,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, placement) = editor_core::test_support::in_world(doc, body, at, Tol::witness());
     (assemble_world_copies(doc), placement)
@@ -1579,7 +1605,7 @@ pub fn against(
     doc: ProfileDoc,
     target: impl Into<editor_core::Operand>,
     body: impl Into<editor_core::Operand>,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     editor_core::test_support::against(doc, target, body, at, Tol::witness())
 }
@@ -1694,7 +1720,7 @@ pub fn slid(
     body: impl Into<editor_core::Operand>,
     by: [f64; 3],
 ) -> (ProfileDoc, RecipeNodeId) {
-    against(doc, target, body, &editor_core::Frame::translation(by))
+    against(doc, target, body, &editor_core::test_support::shift(by))
 }
 
 /// **The slot of `placement`'s value on `coord`**: the address a row
@@ -2284,7 +2310,7 @@ pub struct Swept {
 ///
 /// If the document does not build — a fixture that will not author is
 /// a test failure, not a value to hand back.
-pub fn wall_row(id: &str, loops: Vec<LoopProgram<Formula>>) -> Swept {
+pub fn wall_row(id: &str, loops: Vec<LoopEntry<Formula>>) -> Swept {
     let doc = ProfileDoc::empty_derived(id, Tol::witness());
     let (doc, profile) = insert(
         doc,
@@ -2350,7 +2376,7 @@ impl Swept {
 pub fn desc(loops: Vec<Vec<(f64, f64)>>) -> ProfileProgram<Formula> {
     let loops = loops
         .into_iter()
-        .map(|pts| LoopProgram::polygon(pts).expect("finite corners"))
+        .map(|pts| LoopProgram::polygon(pts).expect("finite corners").into())
         .collect();
     ProfileProgram {
         loops,
@@ -2388,7 +2414,7 @@ pub fn on_frame(
 /// If it is any other: the construction is placed there instead.
 pub fn own_frame(origin: [f64; 3], u: [f64; 3], v: [f64; 3]) {
     assert!(
-        axes_at(origin, u, v) == editor_core::Frame::IDENTITY,
+        axes_at(origin, u, v).is_identity_bits(),
         "a profile reads no plane: a construction drawn on {origin:?}, {u:?}, {v:?} is \
          placed there"
     );
@@ -2699,9 +2725,9 @@ impl Recorder {
     pub fn in_world(
         &mut self,
         body: impl Into<editor_core::Operand>,
-        at: &editor_core::Frame,
+        at: &geom_core::RigidMotion<f64>,
     ) -> RecipeNodeId {
-        if *at == editor_core::Frame::IDENTITY {
+        if at.is_identity_bits() {
             return self.place(body);
         }
         let read = body_read(&self.doc, body.into());
@@ -2834,7 +2860,7 @@ impl Recorder {
     pub fn in_world_each(
         &mut self,
         family: impl Into<editor_core::Operand>,
-        at: &editor_core::Frame,
+        at: &geom_core::RigidMotion<f64>,
     ) -> RecipeNodeId {
         let read = member_here(&self.doc, family.into());
         let placed = editor_core::Placed::of(
@@ -2866,7 +2892,7 @@ impl Recorder {
         &mut self,
         target: impl Into<editor_core::Operand>,
         body: impl Into<editor_core::Operand>,
-        at: &editor_core::Frame,
+        at: &geom_core::RigidMotion<f64>,
     ) -> RecipeNodeId {
         let target = body_read(&self.doc, target.into());
         let read = body_read(&self.doc, body.into());
@@ -3031,9 +3057,13 @@ pub fn in_world_by(
 pub fn in_world_square(
     doc: ProfileDoc,
     body: impl Into<editor_core::Operand>,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
-    in_world_by(doc, body, turned_to(at.translation, &square_turns(at)))
+    in_world_by(
+        doc,
+        body,
+        turned_to(at.origin().to_array(), &square_turns(at)),
+    )
 }
 
 /// **The turns of `at`, a frame whose axes are the world's up to sign
@@ -3044,7 +3074,7 @@ pub fn in_world_square(
 /// # Panics
 ///
 /// If a turn of `at` is not a whole number of quarter turns.
-pub fn square_turns(at: &editor_core::Frame) -> Vec<(editor_core::TargetAxis, Formula)> {
+pub fn square_turns(at: &geom_core::RigidMotion<f64>) -> Vec<(editor_core::TargetAxis, Formula)> {
     use std::f64::consts::FRAC_PI_2;
     let quarter = |a: f64| {
         let k = (a / FRAC_PI_2).round();
@@ -3061,7 +3091,7 @@ pub fn square_turns(at: &editor_core::Frame) -> Vec<(editor_core::TargetAxis, Fo
             _ => Some(Formula::neg(turn(4)).expect("an angle negates")),
         }
     };
-    editor_core::test_support::euler_turns(&at.columns)
+    editor_core::test_support::euler_turns(&at.linear().to_cols_array())
         .into_iter()
         .filter_map(|(axis, a)| quarter(a).map(|by| (axis, by)))
         .collect()
@@ -3075,14 +3105,17 @@ pub fn square_turns(at: &editor_core::Frame) -> Vec<(editor_core::TargetAxis, Fo
 /// # Panics
 ///
 /// If a turn of `at` is not a whole number of quarter turns.
-pub fn square_frame(own: editor_core::Operand, at: &editor_core::Frame) -> editor_core::Operand {
+pub fn square_frame(
+    own: editor_core::Operand,
+    at: &geom_core::RigidMotion<f64>,
+) -> editor_core::Operand {
     use editor_core::{FrameMove, TargetAxis};
     let spins = square_turns(at)
         .into_iter()
         .map(|(axis, by)| FrameMove::Spin(axis, by));
     let slides = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z]
         .into_iter()
-        .zip(at.translation)
+        .zip(at.origin().to_array())
         .filter(|&(_, by)| by != 0.0)
         .map(|(axis, by)| FrameMove::Slide(axis, len(by)));
     editor_core::moved_frame(own, &spins.chain(slides).collect::<Vec<_>>())
@@ -3273,7 +3306,10 @@ pub fn die() -> Die {
             let at: [f64; 3] = core::array::from_fn(|i| o[i] + a * u[i] + b * v[i]);
             let turn = axes_at([0.0; 3], u, v.map(|x| -x));
             let corner: [f64; 3] = core::array::from_fn(|i| {
-                at[i] + (0..3).map(|j| turn.columns[j][i] * c[j]).sum::<f64>()
+                at[i]
+                    + (0..3)
+                        .map(|j| turn.linear().to_cols_array()[j][i] * c[j])
+                        .sum::<f64>()
             });
             let frame = square_frame(cube_frame.clone(), &axes_at(corner, u, v.map(|x| -x)));
             let placed = r.stood_on(ext, own.clone(), frame);
@@ -4353,10 +4389,15 @@ pub fn glued_rim(lift: f64) -> impl Fn(ProfileDoc) -> (ProfileDoc, Vec<RecipeNod
             doc,
             a,
             b,
-            &editor_core::Frame::translation([0.0, 0.0, 1.0 + lift]),
+            &editor_core::test_support::shift([0.0, 0.0, 1.0 + lift]),
         );
         let (doc, c) = glued_block(doc, (1.2, 2.5), (-0.2, 1.2), 1.3);
-        let (doc, c) = against(doc, a, c, &editor_core::Frame::translation([0.0, 0.0, 0.5]));
+        let (doc, c) = against(
+            doc,
+            a,
+            c,
+            &editor_core::test_support::shift([0.0, 0.0, 0.5]),
+        );
         (doc, vec![a, b, c])
     }
 }

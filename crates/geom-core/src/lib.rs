@@ -90,8 +90,8 @@ pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
     Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
     MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
-    Point3, Reflection, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection,
-    UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
+    Point3, Reflection, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection, UnitVec2,
+    UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
@@ -103,11 +103,11 @@ pub use predicate::{
     KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE,
     KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
     MarginTerms, MissReading, MissSource, MissTerms, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
-    RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, Story, SupSpeed, SupSpeedEnds, TwoEnds, UNNAMED_DECISION,
-    UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE,
-    UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound, ZeroAsRead, floor_note,
-    lever_recourse, noted,
+    OpenSign, RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE,
+    SettledSign, Sign, SizedPass, SizedWords, StoredCulprit, Story, SupSpeed, SupSpeedEnds,
+    TwoEnds, UNNAMED_DECISION, UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE,
+    UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound,
+    ZeroAsRead, floor_note, lever_recourse, noted,
 };
 pub use quantity::{self, Notation};
 pub use readable::Readable;

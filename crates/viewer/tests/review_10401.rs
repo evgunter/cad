@@ -343,7 +343,7 @@ fn step(
             let to = DocEdit::SetParam {
                 node,
                 slot: SlotId::Operand(OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(space)),
+                value: SlotValue::from(Operand::Var(space)),
                 fresh: Vec::new(),
             };
             let moved = moved.and_then(|(doc, _)| try_edited(&doc, to, tol).ok());

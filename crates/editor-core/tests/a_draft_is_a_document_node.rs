@@ -91,10 +91,7 @@ fn pocketed_by(
     z: (f64, f64),
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, tool) = slab(doc, vec![outline], z.1 - z.0);
-    let at = editor_core::Frame {
-        translation: [0.0, 0.0, z.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([0.0, 0.0, z.0]);
     let (doc, tool) =
         fixture::against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at);
     fixture::insert(
@@ -275,7 +272,7 @@ fn a_drafted_wall_keeps_its_round_hole() {
     let (doc, base) = block();
     let disc = editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite");
     let outline = editor_core::ProfileProgram {
-        loops: vec![disc],
+        loops: vec![disc.into()],
         ..fixture::desc(Vec::new())
     };
     let (doc, disc) = fixture::insert(doc, Node::Profile(outline));
@@ -288,10 +285,10 @@ fn a_drafted_wall_keeps_its_round_hole() {
         },
     );
     // The rod's own z along the block's x.
-    let at = editor_core::Frame {
-        columns: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
-        translation: [-1.0, 1.5, 1.2],
-    };
+    let at = editor_core::test_support::pose(
+        [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+        [-1.0, 1.5, 1.2],
+    );
     let (base, rod) = (Operand::output(base, 0), Operand::output(rod, 0));
     let (doc, rod) = fixture::against(doc, base.clone(), rod, &at);
     let (doc, part) = fixture::insert(
@@ -448,10 +445,7 @@ fn a_placed_copy_drafts_as_its_source_does() {
     let (doc, block) = block();
     let walls = sides(&doc, block);
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        translation: [7.0, -2.0, 5.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([7.0, -2.0, 5.0]);
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     // The base and the axis are read off the copy's own faces.
     let read = Operand::output(copy, 0);
@@ -624,14 +618,15 @@ fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
 }
 
 /// **A refusal says its walls by their document names**: the pocket's
-/// wall that runs into the block's names both, as the document does, and
-/// no kernel key. The angle that fits builds.
+/// wall that carries its side into the block's names all three, as the
+/// document does, and no kernel key. The angle that fits builds.
 #[test]
 fn a_refusal_names_its_walls_as_the_document_does() {
     // A pocket 0.1 inside the block's x = 4 wall.
     let (doc, part) = pocketed_by(block(), rect((1.0, 3.9), (1.0, 2.0)), (0.5, 3.0));
     let outside = facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
     let inside = facing(&doc, part, [-1.0, 0.0, 0.0], [3.9, 1.5, 1.0]);
+    let side = facing(&doc, part, [0.0, -1.0, 0.0], [2.0, 2.0, 1.0]);
     // From the floor, 1.5 below the top, it reaches the block's wall
     // where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
@@ -639,12 +634,12 @@ fn a_refusal_names_its_walls_as_the_document_does() {
     let (doc, draft) = fixture::insert(doc, node);
     let (error, cited) = draft_refusal(&doc, draft);
     assert!(matches!(error, DraftError::Interfere { .. }), "{error:?}");
-    assert_eq!(cited, [inside.clone(), outside.clone()]);
+    assert_eq!(cited, [inside.clone(), side.clone(), outside.clone()]);
     let text = refusal(&doc, draft).to_string();
     assert_eq!(
         text,
         format!(
-            "the draft op refused: at the draft angle {inside} runs into {outside}. Recourse: \
+            "the draft op refused: at the draft angle {inside} carries {side} into {outside}. Recourse: \
              use an angle nearer to zero, or move the neutral plane closer to where the walls \
              come together"
         )
@@ -838,10 +833,10 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
 fn turned_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, block) = block();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [7.0, -2.0, 5.0],
-    };
+    let at = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [7.0, -2.0, 5.0],
+    );
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     (doc, block, copy)
 }

@@ -72,7 +72,6 @@ mod lens_rest_rows;
 pub mod levers;
 pub(crate) mod neighborhood;
 pub use classify::SplitClassifyRead;
-pub use finish::SplitFinishRead;
 pub use join::SplitJoinRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use levers::SplitLeverRead;
@@ -312,6 +311,18 @@ pub enum PlaneSide {
     On,
     /// Definitely on the positive side.
     Above,
+}
+
+impl geom_core::k_stats::Answer for PlaneSide {
+    /// The sign [`PlaneSide::of_sign`] reads it from.
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Below => geom_core::Sign::Negative,
+            Self::On => geom_core::Sign::Zero,
+            Self::Above => geom_core::Sign::Positive,
+        }
+        .says()
+    }
 }
 
 impl PlaneSide {
@@ -1001,7 +1012,7 @@ impl SplitReduceError {
             Self::SliverVertex { diag, .. } => vertex_undecided(diag).fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
-                    if diag.predicate == Some(VertexSectionRead::Side.erased()) {
+                    if diag.predicate == VertexSectionRead::Side.erased() {
                         "whether a vertex on the split plane lies on the section that plane \
                          cuts in a face at the vertex"
                     } else {
@@ -1900,7 +1911,7 @@ mod gate_reads_carried_records {
                 );
                 assert_eq!(
                     escalation.cause.predicate,
-                    Some(geom_brep::PlaneEqRead::Offset.erased()),
+                    geom_brep::PlaneEqRead::Offset.erased(),
                     "the predicate: {err:?}"
                 );
                 let text =

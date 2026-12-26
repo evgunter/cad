@@ -35,3 +35,11 @@ the cells cut with weights that are exact in `f64`.
 
 A rational wall closed over `[0, 2π]`, cut across its seam, has its
 closed-form volume.
+
+## A body that reaches it (2026-12-26, SPLINEWALL)
+
+A solid of revolution clear of its axis, its side one closed rational wall in
+three equal spans over `[0, 1]`, cut by a plane through its axis: the cut
+refuses at rest, since a knot at 1/3 does not move a lap exactly
+(`splinewall/ovoid-probe` at `613f38050d`). In four spans it builds. The revolve
+will write four, so this needs such a wall from a STEP file.

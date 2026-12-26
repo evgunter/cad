@@ -11,8 +11,8 @@
 //! door is whole: the kills run on a staged clone, so on any refusal
 //! the body is as found (a reading in the band refuses before any kill,
 //! and a reading or kill that refuses later refuses on the clone), and
-//! a body that carried pcurve rows has them re-derived, so no row is
-//! left keyed by a dead cell. A door that is not the boolean carries
+//! it leaves no pcurve row keyed by a dead cell or stated over the
+//! interval a kept edge had. A door that is not the boolean carries
 //! its refusal typed ([`JoinRefusal`]); the split's halves reach it
 //! through the merge door. The offset doors, the shell and the blend
 //! join on their own staging (`Body::join_edges_within`), the offset
@@ -1242,7 +1242,12 @@ fn walk<'c, T: geom::StoresFoot>(
             gone.eval(geom_brep::sample_param(gw, gx, i))
         };
         let foot = carrier.foot(q, from, band);
-        from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the next sample's foot starts there. The last is taken as the far end's parameter, which no reading certifies (work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md)"
+        )]
+        let seed = foot.seed();
+        from = period.map_or(seed, |p| p.near(seed, from));
         feet.push(Station { foot, place: from });
     }
     feet
@@ -1691,9 +1696,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
     /// documented there.
     // pcurve-posture: Completes — kills through `kev_describing`, on that entry's terms, drops the
-    // dead cells' rows, and derives the faces the joined edge bounds whole again
-    // (`complete_kept_faces`): the description's site rows can stand over the interval the kept
-    // edge had
+    // dead cells' rows, and completes the faces the joined edge bounds (`complete_kept_faces`)
     pub(crate) fn join_edges(
         &mut self,
         band: Band,
@@ -1795,38 +1798,28 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
-/// **The faces `kept` bounds, completed afresh** after a join grew it:
-/// the join re-describes `kept` over the two edges' interval
-/// (`kev_describing`), and the site rows that description writes or
-/// keeps can stand over the interval `kept` had — on a sphere's two
-/// faces a joined meridian's half reads `LoopDiscontinuity` at tier 3
-/// (`two_rims_review_probes::a_ball_segment_inside_its_ball_builds_every_op`,
-/// through the Boolean fallback's join stage). So each such face's rows
-/// are dropped and derived whole again (`crate::pcurves`' completion,
-/// over those faces alone): current, or — where the derivation refuses —
-/// absent, for the finish to report. Every other face keeps its rows.
+/// **The faces `kept` bounds, completed** after a join grew it. The kill
+/// leaves `kept`'s halves rowless on a face the site mint does not write,
+/// and a joined body's faces are read before any finish completes them:
+/// the Boolean carries its operands' contact records over the join, and a
+/// record on a face with a gap reads as unread
+/// (`a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact`).
+/// The rows the faces hold are current and stand.
 fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     kept: EdgeKey,
     tol: Tol,
 ) {
-    let Some(edge) = body.get_edge(kept) else {
-        return;
-    };
-    let faces: Vec<FaceKey> = [edge.he_plus, edge.he_minus]
+    let faces: BTreeSet<FaceKey> = body
+        .get_edge(kept)
         .into_iter()
+        .flat_map(|edge| [edge.he_plus, edge.he_minus])
         .filter_map(|he| body.face_of_half_edge(he))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
         .collect();
-    let halves: Vec<HalfEdgeKey> = faces
-        .iter()
-        .flat_map(|&face| body.proven_face(face).half_edges())
-        .collect();
-    body.drop_rows(halves);
-    // A face whose derivation refuses stays rowless: absent, which the
-    // finish completes or refuses with every other finding.
-    let _rowless = crate::pcurves::complete_faces(body, &faces, tol).err();
+    let faces: Vec<FaceKey> = faces.into_iter().collect();
+    // A face whose derivation refuses keeps its gaps, which the finish
+    // completes or refuses with every other finding.
+    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
 }
 
 /// **`gone`'s far parameter, carried**: where the two edges are pieces of
@@ -3106,7 +3099,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -3285,7 +3278,7 @@ mod undecided_text {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         }
     }
@@ -4714,7 +4707,7 @@ mod at_rest_standing {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let readings = [
