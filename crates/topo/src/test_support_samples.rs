@@ -112,6 +112,7 @@ fn zero_verdict(margin: f64) -> Refused {
     Refused::Zero(Classified {
         margin: MarginDiag::value(margin),
         band: band(),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     })
 }
 
@@ -148,7 +149,7 @@ fn tangent_rulings() -> Vec<TangentRuling> {
     ]
     .map(|row| TangentRuling::Row {
         row,
-        by: decided(Sign::Positive),
+        by: decided(Sign::Positive).into(),
     })
     .into();
     v.push(TangentRuling::SidesMixed {
@@ -542,6 +543,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -981,6 +983,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -2408,6 +2411,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             verdict: Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         },
         crate::ShellClassifyError::SignUnresolved {

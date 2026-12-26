@@ -929,6 +929,7 @@ impl ClassifiedMargin {
             Sign::Zero => RefusedArm::Zero(Classified {
                 margin: self.reading,
                 band: self.band,
+                predicate: self.predicate,
             }),
             Sign::Positive | Sign::Negative => RefusedArm::SignCertain(None),
         }

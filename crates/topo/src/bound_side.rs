@@ -797,10 +797,14 @@ impl<T: geom_core::Real> ReadFault<T> {
             Self::Bend(escalation) => escalation.erased(),
             Self::Unwitnessed(diag) => diag,
             Self::Departure { escalation, .. } | Self::Parting(escalation) => escalation.diag(),
-            Self::Charge(Classified { margin, band }) => Indeterminate {
+            Self::Charge(Classified {
                 margin,
                 band,
-                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
+                predicate,
+            }) => Indeterminate {
+                margin,
+                band,
+                predicate: Some(predicate),
                 terminal_sliver: false,
             },
         }
@@ -1223,6 +1227,7 @@ impl<T: Decide> Tie<T> {
         ReadFault::Charge(Classified {
             margin: self.decided.margin,
             band: self.rd.band,
+            predicate: self.predicate,
         })
     }
 
