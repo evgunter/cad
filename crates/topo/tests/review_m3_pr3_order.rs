@@ -1,11 +1,6 @@
-//! PR 3 adversarial review — target 5 (the in-plane total order) and
-//! D9: a TILTED split plane (non-axis normal, non-dyadic components)
-//! driven through the full pipeline on both lanes — the in-plane
-//! frame arm, the exact-order comparator on computed (inexact)
-//! crossing coordinates, byte-identical f64 replay, and f64↔interval
-//! structural agreement. The acceptance suite only ever splits by
-//! axis planes, where the frame degenerates to exact coordinate
-//! pairs — this file is the non-trivial-frame witness.
+//! **A split by a tilted plane** (non-axis normal, non-dyadic
+//! components), whose crossings are computed: byte-identical `f64` replay,
+//! and `f64`↔`Interval` structural agreement.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,7 +17,7 @@ fn body_of<T: topo::AtRestPolicy>(part: &SplitPart<T>) -> &Body<T> {
 
 /// Tilted plane x + y = 2 (unit normal (1,1,0)/√2 — NON-dyadic) on a
 /// 4×4×1 box: crossings at dyadic positions but through inexact
-/// arithmetic; the sort happens in a genuinely rotated frame.
+/// arithmetic.
 fn tilted<T: geom_core::Decide>() -> SplitPlane<T> {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     topo::test_support::split_plane(
@@ -72,18 +67,17 @@ fn tilted_plane_f64_and_replay() {
     );
     assert!((vb - 2.0).abs() < 1e-9, "below {vb}");
     assert!((va + vb - v0).abs() <= 1e-12 * v0);
-    // D9 byte-identical replay under the rotated frame.
+    // D9 byte-identical replay.
     let again = split(&fx, &tilted(), Tol::witness()).unwrap();
     assert_eq!(format!("{above:?}"), format!("{:?}", body_of(&again.above)));
     assert_eq!(format!("{below:?}"), format!("{:?}", body_of(&again.below)));
 }
 
-/// The same tilted split on the interval lane: either it lands with
-/// the SAME census as f64 (lane agreement) or it refuses typed (the
-/// documented posture for enclosure-order escalation). Silent
-/// divergence is the only failure.
+/// The same tilted split at `Interval` answers with the census `f64`
+/// gives. Red if the join orders crossings by their computed
+/// coordinates: the box's top and bottom crossings tie there.
 #[test]
-fn tilted_plane_interval_agrees_or_refuses_typed() {
+fn tilted_plane_interval_agrees() {
     use geom_core::Interval;
     let fx64 = brick::<f64>(
         (0.0, 4.0),
@@ -104,27 +98,21 @@ fn tilted_plane_interval_agrees_or_refuses_typed() {
         geom_core::Tol::witness(),
     );
     let fx = topo::test_support::finished("the fx", fx, Tol::witness());
-    match split(&fx, &tilted::<Interval>(), Tol::witness()) {
-        Ok(r) => {
-            let census =
-                |b: &Body<Interval>| (b.faces().count(), b.edges().count(), b.vertices().count());
-            assert_eq!(census(body_of(&r.above)), c_above, "above census agrees");
-            assert_eq!(census(body_of(&r.below)), c_below, "below census agrees");
-            assert_eq!(validate_closed(body_of(&r.above)), Ok(()));
-            assert_eq!(validate_closed(body_of(&r.below)), Ok(()));
-        }
-        Err(e) => eprintln!(
-            "tilted interval split refused typed: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-    }
+    let r = split(&fx, &tilted::<Interval>(), Tol::witness()).unwrap_or_else(|e| {
+        panic!(
+            "the interval split refused: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
+    let census = |b: &Body<Interval>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    assert_eq!(census(body_of(&r.above)), c_above, "above census agrees");
+    assert_eq!(census(body_of(&r.below)), c_below, "below census agrees");
+    assert_eq!(validate_closed(body_of(&r.above)), Ok(()));
+    assert_eq!(validate_closed(body_of(&r.below)), Ok(()));
 }
 
-/// An oblique normal whose first schedule members all have big
-/// projections (frame arm exercises the schedule) AND a plane
-/// orientation flip: the two orders (u from schedule[0] projected)
-/// differ between n and −n, but the RESULT bodies must be the same
-/// material either way (only above/below swap).
+/// A plane and its flip give the same material either way: only above and
+/// below swap.
 #[test]
 fn orientation_flip_swaps_sides_only() {
     let fx = prism::<f64>(

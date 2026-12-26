@@ -186,9 +186,9 @@ impl ImplicitForm {
     /// The partner `surface`, or why it is none: a surface of no partner
     /// kind ([`Self::kind`]) is none; a frame that does not certify
     /// refuses. A cylinder's or a sphere's radius is its witness
-    /// ([`geom::Radius`]), a cone's half-angle its own
-    /// ([`geom::HalfAngle`]), its sine and cosine enclosed about the
-    /// stored angle's, and a torus's radii its ring
+    /// ([`geom::Radius`]), a cone's slope its own
+    /// ([`geom::ConeSlope`]), its sine and cosine enclosed about the
+    /// stored slope's, and a torus's radii its ring
     /// ([`geom::RingTorus`]), and none is read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
         if Self::kind(surface.kind()).is_none() {
@@ -974,7 +974,7 @@ mod tests {
                 (
                     Surface::Cone {
                         frame,
-                        half_angle: geom::HalfAngle::fixture(half),
+                        slope: geom::ConeSlope::fixture_half_angle(half),
                     },
                     round(tube, small / half.tan()),
                 ),
@@ -1100,7 +1100,7 @@ mod tests {
         );
         let cone = ImplicitForm::of(&Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.15),
+            slope: geom::ConeSlope::fixture_half_angle(0.15),
         })
         .expect("a cone");
         let rod = ImplicitForm::of(&Surface::Cylinder {
@@ -1165,7 +1165,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             };
             let form = ImplicitForm::of(&cone).expect("a cone is a partner");
             let (sin, cos) = half.sin_cos();

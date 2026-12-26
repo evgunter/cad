@@ -2,10 +2,10 @@
 //! of the `reach` of the dihedral between an edge's two faces, which
 //! every reading levered at it is decided against through one door
 //! ([`geom_brep::decide_at_reach`]).
-//! The embedding question does not lever at it: it reads each face's
-//! run from what a pair shares, measured across it
-//! ([`WedgeReach::run_from_edge`], [`WedgeReach::run_from_vertex`]),
-//! which tier 3 keeps beside its verdict ([`crate::Tier3Facts`]).
+//!
+//! Beside it, [`WedgeReach::runs_from_edge`] reads how far each face runs
+//! from an edge, measured across it. Tier 3 keeps no run, and the
+//! embedding question reads none.
 //!
 //! A dihedral is how far the two faces separate as they leave the edge,
 //! so it is levered at how far they run (D4 ¶1's face extent) and how
@@ -291,7 +291,7 @@ struct Stations<T: Decide> {
 
 impl<'a, T: Decide> WedgeReach<'a, T> {
     /// A reader of `body`'s faces' runs alone ([`Self::run_from_edge`],
-    /// [`Self::run_from_vertex`]): its stations read no cover, so it is
+    /// [`Self::runs_from_edge`]): its stations read no cover, so it is
     /// handed no band, and the band it holds (the enclosure's) decides
     /// nothing. A reach read through it would read its covers at that
     /// band, so a reader of reaches takes [`Self::new`].
@@ -386,27 +386,6 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         faces.map(|face| self.face_stations(face).of.run_from(&locus))
     }
 
-    /// [`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover
-    /// ([`geom_brep::BoundaryStations::run_from_edge_by_covers`]): the
-    /// reference a row holds a kept run to.
-    ///
-    /// # Panics
-    ///
-    /// As [`wedge_reach`].
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn run_from_edge_by_covers(
-        &self,
-        face: FaceKey,
-        carrier: &Curve3<T>,
-        span: (T, T),
-    ) -> geom_core::Lever<T> {
-        self.face_stations(face)
-            .of
-            .run_from_edge_by_covers(carrier, span)
-    }
-
     /// The stations `face`'s runs are read from
     /// ([`geom_brep::BoundaryStations::points`]).
     ///
@@ -417,17 +396,6 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     #[must_use]
     pub fn stations_of(&self, face: FaceKey) -> Vec<Point3<T>> {
         self.face_stations(face).of.points().to_vec()
-    }
-
-    /// **How far `face` runs from `vertex`**, from below
-    /// ([`geom_brep::BoundaryStations::run_from_vertex`]).
-    ///
-    /// # Panics
-    ///
-    /// As [`wedge_reach`].
-    #[must_use]
-    pub fn run_from_vertex(&self, face: FaceKey, vertex: Point3<T>) -> geom_core::Lever<T> {
-        self.face_stations(face).of.run_from_vertex(vertex)
     }
 
     /// `face`'s boundary stations: each certified edge of its loops
@@ -750,6 +718,34 @@ mod wedge_reach_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **Each face runs from its edge its own width across it.** Of the
+    /// 24 face-edge pairs of a `2 × 3 × 5` brick eight run each of 2, 3
+    /// and 5. Red if a run is the other face's, or read from the edge's
+    /// middle.
+    #[test]
+    fn a_bricks_faces_run_their_widths_from_their_edges() {
+        let tol = Tol::witness();
+        let brick: Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 2.0), (0.0, 3.0), (0.0, 5.0), tol);
+        let wedges = super::WedgeReach::for_runs(&brick);
+        let mut runs = Vec::new();
+        for (edge, _) in brick.edges() {
+            let curve = brick.proven_edge(edge).certified().expect("a line edge");
+            let faces = crate::edge_faces(&brick, edge);
+            let read = wedges.runs_from_edge(faces, curve.carrier(), curve.params());
+            for (face, run) in faces.into_iter().zip(read) {
+                let run = run.length();
+                let own = wedges.run_from_edge(face, curve.carrier(), curve.params());
+                assert_eq!(run.to_bits(), own.length().to_bits(), "{face:?} {edge:?}");
+                runs.push(run);
+            }
+        }
+        for width in [2.0, 3.0, 5.0] {
+            let count = runs.iter().filter(|r| (**r - width).abs() < 1e-12).count();
+            assert_eq!(count, 8, "runs of {width}: {runs:?}");
+        }
     }
 
     /// **A face whose surface slot is pending bounds no reach from

@@ -124,6 +124,7 @@ DEFINITION_HOMES=(
 DOOR_ALLOWLIST=(
   'crates/pncad-py/src/escalation.rs 1 the Python escalation payload: the numbers become the exception fields margin, margin_low and margin_high'
   'crates/geom-brep/src/session_box.rs 1 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …), never what the door decides'
+  'crates/geom-brep/src/edge_nurbs.rs 1 a line end undecided at a point scalar: the numbers become the bound and the width that the kernel limit prints, never which refusal it is'
   'crates/step-import/src/interpret.rs 1 the import door ambiguity sentence: the number becomes the distance and the ε_in that would decide it, printed in the refusal, and chooses only which levers the ending names (its text), never what the import does'
 )
 DOOR_RE='diagnostic_f64_for_error_text'
@@ -182,23 +183,21 @@ FORGE_RE='terminal_sliver[[:space:]]*:[[:space:]]*true'
 # attribute, any further attributes, then `mod name;`, resolved beside
 # the declaring file as `name.rs` or `name/mod.rs`.
 test_support_mounts() {
-  local f
-  for f in "$@"; do
-    awk -v F="$f" '
+  awk '
+      FNR == 1 { armed = 0 }
       /^[[:space:]]*#\[cfg\(any\(test, feature = "test-support"\)\)\]/ { armed = 1; next }
       armed && /^[[:space:]]*#\[/ { next }
       armed && match($0, /^[[:space:]]*(pub(\([a-z]+\))? )?mod [a-z_][a-z0-9_]*;/) {
         name = $0; sub(/^.*mod /, "", name); sub(/;.*$/, "", name)
-        dir = F; sub(/[^\/]*$/, "", dir)
-        base = F; sub(/^.*\//, "", base)
+        dir = FILENAME; sub(/[^\/]*$/, "", dir)
+        base = FILENAME; sub(/^.*\//, "", base)
         if (base != "lib.rs" && base != "mod.rs" && base != "main.rs") {
           stem = base; sub(/\.rs$/, "", stem); dir = dir stem "/"
         }
         print dir name ".rs"; print dir name "/mod.rs"
       }
       { armed = 0 }
-    ' "$f"
-  done
+    ' "$@"
 }
 
 # check_list WHAT RE ENTRY... — the hits of RE over production code,
@@ -212,8 +211,7 @@ check_list() {
   local what=$1 re=$2
   shift 2
   local full hits
-  full=$(gate_rust_code --skip-cfg-test "${GATE_SCAN[@]}" \
-    | gate_grep -E "$re" \
+  full=$(gate_grep -E "$re" < "$GATE_VIEW_FILE.view" \
     | gate_grep -vE "$(gate_record_anchor_any "${DEFINITION_HOMES[@]}")")
   hits=$(printf '%s\n' "$full" | cut -c1-200)
   CHECK_LIST_FIRED=
@@ -263,6 +261,8 @@ gate() {
     done
     [ "$skip" = true ] || GATE_SCAN+=("$f")
   done
+  # One view, asked every list below.
+  gate_rust_code --skip-cfg-test "${GATE_SCAN[@]}" > "$GATE_VIEW_FILE.view"
   local rc=0
   check_list call "$DOOR_RE" "${DOOR_ALLOWLIST[@]}" || rc=$?
   case $rc in
@@ -273,7 +273,7 @@ gate() {
   esac
   check_list mint "$MINT_RE" "${MINT_ALLOWLIST[@]}" || rc=$?
   case $rc in
-    1) gate_error "$(gate_name): a valued MarginDiag minted outside the allowlisted sites (this file's header says what a site owes). A reading minted in production code is a comparand an equality can decide on; report what the classifier saw instead, or add the site here with its reason"
+    1) gate_error "$(gate_name): a valued MarginDiag minted outside the allowlisted sites (this file's header says what a site owes). A reading minted in production code is a comparand an equality can decide on; report what the classifier saw instead, or add the site here with its reason. To tell a signed quantity as a distance, decide the quantity as it is signed and report MarginDiag::distance of its reading: deciding its .abs() is another decision, one that a zero the algebra proves may not pass"
        exit 1 ;;
     2) gate_error "$(gate_name): an allowlisted mint site's count moved. Move the pin in the change that carries the argument"
        exit 1 ;;

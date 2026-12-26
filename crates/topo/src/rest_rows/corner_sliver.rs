@@ -85,7 +85,7 @@ fn teardrop(corner: f64) -> Teardrop {
             wall,
             geom_brep::Pcurve::iso_line_for_tests([0.0, v], [1.0, 0.0]).unwrap(),
         ),
-        carrier: rim(net),
+        carrier: geom_brep::StatedCurve::new(rim(net)),
         param_start: 0.0,
         param_end: 1.0,
     };

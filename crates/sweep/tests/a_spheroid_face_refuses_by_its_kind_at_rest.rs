@@ -297,7 +297,8 @@ fn a_spheroids_body_is_measured_crossed_and_compared_by_no_door_yet() {
             "{q:?}: {got:?}"
         );
     }
-    let overlap = topo::boolean::overlap((&body, face), (&body, face), band())
+    let whole = topo::boolean::CarrierRegion::face(&body, face);
+    let overlap = topo::boolean::region_meeting(whole, whole, band())
         .expect_err("no overlap is read")
         .to_string();
     let region = topo::chart_region_overlap(&body, face, &body, face, band())

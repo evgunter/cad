@@ -135,6 +135,7 @@ pub mod lsq;
 mod mat;
 pub mod min_norm;
 mod point;
+mod reflection;
 mod rigid_motion;
 pub(crate) use rigid_motion::squared_columns;
 pub mod svd;
@@ -147,6 +148,7 @@ pub use angle::{Angle, Turns};
 pub use frame::{FrameError, FrameInput};
 pub use mat::Mat3;
 pub use point::{Point2, Point3};
+pub use reflection::Reflection;
 pub use rigid_motion::{
     LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidCheck, RigidMotion,
     RigidMotionError, TurnError, not_rigid_reading,

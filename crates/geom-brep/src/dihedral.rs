@@ -37,8 +37,8 @@
 //! [`Tangency::pairing`]: aligned normals mean one material
 //! side and the legal π seam; opposed normals mean the wedge is one of
 //! the two ends. Which end is a SECOND-order fact, and
-//! [`material_kappa_rel`] is the discriminant — the jet's κ_rel signed
-//! into the plus face's outward frame. The whole-edge fold
+//! [`crate::TangentJet::material_bend`] is the discriminant — the jet's
+//! κ_rel signed into the plus face's outward frame. The whole-edge fold
 //! ([`crate::edge_wedge_over`]) composes them over an edge's stations
 //! into the table's one enum, [`crate::WedgeVerdict`], and its readers
 //! decide legality from that verdict.
@@ -106,7 +106,9 @@
 //! normal is its chart's `S_u × S_v`, read only where the chart has
 //! one ([`crate::regular_jet`], [`crate::chart_normal_at`]): within the
 //! band of an irregular point or of a line the normal is not continuous
-//! across, the seam escalates [`SeamEscalation::Crease`].
+//! across, the seam escalates [`SeamEscalation::Crease`]. A closed
+//! chart's own seam is such a line only where the chart turns a corner
+//! there ([`mod@crate::dihedral_side`]'s module docs).
 //!
 //! Its curvature arm is bracketed, not read. Its upper end is the reach,
 //! the fold's own ceiling. Its lower end is a certified lower bound on
@@ -179,7 +181,9 @@ use geom_core::NonzeroSign;
 use geom_core::decision::Escalation;
 use geom_core::decision::Names;
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{
+    Band, Decide, Decided, Held, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+};
 
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
@@ -501,7 +505,14 @@ fn read_dihedral<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
-    read_faces(FaceJet::Implicit(s1), FaceJet::Implicit(s2), p, reach, band)
+    read_faces(
+        FaceJet::Implicit(s1),
+        FaceJet::Implicit(s2),
+        p,
+        None,
+        reach,
+        band,
+    )
 }
 
 /// [`read_dihedral`] of two faces each read by its kind ([`FaceJet`]),
@@ -514,6 +525,7 @@ pub(crate) fn read_faces<T: Decide>(
     f1: FaceJet<'_, T>,
     f2: FaceJet<'_, T>,
     p: Point3<T>,
+    tangent: Option<geom_core::Vec3<T>>,
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
@@ -522,7 +534,7 @@ pub(crate) fn read_faces<T: Decide>(
             curvature_read(surface, band)?;
         }
     }
-    let (g1, g2) = (f1.normal(p), f2.normal(p));
+    let [g1, g2] = FaceJet::normals_about([f1, f2], p, tangent);
     let arm = reach.folded(f1.arm(p)).folded(f2.arm(p));
     let (class, margin) = wedge_of(g1, g2, arm, band)?;
     let reading = Reading {
@@ -799,6 +811,29 @@ pub(crate) enum FaceJet<'a, T: Real> {
     Implicit(&'a Surface<T>),
     /// A spline face, read off its chart's jet at the point's parameters.
     Chart(geom::SurfaceJet<T>),
+    /// A spline face the edge is a row of, read off the jet of the face
+    /// that holds the edge exactly ([`crate::contact::EdgeOnRow`]), with
+    /// its own chart's jet beside it.
+    Row {
+        /// The jet every reading of the edge's class takes.
+        held: geom::SurfaceJet<T>,
+        /// The chart's own, whose normal the chart's turn bound is of.
+        stored: geom::SurfaceJet<T>,
+    },
+}
+
+impl<T: Decide> FaceJet<'_, T> {
+    /// A spline face at a station, off its chart's `jet`: where the edge is
+    /// a `row` of the chart, as the face that holds the edge exactly.
+    pub(crate) fn on_row(
+        jet: geom::SurfaceJet<T>,
+        row: Option<crate::contact::EdgeOnRow<T>>,
+    ) -> Self {
+        row.map_or(Self::Chart(jet), |row| Self::Row {
+            held: row.held(&jet),
+            stored: jet,
+        })
+    }
 }
 
 impl<T: Real> FaceJet<'_, T> {
@@ -807,8 +842,38 @@ impl<T: Real> FaceJet<'_, T> {
     pub(crate) fn normal(&self, p: Point3<T>) -> geom_core::Vec3<T> {
         match self {
             Self::Implicit(s) => implicit_gradient(s, p),
-            Self::Chart(jet) => jet.du.cross(jet.dv),
+            Self::Chart(jet) | Self::Row { held: jet, .. } => jet.du.cross(jet.dv),
         }
+    }
+
+    /// The normal of the face as it is stored: [`Self::normal`], but the
+    /// chart's own on a row.
+    pub(crate) fn stored_normal(&self, p: Point3<T>) -> geom_core::Vec3<T> {
+        match self {
+            Self::Implicit(_) | Self::Chart(_) => self.normal(p),
+            Self::Row { stored, .. } => stored.du.cross(stored.dv),
+        }
+    }
+
+    /// **Two faces' normals about an edge along `tangent`** at `p`: each
+    /// its own, but where one face holds the edge as a row, an analytic
+    /// one's square to the edge. A row's is `C′ × D`, square to the edge
+    /// already, and the edge can lean off an analytic face it lies within
+    /// the band of, which is no angle between the faces
+    /// ([`crate::contact`]).
+    pub(crate) fn normals_about(
+        faces: [Self; 2],
+        p: Point3<T>,
+        tangent: Option<geom_core::Vec3<T>>,
+    ) -> [geom_core::Vec3<T>; 2] {
+        let row = faces.iter().any(|f| matches!(f, Self::Row { .. }));
+        faces.map(|face| match (face, tangent) {
+            (Self::Implicit(_), Some(tangent)) if row => {
+                let n = face.normal(p);
+                n - tangent * (n.dot(tangent) / tangent.dot(tangent))
+            }
+            _ => face.normal(p),
+        })
     }
 
     /// The face's curvature arm at `p`: its kind's own length scale
@@ -818,7 +883,7 @@ impl<T: Real> FaceJet<'_, T> {
     pub(crate) fn arm(&self, p: Point3<T>) -> geom_core::Lever<T> {
         match self {
             Self::Implicit(s) => curvature_lever_arm(s, p),
-            Self::Chart(jet) => {
+            Self::Chart(jet) | Self::Row { held: jet, .. } => {
                 crate::curvature_arm::chart_jet_arm(jet, geom_core::Lever::session_box())
             }
         }
@@ -834,7 +899,7 @@ impl<T: Real> FaceJet<'_, T> {
     pub(crate) fn bend(&self, p: Point3<T>, d_hat: geom_core::Vec3<T>, length: T) -> T {
         match self {
             Self::Implicit(s) => crate::implicit::implicit_hessian_form(s, p, d_hat) / length,
-            Self::Chart(jet) => {
+            Self::Chart(jet) | Self::Row { held: jet, .. } => {
                 let forms = crate::shape_operator::FundamentalForms::of_jet(jet);
                 let (along_u, along_v) = (d_hat.dot(jet.du), d_hat.dot(jet.dv));
                 let a = (forms.g * along_u - forms.f * along_v) / forms.a;
@@ -870,7 +935,8 @@ pub enum WedgeRung {
     /// normal bound does not carry it over some span (`crate::WedgeWalk`'s
     /// `covers`), with its margin, or unread where a face has no bound
     /// there; and a seam or a wedge end there, unread, which no span
-    /// carries
+    /// carries. Where a cap of the kernel's ran out first, the escalation
+    /// holds it ([`WedgeEscalation::ran_out`])
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
     Span,
     /// A face of an analytic kind whose curvature is not read yet
@@ -911,6 +977,29 @@ impl WedgeRung {
     }
 }
 
+/// **A cap of the walk that carries a crease's sign across the spans
+/// between its stations** (`crate::WedgeWalk`'s `covers`). No factor
+/// reaches either, so which one ran out is all there is to hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpanCap {
+    /// The halvings of one span.
+    Halvings,
+    /// The stations read between the walk's own.
+    Stations,
+}
+
+impl SpanCap {
+    /// The cap run out: the walk stops with all of it spent.
+    #[must_use]
+    pub const fn ran_out(self) -> geom_core::work::RanOut {
+        let cap = match self {
+            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
+            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
+        };
+        geom_core::work::Allowed::fixed(cap).ran_out(cap.size())
+    }
+}
+
 /// An escalation of an edge's wedge, with the rung that raised it and,
 /// where a station raised it, that station's sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -922,6 +1011,8 @@ pub struct WedgeEscalation {
     refused: Option<Sign>,
     /// The schedule sample of the station that raised it.
     station: Option<u32>,
+    /// The cap that ran out: `Some` on [`WedgeRung::Span`] alone.
+    spent: Option<SpanCap>,
 }
 
 impl WedgeEscalation {
@@ -935,7 +1026,50 @@ impl WedgeEscalation {
             diag,
             refused: None,
             station: None,
+            spent: None,
         }
+    }
+
+    /// A crease that no reading gave one class along its span, with no
+    /// margin to hand on ([`WedgeRung::Span`]).
+    #[must_use]
+    pub fn unread_span(band: Band) -> Self {
+        Self::at(
+            WedgeRung::Span,
+            crate::dihedral_side::unread(crate::contact::ContactRead::Crossing, band),
+        )
+    }
+
+    /// **A span whose turn is bounded and not carried yet when the cap
+    /// `spent` ran out** ([`WedgeRung::Span`]): `diag` is the last cut's
+    /// margin, which a finer cut would narrow.
+    #[must_use]
+    pub const fn spent(diag: Indeterminate, spent: SpanCap) -> Self {
+        Self {
+            spent: Some(spent),
+            ..Self::at(WedgeRung::Span, diag)
+        }
+    }
+
+    /// The cap of the kernel's that ran out, where one did
+    /// ([`Self::spent`]).
+    #[must_use]
+    pub const fn ran_out(self) -> Option<geom_core::work::RanOut> {
+        match self.spent {
+            Some(cap) => Some(cap.ran_out()),
+            None => None,
+        }
+    }
+
+    /// **The ending at `at` of an escalation no lever of the wedge
+    /// reaches** ([`WedgeRung::is_chart_limit`]): the last resort where a
+    /// cap ran out ([`Self::ran_out`]), no way through yet otherwise. A
+    /// rung a lever reaches gives `None`.
+    #[must_use]
+    pub fn limit_ending(&self, at: impl Into<crate::recourse::ReadAt>) -> Option<String> {
+        self.rung
+            .is_chart_limit()
+            .then(|| crate::recourse::span_ending(&self.diag, self.ran_out(), at))
     }
 
     /// The escalation, raised at the station of sample `station`: none for
@@ -989,6 +1123,7 @@ impl From<LeverEscalation> for WedgeEscalation {
             diag: lever.diag(),
             refused: lever.refused(),
             station: None,
+            spent: None,
         }
     }
 }
@@ -1044,10 +1179,31 @@ impl MustCarryEscalation {
         }
     }
 
+    /// A span not carried, as `escalation` was raised there
+    /// ([`MustCarryRung::Span`]): its margin, and the cap that ran out
+    /// where one did.
+    #[must_use]
+    pub const fn over_span(escalation: WedgeEscalation) -> Self {
+        Self {
+            rung: MustCarryRung::Span,
+            escalation: WedgeEscalation {
+                spent: escalation.spent,
+                ..WedgeEscalation::at(WedgeRung::Span, escalation.diag)
+            },
+        }
+    }
+
     /// The rung that could not decide.
     #[must_use]
     pub const fn rung(self) -> MustCarryRung {
         self.rung
+    }
+
+    /// The cap of the kernel's that ran out, where one did
+    /// ([`WedgeEscalation::ran_out`]).
+    #[must_use]
+    pub const fn ran_out(self) -> Option<geom_core::work::RanOut> {
+        self.escalation.ran_out()
     }
 
     /// The escalation, whole.
@@ -1129,7 +1285,8 @@ pub enum SeamFace<'a, T: Real> {
     Spline {
         /// The face's chart.
         chart: &'a geom::NurbsSurface<T>,
-        /// The point's parameters on it.
+        /// The point's parameters on it, in the chart's cover: past a
+        /// closed chart's seam it is read a period back.
         uv: (T, T),
         /// What `uv` carries where it was read off a fit
         /// ([`crate::FitAllowance::of_image`] of the image it was read
@@ -1139,6 +1296,9 @@ pub enum SeamFace<'a, T: Real> {
         /// and no smooth verdict, which refuses as
         /// [`SeamEscalation::SmoothAtAFit`].
         allowance: Option<crate::FitAllowance>,
+        /// The edge at the point as the row of the chart its image runs
+        /// along ([`crate::contact::EdgeOnRow::at`]), where it is one.
+        row: Option<crate::contact::EdgeOnRow<T>>,
     },
 }
 
@@ -1173,7 +1333,8 @@ pub enum SeamEscalation {
 /// where the scalar does not certify: it reads a certified lower bound on
 /// a spline chart's arm at the seam's point over the reach
 /// ([`crate::chart_curvature_arm`]); where it reads none, that lower end
-/// is poison.
+/// is poison. The bound is an `f64`, so the fold's lower end is
+/// [`Held`].
 ///
 /// A spline face's arm is bracketed rather than read: it lies between
 /// that lower bound and the reach, the fold's own ceiling. The seam reads
@@ -1193,6 +1354,7 @@ pub enum SeamEscalation {
 pub fn classify_seam<T: Decide>(
     faces: [SeamFace<'_, T>; 2],
     p: Point3<T>,
+    tangent: Option<geom_core::Vec3<T>>,
     reach: ReachBounds<'_, T>,
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
@@ -1219,14 +1381,23 @@ pub fn classify_seam<T: Decide>(
         None => band,
     };
     let [a, b] = [
-        seam_face_reading(faces[0], p, reach.below(), lane, band)?,
-        seam_face_reading(faces[1], p, reach.below(), lane, band)?,
+        seam_face_reading(faces[0], p, reach, lane, band)?,
+        seam_face_reading(faces[1], p, reach, lane, band)?,
     ];
     let arm = [a.hi, b.hi]
         .into_iter()
         .flatten()
         .fold(reach, ReachBounds::folded);
-    let class = wedge_of(a.normal, b.normal, arm, band)
+    // Where the edge is a row of either chart, about the edge.
+    let row = [a.jet, b.jet]
+        .iter()
+        .any(|jet| matches!(jet, FaceJet::Row { .. }));
+    let [n_a, n_b] = if row {
+        FaceJet::normals_about([a.jet, b.jet], p, tangent)
+    } else {
+        [a.normal, b.normal]
+    };
+    let class = wedge_of(n_a, n_b, arm, band)
         .map(|(class, _)| class)
         .map_err(SeamEscalation::from)?;
     if class == DihedralClass::Smooth
@@ -1238,14 +1409,32 @@ pub fn classify_seam<T: Decide>(
     if class == DihedralClass::Smooth || !(a.bracketed || b.bracketed) {
         return Ok(class);
     }
-    let sin_theta = a.normal.cross(b.normal).norm() / (a.normal.norm() * b.normal.norm());
-    // A gate that passes only a definite sign, at the bound from below
-    // of the reach folded with each face's bracketed lower arm.
-    crate::gate_at_reach(reach.folded(a.lo).folded(b.lo), |lo| {
-        decide_positive(WedgeRead::Arm, Margin::levered(sin_theta, lo), band)
-    })
+    let sin_theta = n_a.cross(n_b).norm() / (n_a.norm() * n_b.norm());
+    // At the bound from below of the reach folded with each face's
+    // bracketed lower arm.
+    transverse_from_below(
+        sin_theta,
+        reach.below().held_read().min(a.lo).min(b.lo),
+        band,
+    )
     .map(|()| DihedralClass::Transverse)
-    .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag.erased())))
+    .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag)))
+}
+
+/// Whether `sine` stands past the band at `arm`, its lever's bound from
+/// below: a short bound shows nothing of the lever above it, so any other
+/// reading of one is open.
+fn transverse_from_below<T: Decide>(
+    sine: T,
+    arm: geom_core::Lever<Held<T>>,
+    band: Band,
+) -> Result<(), Indeterminate> {
+    decide_positive(
+        WedgeRead::Arm,
+        Margin::held_levered(Held::read(sine), arm).lower_bound(),
+        band,
+    )
+    .map_err(Escalation::erased)
 }
 
 impl From<FirstOrderEscalation> for SeamEscalation {
@@ -1276,24 +1465,26 @@ fn seam_smooth_at_a_fit_mutant() -> bool {
 /// A seam face as [`classify_seam`] reads it: its normal at the seam's
 /// point, unnormalized, and its arm's two ends, one value where the arm
 /// is read rather than bracketed.
-struct SeamFaceReading<T: Real> {
+struct SeamFaceReading<'a, T: Real> {
     normal: geom_core::Vec3<T>,
-    lo: geom_core::Lever<T>,
+    lo: geom_core::Lever<Held<T>>,
     /// The face's own arm the reach is folded with; `None` where the
     /// reach alone bounds it (a spline face's bracket).
     hi: Option<geom_core::Lever<T>>,
+    /// The face's jet there, a row of its chart where the edge is one.
+    jet: FaceJet<'a, T>,
     bracketed: bool,
 }
 
 /// A seam face's [`SeamFaceReading`] (module docs).
-fn seam_face_reading<T: Decide>(
-    face: SeamFace<'_, T>,
+fn seam_face_reading<'a, T: Decide>(
+    face: SeamFace<'a, T>,
     p: Point3<T>,
-    reach: geom_core::Lever<T>,
+    reach: ReachBounds<'_, T>,
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
-) -> Result<SeamFaceReading<T>, SeamEscalation> {
-    let (chart, uv) = match face {
+) -> Result<SeamFaceReading<'a, T>, SeamEscalation> {
+    let (chart, uv, row) = match face {
         SeamFace::Analytic(s) if s.spline_chart().is_some() => {
             return Err(SeamEscalation::SplineReadAsAnalytic);
         }
@@ -1302,12 +1493,17 @@ fn seam_face_reading<T: Decide>(
             let arm = curvature_lever_arm(s, p);
             return Ok(SeamFaceReading {
                 normal: implicit_gradient(s, p),
-                lo: arm,
+                lo: arm.held_read(),
                 hi: Some(arm),
+                jet: FaceJet::Implicit(s),
                 bracketed: false,
             });
         }
-        SeamFace::Spline { chart, uv, .. } => (chart, uv),
+        SeamFace::Spline { chart, uv, row, .. } => (
+            chart,
+            crate::chart_cover::named_in_domain(chart, uv, band),
+            row,
+        ),
     };
     // Where the chart's normal is defined is the chart's own question,
     // read over its control net's reach as the sector walk reads it; the
@@ -1316,13 +1512,28 @@ fn seam_face_reading<T: Decide>(
     let net_reach = crate::ExtentBall::of_cover_from(net.as_ref(), p).lever();
     let jet =
         crate::regular_jet(chart, uv, net_reach.length(), band).map_err(SeamEscalation::Crease)?;
-    let (normal, _) =
-        crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band)
-            .map_err(SeamEscalation::Crease)?;
+    // A smooth class is one over the farther face's reach, so what turn at the
+    // chart's own seam is none is read there too: else the two ends of the
+    // chart, one point, could answer apart. An analytic face's arm may cap
+    // the class shorter, and the turn is then read the stricter.
+    let turn_over = || {
+        let far = reach.above(band).unwrap_or_else(|| reach.below());
+        net_reach.max(far)
+    };
+    let (normal, _) = crate::dihedral_side::chart_normal_turning(
+        chart,
+        crate::FaceSense::ALONG,
+        &jet,
+        uv,
+        (net_reach, turn_over),
+        band,
+    )
+    .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
-        lo: crate::chart_curvature_arm(lane, chart, p, reach),
+        lo: crate::curvature_arm::chart_arm_or_poison(lane, chart, p, reach.below()),
         hi: None,
+        jet: FaceJet::on_row(jet, row),
         bracketed: true,
     })
 }
@@ -1566,12 +1777,10 @@ pub fn folded_lever<T: Real>(
 /// ([`crate::edge_wedge_over`], which tier 3's check 4 and the boolean's
 /// shared-rim routing read) read their stations through the one
 /// [`second_order_walk`]. `Intersection`-tangency certification folds
-/// this reading into a walk of its own. One
-/// hand-rolled sibling remains, issue 1439's work:
-/// `topo::boolean::contact_verify`'s, which meters
-/// `Margin::sagitta(|κ_rel| − drift, arm)` under its own predicate
-/// (`topo::ContactVerifyRead::SecondOrder`). A new site spelling its own is a
-/// silent non-comparability.
+/// this reading into a walk of its own, and `topo`'s contact table
+/// decides the jet's same separation
+/// ([`crate::TangentJet::separation_past`]) under its own name. A new
+/// site spelling its own is a silent non-comparability.
 ///
 /// The [`SecondOrder`] return carries the jet and the arm beside the
 /// verdict, because the two callers that fold this into a longer walk
@@ -1603,13 +1812,8 @@ fn second_order_verdict<T: Decide>(
     arm: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Decided, Indeterminate> {
-    decide_at_reach(
-        TANGENT_SECOND_ORDER_ROWS,
-        Levered::second(jet.kappa_rel.abs()),
-        arm,
-        band,
-    )
-    .map_err(Escalation::erased)
+    decide_at_reach(TANGENT_SECOND_ORDER_ROWS, jet.separation(), arm, band)
+        .map_err(Escalation::erased)
 }
 
 /// **The edge-level stations**: the certification schedule's interior
@@ -1776,7 +1980,7 @@ pub(crate) fn tube_separation<T: Decide>(
 ) -> Result<Decided, Indeterminate> {
     decide_at_reach(
         TANGENT_TUBE_MARGIN_ROWS,
-        Levered::second(kappa_min - drift),
+        crate::tangent::less_drift(kappa_min, drift),
         arm,
         band,
     )
@@ -2056,10 +2260,7 @@ pub fn must_carry_over_edge<T: Decide>(
         Ok(_) => {}
         Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
         Err(crate::WedgeRefusal::InBand(escalation)) => {
-            return MustCarryVerdict::InBand(MustCarryEscalation::at(
-                MustCarryRung::Span,
-                escalation.diag(),
-            ));
+            return MustCarryVerdict::InBand(MustCarryEscalation::over_span(escalation));
         }
     }
     let bend = match second_order_walk(
@@ -2949,7 +3150,7 @@ pub(crate) fn normals_alignment<N: geom_core::decision::Names, T: Decide>(
 /// **A smooth point's material pairing** ([`normals_alignment`] as a
 /// pairing): the refusal quoted at the wedge where its tolerance would
 /// not decide the wedge ([`pairing_at_wedge`]).
-fn smooth_pairing<T: Decide>(
+pub(crate) fn smooth_pairing<T: Decide>(
     n_plus: OutwardNormal<T>,
     n_minus: OutwardNormal<T>,
     arm: geom_core::Lever<T>,
@@ -2999,38 +3200,9 @@ fn pairing_at_wedge<T: Decide>(
     }
 }
 
-/// **The cusp/slit discriminant**: the jet's relative transverse
-/// curvature ([`crate::TangentJet::kappa_rel`]) signed into the PLUS
-/// face's OUTWARD frame.
-///
-/// `kappa_rel` is `κ₊ − κ₋`, both measured against the plus surface's
-/// implicit gradient `n̂`. Two sign steps carry it into the material
-/// frame, and both are exact negations, so the magnitude — and with
-/// it the jet-determinacy verdict — is untouched:
-///
-/// 1. **The implicit convention.** Expanding `F = 0` in the frame
-///    `(d̂, n̂)` gives `|∇F|·t + ½u²·d̂ᵀ∇²F d̂ = 0`, so a surface's HEIGHT
-///    coefficient over its tangent plane along `+n̂` is `−κ`: a
-///    positive jet curvature is a surface bending away from `n̂`.
-/// 2. **The material side.** The plus face's outward normal is `n̂`
-///    where the face's `Face::sense` bit is set and `−n̂` where it is
-///    not, so measuring the heights along it flips them again on a
-///    reversed face. `sense_plus` is that BIT, not a sign to multiply
-///    by — [`crate::enters::OutwardNormal::from_chart`]'s doc for why. Selecting the
-///    negation is EXACT where multiplying by a `±1` is not: `-x` flips
-///    the sign of every value including a signed zero and a `NaN`, and
-///    at `Interval` it is the exact reflection where a `[-1, -1]`
-///    product pads by an ulp at tiny magnitudes. The magnitude, and
-///    with it the jet-determinacy verdict, is untouched either way.
-///
-/// The result is `h₊ − h₋`, the two surfaces' height coefficients over
-/// their shared tangent plane along the plus face's OUTWARD normal.
-/// Positive ⇒ the plus sheet sits above the minus sheet on the side
-/// its own material is NOT, so the material is the vanishing crescent
-/// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
-/// the void and the material is everything else
-/// ([`WedgeEnd::Slit`]).
-pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
+/// `kappa_rel` signed into the plus face's outward frame, by the two sign
+/// steps of [`crate::TangentJet::material_bend`].
+pub(crate) fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
     (!sense_plus).signed(kappa_rel)
 }
 
@@ -3679,7 +3851,7 @@ mod tests {
         let (sin, cos) = std::f64::consts::FRAC_PI_4.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
         };
         let ruling = Vec3::new(sin, 0.0, cos);
         let tangent = plane(Vec3::new(cos, 0.0, -sin), ruling);
@@ -3746,7 +3918,7 @@ mod tests {
         let (s, c) = std::f64::consts::FRAC_PI_4.sin_cos();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
         };
         let ruling = Vec3::new(s, 0.0, c);
         let tangent = plane(Vec3::new(c, 0.0, -s), ruling);
@@ -4334,7 +4506,7 @@ mod tests {
     fn cone_apex_escalates_at_the_arm_gate() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
         };
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(
@@ -4377,7 +4549,7 @@ mod tests {
 
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
         };
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(
@@ -4771,6 +4943,26 @@ mod seam_rows {
         (b.zero() * b.escalate()).sqrt()
     }
 
+    /// **A seam's lower arm shows a transverse edge and never a smooth
+    /// one**: at a length within the zero band a read arm rejects, and one
+    /// that is a bound leaves the edge open, its lever being no shorter.
+    /// Red where the gate reads the side the bound does not show.
+    #[test]
+    fn a_seams_lower_arm_rejects_only_where_it_is_read() {
+        let short = fixture_lever(0.5 * band().zero());
+        let read = transverse_from_below(1.0, short.held_read(), band()).unwrap_err();
+        assert_eq!(read.margin.rejected_sign(), Some(Sign::Zero), "{read:?}");
+        let open = transverse_from_below(1.0, short.held_bound(), band()).unwrap_err();
+        assert_eq!(open.margin.rejected_sign(), None, "{open:?}");
+        assert!(!open.terminal_sliver, "{open:?}");
+        for arm in [
+            fixture_lever(1.0).held_read(),
+            fixture_lever(1.0).held_bound(),
+        ] {
+            assert_eq!(transverse_from_below(1.0, arm, band()), Ok(()));
+        }
+    }
+
     fn chart_arm(chart: &NurbsSurface<f64>, p: Point3<f64>, reach: f64) -> Option<f64> {
         NurbsLane::certified().chart_arm(chart, p, reach).ok()
     }
@@ -4820,6 +5012,7 @@ mod seam_rows {
             chart,
             uv: (0.5, v),
             allowance: None,
+            row: None,
         }
     }
 
@@ -4842,6 +5035,7 @@ mod seam_rows {
             chart,
             uv: (0.5, 0.0),
             allowance: Some(crate::FitAllowance::of(b)),
+            row: None,
         };
         let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
         assert_eq!(
@@ -4874,6 +5068,7 @@ mod seam_rows {
             chart,
             uv: (0.5, 0.0),
             allowance: Some(crate::FitAllowance::of(b)),
+            row: None,
         };
         for (side, one) in [
             ("the floor", seam(fitted(&floor), at(&wall, 0.0))),
@@ -4909,6 +5104,7 @@ mod seam_rows {
             chart,
             uv: (0.5, 0.0),
             allowance: Some(crate::FitAllowance::of(b)),
+            row: None,
         };
         let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
         assert!(exact.is_err(), "the stated read refuses: {exact:?}");
@@ -4950,6 +5146,7 @@ mod seam_rows {
                 chart,
                 uv: (0.5, v),
                 allowance: Some(crate::FitAllowance::of(b)),
+                row: None,
             };
             let here = seam(fit(&quarter, 0.0), fit(&floor, 0.0));
             let there = seam(fit(&quarter, lo), fit(&floor, 0.0));
@@ -4978,6 +5175,7 @@ mod seam_rows {
         classify_seam(
             [a, b],
             ORIGIN,
+            None,
             crate::ReachBounds::exact(fixture_lever(reach)),
             Some(NurbsLane::certified()),
             band(),
@@ -5083,6 +5281,154 @@ mod seam_rows {
         }
     }
 
+    /// **A seam point on a closed chart's own seam reads its one normal
+    /// where the chart is smooth there**: a full circle in nine rational
+    /// points about `(0, 1)`, tangent to the floor at its seam and square to
+    /// the wall `y = 0`. A closed chart that comes back to its seam at a
+    /// corner escalates.
+    #[test]
+    fn a_point_on_a_closed_charts_seam_reads_where_the_seam_is_smooth() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let knots = vec![
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let square = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+            (-1.0, 2.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (0.0, 0.0),
+        ];
+        let round = ruled(
+            KnotVector::clamped(knots, 2).unwrap(),
+            &square,
+            &[1.0, h, 1.0, h, 1.0, h, 1.0, h, 1.0],
+        );
+        let drop = integral(quadratic(), &[(0.0, 0.0), (1.0, 1.0), (0.0, 0.0)]);
+        let (floor, wall) = (floor(), integral(linear(), &[(0.0, 0.0), (0.0, 1.0)]));
+        // The circle's knot creases are a quarter turn off.
+        let near = |a, b| seam_over(a, b, 0.5);
+        for v in [0.0, 1.0] {
+            assert_eq!(
+                near(at(&round, v), at(&floor, 0.0)),
+                Ok(DihedralClass::Smooth),
+                "against the floor at {v}"
+            );
+            assert_eq!(
+                near(at(&round, v), at(&wall, 0.0)),
+                Ok(DihedralClass::Transverse),
+                "against the wall at {v}"
+            );
+            let got = near(at(&drop, v), at(&floor, 0.0));
+            assert!(
+                matches!(got, Err(SeamEscalation::Crease(_))),
+                "{v}: {got:?}"
+            );
+        }
+    }
+
+    /// **A closed chart's seam answers alike from its two ends, however far
+    /// the other face runs**: the loop comes back to its seam turned by 0.8
+    /// of a zero over 4 m, more than its own net reaches, and lies on the
+    /// floor. Over a metre it is smooth from both ends. Over 10 m the turn is
+    /// two zeros and refuses in band, and over 100 m it is a crease, from both
+    /// ends: levered at the net alone the first end reads smooth and the
+    /// second refuses at the wedge. The far reach is the one that counts where
+    /// the seam knows it from both sides.
+    #[test]
+    fn a_closed_charts_seam_answers_alike_from_both_ends_at_any_reach() {
+        struct Above(f64);
+        impl crate::ReadAbove<f64> for Above {
+            fn above(&self) -> Option<geom_core::Lever<f64>> {
+                Some(fixture_lever(self.0))
+            }
+        }
+        let b = band();
+        let (sin, cos) = (0.8 * b.zero() / 4.0).sin_cos();
+        let loop_ = integral(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap(),
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, 2.0),
+                (-1.0, 2.0),
+                (-cos, -sin),
+                (0.0, 0.0),
+            ],
+        );
+        let net = geom::cover::Cover::net(loop_.control().to_vec());
+        let reach = crate::ExtentBall::of_cover_from(net.as_ref(), ORIGIN).lever();
+        assert!(reach.length() < 4.0, "the net's reach is {reach:?}");
+        let floor = plane(Vec3::new(0.0, 0.0, 1.0));
+        for (far, want) in [(1.0, "smooth"), (10.0, "in band"), (100.0, "crease")] {
+            let above = Above(far);
+            for v in [0.0, 1.0] {
+                let got = classify_seam(
+                    [at(&loop_, v), SeamFace::Analytic(&floor)],
+                    ORIGIN,
+                    None,
+                    crate::ReachBounds::lazy(fixture_lever(1.0), &above),
+                    Some(NurbsLane::certified()),
+                    b,
+                );
+                let says = match got {
+                    Ok(DihedralClass::Smooth) => "smooth",
+                    Err(SeamEscalation::Crease(Err(_))) => "in band",
+                    Err(SeamEscalation::Crease(Ok(_))) => "crease",
+                    _ => "another",
+                };
+                assert_eq!(says, want, "{far} m from {v}: {got:?}");
+            }
+        }
+    }
+
+    /// **A seam point past a closed chart's seam reads the chart a period
+    /// back**, and not the last span's extension: at two places of a rounded
+    /// loop the point a turn on reads the class the point itself
+    /// does against the plane tangent there, which is smooth, and against
+    /// the plane square to it.
+    #[test]
+    fn a_point_past_a_closed_charts_seam_reads_as_its_copy_in_the_domain() {
+        let loop_ = integral(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap(),
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, 2.0),
+                (-1.0, 2.0),
+                (-1.0, 0.0),
+                (0.0, 0.0),
+            ],
+        );
+        for v in [0.125, 0.75] {
+            let jet = loop_.ders(0.5, v);
+            let n = jet.du.cross(jet.dv);
+            let plane = |n: Vec3<f64>| Surface::Plane {
+                frame: geom::Frame::new(jet.point, n.normalize(), Vec3::new(1.0, 0.0, 0.0)),
+            };
+            for turn in [-1.0, 1.0] {
+                for (n, want) in [
+                    (n, DihedralClass::Smooth),
+                    (jet.dv, DihedralClass::Transverse),
+                ] {
+                    let got = classify_seam(
+                        [at(&loop_, v + turn), SeamFace::Analytic(&plane(n))],
+                        jet.point,
+                        None,
+                        crate::ReachBounds::exact(fixture_lever(1.0)),
+                        Some(NurbsLane::certified()),
+                        band(),
+                    );
+                    assert_eq!(got, Ok(want), "{v} a turn {turn} on");
+                }
+            }
+        }
+    }
+
     /// **No curvature is read across a crease within the reach**: the
     /// crease of a rational degree-2 chart (an interior knot of
     /// multiplicity two) a unit from the seam bounds the cells the unit
@@ -5159,6 +5505,7 @@ mod seam_rows {
         let wall = bent(0.05, 1.0, 0.0);
         let arm = |p: Point3<f64>, reach: f64| {
             crate::chart_curvature_arm(Some(NurbsLane::certified()), &wall, p, reach_of(reach))
+                .expect("an arm")
                 .length()
         };
         assert_eq!(arm(ORIGIN, 0.02), 0.02, "short of the bend, the reach");
@@ -5173,13 +5520,13 @@ mod seam_rows {
         );
     }
 
-    /// **A spline face's lower arm is poison where no bound is read.** A
+    /// **A spline face has no lower arm where no bound is read.** A
     /// crease within the reach is the lane's refusal (red against a
     /// refusal read as a long arm). With no lane there is no bound, and a
     /// seam steep over the reach escalates at the arm, never transverse
     /// (red against a lane-less arm read as the reach).
     #[test]
-    fn a_charts_arm_is_poison_where_no_bound_is_read() {
+    fn a_charts_arm_is_none_where_no_bound_is_read() {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let creased = ruled(
             kv,
@@ -5188,22 +5535,20 @@ mod seam_rows {
         );
         let lane = Some(NurbsLane::certified());
         assert!(
-            crate::chart_curvature_arm(lane, &creased, ORIGIN, reach_of(1.0))
-                .length()
-                .is_nan(),
+            crate::chart_curvature_arm(lane, &creased, ORIGIN, reach_of(1.0)).is_none(),
             "a crease in reach, no bound"
         );
         let wall = bent(0.05, 1.0, 0.0);
         assert!(
             crate::chart_curvature_arm(None::<geom_core::NoLane>, &wall, ORIGIN, reach_of(1.0))
-                .length()
-                .is_nan(),
+                .is_none(),
             "no lane, no bound"
         );
         let (steep, ground) = (bent(0.05, 0.6, 0.8), floor());
         let unread = classify_seam(
             [at(&steep, 0.0), at(&ground, 0.0)],
             ORIGIN,
+            None,
             crate::ReachBounds::exact(reach_of(1.0)),
             None::<geom_core::NoLane>,
             band(),
@@ -5211,7 +5556,71 @@ mod seam_rows {
         assert!(
             matches!(unread, Err(SeamEscalation::Lever(e))
                 if e.rung() == crate::LeverRung::Arm),
-            "with no lane the lower arm is poison: {unread:?}"
+            "with no lane there is no lower arm: {unread:?}"
+        );
+    }
+
+    /// **A seam in band is final only where its arm is read**, over
+    /// enclosures one rounding wide: a cylinder of radius 0.05 against a
+    /// plane has its arm at the point, so the angle in band there is the
+    /// wedge's own and no smaller box decides it. A spline wall whose arm is
+    /// a bound of about that length may have a longer one, and stays open: its
+    /// reading runs up without end, so it does not lie in the band either.
+    /// Red where the bound is taken for a reading, and where a reading is
+    /// taken for a bound.
+    #[test]
+    fn a_seam_in_band_is_final_only_where_its_arm_is_read() {
+        type I = geom_core::Interval;
+        let boxed = I::from_f64;
+        let refused = |faces: [SeamFace<'_, I>; 2]| match classify_seam(
+            faces,
+            Point3::new(boxed(0.0), boxed(0.0), boxed(0.0)),
+            None,
+            crate::ReachBounds::exact(fixture_lever(boxed(1.0))),
+            Some(NurbsLane::<I>::certified()),
+            band(),
+        ) {
+            Err(SeamEscalation::Lever(e)) => {
+                (e.rung(), e.diag().in_band(), e.diag().terminal_sliver)
+            }
+            other => panic!("the premise, in band at the lower arm: {other:?}"),
+        };
+        let lean = |arm: f64| {
+            let s = in_band() / arm;
+            ((1.0 - s * s).sqrt(), s)
+        };
+
+        let radius = 0.05;
+        let (c, s) = lean(radius);
+        let out = Vec3::new(0.0, -s, c);
+        let tube = Surface::Cylinder {
+            frame: geom::Frame::new(ORIGIN - out * radius, Vec3::new(1.0, 0.0, 0.0), out),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Stated(boxed));
+        let ground = plane(Vec3::new(0.0, 0.0, 1.0)).fixture_at(geom_core::lift::Stated(boxed));
+        assert_eq!(
+            refused([SeamFace::Analytic(&tube), SeamFace::Analytic(&ground)]),
+            (crate::LeverRung::Reading, true, true),
+            "every arm read: final"
+        );
+
+        let arm = chart_arm(&bent(radius, 1.0, 0.0), ORIGIN, 1.0).expect("an arm");
+        let (c, s) = lean(arm);
+        let (wall, floor) = (
+            bent(radius, c, s).fixture_at(boxed),
+            floor().fixture_at(boxed),
+        );
+        let at = |chart| SeamFace::Spline {
+            chart,
+            uv: (boxed(0.5), boxed(0.0)),
+            allowance: None,
+            row: None,
+        };
+        assert_eq!(
+            refused([at(&wall), at(&floor)]),
+            (crate::LeverRung::Arm, false, false),
+            "an arm that is a bound: open"
         );
     }
 
@@ -5274,7 +5683,7 @@ mod seam_rows {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let wall_at = |c: f64, s: f64| {
             let rot = |(y, z): (f64, f64)| (c * y - s * z, s * y + c * z);
-            let rows = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.01)];
+            let rows = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.004)];
             integral(kv.clone(), &rows.map(rot))
         };
         let kappa = whole_chart_curvature(&wall_at(1.0, 0.0));
@@ -5448,6 +5857,7 @@ mod seam_rows {
                 let seam = classify_seam(
                     [SeamFace::Analytic(a), SeamFace::Analytic(b)],
                     p,
+                    None,
                     reach(),
                     Some(NurbsLane::certified()),
                     band(),
@@ -5500,6 +5910,7 @@ mod seam_rows {
                     classify_seam(
                         [SeamFace::Analytic(a), SeamFace::Analytic(b)],
                         ORIGIN,
+                        None,
                         crate::ReachBounds::exact(fixture_lever(1.0)),
                         Some(NurbsLane::certified()),
                         band()
@@ -5535,6 +5946,7 @@ mod seam_rows {
             classify_seam(
                 [SeamFace::Analytic(&wall), SeamFace::Analytic(&flat)],
                 ORIGIN,
+                None,
                 crate::ReachBounds::exact(fixture_lever(1.0)),
                 Some(NurbsLane::certified()),
                 band()
@@ -5688,6 +6100,39 @@ mod bend_rows {
             "aligned, the seam: {:?}",
             read(crate::FaceSense::ALONG)
         );
+    }
+
+    /// **A drift between samples only takes from the separation**: a jet's
+    /// separation less a drift short of `|κ_rel|`, equal to it and past it
+    /// reads positive, zero and negative, by the tangency table's reading
+    /// ([`crate::TangentJet::separation_past`]) and by the certificate's
+    /// tube at that one sample, on one margin; with no drift it is the
+    /// sample's own ([`crate::TangentJet::separation`]). `κ_rel` is
+    /// negative, so the magnitude is what is read.
+    #[test]
+    fn a_drift_only_takes_from_the_separation() {
+        let jet = crate::TangentJet {
+            sin_theta: 0.0,
+            kappa_rel: -2.0,
+        };
+        let arm = fixture_lever(1.0);
+        let at_one_sample = |drift: f64| {
+            let table = jet
+                .separation_past(drift)
+                .decide(WedgeRead::TubeMargin, arm, band())
+                .unwrap();
+            let tube = tube_separation(2.0, drift, crate::ReachBounds::exact(arm), band()).unwrap();
+            assert_eq!(table, tube, "drift {drift}: the table's, then the tube's");
+            table
+        };
+        assert_eq!(at_one_sample(1.0).sign, Sign::Positive, "short of |κ_rel|");
+        assert_eq!(at_one_sample(2.0).sign, Sign::Zero, "equal to it");
+        assert_eq!(at_one_sample(3.0).sign, Sign::Negative, "past it");
+        let own = jet
+            .separation()
+            .decide(WedgeRead::TubeMargin, arm, band())
+            .unwrap();
+        assert_eq!(own, at_one_sample(0.0), "no drift");
     }
 
     /// **A bend in band at a station is an undecided bend, not an

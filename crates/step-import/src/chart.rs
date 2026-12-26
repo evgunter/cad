@@ -305,6 +305,11 @@ const SWEPT_HALF: f64 = 0.01;
 
 /// How often an edge is halved for [`swept`]: past it a piece is as good as
 /// it gets.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a piece left wider narrows the gaps between the rings, and so can move
+/// the azimuth a chart's seam is laid at ([`clear_azimuth`]). A piece still
+/// not shown clear of the axis there answers `None`, which refuses the face.
 const SWEPT_DEPTH: u32 = 12;
 
 /// **What the edge `carrier` over `span` sweeps about the axis of
@@ -691,7 +696,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, -1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(

@@ -57,6 +57,7 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: peg_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_profile) = insert(
@@ -75,6 +76,7 @@ fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block) = fixture::slid(doc, peg, block, [0.0, 0.0, -0.5]);

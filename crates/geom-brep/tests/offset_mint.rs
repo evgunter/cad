@@ -75,7 +75,7 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
             },
         ),
         (
@@ -153,11 +153,9 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             cylinder_dist(origin, axis, radius.get(), q)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            cone_dist(apex, axis, half_angle.get(), q)
+            cone_dist(apex, axis, slope.half_angle(), q)
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
@@ -218,11 +216,11 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             out.push(radius.get().to_bits());
             v(&mut out, u_ref);
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             p(&mut out, apex);
             v(&mut out, axis);
-            out.push(half_angle.get().to_bits());
+            out.push(slope.get().to_bits());
             v(&mut out, u_ref);
         }
         Surface::Sphere { frame, radius } => {
@@ -293,7 +291,7 @@ fn round_trips_bit_exact_for_radius_kinds_and_plane() {
 fn cone_round_trip_bit_exact_at_zero_apex_height() {
     let base = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.5, -2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
     };
     for d in [0.25, -0.25] {
         let there = offset_surface(&base, d, band()).unwrap();
@@ -310,7 +308,7 @@ fn cone_round_trip_bit_exact_at_zero_apex_height() {
 fn cone_round_trip_generic_apex_rounds_once_per_leg() {
     let base = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.5, -2.0, 1.25), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
     };
     let slide = 0.25 / FRAC_PI_6.sin();
     for d in [0.25, -0.25] {
@@ -403,21 +401,21 @@ fn defining_equation_rows_all_kinds_both_signs() {
 fn cone_slide_closed_form_both_signs() {
     let base = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
     };
     let s = FRAC_PI_6.sin();
     for d in [0.5, -0.5] {
         let minted = offset_surface(&base, d, band()).unwrap();
         let Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } = minted
         else {
             panic!("cone offset must be a cone");
         };
         let apex = carrier_frame.origin();
-        assert_eq!(half_angle.get().to_bits(), FRAC_PI_6.to_bits());
+        assert_eq!(slope.get().to_bits(), FRAC_PI_6.tan().to_bits());
         assert_eq!(apex.x.to_bits(), 0.0f64.to_bits());
         assert_eq!(apex.y.to_bits(), 0.0f64.to_bits());
         let expected = 2.0 - d / s;
@@ -672,7 +670,7 @@ mod interval {
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            half_angle: geom::HalfAngle::fixture(Interval::from_f64(FRAC_PI_6)),
+            slope: geom::ConeSlope::fixture_half_angle(Interval::from_f64(FRAC_PI_6)),
         };
         let minted = offset_surface(&cone, Interval::from_f64(d), band()).unwrap();
         let Surface::Cone {
@@ -737,7 +735,7 @@ mod interval {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-                    half_angle: geom::HalfAngle::fixture(Interval::from_f64(FRAC_PI_6)),
+                    slope: geom::ConeSlope::fixture_half_angle(Interval::from_f64(FRAC_PI_6)),
                 },
             ),
         ];
@@ -769,14 +767,12 @@ mod interval {
                 let h = rel.dot(axis);
                 (rel - axis * h).norm() - radius.get()
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let rel = q - apex;
                 let h = rel.dot(axis);
                 let rho = (rel - axis * h).norm();
-                rho * half_angle.cos() - h * half_angle.sin()
+                rho * slope.cos() - h * slope.sin()
             }
             _ => panic!("only the sampled kinds have interval spellings here"),
         }
@@ -814,7 +810,7 @@ fn offset_distance_reads_back_the_minted_distance() {
         },
         Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
         },
     ];
     for surface in &kinds {

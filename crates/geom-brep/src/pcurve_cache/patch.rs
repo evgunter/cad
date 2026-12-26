@@ -178,13 +178,16 @@ pub(crate) fn patch(
 }
 
 /// The degree an enclosing patch reads each angle at.
+// work-bound: unspendable — no loop: a degree
 pub(crate) const DEGREE: usize = 6;
 
 /// The degree a window too wide for [`DEGREE`] in [`MAX_PIECES`] is read
 /// at.
+// work-bound: unspendable — no loop: a degree
 pub(crate) const WIDE_DEGREE: usize = 10;
 
 /// The most pieces an enclosing patch cuts one angle's window into.
+// work-bound: construction — the window is read at `WIDE_DEGREE`; one too wide for that as well refuses as `PatchRefusal::Pieces`
 pub(crate) const MAX_PIECES: usize = 256;
 
 /// One angle's window cut into pieces, with the cosine and sine of the
@@ -424,7 +427,7 @@ fn enclosed(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -432,7 +435,7 @@ fn enclosed(
                 carrier_frame.u_ref(),
             );
             let (kv, vs) = linear(v)?;
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             let reach = vs[0].abs().max(vs[1].abs());
             let (ka, a) = Angle::over(u, reach * mag(sa), target)?;
             let rad = radial(&a, frame(axis, u_ref));

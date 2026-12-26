@@ -88,53 +88,18 @@ gate() {
   local sites=$GATE_VIEW_FILE.fold-sites lines=$GATE_VIEW_FILE.fold-lines files=$GATE_VIEW_FILE.fold-files
   local total
   if ! total=$(python3 - "$sites" "$lines" "$files" <<'PY'
-import glob, os, re, sys
+import os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
-import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
+import site_scan  # noqa: E402
 
-sites_path, lines_path, files_path = sys.argv[1:4]
 EXEMPT = {"crates/geom-core/src/ladder.rs"}
-TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 # The decided calls, and the named helpers that decide (a helper's own
 # decide is in another function, out of this gate's sight).
 DECIDED = re.compile(r"\b(?:decide|decide_reported|decide_magnitude|decide_reaching_signed|prove|one_sided|prove_one_sided|sign_within|nearest_sign|along_sign|lex_less)\s*\(")
 NAMES = {"best", "least", "nearest", "closest", "incumbent", "winner", "min"}
 LOOP = re.compile(r"\b(?:for|while|loop)\b")
-
-
-def strip(text):
-    return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
-CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
-
-
-def without_test_mods(text):
-    """The text with every `#[cfg(test)] mod NAME { .. }` blanked, its
-    newlines kept, so a line keeps its number."""
-    out, at = [], 0
-    for m in re.finditer(CFG_TEST + r"\{", text):
-        if m.start() < at:
-            continue
-        out.append(text[at:m.start()])
-        end = matching(text, m.end() - 1) + 1
-        out.append("\n" * text.count("\n", m.start(), end))
-        at = end
-    out.append(text[at:])
-    return "".join(out)
 
 
 FN = re.compile(r"\bfn\s+(\w+)[^{;]*\{")
@@ -221,6 +186,10 @@ def aliases(body, name):
 
 def folds(body):
     """The (offset, name) of each `let mut` in `body` that is a fold."""
+    # A closure decides through one of these in its own text, so a body
+    # with none decides nothing.
+    if not DECIDED.search(body):
+        return []
     lines = body.split("\n")
     decided = deciding(body)
     found = []
@@ -230,13 +199,15 @@ def folds(body):
             continue
         decl_line = body.count("\n", 0, m.start())
         assign = re.compile(r"(?<![\w.])" + re.escape(name) + r"(?:\.\d+)?\s*=(?!=)")
-        uses = re.compile(r"\b(?:" + "|".join(re.escape(a) for a in sorted(aliases(body, name))) + r")\b")
+        uses = None
         hit = False
         for i in range(decl_line + 1, len(lines)):
             if not assign.search(lines[i]):
                 continue
             window = "\n".join(lines[max(decl_line + 1, i - 6):i + 1])
             for d in decided.finditer(window):
+                if uses is None:
+                    uses = re.compile(r"\b(?:" + "|".join(re.escape(a) for a in sorted(aliases(body, name))) + r")\b")
                 close = matching_paren(window, d.end() - 1)
                 if uses.search(window[d.end():close]):
                     hit = True
@@ -262,44 +233,18 @@ def matching_paren(text, at):
     return len(text)
 
 
-files = sorted(glob.glob("crates/*/src/**/*.rs", recursive=True))
-code = {p: strip(open(p, encoding="utf-8").read()) for p in files}
-test_only, test_dirs = set(), set()
-for path, text in code.items():
-    d, stem = os.path.dirname(path), os.path.basename(path)[:-3]
-    base = d if stem in ("lib", "mod", "main") else os.path.join(d, stem)
-    for m in re.finditer(CFG_TEST + ";", text):
-        test_only.add(os.path.join(base, m.group(1) + ".rs"))
-        test_dirs.add(os.path.join(base, m.group(1)) + os.sep)
+def sites(text):
+    """The line of each incumbent's `let mut`, and the fn as payload."""
+    for fn, body, where in functions(text):
+        for offset, name in folds(body):
+            at = where(offset)
+            row_start = text.rfind("\n", 0, at) + 1
+            head_end = at + re.match(r"let\s+mut\s+\w+", text[at:]).end()
+            ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", text[row_start:head_end]))
+            yield text.count("\n", 0, at) + 1, name, ordinal, fn
 
-total = 0
-read = []
-with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", encoding="utf-8") as view:
-    for path in files:
-        if (path in EXEMPT or path in test_only or TEST_NAME.search(os.path.basename(path))
-                or any(path.startswith(d) for d in test_dirs)):
-            continue
-        read.append(path)
-        text = without_test_mods(code[path])
-        rows = text.split("\n")
-        for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
-        for fn, body, where in functions(text):
-            for offset, name in folds(body):
-                # A site as `site_markers.py` reads it: the file, the line
-                # of the incumbent's `let mut`, its name, its ordinal among
-                # that name's words on the line, the fn, and the line.
-                at = where(offset)
-                n = text.count("\n", 0, at) + 1
-                row_start = text.rfind("\n", 0, at) + 1
-                head_end = at + re.match(r"let\s+mut\s+\w+", text[at:]).end()
-                ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", text[row_start:head_end]))
-                sites.write(f"{path}\t{n}\t{name}\t{ordinal}\t{fn}\t{rows[n - 1].replace(chr(9), ' ')}\n")
-                total += 1
-with open(files_path, "w", encoding="utf-8") as fh:
-    fh.write("\n".join(read) + "\n")
-print(total)
+
+site_scan.scan(sys.argv[1:4], "crates/*/src/**/*.rs", sites, lambda path, _: path in EXEMPT)
 PY
   ); then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"

@@ -385,6 +385,7 @@ impl Pinned {
                 b,
                 shared: SharedCell::Vertex(v),
                 arm: CertificateArm::Departure,
+                ..
             }) => walls_at(*v, [*a, *b]).map(Pinned::WallsAtJoint),
             _ => None,
         }
