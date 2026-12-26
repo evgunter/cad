@@ -20,9 +20,9 @@ use geom::NurbsSurface;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Band, Decide, Margin, Real};
 
-use super::side::{Loop, Row};
+use super::side::{Loop, Net, Row};
 use super::{
-    Chain, Channel, Patch, Piece, Rect, SplineSideWhy, SplineTrimRead, Trim, TrimChart,
+    Chain, Channel, CurvedSideWhy, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
     bezier_cells, gap, lifted, loops_side,
 };
 use crate::body::Body;
@@ -34,12 +34,13 @@ use crate::pcurves::{
 use crate::validate::decide_positive;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
-/// have read. A cap: loops that spend it are not shown apart, which
-/// refuses ([`LoopsApart::decided`]).
+/// have read ([`LoopsApart::decided`]).
+// work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
 const PAIR_VISITS: usize = 1 << 16;
 
 /// What a window's arms cost in those pairs, one reading over the chart's
 /// cells: a price on [`PAIR_VISITS`], and no bound of its own.
+// work-bound: unspendable — no loop: a price on `PAIR_VISITS`
 const WINDOW_VISITS: usize = 1 << 6;
 
 /// Why a face's loops were not shown to bound one region. A loop is named
@@ -52,7 +53,7 @@ pub(crate) enum LoopsUnread {
     /// The chart or a loop's chain is not read.
     Chain(SplineTrimGap),
     /// A loop's own way round was not decided, and why.
-    Way(usize, SplineSideWhy),
+    Way(usize, CurvedSideWhy),
     /// A ring runs the way the outer loop does.
     WoundAlike(usize),
     /// Two loops were not shown apart: they cross, touch, or come closer
@@ -123,8 +124,8 @@ fn chains_bound_a_region<T: Decide>(
             pieces: &chain.pieces,
             rows: edges.get(i).map_or(&[], Vec::as_slice),
         };
-        let way =
-            loops_side(sheet, chart, &[one], None, band).map_err(|why| LoopsUnread::Way(i, why))?;
+        let way = loops_side(sheet, Net::of(chart), &[one], None, band)
+            .map_err(|why| LoopsUnread::Way(i, why))?;
         if *round.get_or_insert(way) == way && i > 0 {
             return Err(LoopsUnread::WoundAlike(i));
         }

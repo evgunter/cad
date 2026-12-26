@@ -139,7 +139,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
 fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     // Clear of the apex: the inf arm is `v_inf·sin α`, strictly under
     // the sup arm `v_sup·sin α` that the escape lane would quote.
@@ -488,7 +488,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
     let c = uv(rect(0.1 + tau, 0.0, 1.0 + tau, 1.0), vec![]);
     assert!(matches!(
         seam_gate(&cyl, &a, &c, band()),
-        Err(ChartRegionError::SeamBranch)
+        Err(ChartRegionError::SeamBranch { .. })
     ));
     // EXACT full wrap: span is exactly τ ⇒ the Zero outcome passes.
     let w = uv(rect(0.0, 0.0, tau, 1.0), vec![]);
@@ -497,7 +497,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
     let over = uv(rect(0.0, 0.0, tau + 1e-6, 1.0), vec![]);
     assert!(matches!(
         seam_gate(&cyl, &over, &over, band()),
-        Err(ChartRegionError::SeamBranch)
+        Err(ChartRegionError::SeamBranch { .. })
     ));
     // A hair over τ but INSIDE the band (3e-9 rad × 2 m = 6e-9 m):
     // three-outcome honesty says this must not silently pass.

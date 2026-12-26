@@ -18,8 +18,8 @@ use crate::shared::ring::p3 as p;
 use geom_brep::props::quad::{LaneEnd, LaneRun, RoundWindow, nurbs_patch_face_rounds};
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::KnotVector;
 use geom_core::spline::algebra::split_points;
+use geom_core::spline::{KnotVector, KnotVectorIssue, SplineError};
 use geom_core::test_support::RawEnds as _;
 
 fn uniform(degree: usize, spans: usize) -> KnotVector {
@@ -114,33 +114,21 @@ fn a_many_span_faces_set_up_is_linear_in_its_span_cells() {
     );
 }
 
-/// **A knot of multiplicity p + 1 inside a degree-2 vector**: printed,
-/// whether the vector is built and what the patch door answers on it.
+/// **A knot of multiplicity p + 1 inside a degree-2 vector** is refused
+/// where the vector is built, so no patch door is asked about one.
 #[test]
-fn a_full_multiplicity_interior_knot_is_answered_or_refused() {
+fn a_full_multiplicity_interior_knot_is_refused_at_construction() {
     let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 0.4, 0.4, 1.0, 1.0, 1.0], 2);
-    println!("delta-6092 triple knot: {:?}", k.as_ref().map(|_| ()));
-    if let Ok(ku) = k {
-        let kv = uniform(2, 1);
-        let (nu, nv) = (ku.control_count(), kv.control_count());
-        let mut cp = Vec::new();
-        for i in 0..nu {
-            for j in 0..nv {
-                let c = wavy(i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64);
-                cp.push(p(c[0], c[1], c[2]));
-            }
-        }
-        let r = nurbs_patch_face_rounds::<f64>(
-            &patch_net(&ku, &kv, &cp, &vec![1.0; nu * nv]),
-            (0.0, 1.0, 0.0, 1.0),
-            0.0,
-            0.0,
-            crate::shared::tol::band(),
-            RoundWindow::at(0),
-            &mut |_, _| Ok(false),
-        );
-        println!("delta-6092 triple knot door: {r:?}");
-    }
+    assert!(
+        matches!(
+            k,
+            Err(SplineError::KnotVectorInvalid {
+                reason: KnotVectorIssue::InteriorMultiplicityTooHigh { index: 3 }
+            })
+        ),
+        "a triple knot in a degree-2 vector: {:?}",
+        k.err()
+    );
 }
 
 /// **`split_points` collapses two points on a three-ulp span.** On

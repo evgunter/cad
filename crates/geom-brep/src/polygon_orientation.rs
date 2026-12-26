@@ -233,7 +233,7 @@ mod tests {
         };
         let cone = || Surface::Cone {
             frame: geom::Frame::new(O, Z, X),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let torus = || Surface::Torus {
             frame: geom::Frame::new(O, Z, X),

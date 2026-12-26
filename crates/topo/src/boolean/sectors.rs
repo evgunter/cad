@@ -84,9 +84,11 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
+use geom_core::ladder::{
+    Answering, Climb, Refusal, Rung, climb, climb_agreeing, climb_any, climb_every,
+};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
 use super::{
@@ -108,13 +110,21 @@ pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 /// A partner vertex's face, as a bound's record names it
 /// ([`BoundCurve::recorded`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
-use crate::bound_side::{BoundSideFault, BoundSideRead, FaceDatum, FirstOrder, ReadFault, Side};
+use crate::bound_side::{
+    BoundSideFault, BoundSideRead, ChargeLever, FaceDatum, FirstOrder, ReadFault, Side,
+};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
 
 geom_core::decisions! {
     /// How the corners two faces leave at one vertex meet.
     pub enum SectorPairRead {
+        /// Two coplanar corners overlap, asked of their bounds and, where
+        /// those tie, of the crescents between them.
+        Overlap,
+        /// Some pair of two corners' bounds opens a crescent, asked of every
+        /// tied pair together.
+        CrescentOpens,
         /// Which side of a corner's wall a direction is on.
         Wall,
         /// A tied germ is in the face's plane.
@@ -141,6 +151,9 @@ geom_core::decisions! {
         BoundsParallel,
         /// Two solids' edges are along one ray.
         EdgesCollinear,
+        /// An end of one edge is apart from the end of another that a run
+        /// they share brings it to, asked of both ends together.
+        EndsApart,
     }
 }
 
@@ -176,7 +189,9 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for SectorPairRead {
     fn question(self) -> BooleanDecision {
         let which = match self {
-            Self::Wall
+            Self::Overlap
+            | Self::CrescentOpens
+            | Self::Wall
             | Self::RunsIntoBend
             | Self::CrescentAcross
             | Self::Crescent
@@ -186,7 +201,7 @@ impl super::refusal_routes::OneQuestion for SectorPairRead {
             | Self::WallDeparture => Coincide::Sectors,
             Self::GermTiePlane => Coincide::EdgeOnPlane,
             Self::DepartureSense | Self::FaceDeparture => Coincide::SectorSide,
-            Self::EdgesCollinear => Coincide::EdgeOnEdge,
+            Self::EdgesCollinear | Self::EndsApart => Coincide::EdgeOnEdge,
         };
         BooleanDecision::Coincidence(which, DeclarationRead::Moot)
     }
@@ -242,14 +257,14 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// and the sector's lever are read through the star's seam
     /// ([`crate::star::Bound::support`], the sector's `seam`),
     /// which the bound-side unit retires. `partners` answers a face of this
-    /// body with the partner vertex's faces glued one carrier with it,
-    /// which an edge of that face lies on ([`BoundCurve::recorded`]); `None` where there
-    /// is no partner vertex to ask of.
+    /// body with what the partner vertex's faces are glued to it as, which an
+    /// edge of that face holds ([`PartnerGlue`]); `None` where there is no
+    /// partner vertex to ask of.
     pub(super) fn of_star(
         star: &Star<T>,
         body: &Body<T>,
         operand: Operand,
-        partners: Option<&dyn Fn(FaceKey) -> Vec<FaceKey>>,
+        partners: Option<&dyn Fn(FaceKey) -> PartnerGlue<T>>,
         band: Band,
     ) -> Vec<Self> {
         let at = body.resolve_vertex_point(star.vertex, Proven);
@@ -266,15 +281,19 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                 return None;
             };
             let surface = body.proven_face(face).surface().ok()?;
-            // cover-reader: refuses — a face's ball about the vertex is the region a divider's section of its face is decided over (the section doors' reach): a bigger cover widens what the lane decisions must hold over, so more escalate and the divider falls to the charged reading
-            let window =
-                geom_brep::Reach::Ball(crate::cover::face_ball_about(body, face, at, band).ok()?);
+            let window = || {
+                // cover-reader: refuses — a face's ball about the vertex is the region a divider's section of its face is decided over (the section doors' reach): a bigger cover widens what the lane decisions must hold over, so more escalate and the divider falls to the charged reading
+                let ball = crate::cover::face_ball_about(body, face, at, band).ok()?;
+                Some(geom_brep::Reach::Ball(ball))
+            };
+            let rims = partners.map_or_else(Vec::new, |partners| partners(face).rims);
             section_span(
                 surface,
                 (at, bound.dir.get(), normal.vec()),
-                (arm, &window),
+                (arm, window),
                 band,
             )
+            .map(|curve| BoundCurve { rims, ..curve })
         };
         let span = |bound: &crate::star::Bound<T>| {
             if !bound.real() {
@@ -288,20 +307,26 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
             } else {
                 geom_brep::curve_pair::SpanEnd::Stop
             };
-            let recorded = partners.map_or_else(Vec::new, |partners| {
-                let own = [edge.record().he_plus, edge.record().he_minus];
-                let faces: std::collections::BTreeSet<FaceKey> = own
+            let own: std::collections::BTreeSet<FaceKey> =
+                [edge.record().he_plus, edge.record().he_minus]
                     .into_iter()
                     .filter_map(|half| body.face_of_half_edge(half))
-                    .flat_map(partners)
                     .collect();
-                faces.into_iter().map(|f| (operand.other(), f)).collect()
-            });
+            let glued: Vec<_> = partners
+                .map(|partners| own.into_iter().map(partners).collect())
+                .unwrap_or_default();
+            let faces: std::collections::BTreeSet<FaceKey> = glued
+                .iter()
+                .flat_map(|glue| glue.one_carrier.iter().copied())
+                .collect();
+            let recorded = faces.into_iter().map(|f| (operand.other(), f)).collect();
+            let rims = glued.into_iter().flat_map(|glue| glue.rims).collect();
             Some(BoundCurve {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
                 from,
                 recorded,
+                rims,
             })
         };
         star.sectors
@@ -348,10 +373,15 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
+///
+/// `window`, the region a cylinder's or a cone's section is decided over,
+/// is read on those two alone. It reads the face's whole boundary, and a
+/// planar face can hold every ring of a plate: read there it would be
+/// dropped, and cost the square of the rings.
 fn section_span<T: Decide>(
     surface: &geom::Surface<T>,
     (at, dir, n): (Point3<T>, Vec3<T>, Vec3<T>),
-    (arm, window): (Lever<T>, &geom_brep::Reach<T>),
+    (arm, window): (Lever<T>, impl FnOnce() -> Option<geom_brep::Reach<T>>),
     band: Band,
 ) -> Option<BoundCurve<T, PartnerFace>> {
     use geom_brep::intersect::{
@@ -367,7 +397,7 @@ fn section_span<T: Decide>(
             }
         }
         geom::SurfaceKind::Cylinder => {
-            match geom_brep::intersect::plane_cylinder_section(&plane, surface, window, band)
+            match geom_brep::intersect::plane_cylinder_section(&plane, surface, &window()?, band)
                 .ok()?
             {
                 PlaneCylinderSection::Rim(c) | PlaneCylinderSection::TiltedEllipse(c) => c,
@@ -391,7 +421,9 @@ fn section_span<T: Decide>(
             }
         }
         geom::SurfaceKind::Cone => {
-            match geom_brep::intersect::plane_cone_section(&plane, surface, window, band).ok()? {
+            match geom_brep::intersect::plane_cone_section(&plane, surface, &window()?, band)
+                .ok()?
+            {
                 PlaneConeSection::AxisNormalCircle(c) | PlaneConeSection::TiltedEllipse(c) => c,
                 _ => return None,
             }
@@ -422,6 +454,7 @@ fn section_span<T: Decide>(
         params,
         from,
         recorded: Vec::new(),
+        rims: Vec::new(),
     })
 }
 
@@ -445,7 +478,7 @@ impl<T: Decide> BoolSector<T> {
     /// it is [`side_read`]'s; this is the tangent plane a tie is read
     /// against.
     pub(super) fn datum(&self) -> FaceDatum<T> {
-        FaceDatum::of_face(self.tangent(), self.bend, NO_CURVATURE())
+        FaceDatum::of_face(self.tangent(), self.bend, ChargeLever::Read(NO_CURVATURE()))
     }
 }
 
@@ -573,15 +606,27 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     Ok(BoolSector::of_star(&star, body, operand, None, band))
 }
 
+/// What the partner vertex's faces are glued to one face of a vertex as: what
+/// an edge of that face holds of them ([`BoolSector::of_star`]).
+pub(super) struct PartnerGlue<T: geom_core::Real> {
+    /// Those glued one carrier with it ([`BoundCurve::recorded`]).
+    one_carrier: Vec<FaceKey>,
+    /// Those glued a junction with it ([`BoundCurve::rims`]).
+    rims: Vec<crate::bound_side::BesideRim<T, PartnerFace>>,
+}
+
 /// **A vertex–vertex pair's sectors**: each vertex's star refined against
 /// the other's faces as it is at the shared point ([`datums_of`]), which
 /// only a cone's apex on either side can turn the side of along a sector,
 /// so that the pair search's bound codes decide each sector's interior.
 /// `one_carrier(a face, b face)` is whether the glue door decided the two
-/// one carrier.
+/// one carrier, and `beside_rim(whose, own face, partner face)` the rim it
+/// glued them a junction on, with the side of the partner's carrier the own
+/// face is on ([`super::GluedPairs::beside_rim`]).
 pub(super) fn pair_sectors<T: crate::props::AtRestPolicy>(
     sites: [(&Body<T>, VertexKey, &SlitTips); 2],
     one_carrier: impl Fn(FaceKey, FaceKey) -> bool,
+    beside_rim: impl Fn(Operand, FaceKey, FaceKey) -> Option<(crate::rim_wedge::Rim<T>, Sign)>,
     band: Band,
 ) -> Result<[Vec<BoolSector<T>>; 2], BooleanError> {
     let [a, b] = Operand::BOTH.map(|operand| {
@@ -597,16 +642,28 @@ pub(super) fn pair_sectors<T: crate::props::AtRestPolicy>(
         star.refine(datums, band)
             .map_err(|fault| star_fault(fault, operand, vertex, band))?;
     }
-    let faces = |star: &Star<T>| star.sectors.iter().map(|s| s.face).collect::<Vec<_>>();
+    let faces = |star: &Star<T>| {
+        let faces = star.sectors.iter().map(|s| s.face);
+        faces.collect::<std::collections::BTreeSet<_>>()
+    };
     let (of_a, of_b) = (faces(&a), faces(&b));
-    let on_b = |own| {
-        let glued = of_b.iter().copied().filter(|&fb| one_carrier(own, fb));
-        glued.collect()
+    let glued = |whose: Operand, own, partners: &std::collections::BTreeSet<FaceKey>| {
+        let is_one = |f| match whose {
+            Operand::A => one_carrier(own, f),
+            Operand::B => one_carrier(f, own),
+        };
+        let beside = |&f: &FaceKey| {
+            let (rim, side) = beside_rim(whose, own, f)?;
+            let face = (whose.other(), f);
+            Some(crate::bound_side::BesideRim { face, rim, side })
+        };
+        PartnerGlue {
+            one_carrier: partners.iter().copied().filter(|&f| is_one(f)).collect(),
+            rims: partners.iter().filter_map(beside).collect(),
+        }
     };
-    let on_a = |own| {
-        let glued = of_a.iter().copied().filter(|&fa| one_carrier(fa, own));
-        glued.collect()
-    };
+    let on_b = |own| glued(Operand::A, own, &of_b);
+    let on_a = |own| glued(Operand::B, own, &of_a);
     Ok([
         BoolSector::of_star(&a, sites[0].0, Operand::A, Some(&on_b), band),
         BoolSector::of_star(&b, sites[1].0, Operand::B, Some(&on_a), band),
@@ -766,11 +823,14 @@ pub(crate) fn NO_CURVATURE<T: Decide>() -> T {
 /// `vtxfac`'s on-edge resolution and `recl::resolve_bisector_graze`
 /// refuse it.
 ///
-/// A charge decided Zero ties the bound
+/// A charge decided Zero at a lever that is read ties the bound
 /// ([`crate::bound_side::TiedBy::Charge`]), and here the tie descends by
-/// its jet, refusing where that reads no side; a charge in the band
-/// escalates. The vertex-pair passes do not read a bound this way: they
-/// take [`side_read`], where a bound with a curve behind it reads by its
+/// its jet, refusing where that reads no side. A charge in the band
+/// escalates. At a lever that is a bound, every charge that is not past the
+/// band escalates, and none ties.
+///
+/// The vertex-pair passes do not read a bound this way: they take
+/// [`side_read`], where a bound with a curve behind it reads by its
 /// departure ([`departure_side`]), and one the departure does not read
 /// falls, against a carried face, to [`charged_read`], which refuses a
 /// tie the charge made rather than descend it ([`charge_tie`]).
@@ -795,7 +855,7 @@ pub(super) fn side_code<T: Decide>(
     datum_code(
         dir,
         reach,
-        FaceDatum::of_face(face_normal, FaceBend::Plane, lever),
+        FaceDatum::of_face(face_normal, FaceBend::Plane, ChargeLever::Read(lever)),
         band,
     )
 }
@@ -813,7 +873,7 @@ pub(super) fn pierce_side<T: Decide>(
     reach: BoundSupport<T>,
     face_normal: OutwardNormal<T>,
     bend: FaceBend<T>,
-    lever: T,
+    lever: ChargeLever<T>,
     rd: Reading<T>,
 ) -> Result<(SideCode, Option<OnReading>), BooleanError> {
     measured_read(dir, reach, FaceDatum::of_face(face_normal, bend, lever), rd)
@@ -1133,7 +1193,7 @@ pub(crate) enum PierceLever<T: geom_core::Real> {
     /// A bound on every bend within this radius of the pierce point (a
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
-    Within(T),
+    Within(f64),
 }
 
 impl<T: Decide> PierceLever<T> {
@@ -1147,10 +1207,11 @@ impl<T: Decide> PierceLever<T> {
     }
 
     /// The lever for a bound reaching `reach` from the pierce point.
-    pub(super) fn within(self, reach: T) -> T {
+    pub(super) fn within(self, reach: T) -> ChargeLever<T> {
         match self {
-            Self::Everywhere(lever) | Self::Within(lever) => lever,
-            Self::ConeAt(rho) => (rho - reach).max(rho * T::from_f64(2.0 / 3.0)),
+            Self::Everywhere(lever) => ChargeLever::Read(lever),
+            Self::Within(arm) => ChargeLever::Bound(arm),
+            Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
 }
@@ -1285,7 +1346,7 @@ pub(super) fn tangent_lump<T: Decide>(
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
     // only where neither shows one.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_agreeing::<T, _, _, _>(
         bounds,
         |(dir, reach)| match tangent_relative_side(
             sector_surface,
@@ -1373,7 +1434,7 @@ pub(super) fn tangent_lump<T: Decide>(
 /// junction and tube-chain row), so a site the certificate covers is
 /// refused typed too, as above, until one does.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn junction_lump<T: Decide>(
+pub(super) fn junction_lump<T: geom::StoresFoot>(
     rim: Option<crate::rim_wedge::Rim<T>>,
     p: geom_core::Point3<T>,
     (other, other_face): (&Body<T>, FaceKey),
@@ -1388,9 +1449,13 @@ pub(super) fn junction_lump<T: Decide>(
         face: sector_face,
         kind: sector_kind,
     };
-    let in_band = |why| BooleanError::with_read(why, Some(read));
     let rim = rim.ok_or_else(unplaced)?;
-    if !crate::rim_wedge::on_rim(rim, p, band).map_err(in_band)? {
+    let on = crate::rim_wedge::on_rim(rim, p, band).map_err(|refusal| {
+        super::reduce::circle_refusal(refusal, |diag| {
+            BooleanError::coincidence(Coincide::Rim, read, diag)
+        })
+    })?;
+    if !on {
         return Err(unplaced());
     }
     // The other operand's vertex at the site, if it has one: the faces
@@ -1444,7 +1509,7 @@ pub(super) fn junction_lump<T: Decide>(
 /// As [`junction_lump`]; the tangent bound that is not the rim's edge;
 /// either reading in band.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn junction_bound_side<T: Decide>(
+pub(super) fn junction_bound_side<T: geom::StoresFoot>(
     rim: Option<crate::rim_wedge::Rim<T>>,
     p: geom_core::Point3<T>,
     (d, support): (Vec3<T>, crate::bound_side::BoundSupport<T>),
@@ -2076,7 +2141,8 @@ const CREASE_LEVER: f64 = f64::MIN_POSITIVE;
 /// charged for the larger curvature either carrier has over its span
 /// ([`geom::carrier_speed::curvature_hi_over`]), as [`charged_read`]
 /// charges a face's. A verdict the charge clears stands; one it does not
-/// clear refuses ([`BooleanError::CurvedSectorSideUnsupported`]). A
+/// clear is undecided, the curvature being a bound
+/// ([`BooleanDecision::PierceCurvature`]). A
 /// carrier whose curvature has no finite bound (a crease) clears no
 /// charge. A first-order tie (the curve leaving along the bound) is
 /// `Zero`, not descended: along the bound, [`runs_into`] reads it one
@@ -2099,7 +2165,7 @@ fn charged_side<T: Decide>(
     let datum = FaceDatum {
         reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
         bend: FaceBend::Plane,
-        lever: Some(lever),
+        lever: Some(ChargeLever::Formed(lever)),
     };
     match crate::bound_side::read(dir, reach, datum, Reading::plain(band))
         .map_err(|fault| bound_refusal(fault, band))?
@@ -2540,7 +2606,7 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, MeetRead, Sense, meet};
+    use geom_brep::curve_pair::{MeetKind, Sense, meet};
     let escalated = |diag| BooleanError::Escalated {
         decision: BooleanDecision::CurveMeeting,
         diag,
@@ -2565,21 +2631,38 @@ fn one_run<T: geom::StoresFoot>(
     if sense == Sense::Opposite {
         across.reverse();
     }
-    // One end apart is enough, whatever the other reads.
-    let ends = a.ends().zip(across);
+    let ends = a.ends().map(|(_, p)| p).zip(across);
+    ends_apart(ends, band)
+        .map(|apart| !apart)
+        .map_err(escalated)
+}
+
+/// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,
+/// whatever another reads. One question, [`SectorPairRead::EndsApart`],
+/// whose answer is all that [`one_run`] goes on from.
+///
+/// # Errors
+///
+/// A pair read in the band, where none is apart.
+fn ends_apart<T: Decide>(
+    ends: impl IntoIterator<Item = (Point3<T>, Point3<T>)>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
     // any-climb: pin — an_end_apart_answers_past_one_in_the_gap
-    let apart = climb(Answering::Any, ends, |((_, p), q)| {
-        let read = decide(MeetRead::Same, Margin::norm3(p - q), band);
-        Rung::of_reading(match read {
-            Ok(Sign::Zero) => Ok(None),
-            Ok(Sign::Positive | Sign::Negative) => Ok(Some(())),
-            Err(diag) => Err(diag.erased()),
-        })
-    });
-    match apart.into_reading() {
-        Ok(apart) => Ok(apart.is_none()),
-        Err(diag) => Err(escalated(diag)),
-    }
+    climb_any(
+        SectorPairRead::EndsApart,
+        ends,
+        |(p, q)| {
+            decide(
+                geom_brep::curve_pair::MeetRead::Same,
+                Margin::norm3(p - q),
+                band,
+            )
+            .map(|sign| sign != Sign::Zero)
+            .map_err(geom_core::decision::Escalation::erased)
+        },
+        |diag| Ok(Refusal::Margin(*diag)),
+    )
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise
@@ -3066,16 +3149,19 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (sa, sb) = (a.sector, b.sector);
-    match bounds_overlap(sa, sb, band)? {
-        BoundsOverlap::Overlap => Ok(true),
-        BoundsOverlap::Touch => Ok(false),
-        BoundsOverlap::Tied(_)
-            if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
-        {
-            Ok(false)
+    // One question: which pairs of bounds tied is the route to it.
+    geom_core::k_stats::asked_bare(SectorPairRead::Overlap, || {
+        match bounds_overlap(sa, sb, band)? {
+            BoundsOverlap::Overlap => Ok(true),
+            BoundsOverlap::Touch => Ok(false),
+            BoundsOverlap::Tied(_)
+                if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
+            {
+                Ok(false)
+            }
+            BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
         }
-        BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
-    }
+    })
 }
 
 /// What [`bounds_overlap`] reads of two coplanar sectors.
@@ -3285,23 +3371,21 @@ fn crescent<T: Decide>(
         };
         every_holds([&parallel as &dyn Fn() -> _, &across, &run, &opened])
     };
-    // A ladder over the four pairs of bounds ([`climb`],
-    // [`Answering::Any`]: a theorem, any pair that opens a crescent is an
-    // overlap), so a pair read in band is kept and refuses only where no
-    // other pair opens one ([`BooleanError::refusal`]).
+    // Any of the four pairs of bounds that opens a crescent is an overlap,
+    // so a pair read in band is kept and refuses only where no other pair
+    // opens one ([`BooleanError::refusal`]).
     let bounds = |s: &BoolSector<T>| [(true, s.start, s.start_reach), (false, s.end, s.end_reach)];
     let pairs = bounds(a)
         .into_iter()
         .flat_map(|x| bounds(b).map(|y| (x, y)))
         .filter(|((a_start, ..), (b_start, ..))| tied.contains(&(*a_start, *b_start)));
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb(Answering::Any, pairs, |p| {
-        Rung::holds(pair(p), (), BooleanError::refusal)
-    }) {
-        Climb::Answered { answer, .. } => answer.map(|()| true),
-        Climb::Passed => Ok(false),
-        Climb::Undecided(e) => Err(e),
-    }
+    climb_any(
+        SectorPairRead::CrescentOpens,
+        pairs,
+        pair,
+        BooleanError::refusal,
+    )
 }
 
 /// **Whether every one of a conjunction's readings holds**, as a
@@ -3519,17 +3603,19 @@ fn cut_above(codes: SidePair) -> bool {
 /// within the band and `other`'s face's curvature charge at its reach
 /// (`L²/R`, [`charge_lever`]), its sine off the line levered at the
 /// reach, and then its cosine against the line, levered too, is
-/// decided. Both read the line by its lean, `m` unnormalized
-/// (`|m| = sin φ`), as [`rays_within`] reads it: the bound lies in its own
-/// sector's plane, so its sine off the leaned line is its departure from
-/// `other`'s plane, where the unit line would divide it by `sin φ` and
-/// read a bound within the band of both planes off their line wherever
-/// the faces are near parallel. One read `On` off the line, or a sector with both bounds
-/// `On` (it lies in `other`'s face, and names no ray), refuses as the
-/// sectors' coincidence; a ray is never named by a projection. A bound
-/// whose edge the glue's record puts on `other`'s carrier ([`recorded_on`]) is in
-/// both faces, so it is along the line with nothing measured, and its
-/// cosine alone is decided.
+/// decided. A lever that is a bound (a spline chart's certified arm) charges
+/// at least what the face bends, so past the band it shows only a bound off
+/// the line: any other is undecided, and names no ray. Both read the line
+/// by its lean, `m` unnormalized (`|m| = sin φ`), as [`rays_within`] reads
+/// it: the bound lies in its own sector's plane, so its sine off the leaned
+/// line is its departure from `other`'s plane, where the unit line would
+/// divide it by `sin φ` and read a bound within the band of both planes off
+/// their line wherever the faces are near parallel. One read `On` off the
+/// line, or a sector with both bounds `On` (it lies in `other`'s face, and
+/// names no ray), refuses as the sectors' coincidence; a ray is never named
+/// by a projection. A bound whose edge the glue's record puts on `other`'s
+/// carrier ([`recorded_on`]) is in both faces, so it is along the line with
+/// nothing measured, and its cosine alone is decided.
 fn cut_ray<T: Decide>(
     s: &BoolSector<T>,
     other: &BoolSector<T>,
@@ -3565,26 +3651,31 @@ fn cut_ray<T: Decide>(
     let arm = reach.lever();
     let sine = d.cross(m).norm();
     // Along the line within the band: the bound's sine off it at its reach
-    // decided zero. Past the band, within the charge too: the charge
-    // `L/R` less the sine, at the reach, not negative.
+    // decided zero. Past the band, within the charge too: the sine less the
+    // charge `L/R`, at the reach, not positive. At a lever that is a bound
+    // the charge is one from above, so the difference shows a bound off the
+    // line and never one along it.
     let along = recorded_on(s, which, other)
         || k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
             .is_ok_and(|read| read.sign == Sign::Zero);
     if !along {
-        // The charge is read on the value channel, where its lever is.
         let arm = arm.projected();
-        let charge = arm.length() / charge_lever(other, arm.length())?;
+        let charge = Held::read(arm.length()) / charge_lever(other, arm.length())?.held();
         let off = k_stats::decide_reported(
             SectorPairRead::CutOnRay,
-            Margin::levered(charge - sine.without_tangent(), arm),
+            Margin::held_levered(Held::read(sine.without_tangent()) - charge, arm.held_read())
+                .lower_bound(),
             band,
         )?;
-        if off.sign == Sign::Negative {
+        // At a lever that is read, `Zero` and `Negative` both pass (within the
+        // charge is along the line). No `SizedPass` says "not positive", so
+        // the refusal quotes `Zero` alone.
+        if off.sign == Sign::Positive {
             return Err(k_stats::gate_rejection(
                 SectorPairRead::CutOnRay,
                 off,
                 band,
-                SizedPass::NonNegative,
+                SizedPass::Zero,
             )
             .into());
         }
@@ -3611,13 +3702,13 @@ fn cut_ray<T: Decide>(
 fn charge_lever<T: Decide>(
     other: &BoolSector<T>,
     length: T::Value,
-) -> Result<T::Value, BooleanError> {
+) -> Result<ChargeLever<T::Value>, BooleanError> {
     let carried = other
         .carried
         .as_deref()
         .and_then(|c| c.face.as_ref().map(|f| (f, c)));
     let lever = match (carried, other.bend) {
-        (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
+        (_, FaceBend::Plane) | (None, _) => return Ok(ChargeLever::Read(NO_CURVATURE())),
         (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
             (Some(_), Some(lever)) => PierceLever::Within(lever.arm().map_err(|cause| {
                 let (operand, face) = lever.who;
@@ -3662,7 +3753,7 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
-    touch: Option<GluedBeside<T>>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
     side_read(s, which, other, touch, band).map(|read| read.code)
@@ -3677,11 +3768,11 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// bound's direction against the face's tangent plane, charged for the
 /// face's curvature ([`charged_read`]). A face at a cone's apex reads
 /// its fan ([`super::fan::face_side_code`]). Against a face the bound's
-/// own face is glued to (`touch`), a bound tied at first order reads the glue
-/// before its curve's departure ([`touch_or_departure`]): a tangency by its
-/// second order ([`touch_side`]), and where that reads none, a departure in
-/// band holds rather than refuses; a junction by the side its carrier is on
-/// ([`leaves_the_rim`]).
+/// own face is glued `Tangent` to (`touch`), a bound tied at first order
+/// reads the touch's second order ([`touch_side`]) before its curve's
+/// departure; where the touch reads none, a departure in band holds
+/// rather than refuses. An edge that leaves a rim either of its faces was
+/// glued a junction on leaves to that face's side ([`leaves_a_rim`]).
 ///
 /// **An edge that bounds a face glued one carrier with `other`'s is on
 /// `other`'s carrier**, and reads [`SideCode::On`] from that record
@@ -3700,7 +3791,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
-    touch: Option<GluedBeside<T>>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<BoundRead, BooleanError> {
     let (dir, reach) = match which {
@@ -3793,10 +3884,12 @@ fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>
 /// against the face's tangent plane, its first order charged for the
 /// face's curvature at the face's lever ([`PierceLever`], as the pierce
 /// lane reads it). A verdict the charge clears stands, and a first-order
-/// tie descends; a verdict the charge does not clear is refused
-/// ([`BooleanError::CurvedSectorSideUnsupported`]), never read one order
-/// down: what could bring the bound back is a curve, and a curve's side
-/// is its departure's.
+/// tie descends. A verdict the charge does not clear is refused, never read
+/// one order down: what could bring the bound back is a curve, and a
+/// curve's side is its departure's. A charge at a lever that is read refuses
+/// it as a tie ([`BooleanError::CurvedSectorSideUnsupported`]); one in band,
+/// and any at a lever that is a bound that is not past the band, as
+/// undecided ([`BooleanDecision::PierceCurvature`]).
 fn charged_read<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
@@ -3844,8 +3937,10 @@ pub(super) fn charge_tie(
 /// carried tangent plane, the charged reading stands, or its first-order
 /// reading refuses, which the caller's own reading meets again. The
 /// charge's own refusals are not the caller's to meet, since its reading
-/// is uncharged: a verdict the charge ties, a charge settled in band, and
-/// a face whose lever is not read. For a reader that keeps its own
+/// is uncharged: a verdict the charge ties, a charge left undecided
+/// ([`BooleanDecision::PierceCurvature`]: in band, or, at a lever that is a
+/// bound, not past the band or taken back from it by `rd`'s slack), and a
+/// face with no lever. For a reader that keeps its own
 /// reading of the side and refuses with the departure's rule.
 pub(super) fn charge_clears<T: Decide>(
     s: &BoolSector<T>,
@@ -3898,9 +3993,11 @@ pub(super) enum Departed {
 /// at first order, reads the touch's second order ([`touch_side`]); where
 /// that reads the bound on the locus, its curve's departure, which then
 /// holds in band rather than refusing ([`InBandDeparture::Holds`]). Where the
-/// touch abstains it says so ([`Departed::Abstains`]). Across a junction, a
-/// bound whose edge leaves the rim at this vertex leaves to the side the glue
-/// holds ([`leaves_the_rim`]). The rest read their departure.
+/// touch abstains it says so ([`Departed::Abstains`]). A bound whose edge
+/// leaves a junction's rim at this vertex leaves to the side the glue holds,
+/// whichever of the edge's two faces was glued there ([`leaves_a_rim`]): that
+/// is where its curve goes, and it is asked first. The rest read their
+/// departure.
 ///
 /// # Errors
 ///
@@ -3909,125 +4006,130 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
-    touch: Option<GluedBeside<T>>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<Departed, BooleanError> {
     if recorded_on(s, which, other) {
         return Ok(Departed::Recorded);
     }
+    if let Some(code) = leaves_a_rim(s, which, other, band)? {
+        return Ok(Departed::Curve(Some(code)));
+    }
     let in_band = match touch {
-        Some(GluedBeside::Touch(touch)) => match touch_side(s, which, other, touch, band)? {
+        Some(touch) => match touch_side(s, which, other, touch, band)? {
             TouchSide::Second(read) => return Ok(Departed::Touch(read)),
             TouchSide::Abstains => return Ok(Departed::Abstains),
             TouchSide::FirstOrder => InBandDeparture::Holds,
             TouchSide::Untied => InBandDeparture::Refuses,
         },
-        Some(GluedBeside::Rim { rim, side }) => {
-            if let Some(code) = leaves_the_rim(s, which, other, (rim, side), band)? {
-                return Ok(Departed::Curve(Some(code)));
-            }
-            InBandDeparture::Refuses
-        }
         None => InBandDeparture::Refuses,
     };
     departure_side(s, which, other, in_band, band).map(Departed::Curve)
 }
 
-/// **What the glue says of a bound's face and the face it is read against**
-/// ([`super::GluedPairs::beside`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) enum GluedBeside<T: geom_core::Real> {
-    /// A tangency along a locus the two faces share.
-    Touch(TangentTouch<T>),
-    /// A junction on `rim`, the bound's face's whole carrier in one closed
-    /// side of the other's: `side`, the sign of the other's residual there
-    /// ([`super::CoverSide::Off`]).
-    Rim {
-        /// The rim both faces end on.
-        rim: crate::rim_wedge::Rim<T>,
-        /// The side.
-        side: Sign,
-    },
-}
-
-/// **What the glue says of an A face and a B face, both ways round**
-/// ([`super::GluedPairs::glued_faces`]). A junction's side is one way's: that
-/// A's carrier is outside B's says nothing of B's against A's. So it is read
-/// by whose bound asks, and there is no other way to it.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct GluedFaces<T: geom_core::Real> {
-    of_a: Option<GluedBeside<T>>,
-    of_b: Option<GluedBeside<T>>,
-}
-
-impl<T: geom_core::Real> GluedFaces<T> {
-    /// Of A's bounds against B's face, and of B's against A's.
-    pub(super) const fn of(of_a: Option<GluedBeside<T>>, of_b: Option<GluedBeside<T>>) -> Self {
-        Self { of_a, of_b }
+/// **The side a bound leaves the partner's face to, by a junction of either
+/// face its curve lies on** ([`BoundCurve::rims`]): an edge is on both its faces,
+/// so either's glue says where it goes, and the two are asked alike
+/// ([`climb_agreeing`]). One that decides is enough, over a box only where no
+/// member could decide the other against it, and what the other left open is
+/// superseded. `None` where neither does: the bound then reads its departure.
+///
+/// **Why one face's answer stands for the edge, though not for the other face's
+/// rim.** The answer is a side and no place. A face's carrier is nowhere on the
+/// far side of the partner's (a cone's by the nappe that the rim is on, which is
+/// the face's: its other one may cross a torus), and the edge is within `ε` of it
+/// all along, so no point of the edge is more than `ε` onto that far side, whatever its other
+/// face is. Where the other face's rim runs is another matter: that carrier
+/// parts from the partner's by `s²/2R` at `s` from its rim, `1/R` the two's
+/// relative curvature across it, so a vertex within `ε` of all three can be on
+/// one rim and about `√(4εR)` off the other. That one passes: its rim is not
+/// where the edge leaves, which says nothing of the side. Two that both answer,
+/// and name opposite sides, hold the edge within `ε` of the partner all along,
+/// which an edge that leaves a rim is only where it is about that short.
+///
+/// # Errors
+///
+/// [`leaves_the_rim`]'s, and [`BooleanError::ClassificationInvariant`] where
+/// the two decide opposite sides.
+fn leaves_a_rim<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    band: Band,
+) -> Result<Option<SideCode>, BooleanError> {
+    let curve = s.carried.as_deref().and_then(|c| match which {
+        Which::Start => c.start.as_ref(),
+        Which::End => c.end.as_ref(),
+    });
+    let (Some(curve), Some(partner)) = (curve, other.carried.as_deref()) else {
+        return Ok(None);
+    };
+    let rims = curve
+        .rims
+        .iter()
+        .filter(|beside| beside.face == partner.who);
+    // any-climb: pin — either_face_of_an_edge_says_where_it_leaves_a_rim
+    match climb_agreeing::<T, _, _, _>(
+        rims,
+        |beside| leaves_the_rim(s, which, other, (beside.rim, beside.side), band),
+        |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
+    ) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+        Ok(Climb::Passed | Climb::Undecided(())) => Ok(None),
+        Err(_) => Err(BooleanError::ClassificationInvariant {
+            what: "an edge's two faces, each glued a junction with one face, leave its rim to \
+                   opposite sides of it",
+        }),
     }
-
-    /// What it says of a bound of `whose`, against the other's face.
-    pub(super) const fn beside(self, whose: Operand) -> Option<GluedBeside<T>> {
-        match whose {
-            Operand::A => self.of_a,
-            Operand::B => self.of_b,
-        }
-    }
 }
 
-/// Two faces no glue holds.
-impl<T: geom_core::Real> Default for GluedFaces<T> {
-    fn default() -> Self {
-        Self::of(None, None)
-    }
-}
-
-/// **The side a bound at a junction leaves the rim to**: its edge lies on its
+/// **The side a bound at a junction leaves the rim to**: its curve lies on its
 /// own face's carrier, which touches the other's along the rim and is on
-/// `side` of it everywhere else. So an edge that meets the rim at the vertex
+/// `side` of it everywhere else. So a curve that meets the rim at the vertex
 /// and does not run along it leaves to that side, and nothing is measured of
 /// how far off it gets. Both are read of the two curves
 /// ([`crate::tangent_line::span_on_locus`]), on the record: whether it runs
 /// along the rim, and whether its end at this vertex is on it (its other end
-/// says nothing of how it leaves here). `None` where it runs along it, that
-/// end is not read on it, or the bound is no edge: the bound then reads its
-/// departure.
+/// says nothing of how it leaves here).
 ///
-/// # Errors
-///
-/// The curve reading's fault, and the outward normal's
-/// ([`carrier_side_code`]).
+/// It passes where the curve runs along the rim or has that end off it, and is
+/// kept where the reading decides neither. It aborts on the curve reading's
+/// fault, and on the outward normal's ([`carrier_side_code`]).
 fn leaves_the_rim<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
     (rim, side): (crate::rim_wedge::Rim<T>, Sign),
     band: Band,
-) -> Result<Option<SideCode>, BooleanError> {
+) -> Rung<Result<SideCode, BooleanError>, ()> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn};
     use geom_brep::curve_face::carrier_distance::Leaves;
     let leaves = match side {
         Sign::Positive => Leaves::Above,
         Sign::Negative => Leaves::Below,
-        Sign::Zero => return Ok(None),
+        Sign::Zero => return Rung::Passes,
     };
-    let Some((edge, surface, normal)) = bound_and_face(s, which, other) else {
-        return Ok(None);
+    let Some((curve, surface, normal)) = bound_and_face(s, which, other) else {
+        return Rung::Passes;
     };
-    let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
+    let span = geom_brep::curve_pair::Span::new(&curve.carrier, curve.params);
     let rim = rim.circle();
-    match span_on_locus(&span, (&rim, whole_turn(&rim)), band)
-        .map_err(|fault| BooleanError::ClassificationInvariant { what: fault.what })?
-    {
-        LocusMeetings::Points { ends, .. } if ends.contains(&edge.from) => {
-            carrier_side_code(edge, surface, normal, leaves, band)
+    match span_on_locus(&span, (&rim, whole_turn(&rim)), band) {
+        Ok(LocusMeetings::Points { ends, .. }) if ends.contains(&curve.from) => {
+            match carrier_side_code(curve, surface, normal, leaves, band) {
+                Ok(Some(code)) => Rung::Answers(Ok(code)),
+                Ok(None) => Rung::Passes,
+                Err(fault) => Rung::Aborts(Err(fault)),
+            }
         }
-        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
+        Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
+        Ok(LocusMeetings::Unread) => Rung::InBand(()),
+        Err(fault) => Rung::Aborts(Err(fault.into())),
     }
 }
 
 /// **A glued tangency between a bound's face and the face it is read
-/// against**, as [`super::GluedPairs::beside`] hands it: how far the two
+/// against**, as [`super::GluedPairs::touch`] hands it: how far the two
 /// faces both run off the locus, and what the caller holds of the pair.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct TangentTouch<T: geom_core::Real> {
@@ -4264,14 +4366,14 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
 pub(super) fn pair_codes<T: geom_brep::ScalarLanes>(
     sa: &BoolSector<T>,
     sb: &BoolSector<T>,
-    glued: GluedFaces<T>,
+    touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<(SidePair, SidePair), BooleanError> {
-    let codes = |whose, s, other| {
-        let code = |which| bound_code(s, which, other, glued.beside(whose), band);
-        Ok::<_, BooleanError>((code(Which::Start)?, code(Which::End)?))
-    };
-    Ok((codes(Operand::A, sa, sb)?, codes(Operand::B, sb, sa)?))
+    let code = |s, which, other| bound_code(s, which, other, touch, band);
+    Ok((
+        (code(sa, Which::Start, sb)?, code(sa, Which::End, sb)?),
+        (code(sb, Which::Start, sa)?, code(sb, Which::End, sa)?),
+    ))
 }
 
 /// The bodies and vertices of a vertex pair, A's first: what a fan
@@ -4294,14 +4396,14 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// planes' line ([`cut_ray`]); a fan's sector crosses where a meeting ray
 /// lies within both sectors ([`rays_within`]); a coincident pair overlaps
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
-/// A pair's codes read each bound by `beside(a face, b face)`, what the
-/// glue says of the two, from the bound's own side ([`side_read`]).
+/// A pair's codes read each bound across `touch(a face, b face)`, the
+/// glued tangency between them where there is one ([`side_read`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
-    beside: impl Fn(FaceKey, FaceKey) -> GluedFaces<T>,
+    touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4364,7 +4466,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     continue;
                 }
             }
-            let (sa_codes, sb_codes) = pair_codes(sa, sb, beside(sa.face, sb.face), band)?;
+            let (sa_codes, sb_codes) = pair_codes(sa, sb, touch(sa.face, sb.face), band)?;
             // A curved bound's code reads the edge, which can lie
             // wholly off the plane where its tangent holds the line.
             if one_side(sa_codes) || one_side(sb_codes) {
@@ -4858,7 +4960,7 @@ mod tests {
                     [fa, fb],
                 ))
             },
-            |_, _| GluedFaces::default(),
+            |_, _| None,
             band,
         )
     }
@@ -4895,7 +4997,7 @@ mod tests {
                 [&a, b],
                 &contacts,
                 |_, _| None,
-                |_, _| GluedFaces::default(),
+                |_, _| None,
                 band(),
             )
         };
@@ -5390,7 +5492,7 @@ mod tests {
             Sign::Zero,
             "at the arm"
         );
-        let (codes, _) = pair_codes(&floor, &wall, GluedFaces::default(), b).unwrap();
+        let (codes, _) = pair_codes(&floor, &wall, None, b).unwrap();
         assert_eq!(codes, (SideCode::Out, SideCode::Out), "the floor's codes");
         let found = search(&[floor], &[wall], b).unwrap();
         assert!(found.is_empty(), "records: {found:?}");
@@ -5598,6 +5700,7 @@ mod tests {
             params: (0.0, core::f64::consts::FRAC_PI_2),
             from: geom_brep::curve_pair::SpanEnd::Start,
             recorded: Vec::new(),
+            rims: Vec::new(),
         };
         let carried = |start, end| {
             Some(std::sync::Arc::new(BoundCarriers {
@@ -5721,12 +5824,79 @@ mod tests {
                 divider.support(),
                 OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b),
             )
             .unwrap();
             assert!(tie.is_some(), "n = {n:?}: the divider ties at first order");
             assert_eq!(code, want, "n = {n:?}: descended");
+        }
+    }
+
+    /// **A divider asks for its face's window only where the section door
+    /// takes one**: on a cylinder and a cone, and there a face with no
+    /// window has no section. On a plane, which has no section to offer,
+    /// and on a sphere, whose section is a circle at any window, the
+    /// window is never asked for. It is a read of the whole face, so a
+    /// plate's face full of holes would be read once a vertex for nothing.
+    #[test]
+    fn a_divider_asks_for_a_window_only_on_a_cylinder_and_a_cone() {
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere};
+        let b = band();
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let frame = geom::Frame::new(Point3::origin(), z, x);
+        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        // A slim cone: a plane square to its side cuts it in an ellipse.
+        let half = 0.3_f64;
+        let slope = geom::ConeSlope::fixture_half_angle(half);
+        let slant = Vec3::new(half.cos(), 0.0, -half.sin());
+        let faces = [
+            (Plane, plate_top(), Point3::new(0.0, 0.0, 1.0), z),
+            (
+                Sphere,
+                geom::Surface::Sphere { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Cylinder,
+                geom::Surface::Cylinder { frame, radius },
+                Point3::new(1.0, 0.0, 0.0),
+                x,
+            ),
+            (
+                Cone,
+                geom::Surface::Cone { frame, slope },
+                Point3::new(half.tan(), 0.0, 1.0),
+                slant,
+            ),
+        ];
+        for (kind, surface, at, n) in faces {
+            assert_eq!(surface.kind(), kind);
+            // Aslant in the tangent plane, off every ruling.
+            let dir = (Vec3::unit_y() + n.cross(Vec3::unit_y()) * 0.3).normalize();
+            let read = |window: Option<geom_brep::Reach<f64>>| {
+                let mut asked = false;
+                let arm = geom_brep::ExtentBall::fixture(at, 0.5).lever();
+                let section = section_span(
+                    &surface,
+                    (at, dir, n),
+                    (arm, || {
+                        asked = true;
+                        window
+                    }),
+                    b,
+                );
+                (section.is_some(), asked)
+            };
+            let ball = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(at, 4.0));
+            let takes_one = matches!(kind, Cylinder | Cone);
+            assert_eq!(read(Some(ball)), (kind != Plane, takes_one), "{kind:?}");
+            assert_eq!(
+                read(None),
+                (kind == Sphere, takes_one),
+                "{kind:?}, no window"
+            );
         }
     }
 
@@ -5764,7 +5934,7 @@ mod tests {
                         edge.support(),
                         OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                         FaceBend::Plane,
-                        NO_CURVATURE(),
+                        ChargeLever::Read(NO_CURVATURE()),
                         Reading::plain(b),
                     )
                     .unwrap();
@@ -5822,7 +5992,7 @@ mod tests {
                     reach,
                     n,
                     FaceBend::Plane,
-                    NO_CURVATURE(),
+                    ChargeLever::Read(NO_CURVATURE()),
                     Reading::plain(b)
                 )
                 .map(|(code, on)| (code, on.is_some()))
@@ -5838,7 +6008,7 @@ mod tests {
                 reach,
                 n,
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -5999,7 +6169,7 @@ mod tests {
                             reach,
                             n,
                             FaceBend::Plane,
-                            NO_CURVATURE(),
+                            ChargeLever::Read(NO_CURVATURE()),
                             Reading::plain(b),
                         )
                         .map(|(code, _)| code)
@@ -6078,7 +6248,7 @@ mod tests {
                 },
                 n,
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -6113,7 +6283,7 @@ mod tests {
                 reach,
                 n,
                 FaceBend::ball(Vec3::new(0.0, 0.0, -1.0), 1.0),
-                1.0,
+                ChargeLever::Read(1.0),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -6158,7 +6328,7 @@ mod tests {
             },
             n,
             FaceBend::Plane,
-            NO_CURVATURE(),
+            ChargeLever::Read(NO_CURVATURE()),
             Reading::plain(b),
         )
         .map(|(code, _)| code);
@@ -6177,7 +6347,7 @@ mod tests {
             spiric,
             n,
             FaceBend::Plane,
-            NO_CURVATURE(),
+            ChargeLever::Read(NO_CURVATURE()),
             Reading::plain(b),
         )
         .map(|(code, _)| code);
@@ -6243,7 +6413,7 @@ mod tests {
                     BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(
                         peak * long,
                     )),
-                    FaceDatum::of_face(n, FaceBend::ball(gradient, r), r),
+                    FaceDatum::of_face(n, FaceBend::ball(gradient, r), ChargeLever::Read(r)),
                     b,
                 )
             };
@@ -6309,8 +6479,8 @@ mod tests {
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
         let o = Point3::origin();
         let arm = geom_core::test_support::fixture_lever(1.0);
-        let fitted = FaceDatum::of_face(n, FaceBend::Fitted, 1.0);
-        let ball = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), 1.0);
+        let fitted = FaceDatum::of_face(n, FaceBend::Fitted, ChargeLever::Read(1.0));
+        let ball = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), ChargeLever::Read(1.0));
         for (what, reach, face) in [
             (
                 "a chord on a spline face",
@@ -6388,7 +6558,7 @@ mod tests {
             "the charge is Zero, and the parting and the jet are decided"
         );
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
-        let face = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), 1.0);
+        let face = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), ChargeLever::Read(1.0));
         let section = face.bend.section(d, n.vec()).unwrap();
         let bisector = |rel: f64| BoundSupport::Bisector {
             arm: geom_core::test_support::fixture_lever(1.0),
@@ -7234,7 +7404,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },
@@ -7272,7 +7442,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());
@@ -7287,16 +7457,20 @@ mod tests {
             base: p,
             far: p + dir * reach,
         };
+        let read = |lever: PierceLever<f64>, reach: f64| match lever.within(reach) {
+            ChargeLever::Read(lever) => lever,
+            bound => panic!("an analytic carrier's lever is read: {bound:?}"),
+        };
         let lever = PierceLever::of(&cone, p);
-        let within = lever.within(reach);
+        let within = read(lever, reach);
         assert!(
             (within - 2.0 * rho / 3.0).abs() < 1e-15,
             "the lever a long bound reads: {within}"
         );
         assert!(
-            (lever.within(0.01) - (rho - 0.01)).abs() < 1e-15,
+            (read(lever, 0.01) - (rho - 0.01)).abs() < 1e-15,
             "the lever a short bound reads: {}",
-            lever.within(0.01)
+            read(lever, 0.01)
         );
         assert!(
             matches!(
@@ -7324,7 +7498,7 @@ mod tests {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert_eq!(
-            PierceLever::of(&sphere, p).within(1e9),
+            read(PierceLever::of(&sphere, p), 1e9),
             2.0,
             "a sphere's lever does not depend on the reach"
         );
@@ -7491,6 +7665,7 @@ mod wall_side_rows {
             params: (0.0, 0.5),
             from: SpanEnd::Start,
             recorded: Vec::new(),
+            rims: Vec::new(),
         }
     }
 
@@ -7507,6 +7682,7 @@ mod wall_side_rows {
             params: (0.0, 1.0),
             from: SpanEnd::Start,
             recorded: Vec::new(),
+            rims: Vec::new(),
         }
     }
 
@@ -7707,9 +7883,12 @@ mod spline_charge_rows {
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::{
-        BoolSector, BooleanError, BoundCarriers, ChartLever, FaceBend, FaceKey, Operand,
-        OutwardNormal, PartnerFace, SideCode, StarFace, Which, bound_code, hand_sector,
+        BoolSector, BooleanDecision, BooleanError, BoundCarriers, BoundSupport, ChartLever,
+        Coincide, FaceBend, FaceDatum, FaceKey, Operand, OutwardNormal, PartnerFace, SideCode,
+        StarFace, Unparted, Which, bound_code, cut_ray, given_side, hand_sector, measured_read,
     };
+    use crate::bound_side::ChargeLever;
+    use crate::link::metric::Reading;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -7800,20 +7979,158 @@ mod spline_charge_rows {
 
     /// The charge is read at the arm, whatever the bound's reach: a bound
     /// rising `θ` with `θ²·arm/4` a ninth of the zero band (the arm at
-    /// most the reach, 0.1) is a first-order side the charge ties, and
-    /// refuses, though its rise over the reach (`θ·0.1`) clears the band.
-    /// A lever larger than the arm would read it `Out`.
+    /// most the reach, 0.1) is a first-order side that the charge leaves
+    /// undecided, though its rise over the reach (`θ·0.1`) clears the band.
+    /// A lever larger than the arm would read it `Out`. The arm is a bound,
+    /// so its charge within the zero is no tie: the face may bend less.
     #[test]
-    fn a_bound_the_arms_charge_ties_refuses_though_its_rise_clears_the_band() {
+    fn a_bound_the_arms_charge_does_not_clear_is_undecided_though_its_rise_clears_the_band() {
         let b = band();
         let theta = (b.zero() / 0.025).sqrt() / 3.0;
         assert!(theta * 0.1 > 10.0 * b.escalate());
         let face = on_the_bump(lever());
-        let got = bound_code(&rising_at(theta), Which::Start, &face, None, b);
+        let got = bound_code(&rising_at(theta), Which::Start, &face, None, b).unwrap_err();
         assert!(
-            matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+            matches!(
+                got,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::PierceCurvature,
+                    ..
+                }
+            ),
             "{got:?}"
         );
+        let text = got.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.contains("leaves a curved face steeply enough against its bend")
+                && text.contains("make the edge leave the face more steeply")
+                && !text.contains("too close to tangent"),
+            "{text}"
+        );
+    }
+
+    /// **A spline face's charge names no ray**: a bound read `On` it whose
+    /// sine off the line is past the band and within the charge at the
+    /// chart's arm. The face may bend less than the arm says, so the bound
+    /// is not shown along the line. Red where the charge's other side is an
+    /// answer.
+    ///
+    /// The codes are set by hand: [`bound_code`] reads this edge `Out` of
+    /// this face, so the row is of the function and not of a scene that the
+    /// kernel hands it.
+    #[test]
+    fn a_bound_within_a_spline_faces_charge_names_no_ray() {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let wall = |bend| hand_sector((x, y), z, 0.1, 1, bend);
+        // The bound a hundredth off the line of the faces, `±x`.
+        let off = Vec3::new(1.0, 0.0, 0.01).normalize();
+        let leaving = hand_sector((off, z), -y, 0.1, 2, FaceBend::Plane);
+        let ray = |other: &BoolSector<f64>, carried| {
+            let other = BoolSector {
+                carried,
+                ..other.clone()
+            };
+            cut_ray(
+                &leaving,
+                &other,
+                (SideCode::On, SideCode::Out),
+                x,
+                true,
+                band(),
+            )
+        };
+        let spline = on_the_bump(lever());
+        let got = ray(&spline, spline.carried.clone()).unwrap_err();
+        assert!(
+            matches!(
+                got,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
+                    diag,
+                } if diag.margin.rejected_sign().is_none()
+            ),
+            "{got:?}"
+        );
+        // Against a ball of the arm's radius, whose bend is read, the same
+        // bound is within the charge and names the ray.
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), z, x),
+            radius: geom::Radius::fixture(0.1, Tol::witness()),
+        };
+        let read = BoundCarriers {
+            start: None,
+            end: None,
+            face: Some(ball),
+            at: Point3::origin(),
+            arm: None,
+            who: (Operand::B, FaceKey::default()),
+        };
+        let round = wall(FaceBend::ball(z, 0.1));
+        assert_eq!(
+            ray(&round, Some(std::sync::Arc::new(read))).ok(),
+            Some(true)
+        );
+    }
+
+    /// The edge of 1 m rising `s` off the spline face `z = 0`, read at
+    /// `lever` over a slack of `slack`.
+    fn over_a_slack(
+        s: f64,
+        slack: f64,
+        lever: ChargeLever<f64>,
+    ) -> (Option<geom_core::Sign>, Result<SideCode, BooleanError>) {
+        let up = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
+        let edge = BoundSupport::Chord {
+            base: Point3::origin(),
+            far: Point3::origin() + up,
+        };
+        let rd = Reading::apart(band(), slack);
+        let n = OutwardNormal::from_chart(Vec3::unit_z(), geom_brep::FaceSense::ALONG);
+        let face = FaceDatum::of_face(n, FaceBend::Fitted, lever);
+        (
+            given_side(up, edge, face, rd, Unparted::OnTheFace),
+            measured_read(up, edge, face, rd).map(|(code, _)| code),
+        )
+    }
+
+    /// Two true lower bounds of one spline face's arm: the shorter may read
+    /// less than the longer, and never otherwise. Its charge clears the band
+    /// and not the slack, which is no tie at a bound, and it says so as a
+    /// charge in band does. Red where the slack ties a bound's charge.
+    #[test]
+    fn a_shorter_arm_never_puts_on_the_face_what_a_longer_one_reads_off_it() {
+        let (given, code) = over_a_slack(0.01, 1e-3, ChargeLever::Bound(1000.0));
+        assert_eq!(given, Some(geom_core::Sign::Positive));
+        assert_eq!(code.unwrap(), SideCode::Out);
+        // `s²·arm/4 = 2.5e-5`: past the band, within the slack.
+        assert!(2.5e-5 > band().escalate());
+        for lever in [ChargeLever::Bound(1.0), ChargeLever::Formed(1.0)] {
+            let (given, code) = over_a_slack(0.01, 1e-3, lever);
+            assert_eq!(given, None, "{lever:?}");
+            assert!(
+                matches!(
+                    code,
+                    Err(BooleanError::Escalated {
+                        decision: BooleanDecision::PierceCurvature,
+                        ..
+                    })
+                ),
+                "{lever:?}: {code:?}"
+            );
+        }
+        // With no slack between the points the same charge stands.
+        let (given, _) = over_a_slack(0.01, 0.0, ChargeLever::Bound(1.0));
+        assert_eq!(given, Some(geom_core::Sign::Positive));
+    }
+
+    /// **At a lever that is read the slack ties the charge**, as it does any
+    /// length: the side it hid is read one order down, which a spline face
+    /// certifies none of, so the edge is on the face.
+    #[test]
+    fn a_slack_ties_a_charge_whose_lever_is_read() {
+        let (given, code) = over_a_slack(0.01, 1e-3, ChargeLever::Read(1.0));
+        assert_eq!(given, Some(geom_core::Sign::Zero));
+        assert_eq!(code.unwrap(), SideCode::On);
     }
 }
 
@@ -7922,7 +8239,7 @@ mod spline_charge_dual_rows {
     /// base build does** (DUAL-DESIGN DL1): the charge lever's arm is read on
     /// the chart's value view ([`ChartLever::arm`]), so at `Dual64` the side
     /// is the `f64` build's and at `Dual<Interval>` the `Interval` build's,
-    /// payload and all, over a rise that reads out, one the charge ties, one
+    /// payload and all, over a rise that reads out, one the charge hides, one
     /// that falls, a shallow one and a flat one. The dual bodies carry the
     /// tangent `1e3·(0.37 − x)·(0.9 + x)` on every number `x`. Red where a
     /// dual refuses where its base answers, or answers otherwise.
@@ -8022,6 +8339,7 @@ mod edge_on_carrier_rows {
             params: (0.0, t1),
             from: geom_brep::curve_pair::SpanEnd::Start,
             recorded,
+            rims: Vec::new(),
         });
         let down = -Vec3::unit_z();
         let mut s = hand_sector((down, down), Vec3::unit_y(), 1.0, 1, FaceBend::Plane);
@@ -8309,7 +8627,7 @@ mod edge_on_carrier_rows {
                 run: super::super::GluedRun::Unread,
                 read: DeclarationRead::Spent(super::super::GlueClass::Tangent),
             };
-            bound_code(&s, Which::Start, &floor, Some(GluedBeside::Touch(touch)), b)
+            bound_code(&s, Which::Start, &floor, Some(touch), b)
         };
         assert_eq!(touched(riding(&floor)).unwrap(), SideCode::On);
         let bare = touched(NOTHING);
@@ -8398,18 +8716,118 @@ mod edge_on_carrier_rows {
         let [rod, ball] = rod_and_ball();
         let rim = rim_at(0.0);
         let read = |s, other, side| leaves_the_rim(s, Which::Start, other, (rim, side), b);
-        assert_eq!(
-            read(&rod, &ball, Sign::Positive).unwrap(),
-            Some(SideCode::Out)
+        assert!(matches!(
+            read(&rod, &ball, Sign::Positive),
+            Rung::Answers(Ok(SideCode::Out))
+        ));
+        assert!(matches!(
+            read(&ball, &rod, Sign::Negative),
+            Rung::Answers(Ok(SideCode::In))
+        ));
+        let (rod_out, ball_in) = (
+            beside(&rod, &ball, &[(rim, Sign::Positive)]),
+            beside(&ball, &rod, &[(rim, Sign::Negative)]),
         );
-        assert_eq!(
-            read(&ball, &rod, Sign::Negative).unwrap(),
-            Some(SideCode::In)
-        );
-        let beside = |side| Some(GluedBeside::Rim { rim, side });
-        let glued = GluedFaces::of(beside(Sign::Positive), beside(Sign::Negative));
-        let (rods, balls) = pair_codes(&rod, &ball, glued, b).unwrap();
+        let (rods, balls) = pair_codes(&rod_out, &ball_in, None, b).unwrap();
         assert_eq!((rods.0, balls.0), (SideCode::Out, SideCode::In));
+    }
+
+    /// `s` with its start edge beside these rims of `other`'s face.
+    fn beside(
+        s: &BoolSector<f64>,
+        other: &BoolSector<f64>,
+        rims: &[(crate::rim_wedge::Rim<f64>, Sign)],
+    ) -> BoolSector<f64> {
+        let carried = s.carried.as_deref().unwrap();
+        let face = other.carried.as_deref().unwrap().who;
+        let rims = rims.iter();
+        let rims = rims.map(|&(rim, side)| crate::bound_side::BesideRim { face, rim, side });
+        let start = BoundCurve {
+            rims: rims.collect(),
+            ..carried.start.clone().unwrap()
+        };
+        BoolSector {
+            carried: Some(std::sync::Arc::new(BoundCarriers {
+                start: Some(start),
+                end: None,
+                face: carried.face.clone(),
+                at: carried.at,
+                arm: carried.arm.clone(),
+                who: carried.who,
+            })),
+            ..s.clone()
+        }
+    }
+
+    /// **Either of an edge's two faces says where it leaves a rim**, in either
+    /// order: with one rim that holds the edge and one the edge is nowhere on,
+    /// a thousand `ε` off it or metres, the side is the first's, and the log is
+    /// the same both ways round with nothing open. Two that name opposite sides
+    /// are a broken invariant. Red where the first face alone is asked, or where
+    /// what the other left open stays.
+    #[test]
+    fn either_face_of_an_edge_says_where_it_leaves_a_rim() {
+        let b = band();
+        let [rod, ball] = rod_and_ball();
+        let (on, off) = ((rim_at(0.0), Sign::Positive), (rim_at(5.0), Sign::Positive));
+        // In band of the ruling's end: neither on it nor off it.
+        let astride = (rim_at(3.0 * band().zero()), Sign::Positive);
+        // A thousand `ε` off, where a rim can be whose carrier is within `ε` of
+        // the vertex: decided off it, and silent on the side.
+        let parted = (rim_at(1e3 * band().zero()), Sign::Positive);
+        let alone = beside(&rod, &ball, &[parted]);
+        assert!(
+            leaves_a_rim(&alone, Which::Start, &ball, b)
+                .unwrap()
+                .is_none()
+        );
+        for rims in [
+            [on, off],
+            [off, on],
+            [on, astride],
+            [astride, on],
+            [on, parted],
+            [parted, on],
+        ] {
+            let s = beside(&rod, &ball, &rims);
+            let log = geom_core::k_stats::Bracket::open();
+            let read = leaves_a_rim(&s, Which::Start, &ball, b).unwrap();
+            assert_eq!(read, Some(SideCode::Out));
+            let open = log.finish().escalations;
+            assert!(open.is_empty(), "{open:?}");
+        }
+        let turned = beside(&rod, &ball, &[on, (rim_at(0.0), Sign::Negative)]);
+        assert!(matches!(
+            leaves_a_rim(&turned, Which::Start, &ball, b),
+            Err(BooleanError::ClassificationInvariant { .. })
+        ));
+    }
+
+    /// **A spline edge leaves the rim as a ruling does**: off the rim across it,
+    /// and along its first direction off the rim's plane. Its meeting with the
+    /// rim is found by a search, whose attempts may stay open beside the answer.
+    /// Red where only a line or a conic is read against the rim.
+    #[test]
+    fn a_spline_edge_leaves_a_rim_to_its_own_side() {
+        let [_, ball] = rod_and_ball();
+        let o = Point3::origin();
+        let back = -Vec3::unit_x();
+        let edge = nurbs(
+            [1.0; 3],
+            [
+                o,
+                o + back * 0.5,
+                o + back * 0.9 + Vec3::new(0.0, 0.3, -0.05),
+            ],
+        );
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let rod = on_the_rim(Operand::A, wall, &edge, 1.0);
+        let s = beside(&rod, &ball, &[(rim_at(0.0), Sign::Positive)]);
+        let read = leaves_a_rim(&s, Which::Start, &ball, band()).unwrap();
+        assert_eq!(read, Some(SideCode::Out));
     }
 
     /// **Only an edge whose end at this vertex is on the rim leaves it here**:
@@ -8426,7 +8844,7 @@ mod edge_on_carrier_rows {
                 (rim_at(x), Sign::Positive),
                 band(),
             );
-            assert_eq!(read.unwrap(), None, "a rim at {x}");
+            assert!(matches!(read, Rung::Passes), "a rim at {x}: {read:?}");
         }
     }
 
@@ -8483,6 +8901,7 @@ mod edge_on_carrier_rows {
                     (&upper, corner(&upper), &tips),
                 ],
                 one,
+                |_, _, _| None,
                 band(),
             )
             .unwrap()
@@ -8527,6 +8946,52 @@ mod edge_on_carrier_rows {
         }
     }
 
+    /// **An edge holds the rims of both its faces**, whichever the glue names: a
+    /// brick's corner, one of its three faces at a time glued a junction with a
+    /// face of the partner's. The two edges that bound it hold the rim and the
+    /// third does not. Red where the first of an edge's faces alone hands its
+    /// rims on, and where the last does.
+    #[test]
+    fn an_edge_holds_the_rims_of_either_of_its_faces() {
+        use crate::test_support_fixtures::brick;
+        let tol = Tol::witness();
+        let lower = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let upper = brick::<f64>((0.0, 1.0), (0.0, 1.0), (1.0, 2.0), tol);
+        let corner = |body: &Body<f64>| {
+            body.vertices()
+                .map(|(v, _)| v)
+                .find(|&v| {
+                    let p = body.resolve_vertex_point(v, Proven);
+                    (p - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-12
+                })
+                .unwrap()
+        };
+        let tips = SlitTips::of_pairs([]);
+        let read = |glued: Option<(FaceKey, FaceKey)>| {
+            let sites = [
+                (&lower, corner(&lower), &tips),
+                (&upper, corner(&upper), &tips),
+            ];
+            let beside = |whose, own, partner| {
+                (whose == Operand::A && Some((own, partner)) == glued)
+                    .then(|| (rim_at(0.0), Sign::Positive))
+            };
+            pair_sectors(sites, |_, _| false, beside, band()).unwrap()
+        };
+        let [own, partners] = read(None);
+        let partner = partners[0].face;
+        assert_eq!(own.len(), 3, "a corner's three faces");
+        for face in own.iter().map(|s| s.face) {
+            let [sectors, _] = read(Some((face, partner)));
+            // Each edge is a bound of the two sectors it parts.
+            let held = sectors.iter().flat_map(|s| bound_curves(s).map(|c| (s, c)));
+            let held = held.filter(|(_, c)| !c.unwrap().rims.is_empty());
+            let at: Vec<_> = held.map(|(s, _)| s.face).collect();
+            assert_eq!(at.len(), 4, "two edges, each seen from its two faces");
+            assert_eq!(at.iter().filter(|&&f| f == face).count(), 2);
+        }
+    }
+
     /// **An edge whose own face is undecided against the plane it lies in
     /// refuses with that pair** (a premise of the departure's `On`, held by
     /// the pair search and not by this reading): the two faces are a pair of the vertex
@@ -8566,7 +9031,7 @@ mod edge_on_carrier_rows {
                 [&[own], core::slice::from_ref(&floor)],
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
-                |_, _| GluedFaces::default(),
+                |_, _| None,
                 b,
             )
         };
@@ -8603,3 +9068,7 @@ mod edge_on_carrier_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sector_overlap_rows.rs"]
+mod sector_overlap_rows;

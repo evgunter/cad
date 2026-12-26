@@ -884,7 +884,7 @@ mod tests {
         for half_angle in [0.1, 0.5, 1.2] {
             surfaces.push(Surface::Cone {
                 frame: frame(),
-                half_angle: geom::HalfAngle::fixture(half_angle),
+                slope: geom::ConeSlope::fixture_half_angle(half_angle),
             });
         }
         for surface in &surfaces {

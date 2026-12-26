@@ -104,6 +104,7 @@ fn a_fillet_that_springs_off_its_legs_end_rests_on_the_fit() {
             Open.at(pt(lit(0.5), lit(-0.5)))
                 .toward(lit(0.0), lit(1.0), tol())?
                 .line(lit(0.5) + lit(0.375).sqrt() + off, tol())?
+                .tangent()
                 .fillet_arc(
                     lit(0.125),
                     Center {

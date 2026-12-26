@@ -82,7 +82,7 @@ fn side<T: Real>(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed)),
         param_start: zero,
         param_end: one,
     }
@@ -180,14 +180,18 @@ fn segment<T: Decide + AtRestPolicy>(net: &NurbsSurface<f64>) -> Body<T> {
 }
 
 /// The solid of the `(p, q)` wall finishes at `T`, and its volume's
-/// certified enclosure holds the closed form.
+/// certified enclosure holds the closed form, over less than `1e-5` m³.
+/// The question asks for no wider a volume than that at any ε: the suites'
+/// pinned resolution is a thousand ε, so at 1e-6 a millimetre of the
+/// solid's boundary, which a volume a hundred times as wide meets.
 fn holds<T>(scalar: &str, (p, q): (usize, usize), factor: [f64; 3])
 where
     T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
 {
     let at = format!("({p}, {q}) at {scalar}");
     let body = segment::<T>(&wall((p, q), factor)).finished(&at, tol());
-    let m = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+    let resolution = topo::test_support::pinned_len(tol()).min(2e-6);
+    let m = topo::mass_properties(&body, tol(), topo::test_support::resolution(resolution))
         .unwrap_or_else(|e| panic!("{at}: {e}"));
     let volume = m.enclosure.enclosure().volume.expect("a certified volume");
     let want = (core::f64::consts::FRAC_PI_4 - 0.5) * H;
