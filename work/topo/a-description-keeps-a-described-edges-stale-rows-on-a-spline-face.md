@@ -87,7 +87,11 @@ keeps them.
 The sphere case of the note had a second cause. `kev_describing` planned the
 grown edge's joint at the vertex the kill takes away, where the edge then
 reaches a pole, and wrote a wrong element. The plan now reads each joint at the
-vertex the kill leaves. `edge_join`'s own completion is gone.
+vertex the kill leaves.
+
+`edge_join` no longer drops the rows of a kept edge's faces. It still completes
+those faces, since the Boolean carries contact records over a joined body before
+the finish, and reads no record on a face with a gap.
 
 `crates/sweep/tests/a_described_edge_leaves_no_stale_row.rs` holds both, and
 the witness's volumes.
