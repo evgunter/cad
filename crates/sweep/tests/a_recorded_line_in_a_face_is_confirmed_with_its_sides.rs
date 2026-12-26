@@ -537,10 +537,9 @@ fn read_at<T: Decide + topo::AtRestPolicy>(
     (read.is_ok(), frame.finish())
 }
 
-/// The box `lo` to `hi` of a pose, one of whose ends refuses: whether it
-/// finishes with nothing open, and whether its decisions are then the middle's
-/// too, as a certified leaf's are. It finishes, or it would hide no member.
-macro_rules! box_hides_a_refusal {
+/// What the gate says of the box `lo` to `hi` of a pose, and its record, by the
+/// contact found at `middle`.
+macro_rules! read_box {
     ($pose:ident, $at:expr, $middle:expr, $lo:expr, $hi:expr) => {{
         use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
         use geom_core::{Interval, Sym};
@@ -557,7 +556,20 @@ macro_rules! box_hides_a_refusal {
             let v = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
             read_at($pose(v), contact)
         };
-        let (rests, record) = with_session_rules(budget, SymRules::shipped(), over).0;
+        (
+            with_session_rules(budget, SymRules::shipped(), over).0,
+            contact,
+        )
+    }};
+}
+
+/// The box `lo` to `hi` of a pose, one of whose ends refuses: whether it
+/// finishes with nothing open, and whether its decisions are then the middle's
+/// too, as a certified leaf's are. It finishes, or it would hide no member.
+macro_rules! box_hides_a_refusal {
+    ($pose:ident, $at:expr, $middle:expr, $lo:expr, $hi:expr) => {{
+        let (lo, hi): (f64, f64) = ($lo, $hi);
+        let ((rests, record), contact) = read_box!($pose, $at, $middle, lo, hi);
         let ends = [lo, hi].map(|v| {
             let (rests, own) = read_at($pose::<f64>(v), contact);
             // A number has no other member for a reading to part.
@@ -729,6 +741,18 @@ fn lapped<T: Decide + topo::AtRestPolicy + geom_core::Bounds>(lap: T) -> (Body<T
 fn a_box_whose_wall_may_lap_the_bores_leaves_it_undecided() {
     let (clean, _) = box_hides_a_refusal!(lapped, (0.6, 0.8), 0.0, 0.0, 20.0);
     assert!(!clean, "nothing open");
+}
+
+/// **A lap that no member of the box has past the band leaves nothing**: up to
+/// the lip, and over it by less than the band's edge. Red where every
+/// undecided lap is kept.
+#[test]
+fn a_box_whose_wall_laps_the_bores_by_less_than_the_band_finishes() {
+    for (lo, hi) in [(-5.0, 0.0), (1.0, 4.0)] {
+        let ((rests, record), _) = read_box!(lapped, (0.6, 0.8), 0.0, lo, hi);
+        assert!(rests, "{lo} to {hi}");
+        assert!(record.escalations.is_empty(), "{lo} to {hi}: {record:?}");
+    }
 }
 
 /// **A run the wall is shown to hold does not hide one left undecided**: the
