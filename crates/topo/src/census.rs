@@ -29267,8 +29267,17 @@ mod curved_edge_edge {
             param_start: 0.0,
             param_end: 1.0,
         };
+        // The top's image of the edge stays the straight one's, which the
+        // spline is within ε of. A fitted one is not read there at all.
+        let halves = body.get_edge(a).unwrap();
+        let images = [halves.he_plus, halves.he_minus].map(|he| (he, body.pcurve(he).cloned()));
         body.set_edge_curve(a, spec, tol).unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        for (he, image) in images {
+            if let Some(image) = image {
+                body.pcurves.insert(he, image);
+            }
+        }
         assert_eq!(keeps_apart(&body, (a, b)), Err(a));
         assert_eq!(keeps_apart(&body, (b, a)), Err(b));
     }

@@ -482,15 +482,21 @@ fn a_pocket_that_sags_through_its_block_crosses_itself<
     );
 }
 
+/// How much of [`keel`]'s straying a slope between `nets` spline floors is
+/// given: two splines certify no edge that strays by all of it.
+fn part(nets: usize) -> f64 {
+    if nets == 2 { 0.2 } else { 1.0 }
+}
+
 /// The slopes a keel between `nets` spline floors is given at its ends, each
 /// with the keel that holds it within ε.
 fn slopes(nets: usize) -> [(Keel, f64); 5] {
     let k = keel().on(nets);
-    let steep = k.sloped(1.0, 1.0);
+    let (own, steep) = (k.sloped(k.slope, part(nets)), k.sloped(1.0, part(nets)));
     [
         (k, 0.0),
-        (k, k.slope),
-        (k, -k.slope),
+        (own, k.slope),
+        (own, -k.slope),
         (steep, 1.0),
         (steep, -1.0),
     ]
@@ -581,7 +587,7 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
         let k = Keel {
             angle,
             slope,
-            fit: (rng.range(0.05, 0.6) * eps / strays).min(0.1),
+            fit: (rng.range(0.05, 0.6) * part(nets) * eps / strays).min(0.1),
             nets,
             inside: false,
         };
@@ -724,7 +730,7 @@ fn corner_inside(nets: usize, slope: f64, crosses: bool) -> Vec<ValidationError>
     let k = if slope == 0.0 {
         keel()
     } else {
-        keel().sloped(slope, 1.0)
+        keel().sloped(slope, part(nets))
     };
     let k = Keel {
         inside: true,

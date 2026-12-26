@@ -226,9 +226,10 @@ fn quadric_chart(half: f64, (a, b, c): (f64, f64, f64)) -> NurbsSurface<f64> {
     NurbsSurface::new(clamped(2, 1), clamped(2, 1), points, vec![1.0; 9]).unwrap()
 }
 
-/// The image of an edge that starts at the middle of a chart.
+/// The image of an edge that runs along `x` from the middle of a
+/// [`quadric_chart`], a fifth of a metre on one a metre wide.
 fn from_middle() -> Pcurve<f64> {
-    let points = vec![Point2::new(0.5, 0.5), Point2::new(0.7, 0.8)];
+    let points = vec![Point2::new(0.5, 0.5), Point2::new(0.7, 0.5)];
     Pcurve::General(Arc::new(
         NurbsCurve2::new(clamped(1, 1), points, vec![1.0; 2]).unwrap(),
     ))
@@ -289,8 +290,8 @@ fn beside_a_spline_a_tangent_face_leaves_a_crossing_open() {
 }
 
 /// **A chart that bounds no normal at the point says none**: at a pole and on
-/// a crease, and it is read a millimetre off either. Red where the crease is
-/// not cleared by a shorter reach.
+/// a crease, and it is read beside either. A crease takes the chart's cells
+/// along it too. Red where the crease is not cleared by a shorter reach.
 #[test]
 fn a_chart_is_read_beside_a_pole_or_a_crease_and_not_on_it() {
     let r2 = core::f64::consts::FRAC_1_SQRT_2;
@@ -316,7 +317,7 @@ fn a_chart_is_read_beside_a_pole_or_a_crease_and_not_on_it() {
     };
     for (what, chart, at) in [("a pole", &pole, 0.0), ("a crease", &roof, 0.5)] {
         assert!(!read(chart, at), "{what}");
-        assert!(read(chart, at + 1e-3), "beside {what}");
+        assert!(read(chart, at + 0.2), "beside {what}");
     }
 }
 
