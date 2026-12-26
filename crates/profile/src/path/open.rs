@@ -8,7 +8,7 @@
 //! legs in order, a joint between each two, so a chain with no leg, or
 //! with a joint count that disagrees with its legs, cannot be written.
 
-use geom_core::k_stats::decide;
+use geom_core::k_stats::one_sided;
 use geom_core::{Band, Decide, Margin, Point2, Real, Sign, Tol, UnitVec2, Vec2};
 
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
@@ -303,10 +303,17 @@ impl<T: Decide> PlanarChain<T> {
             return written;
         }
         let strays = Margin::of(Self::strays(&formed, &read, reach));
-        match decide(Gate::EllipseRoundPath, strays, band) {
-            Ok(Sign::Zero) => formed,
-            Ok(Sign::Positive | Sign::Negative) | Err(_) => written,
-        }
+        // The form taken rests on this reading whichever way it goes: a path
+        // that keeps an ellipse arc is refused for want of it.
+        let laid_alike = one_sided(
+            Gate::EllipseRoundPath,
+            strays,
+            band,
+            "a path whose arcs are not shown to lay it as drawn keeps its ellipse arcs, which are exact",
+        )
+        .rests()
+        .is_ok_and(|read| read.sign == Sign::Zero);
+        if laid_alike { formed } else { written }
     }
 
     /// **How far a sweep along `formed` strays from the path as drawn**, in
