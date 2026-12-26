@@ -22,3 +22,7 @@
 - All three find that the halfway rule is exact for sets of faces and needs no corner rule, that it slopes a plain box's rim at 45 degrees, and that Ev's comment rules out the agreed answer of round 2.
 - All three move to C's first answer, square cut off at the opened face: A likely, C likely, B leaning ("unsure"; halfway if Ev accepts the box).
 - Tokens (cumulative): A 215,774; B 174,163; C 190,216.
+
+## Round 4 (after Ev's comment of 2026-12-26 18:36Z on separate modes, with R4.md; none shown another's round 4; 18:37-18:44Z)
+- All three: modes, three of them (flat, square cut off, mitred), one per shell, stored, required by the kernel, none borrowing another's end; plain square left out. A: sure of modes, likely on mitred. B: likely, unsure of mitred now. C: likely.
+- Tokens (cumulative): A 231,313; B 188,614; C 205,762.
