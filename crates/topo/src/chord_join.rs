@@ -1092,9 +1092,8 @@ impl JoinError {
             }
             Self::OpenConicChord { conic, source, .. } => write!(
                 f,
-                "the plane cuts the cone face along {}, and its arc there could not be made: \
-                 {source}. Recourse: move the plane, or tilt it so it cuts the cone all the \
-                 way round",
+                "the plane cuts the cone face along {}, whose arc could not be made: {source}. \
+                 Recourse: move the plane, or tilt it so it cuts the cone all the way round",
                 conic.named()
             ),
             Self::SectionInvariant { face, what } => {

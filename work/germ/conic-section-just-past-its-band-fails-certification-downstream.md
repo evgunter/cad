@@ -277,3 +277,13 @@ What this row still holds at α = 1.55 is the near-parabola mechanism,
 uniform in α: S = 1, f = 0.999 escalates at the edge's `EndpointStart`,
 margin 1.28e-12, at ε = 1e-12. The 2026-10-13 β closure noted its own
 part the same way.
+
+- 2026-12-26 — from `shell/open-conic-split` (SHELL), on main at
+  `968a62e49e1`: the frustum `1 → 1/2` cut short of the parabola's tilt. At
+  ε = 1e-9 it splits at every tilt asked, down to 1e-7 rad short. At
+  ε = 1.37e-12 it splits to 1e-4 rad short and refuses closer in, at the
+  minted edge's description (`AnalyticRung3`, `KernelLimit`, the cone's
+  limb): 8.94e-12 m at 1e-5, 8.94e-11 at 1e-6 and 8.94e-10 at 1e-7, which is
+  the ellipse's length times rounding. The hyperbola as far to the other
+  side splits, being minted over its window alone.
+  `reach_cone_split::a_tilt_near_the_parabola_splits` skips those poses.
