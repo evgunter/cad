@@ -216,13 +216,19 @@ fn a_pattern_matches_what_it_spells_and_pieces_beside() {
             .collect();
         paths.extend(longer.iter().cloned());
     }
+    let paths: Vec<(Vec<SegTag>, NamePat)> = paths
+        .into_iter()
+        .map(|path| {
+            let pat = NamePat::any().path(path.iter().copied().map(tag));
+            (path, pat)
+        })
+        .collect();
     let mut beside = 0;
     for split in [None, Some(0.1), Some(0.5)] {
         let (ev, loft) = evaluated(half_discs(split));
         let names = select(&ev, loft, &Selector::of(NamePat::any()));
         for name in &names {
-            for path in &paths {
-                let pat = NamePat::any().path(path.iter().copied().map(tag));
+            for (path, pat) in &paths {
                 let (spelled, matched) = (spells(name, path), pat.matches(name));
                 assert!(matched || !spelled, "{path:?} misses {:?}", name.path);
                 if matched && !spelled {
