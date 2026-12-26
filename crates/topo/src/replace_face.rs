@@ -5381,7 +5381,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
         // The section is new, and may have more than one component: the walk
         // is on the one that holds the old corner.
         let (from, off) = passes_nearest(&path, span, corner, band);
-        let apart = gaps_apart(&[off], rooting.tol, band).map_err(esc)?;
+        let apart = gaps_apart([(off, None)], rooting.tol, band).map_err(esc)?;
         Ok(Some(match apart {
             None => Ok((path, span, from)),
             Some(_) => Err(CornerVerdict::PathUnread {
@@ -5758,8 +5758,8 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                     points.push(point);
                     covered.extend(on);
                 }
-                let off: Vec<T> = points.iter().map(|p| p.0.distance(point.0)).collect();
-                if let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {
+                let off = points.iter().map(|p| (p.0.distance(point.0), None));
+                if let Ok(Some((_, gap))) = gaps_apart(off, tol, band) {
                     return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                 }
             }
