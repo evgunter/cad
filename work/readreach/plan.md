@@ -14,7 +14,9 @@ Every read ERROR-DESIGN E12 names (a margin's sign, a value's validity, a select
 2. **Plain spellings**: closed (PR 9973); every spelling stays, each for something else.
 3. **Early forms**: landed (PR 9976).
 
-Then a selection's arm, the halves of the two validity rows that are left, once unit 1 shows what the arm still costs: the door's walk already reads only the arm the decision takes. Unit 1's landing also un-parks the two lane rows.
+4. **A selection's arm** (`readreach/a-selections-arm`, on top of unit 1): closes `a-values-validity-and-a-selections-arm-are-not-read-through-the-door`.
+
+Unit 1's landing also un-parks the two lane rows.
 
 ## Slate (2026-12-20)
 
@@ -22,7 +24,6 @@ Opened by splitting BOXFINISH (its log, 2026-12-20). The read door (PR 8459) has
 
 ### P1
 
-- `a-values-validity-and-a-selections-arm-are-not-read-through-the-door` (M): validity and a selection's arm through the door, each with its own row, as the sign is.
 - `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer` (M).
 - `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand` (H): the bracket unit. Two parked rows here wait on it (`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box`).
 
