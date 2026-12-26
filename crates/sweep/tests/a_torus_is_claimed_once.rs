@@ -1,5 +1,5 @@
 //! **A torus's seam region is claimed once**
-//! (`geom_brep::props::quad::torus_region_cover`). A ring torus is closed
+//! (`geom_brep::props::quad::region_cover_by_area`). A ring torus is closed
 //! both ways and has no singular point, so a loop on it bounds a face on
 //! either side and no face's loops say which it is. A body whose torus
 //! faces each take the rest of the torus claims it more than once, and is

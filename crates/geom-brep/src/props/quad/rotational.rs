@@ -884,7 +884,7 @@ impl UnplacedFaceQ {
 
 /// **A face with its edges entered** ([`edge_entry`]), which is most of what a
 /// reading of it costs, as [`rotational_material_sign`] leaves it, or entered
-/// for a cover census ([`torus_region_cover`]). An entry reads the edge and the
+/// for a cover census ([`region_cover_by_area`]). An entry reads the edge and the
 /// chart's radii alone, so it holds for the face on either side of its loops
 /// and about any point.
 #[derive(Clone, Debug)]
@@ -2511,7 +2511,7 @@ fn torus_chains(
 /// Each loop's `[−∮F du, −∮G du]` on the chart's lift at `round`
 /// ([`torus_loop`]), over [`torus_chains`]' lifts and connectors: the one
 /// home of what the lane ([`rotational_cut_face_rounds`]) and the cover
-/// census ([`torus_region_cover`]) both sum.
+/// census ([`region_cover_by_area`]) both sum.
 fn torus_loops(
     face: &RotationalFaceQ,
     (entries, turns): (&[Vec<EdgeEntry>], &[[i64; 2]]),
@@ -2999,8 +2999,8 @@ fn require_holes_wound_against(
     crate::props::curved::require_holes_wound_against(FaceRead::AreaSide, whole, &holes, band)
 }
 
-mod torus_cover;
-pub use torus_cover::{TorusClaimQ, TorusMemberQ, torus_cover_by_count, torus_region_cover};
+mod region_cover;
+pub use region_cover::{RegionClaimQ, RegionMemberQ, region_cover_by_area, region_cover_by_count};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

@@ -1,5 +1,6 @@
 //! The cover census of a sphere seam region
-//! (`geom_brep::props::sphere_region_cover`) leaves two flips unread.
+//! (`geom_brep::props::sphere_region_cover`, and by its faces' areas
+//! `geom_brep::props::quad::region_cover_by_area`) leaves two flips unread.
 //! Each is refused by another check of tier 3, on the very body, and
 //! the census adds nothing to it.
 //!
@@ -10,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::seam_region_common::{
-    flipped, seam_region, sphere_faces, split_at_meridian, two_lunes, v,
+    flipped, seam_region, sphere_faces, split_at_meridian, split_inside, two_lunes, v,
 };
 use geom_brep::props::PropsError;
 use geom_core::Tol;
@@ -150,4 +151,86 @@ fn a_flipped_ringed_member_is_named_by_its_own_read_and_not_the_census() {
         ),
         "the door refuses the flip by a member's own side: {door:?}"
     );
+}
+
+/// The unit ball about `y` in lunes, two and one more for each azimuth of
+/// `cuts`, less a rod of radius 0.2 along `x` at height 0.3. The rod's mouths
+/// are no circles, and each crosses one of the first two lunes' boundaries.
+fn drilled(cuts: &[f64], tol: Tol) -> Body<f64> {
+    use geom_core::{Affine3, Point2, Point3};
+    use profile::{Profile, SketchPlane, test_support::bulge_loop};
+    use sweep::{ExtrudeSide, Extrusion, extrude};
+    let y = v([0.0, 1.0, 0.0]);
+    let mut ball = ball_poled(1.0, v([0.0; 3]), y, tol);
+    two_lunes(&mut ball, tol);
+    for &at in cuts {
+        let along = v([at.cos(), 0.0, at.sin()]);
+        assert!(split_inside(&mut ball, along, tol), "a lune is cut at {at}");
+    }
+    let turn = Affine3::rotation_about_axis(Point3::origin(), y, core::f64::consts::FRAC_PI_2);
+    let at = turn * Affine3::translation(v([0.0, 0.3, -2.0]));
+    let plane = SketchPlane::from_frame(geom_core::test_support::rigid(&at, tol));
+    let rim = [-0.2, 0.2].map(|x| (Point2::new(x, 0.0), 1.0)).to_vec();
+    let rim = Profile::new(plane, vec![bulge_loop(rim)])
+        .validate(tol)
+        .unwrap();
+    let rod = extrude(&rim, Extrusion::straight(4.0, ExtrudeSide::Along), tol).unwrap();
+    let rod = finished("rod", rod.body.into_body(), tol);
+    let cut = topo::boolean::subtract(&finished("ball", ball, tol), &rod, tol).unwrap();
+    Body::clone(&cut.body().unwrap().body)
+}
+
+/// What the door that validates nothing before it measures refuses.
+fn at_the_door(body: &Body<f64>, tol: Tol) -> PropsError {
+    let to = topo::test_support::pinned_resolution(tol);
+    // Raw door: the bodies are ones that tier 3 refuses by their sphere
+    // region's census (SeamRegionOvercovered) or as a lamina (LaminaWedge).
+    match topo::test_support::measure_unvalidated(body, tol, to) {
+        Err(topo::MassPropsError::Face { source, .. }) => source,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `body` passes, and with its `lunes` turned it is refused as claimed
+/// `times` times over.
+fn claimed_once(body: &Body<f64>, (lunes, times): (usize, usize), tol: Tol) {
+    assert_eq!(topo::validate_geometric(body, tol), Ok(()));
+    let faces = sphere_faces(body);
+    assert_eq!(faces.len(), lunes);
+    let turned = flipped(&body.revert().unwrap(), &faces);
+    let face = faces[0];
+    assert_eq!(
+        topo::validate_geometric(&turned, tol),
+        Err(vec![ValidationError::SeamRegionOvercovered { face, times }])
+    );
+    assert_eq!(
+        at_the_door(&turned, tol),
+        PropsError::SeamRegionOvercovered { times }
+    );
+}
+
+/// **A ball drilled off its centre is counted, though its lunes' edges are no
+/// circles.** Each lune's loop passes both poles, so no face reads its own
+/// bit, and with both turned the body measures two balls less its volume, more
+/// than the whole ball. One turned alone is a lamina, which the measurement
+/// refuses by the region too.
+#[test]
+fn a_ball_drilled_across_its_seams_with_its_sphere_faces_turned_is_refused() {
+    let tol = Tol::witness();
+    let body = drilled(&[], tol);
+    claimed_once(&body, (2, 2), tol);
+    for face in sphere_faces(&body) {
+        assert_eq!(
+            at_the_door(&flipped(&body, &[face]), tol),
+            PropsError::SeamRegionSensesDisagree
+        );
+    }
+}
+
+/// Four lunes of unequal width, one of them clear of the rod: its closed form
+/// gives its claim, and the lane gives the others'.
+#[test]
+fn a_drilled_ball_of_four_lunes_with_its_sphere_faces_turned_is_refused() {
+    let tol = Tol::witness();
+    claimed_once(&drilled(&[1.0, 2.0], tol), (4, 4), tol);
 }

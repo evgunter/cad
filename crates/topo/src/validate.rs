@@ -1821,8 +1821,7 @@ pub enum ValidationError {
     ///   complement, another valid body. Where a region's faces overlap
     ///   instead, the cover census refuses it
     ///   ([`Self::SeamRegionOvercovered`]): it reads every seam region of
-    ///   two faces or more, whatever its members' own boundaries encode,
-    ///   except a pinched one and one whose loops do not parse;
+    ///   two faces or more, whatever its members' own boundaries encode;
     /// * **a spline face whose loops wind one channel of a chart closed in
     ///   both**: they bound two bands of it, the one under either bit.
     ///
@@ -1862,7 +1861,7 @@ pub enum ValidationError {
     /// overlap**: under their sense bits its members claim the region
     /// `times` times (`times ≥ 2`; the cover census,
     /// `geom_brep::props::sphere_region_cover` and
-    /// `geom_brep::props::quad::torus_region_cover`). It reads every seam
+    /// `geom_brep::props::quad::region_cover_by_area`). It reads every seam
     /// region of two faces or more, whatever its members' own boundaries
     /// encode. On a torus it is what reads the faces' bits: no loop of one
     /// says its side, and members that all carry the wrong bit claim the
@@ -1884,11 +1883,12 @@ pub enum ValidationError {
     },
     /// Tier 3, check 6 — **a sphere's or a torus's seam region's cover
     /// census is unresolved** (`geom_brep::props::SeamCover::Unresolved`).
-    /// On a sphere it lies within the band of a half-sphere threshold, which
+    /// On a sphere whose region is bounded by circles it lies within the band
+    /// of a half-sphere threshold, which
     /// no region whose loops read reaches, by the slack
-    /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
+    /// `geom_brep::props::sphere_region_cover` states. On any other the faces
     /// or the gap that would tell the side are too thin to have one
-    /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
+    /// (`geom_brep::props::quad::region_cover_by_area`): a sound body whose region
     /// is one large face beside one sliver is refused so. Nothing else reads
     /// whether the region's faces overlap, so it refuses rather than pass a cover it
     /// cannot certify (escalate, never guess).

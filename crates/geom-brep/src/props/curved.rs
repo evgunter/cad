@@ -62,11 +62,17 @@ geom_core::decisions! {
         SheetApexJunction,
         /// Which way a loop turns as it passes an apex.
         SheetApexTurn,
-        /// Which side of a whole count of tori a seam region's face's
-        /// area lies.
+    }
+}
+
+geom_core::decisions! {
+    /// What a seam region's cover census reads of its faces' areas.
+    pub enum RegionClaimRead {
+        /// Which side of a whole count of surfaces a face's area lies.
         ClaimSide,
-        /// How many times a seam region's faces cover the torus.
-        RegionCover,
+        /// Which side of a whole count of surfaces the faces' areas lie
+        /// together.
+        RegionSide,
     }
 }
 
@@ -376,7 +382,7 @@ pub fn boundary_material_sign<T: Decide>(
 /// - **torus**: none. It is closed both ways and has no singular point, so
 ///   its loops bound a face on either side of them, and what is read of its
 ///   faces' bits is how often they claim it
-///   ([`super::quad::torus_region_cover`]);
+///   ([`super::quad::region_cover_by_area`]);
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
 ///   `ConeFaceRead::AreaSide`);
@@ -7418,7 +7424,7 @@ fn torus_ends<T: Real>(
 /// face's boundary without it do.
 ///
 /// Two others ask near it, and neither answers it. The cover census
-/// ([`super::quad::torus_region_cover`]) asks how much of the torus a face
+/// ([`super::quad::region_cover_by_area`]) asks how much of the torus a face
 /// claims, which is as good a number whichever of the two the face is.
 /// `topo::cover`'s `is_bounded_side` reads one loop of any closed
 /// chart, and an unread sign there costs a tighter window and no more.

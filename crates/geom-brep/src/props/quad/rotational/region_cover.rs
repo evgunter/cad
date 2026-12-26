@@ -1,33 +1,35 @@
-//! **The cover census of a torus's seam region**: how many times the
-//! faces that meet across shared edges on one ring torus claim it under
-//! their sense bits. The sphere's is
-//! [`crate::props::sphere_region_cover`].
+//! **The cover census of a seam region by its faces' areas**: how many
+//! times the faces that meet across shared edges on one closed surface claim
+//! it under their sense bits. Every region of a torus is counted so, and one of a
+//! sphere or a spheroid that the closed reading of its circles
+//! ([`crate::props::sphere_region_cover`]) does not take.
 
 use super::super::run::{LaneStop, refinable};
 use super::{
-    EnteredFaceQ, LoopLift, RotationalChartQ, Run, SIDE_ROUNDS, face_cost, loop_windings, mid, pt,
-    torus_chains, torus_loops, torus_whole,
+    EnteredFaceQ, LoopLift, RotationalChartQ, Run, SIDE_ROUNDS, face_cost, loop_terms,
+    loop_windings, mid, pt, sphere_area, sphere_connectors, sphere_edge_area, torus_chains,
+    torus_loops,
 };
 use crate::props::bracket::{AbsEnclosure, hi_or_refuse, lo_or_refuse};
-use crate::props::curved::{TorusFaceRead, mean_width_side};
+use crate::props::curved::{RegionClaimRead, mean_width_side};
 use crate::props::quad::FaceCutBounds;
 use crate::props::{PropsError, SeamCover};
 use geom_core::{Band, Decide, Interval, Real, Sign};
 
-/// One face of a torus's seam region ([`torus_region_cover`]).
-pub struct TorusMemberQ<'f> {
+/// One face of a seam region ([`region_cover_by_area`]).
+pub struct RegionMemberQ<'f> {
     /// Its sense bit.
     pub sense: bool,
     /// What its area is read from.
-    pub face: TorusClaimQ<'f>,
+    pub face: RegionClaimQ<'f>,
     /// The member across each of its edges, loop by loop in the order the
     /// face holds them, by its place among the members; `None` where the
     /// edge leads off the region.
     pub across: Vec<Vec<Option<usize>>>,
 }
 
-/// **What a face's area is read from** ([`torus_region_cover`]).
-pub enum TorusClaimQ<'f> {
+/// **What a face's area is read from** ([`region_cover_by_area`]).
+pub enum RegionClaimQ<'f> {
     /// The face as the lane entered it, read round by round.
     Entered(&'f EnteredFaceQ),
     /// A face whose closed form reads.
@@ -48,16 +50,88 @@ struct Member<'f> {
     edges: Vec<Edge>,
 }
 
-/// What a member's area is read from: its closed form's own, or the lane's
-/// chains on the chart's lift.
+/// What a member's area is read from: its closed form's own, the lane's
+/// chains on a torus's lift, or its chains on a sphere.
 enum Area<'f> {
     Measured(Interval),
-    Chains {
+    Torus {
         face: &'f EnteredFaceQ,
+        radii: (Interval, Interval),
         turns: Vec<[i64; 2]>,
         lifts: Vec<LoopLift>,
         connectors: Vec<[Interval; 2]>,
     },
+    Sphere {
+        face: &'f EnteredFaceQ,
+        radius: Interval,
+        turns: Vec<[i64; 2]>,
+        connectors: Vec<[Interval; 1]>,
+    },
+}
+
+impl Area<'_> {
+    /// The face's flux about the chart's centre and its area, under its
+    /// `sense` and up to whole surfaces, at `round`; the width of the flux
+    /// that a later round removes is added to `removable`.
+    fn at(&self, sense: bool, round: usize, removable: &mut f64) -> [Interval; 2] {
+        let signed = |x: Interval| if sense { x } else { -x };
+        match self {
+            Self::Measured(area) => [Interval::zero(), *area],
+            Self::Torus {
+                face,
+                radii,
+                turns,
+                lifts,
+                connectors,
+            } => {
+                let [flux, area] = torus_loops(
+                    &face.face.0,
+                    (&face.entries, turns),
+                    (lifts, connectors),
+                    *radii,
+                    round,
+                    removable,
+                )
+                .iter()
+                .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]]);
+                [flux, signed(area)]
+            }
+            Self::Sphere {
+                face,
+                radius,
+                turns,
+                connectors,
+            } => {
+                let form = loop_terms(
+                    &face.face.0,
+                    &face.entries,
+                    connectors,
+                    removable,
+                    |e, entry| {
+                        let (g, rem) = sphere_edge_area(e, entry, *radius, round);
+                        ([g], rem)
+                    },
+                )
+                .iter()
+                .fold(Interval::zero(), |a, [l]| a + *l);
+                // Each turn a loop makes about the axis takes it past a pole.
+                let turns: i64 = turns.iter().map(|&[u, _]| u).sum();
+                let poles = pt(0.5) * sphere_area(*radius) * pt(super::lift_turns(turns));
+                let area = signed(form) + poles;
+                [*radius * area, area]
+            }
+        }
+    }
+
+    /// The work of a round.
+    fn cost(&self, round: usize) -> usize {
+        match self {
+            Self::Measured(_) => 0,
+            Self::Torus { face, .. } | Self::Sphere { face, .. } => {
+                face_cost(&face.face.0, &face.entries, &[], round)
+            }
+        }
+    }
 }
 
 /// An edge of a member: the member across it, and its length from above.
@@ -72,12 +146,12 @@ enum Told {
     },
 }
 
-/// **The cover that needs no area read** ([`torus_region_cover`]): members
+/// **The cover that needs no area read** ([`region_cover_by_area`]): members
 /// whose `senses` disagree claim no cover, and a face alone, or two that
-/// nothing bounds, claim the torus once whatever their area, since a face
+/// nothing bounds, claim the surface once whatever their area, since a face
 /// claims less than the whole. `None` where the areas have to say.
 #[must_use]
-pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover> {
+pub fn region_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover> {
     // `ΣC_f = C_R + k·W` with every claim under `W`: `k + 1 ≤ n`, and one
     // fewer where `C_R` is `W`.
     let most = senses.len() - usize::from(!bounded && senses.len() > 1);
@@ -90,33 +164,38 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
     }
 }
 
-/// **How many times the faces of a torus's seam region claim it.**
+/// **How many times the faces of a seam region claim it**, read by their
+/// areas on a closed surface of area `whole`: a ring torus, a sphere or a
+/// spheroid.
 ///
 /// **What a face claims.** Its loops' Green form is its signed area under
-/// its sense up to whole tori, whichever turns its images are stored on
+/// its sense up to whole surfaces, whichever turns its images are stored on
 /// and whether its loops wind the tube, the ring, both or neither (module
-/// docs, "The lift"), and a face's area lies between none and the whole
-/// torus `W`. So the claim `C_f` is that form brought into `(0, W)`. No
-/// loop on a torus says a side by itself: the chart is closed both ways and
-/// has no singular point, so a face's bit turned round claims `W − C_f`, the
-/// rest of the torus, which is as good a face.
+/// docs, "The lift") or pass a sphere's poles ("The sphere"), and a face's
+/// area lies between none and the whole surface `W`. So the claim `C_f` is
+/// that form brought into `(0, W)`. No loop on a torus, and none through both
+/// poles of a sphere, says a side by itself, so a face's bit turned round
+/// claims `W − C_f`, the rest of the surface.
 ///
-/// **The count** is the sphere's ([`crate::props::sphere_region_cover`]).
+/// **The count** is that of [`crate::props::sphere_region_cover`].
 /// The members' half-edges agree across every edge they share, so the
 /// number of claims over a point jumps by one across the region's boundary
 /// and nowhere else: it is the boundary's claimed side plus a whole number
-/// `k` of tori, `ΣC_f = C_R + k·W`, and the region is claimed `k + 1`
+/// `k` of surfaces, `ΣC_f = C_R + k·W`, and the region is claimed `k + 1`
 /// times. Nothing is assumed of the bits: a region whose faces lie beside
 /// each other claims at most `W`, so `k = 0`, and any that claim more
 /// overlap.
 ///
-/// **Where it differs from the sphere's.** The edges that the members
+/// **Where it differs from that one.** The edges that the members
 /// share cancel in the sum, so the sum is the boundary's own form up to
-/// whole tori, and `C_R` is `ΣC_f` brought into `(0, W)`. The boundary is
-/// never walked, and `k` is whole by construction. A sphere's loop says its
+/// whole surfaces, and `C_R` is `ΣC_f` brought into `(0, W)`. The boundary is
+/// never walked, so one that touches itself is counted too, and `k` is whole
+/// by construction. A loop of circles on a sphere says its
 /// own side's area with its turning, so there the boundary's claim is a
 /// second reading and the count is measured against thresholds. The last
-/// step alone is one for both ([`SeamCover::claimed`]). Where nothing
+/// step alone is one for both ([`SeamCover::claimed`]). So faces that all carry
+/// the wrong bit are counted `n` times here, for `n` faces, and there once
+/// more for each boundary loop past the first. Where nothing
 /// bounds the region, `C_R` is `W` and `ΣC_f/W` is the count, undecided
 /// unless its enclosure holds one whole number.
 ///
@@ -127,13 +206,13 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// and has no such width.
 /// It is metered over the rim alone, so a small gap in a region with long
 /// shared edges that were fitted would read in band. The edges that a body's
-/// torus faces share are circles, whose images are read to rounding.
+/// faces share on one surface are circles, whose images are read to rounding.
 ///
 /// **Reading it.** A claim is known once the sign of the form's remainder
-/// from the nearest whole count of tori is, metered as a mean width `2·A/P`:
-/// a face's over the edges that lead off it (`TorusFaceRead::ClaimSide`),
+/// from the nearest whole count of surfaces is, metered as a mean width `2·A/P`:
+/// a face's over the edges that lead off it (`RegionClaimRead::ClaimSide`),
 /// and the region's over the edges that lead off that
-/// (`TorusFaceRead::RegionCover`). So a slot cut through a ring reads as
+/// (`RegionClaimRead::RegionSide`). So a slot cut through a ring reads as
 /// its own width, however long the seams beside it. An edge both of whose
 /// sides are one face bounds nothing.
 ///
@@ -155,8 +234,8 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// chart images alone and may not close them. So no region is refused because
 /// a face that is measured could not be entered.
 ///
-/// Like the sphere's it reads areas, so faces that overlap and still claim
-/// no more than the whole between them pass.
+/// Like the count of circles it reads areas, so faces that overlap and still
+/// claim no more than the whole between them pass.
 ///
 /// **Loops that wind both channels** are read by the same form, and no body
 /// has one today: the plane that touches a donut in two places, whose
@@ -166,12 +245,12 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 ///
 /// # Errors
 ///
-/// [`PropsError::QuadratureUnsupported`] for a face entered on another chart, and
+/// [`PropsError::QuadratureUnsupported`] for a face entered on a cylinder, and
 /// for one whose `across` is not edge for edge its own; the lane's refusals
 /// of a loop's windings; a predicate's refusal that is no reading in band.
-pub fn torus_region_cover<T: Decide>(
-    radii: (Interval, Interval),
-    members: &[TorusMemberQ<'_>],
+pub fn region_cover_by_area<T: Decide>(
+    whole: Interval,
+    members: &[RegionMemberQ<'_>],
     band: Band,
 ) -> Result<SeamCover, PropsError> {
     let senses: Vec<bool> = members.iter().map(|m| m.sense).collect();
@@ -182,30 +261,43 @@ pub fn torus_region_cover<T: Decide>(
     if members.is_empty() {
         return Err(PropsError::DegenerateFace);
     }
-    if let Some(cover) = torus_cover_by_count(&senses, bounded) {
+    if let Some(cover) = region_cover_by_count(&senses, bounded) {
         return Ok(cover);
     }
     let read: Vec<Member<'_>> = members
         .iter()
-        .map(|TorusMemberQ { sense, face, across }| {
+        .map(|RegionMemberQ { sense, face, across }| {
             let (area, own): (_, Vec<f64>) = match face {
-                TorusClaimQ::Measured { area, lengths } => {
+                RegionClaimQ::Measured { area, lengths } => {
                     (Area::Measured(*area), lengths.clone())
                 }
-                TorusClaimQ::Entered(face) => {
-                    if !matches!(face.face.0.chart, RotationalChartQ::Torus { .. }) {
-                        return Err(PropsError::QuadratureUnsupported {
-                            what: "a torus's cover census asked of a face on another chart",
-                        });
-                    }
+                RegionClaimQ::Entered(face) => {
                     let (turns, counts) = loop_windings::<T>(&face.face.0, &face.entries, band)?;
-                    let (lifts, connectors) =
-                        torus_chains(&face.face.0, (&face.entries, &counts), band, radii)?;
-                    let chains = Area::Chains {
-                        face,
-                        turns,
-                        lifts,
-                        connectors,
+                    let chain = (face.entries.as_slice(), counts.as_slice());
+                    let chains = match face.face.0.chart {
+                        RotationalChartQ::Torus { major, minor, .. } => {
+                            let radii = (major, minor);
+                            let (lifts, connectors) =
+                                torus_chains(&face.face.0, chain, band, radii)?;
+                            Area::Torus {
+                                face,
+                                radii,
+                                turns,
+                                lifts,
+                                connectors,
+                            }
+                        }
+                        RotationalChartQ::Sphere { radius, .. } => Area::Sphere {
+                            connectors: sphere_connectors(&face.face.0, chain, band, radius),
+                            face,
+                            radius,
+                            turns,
+                        },
+                        RotationalChartQ::Cylinder { .. } => {
+                            return Err(PropsError::QuadratureUnsupported {
+                                what: "a cover census asked of a face on a chart that does not close",
+                            });
+                        }
                     };
                     let own = face.entries.iter().flatten().map(|e| e.length);
                     (chains, own.collect())
@@ -214,7 +306,7 @@ pub fn torus_region_cover<T: Decide>(
             let beside: Vec<Option<usize>> = across.iter().flatten().copied().collect();
             if own.len() != beside.len() {
                 return Err(PropsError::QuadratureUnsupported {
-                    what: "a torus's cover census over a face whose neighbours are not its edges'",
+                    what: "a cover census over a face whose neighbours are not its edges'",
                 });
             }
             Ok(Member {
@@ -224,15 +316,7 @@ pub fn torus_region_cover<T: Decide>(
             })
         })
         .collect::<Result<_, PropsError>>()?;
-    let cost = |round: usize| -> usize {
-        read.iter()
-            .map(|m| match &m.area {
-                Area::Measured(_) => 0,
-                Area::Chains { face, .. } => face_cost(&face.face.0, &face.entries, &[], round),
-            })
-            .sum()
-    };
-    let [_, whole] = torus_whole(radii.0, radii.1);
+    let cost = |round: usize| -> usize { read.iter().map(|m| m.area.cost(round)).sum() };
     let mut run = Run::enter(SIDE_ROUNDS, &cost);
     let mut round = run.first();
     loop {
@@ -245,28 +329,8 @@ pub fn torus_region_cover<T: Decide>(
         };
         let mut areas: Vec<(Interval, &[Edge])> = Vec::with_capacity(read.len());
         for m in &read {
-            let area = match &m.area {
-                Area::Measured(area) => *area,
-                Area::Chains {
-                    face,
-                    turns,
-                    lifts,
-                    connectors,
-                } => {
-                    let [flux, area] = torus_loops(
-                        &face.face.0,
-                        (&face.entries, turns),
-                        (lifts, connectors),
-                        radii,
-                        round,
-                        &mut removable,
-                    )
-                    .iter()
-                    .fold([Interval::zero(); 2], |a, l| [a[0] + l[0], a[1] + l[1]]);
-                    bounds.flux = bounds.flux + flux;
-                    if m.sense { area } else { -area }
-                }
-            };
+            let [flux, area] = m.area.at(m.sense, round, &mut removable);
+            bounds.flux = bounds.flux + flux;
             bounds.area = bounds.area + area.abs_enclosure();
             areas.push((area, m.edges.as_slice()));
         }
@@ -282,10 +346,10 @@ pub fn torus_region_cover<T: Decide>(
 }
 
 /// What the members' `areas` under their sense, each with its edges, say of
-/// the cover of a torus of area `whole` ([`torus_region_cover`]).
+/// the cover of a surface of area `whole` ([`region_cover_by_area`]).
 fn told(areas: &[(Interval, &[Edge])], whole: Interval, band: Band) -> Result<Told, PropsError> {
     let mut narrows = false;
-    // The nearest whole count of tori to an area, and which side of it the
+    // The nearest whole count of surfaces to an area, and which side of it the
     // area lies, as a width over the boundary's `length`: `None` in band.
     let mut side = |name, area: Interval, length| {
         let count = (mid(area) / mid(whole)).round();
@@ -314,8 +378,8 @@ fn told(areas: &[(Interval, &[Edge])], whole: Interval, band: Band) -> Result<To
     for (i, &(area, _)) in areas.iter().enumerate() {
         let rim = length(&|of, across| of == i && across != Some(i));
         let (_, side) = match rim {
-            Some(rim) => side(TorusFaceRead::ClaimSide, area, rim)?,
-            // A face that nothing bounds is the whole torus.
+            Some(rim) => side(RegionClaimRead::ClaimSide, area, rim)?,
+            // A face that nothing bounds is the whole surface.
             None => (1.0, None),
         };
         claims.push(side.map(|(side, rest)| match side {
@@ -331,7 +395,7 @@ fn told(areas: &[(Interval, &[Edge])], whole: Interval, band: Band) -> Result<To
             .fold(Interval::zero(), |sum, &claim| sum + claim);
         let rim = length(&|of, across| reads(of).is_some() && across.and_then(reads).is_none());
         let times = match rim {
-            Some(rim) => match side(TorusFaceRead::RegionCover, sum, rim)? {
+            Some(rim) => match side(RegionClaimRead::RegionSide, sum, rim)? {
                 (count, Some((Sign::Negative, _))) => Some(count),
                 (count, Some(_)) => Some(count + 1.0),
                 (_, None) => None,
@@ -500,11 +564,14 @@ mod tests {
     #[test]
     fn a_cover_told_by_the_bits_alone() {
         use SeamCover::{MixedSense, Once};
-        assert_eq!(torus_cover_by_count(&[true, false], true), Some(MixedSense));
-        assert_eq!(torus_cover_by_count(&[false, false], false), Some(Once));
-        assert_eq!(torus_cover_by_count(&[true], true), Some(Once));
-        assert_eq!(torus_cover_by_count(&[true], false), Some(Once));
-        assert_eq!(torus_cover_by_count(&[true, true], true), None);
-        assert_eq!(torus_cover_by_count(&[true; 3], false), None);
+        assert_eq!(
+            region_cover_by_count(&[true, false], true),
+            Some(MixedSense)
+        );
+        assert_eq!(region_cover_by_count(&[false, false], false), Some(Once));
+        assert_eq!(region_cover_by_count(&[true], true), Some(Once));
+        assert_eq!(region_cover_by_count(&[true], false), Some(Once));
+        assert_eq!(region_cover_by_count(&[true, true], true), None);
+        assert_eq!(region_cover_by_count(&[true; 3], false), None);
     }
 }
