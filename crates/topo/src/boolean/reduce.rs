@@ -9418,6 +9418,9 @@ mod planar_lane_rows;
 #[cfg(test)]
 #[path = "stored_meeting_rows.rs"]
 mod stored_meeting_rows;
+#[cfg(test)]
+#[path = "rv_locus_rows.rs"]
+mod rv_locus_rows;
 
 /// **A curved face's escalations read no declaration ahead of them, and
 /// offer none**, on the review's executed raises (its

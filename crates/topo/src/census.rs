@@ -12484,6 +12484,8 @@ mod curved_attempt_rows;
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
+mod rv_meeting_rows;
+#[cfg(test)]
 mod ladder_question_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
