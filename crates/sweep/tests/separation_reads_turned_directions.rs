@@ -460,6 +460,33 @@ fn two_solids_certify_from_a_band_and_their_faces_own_error() {
     }
 }
 
+/// **Two placed copies certify from a band and their faces' own error, and not
+/// under it**, as two solids of one body do. The cubes, the second turned about
+/// the axis they stand apart along, are parted by their boxes. The balls stand
+/// apart along a diagonal, the second turned about its own axis: their boxes
+/// overlap, and the depth about a centre parts them.
+#[test]
+fn two_placed_copies_certify_from_a_band_and_their_faces_own_error() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let middle = Point3::new(0.5, 0.5, 0.5);
+    let centre = Point3::new(0.0, 0.0, 0.0);
+    let ball = sweep::test_support::ball_poled_y(0.45, Vec3::new(0.0, 0.0, 0.0), tol());
+    for (over, apart) in [(6.0, true), (3.0, false)] {
+        let gap = band.escalate() + over * band.zero();
+        for deg in TURNS {
+            let beside = Vec3::new(1.0 + gap, 0.0, 0.0);
+            let cubes = turned(axis(1.0, 0.0, 0.0), middle, deg, beside);
+            let got = placed_apart(&cube(), cubes);
+            assert_eq!(got, apart, "cubes {gap:e} apart, turned {deg}°");
+            let along = (0.9 + gap) * core::f64::consts::FRAC_1_SQRT_2;
+            let diagonal = Vec3::new(along, along, 0.0);
+            let balls = turned(axis(0.0, 0.0, 1.0), centre, deg, diagonal);
+            let got = placed_apart(&ball, balls);
+            assert_eq!(got, apart, "balls {gap:e} apart, turned {deg}°");
+        }
+    }
+}
+
 /// **A pair with a cone is read at the sweep's pad on both faces**, whose own
 /// error is not derived for a cone: a cone standing `gap` above a cube, whose
 /// boxes part from `2Kε + 4ε`, so a band past the least gap at which two cubes
@@ -468,7 +495,18 @@ fn two_solids_certify_from_a_band_and_their_faces_own_error() {
 #[test]
 fn a_cone_beside_a_cube_certifies_from_the_sweeps_pad() {
     let band = geom_core::Band::linear(tol()).unwrap();
-    let cone = sweep::test_support::revolved_about_y(
+    let cone = cone();
+    for (over, apart) in [(2.0, false), (6.0, true)] {
+        let gap = 2.0 * band.escalate() + over * band.zero();
+        let above = moved(0.5, 1.0 + gap, 0.5);
+        let pair = two_solids(&cube(), &cone, &above, &RigidMotion::identity());
+        assert_eq!(certified(&pair), apart, "a cone {gap:e} above a cube");
+    }
+}
+
+/// The cone of base radius 0.5 at `y = 0`, its apex at `y = 1`.
+fn cone() -> Body<f64> {
+    sweep::test_support::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(0.5, 0.0), 0.0),
@@ -476,11 +514,17 @@ fn a_cone_beside_a_cube_certifies_from_the_sweeps_pad() {
         ],
         sweep::Revolution::Full,
         tol(),
-    );
+    )
+}
+
+/// **Two placed cones, the second's base `gap` above the first's apex, are read
+/// at the sweep's pad too.** Red as the row above is.
+#[test]
+fn a_placed_cone_above_another_certifies_from_the_sweeps_pad() {
+    let band = geom_core::Band::linear(tol()).unwrap();
     for (over, apart) in [(2.0, false), (6.0, true)] {
         let gap = 2.0 * band.escalate() + over * band.zero();
-        let above = moved(0.5, 1.0 + gap, 0.5);
-        let pair = two_solids(&cube(), &cone, &above, &RigidMotion::identity());
-        assert_eq!(certified(&pair), apart, "a cone {gap:e} above a cube");
+        let got = placed_apart(&cone(), moved(0.0, 1.0 + gap, 0.0));
+        assert_eq!(got, apart, "a cone {gap:e} above another");
     }
 }

@@ -204,6 +204,12 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 ///   a short chord (on a sphere under about `√(16rε)`), `b` is within
 ///   `|b − q|` of the supports, and that foot is within `√2·ε` of it.
 ///
+/// **A copy moved by a rigid motion has the same error.** The motion keeps every
+/// distance, and `transform_rigid` carries the certificates as data, so each
+/// width above is the same number for the copy. [`geom_core::RigidMotion`] is a
+/// rotation and a translation by its type, and two of them compose to one, so
+/// the motion adds its rounding and nothing else (`[simple.conditioned]`).
+///
 /// **What this does not say.** ε is a geometric tolerance. `f64`'s rounding is
 /// no part of it (`[simple.conditioned]`), and what is left of a gap is still
 /// held against the band. A cone's two lines are read off two lengths together

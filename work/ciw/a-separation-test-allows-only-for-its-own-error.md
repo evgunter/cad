@@ -35,7 +35,7 @@ the allowance to it. The tests that grant a certificate (`Separation`,
 `SolidSeparation`) are argued first, each with its own review. "Two errors
 of ε a pair" is a reading of the docs and no derivation. A test whose error
 cannot be derived keeps today's allowance and gets a row.
-`SolidSeparation` is done for a plane, a cylinder, a sphere and a torus
+`SolidSeparation` and `Separation` are done for a plane, a cylinder, a sphere and a torus
 (`census/face_pair.rs`, `face_own_error`); the kinds left are in
 `work/ciw/the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds.md`.
 

@@ -304,6 +304,34 @@ fn a_face_at_its_worst_stands_near_two_epsilon_past_its_readings_and_no_more() {
     }
 }
 
+/// **A copy carried by a rigid motion leaves out no more** than the face it
+/// copies: near 2ε, and not past it.
+#[test]
+fn a_moved_copy_of_a_face_at_its_worst_stands_no_further_past_its_readings() {
+    let eps = Tol::witness().eps();
+    let e = NEAR * eps;
+    let turn = geom_core::RigidMotion::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        aim(Vec3::new(0.4, 0.7, 0.2)),
+        0.9,
+    );
+    let motion = turn.unwrap().translated(Vec3::new(0.6, 1.1, -0.4)).unwrap();
+    for (kind, built) in faces() {
+        let mut worst = f64::NEG_INFINITY;
+        for side in [1.0, -1.0] {
+            let (body, face) = displaced(&built, -side * e, |_, n| n * (side * e));
+            let moved = crate::transform::transform_rigid(&body, &motion).unwrap();
+            let past = left_out(&(moved, face));
+            assert!(
+                past <= 2.0 * eps,
+                "{kind}, side {side}: {past:e} past, ε {eps:e}"
+            );
+            worst = worst.max(past);
+        }
+        assert!(worst >= 1.9 * eps, "{kind}: only {worst:e} past, ε {eps:e}");
+    }
+}
+
 /// **However each vertex is moved by a hair under ε, a cover's readings leave out
 /// no more than 2ε of the face.**
 #[test]
