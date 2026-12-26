@@ -1694,8 +1694,9 @@ kind says what is meant:
 
 **Where an index enters.** Into a placement, an index enters as a slide
 or a spin that is an expression over it, or through a mate whose target
-is a member of another family (`bolt.axis ≡ holes[k].axis`). No pose is
-constructed from an index. So an `Axis` mate with `spin =
+is a member of another family (`bolt.axis ≡ holes[k].axis`). No 3-D pose
+is constructed from an index; a profile's own points and directions may
+be, since the coordinates that they are written with are expressions. So an `Axis` mate with `spin =
 scalar(k)·turn/N` is a ring and a slide of `scalar(k)·pitch` a row, and
 lockstep is one binder over a family's keys. `Count` arithmetic is exact
 and includes `mod`, so a ring's neighbour relation is one statement
