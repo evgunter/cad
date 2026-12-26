@@ -67,9 +67,9 @@ pub(crate) use emit_shell::name_shell;
 pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revolve};
 pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
-    Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
-    collapse_table, cut_piece_view, member_cells, member_view, name_lone_member, name_union,
-    pass_on_kept, repeated_member_view, try_member_cells,
+    Fold as UnionFold, Member as UnionMember, MemberCell, PairSenses as UnionPairSenses,
+    collapse_name, collapse_table, cut_piece_view, flat, member_cells, member_slots, member_view,
+    name_lone_member, name_union, pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
@@ -90,7 +90,7 @@ pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
 pub use role::{
-    CapEnd, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
+    CapEnd, EdgeTurnTo, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
     NotAFaceName, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier,
     RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band,
     band_rim, carried, meridian_vertex,
