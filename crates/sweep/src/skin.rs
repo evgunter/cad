@@ -3168,7 +3168,7 @@ mod moving_weight_tests {
                     assert_eq!(q.value.to_bits(), want.to_bits(), "four slots, point {i}");
                     assert_eq!(
                         p.deriv.to_bits(),
-                        q.deriv.0[slot].to_bits(),
+                        q.slot(TangentSlot(slot)).unwrap().to_bits(),
                         "slot {slot}, {i}"
                     );
                 }
@@ -3182,7 +3182,7 @@ mod moving_weight_tests {
                 );
                 assert_eq!(
                     w.deriv.to_bits(),
-                    q.deriv.0[slot].to_bits(),
+                    q.slot(TangentSlot(slot)).unwrap().to_bits(),
                     "slot {slot}, weight {i}"
                 );
             }
