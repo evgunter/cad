@@ -30,6 +30,9 @@ its version.
 - A save names the head it replaces (`replaces=`), and refuses if
   somebody else has saved meanwhile. Where there is no head yet, write
   `replaces="overwrite"`.
+- A save says what to do if the document pins a version that is held
+  nowhere (`missing=`). With `"refuse"` nothing is written. With `"keep"`
+  the document is saved anyway, and that version stays not held.
 
 ```python
 import tempfile
@@ -64,8 +67,8 @@ store = Workspace(tempfile.mkdtemp())
 
 post = prism("bench-post", 0.12, 0.12, 0.5)
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 assert len(store) == 2
 assert set(store.documents()) == {post.id, shelf.id}
 
@@ -78,7 +81,7 @@ assert store.resolve(shelf_ref).id == shelf.id
 thicker = prism("bench-shelf", 0.9, 0.30, 0.08)
 assert thicker.id == shelf.id, "same seed, same part"
 assert content_pin(thicker) != content_pin(shelf)
-store.resave(thicker, replaces=content_pin(shelf))
+store.resave(thicker, replaces=content_pin(shelf), missing="refuse")
 
 # The old reference is not retargeted onto it: the store kept the
 # version it names, and serves that.
@@ -108,7 +111,7 @@ except WorkspaceError as refusal:
 # A save naming a head that has since moved refuses, and writes
 # nothing: another writer's save is never overwritten unread.
 try:
-    store.resave(shelf, replaces=content_pin(shelf))
+    store.resave(shelf, replaces=content_pin(shelf), missing="refuse")
     raise AssertionError("expected a typed refusal")
 except WorkspaceError as refusal:
     assert refusal.variant == "head_moved"
@@ -313,8 +316,8 @@ def instance_cap(ev, instance, side):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 post_ref = DocRef(post.id, content_pin(post))
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 
@@ -491,8 +494,8 @@ def prism(seed, width, depth, height):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 
 # The flat-pack layout: a post and the shelf beside it, nothing
 # touching. No mates between them: each instance is pinned to the
@@ -569,7 +572,7 @@ def prism(seed, width, depth, height):
 
 store = Workspace(tempfile.mkdtemp())
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(shelf)
+store.create(shelf, missing="refuse")
 
 layout = Doc("bench-layout")
 shelf_i = layout.insert(Node.instantiate_part(DocRef(shelf.id, content_pin(shelf)), layout.world))
@@ -708,8 +711,8 @@ def rest(doc, placement, on, to, slides):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 post_ref = DocRef(post.id, content_pin(post))
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 
@@ -837,8 +840,8 @@ def instance_cap(ev, instance, side):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", POST_SECTION, POST_SECTION, POST_HEIGHT)
 shelf = prism("bench-shelf", SHELF_LENGTH, SHELF_DEPTH, SHELF_THICKNESS)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 post_ref = DocRef(post.id, content_pin(post))
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 
@@ -1038,8 +1041,8 @@ def prism(seed, width, depth, height):
 store = Workspace(tempfile.mkdtemp())
 post = prism("bench-post", 0.12, 0.12, 0.5)
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(post)
-store.create(shelf)
+store.create(post, missing="refuse")
+store.create(shelf, missing="refuse")
 
 layout = Doc("bench-layout")
 post_i = layout.insert(Node.instantiate_part(DocRef(post.id, content_pin(post)), layout.world))
@@ -1077,7 +1080,7 @@ assert outcome.remainder.interface(outcome.instance).crossings == []
 
 # Persisting is the store's job, and then the remainder measures the
 # same material through one more document boundary.
-store.create(outcome.part)
+store.create(outcome.part, missing="refuse")
 assert volume(outcome.remainder) == before
 
 # ...and inlining it back returns the material exactly: the part's
@@ -1160,7 +1163,7 @@ def prism(seed, width, depth, height):
 
 store = Workspace(tempfile.mkdtemp())
 shelf = prism("bench-shelf", 0.9, 0.30, 0.04)
-store.create(shelf)
+store.create(shelf, missing="refuse")
 old_pin = content_pin(shelf)
 
 doc = Doc("bench-layout")
@@ -1170,7 +1173,7 @@ first = doc.insert(Node.instantiate_part(DocRef(shelf.id, old_pin), doc.world))
 # NEW version while the first still names the old one. That is a
 # staged migration, and it is a legal state: the store holds both.
 thicker = prism("bench-shelf", 0.9, 0.30, 0.08)
-store.resave(thicker, replaces=old_pin)
+store.resave(thicker, replaces=old_pin, missing="refuse")
 new_pin = content_pin(thicker)
 second = doc.insert(Node.instantiate_part(DocRef(shelf.id, new_pin), doc.world))
 

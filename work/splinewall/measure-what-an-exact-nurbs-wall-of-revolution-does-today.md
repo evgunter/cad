@@ -2,11 +2,13 @@
 id: measure-what-an-exact-nurbs-wall-of-revolution-does-today
 kind: unit
 title: Measure, on hosted CI, what a body with an exact rational NURBS wall of revolution does today at import and rest, measure, mesh, export and the boolean
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: an-ovoid-cannot-be-authored
+branch: splinewall/ovoid-probe
+closed: 2026-12-26
 ---
 
 
@@ -88,3 +90,50 @@ probe measures the code before that ruling's build.
 - Runs at once, beside OVOID's first two units.
 - Review: **orchestrator's read**: nothing merges, and the reading is
   the substance. Difficulty **S**.
+
+## Result, 2026-12-26
+
+Run on this session's machine and not hosted CI. Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall. The probe is
+`crates/step-import/tests/ovoid_probe.rs` with `ovoid-grid.sh` beside it. It
+builds its bodies by STEP and in memory, and replaces the entity-number swaps.
+
+**Bodies.** A sphere, a spheroid of aspect 1.6, an egg (two cubic spans, C¹,
+blunter at one end) and a vase (the same kind of wall clear of its axis); egg
+and vase also with an unweighted meridian. Each as a quarter turn, and as a
+full turn in four quarter walls, in two half walls (cubic, weights 1, 1/3, 1/3,
+1), and in one wall (a quintic span; and two quartic spans C¹ inside and across
+the seam).
+
+**No wrong volume and no kernel panic.** Every volume with a closed form to
+compare holds, at `f64` and `Interval`.
+
+| full turn at `f64` | with poles | without |
+|---|---|---|
+| four walls | every stage a quarter passes | the same |
+| two walls | in memory; its own STEP export refuses at import | works; at rest 3× as long, the volume looser |
+| one wall | refuses at rest | builds; every level cut refuses |
+
+**Four walls, by stage** (egg): at rest 2.1 s, measured in 15 s alone on the
+machine, meshed at 1e-3 m in 1.2 s with 297,000 triangles (the sphere has
+9,800), exported and re-imported in 2 s, cut level or leaning in 8 to 13 s.
+What refuses is below.
+
+| what refuses | row |
+|---|---|
+| a plane through a pole, any turn | `a-plane-through-a-spline-walls-pole-refuses-to-split` (new) |
+| a cut that parts a pole from an unweighted wall | the two RESTFRONT rows on a collapsed side |
+| a brick into the side of a wall weighted both ways | `a-spline-wall-whose-weights-vary-along-both-parameters-has-no-ring-winding`, now P1 |
+| a cavity in an egg; a quarter egg's own axis edge | `an-unread-rider-related-only-by-its-own-vertices-refuses`, as read |
+| a post up a spheroid's axis | `a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses`, perhaps |
+| two walls with poles, by STEP and at `Interval` | `two-faces-on-one-spline-surface-are-not-read-as-one` |
+| one wall with poles, at rest | `a-closed-collapsed-side-has-no-turn-or-side-reading`, likely |
+| one wall, level cuts | `every-driven-boolean-on-a-closed-spline-wall-refuses` |
+| every tried cut at `Interval` | `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box` |
+| a pole at `Dual64`, at the finish | `a-spline-walls-collapsed-side-is-not-read-at-a-dual` |
+| a cut at `Dual64` | no row for the march at a dual; near `a-spline-crossing-at-a-dual-is-not-built` |
+
+Its times have rows in QUAD and SECTARMS, and the mesh's density is TESSLANE's
+`the-nurbs-lattice-share-is-not-chosen-by-measurement`.
+
+**Not measured:** ε other than 1e-9, the mesh and export at `Interval`, a
+one-wall turn at a dual, a Boolean whose own face runs through a pole.

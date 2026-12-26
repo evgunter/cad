@@ -24,7 +24,7 @@
 //! parameter, which bounds the extreme from the other side; the halving
 //! is capped at [`MOST_HALVINGS`], which bounds work: a reading the cap
 //! stops is still a bound, only a looser one (it was reached on pieces
-//! that can no longer shrink, `work/conic/the-conic-norms-halving-spins-to-its-cap-on-pieces-that-cannot-shrink.md`).
+//! that can no longer shrink, `work/curve/the-conic-norms-halving-spins-to-its-cap-on-pieces-that-cannot-shrink.md`).
 //! The rows are read as orthonormal where they are a frame ("A unit
 //! frame, by its type"), and as given otherwise.
 

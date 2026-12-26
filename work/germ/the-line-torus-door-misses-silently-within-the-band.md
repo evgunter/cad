@@ -86,3 +86,23 @@ and those poses refuse typed as on main. When this row lands, the guard
 can admit lines; an ellipse or a spline is still held by
 `tang/an-elliptic-edge-beside-a-glued-torus-circle-refuses-as-a-classification-invariant`'s
 finding.
+
+## Read 2026-12-26 (nothing run)
+
+- The cause reads the same on main. `depressed_quartic_roots`
+  (`crates/geom-brep/src/quartic.rs`) returns `Roots::Miss` as soon as the
+  count is 0, from the signs of `Δ`, `p` and `D`, with no length read.
+- The pose does not catch it first. The line arm in `curve_face/pose.rs`
+  answers `Pose::Isolated(Formed::LineTorus)` for every line and torus: it
+  has no `Apart` and no `Tangent` there, as it has for a wall or a sphere.
+- `curve_face::cross` has the gap as well as `line_quadric_roots`: both call
+  `line_method`, whose torus arm turns the `Miss` into a closed, empty root
+  list with no window (`Walked::of_core`). The sweep's `wall_crossing`
+  (`reduce.rs`) now reads `cross`.
+- `line_torus_roots` has other callers that this row does not name: the ray
+  casts in `topo::solid_contain` (two places) and `spiric_plane.rs`. A
+  clearance put in the shared core reaches them; one put in the line arm's
+  pose or in `line_method` does not.
+- The guard this row says can be lifted is still in `decided_glue`'s file, as
+  the closure `curve_beside_a_torus` (`boolean/glue.rs`).
+- Next step: choose where the clearance is read, with those callers in view.

@@ -350,7 +350,8 @@ impl crate::Say for BindingViolation {
             ),
             Self::Unpinned { refusal: None } => f.write_str(
                 "the f64 build of record records no content pin, so which revision it \
-                 read cannot be said; evaluate it with `EvalOptions::pin`",
+                 read cannot be said; evaluate the document again with its content pin \
+                 recorded",
             ),
             Self::Unpinned {
                 refusal: Some(refusal),

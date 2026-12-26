@@ -2,10 +2,11 @@
 id: an-island-on-an-open-spline-wall-is-not-merged-back
 kind: issue
 title: An island on an open spline wall is not merged back: its last rim edge has no bridge on the wall
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: parting/island-merge
 ---
 
 
