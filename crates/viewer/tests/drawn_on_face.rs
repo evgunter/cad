@@ -616,7 +616,7 @@ fn drawn_on_cap(
     doc: &Doc<ProfileProgram>,
     body: RecipeNodeId,
     end: CapEnd,
-    loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+    loops: Vec<pncad::document::LoopEntry<pncad::document::Formula>>,
     on: editor_core::OnFace,
     tol: Tol,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
@@ -686,7 +686,7 @@ fn an_empty_profile_stands_where_a_drawn_one_does() {
     let nearest = editor_core::OnFace::nearest;
     for end in [CapEnd::Start, CapEnd::End] {
         let (d0, empty) = drawn_on_cap(&doc, body, end, Vec::new(), nearest(), tol);
-        let disc = vec![common::circle_at([0.0, 0.0], 0.003)];
+        let disc = vec![common::circle_at([0.0, 0.0], 0.003).into()];
         let (d1, full) = drawn_on_cap(&doc, body, end, disc, nearest(), tol);
         let e = chart_of(&d0, empty, tol).unwrap_or_else(|e| panic!("{end:?}: empty charts: {e}"));
         let f = chart_of(&d1, full, tol).unwrap_or_else(|e| panic!("{end:?}: disc charts: {e}"));

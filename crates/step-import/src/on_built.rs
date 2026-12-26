@@ -17,7 +17,8 @@
 //! rounding of its own arithmetic, where the general one stops at its
 //! resolution, and in one evaluation. Neither is sampled, and the lesser
 //! of the two is the answer, so a closed form that reads its pair loosely
-//! decides nothing.
+//! decides nothing. One inside the band's zero also stops the general one,
+//! once a printed point is proved to stand about as far.
 //!
 //! - **any printed carrier on a built line**: the farthest from the
 //!   line of the printed carrier's cover over its trim
@@ -79,7 +80,7 @@ use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 use crate::entities::EdgeSpec;
 use crate::interpret::FileBand;
 use crate::recognize_curve::circle_locus_within;
-use crate::stand_off::{StandOff, settled, stand_off};
+use crate::stand_off::{StandOff, settled, stand_off_below};
 
 /// **How far the printed carrier stands off `built` over its trim**: the
 /// lesser of its pair's closed form ([`closed_form`]), where one serves
@@ -106,7 +107,8 @@ pub(crate) fn printed_within(spec: &EdgeSpec, built: &Curve3<f64>, zero: f64) ->
     if settled(closed, zero) || (by_controls && closed.sup <= zero) {
         return closed;
     }
-    let read = stand_off((&spec.carrier, (spec.t0, spec.t1)), built, None, zero);
+    // A closed form inside the zero decides; the search says how loose it is.
+    let read = stand_off_below((&spec.carrier, (spec.t0, spec.t1)), built, closed.sup, zero);
     StandOff {
         sup: read.sup.min(closed.sup),
         ..read

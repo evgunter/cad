@@ -947,6 +947,7 @@ fn coincident_over_extent<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(data.jointly(margin)),
         upper => Err(geom_core::ladder::data_beneath_sum(
             straddle,

@@ -144,7 +144,7 @@ use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
-    Interval, Margin, Real, Sign, SpanLocate as _, Vec3,
+    Interval, Margin, Real, SettledSign, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::carrier_net::SpanParam;
@@ -1016,15 +1016,15 @@ fn chart_composite(
 /// answers it.
 fn limb_verdict(
     limb: SsiLimb,
-    decided: Result<Decided, Indeterminate>,
+    decided: Result<impl Into<SettledSign>, Indeterminate>,
     definite: impl FnOnce() -> RefusedResidual,
     at: &mut Refused,
 ) -> Result<(), SsiError> {
-    match decided {
-        Ok(Decided {
+    match decided.map(Into::into) {
+        Ok(SettledSign {
             sign: Sign::Zero, ..
         }) => Ok(()),
-        Ok(Decided { margin, .. }) => {
+        Ok(SettledSign { margin, .. }) => {
             at.refusal = Some(LimbRefusal {
                 limb,
                 margin,
@@ -1057,7 +1057,7 @@ fn miss_verdict(
 ) -> Result<(), SsiError> {
     let decided = match decided {
         Ok(Miss::NotShown) => return Ok(()),
-        Ok(Miss::Shown(margin)) => Ok(Decided {
+        Ok(Miss::Shown(margin)) => Ok(SettledSign {
             sign: Sign::Positive,
             margin,
         }),
@@ -5655,7 +5655,13 @@ mod tests {
             Ok(()) => None,
             Err(other) => panic!("not the tube's refusal: {other}"),
         };
-        let zero = |margin| Some(Refused::Zero(Classified { margin, band }));
+        let zero = |margin| {
+            Some(Refused::Zero(Classified {
+                margin,
+                band,
+                predicate: super::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
+            }))
+        };
         let clear = |lo, hi| Clearance::Clear(Interval::from_bounds(lo, hi));
         let sliver = Clearance::Straddles(Interval::from_bounds(-1e-10, 2.5e-10));
         for (clearance, arm, levered) in [

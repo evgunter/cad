@@ -35,7 +35,8 @@ fn tilted_block(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -110,7 +111,8 @@ fn boss_on(
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -582,7 +584,8 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
                 Node::Profile(ProfileProgram {
                     loops: vec![
                         LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)])
-                            .expect("finite corners"),
+                            .expect("finite corners")
+                            .into(),
                     ],
                     ids: Vec::new(),
                     on: Some(DrawnOn {

@@ -55,7 +55,7 @@
 //! - a pending surface slot has no geometry and stays pending;
 //! - approximating surfaces: the offset description's base net and the
 //!   fit net by the full affine map, `d` negated under a reflection,
-//!   the window kept (`map_approx`); its slot carries the certificate
+//!   the window kept (`map_approx_under`); its slot carries the certificate
 //!   with the support it was derived on ([`crate::SurfaceSlot::carried`]).
 
 use std::sync::Arc;
@@ -294,7 +294,7 @@ fn map_frame<T: Real>(iso: &Isometry<T>, f: &geom::Frame<T>, axial: bool) -> geo
 /// An analytic frame's image is [`map_frame`]'s, a plane's normal the axial
 /// one.
 fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>, TransformError> {
-    let (map, hand) = (&iso.to_affine(), iso.hand());
+    let map = &iso.to_affine();
     let mapped = |f: &geom::Frame<T>, axial: bool| map_frame(iso, f, axial);
     Ok(match *s {
         // The normal is the face's outward side, so the inside-out
@@ -351,7 +351,7 @@ fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>,
         // certificate to re-derive and no fit door to reach
         // (`NurbsSurface::map_points` states what the caller owes).
         Surface::Nurbs(ref n) => Surface::Nurbs(Arc::new(n.map_points(|p| map.transform_point(p)))),
-        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, a))),
+        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx_under(iso, a))),
     })
 }
 
@@ -364,15 +364,6 @@ pub(crate) fn map_surface_under<T: Real>(
     map_surface(iso, s)
 }
 
-/// An approximating surface under `iso`: the slot's carrying door's
-/// map of the surface its certificate is about.
-pub(crate) fn map_approx_under<T: Real>(
-    iso: &Isometry<T>,
-    a: &geom::ApproxSurface<T>,
-) -> geom::ApproxSurface<T> {
-    map_approx(&iso.to_affine(), iso.hand(), a)
-}
-
 /// **The mapped approximating surface**: the offset description's base
 /// net and the fit net by the full affine map (weights and knots are
 /// invariants of it), `d` negated under a reflection, the window kept.
@@ -383,20 +374,39 @@ pub(crate) fn map_approx_under<T: Real>(
 /// under a reflection. The slot carries the certificate across with the
 /// support it was derived on, so the finish derives it again on the
 /// image (O5).
-fn map_approx<T: Real>(
-    map: &Affine3<T>,
-    hand: Hand,
+///
+/// A screw's wall maps by its frame and its curve. A reflection keeps the
+/// axis and the heights along it and turns the other way about it, so the
+/// climb changes sign: the image is a screw of the other hand.
+pub(crate) fn map_approx_under<T: Real>(
+    iso: &Isometry<T>,
     a: &geom::ApproxSurface<T>,
 ) -> geom::ApproxSurface<T> {
+    let map = &iso.to_affine();
     let old = a.spec();
-    let geom::SurfaceDescription::Offset { ref base, d } = old.description;
-    let base = Arc::new(base.map_points(|p| map.transform_point(p)));
-    let d = match hand {
-        Hand::Proper => d,
-        Hand::Improper => -d,
+    let handed = |x: T| match iso.hand() {
+        Hand::Proper => x,
+        Hand::Improper => -x,
+    };
+    let description = match &old.description {
+        geom::SurfaceDescription::Offset { base, d } => geom::SurfaceDescription::Offset {
+            base: Arc::new(base.map_points(|p| map.transform_point(p))),
+            d: handed(*d),
+        },
+        geom::SurfaceDescription::Screw(swept) => {
+            geom::SurfaceDescription::Screw(geom::SweptByScrew {
+                screw: geom::Screw {
+                    frame: map_frame(iso, &swept.screw.frame, false),
+                    climb: handed(swept.screw.climb),
+                },
+                curve: map_curve(iso, &swept.curve),
+                span: swept.span,
+                rise: swept.rise,
+            })
+        }
     };
     geom::ApproxSurface::new(geom::SurfaceSpec {
-        description: geom::SurfaceDescription::Offset { base, d },
+        description,
         fit: old.fit.map_points(|p| map.transform_point(p)),
         window: old.window,
     })
@@ -409,11 +419,16 @@ pub(crate) fn map_carrier<T: Real>(
     iso: &Isometry<T>,
     c: &Curve3<T>,
 ) -> Result<Curve3<T>, TransformError> {
+    Ok(map_curve(iso, c))
+}
+
+/// [`map_carrier`]'s map, which refuses nothing.
+fn map_curve<T: Real>(iso: &Isometry<T>, c: &Curve3<T>) -> Curve3<T> {
     let map = &iso.to_affine();
     // A conic's frame: the frame's own image under a motion, and under a
     // reflection the axial axis, so the image keeps its parameter.
     let frame = |f: &geom::Frame<T>| map_frame(iso, f, true);
-    Ok(match *c {
+    match *c {
         Curve3::Line(geom::Line { origin, dir }) => {
             Curve3::line(map.transform_point(origin), iso.turn(dir))
         }
@@ -457,7 +472,7 @@ pub(crate) fn map_carrier<T: Real>(
         Curve3::Periodic(ref n) => {
             Curve3::Periodic(Arc::new(n.map_points(|p| map.transform_point(p))))
         }
-    })
+    }
 }
 
 /// Applies the rigid motion to every geometric datum of `body`, returning

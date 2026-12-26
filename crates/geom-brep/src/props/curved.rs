@@ -5852,10 +5852,16 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
             sign: Sign::Positive,
             ..
         }) => Ok(()),
-        Ok(Decided { margin, .. }) => Err(CuspRefused::Zero {
+        Ok(Decided {
+            margin, predicate, ..
+        }) => Err(CuspRefused::Zero {
             what: what.key(),
             kind,
-            zero: crate::recourse::Classified { margin, band },
+            zero: crate::recourse::Classified {
+                margin,
+                band,
+                predicate,
+            },
         }),
         Err(cause) => Err(CuspRefused::Banded {
             kind,

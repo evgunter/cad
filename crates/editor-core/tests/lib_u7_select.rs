@@ -197,12 +197,12 @@ fn op_groups_partition_a_boxs_table() {
     assert_eq!(by_group(OpGroup::Boolean), 0, "no boolean in this recipe");
 }
 
-/// **A constrained path is EXACT in length.** A two-segment pattern
-/// never matches a one-segment name — composition is visible in the
-/// pattern or it is not there at all, which is what keeps
-/// a piece of a `RimEdge(..)` distinguishable from the whole.
+/// **A constrained path matches segment for segment.** A two-segment
+/// pattern never matches a one-segment name. What a pattern may leave
+/// out of a longer one is
+/// `a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into`'s.
 #[test]
-fn a_path_pattern_matches_length_for_length() {
+fn a_path_pattern_matches_segment_for_segment() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
     let two = Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]));

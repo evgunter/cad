@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, MarginDiag, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -1751,6 +1751,18 @@ impl crate::spline::SpanLocate for Interval {
         self.point_value()
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         arm.enclosure()
     }
@@ -1781,7 +1793,7 @@ impl crate::spline::SpanLocate for Interval {
 ///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`],
 ///   and asked whether it lies past the band, `−escalate < lo` and `hi < escalate` — no
 ///   enclosed value is past the band — [`Sign::Zero`];
-/// - anything else is [`Indeterminate`] with
+/// - anything else is [`OpenSign`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///
 /// Consequences, both deliberate: an enclosure *straddling* a region
@@ -1802,7 +1814,7 @@ impl crate::spline::SpanLocate for Interval {
 /// band is semantically indeterminate at *any* width, down to a point.
 /// That is what this impl classifies. A margin less a bound can still
 /// leave the band as the bound shrinks, so its decision asks more
-/// ([`Indeterminate::terminal_sliver`],
+/// ([`OpenSign::terminal_sliver`],
 /// [no smaller bound decides it](crate::Allowance::no_smaller_bound_decides)).
 /// [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
 /// domain-clamp `Invalid` (`Trv` from partial clamping) may cure under
@@ -1819,14 +1831,13 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let band = against.band();
         if !self.is_certified() {
-            return Err(Indeterminate {
+            return Err(OpenSign {
                 margin: MarginDiag::INVALID,
                 band,
-                predicate: None,
                 terminal_sliver: false,
             });
         }
@@ -1844,14 +1855,13 @@ impl Decide for Interval {
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides a plain reading.
             let terminal_sliver = margin.in_one_sliver(band);
-            return Err(Indeterminate {
+            return Err(OpenSign {
                 margin,
                 band,
-                predicate: None,
                 terminal_sliver,
             });
         };
-        Ok(Decided { sign, margin })
+        Ok(SettledSign { sign, margin })
     }
 }
 
@@ -2626,10 +2636,9 @@ mod tests {
         let band = band_1e9();
         assert_eq!(
             x.sign_within(band).map(|d| d.sign),
-            Err(Indeterminate {
+            Err(OpenSign {
                 margin: MarginDiag::INVALID,
                 band,
-                predicate: None,
                 terminal_sliver: false,
             })
         );
@@ -2718,10 +2727,9 @@ mod tests {
         for poisoned in [clamped, shifted] {
             assert_eq!(
                 poisoned.sign_within(band).map(|d| d.sign),
-                Err(Indeterminate {
+                Err(OpenSign {
                     margin: MarginDiag::INVALID,
                     band,
-                    predicate: None,
                     terminal_sliver: false,
                 })
             );
@@ -2741,10 +2749,9 @@ mod tests {
         // ...and the decision refuses, with the poison diagnostic.
         assert_eq!(
             downstream.sign_within(band).map(|d| d.sign),
-            Err(Indeterminate {
+            Err(OpenSign {
                 margin: MarginDiag::INVALID,
                 band,
-                predicate: None,
                 terminal_sliver: false,
             })
         );
@@ -2758,27 +2765,24 @@ mod tests {
     fn interval_boundary_table() {
         let band = band_1e9();
         let indeterminate = |lo: f64, hi: f64| {
-            Err(Indeterminate {
+            Err(OpenSign {
                 margin: MarginDiag::enclosure(lo, hi),
                 band,
-                predicate: None,
                 terminal_sliver: false,
             })
         };
         // Wholly inside one open sliver band: the classifier records it
         // terminal.
         let sliver = |lo: f64, hi: f64| {
-            Err(Indeterminate {
+            Err(OpenSign {
                 margin: MarginDiag::enclosure(lo, hi),
                 band,
-                predicate: None,
                 terminal_sliver: true,
             })
         };
-        let invalid = Err(Indeterminate {
+        let invalid = Err(OpenSign {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
             terminal_sliver: false,
         });
 
@@ -2787,7 +2791,7 @@ mod tests {
         let below_escalate = 1e-8f64.next_down();
 
         #[rustfmt::skip]
-        let table: &[(Interval, Result<Sign, Indeterminate>, &str)] = &[
+        let table: &[(Interval, Result<Sign, OpenSign>, &str)] = &[
             // -- Zero: the enclosure must be a SUBSET of [-zero, zero].
             (Interval::zero(),      Ok(Sign::Zero), "the exact point 0"),
             (iv(-1e-9, 1e-9),       Ok(Sign::Zero), "the entire coincidence region: closed inclusion"),

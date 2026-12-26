@@ -126,6 +126,7 @@ fn against<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
         Ok(geom_core::Decided {
             sign: Sign::Negative,
             margin,
+            ..
         }) => Against::Past(margin),
         Ok(_) => Against::Within,
         Err(undecided) => {
