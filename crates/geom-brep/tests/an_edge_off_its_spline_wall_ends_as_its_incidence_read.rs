@@ -27,11 +27,13 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::recourse::{INCIDENCE_UNSHOWN, Reading};
 use geom_brep::{
     CertCheck, CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
-    IncidenceRead, NurbsLane, Pcurve, RowRefusal, SharedRow, SplineChartRead, StatedImage,
-    Structural, SurfaceKey, SurfaceMiss, SurfacePair, pick_arc_rim,
+    IncidenceRead, NurbsLane, Pcurve, PcurveCache, RowRefusal, SharedRow, SplineChartRead,
+    StatedImage, Structural, SurfaceKey, SurfaceMiss, SurfacePair, pick_arc_rim,
 };
 use geom_core::lift::Embed;
-use geom_core::{CertifiedBounds, Certifies, Decide, FileCoincidence, Interval, Point3, Vec3};
+use geom_core::{
+    CertifiedBounds, Certifies, Decide, FileCoincidence, Interval, Point3, Real, Vec3,
+};
 
 const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
 
@@ -492,42 +494,83 @@ fn an_analytic_wall_in_band_does_not_hide_the_other_walls_miss() {
     }
 }
 
-/// **The reads that name a refusal leave none of their escalations on the
-/// node's record**, where a subdivision takes an escalation for the reason
-/// the node did not decide.
-#[test]
+/// How many readings of a carrier against a spline chart `work` leaves
+/// undecided on its record.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, test: the record the door leaves is what the row reads"
+    reason = "reader door, test: the record a door leaves is what the row reads"
 )]
+fn undecided_reads<R>(work: impl FnOnce() -> R) -> usize {
+    use SplineChartRead as Read;
+    use geom_core::decision::Names as _;
+    let names = [Read::Hull, Read::Foot, Read::Straddle].map(|read| Some(read.predicate()));
+    let (_, record) = geom_core::k_stats::detached(work);
+    let escalations = &record.recorded().escalations;
+    escalations
+        .iter()
+        .filter(|e| names.contains(&e.source.predicate))
+        .count()
+}
+
+/// **The reads that name a refusal leave none of their escalations on the
+/// node's record**, where a subdivision takes an escalation for the reason
+/// the node did not decide. What the door leaves is what the refusing lane
+/// read itself: nothing for a lane through a derived image, an arc's exact
+/// image's own incidence read, and a shared row's up to the first wall that
+/// refuses.
+#[test]
 fn a_read_that_names_a_refusal_leaves_no_escalation() {
+    let f = <Interval as Real>::from_f64;
     for (what, form, other, carrier, end) in LANES {
-        for (off, order) in [in_band(), 0.1]
+        // The order is the shared row's alone: its walls are read in turn.
+        let orders = match form {
+            Form::SharedRow => &ORDERS[..],
+            _ => &ORDERS[..1],
+        };
+        for (off, &order) in [in_band(), 0.1]
             .into_iter()
-            .flat_map(|off| ORDERS.map(|order| (off, order)))
+            .flat_map(|off| orders.iter().map(move |order| (off, order)))
         {
-            let (got, record) = geom_core::k_stats::detached(|| {
+            let door = undecided_reads(|| {
                 door::<Interval>((form, order), [other(off), wall()], &carrier(off), end)
+                    .expect_err(what)
             });
-            got.expect_err(what);
-            let reads = {
-                use SplineChartRead as R;
-                use geom_core::decision::Names as _;
-                [R::Hull, R::Foot, R::Straddle].map(|read| Some(read.predicate()))
+            let lifted: Curve3<Interval> = carrier(off).fixture_at(Embed);
+            let [other, wall] =
+                [other(off), wall()].map(|s| -> Surface<Interval> { s.fixture_at(Embed) });
+            let span = (f(0.0), f(end));
+            let row = |wall| {
+                pick_arc_rim(&rim(0.0).fixture_at(Embed), span, wall, band())
+                    .expect("the pick decides")
+                    .expect("a row of the wall")
             };
-            let of_the_read: Vec<_> = record
-                .recorded()
-                .escalations
-                .iter()
-                .filter(|e| reads.contains(&e.source.predicate))
-                .collect();
-            // A shared row's certificate reads the carrier's incidence
-            // itself, and its refusal rests on that.
-            assert!(
-                form == Form::SharedRow || of_the_read.is_empty(),
-                "{what}, {order:?}, {off:e} off: {} escalations of the read",
-                of_the_read.len()
-            );
+            let lane = undecided_reads(|| match form {
+                Form::Crossing => {}
+                Form::OnPair | Form::OnPairStated => {
+                    let stated = (form == Form::OnPairStated).then(|| row(&wall));
+                    geom_brep::plane_nurbs_incidence(
+                        &lifted,
+                        span,
+                        &other,
+                        &wall,
+                        stated.as_ref(),
+                        band(),
+                    )
+                    .map(drop)
+                    .expect_err(what);
+                }
+                Form::SharedRow => {
+                    let walls = match order {
+                        Order::Stated => [&other, &wall],
+                        Order::Swapped => [&wall, &other],
+                    };
+                    let _ = walls.into_iter().try_for_each(|wall| {
+                        PcurveCache::certify(row(wall), span.0, span.1, &lifted, wall, band())
+                            .map(drop)
+                    });
+                }
+            });
+            assert_eq!(door, lane, "{what}, {order:?}, {off:e} off");
         }
     }
 }

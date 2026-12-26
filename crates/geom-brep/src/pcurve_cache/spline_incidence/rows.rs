@@ -530,7 +530,7 @@ fn a_point_is_shown_in_band_only_where_the_walk_settles_it() {
     let band = run_band();
     let middle = 0.5 * (band.zero() + band.escalate());
     assert!(shown(1.0 + middle));
-    assert!(shown(Interval::from(1.0 + middle)));
+    assert!(shown(Interval::from_bounds(1.0 + middle, 1.0 + middle)));
     assert!(!shown(Interval::from_bounds(
         1.0 + middle,
         1.0 + 4.0 * band.escalate()
