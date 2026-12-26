@@ -377,7 +377,7 @@ class ValidationFinding:
     - `ring_contact_kind` — how a ring meets its face's own outer loop,
       or another ring of that face (`"vertex_vertex"`,
       `"vertex_on_edge"`, `"vertex_on_ring_edge"`, `"edge_along_edge"`,
-      `"edge_edge_point"`, `"circle_circle"`).
+      `"edge_edge_point"`).
       The word says where the ring has to move: a shared position one
       vertex clears, a shared arc no single vertex move separates, or
       a crossing or touching point no vertex carries.
@@ -776,6 +776,29 @@ class MateError(PncadError):
 
     variant: str
     fault: MateFault
+
+class NoFinerMate(PncadError):
+    """No one mate says what two say together (`Doc.finer_mate`).
+
+    `variant` is the stable tag. A mate that refuses alone keeps the word
+    of that refusal, and `which` says which of the two it is, `held` or
+    `by`: `mate_unoriented` (a plane or an axis mate with no sense, or a
+    flag mate with one), `mate_kinds_differ`, `mate_reversed`,
+    `mate_unread` (a side that reads what the document does not hold) and
+    `mate_side_unevaluated`, with the `side` and the `error` tag of its
+    own refusal. For the two together: `one_mate_enough` (`which` holds
+    what the other asks: write it alone), `no_finer_pose` (they do not cross
+    on `side`, `error`), `mates_opposite` (write the other sense in one of
+    them), `axis_not_square` (a pivot leaves a turn that the plane mate
+    does not: write a frame through the axis and a point), `mates_misfit`
+    (no copy holds both), `one_mate_unwritten` (a `side` that no document
+    stores) and `mates_undecided` (within the tolerance).
+    An attribute is `None` where the reason has none."""
+
+    variant: str
+    which: Optional[str]
+    side: Optional[MateSide]
+    error: Optional[str]
 
 class ProductError(PncadError):
     """The whole-document gather refused. A product is the body the
@@ -3211,11 +3234,29 @@ class PoseDef:
         face, a curved edge, an edge of another face, and an edge the
         face lies on both sides of refuse `pose_read` at `evaluate`."""
     @staticmethod
-    def cut(plane: _PoseRead, by: _PoseRead) -> PoseDef:
-        """A plane cut by a plane, a flag: `plane` whole, the line `by`
-        crosses it in, and the side of that line behind `by`, where the
-        material of a face read as `by` is. The two faces need share no
-        edge. Parallel planes refuse `pose_degenerate` at `evaluate`."""
+    def cut(pose: _PoseRead, by: _PoseRead) -> PoseDef:
+        """A pose cut by one that crosses it: `pose` held whole, and `by`
+        read only for what `pose` leaves open.
+
+        - A plane cut by a plane is a flag: the line the two cross in, and
+          the side of it behind `by`, where the material of a face read as
+          `by` is. The two faces need share no edge. Its `"line"` is the
+          axis the two planes meet in,
+          `RoleRead(PoseDef.cut(a, b), "line")`.
+        - A plane cut by an axis, or an axis cut by a plane, is a pivot on
+          the first, at the point where they cross.
+        - A flag cut by a plane is a frame: its origin where the flag's
+          line crosses the plane, `z` the flag's normal and `x` along its
+          line.
+
+        So three faces place a block in a corner, with no value left:
+        `cut(cut(bottom, side), front)` mated to the same of the plate's,
+        its first plane flipped inside, `cut(cut(flip(top), side), front)`,
+        for the two that face each other. A flip of the whole frame is
+        another turn, about its x, and stands the block across the line.
+
+        Any other pair refuses `pose_shape` at the edit, and two that do
+        not cross refuse `pose_degenerate` at `evaluate`."""
     @staticmethod
     def pivot(at: _BodyArg, name: str) -> PoseDef:
         """A pivot, an axis with a point on it: a circular edge's axis
@@ -3247,10 +3288,6 @@ class PoseDef:
         """The frame through an axis and a point: origin the foot of the
         point on the axis, `z` the axis, `x` towards the point. A point
         on the axis refuses `pose_degenerate` at `evaluate`."""
-    @staticmethod
-    def meet(a: _PoseRead, b: _PoseRead) -> PoseDef:
-        """The axis two planes meet in. Parallel planes refuse
-        `pose_degenerate` at `evaluate`."""
     @staticmethod
     def flip(pose: _PoseRead) -> PoseDef:
         """The opposite sense of any pose but a point (a flag keeps the
@@ -4854,6 +4891,22 @@ class Doc:
         bundle's order. Raises `EditError`
         (`constraint_on_non_placement`) for a node that holds no bundle,
         and (`unknown_node`) for one this document does not hold."""
+
+    def finer_mate(
+        self, held: Mate, by: Mate, *, resolver: Optional[Workspace] = None
+    ) -> Mate | None:
+        """The one mate that says what `held` and `by` say together, or
+        `None` where their kinds make none in this order: a flag mate for
+        two plane mates, a pivot mate for a plane and an axis mate, a
+        frame mate for a flag and a plane mate or an axis and a point
+        mate. `held` is held whole, and `by` places only what `held`
+        leaves open. A pivot mate keeps `held`'s sense; in a flag or a
+        frame mate, a `to` pose is flipped where its mate is opposed.
+        Three plane mates are one frame mate, asked twice.
+
+        It evaluates the document and writes the mate only where every
+        place it leaves the copy holds both. `resolver=` reads an
+        instance's part. Raises NoFinerMate."""
 
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
@@ -7751,7 +7804,9 @@ class MateFault:
     A bundle's two faults name the placement and its constraints:
     `mate_overconstrained` carries `placement`, `constraints` (each an
     equation of which the rest of the bundle already fixes) and `free`
-    (how many of the copy's six freedoms the bundle leaves);
+    (how many of the copy's six freedoms the bundle leaves), and, where
+    one mate says what those constraints say together, its `finer_kind`
+    and the `finer_order` they are taken in (`Doc.finer_mate` writes it);
     `mate_unpinned` carries `placement` and `free`.
     `mate_not_on_the_copy` names the `mate` whose
     `on` does not read its copy; `mate_kinds_differ` the `mate` and its
@@ -7795,6 +7850,16 @@ class MateFault:
     def free(self) -> Optional[int]:
         """How many of the copy's six freedoms an over-constrained
         bundle leaves (`mate_overconstrained`)."""
+
+    @property
+    def finer_kind(self) -> Optional[str]:
+        """The kind of the one mate that says what `constraints` say
+        together, where their poses cross: `"flag"` for two planes."""
+
+    @property
+    def finer_order(self) -> Optional[list[MateRef]]:
+        """The mates that one says, the one held whole first and each
+        after it read for what those before leave open."""
 
     @property
     def on_kind(self) -> Optional[str]: ...
