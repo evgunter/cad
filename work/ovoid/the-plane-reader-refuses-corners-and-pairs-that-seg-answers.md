@@ -2,10 +2,11 @@
 id: the-plane-reader-refuses-corners-and-pairs-that-seg-answers
 kind: issue
 title: The plane reader refuses corners and clear pairs that seg answers
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P0
 cost: H
+branch: ovoid/reader-answers-corners
 ---
 
 Found by the seg differential (`crates/profile/tests/common/plane_differential.rs`,
