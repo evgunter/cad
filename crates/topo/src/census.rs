@@ -15480,6 +15480,17 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             .filter(|(.., held)| !held.is_empty())
             .collect::<Vec<_>>()
     };
+    // A spline wall that a record puts on a plane of the other solid is clear
+    // of what lies behind that plane beside the touch
+    // ([`point::clear_beside_touch`]). The record proposes the plane, and the
+    // wall's certificate is what clears.
+    let beside_touch = |a: FK, b: FK| {
+        [(a, b), (b, a)].into_iter().any(|(wall, face)| {
+            (declared.faces.iter())
+                .filter(|(named, _)| *named == wall)
+                .any(|&(_, on)| point::clear_beside_touch(body, (wall, on), face, band))
+        })
+    };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
     // gap test below clears, so pruning it loses nothing; a face with
@@ -15634,7 +15645,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                 } else {
                                     let parts = face_pair::faces_parted(x, y, &[], pad, band);
                                     refused = parts.is_none();
-                                    parts == Some(true)
+                                    parts == Some(true) || beside_touch(a.face, b.face)
                                 };
                                 Ok::<_, core::convert::Infallible>(if parts {
                                     Ok(Sign::Positive)
