@@ -80,9 +80,9 @@ fn blade(
 
 /// How many times `recorded` certified an arc rim's image on a wall. The
 /// arc rim's certificate alone asks whether its edge lies in the image's
-/// arc, once at each end of the edge. What a search read inside a candidate
-/// that it did not find clear is left out: a clear one's readings are on no
-/// record, so whether they show there turns on ε.
+/// arc, once at each end of the edge. What a search read of a candidate is
+/// left out: the record keeps none of it where the candidate is clear and no
+/// margin fell in band on the way, so whether it shows turns on ε.
 fn arc_rim_certificates(recorded: &geom_core::k_stats::Recorded) -> usize {
     use geom_core::k_stats::MarkItem;
     let mut marks = recorded.marks.iter().peekable();

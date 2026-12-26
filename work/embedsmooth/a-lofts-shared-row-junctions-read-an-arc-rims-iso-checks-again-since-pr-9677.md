@@ -40,3 +40,25 @@ Left here: the sheath's 56 against 52.
 The sheath's row reads 40 on main at `b1937ce5c9` (2026-12-25, ATREST's PR 10814, which reads the same), under both the pin's 56 and the 52 that it asserts, so its pin is red. Which reads went is not traced.
 
 2026-12-25 (LATHE): the sheath on its blade now reads 40 checks, not 56, so its pin (56 against 52) fails: the same at c1fc8c4d34, 5d48996db2 and b0cdf9520a. Not bisected. Which 16 checks are gone, and whether another reader still makes them, was not looked at: that comes before the count is pinned again.
+
+## Closed
+
+**No check went away. PR 10503 took 16 of them off the record** (merge `a2fb4141477`, 2026-12-25; its first parent reads 56 and it reads 40). Traced with a backtrace at each read (hosted, default ε): all 56 are still made on main, at the same places.
+
+The interior-loop guard reads each face pair for its section, and PR 10503 made that walk a search (`walk_pairs` in `crates/topo/src/boolean/ops.rs`, through `k_stats::read_candidate`). A candidate read clear leaves no verdict on the record. Two of the pairs here share a rim, and before a rim is handed to the section it is certified on both walls (`certify_side_row`). That is four certificates of four checks each, the 16. They still run, and a rim whose certificate refuses is not handed over. At the least ε the pair at rim 1 is clear too, but beside two margins in band (`MarchRead::SettleResidual`), and a candidate with an escalation keeps its record. So its eight stay, and the count is 48.
+
+What the 56 are, in each operand order:
+
+| reads | made by | on the record |
+|---|---|---|
+| 16 | the guard's certificate of each of two rims on two walls | only where a margin fell in band |
+| 4 | the graft's certificate of two struts, each on the two walls that it parts | yes |
+| 4 | the same two struts, certified again where the zip moves an end onto its partner | yes |
+| 16 | the seam's dihedral at the result's edge, which derives each rim's image on each wall with its certificate (`seam_face_at`) | yes |
+| 16 | the shared row's certificate, of the same four images (`run_checks`) | yes |
+
+The four extra since PR 9677 are the struts' second images: a strut was one wall's image, and it is now the row of both walls, as in the arc wall's half above.
+
+**The count is gone from the row.** It summed struts, rims and a search's record, and it turned on ε. The row now counts the certificates of an arc rim's image outside any search, by a reading that no other certificate makes (`IsoImageRead::ArcSpan`): eight, two rims by two walls by two readers. It goes red at ten where a rim is certified again, and at four where the dihedral takes its image uncertified; both were run.
+
+**The pin hid a second change.** Since PR 10925 the union refuses at that rim with `ContactTurns`, which names the stretch where the crossing changes sign, and no longer with `NotTransverse`. The row now asserts that stretch, at the first of the two points where the walls touch.
