@@ -19,7 +19,8 @@ faces turn within one span, `contact::decide_cover`
 (`crates/geom-brep/src/contact.rs`) counts the lean however short it is. On an
 edge two centimetres long, at an arm of a metre, whose sine runs straight from
 −20ε to 0.9, the lean ends 0.44ε from the vertex, and the cover answers
-`Contact::Mixed` between 2⁻²⁷ and 2⁻²⁴ of the edge. The edge refuses as `MixedDihedral`.
+`Contact::Mixed` between 2⁻²⁷ and 2⁻²⁴ of the edge. The edge refuses
+as `MixedDihedral`.
 
 **What it is not.** No answer is wrong of a body that stands; more is refused
 than C7 asks. The reader before the two lengths did not concede such a lean
@@ -28,5 +29,4 @@ either. No body that needs it is known.
 **What closes it.** A piece beside an end of the edge whose length along the
 edge is decided within the band, from above, counts toward neither length.
 The cover has to know which pieces lie at the edge's ends (a closed rim has
-none) and how long each is along the edge, which a row's cut can tell
-(`Walls::run`) and an analytic one's cannot yet.
+none) and how long each is along the edge, and a piece holds neither.
