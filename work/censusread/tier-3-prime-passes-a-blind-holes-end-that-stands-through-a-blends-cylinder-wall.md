@@ -2,7 +2,8 @@
 id: tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall
 kind: issue
 title: validate_pseudomanifold passes a body whose blind hole's end stands outside it, its edges through a cylinder wall
-status: open
+status: parked
+blocked_on: [the-at-rest-gate-certifies-embedding]
 opened: 2026-12-26
 priority: P0
 cost: M
@@ -110,13 +111,17 @@ wall it says nothing: it answers `Crosses` on the barrel with no hole too,
 which is
 `work/embedwalk/a-face-across-a-closed-spline-walls-seam-is-read-as-crossing-itself.md`.
 
-## What is open
+## Decided: it waits for the gate (orchestrator, 2026-12-26)
 
-Whether this waits for the gate, or `validate_pseudomanifold` asks the question
-first and refuses on `Crosses`. No operation was found that calls the free
-function: outside tests a search shows the Python `validate_pseudomanifold`
-alone, and an assembly's gate reaches the census by another path. So a finish
-would pay nothing for it. Two things would have to be settled:
-`Crosses` is false on the closed spline wall, and the question is handed no
-records, so a solid that touches itself on record has to be left out or read
-as the gate's branch reads it.
+The gate asks the one question that finds these bodies, at the door that every
+operation goes through (`work/embedgate/the-at-rest-gate-certifies-embedding.md`,
+P0, in flight). When it lands, the bodies of `pierced_wall_probe.rs` become
+pinned rows and this row closes.
+
+No interim door is built. `validate_pseudomanifold` could ask the question first
+and refuse on `Crosses`, but no operation calls it: outside tests a search shows
+the Python `validate_pseudomanifold` alone, and an assembly's gate reaches the
+census by another path. So `finish` would pass these bodies still, while the
+closed spline walls, where `Crosses` is false, and the solids that touch
+themselves on record, which the question is handed no records for, would be
+refused.
