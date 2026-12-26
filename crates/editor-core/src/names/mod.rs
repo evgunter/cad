@@ -46,6 +46,7 @@ mod seam_pair;
 mod select;
 mod successor;
 mod table;
+mod tool_edges;
 pub(crate) mod words;
 
 pub use attribute::{CarriedAs, NameOrigin, SegOrigin, attribute, origin};
