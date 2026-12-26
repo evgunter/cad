@@ -4406,7 +4406,9 @@ class DocEdit:
         `strut_ids_refused`."""
 
     @staticmethod
-    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
+    def set_param(
+        node: NodeId, slot: str, value: _SlotArg | _PoseRead | IndexedRead | Pose2Def
+    ) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
         `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
@@ -4425,15 +4427,20 @@ class DocEdit:
         here; the `bind_*_param` trio is where they are edited.
 
         An operand is a slot too: at an operand's word (`profile`,
-        `target`, `from`, `cut`, `input`, ...) the value is a read — a
-        `NodeId`, read at its output in that seat, or a `Var` — and the
-        node reads it from then on. A subtract's `tool` is the slot word
-        `cut` (`tool` is a split's plane). A placement's target is the
+        `target`, `from`, `source`, ...) the value is the read that the
+        node's constructor takes there: a `NodeId`, read at
+        its output in that seat, a `Var`, a `PoseDef`, a `RoleRead`, a
+        `PickRead` or a member `xs[i]`. The node reads it from then on,
+        in place of what it read, the role and the indices of that read
+        included. The names that a blend's `selection`, a shell's `open`
+        and a draft's `walls` take in their constructors are not taken
+        here. The word `tool` is a split's plane. A placement's target is the
         word `target_space`: re-targeting it is admitted, and a read it
         leaves across two spaces is reported (`stranded_space`) and
-        refuses `space_mismatch` at evaluation. A loft's `section` and a
-        union's or an intersect's `member` carry a position the word
-        does not; `set_members` writes those lists whole. The line a
+        refuses `space_mismatch` at evaluation. A loft's `section`, a
+        union's or an intersect's `member` and a subtract's `cut` carry a
+        position the word does not; `set_members` writes those lists
+        whole. The line a
         revolve turns about is the word `axis_line`, and its value a
         `Pose2Def`.
 
