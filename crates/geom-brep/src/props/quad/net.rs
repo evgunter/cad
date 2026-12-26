@@ -399,9 +399,14 @@ impl PatchRect {
     }
 }
 
+/// The one number a weight's bracket holds, or `None` where it holds more.
+fn one_number(w: Interval) -> Option<f64> {
+    w.ends().and_then(geom_core::Ends::point)
+}
+
 /// **A patch's bracketed control net over its two knot vectors**, with
 /// its weights: one [`TensorChannels`] of four channels — the position
-/// `(x, y, z)` and the weight as a point bracket — over the caller's
+/// `(x, y, z)` and the weight, each its bracket — over the caller's
 /// vectors, borrowed. [`PatchNet::new`] checks the counts once, so no
 /// door reads a net beside vectors it is related to by count alone.
 #[derive(Clone, Debug)]
@@ -424,6 +429,22 @@ impl<'a> PatchNet<'a> {
         control: &[RVec3],
         weights: &[f64],
     ) -> Result<Self, PropsError> {
+        let weights: Vec<Interval> = weights.iter().map(|&w| pt(w)).collect();
+        Self::enclosed(kv_u, kv_v, control, &weights)
+    }
+
+    /// [`Self::new`] at weights held as enclosures.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`], a weight that certifies no two ends being one that
+    /// is not finite.
+    pub fn enclosed(
+        kv_u: &'a KnotVector,
+        kv_v: &'a KnotVector,
+        control: &[RVec3],
+        weights: &[Interval],
+    ) -> Result<Self, PropsError> {
         let nv = kv_v.control_count();
         let extent = kv_u.control_count().checked_mul(nv);
         if extent != Some(control.len()) || weights.len() != control.len() {
@@ -432,9 +453,8 @@ impl<'a> PatchNet<'a> {
                        weights are not one per control point",
             });
         }
-        // A point bracket holds a finite weight exactly; a non-finite
-        // one has no point to hold.
-        if weights.iter().any(|w| !w.is_finite()) {
+        // A number that is not finite has no bracket to hold it.
+        if weights.iter().any(|w| w.ends().is_none()) {
             return Err(PropsError::QuadratureUnsupported {
                 what: "a patch net with a non-finite weight",
             });
@@ -443,7 +463,7 @@ impl<'a> PatchNet<'a> {
             net: TensorChannels::from_fn(kv_u, kv_v, |i, j| {
                 let k = i * nv + j;
                 let c = control[k];
-                [c[0], c[1], c[2], pt(weights[k])]
+                [c[0], c[1], c[2], weights[k]]
             }),
         })
     }
@@ -463,30 +483,31 @@ impl PatchNet<'_> {
     }
 
     /// Control point `(i, j)` and its weight.
-    pub(super) fn at(&self, i: usize, j: usize) -> (RVec3, f64) {
+    pub(super) fn at(&self, i: usize, j: usize) -> (RVec3, Interval) {
         let [x, y, z, w] = self.net.channels().map(|c| c.net().get(i, j));
-        ([x, y, z], certified_lo(w))
+        ([x, y, z], w)
     }
 
-    /// `f` of the weights, row-major, as the point brackets that hold
-    /// them exactly: `lo()` is the weight.
+    /// `f` of the weights, row-major. Two of them are compared as numbers
+    /// alone ([`one_number`]): equal brackets may hold two weights.
     pub(super) fn with_weights<R>(&self, f: impl FnOnce(&[Interval]) -> R) -> R {
         let [.., w] = self.net.channels();
         f(w.net().as_flat())
     }
 
-    /// Whether the weights are not one constant ([`constant_weight`],
-    /// on exact `f64` structure, C6).
+    /// Whether the weights are not one constant ([`constant_weight`]). A
+    /// weight that is not a number leaves that unshown, and a net is read
+    /// as rational then, which a constant one may be.
     pub(super) fn is_rational(&self) -> bool {
         self.with_weights(|ws| {
-            let values: Vec<f64> = ws.iter().map(|&w| certified_lo(w)).collect();
-            constant_weight(&values).is_none()
+            let values: Option<Vec<f64>> = ws.iter().map(|&w| one_number(w)).collect();
+            values.is_none_or(|values| constant_weight(&values).is_none())
         })
     }
 
     /// The three channels of `f` over the net's vectors, `f` read at
     /// each control point and its weight.
-    pub(super) fn map_points(&self, f: impl Fn(RVec3, f64) -> RVec3) -> TensorChannels<'_, 3> {
+    pub(super) fn map_points(&self, f: impl Fn(RVec3, Interval) -> RVec3) -> TensorChannels<'_, 3> {
         TensorChannels::from_fn(self.knots_u(), self.knots_v(), |i, j| {
             let (c, w) = self.at(i, j);
             f(c, w)
@@ -501,19 +522,16 @@ impl PatchNet<'_> {
     /// The homogeneous net `A = w·P` — the numerator of the quotient
     /// statement `S = A/w` both rational lanes read.
     pub(super) fn homogeneous(&self) -> TensorChannels<'_, 3> {
-        self.map_points(|c, w| {
-            let rw = pt(w);
-            [rw * c[0], rw * c[1], rw * c[2]]
-        })
+        self.map_points(|c, w| [w * c[0], w * c[1], w * c[2]])
     }
 
     /// The weight net `w` as channel 0, the other two structural zeros.
     pub(super) fn weight_net(&self) -> TensorChannels<'_, 3> {
-        self.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()])
+        self.map_points(|_, w| [w, Interval::zero(), Interval::zero()])
     }
 
-    /// The refusal of a rational net with a non-positive weight, on
-    /// exact `f64` structure (C6): the rational hull property IS the
+    /// The refusal of a rational net with a weight that is not positive for
+    /// every member: the rational hull property IS the
     /// positive-weight hypothesis, so it is a refusal, not a tolerance.
     ///
     /// # Errors
@@ -531,20 +549,24 @@ impl PatchNet<'_> {
         Ok(())
     }
 
-    /// Whether every row of weights is one value along `v` (exact `f64`
-    /// structure, C6): then `w = w(u)` and `f = N/w(u)³` leaves `v` to a
-    /// polynomial numerator, which both rational lanes integrate exactly.
+    /// Whether every row of weights is shown to be one value along `v`:
+    /// then `w = w(u)` and `f = N/w(u)³` leaves `v` to a polynomial
+    /// numerator, which both rational lanes integrate exactly. A row with a
+    /// weight that is not a number is not shown so, and takes the lane for
+    /// weights that vary both ways.
     pub(super) fn weights_constant_along_v(&self) -> bool {
         let nv = self.knots_v().control_count();
         nv > 0
             && self.with_weights(|ws| {
-                ws.chunks_exact(nv)
-                    .all(|row| row.iter().all(|&x| certified_lo(x) == certified_lo(row[0])))
+                ws.chunks_exact(nv).all(|row| {
+                    one_number(row[0])
+                        .is_some_and(|w| row.iter().all(|&x| one_number(x) == Some(w)))
+                })
             })
     }
 
-    /// Whether every column of weights is one value along `u` (exact
-    /// `f64` structure, C6): [`Self::weights_constant_along_v`] of the
+    /// Whether every column of weights is shown to be one value along
+    /// `u`: [`Self::weights_constant_along_v`] of the
     /// [transposed](Self::transposed) net.
     pub(super) fn weights_constant_along_u(&self) -> bool {
         self.transposed().weights_constant_along_v()
@@ -980,6 +1002,33 @@ mod tests {
     use super::*;
 
     use geom_core::test_support::RawEnds as _;
+
+    /// **Equal brackets are no one weight.** Rows of one number along `v`
+    /// are constant there. Rows of one bracket are not shown to be, since a
+    /// member may take two weights in it, and a net of them is rational.
+    #[test]
+    fn a_row_of_equal_brackets_is_not_constant_along_it() {
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let control =
+            [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]].map(|[x, y]| [x, y, 0.0].map(pt));
+        let read = |a: Interval, b: Interval| {
+            let net = PatchNet::enclosed(&kv, &kv, &control, &[a, a, b, b]).unwrap();
+            net.weights_positive().unwrap();
+            let along = (
+                net.weights_constant_along_v(),
+                net.weights_constant_along_u(),
+            );
+            (net.is_rational(), along)
+        };
+        let wide = Interval::from_bounds(0.9, 1.1);
+        assert_eq!(read(pt(1.0), pt(1.0)), (false, (true, true)));
+        assert_eq!(read(pt(1.0), pt(0.7)), (true, (true, false)));
+        assert_eq!(read(pt(1.0), wide), (true, (false, false)));
+        assert_eq!(read(wide, wide), (true, (false, false)));
+        let reaches_zero = Interval::from_bounds(0.0, 1.0);
+        let net = PatchNet::enclosed(&kv, &kv, &control, &[reaches_zero; 4]).unwrap();
+        assert!(net.weights_positive().is_err());
+    }
 
     /// `dir`'s knots and degree.
     fn structure(dir: &Dir) -> (&[f64], usize) {

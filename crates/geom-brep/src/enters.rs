@@ -217,7 +217,7 @@ pub(crate) fn collapsed_arm(
         geom_core::Decided {
             sign: refused?,
             margin: diag.margin,
-            predicate: diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+            predicate: diag.predicate,
         },
         diag.band,
     )
@@ -973,7 +973,7 @@ mod tests {
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::EntersArm.erased()))
+            (LeverRung::Arm, EntersRead::EntersArm.erased())
         );
     }
 
@@ -1079,7 +1079,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.erased())),
+            (LeverRung::Reading, EntersRead::Enters.erased()),
             "an infinite dir escalates"
         );
     }
@@ -1092,7 +1092,7 @@ mod tests {
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.erased()))
+            (LeverRung::Reading, EntersRead::Enters.erased())
         );
     }
 
@@ -1203,7 +1203,7 @@ mod tests {
         };
         assert_eq!(
             (e.rung, e.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::WallBendArm.erased()))
+            (LeverRung::Arm, EntersRead::WallBendArm.erased())
         );
     }
 
@@ -1310,7 +1310,7 @@ mod tests {
             panic!("the sine 0.99 reads zero");
         };
         let diag = p.sense().unwrap_err().diag();
-        assert_eq!(diag.predicate, Some(EntersRead::Enters.erased()));
+        assert_eq!(diag.predicate, EntersRead::Enters.erased());
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }
 }

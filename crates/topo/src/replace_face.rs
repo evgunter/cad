@@ -2841,7 +2841,8 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             return Err(refused);
         }
         let rooted = |v| corners.rooted.contains(&v);
-        if plan.ends.is_none() {
+        let derived = plan.ends.is_none();
+        if derived {
             end_derived(plan, &moved, band, tol, T::spline_foot())?;
         } else if rooted(plan.start) || rooted(plan.end) {
             // A transported edge whose corner a root placed ends there.
@@ -2856,6 +2857,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             |v| moved.get(&v).copied(),
             band,
         )?;
+        if derived {
+            held_to_its_reading(plan, band)?;
+        }
     }
     // ---- Decide: the apex window again, on the boundary as derived. ----
     // The window above shifts the face's old rims by the action's own
@@ -6398,19 +6402,30 @@ fn is_used_up<T: Decide>(
     matches!(gone, Ok(true))
 }
 
-/// **A derived edge's ends, and what is read again over the edge it
-/// became**: [`read_ends`] puts its ends at its corners; then, over the
-/// edge's own span, a line pair through a cone's apex is read again
-/// ([`pair_over_its_span`]) and the edge is held inside the ball its
-/// section was read across ([`inside_its_reading`]).
-pub(crate) fn end_derived<T: Decide + geom::StoresFoot>(
+/// **A derived edge's ends**: [`read_ends`] puts them at its corners. The
+/// edge is not known to be the pair's own until
+/// [`held_to_its_reading`] has asked.
+pub(crate) fn end_derived<T: Decide>(
     plan: &mut EdgePlan<T>,
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
     tol: Tol,
     spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<(), ReplaceFaceError<T>> {
-    read_ends(plan, moved, None, band, tol, spline_foot)?;
+    read_ends(plan, moved, None, band, tol, spline_foot)
+}
+
+/// **An edge that [`end_derived`] ended is where its section was read**
+/// ([`pair_over_its_span`], [`read_over_itself`]). Asked once its corners
+/// are known to be in order ([`corners_in_order`]): the region of an edge
+/// that runs backwards on a loop is not its own, but the loop's whole.
+/// Over the edge's own span, a line pair through a cone's apex is read
+/// again, and the edge is held inside the ball its section was read across
+/// ([`inside_its_reading`]), or read again over itself.
+pub(crate) fn held_to_its_reading<T: Decide + geom::StoresFoot>(
+    plan: &mut EdgePlan<T>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
     if plan.apex_pair.is_none() && plan.read_over.is_none() {
         return Ok(());
     }
@@ -7747,13 +7762,13 @@ mod pose_reach_rows {
     }
 
     /// **The staged loop's ends hold the edge inside its reading**
-    /// ([`super::end_derived`]): the ruling row's derived plan, its
+    /// ([`super::held_to_its_reading`]): the ruling row's derived plan, its
     /// corner moved onto the moved ruling, ends there and stands inside
     /// the ball it was read over. Read over a ball of radius `0.01` about the
     /// old edge's middle, which the moved corner stands `≈ 0.1` from, the
     /// same plan is asked again over the edge itself, and is served. It
     /// refuses off its reading where the pair there meets elsewhere, and
-    /// where nothing is left to ask. An `end_derived` that does not ask
+    /// where nothing is left to ask. A `held_to_its_reading` that does not ask
     /// containment, or takes any second answer: red.
     #[test]
     fn a_derived_edge_ended_off_its_reading_refuses_typed() {
@@ -7771,7 +7786,8 @@ mod pose_reach_rows {
                 band(),
                 geom_core::Tol::witness(),
                 None::<geom_core::NoLane>,
-            )
+            )?;
+            super::held_to_its_reading(plan, band())
         };
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
         end(&mut plan).unwrap_or_else(|e| panic!("inside its reading, got {e:?}"));
@@ -8166,7 +8182,7 @@ mod pose_reach_rows {
                         matches!(
                             got,
                             Err(geom_brep::SectionError::Escalated(ref d))
-                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
+                                if d.predicate == geom_brep::SectionPoseRead::ConeCylinderParallel.erased()
                         ),
                         "k = {k} ({label}): the tilt is in band, escalated: {got:?}"
                     );
@@ -8977,7 +8993,7 @@ mod spline_corner {
             matches!(
                 &got,
                 Err(ReplaceFaceError::Escalated { source })
-                    if source.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())
+                    if source.predicate == crate::replace_face::ReplaceFaceRead::VertexAgreement.erased()
             ),
             "a gap of {gap:e} escalates, got {got:?}"
         );
@@ -9300,7 +9316,7 @@ mod spline_corner {
             } else {
                 geom_brep::CompositeRead::PastTheBand
             };
-            let in_band = |d: &geom_core::Indeterminate| d.predicate == Some(read.erased());
+            let in_band = |d: &geom_core::Indeterminate| d.predicate == read.erased();
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
                 "{name}: a derived section passes it over: {:?}",
@@ -9787,7 +9803,7 @@ mod corner_rows {
         );
         let straddle = pair(0.5 * eps, reach(4.0 * eps));
         assert!(
-            matches!(&straddle, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())),
+            matches!(&straddle, Err(d) if d.predicate == crate::replace_face::ReplaceFaceRead::VertexAgreement.erased()),
             "some candidate within ε and some past it: {straddle:?}"
         );
         assert!(
@@ -9836,10 +9852,7 @@ mod corner_rows {
             let Err(diag) = got else {
                 unreachable!("the ends part: {got:?}")
             };
-            assert_eq!(
-                diag.predicate,
-                Some(ReplaceFaceRead::VertexAgreement.erased())
-            );
+            assert_eq!(diag.predicate, ReplaceFaceRead::VertexAgreement.erased());
             let told = diag.margin.diagnostic_f64_for_error_text();
             let ErrorTextReading::Enclosure { lo: l, hi: h } = told else {
                 unreachable!("a straddle holds both ends: {told:?}")

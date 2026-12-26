@@ -2435,6 +2435,8 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             };
             ended.map_err(|error| self.refusal(Cell::Edge(edge), error))?;
             self.keeps_forward(edge, &plan.spec, moved)?;
+            crate::replace_face::held_to_its_reading(&mut plan, self.band)
+                .map_err(|error| self.refusal(Cell::Edge(edge), error))?;
             out.push((edge, Redescription::TakesCurve(plan.spec)));
         }
         Ok(out)

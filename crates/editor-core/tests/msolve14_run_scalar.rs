@@ -809,9 +809,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// digest its failure prints. Where ids alone should have moved, the
 /// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x648d_8d84_6438_24cb),
-    ("1e-6", 0xc7d9_8fa5_dcc2_df44),
-    ("least", 0x2619_e1da_c238_bce5),
+    ("1e-9", 0x0318_eb3f_562a_0afe),
+    ("1e-6", 0x0f24_a7a6_382b_6db4),
+    ("least", 0x48ce_27a3_af20_5c65),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -862,6 +862,11 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 
 /// **A3, the `f64` fence**: the corpus's solved poses, spaces, faults and
 /// evaluations hash to the pinned digest ([`PINNED_CORPUS_DIGEST`]).
+///
+/// RE-PINNED when a chain's first step came to be stored as `Start`, whose
+/// bytes a profile's ids are minted from. All that the digest feeds was
+/// dumped on both sides at 1e-9: with the ids struck out, every line is
+/// the same, listed in another order.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
@@ -1983,7 +1988,7 @@ fn assert_interval_structure(
             "{label}: the escalation at {id:?} is over an enclosure, not a poisoned margin: {diag:?}"
         );
         assert!(
-            diag.predicate.is_some_and(|p| allowed.contains(&p)),
+            allowed.contains(&diag.predicate),
             "{label}: Interval escalates at {id:?} on {:?} at ε = {eps:e}, which the corpus's \
              escalations do not list ({allowed:?})",
             diag.predicate

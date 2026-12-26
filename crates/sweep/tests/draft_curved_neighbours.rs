@@ -77,15 +77,23 @@ pub(super) fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
 /// integrated in cells, so the bracket is wider than a box's.
 #[track_caller]
 pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+    volume_within::<T>(body, want, 1e-4);
+}
+
+/// `body`'s volume is `want`, read no wider than `width`. Its bracket's own
+/// width is handed back.
+#[track_caller]
+fn volume_within<T: Lane>(body: &Done<T>, want: f64, width: f64) -> f64 {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
         .volume_bracket();
     let (lo, hi) = (v.lo() - 1e-10, v.hi() + 1e-10);
     assert!(
-        lo <= want && want <= hi && hi - lo <= 1e-4,
-        "volume [{lo}, {hi}], closed form {want}"
+        lo <= want && want <= hi && hi - lo <= width,
+        "volume [{lo}, {hi}], closed form {want}, no wider than {width}"
     );
+    hi - lo
 }
 
 /// Drafts `walls` and holds the result to `want` and the operand's keys.
@@ -354,7 +362,14 @@ fn a_spline_walled_hole_matches_its_closed_form() {
     let wall = ends(&body)[0];
     let angle = 3.0 * DEG;
     let want = 64.0 - 32.0 * angle.tan() - PI * (4.0 - 2.0 * angle.tan());
-    drafts_to(body, &[wall], 0.0, angle, want);
+    // A face beside a spline is measured to a width that ε sets, so the
+    // drafted body's is held to the operand's.
+    let operand = at_rest(body);
+    let width = volume_within::<f64>(&operand, 64.0 - 4.0 * PI, f64::INFINITY);
+    let out = draft_faces(&operand, &[wall], from_level(0.0, angle), tol())
+        .unwrap_or_else(|e| panic!("{e}\n{e:?}"));
+    volume_within::<f64>(&out.body, want, 1.25 * width + 1e-4);
+    assert_eq!(keys::<f64>(&operand), keys::<f64>(&out.body));
 }
 
 /// A straight-sided slot with round ends, through the wall: its flat
