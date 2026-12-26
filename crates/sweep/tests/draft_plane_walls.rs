@@ -880,14 +880,14 @@ fn with(a: &Body<f64>, b: &Body<f64>) -> Done<f64> {
 }
 
 /// A box.
-fn boxed<T: Lane>(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<T> {
+fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
     slab(&[&rect(x, y)], z)
 }
 
 /// `a` joined to `b`.
-fn joined<T: Lane>(a: Body<T>, b: Body<T>) -> Body<T> {
+fn joined(a: Body<f64>, b: Body<f64>) -> Body<f64> {
     let out = topo::union(&at_rest(a), &at_rest(b), tol()).expect("the fixture's union succeeds");
-    let body: &Body<T> = &out.body().expect("a union holds material").body;
+    let body: &Body<f64> = &out.body().expect("a union holds material").body;
     body.clone()
 }
 
@@ -984,7 +984,7 @@ fn a_wall_that_passes_a_corner_edge_refuses_as_a_fuzz_found_it() {
         (0.578_381_919_647_743_1, -0.262_617_243_707_820_36),
         (1.166_737_857_211_135_8, -0.143_348_405_320_555_6),
     ];
-    let operand = at_rest::<f64>(joined(
+    let operand = at_rest(joined(
         slab(&[&prism], (0.0, 2.0)),
         slab(&[&post], (1.5, 2.487_912_897_534_788)),
     ));
@@ -1013,7 +1013,7 @@ fn cut_bar<T: Lane>() -> Body<T> {
         &[(0.0, 0.0), (1.0, 0.0), (11.0, 10.0), (10.0, 10.0)],
         (0.0, 1.0),
     );
-    less(bar, boxed((-5.0, 20.0), (-1.0, 2.0), (2.0, 8.0)))
+    less(bar, slab(&[&rect((-5.0, 20.0), (-1.0, 2.0))], (2.0, 8.0)))
 }
 
 /// [`cut_bar`], and a third solid that its upper half stands inside once the
@@ -1087,18 +1087,22 @@ fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
     assert_eq!(shell(feature), shell(block), "the block stood still");
 }
 
-/// [`cut_bar`] beside a block whose wall `x = 9 - z` leans away from it, and the
+/// [`cut_bar`] beside a block whose wall `x = 10 - z` leans away from it, and the
 /// walls that lean, the block's first. From the level `z0` the bar's upper half
-/// ends inside the block, and the block's wall ends at `x = 9 - z0`: whether it
-/// turned over the half's corner at `x = 8` is whether `z0` is under 1.
+/// ends inside the block, and the block's wall ends at `x = 10 - z0`: whether it
+/// turned over the half's corner at `x = 9` is whether `z0` is under 1.
 fn a_bar_and_a_block_that_close<T: Lane>() -> (Done<T>, Vec<FaceKey>) {
-    let block = on_its_side(
-        &[(-5.0, 0.0), (9.0, 0.0), (-3.0, 12.0), (-5.0, 12.0)],
+    let block: Body<T> = on_its_side(
+        &[(-5.0, 0.0), (10.0, 0.0), (-2.0, 12.0), (-5.0, 12.0)],
         (-2.0, 3.0),
     );
     // Under the half, only a leg of the block, beside the bar.
-    let block = less(block, boxed((-6.0, 20.0), (-3.0, 1.5), (-1.0, 7.0)));
-    let operand = at_rest(joined(block, cut_bar()));
+    let mut both = less(
+        block,
+        slab(&[&rect((-6.0, 20.0), (-3.0, 1.5))], (-1.0, 7.0)),
+    );
+    topo::graft_disjoint_all(&mut both, &cut_bar()).expect("they stand apart");
+    let operand: Done<T> = at_rest(both);
     let mut walls = leaning(&operand);
     let of_the_block =
         |f| normal_of(&operand, f).is_some_and(|n: [f64; 3]| n[0] > 0.0 && n[2] > 0.0);
@@ -1108,9 +1112,10 @@ fn a_bar_and_a_block_that_close<T: Lane>() -> (Done<T>, Vec<FaceKey>) {
 }
 
 /// **Two shells that both moved are named as a pair where which passed the
-/// other is not known**, by their keys: over a box of neutral planes on both
-/// sides of the level where the block's wall reaches the corner, and at a
-/// member in the band's gap from it. A member on either side names its own
+/// other is not known**, by their keys: where the block's wall ends in the
+/// band's gap from the corner, over a box of neutral planes and at a member. The
+/// box is narrower than the zero: a wider one leaves open where the corners go,
+/// which refuses first. Clear of the gap on either side, a draft names its own
 /// wall, and a face of the other shell.
 #[test]
 fn shells_that_pass_each_other_are_named_as_a_pair() {
@@ -1135,13 +1140,14 @@ fn shells_that_pass_each_other_are_named_as_a_pair() {
             other => panic!("the half stands in the block: {:?}", other.err()),
         }
     }
+    let eps = tol().eps();
+    let near = 1.0 + 5.0 * eps;
+    let over = drafted(Interval::from_bounds(near - eps / 32.0, near + eps / 32.0));
+    let member = drafted(near);
+    assert_eq!((over.0, member.0), (None, None));
     let h = 1e-3;
-    let over = drafted(Interval::from_bounds(1.0 - h, 1.0 + h));
-    assert_eq!(over.0, None);
-    let gap = drafted(1.0 + 5.0 * tol().eps());
-    assert_eq!(gap.0, None);
     // Under the level the block's wall turned over the corner; over it, the
-    // corner's own wall carried it.
+    // bar's own wall did.
     let [under, past] = [1.0 - h, 1.0 + h].map(drafted::<f64>);
     assert!(under.0.is_some() && under.2, "{under:?}");
     assert!(past.0.is_some() && !past.2, "{past:?}");
