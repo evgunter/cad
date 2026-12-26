@@ -208,6 +208,19 @@ fn a_tube_whole_in_the_wedge_is_found() {
     assert_eq!(said(&leaned_at::<f64>(&[tube], 0.5)), Said::Overlap);
 }
 
+/// **A round hollow of the other solid, in the block's own material**, tells
+/// nothing of the wedge: a solid round both, whose ball-shaped void is about
+/// the middle of all that the draft changed.
+#[test]
+fn a_void_about_the_middle_does_not_hide_an_overlap() {
+    fn holed<T: Lane>() -> Body<T> {
+        let at = [2.5, 1.5, 1.0].map(T::from_f64);
+        let ball = ball_poled_z_at(T::from_f64(0.3), Vec3::new(at[0], at[1], at[2]), tol());
+        less(boxed((-9.0, 9.0), (-9.0, 9.0), (-9.0, 9.0)), ball)
+    }
+    leaned(&[holed()], &[holed()], 0.5, Said::Overlap);
+}
+
 /// **A round neighbour**: a ball deep in the wedge, one the wall reaches,
 /// one clear of it, and one that holds the wedge.
 #[test]

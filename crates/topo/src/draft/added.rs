@@ -9,8 +9,9 @@
 //! added whole or not at all, and one that no face of the other solid enters
 //! is in that solid whole or not at all, so a place in the cell says which.
 //! Every changed face is flat. A curved face of the other solid parts
-//! nothing: it is left out where it is certified clear of the added material,
-//! and elsewhere the cell is halved, some times over, for a place in both.
+//! nothing: in a cell that is added whole it is left out where it is certified
+//! clear of the added material, and elsewhere the cell is halved, some times
+//! over, for a place in both.
 //!
 //! Where nothing certain is read the pair is said undecided. A cell that only
 //! touches is no overlap: the gate's reading of the cells the draft made
@@ -180,8 +181,13 @@ struct Pair<'r, T: Real> {
     band: Band,
 }
 
-/// A curved face of the other solid, by its cover where it has one.
-struct Round<T: Real>(Option<geom::cover::Cover<T>>);
+/// A curved face of the other solid.
+struct Round<T: Real> {
+    cover: Option<geom::cover::Cover<T>>,
+    /// Whether it is certified clear of the added material. It may still run
+    /// through the rest of a cell.
+    clear: bool,
+}
 
 /// The faces that may part the box, or be entered by it.
 struct Faces<T: Real> {
@@ -261,11 +267,13 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
         for &face in &self.other.faces {
             match flat(after, face) {
                 Some(flat) => other.push(flat),
-                None if self.clear_of_the_added(face) => {}
                 None => {
                     // cover-reader: prunes — a curved face whose cover is past a side of a cell is not looked for in it; a bigger cover leaves the pair undecided, never clear
                     let cover = crate::cover::face_cover(after, face, self.band);
-                    round.push(Round(cover.ok()));
+                    round.push(Round {
+                        cover: cover.ok(),
+                        clear: self.clear_of_the_added(face),
+                    });
                 }
             }
         }
@@ -323,8 +331,10 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             .retain(|&k| mark_outcome(ENTERS, faces.round[k].enters(&region, zero)));
         let in_other = |x| solids.holds(&solids.other, x);
         let there = in_other(at);
-        if cell.other.is_empty() && cell.round.is_empty() && whole(there, &in_other) == Some(false)
-        {
+        let out_of_other = |cell: &Cell<T>| {
+            cell.other.is_empty() && cell.round.is_empty() && whole(there, &in_other) == Some(false)
+        };
+        if out_of_other(&cell) {
             return Read::Clear;
         }
         cell.own.retain(|&k| {
@@ -337,8 +347,15 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
         });
         let adds = |x| solids.adds(x);
         let added = adds(at);
-        if cell.own.is_empty() && whole(added, &adds) == Some(false) {
-            return Read::Clear;
+        if cell.own.is_empty() {
+            if whole(added, &adds) == Some(false) {
+                return Read::Clear;
+            }
+            // The cell is added whole, so none of these is in it.
+            cell.round.retain(|&k| !faces.round[k].clear);
+            if out_of_other(&cell) {
+                return Read::Clear;
+            }
         }
         if there == Some(true) && added == Some(true) {
             return Read::Shared(at);
@@ -489,7 +506,7 @@ impl<T: geom_core::Bounds> Cell<T> {
 impl<T: geom_core::Bounds> Round<T> {
     /// Whether the face may come deeper than `set` into `region`.
     fn enters(&self, region: &FlatRegion<T>, set: T) -> bool {
-        self.0.as_ref().is_none_or(|cover| {
+        self.cover.as_ref().is_none_or(|cover| {
             region
                 .sides
                 .iter()
