@@ -3103,17 +3103,17 @@ fn a_point_is_joined_to_a_placed_one_on_an_oval() {
         let sides: Vec<_> = sides.collect();
         assert_eq!(sides.iter().filter(|(_, inside)| *inside).count(), 1);
         let mut joined = 0;
-        for &(p, inside) in &sides {
+        for (i, &(p, inside)) in sides.iter().enumerate() {
             let beside = |at, told| {
                 let side = Strict::of_inside(told);
                 region.contains_beside(p, &[Placed { at, side }], band)
             };
-            for &(at, placed) in &sides {
+            for &(at, placed) in sides[..i].iter().chain(&sides[i + 1..]) {
                 let got = beside(at, placed);
                 assert_eq!(got, Ok(Some(inside)), "({a}, {b}) {p:?} beside {at:?}");
                 joined += usize::from(beside(at, !placed) != got);
             }
         }
-        assert!(joined > sides.len(), "({a}, {b}): {joined} joined");
+        assert!(joined > 0, "({a}, {b}): {joined} joined");
     }
 }

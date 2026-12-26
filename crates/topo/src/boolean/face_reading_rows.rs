@@ -1511,6 +1511,11 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
         hi.to_bits() - lo.to_bits() <= 4,
         "closed to a few scalars: [{lo}, {hi}]"
     );
+    let few = 4.0 * f64::EPSILON;
+    assert!(
+        lo - few <= 1.0 && 1.0 <= hi + few,
+        "about the crossing: [{lo}, {hi}]"
+    );
     let (t, p, candidates) = m
         .place
         .stored(&span, &surface, band())

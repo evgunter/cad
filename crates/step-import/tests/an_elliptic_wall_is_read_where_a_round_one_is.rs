@@ -372,3 +372,78 @@ fn an_oval_post_stands_on_a_plate_as_a_round_one_does() {
         assert_eq!(touched, 1, "{over}: one wall reaches the plate");
     }
 }
+
+/// A shaft along `z` with semi-axes 10 and `b` mm, its wall in two bands
+/// that meet at `z = 20`, the upper one's seam at anomaly `seam` from the
+/// lower's.
+fn banded(b: f64, seam: f64) -> String {
+    let mut t = crate::common::step_text::Text::default();
+    let (up, x) = ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let at = |u: f64, z: f64| [10.0 * u.cos(), b * u.sin(), z];
+    let mut section = |z: f64| {
+        let frame = t.frame([0.0, 0.0, z], up, x);
+        t.add(format!("ELLIPSE('',#{frame},10.,{b:?})"))
+    };
+    let [low, middle, high] = [0.0, 20.0, 40.0].map(&mut section);
+    let along = t.dir(up);
+    let along = t.add(format!("VECTOR('',#{along},1.)"));
+    let wall = t.add(format!("SURFACE_OF_LINEAR_EXTRUSION('',#{low},#{along})"));
+    let [v0, v1, v2, v3] =
+        [(0.0, 0.0), (0.0, 20.0), (seam, 20.0), (seam, 40.0)].map(|(u, z)| t.vertex(at(u, z)));
+    let (foot, top) = (t.edge(v0, v0, low), t.edge(v3, v3, high));
+    let (first, second) = (t.edge(v1, v2, middle), t.edge(v2, v1, middle));
+    let mut ruling = |a, b, u: f64, z: f64| {
+        let line = t.line(at(u, z), up);
+        t.edge(a, b, line)
+    };
+    let (lower, upper) = (ruling(v0, v1, 0.0, 0.0), ruling(v2, v3, seam, 20.0));
+    let mut plane = |z: f64| {
+        let frame = t.frame([0.0, 0.0, z], up, x);
+        t.add(format!("PLANE('',#{frame})"))
+    };
+    let [base, lid] = [0.0, 40.0].map(&mut plane);
+    let (on, off) = (true, false);
+    let faces = [
+        t.face(
+            wall,
+            &[
+                (foot, on),
+                (lower, on),
+                (second, off),
+                (first, off),
+                (lower, off),
+            ],
+        ),
+        t.face(
+            wall,
+            &[
+                (second, on),
+                (first, on),
+                (upper, on),
+                (top, off),
+                (upper, off),
+            ],
+        ),
+        t.face_sensed(base, &[(foot, off)], off),
+        t.face(lid, &[(top, on)]),
+    ];
+    t.solid(&faces, "1.E-6")
+}
+
+/// **An oval wall in two bands imports with the section between them**, as
+/// its round twin does with the circle, and comes back as it was.
+#[test]
+fn an_oval_wall_in_two_bands_imports_and_round_trips() {
+    let (round, oval) = (banded(10.0, 0.7), banded(4.0, 0.7));
+    for (what, text) in [("round", &round), ("oval", &oval)] {
+        let body = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let between = body.edges().filter(|&(e, _)| {
+            let curve = body.edge(e).unwrap().certified().unwrap();
+            let [a, b] = topo::edge_faces(&body, e);
+            let of = |f| body.get_face(f).unwrap().surface;
+            a != b && of(a) == of(b) && !matches!(curve.carrier(), geom::Curve3::Line(_))
+        });
+        assert_eq!(between.count(), 2, "{what}: the two arcs of the joint");
+    }
+    round_trips([("round", &round), ("oval", &oval)]);
+}

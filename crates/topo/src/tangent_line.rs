@@ -10,8 +10,8 @@
 //! vertex; and the census, of the record of a touch along a line
 //! ([`at_rest`]).
 
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
-use geom_core::{Band, Decide, Point3, Real};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet};
+use geom_core::{Band, Decide, Real};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -27,9 +27,9 @@ pub(crate) enum LocusMeetings<T: Real> {
     Along,
     /// Every meeting, each at a point.
     Points {
-        /// Those strictly inside the edge, each at its parameter, in the
-        /// reader's order.
-        inside: Vec<(T, Point3<T>)>,
+        /// Those strictly inside the edge, each with its parameter there, in
+        /// the reader's order. The edge is the meeting's first curve.
+        inside: Vec<(T, Meeting<T>)>,
         /// The ends of the edge that one is at.
         ends: Vec<SpanEnd>,
     },
@@ -71,7 +71,7 @@ pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
     let mut ends = Vec::new();
     for m in meetings.points {
         match m.on_a {
-            Hit::On { t, .. } => inside.push((t, m.point)),
+            Hit::On { t, .. } => inside.push((t, m)),
             Hit::End(end) => ends.push(end),
         }
     }

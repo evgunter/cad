@@ -64,6 +64,10 @@ mod a_conic_images_channels_are_checked_before_they_are_read;
 mod a_duals_edge_door_reads_no_stated_image;
 #[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
 mod a_far_sections_chart_image_is_read_from_its_stored_point;
+#[path = "a_line_meets_a_screws_wall_in_its_section.rs"]
+mod a_line_meets_a_screws_wall_in_its_section;
+#[path = "a_line_meets_a_spline_chart_where_newtons_method_does.rs"]
+mod a_line_meets_a_spline_chart_where_newtons_method_does;
 #[path = "a_plane_against_a_cone_is_built_on_the_section_value.rs"]
 mod a_plane_against_a_cone_is_built_on_the_section_value;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
@@ -225,6 +229,8 @@ mod m7_8_plane_nurbs_edge;
 mod m8_f67_r1_probes;
 #[path = "marched_windings.rs"]
 mod marched_windings;
+#[path = "no_tangent_curve_is_an_answer_only_where_a_pose_is_decided.rs"]
+mod no_tangent_curve_is_an_answer_only_where_a_pose_is_decided;
 #[path = "off_coaxial_drift_oracle.rs"]
 mod off_coaxial_drift_oracle;
 #[path = "offa_r1_probes.rs"]
