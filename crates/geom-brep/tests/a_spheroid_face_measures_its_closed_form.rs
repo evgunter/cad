@@ -619,6 +619,9 @@ fn is_unbuilt(got: &Result<FaceContribution<f64>, PropsError>) -> bool {
     )
 }
 
+/// An iso rectangle: its latitudes and its azimuths.
+type Rectangle = ((Lat, Lat), (f64, f64));
+
 /// The faces of parallels and meridians that are no iso rectangle, each with
 /// its loops, the point it holds off them, and the rectangles it is: those
 /// added, and those taken away.
@@ -626,8 +629,8 @@ type Pieced<T> = (
     &'static str,
     Vec<Vec<LoopEdge<T>>>,
     Vec<geom_core::Point3<T>>,
-    Vec<((Lat, Lat), (f64, f64))>,
-    Vec<((Lat, Lat), (f64, f64))>,
+    Vec<Rectangle>,
+    Vec<Rectangle>,
 );
 
 fn pieced<T: Decide>(s: &Spheroid<T>) -> Vec<Pieced<T>> {
@@ -749,7 +752,7 @@ fn a_face_of_parallels_and_meridians_is_the_sum_of_its_rectangles() {
             let boxed = interval_at(radii, at);
             for (face, wide) in pieced(&s).into_iter().zip(pieced(&boxed)) {
                 let (name, loops, held, added, taken) = face;
-                let sum = |pieces: &[((Lat, Lat), (f64, f64))]| {
+                let sum = |pieces: &[Rectangle]| {
                     pieces.iter().fold([0.0; 2], |sum, &(band, turn)| {
                         let piece = rectangle(&s, band, turn);
                         [sum[0] + piece.area, sum[1] + piece.flux]

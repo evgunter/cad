@@ -94,8 +94,8 @@ fn mean_to_the_pole(ratio: Interval, s: Interval) -> Interval {
 /// ```
 ///
 /// There `|x| ≤ r/(1 + s)`, so `1/15` where `s ≥ 7/8`: an oblate one's is at
-/// most `r²`, and a prolate one's `(κ² − 1)·r²/w²`, where `w² ≥ (κ² − 1)·r(1
-/// + s)`. So `B` is summed as it stands. A panel over which `x` is not known
+/// most `r²`, and a prolate one's `(κ² − 1)·r²/w²`, where `w²` is at least
+/// `(κ² − 1)·r·(1 + s)`. So `B` is summed as it stands. A panel over which `x` is not known
 /// to lie within a half has no answer, and is halved.
 fn beside_pole(ratio: Interval, s: Jets) -> (Jets, Interval) {
     let one = Jets::cst(pt(1.0));

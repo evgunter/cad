@@ -19,7 +19,6 @@
 
 use geom::{Circle, Curve3, Frame, Surface};
 use geom_core::interval::Interval;
-use geom_core::interval::certification::Certification;
 use geom_core::{Band, Decide, Margin, Point3, Real, Size, Vec3};
 
 use super::super::loops_vector_area;
@@ -55,10 +54,9 @@ pub fn reads_by_quadrature<'a, T: Decide + 'a>(
     mut edges: impl Iterator<Item = &'a LoopEdge<T>>,
     band: Band,
 ) -> bool {
-    let Surface::Spheroid { frame, radii } = *surface else {
+    let Some(by) = stretch_of(surface) else {
         return false;
     };
-    let by = Stretch::of(frame, radii);
     edges.any(|e| {
         matches!(
             by.edge(e, band),
@@ -67,12 +65,17 @@ pub fn reads_by_quadrature<'a, T: Decide + 'a>(
     })
 }
 
-fn root(x: Interval) -> Interval {
-    Certification::sqrt(x)
+/// The most that `x` is either way.
+fn size(x: Interval) -> f64 {
+    hi_or_refuse(x.abs())
 }
 
-fn square(x: Interval) -> Interval {
-    x.sqr()
+/// The stretch that a spheroid is of its sphere; `None` for another surface.
+fn stretch_of<T: Decide>(surface: &Surface<T>) -> Option<Stretch<T>> {
+    match *surface {
+        Surface::Spheroid { frame, radii } => Some(Stretch::of(frame, radii)),
+        _ => None,
+    }
 }
 
 /// An edge of a spheroid carried back to its sphere.
@@ -212,7 +215,7 @@ impl Stretch<Interval> {
     /// [`PropsError::Escalated`] in the band.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a conic's centre frame, whose image is the carried circle's, and that image's frame, whose axes are square to the band the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+        reason = "the image circle's frame, whose axes are square to the band that the edge is on the spheroid to: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
     fn section(self, e: &LoopEdge<Interval>, band: Band) -> Result<Section, PropsError> {
         let conic = e.carrier.conic().ok_or_else(unbuilt)?;
@@ -229,10 +232,10 @@ impl Stretch<Interval> {
         };
         self.on_the_spheroid(off, &terms, &height, band)?;
 
-        let radius = root((p.norm_squared() + q.norm_squared()) / two);
+        let radius = ((p.norm_squared() + q.norm_squared()) / two).sqrt();
         let frame = Frame::new(self.center + c * a, p.cross(q), p);
         let apart = image.off_the_circle(&frame, radius);
-        let turn = pt((e.t1 - e.t0).mag());
+        let turn = pt(size(e.t1 - e.t0));
         let edge = LoopEdge {
             carrier: Curve3::Circle(Circle::new(
                 frame,
@@ -241,7 +244,7 @@ impl Stretch<Interval> {
             vertices: e.vertices.as_ref().map(|v| v.moved(|x| self.point(x))),
             ..e.clone()
         };
-        let widest = root(own.0.norm_squared().max(own.1.norm_squared()));
+        let widest = own.0.norm_squared().max(own.1.norm_squared()).sqrt();
         Ok(Section {
             edge,
             height,
@@ -251,7 +254,7 @@ impl Stretch<Interval> {
                 sin: -c.cross(p).dot(k),
             },
             stray: hi_or_refuse(from_the_sphere(off) + apart),
-            length: hi_or_refuse(pt(radius.mag()) * turn),
+            length: hi_or_refuse(pt(size(radius)) * turn),
             own_length: hi_or_refuse(widest * turn),
         })
     }
@@ -268,11 +271,11 @@ impl Stretch<Interval> {
         band: Band,
     ) -> Result<(), PropsError> {
         let one = pt(1.0);
-        let steep = square(one / self.ratio());
-        let reach = root(square(height.cos) + square(height.sin));
+        let steep = (one / self.ratio()).powi(2);
+        let reach = (height.cos.powi(2) + height.sin.powi(2)).sqrt();
         let rate = |s: Interval| {
-            let s = square(s).min(one);
-            root(one - s + s * steep)
+            let s = s.powi(2).min(one);
+            (one - s + s * steep).sqrt()
         };
         // The rate is monotone in `|s|`, so least at one end of the heights.
         let far = height.at.abs() + reach;
@@ -305,16 +308,16 @@ fn over(ratio: Interval, section: &Section) -> Result<(Interval, usize), PropsEr
         what: "a spheroid's edge whose area integral the panels do not settle",
     };
     let sweep = section.sweep;
-    let widest = sweep.at.mag() + sweep.cos.mag() + sweep.sin.mag();
-    let size = pt(widest) * ratio.max(pt(1.0));
+    let widest = size(sweep.at) + size(sweep.cos) + size(sweep.sin);
+    let largest = pt(widest) * ratio.max(pt(1.0));
     let (t0, t1) = (mid(e.t0), mid(e.t1));
-    let settle = SETTLED * hi_or_refuse(size);
+    let settle = SETTLED * hi_or_refuse(largest);
     let (sum, read) =
         integral(ratio, &section.height, &sweep, (t0, t1), settle, PANELS).ok_or_else(unsettled)?;
     // The span's ends are read at their middles, the integrand being at most
     // the sweep times `|κ − 1|`.
-    let ends = pt((e.t0 - pt(t0)).mag()) + pt((e.t1 - pt(t1)).mag());
-    let sum = sum + size * ends * Interval::from_bounds(-1.0, 1.0);
+    let ends = pt(size(e.t0 - pt(t0))) + pt(size(e.t1 - pt(t1)));
+    let sum = sum + largest * ends * Interval::from_bounds(-1.0, 1.0);
     Ok((if e.forward { sum } else { -sum }, read))
 }
 
@@ -339,12 +342,11 @@ pub fn spheroid_face_rounds<T: Decide>(
     window: RoundWindow,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    let Surface::Spheroid { frame, radii } = *surface else {
+    let Some(by) = stretch_of(surface) else {
         return Err(PropsError::Defect {
             what: "a spheroid's lane given a face on another surface",
         });
     };
-    let by = Stretch::of(frame, radii);
     let mut sections = Vec::with_capacity(loops.len());
     for edges in loops {
         by.closed(edges, band)?;
@@ -373,7 +375,7 @@ pub fn spheroid_face_rounds<T: Decide>(
         perimeter = perimeter + pt(section.own_length);
     }
     let slack = by.slack(stray);
-    let area = whole * region.area - square(a) * sense.signed(sum) + slack.area;
+    let area = whole * region.area - a.powi(2) * sense.signed(sum) + slack.area;
     let anchor = loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
     let vector_area = loops_vector_area(loops, anchor.lever)?;
     let flux = anchor.from(centre).dot(vector_area) + ratio * region.shape_term + slack.flux;
