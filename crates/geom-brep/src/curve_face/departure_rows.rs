@@ -406,6 +406,6 @@ fn an_edge_that_starts_within_the_band_of_a_cone_leaves_past_its_crossing() {
         ));
         let span = Span::new(&edge, (0.0, 1.0));
         let got = departure(WallRead::Kind, &span, SpanEnd::Start, &surface, band());
-        assert!(matches!(got, Ok(Leaves::Below) | Err(_)), "{what}: {got:?}");
+        assert!(matches!(got, Ok(Leaves::Below)), "{what}: {got:?}");
     }
 }

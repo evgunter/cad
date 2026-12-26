@@ -1489,7 +1489,8 @@ pub enum Leaves {
     Above,
     /// Against it.
     Below,
-    /// Within the band of the surface from the end to the next meeting.
+    /// Within the band of the surface over the whole span, from the end to
+    /// the other one.
     On,
 }
 
@@ -1518,7 +1519,9 @@ pub enum DepartureRefusal<E> {
 /// chord's or its run's ([`super::OnSpan::Joined`], or the run a ring
 /// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
-/// next meeting along the span (or the other end). No meeting lies inside
+/// next meeting along the span (or the other end). A stretch that is on the
+/// surface all along joins the meeting that it runs to to the end, and the
+/// next stretch is read. No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
 /// by its [`foot`] (`name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
@@ -1617,8 +1620,9 @@ where
     let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
     let forward = from == SpanEnd::Start;
     // Each meeting as the stretch of parameters it holds, ordered from
-    // `from`: its near and far parameter as the span is walked from there.
-    let mut held: Vec<(T::Value, T::Value, bool)> = meetings
+    // `from`: its near and far parameter as the span is walked from there, and
+    // the span's end that it is, if any.
+    let mut held: Vec<(T::Value, T::Value, Option<SpanEnd>)> = meetings
         .iter()
         .map(|m| {
             let (lo, hi) = match m.on_span {
@@ -1629,11 +1633,11 @@ where
                 }),
                 OnSpan::Inside => (m.place.value(), m.place.value()),
             };
-            let own = m.on_span.end() == Some(from);
+            let end = m.on_span.end();
             if forward {
-                (lo, hi, own)
+                (lo, hi, end)
             } else {
-                (hi, lo, own)
+                (hi, lo, end)
             }
         })
         .collect();
@@ -1644,7 +1648,7 @@ where
     // A closed edge's ends are one point, and its meeting there is held at one
     // of them: it is the other's too. The stretch starts at the end itself, and
     // the meeting still bounds it, a turn on.
-    let at_the_seam = !held.iter().any(|&(_, _, own)| own)
+    let at_the_seam = !held.iter().any(|&(.., of)| of == Some(from))
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
@@ -1656,7 +1660,7 @@ where
     // The stretch: past the end's own meeting, to the next one.
     let start = held
         .iter()
-        .filter(|(_, _, own)| *own)
+        .filter(|&&(.., of)| of == Some(from))
         .map(|&(_, far, _)| far)
         .last()
         .unwrap_or(end);
@@ -1669,7 +1673,7 @@ where
     // rests on the window stepped over ([`super::cross::Unrested::past`]).
     let mut over = None;
     let mut start = start;
-    let own = at_the_seam || held.iter().any(|&(_, _, own)| own);
+    let own = at_the_seam || held.iter().any(|&(.., of)| of == Some(from));
     if !own && let Some(first) = windows.first() {
         // A fault is read past by no reader.
         if let Some(fault) = windows
@@ -1718,37 +1722,19 @@ where
         start = if forward { hi } else { lo }.without_tangent();
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
-    let met = own || !windows.is_empty();
-    let next = held
+    let mut met = own || !windows.is_empty();
+    let mut ahead_of = held.iter().filter(|&&(.., of)| of != Some(from));
+    // The nearest window ahead, by its near edge.
+    let window = windows
         .iter()
-        .filter(|(_, _, own)| !*own)
-        .map(|&(near, _, _)| near)
-        .next();
-    let ahead = || {
-        let ahead = windows.iter().enumerate();
-        ahead
-            .filter(|&(k, _)| over != Some(k))
-            .map(|(_, w)| w.window())
-    };
-    let ends_free = next.is_none() && ahead().next().is_none();
-    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
-    let stop = ahead()
-        .map(|w| {
-            let (lo, hi) = (w.window.0.without_tangent(), w.window.1.without_tangent());
-            if forward { lo } else { hi }
+        .enumerate()
+        .filter(|&(k, _)| over != Some(k))
+        .map(|(_, w)| {
+            let (lo, hi) = w.window().window;
+            if forward { lo } else { hi }.without_tangent()
         })
-        .fold(next.unwrap_or(other), nearer);
+        .reduce(|a, b| if forward { a.min(b) } else { a.max(b) });
     let (carrier, on) = (span.carrier().value_view(), surface.value_view());
-    // No meeting lies inside the stretch, so a point of it decided off the
-    // surface gives its side: its far end where that is the span's other
-    // end and no meeting, the farthest from the surface it reaches there,
-    // then its middle.
-    let mid = geom::mid_param(start, stop);
-    let mut samples = Vec::with_capacity(2);
-    if ends_free {
-        samples.push(stop);
-    }
-    samples.push(mid);
     let past = |answer, side| {
         Ok(match over {
             None => Past::Short(answer),
@@ -1759,29 +1745,53 @@ where
             },
         })
     };
-    let mut in_band = None;
-    for t in samples {
-        let Some((dist, _)) = height(&on, carrier.eval(t)) else {
-            return Err(DepartureRefusal::Unread);
+    // Each stretch in turn, from one meeting to the next. One that is on the
+    // surface all along is no side and no answer: the meeting that it runs to
+    // is the end's too, by the run, and the side is past it. So the span is on
+    // the surface only where every stretch of it is.
+    loop {
+        let next = ahead_of.next();
+        let ends_free = next.is_none() && window.is_none();
+        let bound = next.map_or(other, |&(near, _, _)| near);
+        let stop = window.map_or(bound, |w| if forward { bound.min(w) } else { bound.max(w) });
+        // No meeting lies inside the stretch, so a point of it decided off the
+        // surface gives its side: its far end where that is the span's other
+        // end and no meeting, the farthest from the surface it reaches there,
+        // then its middle.
+        let mid = geom::mid_param(start, stop);
+        let mut in_band = None;
+        for t in ends_free.then_some(stop).into_iter().chain([mid]) {
+            let Some((dist, _)) = height(&on, carrier.eval(t)) else {
+                return Err(DepartureRefusal::Unread);
+            };
+            match decide(name, Margin::of(dist), band) {
+                Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
+                Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
+                Ok(Sign::Zero) => {}
+                Err(why) => in_band = in_band.or(Some(why)),
+            }
+        }
+        // The stretch's end a meeting holds is the root; the other is the end
+        // asked about.
+        let run = if met || next.is_none() {
+            (start, stop)
+        } else {
+            (stop, start)
         };
-        match decide(name, Margin::of(dist), band) {
-            Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
-            Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
-            Ok(Sign::Zero) => {}
-            Err(why) => in_band = in_band.or(Some(why)),
+        if in_band.is_some() || between(&on, &carrier, run, Root::Read, band) != Between::Stays {
+            return Err(DepartureRefusal::InBand(in_band));
+        }
+        // A window ahead may stand short of the next meeting, and hold the
+        // side: nothing past it is read.
+        if window.is_some() {
+            return Err(DepartureRefusal::InBand(None));
+        }
+        match next {
+            Some(&(_, far, None)) => (start, met) = (far, true),
+            // The span's other end, or its meeting there.
+            _ => return past(Leaves::On, None),
         }
     }
-    // The stretch's end a meeting holds is the root; the other is the end
-    // asked about.
-    let run = if met || next.is_none() {
-        (start, stop)
-    } else {
-        (stop, start)
-    };
-    if in_band.is_none() && between(&on, &carrier, run, Root::Read, band) == Between::Stays {
-        return past(Leaves::On, None);
-    }
-    Err(DepartureRefusal::InBand(in_band))
 }
 
 #[cfg(test)]
