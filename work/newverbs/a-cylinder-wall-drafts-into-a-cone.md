@@ -33,15 +33,50 @@ cases by the selection:
   it turned there is no body, and it refuses. Who wants one radius all
   the way up drafts first and rounds after, which serves today.
 
-What such a chain needs checked first:
+## The design
 
-- both walls and the fillet are drafted at one angle. A fillet between a
-  drafted wall and a held one has no such cone, and refuses;
-- the fillet's axis runs along the pull;
-- where the cone's radius reaches zero: the radius changes along the edge
-  by the height times the tangent of the angle, and a wall that goes past
-  that height refuses;
-- a cone tangent to two planes is a pair that the consumers certify.
+**The cone.** A cylinder of radius `r` drafts by `α` where its axis, the
+pull and the neutral plane's normal are all parallel: only then does it
+meet the neutral plane in a circle and lean from the pull by one angle
+all round. At a signed height `z` along the pull from the neutral plane,
+its radius is `r − z·tan α` where the material is inside it (a boss, a
+rounded corner) and `r + z·tan α` where it is outside (a hole). So the
+cone has the cylinder's axis, slope `tan |α|`, and its apex on that axis
+at `r / tan α` from the neutral plane, along the pull for the first and
+against it for the second. A plane tangent to the cylinder, drafted by
+the same `α`, is tangent to that cone along a ruling.
 
-The refusal then offers the second way through as well: select the
-rounding too.
+**What refuses, before anything is applied:**
+
+- an axis or a neutral normal that leans from the pull. A wall of
+  constant lean through an ellipse is no circular cone;
+- an apex that the wall reaches. The radius is read at both ends of the
+  wall's height and has to be decided positive at each, since it is linear
+  between them. A 1 mm fillet at 1° runs out 57 mm from the neutral plane;
+- a tangent neighbour that is not drafted with it.
+
+**Its edges.** Each is a closed form or refuses, but for the marched
+sections in the last line:
+
+| Edge of the cone | Its new curve |
+|---|---|
+| a drafted wall it was tangent to, plane or cylinder | the shared ruling |
+| a plane square to the axis | a circle |
+| a plane that leans less than the cone's rulings | an ellipse |
+| a steeper plane: the flat of a D-shaped boss, drafted or not | a parabola or a hyperbola, refused |
+| another drafted cylinder that it crosses | two cones of one slope: a conic, refused |
+| a held cylinder, cone, sphere or torus about its axis | circles |
+| a held cylinder, cone, sphere or torus elsewhere | the marched section, at f64 |
+
+**One angle a draft** (DR4), so a rounding between walls drafted by two
+angles never arises in one draft. In a second draft the wall is tangent
+to a cone that would have to turn too, and refuses.
+
+A probe of the shared ruling at 0.25°, 1°, 3° and 10°, for a cone against
+a plane and against another cone, on each side, certified at f64 and at
+`Interval`, at 1e-6, 1e-9 and the least ε. The exceptions are two cones
+at 0.25° over 1 m at `Interval` and the least ε, which read in the band.
+A whole body with such edges is not yet tried at `Interval`.
+
+The tangent refusal then offers the second way through as well: select
+the rounding too.
