@@ -3275,8 +3275,11 @@ fn root_read(
     match verdict {
         C::Fault { what } => RootRead::Fault(what),
         C::Unsupported { what } => RootRead::Unsupported(format!("{}: {what}", at()), None),
-        C::Unread { .. } | C::Unstored { .. } => {
+        C::Unread { .. } | C::Unstored { .. } | C::PathUnread { .. } => {
             RootRead::Unsupported(format!("{}: {verdict}", at()), None)
+        }
+        C::ReturnUnread { spent } => {
+            RootRead::Unsupported(format!("{}: {verdict}", at()), Some(spent))
         }
         // The spline lane's escalation (`root_along`'s three kinds: a
         // tangency's band reading, an end window beside a found root, the

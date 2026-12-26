@@ -5258,26 +5258,18 @@ impl<S> Rooting<S> {
     {
         use crate::offset_derive::{CornerVerdict, travel};
         let (vertex, edge, made, _) = place;
-        let way = travel((old, new), carrier, from, span, self.band)
+        let arm = corner_arm(carrier, span.0, span.1);
+        let travel = travel((old, new), (carrier, from), outward, arm, self.band)
             .unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
-        let way = match way {
-            Ok(way) => way,
-            Err(verdict) if made.derived() => return Ok(Err(verdict)),
-            Err(verdict) => {
-                return Err(ReplaceFaceError::CornerSection {
-                    vertex,
-                    edge,
-                    verdict,
-                });
-            }
-        };
-        let sought = Sought::Along(Travel {
-            from,
-            way,
-            old,
-            outward: outward(way),
-        });
-        self.of(carrier, new, sought, place)
+        match travel {
+            Ok(travel) => self.of(carrier, new, Sought::Along(travel), place),
+            Err(verdict) if made.derived() => Ok(Err(verdict)),
+            Err(verdict) => Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict,
+            }),
+        }
     }
 }
 
@@ -5285,6 +5277,14 @@ impl<S> Rooting<S> {
 /// edge's start where `is_start`.
 fn leaves(is_start: bool) -> impl Fn(geom::ParamSide) -> bool {
     move |way| is_start == (way == geom::ParamSide::Below)
+}
+
+/// The domain of a clamped spline, and `None` for any other carrier.
+fn clamped_span<T: Decide>(carrier: &Curve3<T>) -> Option<(T, T)> {
+    match carrier {
+        Curve3::Nurbs(net) => Some(net.knot_values().domain()),
+        _ => None,
+    }
 }
 
 /// Where a corner lands along a curve found for it, and the surfaces it lies
@@ -5348,14 +5348,16 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
             let span = curve.params();
             let is_start = group.contains(&plan.start);
             let from = if is_start { span.0 } else { span.1 };
-            let way = crate::offset_derive::travel((old, new), curve.carrier(), from, span, band);
-            outward |= matches!(way, Ok(Ok(way)) if leaves(is_start)(way));
+            let arm = corner_arm(curve.carrier(), span.0, span.1);
+            let on = (curve.carrier(), from);
+            let way = crate::offset_derive::travel((old, new), on, leaves(is_start), arm, band);
+            outward |= matches!(way, Ok(Ok(travel)) if travel.outward);
         }
     }
     if edges == 0 {
         return Ok(None);
     }
-    let arm = geom_brep::edge_extent_inf(&inc.carrier, inc.span.0, inc.span.1);
+    let arm = corner_arm(&inc.carrier, inc.span.0, inc.span.1);
     let line = match common_line_shift(faces, corner, arm, band).map_err(esc)? {
         Ok(line) => line,
         Err(verdict) => return Ok(Some(Err(verdict))),
@@ -5369,12 +5371,13 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
         dir: geom_core::UnitVec3::squared(line.shift),
     });
     let half = line.shift.norm();
+    // cover-reader: refuses — the old edge's cover is the region a section is read over where its arm reads one; this pair is a plane and a spline wall, whose section reads none, so no size of it moves an answer; no cover refuses the edge typed
+    let region = region_reach(inc.edge, crate::cover::arc_cover(&inc.carrier, inc.span))?;
     let path = match section_near(
         rooting.lane,
         (&line.through, wall),
         (&seed, (-half, half)),
-        // A plane and a spline wall read no region: this one levers nothing.
-        &geom_brep::Reach::Ball(geom_brep::ExtentBall::point(corner)),
+        &region,
         arm,
         band,
     )
@@ -5385,10 +5388,9 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
             return Ok(Some(Err(CornerVerdict::PathUnread { why: Box::new(why) })));
         }
     };
-    let Curve3::Nurbs(net) = &path else {
+    let Some(span) = clamped_span(&path) else {
         return Ok(None);
     };
-    let span = net.knot_values().domain();
     // The section is new, and may have more than one component: the walk is on
     // the one that holds the old corner.
     let (from, off) = passes_nearest(&path, span, corner, band);
@@ -5687,7 +5689,12 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                                     let over = (&inc.carrier, inc.span);
                                     crate::offset_derive::passes_nearest(over.0, over.1, at, band).0
                                 });
-                                Some(rooting.of(&inc.carrier, surface, Sought::Near(at), place)?)
+                                Some(rooting.of(
+                                    &inc.carrier,
+                                    surface,
+                                    Sought::Beside(at),
+                                    place,
+                                )?)
                             }
                         };
                         let (t, along) = match rooted {
@@ -6091,9 +6098,9 @@ fn net_about<T: Decide>(
     carrier: &Curve3<T>,
     sought: Sought<'_, T>,
 ) -> Result<Option<Arc<NurbsCurve3<T>>>, ReplaceFaceError<T>> {
-    let (Sought::Near(at) | Sought::Along(Travel { from: at, .. })) = sought;
+    let (Sought::Beside(at) | Sought::Along(Travel { from: at, .. })) = sought;
     let over = carrier.period().map_or((at, at), |turn| match sought {
-        Sought::Near(near) => {
+        Sought::Beside(near) => {
             let lo = near - turn.half();
             (lo, lo + turn.length())
         }
@@ -6139,6 +6146,14 @@ fn read_ends<T: Decide + geom::StoresFoot>(
     let (p_start, p_end) = (at(plan.start), at(plan.end));
     let carrier = &plan.spec.carrier;
     let span = plan.spec.param_end - plan.spec.param_start;
+    let over = (plan.spec.param_start, plan.spec.param_end);
+    // A derived section can pass its end nearer another branch's
+    // place than the corner's, so its feet are sought from where it
+    // passes the corners, on a loop in the turn it was derived over.
+    let beside = |p, end| {
+        let at = crate::offset_derive::passes_nearest(carrier, over, p, band).0;
+        carrier.period().map_or(at, |turn| turn.near(at, end))
+    };
     // How far along another candidate each end's foot admits could lie.
     let mut alongs = (None, None);
     let (t0, t1) = match carrier.curve() {
@@ -6147,18 +6162,10 @@ fn read_ends<T: Decide + geom::StoresFoot>(
                 edge,
                 scalar: T::NAME,
             })?;
-            let over = (plan.spec.param_start, plan.spec.param_end);
-            // A derived section can pass its end nearer another branch's
-            // place than the corner's, so its feet are sought from where it
-            // passes the corners, on a loop in the turn it was derived over.
-            let beside = |p, end| {
-                let at = crate::offset_derive::passes_nearest(carrier, over, p, band).0;
-                carrier.period().map_or(at, |turn| turn.near(at, end))
-            };
             let (lo, hi) =
                 seeds.unwrap_or_else(|| (beside(p_start, over.0), beside(p_end, over.1)));
             let foot = |p, seed| {
-                let Some(net) = net_about(edge, carrier, Sought::Near(seed))? else {
+                let Some(net) = net_about(edge, carrier, Sought::Beside(seed))? else {
                     unreachable!("a spline has a net")
                 };
                 carrier_foot(lane.carrier_foot(&net, p, seed, band, run_r), &net)
@@ -8663,7 +8670,7 @@ mod spline_corner {
                 SectionLane::f64(),
                 surface,
                 &std::sync::Arc::new(spline),
-                crate::offset_derive::Sought::Near(1.0),
+                crate::offset_derive::Sought::Beside(1.0),
                 band,
             ),
             (
@@ -8696,7 +8703,7 @@ mod spline_corner {
                 crate::offset_derive::plane_spline_root(
                     &across(at),
                     &spline,
-                    crate::offset_derive::Sought::Near(1.0),
+                    crate::offset_derive::Sought::Beside(1.0),
                     band,
                 ),
                 (
@@ -8809,7 +8816,7 @@ mod spline_corner {
         let at_f64 = match plane_spline_root(
             &plane,
             &spline,
-            crate::offset_derive::Sought::Near(1.0),
+            crate::offset_derive::Sought::Beside(1.0),
             band,
         ) {
             Ok(Ok(SplineRoot::At(stored))) => stored,
@@ -8834,7 +8841,7 @@ mod spline_corner {
             plane_spline_root(
                 &plane,
                 &spline,
-                crate::offset_derive::Sought::Near(1.0),
+                crate::offset_derive::Sought::Beside(1.0),
                 band,
             ),
             (VertexKey::default(), EdgeKey::default(), Made::Kept),
@@ -8911,7 +8918,7 @@ mod spline_corner {
         let root = plane_spline_root(
             &lying,
             &spline,
-            crate::offset_derive::Sought::Near(1.0),
+            crate::offset_derive::Sought::Beside(1.0),
             band(),
         );
         assert!(
@@ -8922,7 +8929,7 @@ mod spline_corner {
             plane_spline_root(
                 &lying,
                 &spline,
-                crate::offset_derive::Sought::Near(1.0),
+                crate::offset_derive::Sought::Beside(1.0),
                 band(),
             ),
             (VertexKey::default(), EdgeKey::default(), Made::Kept),
@@ -8955,7 +8962,7 @@ mod spline_corner {
             let root = plane_spline_root(
                 &plane,
                 &spline,
-                crate::offset_derive::Sought::Near(1.0),
+                crate::offset_derive::Sought::Beside(1.0),
                 band(),
             );
             let Ok(Ok(SplineRoot::At(stored))) = root else {
@@ -8998,7 +9005,7 @@ mod spline_corner {
                 plane_spline_root(
                     &across(-k * eps),
                     &spline,
-                    crate::offset_derive::Sought::Near(1.0),
+                    crate::offset_derive::Sought::Beside(1.0),
                     band,
                 ),
                 (VertexKey::default(), EdgeKey::default(), Made::Kept),
@@ -9101,7 +9108,7 @@ mod spline_corner {
                         SectionLane::f64(),
                         &b_plane(),
                         &spline,
-                        crate::offset_derive::Sought::Near(1.0),
+                        crate::offset_derive::Sought::Beside(1.0),
                         band,
                     ),
                     (
