@@ -3820,12 +3820,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::Import(e) => write!(
-                f,
-                "the file does not import: {}",
-                // reads-at: file — the import's own reading, in its payload
-                e.reason()
-            ),
+            Self::Import(e) => write!(f, "the file does not import: {}", e.reason()),
             Self::ImportNotOneSolid { solids: 0 } => f.write_str(
                 "the file holds curves and no solid, and an import builds a solid. Recourse: \
                  export the part as a solid, and import that file",
@@ -5636,7 +5631,8 @@ pub trait ProfileLane: profile_lane::Sealed {
 }
 
 /// **An import at the scalar a file is read at**
-/// ([`ProfileLane::import_lane`]).
+/// ([`ProfileLane::import_lane`]). It is reached by its module path: a
+/// sealed trait's answer, and its fields are this crate's.
 #[derive(Clone, Copy, Debug)]
 pub struct ImportLane<T: topo::AtRestPolicy> {
     /// A slot's value as the number the import takes.

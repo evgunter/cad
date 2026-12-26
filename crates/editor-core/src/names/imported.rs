@@ -60,6 +60,15 @@ name_part! {
     }
 
     /// A cell by its kind.
+    ///
+    /// **Not carried to the façade's curated list, by decision**
+    /// (`scripts/payload-rung-sweep.py` names this rung, and its
+    /// disposition table cites this paragraph). A Rust caller matches it
+    /// through `editor_core::names::imported`; a Python caller holds a name
+    /// as opaque text, and reads what a face is by `Evaluation`'s doors. The
+    /// falsifier is a façade caller that must branch on which entity states
+    /// a cell; when the façade carries it, delete this paragraph and the
+    /// disposition row.
     pub enum ImportedOrigin {
         /// A face.
         Face(FaceOrigin),
