@@ -455,10 +455,26 @@ arcs meet.
     inside the face, where each side that it reaches is an edge of the
     face.
   - Two spline walls are read with what their faces share handed in from
-    the topology: each side that both hold over its whole length, whatever
-    part of it their edges cover, since the reading is over the two whole
-    charts; along any other side, each edge that runs along a side of
-    both, or the stretch of it that does; and each corner.
+    the topology: each side of either that the other holds over the whole
+    of it, whatever part of it their edges cover, since the reading is over
+    the two whole charts; along any other side, each edge that runs along a
+    side of both, or the stretch of it that does; and each corner, of both
+    or of one where it stands on a side of the other.
+    *Not yet*: a corner on a side whose edge has a spline carrier is not
+    handed in
+    ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
+    and a corner near one of the other's corners and not at it refuses
+    before the guard is asked
+    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
+    or in it
+    ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
+  - What is set aside beside a shared edge leaves no strip of the side
+    unread. A shared edge that ends within the band's zero of the side's
+    own end is taken to run to it, and what the walls may stand apart
+    over the strip is charged with the strip's length. It is needed
+    because an edge's image ends where its map's value does, which can be a
+    rounding short of the side's end. Today's means is the charge in
+    `ssi/pair.rs`, `side_ends`.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
