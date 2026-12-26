@@ -235,6 +235,8 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+/// MEASUREMENT ONLY.
+pub use injective::measure_folds;
 #[cfg(test)]
 mod near_run_bodies;
 pub(crate) mod order_two;

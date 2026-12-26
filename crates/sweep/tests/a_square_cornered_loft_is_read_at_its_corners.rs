@@ -402,3 +402,10 @@ fn a_square_cornered_loft_refuses_each_boolean_at_its_door_at_interval() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// MEASUREMENT ONLY: the embedded row, then the fold-backs it presented.
+#[test]
+fn measure_folds_in_every_pose() {
+    a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose();
+    panic!("MEASUREMENT folds {:?}", topo::measure_folds());
+}

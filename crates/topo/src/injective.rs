@@ -14255,6 +14255,24 @@ fn present_curved<'a>(
     )
 }
 
+// MEASUREMENT ONLY: fold-backs presented, on the first axis tried, and
+// those where the second axis presents with no fold-back.
+static FOLDS: [core::sync::atomic::AtomicUsize; 3] = [
+    core::sync::atomic::AtomicUsize::new(0),
+    core::sync::atomic::AtomicUsize::new(0),
+    core::sync::atomic::AtomicUsize::new(0),
+];
+thread_local! {
+    static FOLD_HIT: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    static NO_FOLD: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+/// MEASUREMENT ONLY.
+pub fn measure_folds() -> [usize; 3] {
+    FOLDS
+        .each_ref()
+        .map(|c| c.load(core::sync::atomic::Ordering::Relaxed))
+}
+
 /// What [`present_curved_as`] reads its corner as.
 #[derive(Clone, Copy, Debug)]
 enum As {
@@ -14347,7 +14365,23 @@ fn present_curved_as<'a>(
                 t,
                 run,
                 ends_at,
-            } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
+            } = match {
+                FOLD_HIT.with(|h| h.set(false));
+                let got = graph(piece, ei, u.plus, &pieces, through.as_ref(), band);
+                if FOLD_HIT.with(|h| h.get()) && got.is_ok() {
+                    FOLDS[0].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    if column == Axis::U && !matches!(how, As::Over(_)) {
+                        FOLDS[1].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                        NO_FOLD.with(|h| h.set(true));
+                        let pv = Pieces::of(&chart, Axis::V, span, continued);
+                        if graph(piece, ei, u.plus, &pv, through.as_ref(), band).is_ok() {
+                            FOLDS[2].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                        }
+                        NO_FOLD.with(|h| h.set(false));
+                    }
+                }
+                got
+            } {
                 Ok(g) => g,
                 // No graph over this axis, here (`Local`) or at any depth
                 // (`Structural`: the run's line does not advance along this
@@ -22485,6 +22519,9 @@ fn graph_read(
                 // The fold-back past a curved `O`, where it is not read on as
                 // one run; this function's doc argues it.
                 let fold_back = |jet: RectJet| {
+                    if NO_FOLD.with(|h| h.get()) {
+                        return None;
+                    }
                     if !(th.stops
                         && th.corner.on == OnShared::Read
                         && beside.is_empty()
@@ -22521,7 +22558,11 @@ fn graph_read(
                     if !on_vertex(strip, vertex, jet, band) {
                         return None;
                     }
-                    fold_at(stop)
+                    let g = fold_at(stop);
+                    if g.is_some() {
+                        FOLD_HIT.with(|h| h.set(true));
+                    }
+                    g
                 };
                 let runs_on = runs_through(surface)
                     || th.corner.on == OnShared::Alone
