@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 
 use crate::common;
 use geom_core::Tol;
-use step_import::{ImportOptions, StepImport, StepImportError, import_step};
+use step_import::{ImportOptions, NormalizationKind, StepImport, StepImportError, import_step};
 
 /// The cube's representation, its solid and its shell.
 const CUBE: u64 = 36;
@@ -787,6 +787,28 @@ fn a_pair_listed_the_other_way_round_is_read_where_both_ways_place_alike() {
             let text = crossed(MM, origin, second);
             if read {
                 reads(&text, [0.0; 3]);
+                // Read, and both moves said: the choice between the two
+                // ways, and the motion taken as none, half as far.
+                let model = import(&text).unwrap();
+                let said: Vec<_> = model
+                    .normalizations()
+                    .iter()
+                    .filter_map(|n| match n.kind {
+                        NormalizationKind::PlacementReadAsStated { moved_by, .. } => {
+                            Some(("as stated", moved_by / apart))
+                        }
+                        NormalizationKind::PlacementSnappedToIdentity { moved_by, .. } => {
+                            Some(("identity", 2.0 * moved_by / apart))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(said.len(), 2, "{said:?}");
+                assert_eq!((said[0].0, said[1].0), ("as stated", "identity"));
+                assert!(
+                    said.iter().all(|(_, of)| (of - 1.0).abs() < 1e-3),
+                    "{said:?}"
+                );
             } else {
                 refuses(&text);
             }

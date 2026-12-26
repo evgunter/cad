@@ -173,7 +173,7 @@ mod driven {
         let (session, _, split) = common::drawn::split_box([0.02, 0.02, 0.02], tol);
         // One half is placed, so there is a product to open on.
         let half = pncad::select::SplitHalf::Below;
-        let at = pncad::document::Frame::IDENTITY;
+        let at = pncad::geom_core::RigidMotion::identity();
         let (session, _) = common::drawn::half_placed(&session, split, half, &at, tol);
         let doc = session.committed_doc();
         let name = viewer::nodes::name_of(doc, split);
