@@ -1814,6 +1814,7 @@ pub(crate) fn step_rows_ui(
                             reverb(
                                 (index, option, state, read),
                                 (&viewed, places[index], blank),
+                                &driven,
                                 within,
                                 args.notation(),
                                 tol,
@@ -1897,8 +1898,13 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
+                    let driven = args.driven(place);
+                    let was = sketch::Was {
+                        step: &was,
+                        driven: &driven,
+                    };
                     if let Some(placed) =
-                        sketch::replaced(&was, (step, read), around, within, args.notation(), tol)
+                        sketch::replaced(was, (step, read), around, within, args.notation(), tol)
                     {
                         *step = placed;
                     }
@@ -2095,6 +2101,7 @@ fn next_steps(
 fn reverb(
     (index, verb, state, read): (usize, Verb, Option<TipState>, ReadAs),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
+    driven: &[StepArg],
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
     tol: Tol,
@@ -2105,7 +2112,7 @@ fn reverb(
         index,
         step: sketch::placed_step(
             (verb, state, read),
-            viewed[place..after].first(),
+            (viewed[place..after].first()).map(|step| sketch::Was { step, driven }),
             (&viewed[..place], &viewed[after..]),
             within,
             notation,
@@ -2634,7 +2641,7 @@ mod tests {
                     );
                     let now = sketch::placed_step(
                         (verb, state, crate::sketch::ReadAs::Loops),
-                        Some(&was),
+                        Some(sketch::Was::plain(&was)),
                         (before, &[]),
                         None,
                         Notation::DEFAULT,
@@ -2685,7 +2692,7 @@ mod tests {
             }
             tried += 1;
             let now = sketch::replaced(
-                &was,
+                sketch::Was::plain(&was),
                 (&spec(Target::Start), sketch::ReadAs::Loops),
                 (&before, &[]),
                 None,
@@ -2752,7 +2759,7 @@ mod tests {
                     let to = Step::ArcTo(to);
                     let around = (&before[..], &[][..]);
                     let Some(now) = sketch::replaced(
-                        &was,
+                        sketch::Was::plain(&was),
                         (&to, sketch::ReadAs::Loops),
                         around,
                         None,
@@ -4628,6 +4635,7 @@ mod tests {
         let picked = super::reverb(
             (1, Verb::ArcTo, state, sketch::ReadAs::Loops),
             (&steps, 1, false),
+            &[],
             None,
             Notation::CANONICAL,
             tol,
