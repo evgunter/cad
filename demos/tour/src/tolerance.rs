@@ -195,7 +195,7 @@ use pncad::geom_core::Tol;
 
 use crate::plate::{
     CERTIFIABLE_FRACTION, PLATE_LENGTH, Plate, RADIUS, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
-    WEB, WEB_BOUND, WEB_SWING, cut_plate, plate,
+    WEB, WEB_BOUND, cut_plate, plate,
 };
 
 /// The hull's padding below and above the true range over the
@@ -270,7 +270,32 @@ pub fn narration(tol: Tol) {
 /// scaled to it certifies, and one past it by `3ε` of web does not, for
 /// the web's floor and nothing else. The step past is `3ε` because a
 /// bound holds up to `ε` short of it (DESIGN `[verdicts.bound]`).
+///
+/// The swing is read off the analyzed box, whose reach for a normal is
+/// the policy's quantile and so a hair under the `3σ` the constant is
+/// stated with: at a fine ε that hair is wider than the step.
 fn ceiling(tol: Tol) {
+    let doc = crate::plate::real_study(tol).doc;
+    let study = analyzed_box(&doc, &AnalysisPolicy::default());
+    let half_spacing = doc.var_named("half_spacing");
+    let swing: f64 = study
+        .varying()
+        .map(|(var, axis)| {
+            // The web falls as the spacing's half shrinks, twice as fast,
+            // and as either radius grows.
+            if Some(var) == half_spacing {
+                -2.0 * axis.offsets.lo
+            } else {
+                axis.offsets.hi
+            }
+        })
+        .sum();
+    let flip = (WEB - WEB_BOUND) / swing;
+    assert!(
+        (flip / CERTIFIABLE_FRACTION - 1.0).abs() < 1.0e-5,
+        "the study's box puts its worst corner on the floor at {flip}, and the constant says \
+         {CERTIFIABLE_FRACTION}"
+    );
     let whole = |s: f64| {
         let built = plate(SPACING_HALF_WIDTH * s, RADIUS_SIGMA * s, WEB_BOUND, tol);
         let one_leaf = DriveConfig {
@@ -294,7 +319,7 @@ fn ceiling(tol: Tol) {
         "the plate certifies whole at {CERTIFIABLE_FRACTION} of its study: {:?}",
         at.refused()
     );
-    let beyond = CERTIFIABLE_FRACTION + 3.0 * tol.eps() / WEB_SWING;
+    let beyond = flip + 3.0 * tol.eps() / swing;
     let (past, assertion) = whole(beyond);
     assert!(
         matches!(
