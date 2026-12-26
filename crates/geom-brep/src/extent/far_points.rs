@@ -154,7 +154,7 @@ mod rows {
     use super::super::locus_fuzz::carrier;
     use super::*;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Interval, Sym};
+    use geom_core::{Dual64, Interval, Sym};
     use test_utils::fuzz;
 
     /// Whether `run` is a reading of one of `stations`, and none stands
@@ -298,8 +298,10 @@ mod rows {
     }
 
     /// **Points that carry more than their numbers are read whole**: at the
-    /// symbolic scalar and at a dual with a tangent the greatest is every
-    /// point's, so no block is held. *Breaks if* a block is made of them.
+    /// symbolic scalar and over a box the greatest is every point's, so no
+    /// block is held. A dual with a tangent is held as its value is, and the
+    /// greatest moves as its own point does. *Breaks if* a block is made of
+    /// the first two, or a dual's blocks part from its values'.
     #[test]
     fn points_that_carry_more_than_numbers_make_no_blocks() {
         fn blocked<T: SpanLocate>(at: impl Fn(f64) -> T) -> bool {
@@ -313,8 +315,13 @@ mod rows {
         assert!(!blocked(sum), "a symbolic sum");
         let wide = |x: f64| Interval::from_bounds(x, x + 0.5);
         assert!(!blocked(wide), "a box");
-        let moving = |x: f64| geom_core::Dual::variable(x);
-        assert!(!blocked(moving), "a dual with a tangent");
+        let moving = |x: f64| Dual64::new(x, 0.5 * x);
+        assert!(blocked(moving), "a dual with a tangent");
+        let points =
+            (0..100).map(|i| Point3::new(moving(f64::from(i)), Real::zero(), Real::zero()));
+        let bound = |ball: &ExtentBall<Dual64>| Some(ball.center().x + ball.radius());
+        let far = FarPoints::of(points.collect()).farthest(|p| p.x, bound);
+        assert_eq!((far.value, far.deriv), (99.0, 49.5));
     }
 
     /// **A run from a hole's rim reads few of a plate's stations**, and
