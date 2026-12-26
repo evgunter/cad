@@ -1505,8 +1505,9 @@ pub enum ValidationError {
     /// among them, keep their conventional descriptions (the D2
     /// conventional split). A wrap edge (one surface), an edge beside a
     /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
-    /// and an escalated dihedral (which reports
-    /// [`ValidationError::SliverDihedral`]) fall outside the rule. A
+    /// and an escalated dihedral (which reports nothing where the faces run
+    /// on, and [`ValidationError::SliverDihedral`] where they do not) fall
+    /// outside the rule. A
     /// sample set that is neither is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
         /// The definitely-transverse edge.
@@ -7603,9 +7604,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    `Intersection` description
 ///    ([`ValidationError::TransverseNotIntrinsic`]); definitely-smooth
 ///    edges keep conventional descriptions, `Seam` edges are exempt by
-///    kind, and escalated edges report only their `SliverDihedral`. An
-///    edge transverse at one station and smooth at its neighbour is
-///    refused ([`ValidationError::MixedDihedral`]).
+///    kind, and an escalated edge whose faces do not run on reports only
+///    its `SliverDihedral`. An edge transverse at one station and smooth at
+///    its neighbour is refused ([`ValidationError::MixedDihedral`]).
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
