@@ -92,7 +92,7 @@ fn row_doc_with(label: &str, with_union: bool) -> Row {
         Node::Union {
             members: Bodies::Spelled(vec![
                 Spell::One(BodyRead::plain(Operand::Node(plate))),
-                Spell::All(BodyRead::plain(Operand::Node(row))),
+                Spell::all(BodyRead::plain(Operand::Node(row))),
             ]),
         },
     );

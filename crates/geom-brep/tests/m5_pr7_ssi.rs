@@ -5114,6 +5114,9 @@ fn rounds_at_the_wall(
     );
     let last = match **refusal {
         SsiError::CertificateLimb { limb, margin } => (limb, RoundMargin::Over(margin)),
+        SsiError::CertificateEscalated { limb, cause } if cause.edge_reach().above => {
+            (limb, RoundMargin::Over(cause.margin))
+        }
         SsiError::CertificateEscalated { limb, cause } => (limb, RoundMargin::InBand(cause.margin)),
         ref other => panic!("{at}: a limb's refusal stands: {other:?}"),
     };
@@ -5234,8 +5237,8 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
         .filter_map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Value(m) => Some(m),
-                    other => panic!("a point margin: {other:?}"),
+                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => Some(hi),
+                    other => panic!("a bound's two ends: {other:?}"),
                 }
             }
             RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,
@@ -5813,7 +5816,7 @@ fn poly_mul(a: &Poly2, b: &Poly2) -> Poly2 {
 /// of `c`, of at most those degrees: `b[i][j] = Σ C(i,k)C(j,l) /
 /// (C(p,k)C(q,l)) · c[k][l]`.
 fn poly_bernstein(c: &Poly2, p: usize, q: usize) -> Vec<Vec<f64>> {
-    let binom = geom_core::spline::pieces::binomial;
+    let binom = geom_core::spline::pieces::binomial_rounded;
     let at = |k: usize, l: usize| c.get(k).and_then(|r| r.get(l)).copied().unwrap_or(0.0);
     for (k, row) in c.iter().enumerate() {
         for (l, x) in row.iter().enumerate() {

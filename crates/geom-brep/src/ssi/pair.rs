@@ -1087,6 +1087,7 @@ impl PairLane<'_> {
 /// The most halvings [`branch_witness`] takes of a slice about the
 /// branch's middle before it gives up. A cap: a branch with no witness is
 /// one the pair's rule cannot place, which refuses.
+// work-bound: cap — the branch has no witness, and the section's certificate refuses
 const WITNESS_HALVINGS: u32 = 48;
 
 /// **A point of a certified branch, and how far it may stand from it**,
@@ -1209,6 +1210,74 @@ mod tests {
             .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 1.0)])
             .collect();
         NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
+    }
+
+    /// Wall `i` of a barrel, a square ring ruled along `u` and bulging
+    /// quadratically along `v`, its points placed by `place`.
+    fn barrel_wall(i: usize, place: &dyn Fn([f64; 3]) -> Point3<f64>) -> NurbsSurface<f64> {
+        let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let control = [ring[i], ring[(i + 1) % 4]]
+            .iter()
+            .flat_map(|&(x, y)| {
+                [(1.0, 0.0), (1.6, 0.5), (1.0, 1.0)].map(|(h, z)| place([x * h, y * h, z]))
+            })
+            .collect();
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap()
+    }
+
+    /// **A crossing on a side is isolated by the side's own slope.** Two
+    /// barrel walls, one turned by 0.7 and moved, cross cleanly at one
+    /// point of a side of each. The states are a separate Newton solve's.
+    ///
+    /// Red where a side's derivative is read over its wall's whole span
+    /// (`enclose::inside` cutting no window of no width): the slope along
+    /// `v` at `u = 1` then holds zero, no root on the side isolates, and
+    /// the pass refuses `PairBoundaryUnresolved`.
+    #[test]
+    fn a_clean_crossing_on_a_side_is_isolated() {
+        let (k, (sin, cos)) = ([0.6, 0.8, 0.0], 0.7_f64.sin_cos());
+        let turned = |p: [f64; 3]| {
+            let dot = k[0] * p[0] + k[1] * p[1] + k[2] * p[2];
+            let cross = [
+                k[1] * p[2] - k[2] * p[1],
+                k[2] * p[0] - k[0] * p[2],
+                k[0] * p[1] - k[1] * p[0],
+            ];
+            let by = [1.1, 0.3, 0.2];
+            Point3::from_array(core::array::from_fn(|i| {
+                p[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos) + by[i]
+            }))
+        };
+        let (a, b) = (barrel_wall(1, &Point3::from_array), barrel_wall(2, &turned));
+        let domain = SsiDomain {
+            center: Point3::new(0.0, 0.0, 0.0),
+            half_extent: 8.0,
+            extent: 16.0,
+            floor_scale: 1.0,
+        };
+        for eps in [1e-6, 1e-9, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let section = Section::of(&a, &b, domain, band).unwrap();
+            let pass = section
+                .lane
+                .boundary_pass(&section.rows, &section.corners)
+                .unwrap_or_else(|e| panic!("at {eps:e}: {e:?}"));
+            let mut states: Vec<_> = pass.crossings.iter().map(|c| c.state).collect();
+            states.sort_by(|x, y| x[0].total_cmp(&y[0]));
+            let known = [
+                [0.972_339_3, 0.534_542_7, 0.449_563_0, 0.0],
+                [1.0, 0.675_482_8, 0.499_002_8, 0.075_452_4],
+            ];
+            assert_eq!(states.len(), known.len(), "at {eps:e}: {states:?}");
+            for (x, y) in states.iter().zip(&known) {
+                assert!(
+                    x.iter().zip(y).all(|(x, y)| (x - y).abs() < 2e-7),
+                    "at {eps:e}: {x:?} against {y:?}"
+                );
+            }
+        }
     }
 
     /// **The Hermite candidate between a seam's two chart copies of one
@@ -1626,7 +1695,7 @@ mod r2_ellipse_rows {
 
     use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
-    use geom_core::spline::pieces::binomial;
+    use geom_core::spline::pieces::binomial_rounded as binomial;
 
     /// `z = Σ c[m][n] u^m y^n` over `x = x0 + l·u`, `u ∈ [0, 1]`, and
     /// `y ∈ [0, s]` (`v = y / s`), exactly: a biquadratic in `u` by cubic

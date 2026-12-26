@@ -11,7 +11,7 @@ test it marks `filter-match: matches` (every test but the `#[ignore]`d ones),
 named `<binary-id> <test>` as junit's `classname` and `name` spell it. <dir>
 holds one directory per `full-suite-junit-<leg>` artifact, each with the
 junit.xml its leg wrote; <leg> names each expected leg (`default`,
-`1E-12-1of3`, ...), and legs sharing a prefix before `-<k>of<n>` are one row.
+`least-1of5`, ...), and legs sharing a prefix before `-<k>of<n>` are one row.
 
 Exit 1, naming the tests in the step summary and as `::error` annotations,
 when a row reports fewer tests than expected (a leg that hit its budget or
@@ -42,8 +42,14 @@ def expected(listing: Path) -> set[str]:
 
 
 def _tests(report: Path) -> set[str]:
+    """The tests of a junit report. nextest also writes a testcase for each setup
+    script it ran, in every leg, under a classname that starts `@setup-script:`."""
     root = ET.parse(report).getroot()  # noqa: S314 — a junit this workflow wrote
-    return {f"{c.get('classname')} {c.get('name')}" for c in root.iter("testcase")}
+    return {
+        f"{c.get('classname')} {c.get('name')}"
+        for c in root.iter("testcase")
+        if not (c.get("classname") or "").startswith("@setup-script:")
+    }
 
 
 def _some(names: set[str]) -> str:
@@ -106,7 +112,8 @@ def main(argv: list[str]) -> int:
 def selftest() -> int:
     def junit(names: list[str]) -> str:
         cases = "".join(f'<testcase classname="b" name="{n}"/>' for n in names)
-        return f'<testsuites><testsuite name="b">{cases}</testsuite></testsuites>'
+        script = '<testsuite name="@setup-script:s"><testcase classname="@setup-script:s" name="s"/></testsuite>'
+        return f'<testsuites>{script}<testsuite name="b">{cases}</testsuite></testsuites>'
 
     def listing(names: list[str], ignored: list[str]) -> str:
         cases = {n: {"filter-match": {"status": "matches"}} for n in names}

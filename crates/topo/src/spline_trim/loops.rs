@@ -4,8 +4,8 @@
 //!
 //! - **Placed.** Each ring lies in the outer loop's region, in its cover
 //!   ([`crate::pcurves::face_lift`], the ring rule).
-//! - **Wound against it.** Each ring's own signed area has the other sign
-//!   ([`loops_side`], check 6's reading of one loop).
+//! - **Wound against it.** Each ring runs the other way round what it
+//!   bounds ([`loops_side`], check 6's reading, of one loop).
 //! - **Apart.** No two loops come within the band of each other along the
 //!   wall ([`LoopsApart`]). So no two cross, and one point of a loop places all
 //!   of it.
@@ -16,12 +16,14 @@
 
 use std::rc::Rc;
 
+use geom::NurbsSurface;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
-use geom_core::{Band, Decide, Margin, Real, Sign};
+use geom_core::{Band, Decide, Margin, Real};
 
+use super::side::{Loop, Net, Row};
 use super::{
-    Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
-    loops_side, window_arms,
+    Chain, Channel, CurvedSideWhy, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
+    bezier_cells, gap, lifted, loops_side,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
@@ -29,15 +31,16 @@ use crate::entity::FaceKey;
 use crate::pcurves::{
     FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
 };
-use crate::validate::decide;
+use crate::validate::decide_positive;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
-/// have read. A cap: loops that spend it are not shown apart, which
-/// refuses ([`LoopsApart::decided`]).
+/// have read ([`LoopsApart::decided`]).
+// work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
 const PAIR_VISITS: usize = 1 << 16;
 
 /// What a window's arms cost in those pairs, one reading over the chart's
 /// cells: a price on [`PAIR_VISITS`], and no bound of its own.
+// work-bound: unspendable — no loop: a price on `PAIR_VISITS`
 const WINDOW_VISITS: usize = 1 << 6;
 
 /// Why a face's loops were not shown to bound one region. A loop is named
@@ -49,8 +52,8 @@ pub(crate) enum LoopsUnread {
     Unplaced(RingPlacementError),
     /// The chart or a loop's chain is not read.
     Chain(SplineTrimGap),
-    /// A loop's own way round was not decided.
-    Way(usize),
+    /// A loop's own way round was not decided, and why.
+    Way(usize, CurvedSideWhy),
     /// A ring runs the way the outer loop does.
     WoundAlike(usize),
     /// Two loops were not shown apart: they cross, touch, or come closer
@@ -89,27 +92,40 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
         .ok_or(unread(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread)?;
     let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
-    let mut chains = vec![sheet.chain(body, lift.outer()).map_err(unread)?];
+    let (mut chains, mut edges) = (Vec::new(), Vec::new());
+    let mut take = |of| -> Result<(), LoopsUnread> {
+        let chain = sheet.chain(body, of).map_err(unread)?;
+        edges.push(TrimChart::edges(body, of, &chain.rows).map_err(unread)?);
+        chains.push(chain);
+        Ok(())
+    };
+    take(lift.outer())?;
     for ring in lift.rings() {
-        chains.push(sheet.chain(body, ring.lift()).map_err(unread)?);
+        take(ring.lift())?;
     }
-    chains_bound_a_region(&sheet, &cells, &chains, band)?;
+    chains_bound_a_region(&sheet, (&chart.value_view(), &cells), &chains, &edges, band)?;
     Ok(lift)
 }
 
 /// The statements past a ring's place, of `chains`, the outer loop's first
-/// and each ring's in its cover.
+/// and each ring's in its cover, `edges` the edges each one's rows are
+/// (none for a chain that its pieces alone state).
 fn chains_bound_a_region<T: Decide>(
     sheet: &TrimChart<T>,
-    cells: &[Patch<T::Value>],
+    (chart, cells): (&NurbsSurface<T::Value>, &[Patch<T::Value>]),
     chains: &[Chain<T::Value>],
+    edges: &[Vec<Row<T::Value>>],
     band: Band,
 ) -> Result<(), LoopsUnread> {
     const NO_BOX: LoopsUnread = LoopsUnread::Chain(SplineTrimGap::NoBox);
     let mut round = None;
     for (i, chain) in chains.iter().enumerate() {
-        let way = loops_side(sheet, chain.pieces.clone(), cells, None, band)
-            .map_err(|_| LoopsUnread::Way(i))?;
+        let one = Loop {
+            pieces: &chain.pieces,
+            rows: edges.get(i).map_or(&[], Vec::as_slice),
+        };
+        let way = loops_side(sheet, Net::of(chart), &[one], None, band)
+            .map_err(|why| LoopsUnread::Way(i, why))?;
         if *round.get_or_insert(way) == way && i > 0 {
             return Err(LoopsUnread::WoundAlike(i));
         }
@@ -233,7 +249,7 @@ impl Tree {
 
 /// **The chart in metres over a window**: a displacement `(du, dv)` in it
 /// is at least `√((arms₀·du)² + (arms₁·dv)²)` long along the wall
-/// ([`window_arms`]), and every way out of the window at least `exit`.
+/// ([`Trim::arms_over`]), and every way out of the window at least `exit`.
 #[derive(Clone, Copy)]
 struct Meter {
     arms: [f64; 2],
@@ -330,14 +346,13 @@ impl<S: Decide<Value = S>> Trim<S> {
         })
     }
 
-    /// [`window_arms`] over `window`, about the origin, as their floors. An
+    /// [`Trim::arms_over`] over `window`, about the origin, as their floors. An
     /// arm in band is none: a narrower window's stands in for it, or the
     /// loops are not shown apart, which refuses.
     fn meter_arms(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Option<[f64; 2]> {
-        let [ou, ov] = self.origin_value();
         let mut pending = Pending::default();
         let arms = pending.read(
-            || window_arms(cells, window.shifted(ou, ov), band),
+            || self.arms_over(cells, window, band),
             |arms| arms.as_ref().err().copied().flatten(),
         );
         pending.past();
@@ -347,7 +362,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The meter over a window round `at`, the widest of [`Trim::windows`]
-    /// that has arms.
+    /// that has arms; why the widest is said there.
     fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
         let q = self.principal(at);
         let ((du, dv), (su, sv)) = (self.domain.size(), q.size());
@@ -405,11 +420,8 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             unread::<T>(self.band).map_err(|_| None)?;
             return Err(None);
         };
-        match decide(SplineTrimRead::Clear, Margin::<T>::bound(least), charged) {
-            Ok(Sign::Positive) => Ok(()),
-            Ok(_) => Err(None),
-            Err(diag) => Err(Some(diag.erased())),
-        }
+        decide_positive(SplineTrimRead::Clear, Margin::<T>::at_least(least), charged)
+            .map_err(|diag| Some(diag.erased()))
     }
 
     /// The least way read between `a` and `b`, where every pair of their

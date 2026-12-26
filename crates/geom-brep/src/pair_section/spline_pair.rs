@@ -35,7 +35,8 @@
 //! unresolved face of the boundary pass where the section touches or
 //! runs along a side, or through a corner, that nothing handed in covers)
 //! is a pinch named by its decision; an escalation is the value's
-//! escalation; and any other refusal, the pass's incapacity
+//! escalation; a cap that ran out is that cap ([`SectionError::Spent`]);
+//! and any other refusal, the pass's incapacity
 //! ([`crate::ssi::PairBoundaryCause`]) and an accounting that did not
 //! close among them, is [`SectionError::Unaccounted`], carrying its
 //! cause. A row the caller hands in that is no row on a side of each

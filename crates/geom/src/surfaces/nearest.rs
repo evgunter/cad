@@ -53,7 +53,9 @@ const NEARER_SHARE: f64 = 0.99;
 /// than the nearest by that much more.
 const RESOLVED: f64 = 1.0 / (1u64 << 46) as f64;
 
-/// The most pieces read (D9), past which nothing is answered.
+/// The most pieces read (D9), past which the nearest run reached is
+/// answered, not shown to be the nearest.
+// work-bound: construction — the nearest run reached is the answer
 pub(super) const NEAREST_MAX_PIECES: usize = 1 << 16;
 
 /// What is still to be read: a block of knot cells (index ranges into each

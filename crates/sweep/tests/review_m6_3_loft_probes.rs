@@ -24,7 +24,13 @@ fn probe_reversed_stacking_refuses_typed() {
     // Stacking DOWN the base normal: the shape (iii) fixture with the
     // z-translations negated.
     let places = stacked_at(&[0.0, -1.0, -2.0]);
-    match loft_body::<f64>(&sections, &places, 2, Tol::witness()) {
+    match loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    ) {
         Err(LoftError::ReversedStacking { slab: 0 }) => {}
         other => panic!("expected ReversedStacking naming slab 0, got {other:?}"),
     }
@@ -37,7 +43,13 @@ fn probe_coincident_stacking_refuses_degenerate() {
     let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let sections = vec![quad(square), quad(square), quad(square)];
     let places = vec![SketchPlane::xy(), SketchPlane::xy(), SketchPlane::xy()];
-    match loft_body::<f64>(&sections, &places, 2, Tol::witness()) {
+    match loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    ) {
         Err(LoftError::DegenerateStacking { slab: 0 }) => {}
         other => panic!("expected a degenerate refusal, got {other:?}"),
     }

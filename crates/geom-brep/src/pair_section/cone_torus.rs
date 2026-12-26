@@ -43,6 +43,7 @@
 
 use geom::Surface;
 use geom_core::k_stats::{decide, decide_across_reported};
+use geom_core::work::RanOut;
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3,
     rounding_charge,
@@ -78,9 +79,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the cone and the tube's
         /// gap disagree.
         GapStraddle,
-        /// The sweep's cells are spent before any cell of the cone and the
-        /// tube's gap is at the narrowest.
-        GapBudget,
         /// The cone's aperture has a sine.
         ApertureSin,
         /// The cone's aperture has a cosine.
@@ -146,6 +144,9 @@ pub enum ConeTorusRefusal {
         /// Its diagnostics.
         diag: Indeterminate,
     },
+    /// The critical gap's sweep spent the cells it may read
+    /// ([`TorusPoseRefusal::Spent`]).
+    Spent(RanOut),
 }
 
 impl From<ApertureRefusal<ConeTorusRead>> for ConeTorusRefusal {
@@ -166,6 +167,7 @@ impl From<ConeTorusRefusal> for SectionError {
                 why: APEX_RULING,
             },
             ConeTorusRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
+            ConeTorusRefusal::Spent(cap) => Self::Spent(cap),
         }
     }
 }
@@ -217,9 +219,9 @@ impl<T: Decide> ConeTorusPose<T> {
         b: &Surface<T>,
         band: Band,
     ) -> Option<Result<Self, ConeTorusRefusal>> {
-        let (cone, torus, cone_first, half_angle) = match (a, b) {
-            (&Surface::Cone { half_angle, .. }, Surface::Torus { .. }) => (a, b, true, half_angle),
-            (Surface::Torus { .. }, &Surface::Cone { half_angle, .. }) => (b, a, false, half_angle),
+        let (cone, torus, cone_first, slope) = match (a, b) {
+            (&Surface::Cone { slope, .. }, Surface::Torus { .. }) => (a, b, true, slope),
+            (Surface::Torus { .. }, &Surface::Cone { slope, .. }) => (b, a, false, slope),
             _ => return None,
         };
         let cone_axis = cone.axis_line()?;
@@ -229,7 +231,7 @@ impl<T: Decide> ConeTorusPose<T> {
             let ball = ring.ball();
             let (sin, cos) = decided_open(
                 [ConeTorusRead::ApertureSin, ConeTorusRead::ApertureCos],
-                half_angle,
+                slope,
                 lever(apex, ball),
                 band,
             )?;
@@ -291,8 +293,11 @@ impl<T: Decide> ConeTorusPose<T> {
                                     };
                                     undecided(question, diag)
                                 }
-                                other => {
-                                    unreachable!("the gap's sweep refuses undecided, not {other:?}")
+                                TorusPoseRefusal::Spent(cap) => ConeTorusRefusal::Spent(cap),
+                                other @ TorusPoseRefusal::Coincident => {
+                                    unreachable!(
+                                        "the gap's sweep decides no coincidence: {other:?}"
+                                    )
                                 }
                             })?,
                         ),

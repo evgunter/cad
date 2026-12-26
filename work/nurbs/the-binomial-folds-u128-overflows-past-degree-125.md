@@ -2,10 +2,12 @@
 id: the-binomial-folds-u128-overflows-past-degree-125
 kind: issue
 title: pieces::binomial's u128 fold overflows past n = 125: a panic in dev and a wrapped value in release, with no refusal
-status: open
+status: closed
 opened: 2026-12-20
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10431
 ---
 
 
@@ -22,3 +24,14 @@ The capped callers are safe: `derivative::product` (`row_product`) and `compose`
 ## What it asks
 
 A `binomial` that cannot panic or wrap on any `usize`: a typed answer past its exact degree (an `Option`, or NaN as `compose::binom_row` does past its cap), or a documented precondition that every caller checks. A row at `n = 126`.
+
+## Closed
+
+PR 10431. `binomial` no longer folds in a `u128`: past row 56 the integers
+are formed in seventeen 64-bit words and held as exact sums of `f64`s, so
+every row to 1029, the last whose middle an `f64` reaches, is served, and a
+row past it is NaN. A certified reader takes `binomial_at::<T>`, an
+enclosure of the integer. Held by
+`spline::pieces::tests::binomial_is_pascal_in_the_table_and_past_it` (rows
+to 130, against `u128` integers) and
+`the_last_finite_row_is_served_and_the_next_is_poison`.

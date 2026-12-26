@@ -211,6 +211,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/patch_bound.rs
   crates/geom-brep/src/patch_carrier.rs
   crates/geom-brep/src/pcurve_cache/speed.rs
+  crates/geom-brep/src/props/bernstein.rs
   crates/geom-brep/src/props/bracket.rs
   crates/geom-brep/src/props/quad/area.rs
   crates/geom-brep/src/props/quad/cells.rs
@@ -221,6 +222,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/quad/rational.rs
   crates/geom-brep/src/props/quad/rotational.rs
   crates/geom-brep/src/props/quad/run.rs
+  crates/geom-brep/src/props/quad/series.rs
   crates/geom-brep/src/props/trig.rs
   crates/geom-brep/src/props/quad/trimmed.rs
   crates/geom-brep/src/props/rational_rim.rs
@@ -235,6 +237,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/ssi/node.rs
   crates/geom-brep/src/ssi/residual.rs
   crates/geom-brep/src/ssi/section.rs
+  crates/geom-core/src/linalg/min_norm.rs
   crates/geom-core/src/spline/algebra.rs
   crates/geom-core/src/spline/blossom.rs
   crates/geom-core/src/spline/compose.rs
@@ -247,6 +250,7 @@ CERT_IMPORTERS=(
   crates/mesh/src/nurbs_cert.rs
   crates/step-import/src/on_built.rs
   crates/step-import/src/recognize_curve.rs
+  crates/step-import/src/stand_off.rs
   crates/topo/src/props/quad_lane.rs
 )
 
@@ -301,12 +305,12 @@ gate() {
   gate_production_sources
   gate_require_homes "$CERT_HOME_SUBJECT" "$CERT_HOME"
   gate_require_homes "$CERT_IMPORTERS_SUBJECT" "${CERT_IMPORTERS[@]}"
-  local view
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${GATE_PRODUCTION_FILES[@]}"); then
+  local view=$GATE_VIEW_FILE.view
+  if ! (gate_rust_code --skip-cfg-test --statements "${GATE_PRODUCTION_FILES[@]}") > "$view"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
-  if [ -z "$view" ]; then
+  if [ ! -s "$view" ]; then
     gate_error "$(gate_name): the shared Rust reader returned NOTHING over $GATE_SCAN_FILES production source file(s) — the scan decided nothing, which is not a pass"
     exit 1
   fi
@@ -315,12 +319,11 @@ gate() {
   # read as a tree with no importers. The home defines the trait and is
   # not an importer of it.
   local keyed named
-  keyed=$(printf '%s\n' "$view" \
-    | gate_grep -E "$CERT_KEY_RE" \
+  keyed=$(gate_grep -E "$CERT_KEY_RE" < "$view" \
     | gate_grep -vE "$(gate_record_anchor "$CERT_HOME")")
   named=$(printf '%s\n' "$keyed" | gate_record_file | sort -u)
   local verdicts status=0
-  verdicts=$(printf '%s\n' "$view" | gate_record_awk \
+  verdicts=$(gate_record_awk \
     -v LISTED="$(printf '%s\n' "${CERT_IMPORTERS[@]}")" \
     -v NAMED="$named" \
     -v HOME_FILE="$CERT_HOME" \
@@ -350,7 +353,7 @@ gate() {
     END {
       for (f in listed) if (!(f in named)) print "STALE " f
       if (!declared) print "HOME " HOME_FILE
-    }') || status=$?
+    }' < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the rule walk over the statement view" "$status" \
     "What it did not read is unknown."
   # REEXPORT, over ANY production file. Narrowed first by the raw word —

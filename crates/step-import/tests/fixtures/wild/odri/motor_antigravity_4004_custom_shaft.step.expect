@@ -4,7 +4,8 @@
 # independent IMPLEMENTATION, not a proof.
 #
 # Its holes' edges are printed splines standing off their surfaces by up to
-# 1.3e-7 m. Open CASCADE trims each face at the printed edge; the import
+# 1.6e-7 m, where the file declares 1e-8 m, so the import refuses it as
+# declared and reads it at the ε_in its refusal names (`wild.rs`). Open CASCADE trims each face at the printed edge; the import
 # builds the edge where its two surfaces meet. VOLUME_MOVE_MM3 is the room
 # that leaves between the two volumes, measured 4.3e-5 mm3, 1e-7 of the whole.
 #

@@ -133,9 +133,11 @@ meet 14. Halves that don't match were not run:
 16. **Two lofts built apart that share a wall**, in the join
     (`EulerOpError::DescriptionUncertified` on a minted edge,
     `CertifyError::Row` with `RowRefusal::Image`): the row that states the
-    edge on its two walls is not the edge on one of them. The two lofts of
-    `sweep`'s `lofts_sharing_a_wall_subtract_and_do_not_overlap` meet it,
-    without 1. No cut loft has met it. Not looked into.
+    edge on its two walls is not the edge on them. The two lofts of
+    `sweep`'s `lofts_sharing_a_wall_unite_subtract_and_do_not_overlap` met
+    it, without 1. No cut loft has met it. The join copies each side edge of
+    the wall, the second copy run back, and kept the row on the parameter
+    the edge had.
 17. **A divider inside a glued wall, read against the partner's half of the
     wall** (`CurvedSectorSideUnsupported`, from `sectors::charge_clears` in
     `recl::resolve_edge_edge`): the twist cut by the notch at 1.37e-12, both
@@ -164,7 +166,9 @@ dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
 has it in. 13 is answered by PR 10458. 14 is answered by
-`recl::laid_in_faces`. 15, 16 and 17 have no answer yet. The
+`recl::laid_in_faces`. 16 is answered by `geom_brep::Pcurve::run_back`,
+which restates the row with the edge (`chord_join::run_back`). 15 and 17
+have no answer yet. The
 answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
 answered.
 
