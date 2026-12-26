@@ -234,7 +234,7 @@ fn a_strut_goes_with_its_partner_before_a_run_passes_through_the_partner() {
         on(1, 0.5, 0.0),
     ];
     let plug = arcs(plug, [0.0, 0.0, 0.0, 0.0, 0.1], (1.0, 2.0));
-    let lump = united(&plug, &frame).body;
+    let lump = united(&frame, &plug).body;
     let (s, c) = turn.sin_cos();
     let square = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
     let plate = upright(

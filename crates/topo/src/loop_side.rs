@@ -430,39 +430,37 @@ mod tests {
         }
     }
 
-    /// **A reading with no margin ends the question open**, a middle's or the
-    /// vertices': no other point is asked after it, whatever it would say.
+    /// **A reading with no margin leaves the question open**: a middle's at
+    /// once, whatever another says, and a vertex's over a box, where a member
+    /// may settle it. At a point no member does, and the middles are asked.
     ///
     /// Red where such a middle is passed over, or such vertices are read as in
     /// band.
     #[test]
     fn a_ring_point_that_does_not_settle_leaves_the_question_open() {
+        use geom_core::{Decide, Interval};
         type Read = Option<Option<bool>>;
         const UNSETTLED: Read = None;
-        let said = |vertices: &[Read], middles: &[Read]| {
+        fn said<T: Decide>(vertices: &[Read], middles: &[Read]) -> RingSaid<&'static str> {
             let place = |at: Read| match at {
                 UNSETTLED => Rung::Unsettled("unsettled"),
                 Some(None) => Rung::Passes,
                 Some(Some(side)) => Rung::Answers(Ok(side)),
             };
-            side_of_an_uncrossed_ring::<f64, _, _>(
-                vertices.to_vec(),
-                middles.to_vec(),
-                place,
-                |_| None,
-            )
-        };
-        let (on, inside) = (Some(None), Some(Some(true)));
-        for (vertices, middles) in [
-            (vec![on], vec![UNSETTLED, inside]),
-            (vec![on], vec![inside, UNSETTLED]),
-            (vec![UNSETTLED], vec![inside]),
-            (vec![on, UNSETTLED], vec![inside]),
-        ] {
-            let got = said(&vertices, &middles);
-            assert_eq!(got, RingSaid::Open("unsettled"), "{vertices:?} {middles:?}");
+            let (vertices, middles) = (vertices.to_vec(), middles.to_vec());
+            side_of_an_uncrossed_ring::<T, _, _>(vertices, middles, place, |_| None)
         }
-        assert_eq!(said(&[UNSETTLED, inside], &[]), RingSaid::Open("unsettled"));
+        let (on, inside) = (Some(None), Some(Some(true)));
+        let open = RingSaid::Open("unsettled");
+        for middles in [[UNSETTLED, inside], [inside, UNSETTLED]] {
+            assert_eq!(said::<f64>(&[on], &middles), open, "{middles:?}");
+            assert_eq!(said::<Interval>(&[on], &middles), open, "{middles:?}");
+        }
+        for vertices in [vec![UNSETTLED], vec![on, UNSETTLED]] {
+            let at_a_point = said::<f64>(&vertices, &[inside]);
+            assert_eq!(at_a_point, RingSaid::Side(true), "{vertices:?}");
+            assert_eq!(said::<Interval>(&vertices, &[inside]), open, "{vertices:?}");
+        }
     }
 
     fn keys(n: usize) -> Vec<VertexKey> {
