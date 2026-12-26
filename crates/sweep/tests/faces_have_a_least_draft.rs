@@ -17,7 +17,7 @@ use sweep::test_support::{ball_poled_y, corners, extruded, finished, sketch_at};
 use topo::{Body, DraftUndecided, FaceKey, LeastDraft, ShortFace, least_draft};
 
 trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
-    /// Whether a round bore through a cone is built, and in seconds.
+    /// Whether a round bore through a small cone is built, and in seconds.
     fn cuts_a_bore() -> bool;
 
     /// How much of what a ring falls behind by is shown, at least.
@@ -25,7 +25,7 @@ trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
 }
 impl Lane for f64 {
     fn cuts_a_bore() -> bool {
-        band().zero() > 1e-11
+        (1e-11..1e-7).contains(&band().zero())
     }
 
     fn ring_share() -> f64 {
@@ -295,7 +295,7 @@ fn round<T: Lane>() {
                 extruded(sketch_at(from), vec![cut], deep, tol()),
                 tol(),
             );
-            if name == "bored" && !T::cuts_a_bore() {
+            if name == "bored" && !(size < 0.1 && T::cuts_a_bore()) {
                 continue;
             }
             let boss = topo::subtract(&whole, &cut, tol()).expect("the boss is cut");

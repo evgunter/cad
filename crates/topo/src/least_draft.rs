@@ -308,7 +308,16 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
         for spot in inside.boundary() {
             seen.point(spot);
         }
-        for y in inside.sought(self.pull).chain(inside.sought(-self.pull)) {
+        // A plane leans one way, and both ways seek the same points of it.
+        let (first, second) = match &shape {
+            Shape::Flat { normal, .. } if (-normal.dot(self.pull)).structure_positive() => {
+                (-self.pull, None)
+            }
+            Shape::Flat { .. } => (self.pull, None),
+            _ => (self.pull, Some(-self.pull)),
+        };
+        let second = second.into_iter().flat_map(|e| inside.sought(e));
+        for y in inside.sought(first).chain(second) {
             let Some(spot) = shape.under(y) else {
                 continue;
             };

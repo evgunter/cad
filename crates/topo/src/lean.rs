@@ -1159,6 +1159,45 @@ mod tests {
         }
     }
 
+    /// **A steepest line that turns back along the rulings, and goes nearly
+    /// half round, is no longer than is said.** Across a cone of half angle
+    /// `γ` the line through `(ρ, φ)`, with `φ` the way round from the pull,
+    /// keeps `ρ·(sin φ)^(sin² γ)`. It is followed over the band of the cone
+    /// that just holds it.
+    #[test]
+    fn a_steepest_line_that_turns_back_is_no_longer_than_is_said() {
+        for (gamma, first) in [(0.1_f64, 1e-8_f64), (0.2, 1e-8), (0.3, 0.05), (1.2, 0.3)] {
+            let ruled = Ruled {
+                base: Point3::new(0.0, 0.0, 0.0),
+                axis: Vec3::new(0.0, 0.0, 1.0),
+                radius: 0.0,
+                sin: gamma.sin(),
+                cos: gamma.cos(),
+                cone: true,
+            };
+            let off = |turn: f64| (first.sin() / turn.sin()).powf(gamma.sin().powi(2));
+            // Steps that shorten toward the start, to a quarter round: the
+            // other half of the line is this one's mirror.
+            let at = |k: u32| {
+                let left = 1.0 - f64::from(k) / 1e4;
+                let turn = 2.0 * (0.5 * first).tan().powf(left).atan();
+                let off = off(turn);
+                Point3::new(off * turn.cos(), off * turn.sin(), off / gamma.tan())
+            };
+            let line: f64 = (0..10_000).map(|k| 2.0 * (at(k + 1) - at(k)).norm()).sum();
+            // The band of the cone that the line keeps to.
+            let (near, far) = (at(10_000).z, at(0).z);
+            let chord = Curve3::Line(geom::Line {
+                origin: Point3::new(near * gamma.tan(), 0.0, near),
+                dir: UnitVec3::squared(Vec3::new(gamma.sin(), 0.0, gamma.cos())),
+            });
+            let long = (far - near) / gamma.cos();
+            let band = chord.cover_over(ParamWindow::new(0.0, long)).unwrap();
+            let said = longest(&Shape::Ruled(ruled), &band, &[], Vec3::new(1.0, 0.0, 0.0));
+            assert!(line <= said, "{gamma}, {first}: {line} over {said}");
+        }
+    }
+
     /// **The greatest sine over a region of a cone is no less than any
     /// point's**, and no more than a hundredth over it, however much the
     /// region's distance from the axis varies: `o·e` turns on nothing but the
