@@ -25,10 +25,12 @@ is their home (DISCIPLINES-DESIGN DS6, `editor_core::checks`,
   the separate pieces of a body, and warns when there are more than the
   document states. A count that is meant is an assertion,
   `solids(x) = n`.
-- **(a) Molding.** Can the part come out of its mold: does it have no
-  undercut along the pull direction, and is every face tilted enough?
-  This can be certified, from bounds on the faces' normals. DRAFT-DESIGN
-  DR6 has its design.
+- **(a) Whether a part sticks in its mould.** That a part has a way out
+  of its mould, and that its walls lean by an asked angle, are claims that
+  its author makes (DRAFT-DESIGN DR6). How much upright wall is too much
+  depends on friction. If the angle alone turns out too strict, model the
+  friction, and do not add an allowance to the claim (Ev, PR 11373). It
+  needs materials on parts.
 - **(b) Heat.** Do the fits still hold at another temperature, with each
   part scaled by its material's expansion? It needs materials on parts,
   and clearances.

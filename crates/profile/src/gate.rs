@@ -26,6 +26,20 @@ const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 /// The lever of a directed straight leg whose target is undecided.
 pub(crate) const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 
+/// The lever of a leg whose heading does not reach the coordinate it runs
+/// to, decided or not.
+pub(crate) const COORDINATE_HEADING_LEVER: &str = "turn the heading toward the coordinate";
+
+/// The lever of a leg that runs to a coordinate no heading reaches in the
+/// session box.
+pub(crate) const COORDINATE_PLACE_LEVER: &str =
+    "place the geometry nearer the origin, or model it smaller";
+
+/// The lever of a leg that starts on the coordinate it runs to, decided or
+/// not.
+pub(crate) const COORDINATE_GAP_LEVER: &str =
+    "write another coordinate, or the leg's end as a point";
+
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
 
@@ -222,6 +236,12 @@ gates! {
     PathCarrierMeet => Sized(COINCIDENCE_RECOURSE), "whether a ray meets a circle";
     /// A circle's radius metered against zero.
     PathCircleRadius => Sized(COINCIDENCE_RECOURSE), "whether a circle's radius is zero";
+    /// How far along its heading a leg meets the coordinate it runs to.
+    PathCoordinateAhead => Sized(COORDINATE_HEADING_LEVER), "whether a leg's heading meets the coordinate it runs to ahead of the leg";
+    /// How far a leg's departure stands from the coordinate it runs to.
+    PathCoordinateGap => Sized(COORDINATE_GAP_LEVER), "whether a leg starts on the coordinate it runs to";
+    /// How far past the box a leg's heading meets the coordinate it runs to: the gap across, over what the heading covers of it in the box's diagonal.
+    PathCoordinatePastTheBox => Sized(COORDINATE_HEADING_LEVER), "whether a leg's heading meets the coordinate it runs to inside the session box";
     /// A declared target's lateral miss from the tip's direction.
     PathCollinearTarget => Sized(COINCIDENCE_RECOURSE), "whether a declared target lies on the tip's line";
     /// A directed straight leg's target's lateral miss from its run's line.

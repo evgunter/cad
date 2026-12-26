@@ -113,19 +113,19 @@ fn assert_refused(
     (operand, vertex): (Operand, VertexKey),
     (face, read): (FaceKey, VertexFaceRead),
 ) {
-    let (BooleanError::Escalated { decision, diag }
-    | BooleanError::CurvedPierceEscalated { decision, diag, .. }) = err
+    let (BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. }) = err
     else {
         panic!("{what}: an escalation: {err:?}");
     };
+    let (decision, diag) = (asked.decision(), asked.reading());
     let end = EndAtFace {
         operand,
         vertex,
         face,
         read,
     };
-    assert_eq!(*decision, BooleanDecision::EdgeEnd(end), "{what}: {err:?}");
-    assert_the_ends_own(what, diag);
+    assert_eq!(decision, BooleanDecision::EdgeEnd(end), "{what}: {err:?}");
+    assert_the_ends_own(what, &diag);
     let text = err.render(geom_brep::recourse::Reading::Build);
     assert!(
         text.contains(&format!(
@@ -136,14 +136,11 @@ fn assert_refused(
         "{what}: {text}"
     );
     // The words the vertex's own refusal has, on this reading.
-    let vertexs = BooleanError::Escalated {
-        decision: BooleanDecision::Coincidence(read.question(), DeclarationRead::Moot),
-        diag: *diag,
-    };
-    let own = BooleanError::Escalated {
-        decision: *decision,
-        diag: *diag,
-    };
+    let vertexs = BooleanError::escalated_on(
+        BooleanDecision::Coincidence(read.question(), DeclarationRead::Moot),
+        diag,
+    );
+    let own = BooleanError::escalated_on(decision, diag);
     let said = |e: &BooleanError| e.render(geom_brep::recourse::Reading::Build);
     assert_eq!(said(&own), said(&vertexs), "{what}");
     let cited: Vec<_> = err.site().iter().map(|e| (e.side, e.key)).collect();
@@ -363,7 +360,8 @@ fn a_windowed_end_names_no_vertex() {
     let b = band();
     let diag = f64::midpoint(b.zero(), b.escalate())
         .sign_within(b)
-        .unwrap_err();
+        .unwrap_err()
+        .named(geom_core::test_support::StandIn::Reading.erased());
     let keys = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
     let (u, v) = {
         let mut vs = keys.vertex_points().map(|(k, _)| k);
@@ -384,7 +382,7 @@ fn a_windowed_end_names_no_vertex() {
             diag,
         };
         match super::crossing_refused(why, (&line, named), &surface, &super::door_escalates) {
-            Err(BooleanError::Escalated { decision, .. }) => decision,
+            Err(BooleanError::Escalated(asked)) => asked.decision(),
             other => panic!("{end:?}: {other:?}"),
         }
     };

@@ -2,12 +2,12 @@
 id: the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis
 kind: unit
 title: The revolve mints a Spheroid wall from an ellipse arc centred on its axis with a principal direction along it, full and partial, and the body is at rest
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spheroid-is-a-surface-kind-that-nothing-mints-yet, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
 ---
 
 
@@ -53,6 +53,9 @@ the kind, and the body is at rest.
   revolve of each (a wedge), a spheroid zone between two plane caps,
   and the lily-shaped meridian (cones and a spheroid belly), one of
   them translated by 1e3.
+- The viewer's mate prompt offers a spheroidal face among the faces to
+  pick: `pickable` (`crates/viewer/src/placement.rs`) leaves the kind out
+  while no feature makes one.
 - `mesh::tessellate`, `measure` and STEP export of such a body refuse
   typed (unit 1's refusals) until units 6 to 8.
 
@@ -96,3 +99,4 @@ the sphere's), **stop and report**.
 - 2026-12-24 — Two facts from the nearly round leg (PR 10743), which come back where a wall is a sphere or a spheroid, or a round or an elliptic cylinder, by a reading of its semi-axes:
   - **A form taken where the semi-axes read equal has the wrong slope along what parts them.** The sphere's numbers go through `Decide::slope_resting_on` with the signed difference of the semi-axes, as `round_leg::nearly_round` does, so that such a slope is unknown and not a number.
   - **The change of form turns the wall's tangent at its joints, and an edge's certificate reads that turn over `r₁r₂/|r₁ − r₂|`**, which has no bound beside an arc of nearly the same radius. A wall that changes form has to be held to that lever and not to its own radius (`round_leg::turn_in_metres`).
+- 2026-12-26 — **Split, and brought up to date.** The readers at rest are a unit of their own, `a-spheroid-face-is-read-by-every-reader-at-rest`, on main. What stays here is the revolve: `SweptSeg` (`crates/sweep/src/swept.rs`) learns an ellipse, which `revolve/axis.rs` and `revolve/leg.rs` refuse today as `RevolveError::EllipseUnbuilt` before `classify_segment` sees it; then the two verdicts, the wall, the poles and the interior extremum. Built on PR 10614. The radii are one witness, `geom::SpheroidRadii`, with no margin on `a − c`. "At every lane scalar" reads as every scalar at which validation answers such a profile. The bodies are at rest once both halves are in, and whichever lands second adds the rows that hold it.

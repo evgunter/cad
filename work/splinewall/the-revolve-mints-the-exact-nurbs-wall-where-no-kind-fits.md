@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [measure-what-an-exact-nurbs-wall-of-revolution-does-today, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
 ---
 
 
@@ -36,24 +36,40 @@ meridian.
 - Full and partial revolves of an off-axis ellipse arc build and are at
   rest at every lane scalar.
 
-## Check first
+## One wall for each run, at any angle
 
-The construction of the angular direction, which
-`measure-what-an-exact-nurbs-wall-of-revolution-does-today` will have
-measured. The standard circle (quarter or third arcs on interior double
-knots) puts C⁰ knots in `u` that are smooth but read as creases (SPLICE's
-`a-meeting-on-a-g1-arc-joint-of-a-spline-face-refuses-as-a-crease`);
-one designer's unchecked alternative is a single-span rational cubic
-semicircle (weights 1, 1/3, 1/3, 1). Which one is a choice the
-measurement informs and this unit must not make alone: report the
-measured costs of each and ask.
+A NURBS wall goes round the turn as every other revolved wall does: one wall
+for each run, closed on one seam at a full turn, and the seam ends at the pole
+where the profile meets the axis. The net is written with no joint that needs
+a cut. Both designers came to this
+(`analysis/design-fork/how-a-nurbs-wall-goes-round`), and it applies what Ev
+has ruled: one band and one wrap edge (PR 6014), and one wall for a lofted arc
+however wide (PR 10406).
+
+- **One function writes a circular arc of any angle as such a row**, and the
+  loft's sections call it too
+  (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`
+  owes them the same).
+- **Which net**, today's means: the quartic in equal spans, **four for a full
+  turn**, C¹ at its knots and across the seam. Each span is a quadratic arc
+  raised by the factor `1 + 2(1 − c)·t(1 − t)`, `c` the cosine of half the
+  span's angle. Its least weight is 0.943. Of the seven measured on
+  `splinewall/ovoid-probe` (`613f38050d`) it alone rests in memory, meets its
+  volume target and cuts across its seam. Its knots must be dyadic: with three
+  spans a cut through the axis refuses
+  (`a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam`).
+  The cubic is faster in a cut (17 s for 27, 29 for 42) and refuses at rest in
+  memory with no image of its rims, untraced. The quintics' volumes run out of
+  budget. No face depends on the net.
+- **A full turn with a pole refuses at rest today**
+  (`a-closed-collapsed-side-has-no-turn-or-side-reading`). Until that lands the
+  door refuses it typed and names the row. It never cuts the wall into quarters
+  instead, since an author's selections would then break when it became one.
 
 ## Rows and ground
 
-- Reaches SPLICE's three rows and CHARTTAIL's
-  `a-nurbs-wall-with-a-collapsed-boundary-column-has-no-loop-joint`
-  from an everyday verb; each one this unit's bodies hit becomes its
-  blocker and is re-banded P1 (`work/README.md`, a blocker inherits).
+- What an egg needs past this door is what
+  `the-egg-and-the-elliptic-prism-meet-the-bar` waits on.
 - Crosses LATHE (`revolve/*`), NURBS. Announce on LATHE's and SPLICE's
   logs.
 - Review: **dual**. Difficulty **H**.
