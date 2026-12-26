@@ -8,7 +8,7 @@
 //! legs in order, a joint between each two, so a chain with no leg, or
 //! with a joint count that disagrees with its legs, cannot be written.
 
-use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
+use geom_core::{Decide, Point2, Real, Tol, UnitVec2, Vec2};
 
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
@@ -31,15 +31,15 @@ pub struct PlanarChain<T: Real> {
 
 /// One leg as the chain stores it: where it ends, its segment with
 /// the directions its construction made ([`ConstructedSegment`]), and the
-/// directions the path holds its two ends to ([`Leg::departs`],
-/// [`Leg::arrives`], [`Leg::own_turn`]).
+/// directions the path holds its two ends to and what it runs as between
+/// them ([`Leg::departs`], [`Leg::arrives`], [`Leg::course`]).
 #[derive(Clone, Copy, Debug)]
 struct Stored<T: Real> {
     to: Point2<T>,
     segment: ConstructedSegment<T>,
     departs: UnitVec2<T>,
     arrives: UnitVec2<T>,
-    own_turn: bool,
+    course: Course<T>,
 }
 
 /// How a leg meets the one before it: [`JointKind`] without its
@@ -81,12 +81,101 @@ pub struct Leg<T: Real> {
     /// except that a fillet's arc whose run out has no length arrives
     /// along the side it ends on.
     pub arrives: UnitVec2<T>,
-    /// **Whether the leg turns the path by its own sweep**: over the
-    /// reals, the turn from `departs` to `arrives` is the segment's signed
-    /// sweep, zero on a line. False of a curve held to a direction by a
-    /// decision, whose turn differs from its sweep by what the tolerance
-    /// allows over its arm.
-    pub own_turn: bool,
+    /// **What the path runs as from `departs` to `arrives`**: what a
+    /// consumer that carries something along the path carries it by.
+    pub course: Course<T>,
+}
+
+/// **How the path runs along a leg**: the drawn segment, held to the
+/// directions of the leg's two joints ([`Leg::departs`],
+/// [`Leg::arrives`]), so that legs run end to end with no angle between
+/// them.
+///
+/// It ends off the drawn end by about the tolerance on a line. On an arc
+/// it is off by the angle between the two directions at a joint times the
+/// arc's radius, up to the distance that reads as apart, and on a flatter
+/// arc times half its length. That angle is at most the tolerance over
+/// the arm that the joint was read over, the shorter of its two legs', so
+/// a long arc after a short leg may end off by the tolerance times the
+/// ratio of their lengths.
+#[derive(Clone, Copy, Debug)]
+pub enum Course<T: Real> {
+    /// Straight, for `length`.
+    Straight {
+        /// The line's own length.
+        length: T,
+    },
+    /// Around a circle.
+    Turn {
+        /// The signed turn from [`Leg::departs`] to [`Leg::arrives`],
+        /// counterclockwise positive. The arc's own sweep wherever the two
+        /// are equal over the reals; of an arc whose tangents were checked,
+        /// its sweep and what the check let through.
+        angle: T,
+        /// Where the centre stands, to the left of the leg's start: the
+        /// circle's radius, negative on a clockwise turn. It is the drawn
+        /// arc's own, so that two arcs drawn on one circle run on one,
+        /// unless turning by `angle` on it would move the leg's end by more
+        /// than the distance that reads as apart (the tolerance times its
+        /// ambiguity ratio). Then the arc is flat, and it runs on the circle
+        /// on which it keeps its length.
+        centre_left: T,
+    },
+    /// Along an ellipse, which turns about no one axis.
+    Ellipse,
+}
+
+impl<T: Decide> Course<T> {
+    /// The course of `segment` from `from` to `to`, held to `departs` and
+    /// `arrives`, whose turn is the segment's own sweep over the reals
+    /// unless it was `checked`.
+    fn of(
+        segment: &ConstructedSegment<T>,
+        [from, to]: [Point2<T>; 2],
+        [departs, arrives]: [UnitVec2<T>; 2],
+        checked: bool,
+        tol: Tol,
+    ) -> Self {
+        let arc = match segment {
+            ConstructedSegment::Line { stride } => {
+                return Self::Straight {
+                    length: stride.length(),
+                };
+            }
+            ConstructedSegment::Ellipse { .. } => return Self::Ellipse,
+            ConstructedSegment::Arc { arc, .. } => arc,
+        };
+        // The start tangent is the chord turned back by half the sweep, and
+        // the centre's offset to its left is the arc's signed radius, read
+        // off the leg's own ends.
+        let chord = to - from;
+        let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
+        let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
+        let own = start.perp_dot(arc.centre - from) / chord.norm();
+        if !checked {
+            return Self::Turn {
+                angle: arc.sweep,
+                centre_left: own,
+            };
+        }
+        let (departs, arrives) = (departs.get(), arrives.get());
+        let angle =
+            geom::Azimuth::of(departs.perp_dot(arrives), departs.dot(arrives)).near(arc.sweep);
+        // What the turn adds to the length on the arc's own circle, and the
+        // part of it to take back: none up to the allowance, all of it from
+        // twice the allowance on, and evenly more between. It is continuous,
+        // so nothing is decided, and exactly zero within the allowance, so
+        // a box within keeps the arc's own circle.
+        let longer = own * (angle - arc.sweep);
+        let allowed = T::from_f64(tol.k() * tol.eps());
+        let taken =
+            |over: T| (T::from_f64(2.0) * (over - allowed).max(T::zero())).min(over.max(T::zero()));
+        let back = taken(longer) - taken(T::zero() - longer);
+        Self::Turn {
+            angle,
+            centre_left: own - back / angle,
+        }
+    }
 }
 
 impl<T: Real> Leg<T> {
@@ -156,16 +245,16 @@ pub struct Joint<T: Real> {
     pub kind: JointKind<T>,
 }
 
-impl<T: Real> PlanarChain<T> {
+impl<T: Decide> PlanarChain<T> {
     /// The chain from the core's lowering: its entry `heading` and the
     /// direction its last leg `arrives` along, its
     /// stored `links` (each the vertex a leg leaves, with the leg), the
     /// vertex the last leg ends at, the constructed `joints` and
     /// `cusps` as vertex indices, and the `junctions`, the directions
     /// each joint was made with or read at. Every joint that is not
-    /// constructed is a corner. The curves leaving the vertices
-    /// `held_to_turn` turn by their joints' directions
-    /// ([`Leg::own_turn`]).
+    /// constructed is a corner. `turns_checked` says of each vertex
+    /// whether the arc leaving it had its tangents checked
+    /// ([`Leg::course`]).
     ///
     /// A path's two ends join nothing, so a construction recorded at
     /// either is a door that claimed a joint it did not make; that, a
@@ -178,7 +267,8 @@ impl<T: Real> PlanarChain<T> {
         joints: &[usize],
         cusps: &[usize],
         junctions: &[(usize, UnitVec2<T>, UnitVec2<T>)],
-        held_to_turn: &[usize],
+        turns_checked: &[bool],
+        tol: Tol,
     ) -> Result<Self, PathError<T>> {
         let verts = links.len() + 1;
         if joints
@@ -223,12 +313,18 @@ impl<T: Real> PlanarChain<T> {
             .enumerate()
             .zip(ends)
             .zip(departing.zip(arriving))
-            .map(|(((k, &(_, segment)), to), (departs, arrives))| Stored {
+            .map(|(((k, &(from, segment)), to), (departs, arrives))| Stored {
                 to,
                 segment,
                 departs,
                 arrives,
-                own_turn: !held_to_turn.contains(&k),
+                course: Course::of(
+                    &segment,
+                    [from, to],
+                    [departs, arrives],
+                    turns_checked.get(k).copied().unwrap_or(false),
+                    tol,
+                ),
             });
         let (start, first) = links.first().map(|link| link.0).zip(legs.next()).ok_or(
             PathError::UnderdeterminedLeg {
@@ -238,7 +334,9 @@ impl<T: Real> PlanarChain<T> {
         let rest = met.iter().map(|(how, _)| *how).zip(legs).collect();
         Ok(Self { start, first, rest })
     }
+}
 
+impl<T: Real> PlanarChain<T> {
     /// The entry: where the first leg starts.
     #[must_use]
     pub fn start(&self) -> Point2<T> {
@@ -268,7 +366,7 @@ impl<T: Real> PlanarChain<T> {
             segment: leg.segment,
             departs: leg.departs,
             arrives: leg.arrives,
-            own_turn: leg.own_turn,
+            course: leg.course,
         })
     }
 

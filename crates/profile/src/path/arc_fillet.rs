@@ -244,8 +244,8 @@ impl<T: Real> SideCarrier<T> {
     }
 
     /// The carrier's direction of travel at `p`, a point on it whose
-    /// distance from a circle's centre a gate has decided. It decides
-    /// nothing; [`carrier_tangent`] is the reading that owns that gate.
+    /// distance from a circle's centre a gate has decided
+    /// ([`carrier_tangent`] is the reading that asks it).
     pub(super) fn tangent_at(self, p: Point2<T>) -> UnitVec2<T> {
         match self {
             Self::Ray(dir) => dir,
@@ -1391,7 +1391,7 @@ pub(crate) fn carrier_tangent<T: Decide>(
         }
         Err(source) => return Err(PathError::escalated(source)),
     }
-    Ok(UnitVec2::normalized(v).quarter_turn().sensed(winding))
+    Ok(SideCarrier::Circle { centre, winding }.tangent_at(p))
 }
 
 /// The scalar obligation the arc-carrier arrival binders impose, NAMED.

@@ -45,8 +45,10 @@ Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST m
 The path door checks a self-aiming arc's departure over the same arm
 (`departure_check`, `crates/profile/src/path.rs`), so an arc that nearly
 closes may leave a declared tangent by `ε / chord` while it reaches `2r`.
-A sweep along the path leaves along the joint's own direction and keeps the
-arc's length (`path_legs`, `crates/editor-core/src/eval/wire.rs`), so past
-such an arc its end cap is off the path's end by about `ε·r / chord`. That
-is by derivation and was not measured. The error is a translation, and
-does not grow with the legs after it.
+A sweep turns such an arc from the joint's own direction
+(`profile::Leg::course`), so past it the end cap is off the path's end by
+about that angle times `r`. PR 11479's review measured it for `r` = 1 m at
+nine tenths of the slack: 9.1ε for a chord of 0.1 m, 900ε for 1 mm and
+30 000ε for 0.03 mm. The error is a translation, and does not grow with
+the legs after it. At the last of those the turn passes 2π with the tilt
+one way, and the sweep refuses (`FullRangeAngle`).

@@ -459,7 +459,7 @@ pub use family::{
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
 pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
-pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
+pub use open::{Course, Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
 pub use program::{circle, circle_split, ellipse, rectangle};
@@ -4069,10 +4069,6 @@ pub struct Core<T: Real> {
     /// at a cusp. What an open chain's legs run from and to
     /// ([`Leg::departs`], [`Leg::arrives`]) and a corner turns by.
     junctions: Vec<(usize, UnitVec2<T>, UnitVec2<T>)>,
-    /// The vertices whose leaving curve is held to its joints' directions
-    /// by a decision, so that it turns by its own sweep only to the
-    /// tolerance over its arm ([`Leg::own_turn`]).
-    held_to_turn: Vec<usize>,
     /// How this lowering treats the discrete decisions inside it:
     /// selecting freely and recording what it selected, or consuming a
     /// prior elaboration's selections and re-verifying each at this
@@ -4102,7 +4098,6 @@ impl<T: Real> Core<T> {
             bound_run_out: None,
             junction: None,
             junctions: Vec::new(),
-            held_to_turn: Vec::new(),
             guide: crate::structure::Guide::recording(),
         }
     }
@@ -4541,14 +4536,6 @@ impl<T: Real> Core<T> {
         }
     }
 
-    /// The curve about to leave the current last vertex is held to its
-    /// joints' directions by a decision ([`Core::held_to_turn`]).
-    fn hold_next_turn(&mut self) {
-        if let Some(last) = self.verts.len().checked_sub(1) {
-            self.held_to_turn.push(last);
-        }
-    }
-
     /// Constructs the joint at the current last vertex as a declared
     /// cusp: the leg arriving along `along` is left in reverse.
     fn construct_last_cusp(&mut self, along: UnitVec2<T>) {
@@ -4649,32 +4636,6 @@ impl<T: Real> Core<T> {
         let (links, joints, structure) = self.lower(Ends::Closed, tol)?;
         Ok(ClosedLoop {
             loop_: ConstructedLoop::from_chain(links, joints),
-            program: self.program,
-            structure,
-        })
-    }
-
-    /// Finishes the chain OPEN at its last vertex, returning it paired
-    /// with the program that produced it (see [`OpenPath`]): its entry
-    /// pose is the entry vertex and the direction its first leg left
-    /// along, and its last leg arrives along `arriving`, its tip's.
-    fn finish_open(mut self, arriving: UnitVec2<T>, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
-        let heading = self.start_ang.ok_or(PathError::UnderdeterminedLeg {
-            site: "a chain ended open before any leg bound its entry direction",
-        })?;
-        let end = self.head()?;
-        let (links, joints, structure) = self.lower(Ends::Open, tol)?;
-        let chain = PlanarChain::of(
-            [heading, arriving],
-            links,
-            end,
-            &joints,
-            &self.cusps,
-            &self.junctions,
-            &self.held_to_turn,
-        )?;
-        Ok(OpenPath {
-            chain,
             program: self.program,
             structure,
         })
@@ -5776,6 +5737,36 @@ impl<T: Decide> Core<T> {
         self.finish_open(arriving, tol)
     }
 
+    /// Finishes the chain OPEN at its last vertex, returning it paired
+    /// with the program that produced it (see [`OpenPath`]): its entry
+    /// pose is the entry vertex and the direction its first leg left
+    /// along, and its last leg arrives along `arriving`, its tip's.
+    fn finish_open(mut self, arriving: UnitVec2<T>, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
+        let heading = self.start_ang.ok_or(PathError::UnderdeterminedLeg {
+            site: "a chain ended open before any leg bound its entry direction",
+        })?;
+        let end = self.head()?;
+        let turns_checked: Vec<bool> = (self.verts.iter())
+            .map(|v| matches!(v.leaving, Leaving::Curve(Curve::Arc(built)) if built.turn_checked))
+            .collect();
+        let (links, joints, structure) = self.lower(Ends::Open, tol)?;
+        let chain = PlanarChain::of(
+            [heading, arriving],
+            links,
+            end,
+            &joints,
+            &self.cusps,
+            &self.junctions,
+            &turns_checked,
+            tol,
+        )?;
+        Ok(OpenPath {
+            chain,
+            program: self.program,
+            structure,
+        })
+    }
+
     /// **What a chain is checked for before it leaves the door**, closed
     /// or open: every fillet arc in it re-read the way validation will
     /// ([`Core::fillets_carry_their_tangency`]), whose refusals name a
@@ -6321,10 +6312,12 @@ impl<T: Decide> Core<T> {
         bound_at: usize,
     ) -> Result<(), PathError<T>> {
         let leaving = self.record_fillet_arc(t.arc.radius, bound_at)?;
-        let fillet = t.fillet();
-        if matches!(fillet.facts, crate::Facts::Decided) {
-            self.hold_next_turn();
-        }
+        // A decided fit or centre leaves the arc tangent to its sides only
+        // to the tolerance.
+        let fillet = match t.fillet() {
+            arc if matches!(arc.facts, crate::Facts::Decided) => arc.turn_checked(),
+            arc => arc,
+        };
         self.push(
             t.t2,
             Emitted::ArcLeg(Drawn::Curve(Curve::Arc(fillet))),
@@ -7337,14 +7330,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         leg: &ArcVerbLeg<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<F>, NoAng>, PathError<T>> {
-        let Self {
-            mut core, mut tip, ..
-        } = self;
+        let Self { core, mut tip, .. } = self;
         if let Departs::Bound(at, bound) = departs {
             departure_check(bound, leg.start, leg.start_arm, tol)?;
-            if matches!(leg.leaving, Drawn::Curve(_)) {
-                core.hold_next_turn();
-            }
             tip = Tip {
                 pos: Some(PosData { at, incoming: None }),
                 ang: None,
@@ -7624,7 +7612,8 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// start tangent its director and its arm its length. It arrives along
     /// the direction it is held to leave along where one is bound, as a
     /// `line_to` off it does ([`Self::line_along_to_point`]), and
-    /// otherwise along its director.
+    /// otherwise along its director. An arc off a bound direction is
+    /// checked against it ([`BuiltArc::turn_checked`]).
     fn arc_angles(
         departs: Departs<T>,
         target: Point2<T>,
@@ -7640,7 +7629,10 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
                     start_arm: arm,
                     end,
                     arm,
-                    leaving: Drawn::Curve(Curve::Arc(built)),
+                    leaving: Drawn::Curve(Curve::Arc(match departs {
+                        Departs::Bound(..) => built.turn_checked(),
+                        Departs::Free(_) => built,
+                    })),
                 }
             }
             None => {

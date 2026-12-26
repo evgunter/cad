@@ -7501,7 +7501,12 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     let (legs, places) =
         path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
-        NodeErrorKind::PathSweep(path_refusal(e, &places, (&section.validated, &legs)))
+        NodeErrorKind::PathSweep(path_refusal(
+            e,
+            &places,
+            &chain,
+            (&section.validated, &legs),
+        ))
     })?;
     // Eager N4 emission, before the body is handed to its frame.
     let table =
@@ -7518,10 +7523,11 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 /// (reaching across or touching its axis, or wholly inside the bend) is
 /// the corner's own refusal, whose recourse is to round it, or the arc's,
 /// whose recourse is its radius: `section` against `legs`, the ones the
-/// sweep was handed.
+/// sweep was handed for `chain`.
 fn path_refusal<T: Decide>(
     e: sweep::PathSweepError,
     places: &[super::PathPlace],
+    chain: &profile::PlanarChain<T>,
     (section, legs): (&profile::ValidatedProfile<T>, &[sweep::PathLeg<T>]),
 ) -> super::PathSweepRefusal {
     use super::{PathPlace, PathSweepRefusal};
@@ -7551,9 +7557,17 @@ fn path_refusal<T: Decide>(
             if not_outside_the_bend =>
         {
             let centre = axis.origin - Point2::origin();
+            let turned = centre.norm();
+            let drawn = match chain.legs().nth(leg).map(|leg| leg.segment) {
+                Some(profile::ConstructedSegment::Arc { arc, .. }) => arc.radius,
+                _ => turned,
+            };
+            let ratio = |of: T| Told::about(&of, Dimension::Dimensionless, 3);
+            let told = |radius: T| Told::about(&radius, Dimension::Length, 3);
             PathSweepRefusal::Bend {
                 leg,
-                radius: Told::about(&centre.norm(), Dimension::Length, 3),
+                radius: told(drawn),
+                turned: (ratio(turned / drawn) != ratio(T::one())).then(|| told(turned)),
                 reach: Told::at_least(&section_reach(section, centre), Dimension::Length),
                 source: Arc::new(e),
             }
@@ -7605,21 +7619,12 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
 /// turned a quarter turn counterclockwise in the profile's plane: the
 /// direction of every turn's axis.
 ///
-/// **The sweep runs along each joint's own direction**
-/// ([`profile::Leg::departs`], [`profile::Leg::arrives`]), so a leg that
-/// lies off its joint by what the tolerance allows moves what follows by
-/// tolerances, and never by an angle times the length of what follows.
-/// A line leg is carried by its length. An arc leg keeps its length and
-/// turns from the direction it departs along to the one it arrives along,
-/// about the axis that stands `heading` times the radius to the left of
-/// its start: its own sweep and radius where they are the turn
-/// ([`profile::Leg::own_turn`]), and otherwise the turn between the two
-/// directions and the radius that its length then has. Its own radius is the centre's offset, read off the
-/// leg's own chord and sweep, so no leg's reading carries another's
-/// rounding. A corner turns, by the turn from its arriving
-/// tangent to its leaving one, about the axis through the corner itself,
-/// and is a leg of the sweep's own. A cusp has no side to turn toward,
-/// and refuses.
+/// Each leg is carried as the path says it runs ([`profile::Leg::course`]):
+/// a straight one by its length, and an arc by its turn about the axis
+/// that stands `heading` times its centre's offset to the left of its
+/// start. A corner turns, by the turn from its arriving tangent to its
+/// leaving one, about the axis through the corner itself, and is a leg of
+/// the sweep's own. A cusp has no side to turn toward, and refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
     heading: Vec2<T>,
@@ -7650,34 +7655,19 @@ fn path_legs<T: Decide>(
                 places.push(PathPlace::CornerAfter { after: drawn - 1 });
             }
         }
-        match leg.segment {
-            profile::ConstructedSegment::Line { stride } => legs.push(sweep::PathLeg::Line {
-                length: stride.length(),
-            }),
-            profile::ConstructedSegment::Ellipse { .. } => {
+        legs.push(match leg.course {
+            profile::Course::Straight { length } => sweep::PathLeg::Line { length },
+            profile::Course::Ellipse => {
                 return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
             }
-            profile::ConstructedSegment::Arc { arc, .. } => {
-                // The start tangent is the chord's direction turned back
-                // by half the sweep; the centre's offset to its left is
-                // then the arc's signed radius.
-                let chord = leg.to - leg.from;
-                let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
-                let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
-                let own = (arc.centre - leg.from).dot(left(start)) / chord.norm();
-                let (angle, offset) = if leg.own_turn {
-                    (arc.sweep, own)
-                } else {
-                    let (from, to) = (leg.departs.get(), leg.arrives.get());
-                    let turn = geom::Azimuth::of(from.perp_dot(to), from.dot(to)).near(arc.sweep);
-                    (turn, own * (arc.sweep / turn))
-                };
-                legs.push(sweep::PathLeg::Turn {
-                    axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
-                    angle,
-                });
-            }
-        }
+            profile::Course::Turn { angle, centre_left } => sweep::PathLeg::Turn {
+                axis: axis(Point2::new(
+                    heading.x * centre_left,
+                    heading.y * centre_left,
+                )),
+                angle,
+            },
+        });
         places.push(PathPlace::Leg { leg: drawn });
     }
     Ok((legs, places))

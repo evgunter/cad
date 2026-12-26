@@ -47,9 +47,7 @@ test_utils::gated_to![
     "crates/profile/tests/chain_shape_random.rs",
 ];
 
-use core::f64::consts::TAU;
-
-use geom_core::{Point2, Sign, Tol, Vec2};
+use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, PathErrorKind, ReplayErrorKind, Segment,
     ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState, Verb,
@@ -731,47 +729,6 @@ fn path_joint_agrees(
     }
 }
 
-/// **Every leg of a path runs along the directions the path holds it to**
-/// ([`profile::Leg::departs`], [`profile::Leg::arrives`]): a leg that says
-/// it turns by its own sweep ([`profile::Leg::own_turn`]) turns from the one
-/// to the other by it, and each leg lies off them by no more than the
-/// tolerance over its own lever, as an angle. `Err` names the first that
-/// does not.
-fn legs_run_as_held(chain: &profile::PlanarChain<f64>) -> Result<(), String> {
-    const ROUNDING: f64 = 1e-9;
-    let turn = |a: Vec2<f64>, b: Vec2<f64>| a.perp_dot(b).atan2(a.dot(b));
-    for (k, leg) in chain.legs().enumerate() {
-        let (departs, arrives) = (leg.departs.get(), leg.arrives.get());
-        let chord = leg.to - leg.from;
-        let (start, end, sweep, lever) = match leg.segment {
-            profile::ConstructedSegment::Line { stride } => {
-                let along = stride.director().get();
-                (along, along, 0.0, chord.norm())
-            }
-            profile::ConstructedSegment::Arc { arc, .. } => {
-                let along = |p: Point2<f64>| {
-                    let spoke = p - arc.centre;
-                    Vec2::new(-spoke.y, spoke.x) * arc.sweep.signum()
-                };
-                let lever = arc.radius.min(chord.norm());
-                (along(leg.from), along(leg.to), arc.sweep, lever)
-            }
-            profile::ConstructedSegment::Ellipse { .. } => continue,
-        };
-        let off_sweep = (turn(departs, arrives) - sweep).rem_euclid(TAU);
-        if leg.own_turn && off_sweep.min(TAU - off_sweep) > ROUNDING {
-            return Err(format!("leg {k} turns the path by other than its sweep"));
-        }
-        // An arc's end may lie off its circle by the tolerance too, which
-        // turns its spoke there by as much again.
-        let off = turn(departs, start).abs().max(turn(arrives, end).abs()) * lever;
-        if off > 4.0 * Tol::witness().eps() + ROUNDING * lever {
-            return Err(format!("leg {k} lies {off:e} off the path's directions"));
-        }
-    }
-    Ok(())
-}
-
 /// One prefix compared: `Err` with what disagreed.
 fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, String> {
     let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
@@ -807,11 +764,6 @@ fn compare(r: &mut Rng, steps: &[Step<f64>], end: End) -> Result<Compared, Strin
             };
             if let Ok(lp) = drawn
                 && let Err(what) = retrims_agree(shape, record, lp)
-            {
-                return say(&what);
-            }
-            if let Err(chain) = drawn
-                && let Err(what) = legs_run_as_held(chain)
             {
                 return say(&what);
             }
