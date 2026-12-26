@@ -58,3 +58,13 @@ same union, a circle about the torus's axis, is asked first and passes.
 ## Done when
 
 The union is the torus, `4π²`, in both orders at 1e-6, 1e-9 and 1e-12.
+
+## Read 2026-12-26 (nothing run)
+
+Does main answer one surface twice yet? By reading this checkout, no. In
+`describe_edges` (`crates/topo/src/boolean/ops.rs`) the smooth arm calls
+`must_carry_reading` with no question whether the two sides' surface keys
+(`s1`, `s2`) are one, and `must_carry_over_edge`
+(`crates/geom-brep/src/dihedral.rs`) has no such early answer either. So the
+halves' union likely still stops where the row says. The keys are in scope at
+that call, before the pair is sorted.

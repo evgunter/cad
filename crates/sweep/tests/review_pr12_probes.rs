@@ -6,11 +6,10 @@ use core::f64::consts::PI;
 use geom_core::Tol;
 use geom_core::{Affine3, Point2, Point3, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::ExtrudeSide;
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendRequest, run_battery};
-use sweep::test_support::{cube, finished};
-use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
+use sweep::test_support::{corners, cube, finished};
+use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::query;
 use topo::{AtRestBody, Body};
@@ -19,18 +18,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
-    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
-    let profile = Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(tol())
-        .unwrap();
-    extrude(
-        &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
-        Tol::witness(),
-    )
-    .unwrap()
-    .body
-    .into_body()
+    sweep::test_support::prism(corners(pts), h, tol())
 }
 fn ball_at(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
     let lp = bulge_loop(vec![

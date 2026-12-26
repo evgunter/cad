@@ -36,3 +36,18 @@ fix marked apart. It needs three things the viewer does not have:
 - a viewport mark that is a glyph rather than a lit face, edge or
   vertex. `a-mates-seats-are-said-not-drawn` adds the marks per mate row
   that this one should stand beside.
+
+## Read 2026-12-26 (nothing run)
+
+- **Directions.** `editor_core::mate::Subgroup`
+  (`crates/editor-core/src/mate/coset.rs`), public beside `SubgroupFamily`,
+  already carries what the family leaves out: a plane's `normal`, an axis's
+  `point` and `direction`, a ball's `point`. It says what is left FREE, so
+  what a row fixes is its complement.
+- **Doubly fixed.** `MateFault::Overconstrained` still carries only the
+  constraints' ids, `finer` and `free`, a count. The function that refuses,
+  `overconstrained` (`crates/editor-core/src/mate/solve.rs`), has each
+  constraint's `Equations` in hand and hands on just the ids that
+  `already_fixed` names.
+- `a-mates-seats-are-said-not-drawn` is now closed, so the row to stand
+  beside is there; whether it draws any glyph was not looked at.
