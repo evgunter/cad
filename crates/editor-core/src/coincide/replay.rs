@@ -596,11 +596,12 @@ fn prove_row(
         return Ok(match carrier_verdict(ev, row, band, stated) {
             Some(Ok(read)) => standing.settle(read).map(|()| Rung::CarrierVerdict),
             Some(Err(CarrierFail::Faces(why))) => Err(standing.open(numeric(why), None, None)),
-            // The row's advice is read off the faces' reason. The ball's
-            // margin sums the carriers' data at a reach, and can outgrow
-            // the budget where the faces' is read whole and is not zero,
-            // which no budget would prove.
-            Some(Err(CarrierFail::Ball(ball, faces))) => match deferred::discharge_or_why(faces) {
+            // A user reads this row's reason, and only the faces' margin
+            // tells a coincidence of typed values from a form past the
+            // budget: the ball's sums the carriers' data at a reach, and
+            // can outgrow the budget where the faces' is read whole and is
+            // not zero, which no budget would prove.
+            Some(Err(CarrierFail::Ball(ball, faces))) => match ask_the_faces(faces) {
                 Ok(()) => standing
                     .settle(Rests::on(faces))
                     .map(|()| Rung::CarrierVerdict),
@@ -929,6 +930,21 @@ enum CarrierFail {
     Left(Component, Unestablished, Option<Rests>),
 }
 
+/// **A verdict's margin over its faces, asked of the tier**, which expands
+/// it: a range over both faces' covers, the dearest form the door reads
+/// where it is not an identity.
+fn ask_the_faces(faces: geom_core::MarginDiag) -> Result<(), deferred::Undischarged> {
+    #[cfg(test)]
+    FACES_ASKED.with(|asked| asked.set(asked.get() + 1));
+    deferred::discharge_or_why(faces)
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How often [`ask_the_faces`] ran on this thread.
+    pub(super) static FACES_ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Why [`one_cylinder`] did not establish a component.
 #[derive(Clone, Debug, PartialEq)]
 enum Unestablished {
@@ -968,8 +984,9 @@ fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
 /// both faces. The faces' own margin is a range over their covers: an
 /// expression far larger than the carriers' data, which can be an identity
 /// only where those data are, so it is not asked here beside the ball. It
-/// is asked where no ball answers: a cylinder, a kind outside the ladder's
-/// inventory, or a ball in band.
+/// is asked where no ball answers (a cylinder, a kind outside the ladder's
+/// inventory, a ball in band), and by [`prove_row`] for a row at rest,
+/// whose reason a user reads.
 ///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
@@ -1016,7 +1033,7 @@ fn carrier_verdict(
             Some(match over_ball() {
                 Some(ball) if deferred::discharge(ball) => Ok(Rests::on(ball)),
                 Some(ball) => Err(CarrierFail::Ball(Rests::on(ball), faces)),
-                None => deferred::discharge_or_why(faces)
+                None => ask_the_faces(faces)
                     .map(|()| Rests::on(faces))
                     .map_err(CarrierFail::Faces),
             })

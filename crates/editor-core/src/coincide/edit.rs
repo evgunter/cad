@@ -845,6 +845,75 @@ mod tests {
         )
     }
 
+    /// **A boolean's plane pair equal by value alone never asks its faces'
+    /// margin.** Two blocks side by side meet by a wall of each, one plane at
+    /// the values of their places and widths only, and no reader of a
+    /// boolean's row reads why. The margin over the faces is a range
+    /// over their covers, and to expand it and find it is not zero is
+    /// most of what the door would cost over the corpus.
+    ///
+    /// Red if the faces' margin is asked before the ball's, or after it.
+    #[test]
+    fn a_booleans_plane_pair_is_not_asked_over_its_faces() {
+        let tol = Tol::witness();
+        let block = |doc, x: f64| {
+            let (doc, profile) = inserted(
+                doc,
+                Node::Profile(crate::ProfileProgram {
+                    loops: vec![crate::LoopProgram::Rectangle {
+                        centre: [len(x), len(0.0)],
+                        width: len(1.0),
+                        height: len(1.0),
+                    }],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+            );
+            let (doc, extrude) = inserted(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(0.5),
+                },
+            );
+            let body = body_of(&doc, extrude);
+            in_world(doc, body, &crate::Frame::IDENTITY, tol)
+        };
+        let doc = ProfileDoc::empty_derived("two_blocks_side_by_side", tol);
+        let (doc, left) = block(doc, 0.0);
+        let (doc, right) = block(doc, 1.0);
+        let (doc, union) = inserted(
+            doc,
+            Node::Union {
+                members: crate::Bodies::spelled(vec![left.into(), right.into()]),
+            },
+        );
+        let stop = crate::Stop::default();
+        let ev: Evaluation<f64> = crate::test_support::evaluate(
+            &doc,
+            None,
+            &stop.cancel,
+            &stop.options(EvalOptions::default()),
+            tol,
+        );
+        let rows: Vec<NamedCoincidence> = ev
+            .value(union)
+            .expect("the union evaluates")
+            .coincidences
+            .iter()
+            .filter(|row| row.relation == topo::Relation::SameOpposite)
+            .cloned()
+            .collect();
+        replay::FACES_ASKED.set(0);
+        let proofs = crate::coincide::prove(&doc, &[(union, &rows)], None, tol, &stop)
+            .expect("the door runs");
+        assert!(
+            matches!(proofs[0].as_slice(), [crate::Proof::Unproven { .. }]),
+            "the walls meet by their values alone: {proofs:?}"
+        );
+        assert_eq!(replay::FACES_ASKED.get(), 0);
+    }
+
     /// **A re-asked proof answers for the edited document's own Zeros.**
     /// The bore is one cylinder on the Zero `foot − top`, and holds one
     /// of the two as its radius. Read for `shaft`, that one makes the two
