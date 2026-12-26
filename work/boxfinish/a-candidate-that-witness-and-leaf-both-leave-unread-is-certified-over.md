@@ -42,3 +42,29 @@ member may not share, was not read one by one.
 
 **Done when** either is built, with a row on a member that settles what the
 witness ran out on.
+
+## Counted (2026-12-26, main f53f2eb43b, the default ε)
+
+A print in the drive at each certified leaf, and at each `f64` node that builds.
+
+| Run | Certified leaves | Witness holds an unread candidate |
+|---|---|---|
+| editor-core's fast set | 140, in 55 tests | 0, but for the row that plants one |
+| the survey's sketches, cut, ±1e-3, 31 of 37 (6 did not end within 50 s) | 25 | 9 |
+| the 35 corpus documents, built at `f64`, not driven | – | 3 documents |
+
+- **All 9 are `bool_glue_pairs`**: a slab's plane across a cylinder wall, in every
+  sketch with a curved wall that certified. `glue::distinct` answers unread where
+  `verify_distinct` ends `Unsupported`. It gets there past decided readings alone
+  (the tilt decided nonzero, no shared rim, no coaxial circle, each of which
+  refuses in band) or by the pair's kinds, so every member of the leaf shares it.
+- **The corpus**: `boss_union` (3, glue), `axis_projection` (2 glue, 3
+  `bool_section_pairs`, 3 `bool_node_pairs`) and `revolves_on_one_axis` (2 and 2).
+  The last two searches' refusal is `CoincidentSurfaces`, decided.
+
+So a drive that refused each unread candidate, and nothing else, would lose every
+curved wall that certifies once it is cut.
+
+**Not seen by it**: the slow set, topo's and sweep's rows, any other ε, a corpus
+document over a box, and a reading that ran out and left no mark
+(`an-agreeing-ladder-passes-a-face-whose-search-for-a-point-was-left-open`).
