@@ -14,19 +14,25 @@
 //! and joint `k`'s error has to move links `k..n` — that is what
 //! "down the chain" means. The document says so STRUCTURALLY: link 1
 //! is a copy of the bar in the world, spun by `joint_1`; link `k` is a
-//! copy whose joint is MATED to the hinge at link `k-1`'s far end, and
-//! the hinge is the parent's own joint frame, turned by `joint_k` and
-//! stepped one link length along the parent. So link `k`'s placement
+//! copy whose joint frame, turned by `joint_k`, is MATED to link
+//! `k-1`'s far end. So link `k`'s placement
 //! reads link `k-1`'s and one joint, the sub-chain downstream of a joint
 //! is literally downstream of that joint's placement, and nothing here
 //! transcribes a forward-kinematic sum. The sum is the check
 //! (`tests/chain.rs`): every bar and pin at bent joints, against
 //! `Σ LINK_LENGTH·(cos θ_i, sin θ_i)`.
 //!
-//! The turn is in the pose the mate reads, and not a value beside the
+//! The turn is in a pose the mate reads, and not a value beside the
 //! mate: a frame mate leaves no freedom to set, and a value charts on
 //! the world's axes, so a spin written there would be the link's heading
 //! `joint_1 + … + joint_k` and not its joint's angle.
+//!
+//! It is on the LINK's side of the mate, where the joint is a fixed
+//! point of the bar. "The parent's far end, turned" says the same and
+//! draws the same chain, but over the whole study it refuses at the
+//! fourth link: a frame spun about its own axis widens its origin by the
+//! spin.
+//! GAP: work/encl/a-frame-spun-about-its-own-axis-moves-its-origin-over-a-box.md
 //!
 //! # What the chain is made of
 //!
@@ -61,11 +67,12 @@
 //! Per `memories/demo-purpose.md`, the awkwardness is the finding:
 //!
 //! 1. **There is no joint in the vocabulary.** A revolute joint is a
-//!    mate of two frames, one of them turned. The bar has no bore, so
-//!    its joint is no feature of it: the frame is read off a corner and
-//!    slid to the middle of the end ([`corner_frame`]). A
-//!    datum there would say it plainly, and a mate reads only the body
-//!    that it copies.
+//!    mate of two frames, one of them turned, and the turn is written
+//!    back to front: the link's own frame goes round by `−joint_k`, so
+//!    that the link goes round by `joint_k`. The bar has no bore, so its
+//!    joint is no feature of it: the frame is read off a corner and slid
+//!    to the middle of the end ([`corner_frame`]). A datum there would
+//!    say it plainly, and a mate reads only the body that it copies.
 //! 2. **The measure cannot reach the tip end face's centre.** The
 //!    closed form that gives a CENTRE exactly is cylinder × cylinder
 //!    (`eval::measure`'s `distance`, the axis distance); a planar end
@@ -189,23 +196,26 @@ pub const POSITION_BOUND: f64 = 1.0e-3;
 /// drawing code; it is ungated because the sheet is drawn in a default
 /// build.
 ///
-/// **The across-the-chain half-widths run 1 : 3 : 6 : 10**, the lever
-/// sum at pin `k`, `k(k−1)/2` — the WORST CASE, every joint at its own
-/// extreme at once — while the advisory σ at the same pins runs
+/// **The across-the-chain half-widths run 1 : 3 : 6 : 10 to 4%**, the
+/// lever sum at pin `k`, `k(k−1)/2` — the WORST CASE, every joint at its
+/// own extreme at once — while the advisory σ at the same pins runs
 /// `1 : 2.24 : 3.74 : 5.48`, the quadrature sum. That gap between a
 /// linear sum and a root-sum-square is E11's subject, and on this
-/// document it is visible on the sheet. The enclosures are TIGHT, not
-/// padded: pin 2's `3.599e-4` m is `L · sin 3σ` to the digits measured.
-/// Along the chain they are microns: the sheet draws each side under
-/// `mcchain`'s pixel floor AT that floor, centred on the pin, says in
+/// document it is visible on the sheet. Pin 2's `3.599e-4` m is
+/// `L · sin 3σ` to the digits measured. Past it each link's turn is
+/// composed with its parent's, and an interval does not know that the two
+/// come to one heading, so a box is a little wider than the chain
+/// reaches: 4% across it at the tip, and along it, where the reach is
+/// second order (0.16 mm at the tip), several times. `mcchain` draws each
+/// side under its pixel floor AT that floor, centred on the pin, says in
 /// its legend which sides are floored, and prints the true half-widths
 /// in its table.
 pub const CERTIFIED_PIN_BOX: [(f64, f64); LINKS + 1] = [
-    (0.0, 0.0),
-    (5.399512198630413e-6, 3.599432427966454e-4),
-    (2.6992701871137587e-5, 1.0795058087348878e-3),
-    (7.555916129959456e-5, 2.1580401500059846e-3),
-    (1.6185420901621006e-4, 3.5945756733878806e-3),
+    (4.5989284532088325e-19, 8.803759687235913e-19),
+    (5.399512198644291e-6, 3.599432427966484e-4),
+    (5.4068258729951524e-5, 1.081453565141106e-3),
+    (2.785046370613123e-4, 2.179183209576919e-3),
+    (1.0755279282969113e-3, 3.739936551641975e-3),
 ];
 
 /// **The pin's axis, read off the body the kernel built** — ONE rule,
@@ -546,19 +556,20 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         FrameMove::Slide(TargetAxis::X, len(PIN_RADIUS)),
         tol,
     );
-    // The joint frame of a placed link, where the link carries it.
-    let joint_of = |link: RecipeNodeId| {
-        Operand::Pose(Box::new(PoseDef::Carried {
+    let far_end = moved_frame(
+        bar_joint.clone(),
+        &[FrameMove::Slide(TargetAxis::X, len(LINK_LENGTH))],
+    );
+    // A frame mate of a copy's `on` to `to` of the bar, where the placed
+    // `link` carries it. It leaves the copy no freedom to set.
+    let mated = |doc: &ProfileDoc, on: &Operand, link: RecipeNodeId, to: &Operand| {
+        let carried = PoseDef::Carried {
             copy: Operand::Node(link),
-            pose: RoleRead::plain(bar_joint.clone()),
-        }))
-    };
-    let far_end = FrameMove::Slide(TargetAxis::X, len(LINK_LENGTH));
-    // A frame mate, which leaves the copy no freedom to set.
-    let mated = |doc: &ProfileDoc, on: &Operand, to: Operand| {
+            pose: RoleRead::plain(to.clone()),
+        };
         let mate = Mate {
             on: on.clone().into(),
-            to: to.into(),
+            to: Operand::Pose(Box::new(carried)).into(),
             sensed: None,
         };
         Placed::of(doc, vec![mate], Vec::new())
@@ -566,17 +577,17 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     let turn = |k: usize| Formula::named(joint_name(k), Dimension::Angle);
 
     // Link 1 turns about the world's origin, and link `k` about the far
-    // end of link `k - 1`: the parent's joint frame turned by `joint_k`
-    // and stepped one link along the parent (the moves are about and
-    // along the parent's own axes, in the order written).
+    // end of link `k - 1`: laid on it by its joint frame turned back by
+    // `joint_k`, the link itself stands turned by `joint_k`.
     let mut bars: Vec<RecipeNodeId> = Vec::with_capacity(links);
     for k in 1..=links {
         let placed = match bars.last() {
             None => Placed::unmated(vec![(Coord::spin(TargetAxis::Z), turn(k))]),
             Some(&parent) => {
-                let turned = FrameMove::Spin(TargetAxis::Z, turn(k));
-                let hinge = moved_frame(joint_of(parent), &[turned, far_end.clone()]);
-                mated(rec.doc(), &bar_joint, hinge)
+                let back = Formula::neg(turn(k)).expect("an angle has a negative");
+                let turned =
+                    moved_frame(bar_joint.clone(), &[FrameMove::Spin(TargetAxis::Z, back)]);
+                mated(rec.doc(), &turned, parent, &far_end)
             }
         };
         bars.push(copy(&mut rec, bar, placed));
@@ -584,13 +595,11 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     // Pin `k` stands in link `k`'s joint, and the last at the last
     // link's far end.
     let mut pins: Vec<RecipeNodeId> = Vec::with_capacity(links + 1);
-    for &link in &bars {
-        let placed = mated(rec.doc(), &pin_joint, joint_of(link));
+    let last = (bars[links - 1], &far_end);
+    for (link, end) in bars.iter().map(|&link| (link, &bar_joint)).chain([last]) {
+        let placed = mated(rec.doc(), &pin_joint, link, end);
         pins.push(copy(&mut rec, pin, placed));
     }
-    let tip = moved_frame(joint_of(bars[links - 1]), &[far_end]);
-    let placed = mated(rec.doc(), &pin_joint, tip);
-    pins.push(copy(&mut rec, pin, placed));
 
     // The target: the mating pin at the chain's nominal tip, fixed in
     // the world.

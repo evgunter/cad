@@ -1269,7 +1269,7 @@ fn poses(
         );
         assert_eq!(
             (ev.recomputed, ev.reused),
-            (moved.len(), doc.ids().len() - moved.len()),
+            (moved.len(), ev.order.len() - moved.len()),
             "what re-keyed re-ran, and everything else was reused"
         );
         placed_as_composed(ws, stand, bench, &ev, degrees.to_radians(), tol);

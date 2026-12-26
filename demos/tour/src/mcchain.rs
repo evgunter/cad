@@ -155,19 +155,30 @@ const CERTIFIED_MIN_PX: f64 = 5.0;
 /// The certified boxes' stroke; [`check_certified`] finds them by it.
 const CERTIFIED_STROKE: &str = "#0f766e";
 
-/// Which sides of the TIP's certified box, at `px_per_m`, are drawn at
-/// the [`CERTIFIED_MIN_PX`] floor rather than to scale. The tip's box is
-/// the largest, so a side floored there is floored at every pin.
-fn floored_sides(px_per_m: f64) -> &'static str {
-    let (dx, dy) = CERTIFIED_PIN_BOX[LINKS];
-    match (
-        2.0 * dx * px_per_m < CERTIFIED_MIN_PX,
-        2.0 * dy * px_per_m < CERTIFIED_MIN_PX,
-    ) {
-        (true, true) => "both sides",
-        (true, false) => "the side along the chain",
-        (false, true) => "the side across the chain",
-        (false, false) => "neither side",
+/// Which sides of the certified boxes, at `px_per_m`, are drawn at the
+/// [`CERTIFIED_MIN_PX`] floor rather than to scale. The boxes grow down
+/// the chain, so a side is floored from pin 2 as far as some pin.
+fn floored_sides(px_per_m: f64) -> String {
+    let floored = |side: &str, half: fn((f64, f64)) -> f64| {
+        let last = (1..=LINKS)
+            .rev()
+            .find(|&k| 2.0 * half(CERTIFIED_PIN_BOX[k]) * px_per_m < CERTIFIED_MIN_PX)?;
+        Some(match last {
+            1 => format!("the side {side} the chain at pin 2"),
+            LINKS => format!("the side {side} the chain at every pin"),
+            last => format!("the side {side} the chain up to pin {}", last + 1),
+        })
+    };
+    let sides: Vec<String> = [
+        floored("along", |(along, _)| along),
+        floored("across", |(_, across)| across),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    match sides.is_empty() {
+        true => "no side".to_owned(),
+        false => sides.join(" and "),
     }
 }
 
@@ -1167,7 +1178,7 @@ fn sheet(
             "teal: the CERTIFIED enclosure per joint \u{2014} exact over the whole study, \u{00b1}3\u{03c3} at every joint, and silent outside it."
                 .to_string(),
             [
-                "\u{2014} across the chain it grows 1 : 3 : 6 : 10, the WORST-CASE lever sum; the advisory \u{03c3} grows 1 : 2.24 : 3.74 : 5.48, the quadrature sum."
+                "\u{2014} across the chain it grows 1 : 3 : 6 : 10 to 4%, the WORST-CASE lever sum; the advisory \u{03c3} grows 1 : 2.24 : 3.74 : 5.48, the quadrature sum."
                     .to_string(),
                 format!(
                     "\u{2014} any side under {CERTIFIED_MIN_PX} px is drawn at {CERTIFIED_MIN_PX} px about its pin (on the whole chain: {}); the table has the true half-widths.",
