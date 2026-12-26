@@ -1147,6 +1147,24 @@ macro_rules! nurbs_curve {
                 Ok((half(cut::End::High)?, half(cut::End::Low)?))
             }
 
+            /// The curve from `lo` to `hi`, cut at each of them that is inside
+            /// its domain ([`Self::split_at`]) and on the parent's parameter.
+            ///
+            /// # Errors
+            ///
+            /// [`Self::split_at`]'s.
+            pub fn cut_to(&self, (lo, hi): (f64, f64)) -> Result<Self, KnotAlgebraError> {
+                let (start, stop) = self.domain();
+                let mut piece = self.clone();
+                if lo > start {
+                    piece = piece.split_at(lo)?.1;
+                }
+                if hi < stop {
+                    piece = piece.split_at(hi)?.0;
+                }
+                Ok(piece)
+            }
+
             /// This curve's net, to be cut ([`cut`]).
             fn net(&self) -> cut::Net<T, $Point<T>> {
                 cut::Net {

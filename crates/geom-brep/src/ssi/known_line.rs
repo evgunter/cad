@@ -50,7 +50,7 @@ use super::{ChartAxis, ChartEnd, SsiError};
 
 geom_core::decisions! {
     /// What a known line's certificate decides.
-    pub enum SquareRowRead {
+    pub enum KnownLineRead {
         /// How far the line lies from the partner and from the wall.
         OnBoth,
         /// The sine that the wall crosses the partner at, over its extent.
@@ -180,66 +180,98 @@ fn climb(wall: &NurbsSurface<f64>, n: Vec3<Interval>) -> (f64, f64) {
     (max_bound(rise, fall), most)
 }
 
+/// What the limbs of a known line come down to, a row's or a column's.
+struct Bounds {
+    /// The most that the line is off the partner.
+    off_partner: f64,
+    /// The most that it is off the wall.
+    off_wall: f64,
+    /// Below the sine that the wall crosses the partner at, wherever it may
+    /// meet it about the line.
+    sine: Interval,
+}
+
+impl Bounds {
+    /// **The certificate that these bounds make**, and how far from the line
+    /// a point of the wall on the partner may stand: it is off it by the
+    /// difference of the two's distances from the partner over the sine, and
+    /// by what the line is off the wall. `far` and `level` are what is said
+    /// where a bound is decided against the line.
+    ///
+    /// # Errors
+    ///
+    /// A bound decided against, or undecided.
+    fn certify(
+        &self,
+        extent: Lever<Interval>,
+        band: Band,
+        (far, level): (&'static str, &'static str),
+    ) -> Result<(SsiCertificate, f64), SsiError> {
+        let sup = max_bound(self.off_partner, self.off_wall);
+        let across = Margin::levered(self.sine, extent);
+        let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
+        match decide(KnownLineRead::OnBoth, Margin::<f64>::at_most(sup), band) {
+            Ok(Sign::Zero) => {}
+            Ok(_) => return Err(SsiError::UnsupportedCertificate { what: far }),
+            Err(e) => return Err(refused(SsiLimb::HullSup, e.erased())),
+        }
+        match decide(KnownLineRead::Across, across, band) {
+            Ok(Sign::Positive) => {}
+            Ok(_) => return Err(SsiError::UnsupportedCertificate { what: level }),
+            Err(e) => return Err(refused(SsiLimb::Tube, e.erased())),
+        }
+        let point = Interval::point;
+        let apart = point(self.off_partner) + point(self.off_wall);
+        let pad = certified_hi(point(self.off_wall) + apart / self.sine);
+        let certificate = SsiCertificate {
+            samples: 0,
+            on_locus_max: sup,
+            hull_sup: sup,
+            tube: SsiTube::WholeChart,
+            tube_transversality: certified_lo(across.value()),
+            tube_boxes: 1,
+        };
+        Ok((certificate, pad))
+    }
+}
+
+/// What `line` is off `wall`, both of one weight.
+fn held_on(line: &KnownLine, wall: &NurbsSurface<f64>) -> Result<f64, SsiError> {
+    let unsupported = |what| SsiError::UnsupportedCertificate { what };
+    if line.line.constant_weight().is_none() || wall.constant_weight().is_none() {
+        return Err(unsupported("a known line of a wall of several weights"));
+    }
+    off_the_wall(line, wall).ok_or(unsupported("a known line's parameter is in no span"))
+}
+
 /// **The three limbs of `row` on `wall` and `plane`** (module docs), and
 /// how far from the row a point of the wall in the plane may stand.
 ///
 /// # Errors
 ///
-/// A limb decided against, or undecided; a wall whose weights are not one,
-/// or whose stretch has no bound.
-pub(crate) fn limbs(
+/// [`Bounds::certify`]'s, and a wall whose weights are not one.
+pub(crate) fn row_limbs(
     row: &KnownLine,
     (wall, plane): (&NurbsSurface<f64>, &Frame<f64>),
     extent: Lever<Interval>,
     band: Band,
 ) -> Result<(SsiCertificate, f64), SsiError> {
-    let unsupported = |what| SsiError::UnsupportedCertificate { what };
-    if row.line.constant_weight().is_none() || wall.constant_weight().is_none() {
-        return Err(unsupported("a known row of a wall of several weights"));
-    }
+    let off_wall = held_on(row, wall)?;
     let n = plane.axis().map(Interval::point).normalize();
-    let off_plane = (row.line.control().iter())
+    let off_partner = (row.line.control().iter())
         .map(|&c| certified_hi((held(c) - held(plane.origin())).dot(n).abs()))
         .fold(0.0, max_bound);
-    let off_wall =
-        off_the_wall(row, wall).ok_or(unsupported("a known row's parameter is in no span"))?;
-    let sup = max_bound(off_plane, off_wall);
-    let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
-    match decide(SquareRowRead::OnBoth, Margin::<f64>::at_most(sup), band) {
-        Ok(Sign::Zero) => {}
-        Ok(_) => {
-            return Err(unsupported(
-                "a known row is off its plane or its wall by more than the tolerance",
-            ));
-        }
-        Err(e) => return Err(refused(SsiLimb::HullSup, e.erased())),
-    }
     let (slope, stretch) = climb(wall, n);
-    let point = Interval::point;
-    let across = Margin::levered(point(slope) / point(stretch), extent);
-    match decide(SquareRowRead::Across, across, band) {
-        Ok(Sign::Positive) => {}
-        Ok(_) => {
-            return Err(unsupported(
-                "a wall does not climb through a known row's plane at every point",
-            ));
-        }
-        Err(e) => return Err(refused(SsiLimb::Tube, e.erased())),
-    }
-    // A wall's point in the plane stands off the row's point of its column
-    // by their heights' difference over the slope, stretched.
-    let pad = certified_hi(
-        point(off_wall) + (point(off_plane) + point(off_wall)) / point(slope) * point(stretch),
-    );
-    let certificate = SsiCertificate {
-        samples: 0,
-        on_locus_max: sup,
-        hull_sup: sup,
-        tube: SsiTube::WholeChart,
-        tube_transversality: certified_lo(across.value()),
-        tube_boxes: 1,
+    let bounds = Bounds {
+        off_partner,
+        off_wall,
+        sine: Interval::point(slope) / Interval::point(stretch),
     };
-    Ok((certificate, pad))
+    let words = (
+        "a known row is off its plane or its wall by more than the tolerance",
+        "a wall does not climb through a known row's plane at every point",
+    );
+    bounds.certify(extent, band, words)
 }
 
 /// A cylinder about a screw's axis, as a known column is held against it.
@@ -260,66 +292,36 @@ pub(crate) struct AboutAxis {
 ///
 /// # Errors
 ///
-/// A limb decided against, or undecided; a wall whose weights are not one.
+/// [`Bounds::certify`]'s, and a wall whose weights are not one.
 pub(crate) fn column_limbs(
     column: &KnownLine,
     (wall, net, about): (&NurbsSurface<f64>, &ScrewNet, &AboutAxis),
     extent: Lever<Interval>,
     band: Band,
 ) -> Result<(SsiCertificate, f64), SsiError> {
-    let unsupported = |what| SsiError::UnsupportedCertificate { what };
-    if column.line.constant_weight().is_none() || wall.constant_weight().is_none() {
-        return Err(unsupported("a known column of a wall of several weights"));
-    }
     let point = Interval::point;
-    let off_wall = off_the_wall(column, wall)
-        .ok_or(unsupported("a known column's parameter is in no span"))?;
-    let off_wall_point = point(off_wall);
-    // The column's own points: the wall's there, moved by what it is off it.
-    let off_round = certified_hi(
-        point(net.off_radius(column.at, about.radius).1) + point(about.apart) + off_wall_point,
-    );
-    let sup = max_bound(off_round, off_wall);
-    let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
-    match decide(SquareRowRead::OnBoth, Margin::<f64>::at_most(sup), band) {
-        Ok(Sign::Zero) => {}
-        Ok(_) => {
-            return Err(unsupported(
-                "a known column is off its cylinder or its wall by more than the tolerance",
-            ));
-        }
-        Err(e) => return Err(refused(SsiLimb::HullSup, e.erased())),
-    }
-    let across = Margin::levered(point(about.across), extent);
-    match decide(SquareRowRead::Across, across, band) {
-        Ok(Sign::Positive) => {}
-        Ok(_) => {
-            return Err(unsupported(
-                "a wall does not pass through a known column's cylinder",
-            ));
-        }
-        Err(e) => return Err(refused(SsiLimb::Tube, e.erased())),
-    }
-    // Along its row, a point of the wall on the cylinder stands off the
-    // column by their distances' difference over the sine.
-    let pad =
-        certified_hi(off_wall_point + (point(off_round) + off_wall_point) / point(about.across));
-    let certificate = SsiCertificate {
-        samples: 0,
-        on_locus_max: sup,
-        hull_sup: sup,
-        tube: SsiTube::WholeChart,
-        tube_transversality: certified_lo(across.value()),
-        tube_boxes: 1,
+    let off_wall = held_on(column, wall)?;
+    let bounds = Bounds {
+        // The column's own points: the wall's there, moved by what it is off it.
+        off_partner: certified_hi(
+            point(net.off_radius(column.at, about.radius).1) + point(about.apart) + point(off_wall),
+        ),
+        off_wall,
+        sine: point(about.across),
     };
-    Ok((certificate, pad))
+    let words = (
+        "a known column is off its cylinder or its wall by more than the tolerance",
+        "a wall does not pass through a known column's cylinder",
+    );
+    bounds.certify(extent, band, words)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{KnownLine, limbs};
+    use super::{AboutAxis, KnownLine, column_limbs, row_limbs};
     use crate::ssi::{ChartAxis, ChartEnd, SsiError};
+    use geom::surfaces::screw_fit::ScrewNet;
     use geom::{Frame, NurbsSurface};
     use geom_core::lift::InclusionTarget;
     use geom_core::spline::KnotVector;
@@ -358,7 +360,7 @@ mod tests {
     ) -> Result<(crate::ssi::certify::SsiCertificate, f64), SsiError> {
         let row = KnownLine::of(wall, (ChartAxis::V, v), end).unwrap();
         let extent = geom_core::test_support::fixture_lever(Interval::point(1.0));
-        limbs(&row, (wall, plane), extent, band())
+        row_limbs(&row, (wall, plane), extent, band())
     }
 
     const RISING: [f64; 4] = [0.0, 0.1, 0.7, 1.0];
@@ -416,5 +418,173 @@ mod tests {
         // Level somewhere: it does not climb through at every point.
         let level = wall([0.0, 0.3, 0.3, 1.0]);
         assert!(ask(&level, 0.0).is_err());
+    }
+
+    /// A thread's flank and its net: a line from 3 mm off the axis to 2.5 mm,
+    /// up a third of the climb of 1 mm.
+    fn flank() -> (NurbsSurface<f64>, ScrewNet) {
+        use geom::surfaces::screw_fit;
+        let (from, to) = (Point3::new(3e-3, 0.0, 0.0), Point3::new(2.5e-3, 0.0, 3e-4));
+        let stated = geom::SweptByScrew {
+            screw: geom::Screw {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                climb: 1e-3,
+            },
+            curve: geom::Curve3::line(from, geom_core::UnitVec3::squared(to - from)),
+            span: (0.0, (to - from).norm()),
+            rise: 1e-3,
+        };
+        let tol = geom_core::Tol::witness();
+        let flat = screw_fit::fit_section(&stated, tol).unwrap();
+        let spans = screw_fit::turn_spans(&stated.screw, stated.rise, flat.reach(), tol).unwrap();
+        let wall = screw_fit::wall(&stated, &flat, spans).unwrap().fit;
+        let net = ScrewNet::read(&stated, &wall).unwrap();
+        (wall, net)
+    }
+
+    /// The band of the tolerance that the wall is fitted to.
+    fn fitted() -> Band {
+        let eps = geom_core::Tol::witness().eps();
+        Band::new(eps, 10.0 * eps).unwrap()
+    }
+
+    /// The column of [`flank`] at 2.75 mm, and what a cylinder about the axis is
+    /// to it.
+    fn at_mid_depth(wall: &NurbsSurface<f64>, net: &ScrewNet) -> (KnownLine, AboutAxis) {
+        let radius = 2.75e-3;
+        let found = net.columns_at(radius, fitted().escalate()).unwrap();
+        let [column] = found[..] else {
+            panic!("one column: {found:?}")
+        };
+        let about = AboutAxis {
+            radius,
+            apart: 0.0,
+            across: column.across,
+        };
+        let line = KnownLine::of(wall, (ChartAxis::U, column.u), None).unwrap();
+        (line, about)
+    }
+
+    /// **Every bound of a column is charged**: what the cylinder's radius is
+    /// off the column's, how far its axis stands aside, and what the column is
+    /// off the wall, each in how far off the two it is said to lie and, over
+    /// the sine, in how far the wall's own meeting stands from it.
+    #[test]
+    fn a_columns_certificate_charges_every_bound() {
+        let (wall, net) = flank();
+        let (line, about) = at_mid_depth(&wall, &net);
+        let extent = geom_core::test_support::fixture_lever(Interval::point(1.0));
+        let ask = |line: &KnownLine, about: &AboutAxis| {
+            column_limbs(line, (&wall, &net, about), extent, fitted())
+        };
+        let (clean, pad) = ask(&line, &about).expect("proved");
+        // The column's own points off the cylinder, at every height.
+        let end = wall.knot_values_v().domain().1;
+        let sampled = (0..=400)
+            .map(|k| line.curve().eval(end * f64::from(k) / 400.0))
+            .map(|p| (p.x.hypot(p.y) - about.radius).abs())
+            .fold(0.0, f64::max);
+        let hull = clean.hull_sup;
+        assert!(
+            sampled <= hull && hull <= 6.0 * sampled + 1e-14,
+            "{hull:e} for {sampled:e}"
+        );
+        assert!(clean.tube_transversality <= about.across);
+        assert!(clean.tube_transversality >= 0.999 * about.across);
+        let (by, sine) = (0.4 * fitted().zero(), about.across);
+        let near = |x: f64, want: f64| (x - want).abs() <= 1e-3 * want;
+        let wider = AboutAxis {
+            radius: about.radius + by,
+            ..about
+        };
+        let aside = AboutAxis { apart: by, ..about };
+        for (what, about) in [("a radius", wider), ("an axis", aside)] {
+            let (read, held) = ask(&line, &about).expect(what);
+            let more = read.hull_sup - clean.hull_sup;
+            // The radius's own interval is about the column's, either way.
+            assert!(
+                more <= by * 1.001 && read.hull_sup >= by,
+                "{what}: {more:e}"
+            );
+            assert!(held >= by / sine, "{what}: {held:e}");
+        }
+        let (_, held) = ask(&line, &aside).expect("proved");
+        assert!(near(held - pad, by / sine), "{held:e}, {pad:e}");
+        // The column moved along the axis: off the wall, and not off the
+        // cylinder, though it is charged against both.
+        let mut moved = line.clone();
+        moved.line = moved.line.map_points(|p| p + Vec3::unit_z() * by);
+        let (read, held) = ask(&moved, &about).expect("proved");
+        assert!(near(read.hull_sup - clean.hull_sup, by), "{read:?}");
+        assert!(
+            near(held - pad, by * (1.0 + 2.0 / sine)),
+            "{held:e}, {pad:e}"
+        );
+        // The wall's own point on the cylinder of the wider radius, on a row,
+        // is within the pad that its column is given.
+        let (_, held) = ask(&line, &wider).expect("proved");
+        for v in [0.0, 0.13, 0.5, 0.77, 1.0].map(|v| v * end) {
+            let off = |u: f64| {
+                let p = wall.eval(u, v);
+                p.x.hypot(p.y) - wider.radius
+            };
+            let (mut lo, mut hi) = (line.at - 1e-2, line.at + 1e-2);
+            assert!(off(lo) > 0.0 && off(hi) < 0.0, "falls along the flank");
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if off(mid) > 0.0 {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let apart = (wall.eval(lo, v) - wall.eval(line.at, v)).norm();
+            assert!(
+                apart <= held && held <= 3.0 * apart,
+                "{v}: {apart:e} of {held:e}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_column_off_its_cylinder_or_along_it_is_refused() {
+        let (wall, net) = flank();
+        let (line, about) = at_mid_depth(&wall, &net);
+        let extent = geom_core::test_support::fixture_lever(Interval::point(1.0));
+        let ask = |line: &KnownLine, about: AboutAxis| {
+            column_limbs(line, (&wall, &net, &about), extent, fitted()).expect_err("refused")
+        };
+        for by in [5.0, 100.0].map(|k| k * fitted().zero()) {
+            let wider = AboutAxis {
+                radius: about.radius + by,
+                ..about
+            };
+            let mut moved = line.clone();
+            moved.line = moved.line.map_points(|p| p + Vec3::unit_z() * by);
+            for refused in [
+                ask(&line, wider),
+                ask(&line, AboutAxis { apart: by, ..about }),
+                ask(&moved, about),
+            ] {
+                assert!(
+                    matches!(
+                        refused,
+                        SsiError::CertificateEscalated { .. }
+                            | SsiError::UnsupportedCertificate { .. }
+                    ),
+                    "{by:e}: {refused:?}"
+                );
+            }
+        }
+        for across in [0.0, -0.1, 5.0 * fitted().zero()] {
+            let refused = ask(&line, AboutAxis { across, ..about });
+            assert!(
+                matches!(
+                    refused,
+                    SsiError::CertificateEscalated { .. } | SsiError::UnsupportedCertificate { .. }
+                ),
+                "{across}: {refused:?}"
+            );
+        }
     }
 }

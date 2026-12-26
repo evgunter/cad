@@ -1298,7 +1298,7 @@ wall in one row of its chart, which is known from the plane's height and
 proved from its own control points, with nothing marched. A cylinder about
 the axis meets it in a column wherever the section's distance from the axis
 passes the radius, and the column is one point of the section moved by the
-screw (`src/screw_stand.rs`, `src/ssi/square_row.rs`).
+screw (`src/screw_stand.rs`, `src/ssi/known_line.rs`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;

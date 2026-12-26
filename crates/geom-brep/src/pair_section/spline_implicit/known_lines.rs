@@ -2,7 +2,7 @@
 //! ([`crate::screw_stand::ScrewStand`]): the one row of its chart at the
 //! plane's height, or the columns where its section passes the radius, each
 //! whole, with a certificate that is read off the line and the wall's net
-//! (`ssi::square_row`). Nothing is searched and no cell of the wall is
+//! (`ssi::known_line`). Nothing is searched and no cell of the wall is
 //! walked.
 
 use std::sync::Arc;
@@ -20,7 +20,7 @@ use crate::pair_section::{
     PairSection, SectionComponent, TubeRun, whole_reading_refused,
 };
 use crate::ssi::SsiError;
-use crate::ssi::square_row::{AboutAxis, KnownLine};
+use crate::ssi::known_line::{AboutAxis, KnownLine};
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 use crate::stated_curve::StatedCurve;
 

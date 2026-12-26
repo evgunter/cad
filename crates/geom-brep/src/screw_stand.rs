@@ -23,7 +23,7 @@
 //! (`topo`'s operand gate).
 
 use geom::surfaces::screw::SweptByScrew;
-use geom::surfaces::screw_fit::ScrewNet;
+use geom::surfaces::screw_fit::{ColumnsUnshown, ScrewNet};
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
@@ -82,14 +82,24 @@ pub enum ScrewStand<T> {
     /// order along the section.
     Columns(Vec<ScrewColumn<T>>),
     /// The surface is a cylinder about the axis, and the wall runs along it or
-    /// touches it: its section stays at the radius for a part, or comes to it
-    /// and turns back.
+    /// touches it: its section is shown to stay at the radius for a part, or to
+    /// come to it and turn back.
     Along,
     /// They cross, and not in a row: a point of the wall is shown on each
     /// side.
     Crosses,
-    /// None of these is shown.
+    /// None of these is shown: the pair is not read.
     Untold,
+}
+
+impl<T> ScrewStand<T> {
+    /// Whether they meet in a column that is an end of the wall's chart: the
+    /// cylinder's radius is a corner's of the section, and the edge that the
+    /// wall shares with the next lies along the cylinder.
+    #[must_use]
+    pub fn at_a_corner(&self) -> bool {
+        matches!(self, Self::Columns(columns) if columns.iter().any(|c| c.end.is_some()))
+    }
 }
 
 /// A column of a screw's wall that a cylinder about its axis meets it in.
@@ -290,6 +300,11 @@ const BESIDE: f64 = 0.3;
 /// standing on one ray of it ([`column_stretches`]).
 const ON_A_RAY: f64 = 0.02;
 
+/// How many times what the band and the net leave open a stretch's end keeps
+/// clear of the meeting by, at least ([`column_stretches`]): past ten of them
+/// the reader of two curves decides, and a shorter turn is read whole.
+const WELL_CLEAR: f64 = 64.0;
+
 /// **The parts of the column `u` of `wall`, a screw's, that an edge may
 /// meet**, as runs of the chart's `v` in order, none touching the next: the
 /// edge's heights along the axis are `heights`, from the origin of the
@@ -312,7 +327,7 @@ pub fn column_stretches<T: Decide>(
     let q = net.section_point(u.point_value()?)?;
     let turn = stated.screw.climb.point_value()?;
     let least = turn.abs().min((q.0 * q.0 + q.1 * q.1).sqrt()) * (BESIDE - 2.0 * ON_A_RAY) / 2.0;
-    let room = 64.0 * (band.escalate() + net.height_slack());
+    let room = WELL_CLEAR * (band.escalate() + net.height_slack());
     if least.partial_cmp(&room) != Some(core::cmp::Ordering::Greater) {
         return None;
     }
@@ -549,10 +564,13 @@ impl<T: Decide> Standing<'_, T> {
 
     /// Against a cylinder about the axis, whose radius the wall comes to.
     fn columns(&self, radius: T) -> Result<ScrewStand<T>, Indeterminate> {
-        let found = (radius.point_value())
-            .and_then(|radius| self.net.columns_at(radius, self.band.escalate()));
-        let Some(found) = found else {
-            return Ok(ScrewStand::Along);
+        let Some(radius) = radius.point_value() else {
+            return Ok(ScrewStand::Untold);
+        };
+        let found = match self.net.columns_at(radius, self.band.escalate()) {
+            Ok(found) => found,
+            Err(ColumnsUnshown::Along) => return Ok(ScrewStand::Along),
+            Err(ColumnsUnshown::Unread) => return Ok(ScrewStand::Untold),
         };
         let mut columns = Vec::with_capacity(found.len());
         for column in found {

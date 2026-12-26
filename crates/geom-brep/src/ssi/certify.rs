@@ -361,7 +361,7 @@ pub enum SsiTube {
         pad_b: (f64, f64),
     },
     /// The wall's whole chart, for a line of it that is known before any search
-    /// (`ssi::square_row`): a row in a plane that the wall climbs
+    /// (`ssi::known_line`): a row in a plane that the wall climbs
     /// through at every point, or a column on a cylinder that the wall's
     /// section passes through once there. Across the line the wall meets the
     /// partner once at most, so its arc is the only one there is.

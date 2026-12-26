@@ -192,6 +192,7 @@ geom_core::decisions! {
 pub(super) mod carry_rows;
 mod curved;
 mod faces;
+mod known_lines;
 #[cfg(test)]
 mod node_rows;
 #[cfg(test)]
@@ -203,7 +204,6 @@ mod rim_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
-mod square_row;
 mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
@@ -944,7 +944,7 @@ pub(super) fn section(
 ) -> Result<PairSection<f64>, SectionError> {
     // Nothing is searched, so there is nothing to read about an anchor.
     if !pose.known.is_empty() {
-        return square_row::section(pose, band);
+        return known_lines::section(pose, band);
     }
     match pose.posed() {
         Some(posed) => {

@@ -68,7 +68,7 @@ use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
-pub use stand::{RadiusColumn, WallRadii};
+pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
@@ -1654,7 +1654,8 @@ mod tests {
             let (low, high) =
                 (row.iter()).fold((f64::INFINITY, 0.0_f64), |(l, h), r| (l.min(*r), h.max(*r)));
             if high - low < 1e-6 {
-                assert!(net.columns_at(high, 1e-9).is_none(), "{name} runs along it");
+                let along = net.columns_at(high, 1e-9).expect_err(name);
+                assert_eq!(along, ColumnsUnshown::Along, "{name}");
                 continue;
             }
             for share in [0.07, 0.31, 0.5, 0.83] {
@@ -1667,6 +1668,17 @@ mod tests {
                 for column in columns {
                     let (least, most) = net.off_radius(column.u, radius);
                     assert!(least == 0.0 && most < tol().eps() / 2.0, "{name}: {most:e}");
+                    // The row's own sine to the cylinder there, and no more.
+                    let jet = fit.ders(column.u, 0.4 * end);
+                    let out = jet.point - frame.origin();
+                    let out = (out - frame.axis() * out.dot(frame.axis())).normalize();
+                    let sine = (jet.du.dot(out) / long(jet.du)).abs();
+                    let across = column.across;
+                    assert!(
+                        across <= sine * (1.0 + 1e-6),
+                        "{name}: {across} over {sine}"
+                    );
+                    assert!(across >= 0.5 * sine, "{name}: {across} for {sine}");
                     for v in [0.0, 0.21, 1.0] {
                         let off = (from_axis(column.u, v * end) - radius).abs();
                         assert!(off <= most, "{name}: {off:e} past {most:e}");
@@ -1682,6 +1694,42 @@ mod tests {
                 let short = |c: &RadiusColumn| c.end.is_some_and(|(_, past)| past < -0.9e-6);
                 assert!(columns.iter().all(short), "{name}: {columns:?}");
             }
+        }
+    }
+
+    /// **A cylinder just inside or outside where a wall comes nearest the axis
+    /// is read as clear of it or crossing it twice**, and one within the room
+    /// asked for as touching it: the side of a twisted bar, whose section turns
+    /// back at its middle.
+    #[test]
+    fn a_wall_that_turns_back_is_told_from_one_that_crosses() {
+        let (_, crest) = cases().remove(0);
+        let frame = crest.screw.frame;
+        let from = frame.at_local((2.0e-3, -1.5e-3, 0.0));
+        let to = frame.at_local((2.0e-3, 1.5e-3, 0.0));
+        let s = SweptByScrew {
+            screw: Screw {
+                frame,
+                climb: -2.0e-2,
+            },
+            curve: Curve3::line(from, UnitVec3::squared(to - from)),
+            span: (0.0, long(to - from)),
+            rise: 5.0e-3,
+        };
+        let net = ScrewNet::read(&s, &built(&s, tol()).fit).expect("a net");
+        let room = 10.0 * tol().eps();
+        for by in [2.0 * room, 10.0 * room, 3.4e-6_f64.max(3.0 * room), 1e-4] {
+            let clear = net.columns_at(2.0e-3 - by, room).expect("read");
+            assert!(clear.is_empty(), "{by:e} inside: {clear:?}");
+            let crossed = net.columns_at(2.0e-3 + by, room).expect("read");
+            assert_eq!(crossed.len(), 2, "{by:e} outside: {crossed:?}");
+        }
+        for by in [-0.5 * room, 0.0, 0.5 * room] {
+            let touched = net.columns_at(2.0e-3 + by, room);
+            assert!(
+                matches!(touched, Err(ColumnsUnshown::Along)),
+                "{by:e}: {touched:?}"
+            );
         }
     }
 

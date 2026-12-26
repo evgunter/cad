@@ -79,8 +79,8 @@ use crate::ssi::certify::{
     narrow_rung,
 };
 use crate::ssi::enclose::Box3;
+use crate::ssi::known_line::{AboutAxis, KnownLine};
 use crate::ssi::pose::Anchor;
-use crate::ssi::square_row::{AboutAxis, KnownLine};
 
 /// **C2's limbs over one support** (module docs): a curve, the span of it
 /// they were proved over, the surface pair and the band. It stands only
@@ -154,7 +154,7 @@ enum Prover<T: Real> {
         extent: T,
     },
     /// The limbs on a line of a wall's chart that is its whole section by a
-    /// plane or a cylinder (`ssi::square_row`).
+    /// plane or a cylinder (`ssi::known_line`).
     Line {
         /// What its limbs left.
         limbs: SsiCertificate,
@@ -190,10 +190,10 @@ impl LineRead {
     /// The limbs, and how far the wall's points on the partner stand from
     /// the line.
     fn limbs(&self, band: Band) -> Result<(SsiCertificate, f64), SsiError> {
-        use crate::ssi::square_row::{column_limbs, limbs};
+        use crate::ssi::known_line::{column_limbs, row_limbs};
         let (line, wall, extent) = (&self.line, &*self.wall, self.extent);
         match &self.on {
-            LineOn::Plane(plane) => limbs(line, (wall, plane), extent, band),
+            LineOn::Plane(plane) => row_limbs(line, (wall, plane), extent, band),
             LineOn::Cylinder { net, about } => column_limbs(line, (wall, net, about), extent, band),
         }
     }
@@ -748,7 +748,7 @@ impl LocusCertificate<f64> {
     }
 
     /// **The certificate of a wall's row in a plane that the whole wall
-    /// climbs through** (`ssi::square_row`): the row, over its whole
+    /// climbs through** (`ssi::known_line`): the row, over its whole
     /// domain, and how far the wall's points in the plane stand from it.
     ///
     /// # Errors
@@ -765,7 +765,7 @@ impl LocusCertificate<f64> {
     }
 
     /// **The certificate of a screw's wall's column on a cylinder about its
-    /// axis** (`ssi::square_row`): the column, over its whole domain, and
+    /// axis** (`ssi::known_line`): the column, over its whole domain, and
     /// how far the wall's points on the cylinder stand from it.
     ///
     /// # Errors
