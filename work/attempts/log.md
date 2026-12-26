@@ -806,3 +806,80 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11234 merged**: every one-sided test says what it hands on where it is not shown (`prunes`, `answers`, `answers_among`). Its reds were main's.
 - **PR 11260 (BOXFINISH) made main read far-centred conics wrong at `f64`**, found by 11234's run and shown at the merge and its parent. Said on that PR, and the P1 row is moved to `work/boxfinish`.
+
+2026-12-26, 07:06Z
+
+- **PR 11018's second full review: not mergeable as it is**, 1 MAJOR. Its search settles on the place along the ray, which `f64` cannot give beside a shallow ray, so a certified box holds members that refuse (5 of 4,833 at 1e-9, 11 of 1,579 at 1.37e-12; main none). No wrong side in 315,000 rays, no point changed in 12,296. The cure asked for settles by the gap, which is flat there. The same reviewer reruns its draws on it.
+- PR 11340 merged (65f3eb35a9e): a tilted cut's certificate takes 16 leaves since PR 11180, and the pin says why.
+- PR 10991 waits for four of its new rows to go to the slow set.
+
+2026-12-26, 07:08Z
+
+- **PR 11344 is frozen at f83347450d3**: the three ladders whose answer is a side (group 3's second half). Its one full review is asked for, with the callers' premise first.
+- PR 10991's slow set found one red of its own: `star/run.rs` reads a face's cycles unchecked. It goes with the slow-set entries.
+
+2026-12-26, 07:59Z
+
+- **PR 11344's review: approve with fixes**, 0 MAJOR. One reading of a shell stands on the record beside "on a shell", which costs a split; and a second premise (a held vertex is on its face) is to be stated.
+- **PR 11328's fix pass** is at 8c255b3aff6, its delta read; its reviewer reruns on it. The sweep of `Wanting::reading`'s callers has its row, with five sites to settle first.
+- PR 11361 (the boxed disc's aims) read; it merges on green. The gain came from PR 11138, and is every member's side.
+- PR 11018's M1 is rewritten to settle by the distance; not yet a head. PR 11050's fixes began at 07:17Z only: its lane had not looked at its queue.
+- PR 10991: three of its slow document rows refuse with today's main, which now refuses operands that may overlap within the band; the lane halves the leans.
+
+2026-12-26, 08:26Z
+
+- **A P0 of ours from BORDERS**: since PR 11053 two extruded round rods that cross at right angles refuse every Boolean at some radii. Bisected by them. The lane of 11053 and 11303 has it ahead of all else, branch `attempts/point-ladders-answer`: the cause first, then a rule for every agreeing ladder at a point.
+- **PR 11328 approved** at 8c255b3aff6 after its reviewer's rerun; it merges on green. A rounding in `coefficient_span` that makes a box empty at a crest, main's own, goes in a small PR of the same lane.
+- PR 11361 merged (42f9daae59c).
+
+2026-12-26, 08:47Z
+
+- **The P0's cause**: `Run::passed` in `ladder.rs`. At a point a kept rung whose run holds a reading that is no number kept decided rungs from answering; four of eight had, alike. The cure goes for every agreeing ladder at once: at a point no kept rung keeps a decided one from answering. Boxes as they are. A short outside read before the merge.
+- **PR 11310 is frozen again** at 39587ec007; its reviewer reads what changed.
+- PR 11344's fixes are at b59d621a30a, their checks running.
+
+2026-12-26, 09:10Z
+
+- **PR 11310's changes are being read** by its reviewer; PR 11328 merged main in again (the dimension audit's F96 beside F95) and merges on green.
+- **PR 11344's fix pass read** at b59d621a30a: the three answers have their own types, a shell is read inside its own name, and the second premise is stated and checked. Merges once its lane says that `sweep`'s slow set holds with the new assertion.
+- PR 10991 at d027462054c: slow rows moved, poses leaned half as far for today's main, faults replanted; `star/run.rs` still reads a face's cycles unchecked, and goes back for that line.
+- PR 11050: a polish held to its own leg cures the MAJOR: 0 of 80,000 answers over a place in the gap (26 before, main 2).
+- SHELL has no objection to topo's F54 door being ours (PR 10418): H, dual, the row moves with the PR.
+- The nightly's wasm32 check is GREEN's row; its full suite runs now.
+
+2026-12-26, 09:24Z
+
+- **PR 11328 merged**: a crease's span leaves one verdict however it is cut.
+- PR 11434 (`coefficient_span`'s empty box at a crest) read and good; merges now that 11328 is in.
+- PR 11344 has main merged in again (a ring's vertex is `settled`, off its surface a defect); 103 rows of its sites green here.
+
+2026-12-26, 10:01Z
+
+- **PR 11310 read a second time: approve with fixes**, 0 MAJOR; 311 of 956 boxes clean, none over a refusing member (19 of 99 with the kept readings off). Main merged in at 7bd24a1cfcd; it merges when its run shows only main's reds. `SpanGap` kept beyond need goes in the lane's follow-up.
+- `confirm_line_in_curved_face` hides no member in the poses drawn: its record holds it. A guarding row and P3, own PR after 11310.
+- PR 10991 at bc0e70c1bfa: `face_run` reads through the face's view. Merges on its run.
+- PR 11434 ready at 22e48135230, merges on green. 11328's 732 slow wedge and loft rows: two reds, both known.
+
+2026-12-26, 10:13Z
+
+- **The P0's cure is PR 11494** at d5843738371, one line of `Run::passed`; an outside read and the hosted run are on.
+- The nightly of 05:23Z (main at 8ac85a28f1): 164 rows red over its shards, nearly all with a row in the tracker. One of ours: `a_half_round_boss_with_a_drilled_wall_blends` at the least ε refuses in the P0's words. No other row of our merges since the 25th is red.
+- PR 11344's one red of its own is the time of a row (0.391 s): its draw is to be halved.
+
+2026-12-26, 10:39Z
+
+- **PR 10991 merged** (7fea6952022): a tie is read at the corner's reach, and the P0 of the wrong lasting names is closed. Its reds were main's, named on the PR.
+- **PR 11494's outside read: approve with fixes**, 0 MAJOR. The cure gives at a point what stood before PR 11053, at all nine callers. It merges as it stands on green; a row that loses a member's decision to a NaN, and some sentences, follow.
+- PR 11018: of 290 rays that main reads and the branch does not, 121 are too shallow for `f64` and 39 a far crossing's half that the text would count: a refusal kept, P2, marked *Not yet* beside the rule. One ray of the reviewer reads a wrong side on main at the least ε (a crossing 4.5e6 m away): P1.
+
+2026-12-26, 11:01Z
+
+- **PR 11494 merged** (7cd9b76f32a): the P0 of the crossing rods is closed. Its one red was the time of its new row, whose draw is cut in the merge.
+- **PR 11310 merged** (bfee14d6a69): what a face's search goes without is said where a smaller box may settle it. Its one red is `every_withdrawn_tolerance_…`, main's.
+- **PR 11434 merged**: a harmonic channel's box at a crest is not empty.
+
+2026-12-26, 11:29Z
+
+- **PR 11344 merged**: which side things are on (group 3b). 87 drives of 35 documents end alike before and after, though only two of those documents hold a split. Its two reds are main's, with rows of GREEN's.
+- **PR 11548 read and approved**, the follow-up to 11310; **PR 11546** too, whose draw closes the sweep of `Wanting::reading`'s callers at P3. Both merge on green.
+- `two-ladders-in-a-row-…` is dispatched, a plan first.
