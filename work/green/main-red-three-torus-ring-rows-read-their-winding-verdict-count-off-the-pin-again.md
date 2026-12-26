@@ -2,8 +2,9 @@
 id: main-red-three-torus-ring-rows-read-their-winding-verdict-count-off-the-pin-again
 kind: issue
 title: Main red (slow set): three chord_join::torus_ring_rows read their winding's verdict count off its pin again (11,441,280 against 10,333,440 and two like it)
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-25
 priority: P2
 ---
 
@@ -92,3 +93,31 @@ winding still reads the oracle's side. PR 11011 says that an answer leaves
 nothing of the walk on the record, decided readings included, which would
 explain the fall. **Not checked in its code**: whether these readings are left
 off the record or are asked less. That and the pins are its lane's.
+
+## The fifth move, traced; the count comes out (2026-12-25, BOXFINISH)
+
+**It is PR 11011's merge, `dc204bac288`, and it left readings off the record. It asks nothing less.**
+Measured by ATTEMPTS over the three rows (their comment on that PR): the first
+parent `751930564ab` passes and the merge is red. A count of asks beside the
+verdicts, in a throwaway build of both commits, over
+`a_torus_ring_run_winds_its_island_as_the_oracle_does`:
+
+| predicate | asked, before | asked, after | on the record, before | after |
+|---|---|---|---|---|
+| `SpanRead::EndChord` | 122,880 | 122,880 | 122,880 | 49,440 |
+| `SpanRead::EndSide` | 105,984 | 105,984 | 105,984 | 32,544 |
+| `EndRunRead::At` and `Off`, one question | 186,432 | 186,432 | 169,536 | 96,096 |
+
+These three alone moved on the record. They are what places a root past
+the span, and that root is the carrier's and not the span's
+(`PAST_THE_SPAN`, `crates/geom-brep/src/curve_face/cross.rs`), so no answer rests
+on them. One count of asks moved, and upward: `PeriodRow::NearMark`, 431,520 to
+448,416, which is on no record.
+
+**A total of verdicts says nothing of a winding.** Each of its moves was a reader
+changing what it records of one path, and none was the winding asking another
+path. What the winding promises is which paths it asks: every point of the outer
+loop, and of each its paths up to the first that decides. The rows now count those
+paths, exactly, for each run. They hold the same on both sides of PR 11011, and go red
+with one path more of each point, and with one point fewer. The three pins are
+gone, and so is what this row still owed: a reader's record may move as it likes.

@@ -495,6 +495,7 @@ fn a_mate_beyond_the_pin_refuses_at_the_door() {
             placement,
             constraints,
             free,
+            ..
         } => {
             assert_eq!(placement, b);
             assert!(constraints.contains(&rest.id), "{constraints:?}");

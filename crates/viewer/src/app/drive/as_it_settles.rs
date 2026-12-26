@@ -739,7 +739,11 @@ fn rings() -> Doc<ProfileProgram> {
     let mut doc = Doc::empty_derived("rings", tol);
     for major in [0.04, 0.05, 0.06] {
         let section = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(major, 0.0, 0.01).expect("a circle")],
+            loops: vec![
+                LoopProgram::circle(major, 0.0, 0.01)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });
@@ -962,6 +966,7 @@ mod around_a_landing;
 mod every_frame;
 mod graph_kept;
 mod loft;
+mod older_run;
 mod pivot;
 mod place_by_place;
 mod which_run;

@@ -2,8 +2,9 @@
 id: a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands
 kind: issue
 title: A cut whose tool is an assembly of overlapping pieces is cut as the tool stands, leaving one solid whose cavity walls cross: silent today, a refusal once the gate asks each solid's embedding
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -40,3 +41,32 @@ the kernel's limit, not the model's.
   door is a signed count, not parity (`solid_contain`'s module doc), so
   a point inside both pieces should read In; the seamed path classifies
   by sections and was not read.
+
+## The result gate sees such a pair and does not ask it (2026-12-25)
+
+Where an op makes one solid of two pieces of an operand, the gate asks whether
+their flat faces rest on each other (`crates/topo/src/boolean/ops.rs`,
+`Held::joined`; `crates/topo/src/census.rs`, `joined_rest`). It asks pairs that face
+each other. Two pieces that overlap can also leave two faces in one plane that face
+the **same** way and share an area, and the same search meets them: `opposed_rest`
+passes them by as aligned. Read in the code, not run. That would be a cheap refusal
+of the overlaps that show so, and not of one whose walls only cross.
+
+## Closed (2026-12-25, `bypiece/boolean-per-solid`)
+
+**Confirmed by a run, and not only a refusal.** On main a cut by two
+crossing bricks builds one solid of volume 2.405 where 5.752 is right, or
+refuses in the join. The tool's overlapping solids are now united first, as
+its resting ones are (`crates/topo/README.md`, `[topo.cut-material]`). How two
+of them stand is read, and not taken from the records between them.
+
+**The result gate's question (above) is answered, and not by its search.** Where
+an op makes one solid of two pieces of an operand, a union now asks whether the
+two overlap (`fuses_no_overlap`, `crates/topo/src/boolean/ops.rs`), by the one
+reader of that question, which finds an overlap whose walls only cross too. It
+asks the pairs that the gate found joined. A cut's tool has its overlapping
+pieces united before the run, and a target's or a meet's refuse before it.
+
+A document's cut whose result keeps a vertex where the pieces' skins cross
+still refuses, in its names:
+`a-vertex-where-a-cuts-tool-pieces-cross-has-no-name`.

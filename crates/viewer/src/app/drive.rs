@@ -1709,12 +1709,15 @@ mod drive_review_unclosed {
 
     use eframe::egui;
     use pncad::geom_core::{ArcSweep, Notation, Point2, Tol};
-    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target, Verb};
+    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target};
 
     use super::Driver;
     use crate::drafts::RowEdit;
     use crate::session::SessionOp;
 
+    fn start(x: f64, y: f64) -> Step<f64> {
+        Step::Start(Point2::new(x, y))
+    }
     fn at(x: f64, y: f64) -> Step<f64> {
         Step::At(Point2::new(x, y))
     }
@@ -1737,7 +1740,7 @@ mod drive_review_unclosed {
         let program =
             crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None).expect("lowers");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![program],
+            loops: vec![program.into()],
         }]);
         driver.settle().expect("settles");
         driver
@@ -1847,7 +1850,7 @@ mod drive_review_unclosed {
             (
                 "arc_between",
                 vec![
-                    at(0.0, 0.0),
+                    start(0.0, 0.0),
                     Step::Angle(0.0),
                     Step::FilletArc {
                         radius: 0.002,
@@ -1877,7 +1880,7 @@ mod drive_review_unclosed {
             (
                 "mid_fused",
                 vec![
-                    at(0.0, 0.0),
+                    start(0.0, 0.0),
                     to(0.04, 0.0),
                     Step::Tangent,
                     Step::ArcFillet {
@@ -1969,11 +1972,7 @@ mod drive_review_unclosed {
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
         let next = "\"Add step\" writes the next one";
         let not_closed = |row: usize, step: Step<f64>| {
-            let phrase = match (row, step.verb()) {
-                (0, Verb::At) => "start at",
-                (_, Verb::At) => "anchor side at",
-                (_, verb) => verb.phrase(),
-            };
+            let phrase = step.verb().phrase();
             let close = match step {
                 Step::Fillet { .. } => "make the last step \"close with the fillet\"",
                 _ => "end the last step at \"Start (close)\"",
@@ -1985,21 +1984,22 @@ mod drive_review_unclosed {
         };
         let no_rows = "loop 0 has no steps yet. Recourse: start with ";
         let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
-        let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
-        let mut rounded = [
-            side(0.03, 0.0, 0.0),
-            side(0.06, 0.02, FRAC_PI_2),
-            side(0.03, 0.04, PI),
-            side(0.0, 0.02, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut rounded = crate::test_support::filleted_sides(
+            0.006,
+            &[
+                (0.03, 0.0, 0.0),
+                (0.06, 0.02, FRAC_PI_2),
+                (0.03, 0.04, PI),
+                (0.0, 0.02, -FRAC_PI_2),
+            ],
+        );
         rounded.push(Step::CloseTo);
         // Each outline, and how many rows it takes until a side is drawn.
         let starts = [
             (
                 "straight",
                 vec![
-                    at(0.0, 0.0),
+                    start(0.0, 0.0),
                     to(0.04, 0.0),
                     to(0.04, 0.03),
                     to(0.0, 0.03),
@@ -2010,7 +2010,7 @@ mod drive_review_unclosed {
             (
                 "arc",
                 vec![
-                    at(0.0, 0.0),
+                    start(0.0, 0.0),
                     Step::ArcTo(ArcData::Via {
                         q: Point2::new(0.02, -0.01),
                         target: Target::Point(Point2::new(0.04, 0.0)),
@@ -2079,8 +2079,8 @@ mod axis_pick {
     use super::Driver;
     use crate::session::{Selection, SessionOp};
 
-    fn at(x: f64, y: f64) -> Step<f64> {
-        Step::At(Point2::new(x, y))
+    fn start(x: f64, y: f64) -> Step<f64> {
+        Step::Start(Point2::new(x, y))
     }
 
     fn to(x: f64, y: f64) -> Step<f64> {
@@ -2092,7 +2092,7 @@ mod axis_pick {
     fn half_disc(x: f64) -> Vec<Step<f64>> {
         let r = 0.01;
         vec![
-            at(x - r, 0.0),
+            start(x - r, 0.0),
             to(x + r, 0.0),
             Step::ArcTo(ArcData::Via {
                 q: Point2::new(x, r),
@@ -2115,7 +2115,7 @@ mod axis_pick {
         let program =
             crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None).expect("lowers");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![program],
+            loops: vec![program.into()],
         }]);
         driver.settle().expect("settles");
         driver.click("Zoom to fit", 0).expect("framed");
@@ -2286,7 +2286,7 @@ mod axis_pick {
         let mut driver = started(&half_disc(0.0));
         let circle = pncad::document::LoopProgram::circle(0.0, 0.0, 0.01).expect("a finite circle");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![circle],
+            loops: vec![circle.into()],
         }]);
         driver.settle().expect("settles");
         let steps = driver.session().history().len();
@@ -2361,7 +2361,7 @@ mod axis_pick {
         use crate::axispick::Turn;
         // A corner on the y axis.
         let driver = started(&[
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(0.02, -0.01),
             to(0.02, 0.01),
             Step::LineTo(Target::Start),
@@ -2502,8 +2502,8 @@ mod axis_pick_review {
         }
     }
 
-    fn at(x: f64, y: f64) -> Step<f64> {
-        Step::At(Point2::new(x, y))
+    fn start(x: f64, y: f64) -> Step<f64> {
+        Step::Start(Point2::new(x, y))
     }
 
     fn to(x: f64, y: f64) -> Step<f64> {
@@ -2517,7 +2517,7 @@ mod axis_pick_review {
 
     fn polygon(points: &[[f64; 2]]) -> Vec<Step<f64>> {
         let (first, rest) = points.split_first().unwrap();
-        let mut steps = vec![at(first[0], first[1])];
+        let mut steps = vec![start(first[0], first[1])];
         steps.extend(rest.iter().map(|&[x, y]| to(x, y)));
         steps.push(Step::LineTo(Target::Start));
         steps
@@ -2526,7 +2526,7 @@ mod axis_pick_review {
     /// A half disc of radius 10 mm about `(x, 0)`, its side along x.
     fn half_disc(x: f64) -> Vec<Step<f64>> {
         vec![
-            at(x - 0.01, 0.0),
+            start(x - 0.01, 0.0),
             to(x + 0.01, 0.0),
             arc(x, 0.01, Target::Start),
         ]
@@ -2557,7 +2557,7 @@ mod axis_pick_review {
         );
         driver.resize(egui::vec2(1280.0, 800.0));
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: loops.iter().map(|steps| lowered(steps)).collect(),
+            loops: loops.iter().map(|steps| lowered(steps).into()).collect(),
         }]);
         driver.settle().expect("settles");
         driver.click("Zoom to fit", 0).expect("framed");
@@ -2634,7 +2634,7 @@ mod axis_pick_review {
         SessionOp::EditSteps {
             node,
             base: crate::sketch::written_program(doc, program),
-            loops: vec![lowered(steps)],
+            loops: vec![lowered(steps).into()],
             ids: vec![ids],
         }
     }
@@ -2794,7 +2794,7 @@ mod axis_pick_review {
         gate.store(false, Ordering::SeqCst);
         // Step 2, x = 30 mm upwards, is bent into an arc.
         let bent = [
-            at(0.01, 0.0),
+            start(0.01, 0.0),
             to(0.03, 0.0),
             arc(0.035, 0.01, Target::Point(Point2::new(0.03, 0.02))),
             to(0.01, 0.02),
@@ -3462,6 +3462,8 @@ mod axis_pick_review {
 
 #[cfg(test)]
 mod as_it_settles;
+#[cfg(test)]
+mod drag_rate;
 
 #[cfg(test)]
 mod loft_match {
@@ -3489,7 +3491,7 @@ mod loft_match {
     fn polygon(corners: &[[f64; 2]]) -> LoopProgram<Formula> {
         let at = |&[x, y]: &[f64; 2]| Point2::new(x, y);
         let to = |corner| Step::LineTo(Target::Point(at(corner)));
-        let steps: Vec<_> = core::iter::once(Step::At(at(&corners[0])))
+        let steps: Vec<_> = core::iter::once(Step::Start(at(&corners[0])))
             .chain(corners[1..].iter().map(to))
             .chain([Step::LineTo(Target::Start)])
             .collect();
@@ -3519,7 +3521,7 @@ mod loft_match {
         driver.resize(egui::vec2(1280.0, 800.0));
         for program in profiles {
             driver.app.perform_batch(vec![SessionOp::AddProfile {
-                loops: vec![program.clone()],
+                loops: vec![program.clone().into()],
             }]);
         }
         driver.settle().expect("settles");
@@ -3940,7 +3942,7 @@ mod loft_match {
         let ring = |x| LoopProgram::circle(x, 0.0, 0.008).expect("a circle");
         driver.app.tools.close();
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![ring(0.0), ring(0.008)],
+            loops: vec![ring(0.0).into(), ring(0.008).into()],
         }]);
         driver.settle().expect("settles");
         driver.click("Fit", 0).expect("the whole graph in view");

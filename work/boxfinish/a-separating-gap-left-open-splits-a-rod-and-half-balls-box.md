@@ -58,3 +58,8 @@ That is `curve_face::pose::Cull` with one more case. The first case also needs t
 a parted member never takes the pair's readings. PR 10503 gives that for a clear pair
 (`k_stats::read_candidate` drops all that it read). It does not close this row by itself: a candidate with
 an escalation in it is kept whole. Both callers and `separating.rs` change there, so build on it.
+
+**A quarter ball leaves it too** (PR 11260). A rod of radius 1 and length 2 ± 1e-3 joined with a quarter
+turn of a unit ball on its cap leaves `SeparatingRead::Apart` open once over the box, and nothing else. The
+pair is an edge against the ball's sphere, asked by `reduce::sweep_direction` through `examine_pair`. On a
+merge with PR 11247's head a789c9d122 one leaf certifies the whole box at 1e-3.

@@ -12,6 +12,10 @@
 
 mod common;
 
+#[path = "adapter.rs"]
+mod adapter;
+#[path = "bearingplate.rs"]
+mod bearingplate;
 #[path = "blend1_r1_wall6_probes.rs"]
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]
@@ -42,8 +46,6 @@ mod lanes_at_the_nominal;
 mod lily;
 #[path = "loft_junctions.rs"]
 mod loft_junctions;
-#[path = "mate7a_r2_probes.rs"]
-mod mate7a_r2_probes;
 #[path = "mcplate.rs"]
 mod mcplate;
 #[path = "projectbox.rs"]
@@ -58,6 +60,8 @@ mod scene_body_delta;
 mod skinned;
 #[path = "snowman.rs"]
 mod snowman;
+#[path = "soapdish.rs"]
+mod soapdish;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]

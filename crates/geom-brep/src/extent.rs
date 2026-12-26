@@ -65,7 +65,7 @@
 //! Everything is comparison-free: `max` and `min` are the [`Real`]
 //! lattice operations.
 
-use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
+use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Site, Uncovered};
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
@@ -506,7 +506,14 @@ impl<T: Real> ExtentBall<T> {
     /// section is read within.
     #[must_use]
     pub fn of_cover_within(cover: &Cover<T>, tolerance: T) -> Self {
-        let (center, radius) = cover.ball();
+        Self::of_extent_within(cover.extent(), tolerance)
+    }
+
+    /// [`Self::of_cover_within`] of a region held by its extent
+    /// ([`Cover::extent`]).
+    #[must_use]
+    pub fn of_extent_within(extent: Extent<T>, tolerance: T) -> Self {
+        let (center, radius) = extent.ball();
         Self::new(center, radius + tolerance)
     }
 
@@ -616,7 +623,11 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
-fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
+pub(crate) fn cover_far<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    pivot: Point3<T>,
+) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
@@ -1111,6 +1122,25 @@ impl<T: Real> LeverBounds<T> {
                 above: self.above().max(other.above()),
             },
         }
+    }
+
+    /// **How far a ray runs before it leaves a region**, off the places it can
+    /// leave by: `least` the nearest any of them can be, `met` the nearest one
+    /// that every value the ray stands for leaves by, and `farthest` the
+    /// farthest one that only some may. `None` where the ray has nowhere to
+    /// leave by. The run is never past `met`; where no place is every value's,
+    /// it is never past the farthest.
+    #[must_use]
+    pub fn first_exit(least: T, met: Option<T>, farthest: Option<T>) -> Option<Self> {
+        let below = Lever::of_consumed_extent(least);
+        Some(match (met, farthest) {
+            (Some(_), None) => Self::Exact(below),
+            (Some(above), Some(_)) | (None, Some(above)) => Self::Between {
+                below,
+                above: Lever::of_consumed_extent(above),
+            },
+            (None, None) => return None,
+        })
     }
 
     /// The bounds on the lesser of two lengths: each bound the lesser of
@@ -1681,6 +1711,27 @@ impl<T: geom_core::Decide> Spread<T> {
                 above: Lever::of_consumed_extent(norm / self.least),
             }
         })
+    }
+}
+
+impl<T: geom_core::Decide> Spread<T> {
+    /// **`held`, or the far side along a unit direction where that is less**
+    /// ([`Self::far_side`]). Where only some of the values the direction stands
+    /// for lie in the wedge (`holds` is false), or the far side is not bounded
+    /// for all of them, it bounds the length from below alone: a value outside
+    /// has all of `held`.
+    #[must_use]
+    pub fn within(self, held: LeverBounds<T>, holds: bool) -> LeverBounds<T> {
+        let one = T::one();
+        match self.far_side(one).filter(|_| holds) {
+            Some(run) => held.min(run),
+            None => LeverBounds::Between {
+                below: Lever::of_consumed_extent(
+                    one / self.at(LeverSide::Below).max(one / held.below().length()),
+                ),
+                above: held.above(),
+            },
+        }
     }
 }
 

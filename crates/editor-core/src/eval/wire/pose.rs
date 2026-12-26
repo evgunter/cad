@@ -28,8 +28,8 @@ use crate::mate::PoseSymmetry;
 use crate::names;
 use crate::node::Node;
 use crate::pose::{
-    AxisLine, Carrier, FlagLine, PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseValue,
-    RoleRead,
+    AxisLine, Carrier, CutOf, FlagLine, PoseConstruction, PoseDef, PoseRead, PoseReadFault,
+    PoseValue, RoleRead,
 };
 use crate::program::ProfileProgram;
 use crate::var::{VarDef, VarId, VarKind};
@@ -73,7 +73,10 @@ fn carried<T: Decide>(
             point: motion.transform_point(point),
             dir: turn(dir)?,
         },
-        PoseValue::Flag(flag) => flag_at(carried_frame(flag.frame(), motion, b)?)?,
+        PoseValue::Flag(flag) => flag_along(
+            carried_frame(flag.frame(), motion, b)?,
+            turn(flag.line().dir())?,
+        )?,
         PoseValue::Frame(f) => PoseValue::Frame(carried_frame(f, motion, b)?),
     })
 }
@@ -91,6 +94,17 @@ fn carried_frame<T: Decide>(
         b,
     )
     .map_err(DirectionRefusal::node_error)
+}
+
+/// The flag the frame `at` gives, its line along `dir`
+/// ([`FlagLine::along`]).
+fn flag_along<T: Decide>(
+    at: RigidMotion<T>,
+    dir: UnitVec3<T>,
+) -> Result<PoseValue<T>, NodeErrorKind> {
+    FlagLine::along(at, dir)
+        .map(PoseValue::Flag)
+        .map_err(NodeErrorKind::Motion)
 }
 
 /// The flag the frame `at` gives ([`FlagLine::through`]).
@@ -502,35 +516,6 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     // A definition computes in its first read's frame and reads every
     // other into it.
     let in_frame = |frame: Frame<T>, value| Posed { value, frame };
-    // The line two planes meet in, along `na × nb`, in the first's frame,
-    // with the first's normal.
-    let meet = |first: RoleRead<VarId>, second: RoleRead<VarId>, construction| {
-        let (of_first, of_second) = (pose(&first)?, pose(&second)?);
-        let frame = of_first.frame;
-        let (
-            PoseValue::Plane {
-                normal: na,
-                offset: ca,
-            },
-            PoseValue::Plane {
-                normal: nb,
-                offset: cb,
-            },
-        ) = (of_first.value, of_second.read_into(&frame, b)?)
-        else {
-            unreachable!("the door admits two planes at a meeting line")
-        };
-        let line = meeting_line((na, ca), (nb, cb), construction, b, || {
-            let Some(line) = crate::coincide::meet_by_construction(doc, first, second, tol) else {
-                return Ok(None);
-            };
-            let PoseValue::Axis(line) = pose(&line)?.read_into(&frame, b)? else {
-                unreachable!("a meet is an axis")
-            };
-            Ok(Some(line))
-        })?;
-        Ok::<_, NodeErrorKind>((frame, na, line))
-    };
     Ok(match def {
         PoseDef::Plane { face } => read_off(doc, (results, env), slot, *face, K::Plane, b)?,
         PoseDef::Axis { of } => read_off(doc, (results, env), slot, *of, K::Axis, b)?,
@@ -597,13 +582,66 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 .map_err(|e| degenerate(e.error, PoseConstruction::Through))?,
             )
         }
-        PoseDef::Meet { a, b: second } => {
-            let (frame, _, line) = meet(*a, *second, PoseConstruction::Meet)?;
-            in_frame(frame, PoseValue::Axis(line))
-        }
         PoseDef::Cut { pose: cut, by } => {
-            let (frame, normal, line) = meet(*cut, *by, PoseConstruction::Cut)?;
-            in_frame(frame, flag_of_a_cut(normal, line, b)?)
+            let held = pose(cut)?;
+            let frame = held.frame;
+            let (held, cutter) = (held.value, pose(by)?.read_into(&frame, b)?);
+            let Some(which) = crate::pose::cut_of(held.kind(), cutter.kind()) else {
+                unreachable!("the door admits a pair that makes a cut alone")
+            };
+            let refused = PoseConstruction::Cut { cut: which };
+            // The kinds are `which`'s, which the table read off them.
+            let unread = || -> ! { unreachable!("a cut's two kinds are the table's") };
+            let plane = |value: &PoseValue<T>| match *value {
+                PoseValue::Plane { normal, offset } => (normal, offset),
+                _ => unread(),
+            };
+            let axis = |value: &PoseValue<T>| match *value {
+                PoseValue::Axis(line) => line,
+                _ => unread(),
+            };
+            let cross = |line: &AxisLine<T>, (normal, offset)| {
+                crossing(line, normal, offset, b).map_err(|e| degenerate(e, refused.clone()))
+            };
+            let value = match which {
+                CutOf::PlaneByPlane => {
+                    let (first, second) = (plane(&held), plane(&cutter));
+                    let line = meeting_line(first, second, refused, b, || {
+                        let Some(line) = crate::coincide::meet_by_construction(doc, *cut, *by, tol)
+                        else {
+                            return Ok(None);
+                        };
+                        let PoseValue::Axis(line) = pose(&line)?.read_into(&frame, b)? else {
+                            unreachable!("a meet is an axis")
+                        };
+                        Ok(Some(line))
+                    })?;
+                    flag_of_a_cut(first.0, line, b)?
+                }
+                CutOf::PlaneByAxis => {
+                    let held = plane(&held);
+                    PoseValue::Pivot {
+                        point: cross(&axis(&cutter), held)?,
+                        dir: held.0,
+                    }
+                }
+                CutOf::AxisByPlane => {
+                    let held = axis(&held);
+                    PoseValue::Pivot {
+                        point: cross(&held, plane(&cutter))?,
+                        dir: held.dir(),
+                    }
+                }
+                CutOf::FlagByPlane => {
+                    let PoseValue::Flag(flag) = held else {
+                        unread()
+                    };
+                    let at = cross(&flag.line(), plane(&cutter))?;
+                    let at = flag.frame().standing_at(at);
+                    PoseValue::Frame(at.map_err(NodeErrorKind::Motion)?)
+                }
+            };
+            in_frame(frame, value)
         }
         PoseDef::Flip { pose: read } => {
             let first = pose(read)?;
@@ -631,6 +669,28 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             }
         }
     })
+}
+
+/// **The point `line` crosses the plane `p · normal = offset` at**, on the
+/// line. The two cross where the line's direction has a length along the
+/// normal: the sine of the angle between line and plane, decided as the
+/// length of the cross of two normals is where two planes meet.
+///
+/// # Errors
+///
+/// That length's zero, where the line runs along the plane, or its
+/// escalation.
+fn crossing<T: Decide>(
+    line: &AxisLine<T>,
+    normal: UnitVec3<T>,
+    offset: T,
+    b: geom_core::Band,
+) -> Result<Point3<T>, UnitVec3Error> {
+    let (n, d) = (normal.get(), line.dir().get());
+    let climb = d.dot(n);
+    UnitVec3::new(n * climb, topo::PoseQueryRead::UnitNorm, b)?;
+    let foot = line.foot();
+    Ok(foot + d * ((offset - (foot - Point3::origin()).dot(n)) / climb))
 }
 
 /// **The line two planes meet in**, each its normal and its offset, along
@@ -684,8 +744,13 @@ fn flag_of_a_cut<T: crate::mate::SolveScalar>(
         topo::PoseQueryRead::UnitNorm,
         band,
     )
-    .map_err(|e| degenerate(e.error, PoseConstruction::Cut))?;
-    flag_at(at)
+    .map_err(|e| {
+        let cut = crate::pose::CutOf::PlaneByPlane;
+        degenerate(e.error, PoseConstruction::Cut { cut })
+    })?
+    .standing_at(line.foot())
+    .map_err(NodeErrorKind::Motion)?;
+    Ok(PoseValue::Flag(FlagLine::on_its_foot(at, line.dir())))
 }
 
 /// **A pose slid along `dir` by `by`**: its position moved, its
@@ -718,7 +783,7 @@ pub(crate) fn slide<T: Decide>(
             point: point + step,
             dir,
         },
-        PoseValue::Flag(flag) => flag_at(moved(flag.frame())?)?,
+        PoseValue::Flag(flag) => flag_along(moved(flag.frame())?, flag.line().dir())?,
         PoseValue::Frame(f) => PoseValue::Frame(moved(f)?),
         PoseValue::Direction { .. } => {
             unreachable!("the door admits no direction at a slide: it has no position")
@@ -766,9 +831,10 @@ pub(crate) fn spin<T: Decide>(
             point: point(p),
             dir: turn.turn(dir),
         },
-        PoseValue::Flag(flag) => {
-            flag_at(turn.compose(flag.frame()).map_err(NodeErrorKind::Motion)?)?
-        }
+        PoseValue::Flag(flag) => flag_along(
+            turn.compose(flag.frame()).map_err(NodeErrorKind::Motion)?,
+            turn.turn(flag.line().dir()),
+        )?,
         PoseValue::Frame(f) => PoseValue::Frame(turn.compose(f).map_err(NodeErrorKind::Motion)?),
     })
 }
@@ -1179,8 +1245,9 @@ pub(crate) fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScala
             else {
                 unreachable!("a face read as a plane is one")
             };
-            let cut = PoseConstruction::Cut;
-            let line = meeting_line((normal, offset), (across, at), cut, b, || Ok(None))?;
+            let cut = crate::pose::CutOf::PlaneByPlane;
+            let refused = PoseConstruction::Cut { cut };
+            let line = meeting_line((normal, offset), (across, at), refused, b, || Ok(None))?;
             return Posed {
                 value: flag_of_a_cut(normal, line, b)?,
                 frame: first.frame,
@@ -1481,7 +1548,6 @@ fn walk<T: Decide>(
                 PoseDef::Slide { .. } => arm::SLIDE,
                 PoseDef::Spin { .. } => arm::SPIN,
                 PoseDef::Through { .. } => arm::THROUGH,
-                PoseDef::Meet { .. } => arm::MEET,
                 PoseDef::Flip { .. } => arm::FLIP,
                 PoseDef::Carried { .. } => arm::CARRIED,
                 PoseDef::FaceChart { .. } => arm::FACE_CHART,

@@ -1023,7 +1023,7 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
                         whole_circle: payload
                             .loops()
                             .and_then(|loops| loops.get(loop_))
-                            .is_some_and(crate::LoopProgram::draws_a_circle),
+                            .is_some_and(crate::LoopEntry::draws_a_circle),
                     })
                 })
         })
@@ -1045,8 +1045,7 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
         Some(match self.node(id)? {
             Node::Union { .. } => Carry::Union,
             Node::Intersect { .. } => Carry::Intersect,
-            Node::Subtract { from, .. } => Carry::Subtract { from: from.read },
-            Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } => Carry::Continued,
+            Node::Subtract { .. } => Carry::Subtract,
             _ => return None,
         })
     }
@@ -1119,7 +1118,7 @@ pub(crate) struct StepAt {
     loop_: usize,
     row: usize,
     /// Whether the loop is written as a circle
-    /// ([`crate::LoopProgram::draws_a_circle`]).
+    /// ([`crate::LoopEntry::draws_a_circle`]).
     whole_circle: bool,
 }
 
@@ -1210,17 +1209,12 @@ impl Eq for HeldPart {}
 /// as a name's words say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Carry {
-    /// The body's own continuation: a blend's or a shell's target.
-    Continued,
     /// Joined into a union.
     Union,
     /// Intersected.
     Intersect,
-    /// Cut: the entity of `from` continues, the tool's is cut in.
-    Subtract {
-        /// The subtract's `from` read.
-        from: crate::var::VarId,
-    },
+    /// A tool's, cut in.
+    Subtract,
 }
 
 /// **The operation and port defining a variable**, the port named where
