@@ -57,6 +57,10 @@ asking whether the face holds the apex. It asks now. The same held of any
 point query at the apex of a frustum. Two solids whose extents stand apart
 were never asked, so a cone cut by a slab came back.
 
+A cone severed by a slanted slab is still refused on import, by another
+finding: a curved face of one solid is within reach of the other
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+
 `a-thin-parabola-slice-builds-at-1e-6-and-its-own-step-file-refuses-at-rest`
 is the same difference between the gates, with another reading behind it.
 

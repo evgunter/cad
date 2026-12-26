@@ -246,3 +246,8 @@ it is asked:
 - a slice of a cone 13 mm thick at ε 1e-6: `CensusEscalated` on two edges
   9.976e-6 m apart, inside the band's gap
   (`work/importgate/a-thin-parabola-slice-builds-at-1e-6-and-its-own-step-file-refuses-at-rest.md`).
+
+A third is this row's own class, curved faces of two solids within reach of
+each other: the cone of radius 1 and height 2 less a slab over `y` in
+[0.9, 1.0] turned about z by 0.1, 0.2 or 0.3. It is refused on import, and
+the native body gets the finding too; turned by 0.01 or 0.05 it comes back.
