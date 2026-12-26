@@ -2,10 +2,11 @@
 id: spiric-step-spline-bound-is-second-order
 kind: issue
 title: The export-only spiric spline's sagitta certificate is second-order, so §5's node cap cannot state the kernel's eps
-status: open
+status: dispatched
 priority: P1
 cost: H
 opened: 2026-09-18
+branch: export/spiric-fourth-order
 ---
 
 
