@@ -5635,25 +5635,17 @@ mod curved_carrier_rows {
         assert!(matches!(read, Placed::Off), "{read:?}");
     }
 
-    /// The lever of the wall's own circle (radius `0.5` at `z = 0.3`) on a
-    /// wall stored `far` down its axis, read over the turn: the middle
-    /// point's largest coordinate from the wall's stored point, `far + 0.3`,
-    /// plus half the turn's arc, `π/2` (`curve_face::pose::within_reach`).
-    fn own_rim_lever(far: f64) -> f64 {
-        far + 0.3 + core::f64::consts::FRAC_PI_2
-    }
-
     /// The wall's own circle on a wall stored `far` down its axis, read by
     /// the pose, by `slit`, and by [`super::off_by_a_point`]: `Lies` and on
-    /// where its lever is inside the session box, the reach door's
-    /// `PastReach` and unread past it; never on by a point.
-    fn assert_own_rim_reads(far: f64) {
+    /// where it is `inside` the reach, the reach door's `PastReach` and unread
+    /// where it is not; never on by a point.
+    fn assert_own_rim_reads(far: f64, inside: bool) {
         let tip = 0.2 * band().zero();
         let (wall, rim) = far_wall_and_rim(far, Point3::new(0.0, 0.0, 0.3), 0.5, tip);
         let span = geom_brep::curve_pair::Span::new(&rim, (0.0, core::f64::consts::TAU));
         let pose = geom_brep::curve_face::pose(&span, &wall, band()).map_err(|u| u.why);
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
-        if own_rim_lever(far) < geom_core::tolerance::SESSION_BOX_EXTENT {
+        if inside {
             assert!(
                 matches!(pose, Ok(geom_brep::curve_face::Pose::Lies(_))),
                 "the reader reads the wall's own circle on it at {far:e} m: {pose:?}"
@@ -5681,40 +5673,28 @@ mod curved_carrier_rows {
         assert!(matches!(off, UNREAD), "{off:?}");
     }
 
-    /// **A far wall's own rim reads on inside the session box and is
-    /// refused past it; the point reading never reads it on**: the wall's
-    /// own circle at `z = 0.3`, the wall stored [`far`] down its axis.
-    /// Where the rim's lever ([`own_rim_lever`]) is inside the session box
-    /// (ε `1e-12`: `far ≈ 31.6 m`), the within-band reader reads it within
-    /// the band past the pose's meter, so the pose answers `Lies` and
-    /// `slit` reads it on. Where it passes the box (the default ε, lever
-    /// `≈ 1001.9 m`; ε `1e-6`), the reach door
-    /// (`curve_face::pose::within_reach`) refuses at its kernel limit,
-    /// `PastReach`, and `slit` leaves the rim unread. The base read `Lies`
-    /// at the default ε through the run's rounding reach; ONEROUND's
-    /// handing down of that reach
-    /// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`)
-    /// is the swap that restores it
+    /// **A far wall's own rim reads on inside the reach and is refused past
+    /// it; the point reading never reads it on**: the wall's own circle at
+    /// `z = 0.3`, the wall stored down its axis. Inside the reach the
+    /// within-band reader reads the rim within the band past the pose's
+    /// meter, so the pose answers `Lies` and `slit` reads it on. Past it the
+    /// reach door (`curve_face::pose::within_reach`) refuses at its kernel
+    /// limit, `PastReach`, and `slit` leaves the rim unread, though a larger
+    /// ε admits a wall stored there
     /// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
     /// [`super::off_by_a_point`], asked directly, answers off only, never
     /// on, so it leaves the rim unread either way.
+    ///
+    /// The wall is stored at [`far`] (inside the reach at the default ε,
+    /// past it at 1e-6), and `0.1 m` to each side of the reach. The circle is
+    /// `0.3 m` farther from the wall's stored point than the wall is stored
+    /// down its axis; its radius of `0.5 m` adds under `40 µm` out there.
     #[test]
-    fn a_far_walls_own_rim_reads_on_inside_the_box_and_is_refused_past_it() {
-        assert_own_rim_reads(far());
-    }
-
-    /// **The in-box twin**: the same rim on a wall stored so its lever sits
-    /// just inside the session box at the default ε (`999.9 m`), read
-    /// `Lies` and on, pinning the reach door's edge from the side
-    /// [`a_far_walls_own_rim_reads_on_inside_the_box_and_is_refused_past_it`]
-    /// does not. At a smaller ε, where [`far`] is nearer, the wall is
-    /// stored there instead, inside the box too.
-    #[test]
-    fn a_far_walls_own_rim_with_its_lever_just_inside_the_box_reads_on() {
-        let edge = geom_core::tolerance::SESSION_BOX_EXTENT - 0.1 - own_rim_lever(0.0);
-        let far = far().min(edge);
-        assert!(own_rim_lever(far) < geom_core::tolerance::SESSION_BOX_EXTENT);
-        assert_own_rim_reads(far);
+    fn a_far_walls_own_rim_reads_on_inside_the_reach_and_is_refused_past_it() {
+        let reach = geom_core::tolerance::SESSION_BOX_DIAGONAL;
+        assert_own_rim_reads(reach - 0.4, true);
+        assert_own_rim_reads(reach - 0.2, false);
+        assert_own_rim_reads(far(), far() < reach - 1.0);
     }
 
     /// **The wall's own circle on a tilted wall stored `1e9 m` down its

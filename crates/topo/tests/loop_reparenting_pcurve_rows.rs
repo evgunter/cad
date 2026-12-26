@@ -1998,19 +1998,15 @@ fn outer_cycle(body: &Body<f64>, face: FaceKey) -> Vec<topo::HalfEdgeKey> {
     body.loop_cycle(first).unwrap()
 }
 
-/// **A half-minted face is left as found, and its staled row is the
-/// pcurve pass's to refuse.** The site mint re-mints no face it finds
-/// half-minted, so the carrier swap the row above reads re-mints the
-/// mate's face alone, which stores nothing once the line leaves the
-/// chart. The half-minted face keeps the swapped edge's row, and
-/// `validate_pcurves`, which re-certifies every row a face stores
-/// whether or not the set is complete, refuses it for its interval and
-/// its certification. The face's gap is not named beside the
-/// derivation's refusal, which is why no row can be put there; it is once
-/// the edge is on the chart again. The mate's face, left
-/// rowless, re-derives and refuses the line's row.
+/// **A carrier swap leaves no row of the swapped edge on a half-minted
+/// face.** The site mint re-mints no face it finds half-minted, so the
+/// swap the row above reads re-mints the mate's face alone, which stores
+/// nothing once the line leaves the chart. On the half-minted face the
+/// swapped edge's own row goes with the curve it was stated over. Each
+/// face re-derives, and refuses the line's row; the face's gaps are not
+/// named beside that refusal, which is why no row can be put there.
 #[test]
-fn a_carrier_swap_on_a_half_minted_face_leaves_its_staled_row_refused() {
+fn a_carrier_swap_on_a_half_minted_face_leaves_no_stale_row() {
     let mut s = sheet();
     let he = first_he(&s.body, s.low);
     let edge = s.body.get_half_edge(he).unwrap().edge;
@@ -2058,24 +2054,21 @@ fn a_carrier_swap_on_a_half_minted_face_leaves_its_staled_row_refused() {
         _ => None,
     });
     assert!(absent.is_empty(), "{findings:?}");
-    // The first is the half-minted face's re-derivation: its walk lifts
-    // every joint, and the chord's own row refuses certification. The
-    // last is the mate's face, which the swap left rowless: tier 3
-    // re-derives it and the line's row refuses there too.
+    // Each face's re-derivation: the half-minted one's, whose walk lifts
+    // every joint, and the mate's, which the swap left rowless.
     assert_eq!(
         refused,
-        vec![he, he, mate],
-        "the re-derivation refuses the chord's row, the kept row re-certifies and refuses, \
-         and the mate's rowless face re-derives and refuses its own: {findings:?}"
+        vec![he, mate],
+        "each face re-derives the line's row and refuses it: {findings:?}"
     );
     assert_eq!(
         interval,
-        vec![he],
-        "it states the old interval: {findings:?}"
+        vec![],
+        "no row states the old interval: {findings:?}"
     );
     assert!(
-        s.body.pcurve(he).is_some(),
-        "the staled row is still there — measured, not removed"
+        s.body.pcurve(he).is_none(),
+        "the swapped edge's row went with the curve it was stated over"
     );
     assert!(
         s.body.pcurve(mate).is_none(),

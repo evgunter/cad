@@ -2,8 +2,9 @@
 id: the-uncut-shell-witness-reads-no-curved-face-interior
 kind: issue
 title: The uncut-shell witness reads no curved face's interior, so a shell whose vertices and edges all lie on the other boundary and whose other faces are curved refuses ShellWitnessExhausted
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -212,3 +213,21 @@ here.
 This row's status and priority are left to HONESPLIT.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed 2026-12-26: a fourth rung reads a point inside a curved face
+
+`crates/topo/src/stands.rs` (`curved_offer`), read where no other rung
+answers and taken only where `curved_face_containment` says `In`:
+- a spline face offers the first point of its chart's grid that its trim
+  holds. Mid-operation its new edges have no chart image yet, so the trim is
+  then read on a copy of the body with those images filled in;
+- any other curved face offers points stepped inward from its edges'
+  middles, moved onto its carrier.
+
+A refusal about such a point is left unread and is not one of the witnesses
+the reading counts, so the rung can only add a side.
+
+Of the poses above, the well under a ball, the die slab, the pip and the
+wrap edge from pole to pole had come to answer by `seam_germ_side`. Rows for
+what refused until now: `crates/sweep/tests/a_curved_face_shows_its_inside.rs`
+(a ball's two parts, and a notch in a round and in a spline wall).

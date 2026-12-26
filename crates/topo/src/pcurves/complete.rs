@@ -80,7 +80,7 @@ pub(crate) fn complete_pcurves<T: AtRestPolicy>(
 }
 
 /// **`faces`' pcurve rows completed** ([`complete_pcurves`] over those
-/// faces alone): for a door that dropped those faces' rows, so the door
+/// faces alone): for a door that left gaps in them, so the door
 /// leaves them complete rather than absent. Every other face is left as
 /// found.
 ///
