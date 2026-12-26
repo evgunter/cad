@@ -2,8 +2,9 @@
 id: a-bodys-edge-ending-at-its-own-walls-corner-refuses-the-ops-behind-its-touch
 kind: issue
 title: A body's edge that ends at a corner of its own wall refuses some ops at the carry, in one operand order
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: cleavetail/edge-at-own-wall-corner
@@ -39,3 +40,37 @@ the slab, are `work/parting/the-boolean-parting-refuses-its-rarer-configurations
 the other order and in the cut and the meet
 (`work/tang/a-slab-on-a-bores-rulings-from-inside-refuses-at-the-join-in-every-op.md`
 has the same error on a bore; whether it is one fault is not known).
+
+## Closed, 2026-12-26
+
+**What went unread.** The record is of two *edges*: the post's edge crosses the
+rim of the slab's wall, which has no vertex there. The tool's top and the slab's
+become one face, which takes in the stretch of rim between them, so one image of
+the rim is that face, and the carry asks whether the post's edge lies in it. The
+edge is whole, `z` 1 to 1.4, and runs upright past the face's corner. The answer
+is no.
+
+`run_in_plane_face` (`crates/topo/src/census.rs`) asked first whether the edge
+*goes into the face's material* (`dives_in`), by the middle of the edge's first few
+zero bands off the plane. That point is 5.5 ε from the corner, in band of it, so the pair was
+refused. The question can only take back a run found in the face, and here there
+is none.
+
+**Why the order decided it** (the images printed, both orders). With the body
+first, the stretch of rim is merged into the face, and the lineage names the face
+as its image. With a straddling tool first, that stretch is dropped and has no
+image, so no pair with the face is read. Where the tool is flush with the wall, both
+orders name the face, and both refused.
+
+**The fix.**
+
+- Whether the edge goes in is asked only once a run of it is found in the face,
+  or one is left undecided.
+- A run whose length is in band is asked first whether it is in the face at all.
+  Outside, it lies there at no length.
+- Where the run is too short to be placed, all in band of the boundary its cell
+  starts at, the rest of the cell places it, since no boundary crosses a cell.
+
+What is still refused is an edge that rises at a slope over the face, whose run is
+in band of having a length:
+`censusread/an-edge-standing-on-a-face-by-its-end-refuses-a-record-that-it-lies-there`.

@@ -16598,20 +16598,25 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     let Some(cuts) = ef_cuts(body, &part, f, geo, band, &mut refused).0 else {
         return Err(refused);
     };
-    if dives_in(body, &part, f, &cuts, band, errors)? {
-        return Ok(None);
-    }
     let on = (on.0 - near.0, on.1 - near.0);
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
         let held = || {
-            let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
-                .map_err(|cause| in_band(errors, cause.erased()))?;
-            if length == Sign::Positive {
-                cell_held(body, &part, f, [pair[0], pair[1]], run, band, errors)
-            } else {
-                Ok(false)
+            let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band);
+            if matches!(length, Ok(Sign::Zero | Sign::Negative)) {
+                return Ok(false);
             }
+            let cell = [pair[0], pair[1]];
+            let within = |over| cell_held(body, &part, f, cell, over, band, errors);
+            // A run a few zero bands long is all in band of the boundary its
+            // cell starts at, and the cell goes on past it.
+            let inside =
+                within(run).or_else(|unread| within((cell[0].s, cell[1].s)).map_err(|_| unread))?;
+            // Outside the face, the run is in it at no length.
+            Ok(inside
+                && length
+                    .map(|_| true)
+                    .map_err(|cause| in_band(errors, cause.erased()))?)
         };
         let none = |report| {
             Err(Ended {
@@ -16628,20 +16633,23 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
             Err(unread) => none(unread),
         })
     });
-    match read {
+    let held = match read {
         Ok(Ok(held)) => Ok(held.value),
         Ok(Err(unanswered)) => {
             // reader_door: refusal — no cell answered: each one's own refusal is handed on
             let unread = unanswered.into_attempts().into_iter();
             refused.extend(unread.flat_map(|(_, unread)| unread));
             if refused.is_empty() {
-                Ok(None)
-            } else {
-                Err(refused)
+                return Ok(None);
             }
+            Err(refused)
         }
         Err(never) => match never {},
+    };
+    if dives_in(body, &part, f, &cuts, band, errors)? {
+        return Ok(None);
     }
+    held
 }
 
 /// **Whether line edge `e`, read to where it is decided off planar face `f`'s

@@ -170,3 +170,67 @@ fn a_post_on_a_slabs_wall_unites_in_either_order() {
     let (met, other) = (volume([4, 2, 3, 0, 1]), volume([0, 3, 4, 2, 1]));
     assert!((met - other).abs() <= 1e-9, "{met} against {other}");
 }
+
+/// **A tool flush with the slab a post stands against unites with the body
+/// they make**: the post's edge lies on the slab's wall and crosses its rim,
+/// and the tool, a wedge with a corner on that edge, reaches the rim from
+/// below. Its top and the slab's become one face, which takes in part of the
+/// rim that the post's edge crosses, and the edge passes that face's corner.
+/// The wedge crosses the wall's plane, or lies flush with it.
+#[test]
+fn a_tool_flush_with_the_slab_that_a_post_stands_against_unites() {
+    let tol = Tol::witness();
+    let flat = |corners: &[(f64, f64)], z| {
+        let corners: Vec<_> = corners.iter().map(|&(x, y)| (x, y, 0.0)).collect();
+        upright(&corners, z)
+    };
+    let plate = flat(
+        &[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)],
+        (0.0, 1.0),
+    );
+    let slab = flat(
+        &[(-1.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)],
+        (1.0, 1.2),
+    );
+    let post = flat(&[(0.0, 0.0), (-0.6, -1.0), (0.6, -1.0)], (1.0, 1.4));
+    let body = topo::union(&plate, &slab, tol);
+    let body = topo::union(&built("the slab", body, Some(16.4)), &post, tol);
+    let body = built("the body", body, Some(16.64));
+    for (from, to) in [
+        (129.2_f64, 219.2_f64),
+        (151.1, 181.5),
+        (180.0, 210.0),
+        (331.0, 360.0),
+        (331.0, 400.0),
+    ] {
+        let corner = |angle: f64| {
+            let (sin, cos) = angle.to_radians().sin_cos();
+            (0.7 * cos, 0.7 * sin)
+        };
+        let ends = [corner(from), corner(to)];
+        // What of the wedge is outside the slab: the triangle under y = 0.
+        let [(ax, ay), (bx, by)] = ends;
+        let foot = ax + (bx - ax) * ay / (ay - by);
+        let low = ay.min(by);
+        let beside = if ay.max(by) > 1e-9 {
+            0.5 * foot.abs() * low.abs()
+        } else {
+            0.5 * (ax * by - ay * bx)
+        };
+        for z in [(1.0, 1.2), (0.5, 1.2)] {
+            let tool = flat(&[(0.0, 0.0), ends[0], ends[1]], z);
+            let want = Some(16.64 + 0.2 * beside);
+            let tag = format!("{from} to {to}, z {z:?}");
+            built(
+                &format!("{tag}, body ∪ tool"),
+                topo::union(&body, &tool, tol),
+                want,
+            );
+            built(
+                &format!("{tag}, tool ∪ body"),
+                topo::union(&tool, &body, tol),
+                want,
+            );
+        }
+    }
+}

@@ -4684,6 +4684,8 @@ failure-output = "immediate-final"
 #    0.54 s  sweep::all a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned
 #    0.74 s  sweep::all a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_tool_on_the_line_where_a_body_touches_its_own_wall_unites_and_cuts
 #    2.3 s   sweep::all a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_post_on_a_slabs_wall_unites_in_either_order
+#    3.2 s   sweep::all a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_tool_flush_with_the_slab_that_a_post_stands_against_unites
+#    2.9 s   topo boolean::reduce::planar_lane_rows::an_edge_that_leaves_a_face_at_its_boundary_lies_in_none_of_it
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
@@ -6050,6 +6052,8 @@ filter = '''(binary_id(sweep::all) & (
   test(=spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_less_o) |
   test(=a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_tool_on_the_line_where_a_body_touches_its_own_wall_unites_and_cuts) |
   test(=a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_post_on_a_slabs_wall_unites_in_either_order) |
+  test(=a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_tool_flush_with_the_slab_that_a_post_stands_against_unites) |
+  test(=boolean::reduce::planar_lane_rows::an_edge_that_leaves_a_face_at_its_boundary_lies_in_none_of_it) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_spline_peg_joined_to_its_bored_block_refuses_as_unread) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses) |
