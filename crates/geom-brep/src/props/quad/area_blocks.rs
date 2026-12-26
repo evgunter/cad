@@ -29,23 +29,12 @@ pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
 
 /// Weight of one area cell in a chart of bidegree `(p, q)`, in the
 /// question's unit ([`super::run::KERNEL_QUESTION_WORK`]): one point read of
-/// `|S_u×S_v|`. This and [`w_area_hull`] are fitted to one probe (PR body), in
-/// which a unit, a tenth of a (2, 2) rational composite cell of the flux, took
-/// 1.45 µs. A block is 64 cells and one reading of its bounds.
-///
-/// | `(p, q)` | µs a cell | weight | µs a block | weight |
-/// |---|---|---|---|---|
-/// | (1, 1) polynomial | 2.7 | 2 | 349 | 152 |
-/// | (3, 1) | 3.5 | 3 | 598 | 408 |
-/// | (2, 2) | 6.2 | 4 | 711 | 448 |
-/// | (3, 3) | 14.3 | 8 | 2 213 | 1 160 |
-/// | (4, 4) | 23.8 | 12 | 3 035 | 2 304 |
-/// | (1, 1) rational | 10.2 | 8 | 775 | 560 |
-/// | (3, 1) | 16.3 | 11 | 1 668 | 1 136 |
-/// | (8, 1) | 46.1 | 18 | 6 071 | 4 224 |
-/// | (11, 1) | 74.2 | 23 | 10 389 | 7 280 |
-/// | (2, 2) | 30.5 | 18 | 2 291 | 1 536 |
-/// | (4, 4) | 124.3 | 50 | 9 706 | 6 272 |
+/// `|S_u×S_v|`. This and [`w_area_hull`] only rank an area's blocks beside the
+/// flux's rounds, and bound nothing: a weight off by a factor buys in a worse
+/// order, and what is read holds all the same. They are fitted to
+/// `the_area_weights_beside_the_clock` (this file's tests), which prints what a
+/// cell and a block cost on the machine that runs it. A block is 64 cells and
+/// one reading of its bounds.
 const fn w_area_cell(rational: bool, p: usize, q: usize) -> usize {
     let row = (q + 1) * (q + 1);
     if rational {
@@ -63,8 +52,7 @@ const fn w_area_hull(rational: bool, p: usize, q: usize) -> usize {
 }
 
 /// Weight of forming the quotient statement of one knot-span cell, as a
-/// multiple of one reading of a block's bounds off it: 5 to 20 of them in the
-/// same probe. It is charged to the first reading alone, as every entry's
+/// multiple of one reading of a block's bounds off it. It is charged to the first reading alone, as every entry's
 /// set-up is left out of what a round costs.
 // work-bound: unspendable — no loop: what a cell is charged
 const W_STATEMENT: usize = 16;
@@ -361,9 +349,8 @@ enum Covered {
         area: Interval,
         /// The integral of the times the polygon winds a point of the cell.
         wound: Interval,
-        /// The most chart area the boundary and the polygon differ by here,
-        /// and how much of it a finer polygon narrows.
-        off: f64,
+        /// How much of what the boundary and the polygon may differ by here a
+        /// finer polygon narrows.
         lune: f64,
     },
 }
@@ -433,12 +420,7 @@ impl<'r> RegionPart<'r> {
         if certified_hi(area) == 0.0 {
             return Covered::None;
         }
-        Covered::Part {
-            area,
-            wound,
-            off,
-            lune,
-        }
+        Covered::Part { area, wound, lune }
     }
 
     /// The most chart area the boundary's pieces here and their chords differ
@@ -553,9 +535,10 @@ impl Block {
         let [by_u, by_v, by_polygon] = self.by;
         let cut = self.work.saturating_mul(2);
         let steps = [
+            // Half the extent, half of what the density's slope makes over it.
             (Finer::U, 0.5 * by_u, cut, self.halves(true).is_some()),
             (Finer::V, 0.5 * by_v, cut, self.halves(false).is_some()),
-            // The lunes are second order in the pieces.
+            // Twice the pieces, a quarter of their lunes.
             (Finer::Polygon, 0.75 * by_polygon, cut, true),
         ];
         steps
@@ -907,9 +890,9 @@ impl Sum {
     /// the area left out times the range, whichever way each is narrower.
     ///
     /// Beside it, the polygon's integral takes the area it winds times the
-    /// range's middle, and the range's half-width over every point it winds:
-    /// what it winds and what the face covers differ by `off`, so those are at
-    /// most `|wound| + 2·off`.
+    /// range's middle, and the range's half-width over that area. The polygon
+    /// may wind points both ways, or none that the face has: [`Self::read`]
+    /// pays for those.
     fn add(
         &mut self,
         u: (f64, f64),
@@ -945,12 +928,7 @@ impl Sum {
                 let wide = certified_hi(whole) * mean.width();
                 (whole * mean, (wide, along_u, 0.0), wound * mean, wide)
             }
-            Covered::Part {
-                area,
-                wound,
-                off,
-                lune,
-            } => {
+            Covered::Part { area, wound, lune } => {
                 let (range, along_u) = over(cell_reach);
                 let most = certified_hi(whole);
                 let left = clamp(whole - area, 0.0, most);
@@ -964,9 +942,8 @@ impl Sum {
                 let by_lune = (2.0 * lune).min(area.width()) * certified_hi(range);
                 let middle = pt(mid(range));
                 let half = (range - middle).abs_enclosure();
-                let points = wound.abs_enclosure() + pt(2.0) * pt(off);
+                let spread = certified_hi(half * wound.abs_enclosure());
                 let wound = wound * middle;
-                let spread = certified_hi(half * points);
                 (
                     part,
                     ((part.width() - by_lune).max(0.0), along_u, by_lune),
@@ -997,6 +974,14 @@ impl Sum {
     /// by paid once over the block, `off` in all and `lune` of it the lunes',
     /// whichever is narrower. The first bounds a face thinner than a lune, and
     /// the second does not count a lune again in each cell it can reach.
+    ///
+    /// **`off` times the greatest density pays for all that the polygon and the
+    /// face differ by.** Over one cell let the density be within `h` of `m`, the
+    /// face cover `F`, and the polygon wind `W` in all, where the two differ by
+    /// `d`, so that `| |W| − F | ≤ d`. The face's integral is within `h·F` of
+    /// `m·F`, and so within `h·|W| + (h + m)·d` of `m·|W|`. The first term is what
+    /// [`Self::add`] pays, `h + m` is at most the greatest density, and the `d`
+    /// of a block's cells come to at most `off`.
     fn read(self, off: Option<(f64, f64)>, bounds: &Bounds) -> (Interval, [f64; 3]) {
         let cells = self.cells.unwrap_or_else(Interval::zero);
         let Some((off, lune)) = off else {
@@ -1005,7 +990,8 @@ impl Sum {
         let most = certified_hi(bounds.hull);
         let wound = widen(
             self.wound.unwrap_or_else(Interval::zero),
-            certified_hi(pt(off) * pt(most)),
+            // `h` and `m` are each rounded, by less than this between them.
+            certified_hi(pt(off) * pt(most) * pt(1.0 + 4.0 * f64::EPSILON)),
         )
         .abs_enclosure();
         if cells.width() <= wound.width() {
@@ -1313,7 +1299,6 @@ mod tests {
             let sum = read(Covered::Part {
                 area: pt(0.02),
                 wound: pt(way * 0.02),
-                off: 0.0,
                 lune: 0.0,
             });
             let (cells, wound) = (sum.cells.unwrap(), sum.wound.unwrap() * pt(way));
@@ -1321,6 +1306,372 @@ mod tests {
                 assert!(half.lo() <= truth && truth <= half.hi(), "{half:?}");
                 assert!((half.width() - 0.02 * 1.92).abs() <= 1e-12, "{half:?}");
             }
+        }
+    }
+
+    /// The unit square, its density one everywhere.
+    fn flat() -> (KnotVector, Vec<super::super::net::RVec3>) {
+        let square = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        (
+            KnotVector::bezier(1, (0.0, 1.0)).unwrap(),
+            square.map(|(x, y)| [pt(x), pt(y), pt(0.0)]).to_vec(),
+        )
+    }
+
+    /// The disc of radius 0.4 about the square's middle on a polygon of `4·m`
+    /// chords, each piece's box and lune the arc's.
+    fn disc(m: usize) -> Region {
+        #[allow(clippy::cast_precision_loss)]
+        let step = core::f64::consts::TAU / (4 * m) as f64;
+        let at = |k: usize| {
+            #[allow(clippy::cast_precision_loss)]
+            let t = step * (k % (4 * m)) as f64;
+            (0.5 + 0.4 * t.cos(), 0.5 + 0.4 * t.sin())
+        };
+        let sag = 0.4 * (1.0 - (step / 2.0).cos()) + 1e-15;
+        let chords: Vec<Chord> = (0..4 * m).map(|k| (at(k), at(k + 1))).collect();
+        let pieces = (chords.iter())
+            .map(|(a, b)| RegionPiece {
+                u: (a.0.min(b.0) - sag, a.0.max(b.0) + sag),
+                v: (a.1.min(b.1) - sag, a.1.max(b.1) + sag),
+                lune: 0.08 * (step - step.sin()) + 1e-16,
+                fixed: 1e-16,
+            })
+            .collect();
+        Region { chords, pieces }
+    }
+
+    /// **A finer polygon that refuses is no refusal of the area**: a disc whose
+    /// image can be cut into four pieces and no finer. The blocks along its
+    /// boundary stand at the polygon they were read against, take no further
+    /// step to a finer one, and the area holds the disc's throughout. Where
+    /// every polygon can be had, the same walk reads it far narrower.
+    #[test]
+    fn a_finer_polygon_that_refuses_leaves_the_area_read() {
+        let (knots, square) = flat();
+        let net = PatchNet::new(&knots, &knots, &square, &[1.0; 4]).unwrap();
+        let s = PatchGrid::base(&net.positions());
+        let (su, sv) = (s.deriv_u(), s.deriv_v());
+        let truth = core::f64::consts::PI * 0.16;
+        let walked = |most: usize| {
+            let refusing = |m: usize| {
+                if m > most {
+                    Err(PropsError::QuadratureUnsupported { what: "planted" })
+                } else {
+                    Ok(disc(m))
+                }
+            };
+            let rect = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
+            let source = AreaSource {
+                density: Density::polynomial(
+                    &net,
+                    rect,
+                    [su.as_ref(), sv.as_ref(), None, None, None],
+                ),
+                region: Some(&refusing),
+                pieces: 1,
+                rest: 0.0,
+            };
+            let mut area = source.read().unwrap();
+            for step in 0..6 {
+                let read = area.enclosure();
+                assert!(
+                    read.lo() <= truth + 1e-13 && truth - 1e-13 <= read.hi(),
+                    "polygons to {most}, step {step}: {read:?}"
+                );
+                let picks: Vec<usize> = area.open().map(|(k, ..)| k).collect();
+                area = source.refine(&area, &picks).unwrap();
+            }
+            area
+        };
+        let (held, free) = (walked(1), walked(usize::MAX));
+        assert!(held.blocks.iter().all(|b| b.pieces == 1 && b.by[2] == 0.0));
+        assert!(
+            free.enclosure().width() < 1e-2 * held.enclosure().width(),
+            "{:?} beside {:?}",
+            free.enclosure(),
+            held.enclosure()
+        );
+    }
+
+    /// The part of `polygon` where `keep` is not negative.
+    fn part(polygon: &[(f64, f64)], keep: impl Fn((f64, f64)) -> f64) -> Vec<(f64, f64)> {
+        let next = polygon.iter().cycle().skip(1);
+        (polygon.iter().zip(next))
+            .flat_map(|(&a, &b)| {
+                let (fa, fb) = (keep(a), keep(b));
+                let t = fa / (fa - fb);
+                let cross = (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1));
+                ((fa >= 0.0).then_some(a).into_iter()).chain((fa * fb < 0.0).then_some(cross))
+            })
+            .collect()
+    }
+
+    /// `∫ g` over `polygon`, `g` linear.
+    fn integral(polygon: &[(f64, f64)], g: impl Fn((f64, f64)) -> f64) -> f64 {
+        let Some(&o) = polygon.first() else {
+            return 0.0;
+        };
+        (polygon.windows(2))
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let twice = (a.0 - o.0) * (b.1 - o.1) - (b.0 - o.0) * (a.1 - o.1);
+                0.5 * twice * (g(o) + g(a) + g(b)) / 3.0
+            })
+            .sum()
+    }
+
+    /// **Either sum holds the density over the face, wherever its boundary
+    /// stands off the polygon.** Drawn stars whose sides bow by up to a
+    /// twentieth, and strips thinner than their own lunes, whose polygons the
+    /// face may miss altogether; under the magnitude of a drawn linear density,
+    /// whose integral over the bowed sides is exact.
+    ///
+    /// Red where the polygon's sum does not pay `off` at the greatest density,
+    /// and where a cut cell is charged the density's mean.
+    #[test]
+    fn a_blocks_sums_hold_a_face_that_bows_off_its_polygon() {
+        let mut rng = test_utils::fuzz::start("area_block_sums");
+        let (mut cut, mut by_polygon) = (0, 0);
+        for case in 0..test_utils::fuzz::scaled(1500) {
+            let thin = case % 3 == 0;
+            let coarse: Vec<(f64, f64)> = if thin {
+                let w = rng.log_uniform(1e-4, 1e-2);
+                vec![(0.1, 0.5), (0.9, 0.5), (0.9, 0.5 + w), (0.1, 0.5 + w)]
+            } else {
+                let corners = 3 + rng.below(5);
+                (0..corners)
+                    .map(|k| {
+                        #[allow(clippy::cast_precision_loss)]
+                        let t = core::f64::consts::TAU * (k as f64 + 0.3) / corners as f64;
+                        let r = rng.range(0.1, 0.45);
+                        (0.5 + r * t.cos(), 0.5 + r * t.sin())
+                    })
+                    .collect()
+            };
+            let bow = rng.log_uniform(1e-4, 0.05);
+            let (mut face, mut region) = (Vec::new(), exact(&coarse));
+            for (k, piece) in region.pieces.iter_mut().enumerate() {
+                let (a, b) = (coarse[k], coarse[(k + 1) % coarse.len()]);
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let long = dx.hypot(dy);
+                // A strip's long sides bow alike, so that it stays a face.
+                let sag = if thin {
+                    [1.0, 0.0, -1.0, 0.0][k] * bow
+                } else {
+                    rng.range(-1.0, 1.0) * bow * long
+                };
+                let mut side: Vec<(f64, f64)> = (0..6)
+                    .map(|i| {
+                        let t = f64::from(i) / 6.0;
+                        let h = sag * 4.0 * t * (1.0 - t) / long;
+                        (a.0 + t * dx - dy * h, a.1 + t * dy + dx * h)
+                    })
+                    .collect();
+                face.extend(side.iter().copied());
+                side.push(b);
+                piece.lune = shoelace(&side).abs() * (1.0 + 1e-12);
+                for p in side {
+                    piece.u = (piece.u.0.min(p.0), piece.u.1.max(p.0));
+                    piece.v = (piece.v.0.min(p.1), piece.v.1.max(p.1));
+                }
+            }
+            if rng.below(2) == 0 {
+                region.chords.iter_mut().for_each(|c| *c = (c.1, c.0));
+            }
+            let (du, dv) = (rng.range(-3.0, 3.0), rng.range(-3.0, 3.0));
+            let zero = (rng.range(0.1, 0.9), rng.range(0.1, 0.9));
+            let g = |p: (f64, f64)| du * (p.0 - zero.0) + dv * (p.1 - zero.1);
+            let mut side = || {
+                let lo = rng.range(0.0, 0.8);
+                (lo, lo + rng.log_uniform(0.02, 0.9))
+            };
+            let (u, v) = (side(), side());
+            let grid = 1 << rng.below(4);
+            let at_corners = [(u.0, v.0), (u.1, v.0), (u.0, v.1), (u.1, v.1)].map(g);
+            let (lo, hi) = (at_corners.iter())
+                .fold((f64::MAX, f64::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
+            let least = if lo <= 0.0 && hi >= 0.0 {
+                0.0
+            } else {
+                lo.abs().min(hi.abs())
+            };
+            let bounds = Bounds {
+                hull: Interval::from_bounds(
+                    (least - 1e-15).max(0.0),
+                    lo.abs().max(hi.abs()) + 1e-15,
+                ),
+                slope: (du.abs(), dv.abs()),
+            };
+            let on = RegionPart::of(&region.chords, region.pieces.iter(), u, v);
+            if !matches!(on.covered(u, v), Covered::Part { .. }) {
+                continue;
+            }
+            cut += 1;
+            let mut sum = Sum::default();
+            for cell_u in pairs(&cuts(u.0, u.1, grid)) {
+                for cell_v in pairs(&cuts(v.0, v.1, grid)) {
+                    let covered =
+                        RegionPart::of(&on.chords, on.pieces.iter().copied(), cell_u, cell_v)
+                            .covered(cell_u, cell_v);
+                    let middle = (
+                        cell_locator(cell_u.0, cell_u.1),
+                        cell_locator(cell_v.0, cell_v.1),
+                    );
+                    if !matches!(covered, Covered::None) {
+                        sum.add(cell_u, cell_v, covered, pt(g(middle).abs()), &bounds);
+                    }
+                }
+            }
+            let here = clipped(&face, u, v);
+            let truth =
+                integral(&part(&here, g), g).abs() + integral(&part(&here, |p| -g(p)), g).abs();
+            let label = format!("case {case}, {}", test_utils::fuzz::replay());
+            let (off, lune) = on.off();
+            let cells = sum.cells.unwrap_or_else(Interval::zero);
+            // The polygon's sum alone: no cell's to be narrower.
+            let polygon = Sum {
+                cells: Some(Interval::from_bounds(0.0, f64::MAX)),
+                wound: sum.wound,
+                ..Sum::default()
+            }
+            .read(Some((off, lune)), &bounds)
+            .0;
+            by_polygon += u32::from(polygon.width() < cells.width());
+            for read in [cells, polygon] {
+                assert!(
+                    read.lo() - 1e-13 <= truth && truth <= read.hi() + 1e-13,
+                    "{label}: {truth} in {read:?}"
+                );
+            }
+        }
+        assert!(cut > 200 && by_polygon > 20, "{cut}, {by_polygon}");
+    }
+
+    /// **A steep block's width stands over its middles**, and a resolution that
+    /// waits on the least area is told so.
+    #[test]
+    fn a_steps_width_is_shared_between_the_ends_as_the_middles_say() {
+        let read = Interval::from_bounds(1.0, 101.0);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
+        assert!(near(share_above(read, 1.0), 1.0));
+        assert!(near(share_above(read, 51.0), 0.5));
+        assert_eq!(share_above(read, 500.0), 0.0, "held to the enclosure");
+        let endless = Interval::from_bounds(1.0, f64::INFINITY);
+        assert_eq!(share_above(endless, 2.0), 0.5, "nothing to go by");
+        let moves = EndsMove::shared(8.0, 0.75);
+        assert_eq!((moves.least, moves.most), (2.0, 6.0));
+        let endless = EndsMove::shared(f64::INFINITY, 1.0);
+        assert_eq!(
+            (endless.least, endless.most),
+            (f64::INFINITY, f64::INFINITY)
+        );
+    }
+
+    /// **What a cell and a block cost beside their weights**, on the machine
+    /// that runs it: what [`w_area_cell`] and [`w_area_hull`] were fitted to.
+    ///
+    /// ```text
+    /// cargo test --release -p geom-brep the_area_weights_beside_the_clock -- --ignored --nocapture
+    /// ```
+    #[test]
+    #[ignore = "a probe: it times the reads and asserts nothing"]
+    fn the_area_weights_beside_the_clock() {
+        const READS: u32 = 400;
+        for (rational, p, q) in [
+            (false, 1, 1),
+            (false, 3, 1),
+            (false, 2, 2),
+            (false, 3, 3),
+            (false, 4, 4),
+            (true, 1, 1),
+            (true, 3, 1),
+            (true, 8, 1),
+            (true, 11, 1),
+            (true, 2, 2),
+            (true, 4, 4),
+        ] {
+            let [ku, kv] = [p, q].map(|p| KnotVector::bezier(p, (0.0, 1.0)).unwrap());
+            let (mut control, mut weights) = (Vec::new(), Vec::new());
+            for i in 0..=p {
+                for j in 0..=q {
+                    #[allow(clippy::cast_precision_loss)]
+                    let (x, y) = (i as f64 / p as f64, j as f64 / q as f64);
+                    control.push([pt(x), pt(y), pt((2.0 * x + y).sin())]);
+                    weights.push(if rational && (i + j) % 2 == 1 {
+                        1.5
+                    } else {
+                        1.0
+                    });
+                }
+            }
+            let net = PatchNet::new(&ku, &kv, &control, &weights).unwrap();
+            let rect = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
+            let [a, w] = [net.homogeneous(), net.weight_net()].map(|n| PatchGrid::base(&n));
+            let [[au, av], [wu, wv]] = [&a, &w].map(|g| [g.deriv_u(), g.deriv_v()]);
+            let s = PatchGrid::base(&net.positions());
+            let (su, sv) = (s.deriv_u(), s.deriv_v());
+            let second = |g: &Option<PatchGrid>| {
+                let g = g.as_ref().unwrap();
+                (g.deriv_u(), g.deriv_v())
+            };
+            let ((suu, suv), (_, svv)) = (second(&su), second(&sv));
+            let density = if rational {
+                Density::rational(
+                    &net,
+                    rect,
+                    [
+                        Some(&a),
+                        au.as_ref(),
+                        av.as_ref(),
+                        Some(&w),
+                        wu.as_ref(),
+                        wv.as_ref(),
+                    ],
+                )
+            } else {
+                Density::polynomial(
+                    &net,
+                    rect,
+                    [
+                        su.as_ref(),
+                        sv.as_ref(),
+                        suu.as_ref(),
+                        suv.as_ref(),
+                        svv.as_ref(),
+                    ],
+                )
+            };
+            let micros = |read: &mut dyn FnMut(f64)| {
+                let start = std::time::Instant::now();
+                (0..READS).for_each(|k| read(f64::from(k) / f64::from(READS)));
+                start.elapsed().as_secs_f64() * 1e6 / f64::from(READS)
+            };
+            // A block's cells, eight columns of eight.
+            let cells = micros(&mut |u| {
+                for i in 0..8 {
+                    let column = density.column(0.99 * u + f64::from(i) * 1e-3);
+                    for j in 0..8 {
+                        core::hint::black_box(column(f64::from(j) / 8.0));
+                    }
+                }
+            }) / 64.0;
+            let hull = micros(&mut |u| {
+                let side = (0.9 * u, 0.9 * u + 0.1);
+                let mut kept = SpanBounds::default();
+                let read = density.bounds(side, &[(0.25, 0.5)], false, &mut kept);
+                core::hint::black_box(read.unwrap());
+            });
+            let (w_cell, w_hull) = density.weights();
+            #[allow(clippy::cast_precision_loss)]
+            let of = |us: f64, w: usize| us / w as f64;
+            println!(
+                "({p}, {q}) {}: a cell {cells:.2} µs at weight {w_cell} ({:.2} µs a unit), a block's \
+                 bounds {hull:.0} µs at weight {w_hull} ({:.2})",
+                if rational { "rational" } else { "polynomial" },
+                of(cells, w_cell),
+                of(hull, w_hull),
+            );
         }
     }
 }

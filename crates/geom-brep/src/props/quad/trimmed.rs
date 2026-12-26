@@ -7987,6 +7987,80 @@ mod tests {
         }
     }
 
+    /// The area of the face `chords` bound on the flat unit square, read first
+    /// and then `steps` times over at every block that can be.
+    fn flat_area(chords: &[TrimChord], steps: usize) -> Interval {
+        let (knots, square) = (
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| [pt(x), pt(y), pt(0.0)]),
+        );
+        let net = patch(&knots, &knots, &square, &[1.0; 4]);
+        let trim = Trim::of(&[chords]);
+        let tb = trim_box(chords);
+        let chart = Chart::of(&net, tb.1).unwrap();
+        let (mut area, _) = first_area(&trim, &chart, &net, tb).unwrap();
+        for _ in 0..steps {
+            let picks: Vec<usize> = area.open().map(|(k, ..)| k).collect();
+            area = trimmed_patch_face_area(&net, &[chords], &area, &picks).unwrap();
+        }
+        area.enclosure()
+    }
+
+    /// **An image's ends are known to their brackets, and the area pays for
+    /// it.** A rectangle whose corners are each known to `±s`: the area holds
+    /// the largest and the smallest rectangle that they allow. Red where a
+    /// piece's sweep is not paid (`region_of`'s `fixed`).
+    #[test]
+    fn an_area_holds_every_face_its_corners_brackets_allow() {
+        let s = 1e-3;
+        let near = |x: f64| Interval::from_bounds(x - s, x + s);
+        let corners =
+            [(0.2, 0.2), (0.7, 0.2), (0.7, 0.8), (0.2, 0.8)].map(|p| (near(p.0), near(p.1)));
+        let chords: Vec<TrimChord> = (0..4)
+            .map(|k| TrimChord {
+                a: corners[k],
+                b: corners[(k + 1) % 4],
+                piece: None,
+                forward: true,
+                env: pt(0.0),
+            })
+            .collect();
+        for steps in [0, 3] {
+            let read = flat_area(&chords, steps);
+            for by in [-2.0 * s, 2.0 * s] {
+                let truth = (0.5 + by) * (0.6 + by);
+                assert!(
+                    read.lo() <= truth && truth <= read.hi(),
+                    "{steps} steps: {truth} in {read:?}"
+                );
+            }
+        }
+    }
+
+    /// **What of a face stands off its chart is in its area.** The unit square
+    /// with a side that bows out by `δ` at its middle, a parabola's segment of
+    /// `2δ/3` past the chart's side, where no block lies. Red where that is
+    /// left out ([`beside_the_chart`]), at a reading fine enough that the
+    /// polygon's own lunes do not hide it.
+    #[test]
+    fn an_area_holds_what_stands_off_the_chart() {
+        let bow = 1e-3;
+        let chords = [
+            iso((0.0, 0.0), (1.0, 0.0)),
+            general(&[(1.0, 0.0), (1.0 + 2.0 * bow, 0.5), (1.0, 1.0)], 0.0),
+            iso((1.0, 1.0), (0.0, 1.0)),
+            iso((0.0, 1.0), (0.0, 0.0)),
+        ];
+        let truth = 1.0 + 2.0 * bow / 3.0;
+        for steps in [0, 5] {
+            let read = flat_area(&chords, steps);
+            assert!(
+                read.lo() <= truth && truth <= read.hi(),
+                "{steps} steps: {truth} in {read:?}"
+            );
+        }
+    }
+
     /// **A NURBS sphere and torus patch trimmed by a `General` row hold
     /// their closed forms**, flux and area, at whatever round the run's ε
     /// ends it. The region is the band `0 ≤ v ≤ c` under a `General`

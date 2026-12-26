@@ -22,8 +22,8 @@ use super::net::{
 };
 use super::rational::rational_patch;
 use super::run::{
-    Accept, CellLane, CellRead, CellRounds, CellsRun, FaceCutBounds, LaneEnd, LaneRun, LaneStop,
-    RoundWindow, count_cell_rounds, drive_rounds, face_extent, spend_beside,
+    Accept, CellLane, CellRead, CellRounds, CellsRun, LaneRun, RoundWindow, count_cell_rounds,
+    drive_rounds, face_extent, spend_beside,
 };
 use crate::props::PropsError;
 use crate::props::bracket::pt;
@@ -172,9 +172,9 @@ pub fn nurbs_patch_face<T: Decide>(
 ///
 /// Over a [`RoundWindow`]: entered and left where the window says.
 ///
-/// The exact per-span arm has no rounds at all: it answers once, at
-/// its floor ([`LaneStop::Floor`]), and a window can neither start
-/// after it nor ask it for a tighter enclosure.
+/// The exact per-span arm's flux has no remainder, so its first round is at
+/// its floor ([`LaneStop::Floor`]) wherever a window starts it, and costs
+/// nothing; its area is read, and read finer, as any other's.
 ///
 /// `pub` for the same reason [`rotational_cut_face_rounds`](super::rotational::rotational_cut_face_rounds) is: its
 /// consumer is `topo`'s `props::quad_lane`, across the crate
@@ -193,43 +193,9 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
     window: RoundWindow,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    nurbs_patch::<T, _>(
-        net,
-        rect,
-        perimeter,
-        boundary_defect,
-        band,
-        |lane| match lane {
-            PatchLane::Cells(lane) => drive_rounds(lane, window, accept),
-            PatchLane::Exact { flux, area, gate } => {
-                // The exact rule leaves no remainder for a round to remove:
-                // its one pass is at its floor.
-                let bounds = FaceCutBounds {
-                    flux,
-                    area: area.enclosure(),
-                };
-                let accepted = accept(&bounds, LaneStop::Floor)?;
-                if accepted {
-                    gate(bounds.area)?;
-                }
-                Ok(LaneRun {
-                    bounds,
-                    round: 0,
-                    rounds: 0,
-                    end: if accepted {
-                        LaneEnd::Accepted(LaneStop::Floor)
-                    } else {
-                        LaneEnd::Floor
-                    },
-                    spent: 0,
-                    next_cost: 0,
-                    removable: 0.0,
-                    area_removable: 0.0,
-                    held: None,
-                })
-            }
-        },
-    )
+    nurbs_patch::<T, _>(net, rect, perimeter, boundary_defect, band, |lane| {
+        drive_rounds(lane, window, accept)
+    })
 }
 
 /// [`nurbs_patch_face_rounds`]'s knot-span cells, each at the round
@@ -252,38 +218,17 @@ pub fn nurbs_patch_face_cells<T: Decide>(
     band: Band,
     rounds: CellRounds<'_>,
 ) -> Result<CellsRun, PropsError> {
-    nurbs_patch::<T, _>(
-        net,
-        rect,
-        perimeter,
-        boundary_defect,
-        band,
-        |lane| match lane {
-            PatchLane::Cells(lane) => {
-                let read = (lane.read)(rounds)?;
-                count_cell_rounds(read.cells.iter().flatten().count());
-                Ok(CellsRun {
-                    area: match rounds {
-                        CellRounds::Every(_) => Some((lane.area)(None)?),
-                        CellRounds::Each(_) => None,
-                    },
-                    ..read
-                })
-            }
-            PatchLane::Exact { flux, area, .. } => Ok(CellsRun {
-                cells: vec![Some(CellRead {
-                    round: 0,
-                    flux,
-                    removable: 0.0,
-                    spent: 0,
-                    next_cost: 0,
-                })],
-                rest: Interval::zero(),
-                area: Some(area),
-                perimeter,
-            }),
-        },
-    )
+    nurbs_patch::<T, _>(net, rect, perimeter, boundary_defect, band, |lane| {
+        let read = (lane.read)(rounds)?;
+        count_cell_rounds(read.cells.iter().flatten().count());
+        Ok(CellsRun {
+            area: match rounds {
+                CellRounds::Every(_) => Some((lane.area)(None)?),
+                CellRounds::Each(_) => None,
+            },
+            ..read
+        })
+    })
 }
 
 /// **The area of a rectangle face, read on from `held`**: its blocks
@@ -351,17 +296,6 @@ pub fn nurbs_patch_face_area(
     }
 }
 
-/// **A rectangle patch once set up**: its composite cells, or the exact
-/// per-span rule's one answer and the gate it passes on acceptance.
-enum PatchLane<'l> {
-    Cells(&'l CellLane<'l>),
-    Exact {
-        flux: Interval,
-        area: FaceArea,
-        gate: &'l dyn Fn(Interval) -> Result<(), PropsError>,
-    },
-}
-
 /// [`nurbs_patch_face_rounds`]' setup, then `drive` over the lane it
 /// sets up: the rational lane's for a rational net.
 #[allow(clippy::too_many_lines)] // one engine, kept whole like the cylinder lane
@@ -371,16 +305,14 @@ fn nurbs_patch<T: Decide, R>(
     perimeter: f64,
     boundary_defect: f64,
     band: Band,
-    drive: impl FnOnce(PatchLane<'_>) -> Result<R, PropsError>,
+    drive: impl FnOnce(&CellLane<'_>) -> Result<R, PropsError>,
 ) -> Result<R, PropsError> {
     let rect = PatchRect::new(rect)?;
     let (u0, u1, v0, v1) = rect.corners();
     // M8-3: the rational patch is the SAME integrand over a polynomial
     // cube (`f = N/w³`), so it takes its own lane rather than refusing.
     if net.is_rational() {
-        return rational_patch::<T, _>(net, rect, perimeter, boundary_defect, band, |lane| {
-            drive(PatchLane::Cells(lane))
-        });
+        return rational_patch::<T, _>(net, rect, perimeter, boundary_defect, band, drive);
     }
     // The derivative grids, built once (mixed partials commute on
     // spline nets exactly).
@@ -499,9 +431,25 @@ fn nurbs_patch<T: Decide, R>(
         patch_flux_exact(&s, su.as_ref(), sv.as_ref(), kv_u, kv_v, (u0, u1, v0, v1))
     {
         let flux = widen(exact, boundary_defect * p_bound);
-        return drive(PatchLane::Exact {
-            flux,
-            area: source.read()?,
+        // No remainder for a round to remove: one cell, at its floor.
+        let read = |_: CellRounds<'_>| {
+            Ok(CellsRun {
+                cells: vec![Some(CellRead {
+                    round: 0,
+                    flux,
+                    removable: 0.0,
+                    spent: 0,
+                    next_cost: 0,
+                })],
+                rest: Interval::zero(),
+                area: None,
+                perimeter,
+            })
+        };
+        return drive(&CellLane {
+            read: &read,
+            area: &|held| source.read_from(held),
+            cost: &|_| 0,
             gate: &gate,
         });
     }
@@ -592,12 +540,12 @@ fn nurbs_patch<T: Decide, R>(
             perimeter,
         })
     };
-    drive(PatchLane::Cells(&CellLane {
+    drive(&CellLane {
         read: &read,
         area: &|held| source.read_from(held),
         cost: &cost,
         gate: &gate,
-    }))
+    })
 }
 
 #[cfg(test)]
