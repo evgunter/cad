@@ -1,8 +1,8 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
 Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
-(`crates/topo/src/draft.rs`), which drafts plane walls among plane
-neighbours (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
+(`crates/topo/src/draft.rs`), which drafts plane walls, whose neighbours
+may be planes or curved faces that they cross (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
 angle with the pull direction afterwards, whatever the wall leaned by
 before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
 the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
@@ -12,12 +12,11 @@ asks for beyond them:
 |---|---|
 | a drafted cylinder (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
 | any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
-| a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
+| a plane wall that runs smoothly into a curved face, such as a fillet (DR1) | [a wall that runs into a fillet](../work/newverbs/a-wall-that-runs-into-a-fillet-cannot-be-drafted.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
-| the selector (DR3) | [a selector picks walls by their lean](../work/newverbs/a-selector-picks-walls-by-which-way-they-lean.md) |
 | the checker (DR6) | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull

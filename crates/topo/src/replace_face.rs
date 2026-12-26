@@ -6034,10 +6034,12 @@ fn read_across<T: Real>(
 /// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
 /// edge's middle and `θ` the angle between their normals there; the whole
-/// `wide` times over ([`region_widths`]).
+/// `wide` times over ([`region_widths`]). A plane's `r` is the farthest
+/// any of the old edge stands from it: a plane that turned can pass
+/// through the middle and stand off the rest.
 ///
-/// **The radius is a hit-rate heuristic, not a bound.** It is read at
-/// one point and to first order: the slide is larger where `sin θ` dips
+/// **The radius is a hit-rate heuristic, not a bound.** The angle is read
+/// at one point, and the slide to first order: the slide is larger where `sin θ` dips
 /// along the edge, a ruling moved toward tangency slides past twice it, and a
 /// cylinder's residual under-reads a move far past its radius. Soundness
 /// is the containment the edge is held to once its ends are read
@@ -6075,9 +6077,14 @@ fn moved_region<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(Err(MovedEdgeCause::TangentDihedral)),
     }
-    let slide = (geom_brep::implicit_residual(a, mid).abs()
-        + geom_brep::implicit_residual(b, mid).abs())
-        / sine;
+    let stands_off = |s: &Surface<T>| match (s, region) {
+        (Surface::Plane { frame }, geom_brep::Reach::Region(cover)) => {
+            let (low, high) = cover.range_along(frame.origin(), frame.axis());
+            low.abs().max(high.abs())
+        }
+        _ => geom_brep::implicit_residual(s, mid).abs(),
+    };
+    let slide = (stands_off(a) + stands_off(b)) / sine;
     let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide;
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.

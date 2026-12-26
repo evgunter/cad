@@ -47,18 +47,23 @@
 //! written, and the clone is finished once.
 //!
 //! What it does not select holds its surface. A face beside a drafted
-//! wall keeps its plane, and its boundary slides in it.
+//! wall keeps its plane or its curved surface, and its boundary slides in
+//! it: a hole keeps its cylinder, and its rim becomes the section of that
+//! cylinder by the turned wall.
 //!
 //! # What it serves, and what it refuses
 //!
 //! - A **selected wall** is a plane ([`DraftError::NotPlanar`]).
-//! - A **face that meets a drafted wall**, along an edge or at a vertex,
-//!   is a plane ([`DraftError::NeighbourNotPlanar`]): the line the wall
-//!   would meet a curved face in becomes a conic or a spline this pass
-//!   does not derive. *Not yet*:
-//!   `work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md`.
-//!   A curved face anywhere else in the body is no obstacle: a box with a
-//!   round hole through its top drafts.
+//! - A **curved face that a drafted wall crosses**, along an edge or at a
+//!   vertex, holds, and the wall's edge on it is derived as an offset
+//!   derives one (`crate::offset_derive`). Where the wall at the asked
+//!   angle no longer crosses it, the draft refuses
+//!   ([`DraftError::LeavesNeighbour`]), and where their section or a
+//!   corner of it is one the kernel makes no edge of, such as a parabola
+//!   on a cone, it says which ([`DraftError::NeighbourUnserved`]).
+//! - A **curved face that a drafted wall runs smoothly into**, as into a
+//!   fillet, is refused ([`DraftError::NeighbourTangent`]): it would have
+//!   to turn with the wall.
 //! - A **wall split in several faces** is one wall: faces on one surface
 //!   with one outward side turn together about one pivot line, and the
 //!   line has to cross one of them, or the span between them. A face on
@@ -90,23 +95,22 @@
 //! # Why the body that comes back does not cross itself
 //!
 //! The gate every finished body passes asks how a face's loops stand to
-//! each other and nothing further, so the draft asks the rest. Every face
-//! it changes is flat, and four readings together answer:
+//! each other and nothing further, so the draft asks the rest. Four
+//! readings together answer:
 //!
 //! 1. **each changed face's boundary is simple**, and its loops stand
 //!    apart: no loop meets itself away from the vertices its edges share,
 //!    and no two loops meet;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
-//!    of its plane, and the parity by which a line cuts it is right;
+//!    of its plane, and the parity by which a line cuts it is right. How
+//!    the loops of a curved face nest is the gate's own question;
 //! 3. **two faces meet only in the edges and vertices they share.** Two
 //!    flat faces are cut by the line their planes share, and the cuts are
 //!    compared off what the faces share on that line. Taking off a shared
 //!    edge hides nothing, since by 1 nothing else of either face's
-//!    boundary reaches its inside. A flat face and a curved one go to the
-//!    clearance engine. That covers what 1 leaves out, a straight edge
-//!    that meets a curved edge of its own loop: the face across the
-//!    straight edge meets the curved face there;
+//!    boundary reaches its inside. A pair with a curved face in it goes to
+//!    the clearance engine;
 //! 4. **every two shells stand to each other as they stood.** By 3 their
 //!    surfaces are apart, so one vertex of each says whether either is
 //!    inside the other, and both are asked.
@@ -606,7 +610,14 @@ impl<T: Real> DraftError<T> {
                     }
                     NeighbourLimit::Method(what) => f.write_str(what)?,
                 }
-                write!(f, ". Recourse: {WALL_FIRST}")
+                // A cutter meets the turned wall in the same open conic.
+                let recourse = match why {
+                    NeighbourLimit::Section(crate::SectionVerdict::OpenConic { .. }) => {
+                        Q::Crosses.lever()
+                    }
+                    _ => WALL_FIRST,
+                };
+                write!(f, ". Recourse: {recourse}")
             }
             Self::Angle { angle } => write!(
                 f,
@@ -2152,8 +2163,8 @@ fn untouched_records<T: Real>(
 /// Two planar faces are read by the shell's own reading
 /// ([`crate::shell::walls_cross`]), which is right for faces whose
 /// boundaries are simple ([`loops_stand_apart`]). A planar face and a
-/// curved one are clear where their loci are proved apart
-/// ([`crate::census::faces_apart`]), and are otherwise asked of the
+/// curved one, or two curved ones, are clear where their loci are proved
+/// apart ([`crate::census::faces_apart`]), and are otherwise asked of the
 /// clearance engine.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket

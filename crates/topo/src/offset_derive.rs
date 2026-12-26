@@ -1907,12 +1907,60 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
             sine: sine_at(p, d),
         }));
     }
-    let g = geom_brep::implicit_gradient(surface, p);
-    let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
-    if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band).map_err(Escalation::erased)? {
+    let on_surface = |p: Point3<T>| {
+        let g = geom_brep::implicit_gradient(surface, p);
+        let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
+        zero_as(OffsetDeriveRead::CornerOnSurface, gap, band)
+    };
+    let closed = || match read(sine_at(p, d), p).0 {
+        Ok(Sign::Zero) | Err(_) => None,
+        Ok(way) => plane_conic_root(surface, carrier, (t, way)),
+    };
+    let landed = on_surface(p);
+    // An enclosure widens at every step of the Newton, and the closed form
+    // reads the same root once.
+    let (t, landed) = match landed.is_err().then(closed).flatten() {
+        Some(root) => (root, on_surface(carrier.eval(root))),
+        None => (t, landed),
+    };
+    if !landed.map_err(Escalation::erased)? {
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// **A plane's root along a circle or an ellipse, in closed form**: of the
+/// two, the one where the conic crosses the plane's normal the `way` it
+/// does at `near`, on `near`'s turn. `None` for any other pair. A plane
+/// that misses the conic gives a root that is no number, which the caller
+/// reads as on no surface.
+///
+/// The distance to the plane along the conic is `R cos(t − φ) − k`, with
+/// roots `φ ± δ`, `cos δ = k/R`, and it falls through the first and rises
+/// through the second.
+fn plane_conic_root<T: Decide>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (near, way): (T, Sign),
+) -> Option<T> {
+    let (Surface::Plane { frame }, Curve3::Circle(_) | Curve3::Ellipse(_)) = (surface, carrier)
+    else {
+        return None;
+    };
+    let m = frame.axis();
+    let half = T::from_f64(0.5);
+    let at = |quarters: i64| carrier.eval(T::pi() * half * T::integer(quarters));
+    let (east, north, west, south) = (at(0), at(1), at(2), at(3));
+    let (a, b) = ((east - west).dot(m) * half, (north - south).dot(m) * half);
+    let k = (frame.origin() - (west + (east - west) * half)).dot(m);
+    let phi = b.atan2(a);
+    let delta = (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k);
+    let root = if way == Sign::Positive {
+        phi - delta
+    } else {
+        phi + delta
+    };
+    carrier.param_near(carrier.eval(root), near)
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,
