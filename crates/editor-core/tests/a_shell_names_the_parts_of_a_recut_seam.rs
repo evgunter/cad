@@ -108,6 +108,10 @@ fn a_recut_seams_pieces_are_named_measured_and_meshed() {
     let mut senses = Vec::new();
     for (name, entry) in table.iter() {
         assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        // The rod and its hole keep the names they had.
+        if name.node != shell {
+            continue;
+        }
         match &name.path[..] {
             // A piece of a loop's twin is one too: its line lies on the hole.
             [RoleSeg::Inner(of), RoleSeg::Fragment(Qualifier::Ends(ends))]
