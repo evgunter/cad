@@ -41,6 +41,12 @@ lifted.
 Before the pair was held by the section table the same six refused
 `GermFrameUnsupported`, so none of them is lost.
 
+The same A against a B of 1 × 2, 1.4 × 2 and 1.5 × 2 at `z = 0`, `0.5` and
+`1`, whose walls share the stretch and never meet again, stops earlier: the
+interior-loop guard cannot settle that no loop lies inside the two faces, and
+refuses after 21 s (`CurvedPairUnsupported` or `FallbackExtentUnsupported`, by
+the order). It answered so before the pair was held too.
+
 ## What a cure has to say
 
 A component with no carrier refuses the site that asks for it, by name, and
