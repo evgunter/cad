@@ -2905,7 +2905,9 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// [`geom_core::Margin::between_with_identity`]): at `Sym` a carrier that lies on both surfaces
 /// for every member of the box decides `Zero` there, as limb 2 decides
 /// each distance, where the enclosure reads each operand's data through
-/// its bracket alone. At a point scalar the enclosure is the margin.
+/// its bracket alone. Beside it stands a second bound of `|s|`, the sum of
+/// the two distances in closed form where the carrier has them
+/// ([`TouchMargin::Scalar`]). At a point scalar the enclosure is the margin.
 ///
 /// # Errors
 ///
@@ -2931,9 +2933,13 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
             let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            TouchMargin::Scalar(geom_core::Margin::between_with_identity(lo, hi, |free| {
-                free_residual(carrier, params, &surfaces, free)
-            }))
+            let of = |surface| crate::circle_distance::upper(carrier, surface);
+            TouchMargin::Scalar {
+                enclosure: geom_core::Margin::between_with_identity(lo, hi, |free| {
+                    free_residual(carrier, params, &surfaces, free)
+                }),
+                apart: of(surfaces[0]).zip(of(surfaces[1])).map(|(a, b)| a + b),
+            }
         }
         geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
     })
@@ -2946,32 +2952,94 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
 pub enum TouchMargin<T> {
     /// A point scalar's: the certified enclosure, decided as itself.
     Enclosure(geom_core::Interval),
-    /// An enclosure scalar's: the enclosure's two ends, carrying at `Sym`
-    /// an identity about the operands (the carrier on both of them, its
-    /// parameter free, [`free_residual`]), which the tier may decide
-    /// `Zero` where the ends do not.
-    Scalar(geom_core::Margin<T, geom_core::TwoEnds>),
+    /// An enclosure scalar's: two bounds of the one separation, each of
+    /// which may show the touch.
+    Scalar {
+        /// The enclosure's two ends, carrying at `Sym` an identity about the
+        /// operands (the carrier on both of them, its parameter free,
+        /// [`free_residual`]), which the tier may decide `Zero` where the
+        /// ends do not.
+        enclosure: geom_core::Margin<T, geom_core::TwoEnds>,
+        /// `|d₁| + |d₂|`, each a bound on how far any point of the carrier
+        /// stands from its operand, at every member of a box
+        /// (`circle_distance::upper`). `|c₁d₁ + c₂d₂|` is no more, so
+        /// within the band it shows the touch. Past it it shows nothing: a
+        /// carrier off both surfaces to one side has no separation there.
+        /// `None` where a distance has no closed form.
+        apart: Option<T>,
+    },
+}
+
+/// The touch's answer to the reader door: the sign of the separation, with
+/// the margin it was read on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Separation(Sign);
+
+impl geom_core::k_stats::Answer for Separation {
+    fn says(self) -> geom_core::k_stats::Says {
+        self.0.says()
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
 }
 
 impl<T: Decide> TouchMargin<T> {
     /// The touch decided at `band` under `name`, through the recorder
-    /// funnel ([`geom_core::k_stats::decide_reported`]), whichever arm
-    /// holds it.
+    /// funnel, whichever arm holds it.
+    ///
+    /// At an enclosure scalar it is **one question that either bound may
+    /// answer**, and the record holds its answer alone: which bound gave it
+    /// can differ between a box and its members. The enclosure answers with
+    /// what it decides. The closed sum answers only that the two touch, so
+    /// what is refused, and the margin a refusal quotes, is the enclosure's.
+    /// **A pair that truly parts past `ε` still refuses**: its sum is no less
+    /// than its separation, at every member, so it decides no zero.
     ///
     /// # Errors
     ///
-    /// The funnel's [`geom_core::Indeterminate`].
+    /// The enclosure's [`geom_core::Indeterminate`], where neither answers.
     pub fn decide<N: geom_core::decision::Names>(
         self,
         name: N,
         band: Band,
     ) -> Result<geom_core::Decided, N::Escalation> {
-        match self {
-            Self::Enclosure(i) => {
-                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
+        use geom_core::k_stats::{Answered, asked, decide_reported};
+        use geom_core::ladder::{Answering, Climb, Rung, climb};
+        let (enclosure, apart) = match self {
+            Self::Enclosure(i) => return decide_reported(name, geom_core::Margin::of(i), band),
+            Self::Scalar { enclosure, apart } => (enclosure, apart),
+        };
+        let by_enclosure = || match decide_reported(name, enclosure, band) {
+            Ok(decided) => Rung::Answers(decided),
+            Err(open) => Rung::InBand(open),
+        };
+        let by_sum =
+            || match apart.map(|sum| decide_reported(name, geom_core::Margin::of(sum), band)) {
+                Some(Ok(shown)) if shown.sign == Sign::Zero => Rung::Answers(shown),
+                Some(Ok(_)) | None => Rung::Passes,
+                Some(Err(open)) => Rung::InBand(open),
+            };
+        let bounds: [&dyn Fn() -> Rung<Decided, N::Escalation>; 2] = [&by_enclosure, &by_sum];
+        let answered = asked(name, || {
+            // any-climb: pin — a_rim_of_a_boxed_radius_touches_by_its_two_distances
+            match climb(Answering::Any, bounds, |bound| bound()) {
+                Climb::Answered { answer, .. } => {
+                    Ok(Answered::with(Separation(answer.sign), answer.margin))
+                }
+                Climb::Undecided(open) => Err(open),
+                Climb::Passed => unreachable!("the enclosure answers or is left open"),
             }
-            Self::Scalar(t) => geom_core::k_stats::decide_reported(name, t, band),
-        }
+        })?;
+        let (Separation(sign), Some(margin)) = (answered.answer, answered.value) else {
+            unreachable!("a separation carries its margin")
+        };
+        Ok(Decided {
+            sign,
+            margin,
+            predicate: name.predicate(),
+        })
     }
 }
 
@@ -4327,7 +4395,9 @@ mod tests {
                 );
                 tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
                     |touch| match touch {
-                        TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
+                        TouchMargin::Scalar {
+                            enclosure: margin, ..
+                        } => crate::dihedral::decide_reported(
                             geom_core::test_support::StandIn::Reading,
                             margin,
                             band,

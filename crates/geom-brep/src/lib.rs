@@ -68,6 +68,7 @@ pub mod certify;
 pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
+mod circle_distance;
 pub mod coaxial_cones;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
