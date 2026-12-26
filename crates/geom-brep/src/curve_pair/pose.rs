@@ -959,8 +959,9 @@
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
 //! subdivision offers every root, whatever the ends found. A touch whose crossings
 //! are not at it is offered as those ([`cut_deep`]), in either order of the pair.
-//! Which pairs refuse still depends on the order, since the subdivision runs on the first one's angle
-//! (`EdgePairPose::CoplanarSubTouch`, `EdgePairPose::CoplanarSubSide`).
+//! Which pairs refuse still depends on the order, since the subdivision runs on the
+//! first one's angle (`EdgePairPose::CoplanarSubTouch`,
+//! `EdgePairPose::CoplanarSubSide`).
 //!
 //! An offered place on both spans is a meeting beside the found one. Where a run
 //! joins it to that, the meeting says that its stretch took the place in
@@ -973,8 +974,9 @@
 //! Between, the pair refuses, unless the root is decided off a span.
 //!
 //! *Not yet*: over a box a root comes out as wide as the rounding over the angle that
-//! the curves cross at, and a sound corner near a tangent refuses, most of all at a
-//! fine tolerance
+//! the curves cross at, and beside a short line as its direction's width over the
+//! arc's radius. So a sound corner near a tangent refuses, and one of a short line at
+//! any angle, most of all at a fine tolerance
 //! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
