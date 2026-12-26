@@ -2397,7 +2397,7 @@ fn section_slab<T: SpanLocate>(
 ///
 /// ```
 /// use geom_core::{Point2, Point3, Tol};
-/// use profile::{Open, SketchPlane, Start};
+/// use profile::{SketchPlane, Start, start};
 /// use sweep::{LoftMatch, ProfileLoop, Section, loft_parameters};
 ///
 /// let tol = Tol::witness();
@@ -2406,8 +2406,7 @@ fn section_slab<T: SpanLocate>(
 /// // table this door consumes.
 /// let quad = |pts: [(f64, f64); 4]| -> Section {
 ///     let p = |i: usize| Point2::new(pts[i].0, pts[i].1);
-///     let loop_: ProfileLoop<f64> = Open
-///         .at(p(0))
+///     let loop_: ProfileLoop<f64> = start(p(0))
 ///         .line_to(p(1), tol).expect("a definitely-sharp corner")
 ///         .line_to(p(2), tol).expect("a definitely-sharp corner")
 ///         .line_to(p(3), tol).expect("a definitely-sharp corner")

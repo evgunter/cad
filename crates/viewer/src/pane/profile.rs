@@ -1567,8 +1567,7 @@ impl StepRow {
 ///
 /// **A step is one row**: `☰ N <verb> <its fields>`, wrapping onto a
 /// second line only where the pane is too narrow for its fields.
-/// The verb is said as a person's phrase for it at the row's tip
-/// ([`Verb::phrase`]).
+/// The verb is said as a person's phrase for it ([`Verb::phrase`]).
 /// Changing a row's verb replaces the step with a fresh one of that
 /// verb rather than carrying numbers across: two verbs' fields mean
 /// different things (a `line`'s length is not a `turn`'s angle), so a
@@ -1789,8 +1788,8 @@ pub(crate) fn step_rows_ui(
                     StepRow::Step(step) => Some(step.verb()),
                     StepRow::Blank => None,
                     StepRow::Written(words, verb) => {
-                        // The verb said as a viewed row of it says it at
-                        // this tip, then what is written after it.
+                        // The verb said as a viewed row of it says it,
+                        // then what is written after it.
                         let phrase = verb.map_or("", |verb| verb.phrase());
                         let label = ui.label(format!("{phrase}{words}"));
                         if let Some(verb) = verb {
@@ -3072,7 +3071,7 @@ mod tests {
     /// **The verb menu lists every verb by its phrase, its sentence
     /// beside it** — opened on a lone `start at` row, every verb of
     /// `Verb::ALL` is offered (greyed or live) under
-    /// [`Verb::phrase`] at the entry, and its [`Verb::meaning`] is painted with
+    /// [`Verb::phrase`], and its [`Verb::meaning`] is painted with
     /// it (cut to the row with `…`, whole on hover), so a person
     /// choosing reads what each does without hovering.
     #[test]

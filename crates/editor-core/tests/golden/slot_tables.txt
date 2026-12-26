@@ -1,4 +1,4 @@
-Profile(ProfileProgram { loops: [Chain([At([#0, #1]), LineTo(Point([#2, #3])), LineTo(Point([#4, #5])), LineTo(Point([#6, #7])), LineTo(Start)])], ids: [], on: None })
+Profile(ProfileProgram { loops: [Chain([Start([#0, #1]), LineTo(Point([#2, #3])), LineTo(Point([#4, #5])), LineTo(Point([#6, #7])), LineTo(Start)])], ids: [], on: None })
   #0 Profile { loop_: 0, step: 0, arg: PointX }
   #1 Profile { loop_: 0, step: 0, arg: PointY }
   #2 Profile { loop_: 0, step: 1, arg: TargetX }
@@ -7,7 +7,7 @@ Profile(ProfileProgram { loops: [Chain([At([#0, #1]), LineTo(Point([#2, #3])), L
   #5 Profile { loop_: 0, step: 2, arg: TargetY }
   #6 Profile { loop_: 0, step: 3, arg: TargetX }
   #7 Profile { loop_: 0, step: 3, arg: TargetY }
-Path(ProfileProgram { loops: [Chain([At([#0, #1]), Angle(#2), Line(#3)])], ids: [], on: None })
+Path(ProfileProgram { loops: [Chain([Start([#0, #1]), Angle(#2), Line(#3)])], ids: [], on: None })
   #0 Profile { loop_: 0, step: 0, arg: PointX }
   #1 Profile { loop_: 0, step: 0, arg: PointY }
   #2 Profile { loop_: 0, step: 1, arg: AngleVal }

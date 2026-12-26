@@ -686,8 +686,7 @@ impl HeldStep {
     }
 
     /// **[`Self::words`] after its verb** — what follows the verb's
-    /// phrase, so a row that knows the tip its step is written at says
-    /// the verb by [`Verb::phrase`] there. The whole of the words for a
+    /// phrase, so a row says the verb by [`Verb::phrase`]. The whole of the words for a
     /// step with no verb ([`Self::verb`]: a run along the trace).
     #[must_use]
     pub fn words_after_verb(

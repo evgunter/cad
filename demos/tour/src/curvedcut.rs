@@ -89,9 +89,9 @@ fn c_outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         winding,
         p,
     };
-    let (start, outer_end) = (at(ro, C_GAP), at(ro, -C_GAP));
+    let (outer_start, outer_end) = (at(ro, C_GAP), at(ro, -C_GAP));
     let (inner_start, inner_end) = (at(ri, -C_GAP), at(ri, C_GAP));
-    start(start)
+    start(outer_start)
         .arc_to(about(ArcSweep::Ccw, outer_end), tol)
         .expect("the C's outer arc")
         .line_to(inner_start, tol)
