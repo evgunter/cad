@@ -1695,11 +1695,11 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    fn zero(margin: f64) -> Refused {
+    fn zero(meter: Meter, margin: f64) -> Refused {
         Refused::Zero(Classified {
             margin: MarginDiag::value(margin),
             band: band(),
-            predicate: geom_core::test_support::StandIn::Reading.erased(),
+            predicate: meter.erased(),
         })
     }
 
@@ -1721,7 +1721,7 @@ mod tests {
     }
 
     fn floor_zero(m: f64) -> MeterError {
-        floor_of(m, zero(m))
+        floor_of(m, zero(Meter::NormalFloor, m))
     }
 
     fn headroom(verdict: Refused) -> MeterError {
@@ -1786,14 +1786,20 @@ mod tests {
                 format!("{SPLIT}{UNREAD}"),
             ),
             (
-                headroom(zero(5e-10)),
+                headroom(zero(Meter::CurvatureHeadroom, 5e-10)),
                 format!(
                     "{DISTANCE}, or, if this clearance is intended, tighten the tolerance below \
                      5e-11 m"
                 ),
             ),
-            (headroom(zero(-5e-10)), DISTANCE.to_owned()),
-            (headroom(zero(0.0)), DISTANCE.to_owned()),
+            (
+                headroom(zero(Meter::CurvatureHeadroom, -5e-10)),
+                DISTANCE.to_owned(),
+            ),
+            (
+                headroom(zero(Meter::CurvatureHeadroom, 0.0)),
+                DISTANCE.to_owned(),
+            ),
             (headroom(negative(-1e-4)), DISTANCE.to_owned()),
             (
                 escalated(Meter::CurvatureHeadroom, MarginDiag::value(5e-9)),
@@ -1902,7 +1908,7 @@ mod tests {
                  unit parameter area over speed 2 m)",
             ),
             (
-                headroom(zero(5e-10)),
+                headroom(zero(Meter::CurvatureHeadroom, 5e-10)),
                 "the offset distance's magnitude is not shown below the face's curvature radius \
                  on its bending side, 0.001 m (margin 5e-10 m), so the result may fold",
             ),
@@ -1940,7 +1946,7 @@ mod tests {
                 Meter::CurvatureHeadroom => headroom(verdict),
             };
             for margin in [5e-10, 1e-10, 0.0, -0.0, -5e-10, -1e-3] {
-                rows.push((build(margin, zero(margin)), lever, margin > 0.0));
+                rows.push((build(margin, zero(meter, margin)), lever, margin > 0.0));
                 rows.push((build(margin, negative(margin)), lever, false));
             }
             let escalations = [
@@ -2009,15 +2015,15 @@ mod tests {
                 MeterError::NormalFloor {
                     floor,
                     speed_lever: 2.0,
-                    verdict: zero(floor / 2.0),
+                    verdict: zero(Meter::NormalFloor, floor / 2.0),
                 },
                 "{floor}"
             );
         }
         assert!(offset_normal_floor(&reg(1.0), band).is_ok());
         for (margin, want) in [
-            (5e-10, zero(5e-10)),
-            (-5e-10, zero(-5e-10)),
+            (5e-10, zero(Meter::CurvatureHeadroom, 5e-10)),
+            (-5e-10, zero(Meter::CurvatureHeadroom, -5e-10)),
             (-1e-3, negative(-1e-3)),
         ] {
             let got = offset_curvature_headroom(&coll(margin), band).unwrap_err();

@@ -218,7 +218,7 @@ pub(crate) fn classified<T: Bounds>(
         margin: measured(margin),
         predicate: decision.predicate(),
     };
-    ClassifiedMargin::of(decision.predicate(), decided, band)
+    ClassifiedMargin::of(decided, band)
 }
 
 /// The number of samples, ends included, the chain predicates take
@@ -366,10 +366,9 @@ impl<T: Bounds> NotRegulated<T> {
         };
         match why {
             Unregulated::Escalated(source) => escalated(source),
-            Unregulated::Straight { verdict, ball } => irregular(
-                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.erased(), verdict, band),
-                ball,
-            ),
+            Unregulated::Straight { verdict, ball } => {
+                irregular(ClassifiedMargin::of(verdict, band), ball)
+            }
             Unregulated::Spine { miss, ball } => match miss {
                 geom::SpineMiss::Spine(refusal) => BlendError::ComputedSize {
                     at,
@@ -395,14 +394,7 @@ impl<T: Bounds> NotRegulated<T> {
                             margin: measured(margin),
                             predicate: geom::RingConvention::Ring.erased(),
                         };
-                        irregular(
-                            ClassifiedMargin::of(
-                                geom::RingConvention::Ring.erased(),
-                                decided,
-                                band,
-                            ),
-                            ball,
-                        )
+                        irregular(ClassifiedMargin::of(decided, band), ball)
                     }
                 },
             },
@@ -1223,7 +1215,7 @@ pub fn corner_independence<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::DependentNormals {
             vertex,
-            margin: Some(ClassifiedMargin::of(decision.predicate(), decided, band)),
+            margin: Some(ClassifiedMargin::of(decided, band)),
         })),
     }
 }
@@ -1249,7 +1241,6 @@ pub(super) fn decided_as(
         Convexity::Concave => Sign::Negative,
     };
     ClassifiedMargin::of(
-        predicate,
         geom_core::Decided {
             sign,
             margin: reading,
@@ -1338,7 +1329,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                     margin: reading,
                     predicate: geom_brep::WedgeRead::Wedge.erased(),
                 };
-                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.erased(), decided, band)
+                ClassifiedMargin::of(decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
         }
@@ -1556,9 +1547,7 @@ fn support_coaxiality<T: Decide>(
     match decided.sign {
         Sign::Zero => Ok(decided.margin),
         Sign::Positive | Sign::Negative => Err(refuse(PairMiss::NotCoaxial(ClassifiedMargin::of(
-            decision.predicate(),
-            decided,
-            band,
+            decided, band,
         )))),
     }
 }
@@ -2972,7 +2961,7 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
             return Err(unbuilt_end(UnbuiltEnd::BandsApart {
                 vertex,
                 below,
-                margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+                margin: ClassifiedMargin::of(decided, band),
             }));
         }
     }
@@ -2996,7 +2985,7 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
     if decided.sign != Sign::Zero {
         return Err(unbuilt_end(UnbuiltEnd::WallsLeanApart {
             vertex,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         }));
     }
     Ok(Turn {
@@ -3983,7 +3972,7 @@ fn mixed_corner_square<T: Decide>(
         Sign::Positive | Sign::Negative => Err(BlendError::ObliqueMixedCorner {
             vertex,
             odd: odd.edge(),
-            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         }),
     }
 }
@@ -4142,7 +4131,7 @@ fn revolved_section<T: Decide, B: Banded<T>>(
         }),
         Sign::Positive | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::ObliqueEndFace {
             vertex,
-            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), departure, band),
+            margin: ClassifiedMargin::of(departure, band),
         })),
     }
 }

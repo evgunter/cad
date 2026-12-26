@@ -2470,7 +2470,7 @@ impl<T: crate::real::Real> InfSpeed<T> {
 
 /// **The reporting margin**: what the classifier saw when it decided,
 /// for error reporting only — on every outcome of
-/// [`Decide::sign_within`], definite ([`Decided::margin`]) and
+/// [`Decide::sign_within`], definite ([`SettledSign::margin`]) and
 /// indeterminate ([`Indeterminate::margin`]) alike.
 ///
 /// **Nothing decides on it, and the type is what says so.** The
@@ -5198,7 +5198,7 @@ pub trait Decide: SpanLocate {
     /// semantics in the [module docs](self); against a claim's one-sided
     /// reading of a band, which only this crate can build, as
     /// [`Against`] says. Every outcome carries the
-    /// reporting margin the classifier saw ([`Decided::margin`],
+    /// reporting margin the classifier saw ([`SettledSign::margin`],
     /// [`OpenSign::margin`]), minted here and nowhere else.
     ///
     /// # Errors
