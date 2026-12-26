@@ -579,3 +579,8 @@ Nothing dispatched.
   How a document says it is a fork (an assertion, or a check that reports),
   since `crates/editor-core/CHECKS.md` DS8 names it for the one and the
   assertions' clause points to the other. Two designers weigh it.
+- 2026-12-26 — **How a document says that a part leaves its mould is with
+  Ev** (PR 11373): two assertions, a release and a least draft, and no
+  check. Both designers came to it apart. On a yes, the kernel question
+  being built is what they read. Filed on UX beside it:
+  `a-claim-about-a-part-stays-with-the-body-from-before-a-feature`.
