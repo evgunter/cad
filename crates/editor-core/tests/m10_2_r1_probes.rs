@@ -1060,7 +1060,7 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
     // well-formed and leaves exactly one thing wrong with the document
     // — the bound's dimension against its measure — which is what this
     // row is here to pin.
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut wire: serde_json::Value = serde_json::from_str(body).expect("a JSON body");
     let bound: Vec<String> = wire["snapshot"]["vars"]
         .as_object()
@@ -1110,7 +1110,7 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
 
     // (c) A reference whose minting node does not exist. The refs are
     // the names the measure's selections hold, minted by the extrude.
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut wire: serde_json::Value = serde_json::from_str(body).expect("a JSON body");
     let selects: Vec<String> = wire["snapshot"]["vars"]
         .as_object()

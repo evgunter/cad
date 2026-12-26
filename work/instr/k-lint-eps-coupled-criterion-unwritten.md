@@ -211,3 +211,98 @@ kernel property, and the slice would make the partition's domain checkable.
 for the committed eras. The live candidate for the class is `bool_pair_gap`
 (`bool-pair-gap-is-eps-coupled-and-flags-74-rows-per-eps-under-k-lint`, P2),
 which names this row. The park is gone: what it waited for is in this row now.
+
+## The live lists are gone (2026-12-26)
+
+`EPS_COUPLED_PREDICATES`, `EPS_COUPLED_UNRULED`, the CLI's gate on an
+unruled name and the parser of mint sites are deleted: both lists were
+empty, so no judgement moves. `ERA_EPS_COUPLED_PREDICATES` stays for the
+committed eras. Rule (4) judges no live row, as before. The sections above
+that name `predicate_roster.rs` describe the tree before this.
+
+## Survey: what kind of margin each decision has (2026-12-26)
+
+PR 9460's K-stream point 4, which Ev approved, has the probe write a
+column saying what kind of margin decided (metres, a lever-arm angle,
+sign-only, ε-coupled), declared with the decision, and k-lint gate on it.
+This survey asks what each kind means and what each decision would say.
+
+**How it was read, and what it cannot see.** A script over the production
+`src` of every crate, `geom-core`'s `decisions!` enums included: 255
+enums, 1,920 variants. It reads the first call argument that is a variant
+of one of them.
+
+- 1,285 variants are seen at such a call. For 778 the margin's
+  constructor is written in the call; the other 507 go through a helper.
+- About 635 are never a first argument, so they are not classified.
+- Subtracted pads were found by following names inside one function, then
+  read by hand. A pad subtracted in a helper is missed.
+
+So every count below is a lower bound.
+
+**A test for each kind that someone adding a decision can apply:**
+
+| kind | test | variants seen |
+|---|---|--:|
+| sign-only | the band has no ε in it (`Band::least`, `Band::enclosure_sign`) | about 50 |
+| lever-arm angle | the margin is a pure number times an arm (`Margin::levered`, `sagitta`) | about 110 |
+| ε-coupled | with every geometric term at zero, what is left is a multiple of ε | 12 read by hand |
+| metres | none of these; about 46 of them cross from a parameter by a rate | the rest |
+
+**What k-lint does with each today:**
+
+- Sign-only rows are exempt from the ratio rules, by `AMBIENT_BAND_MIN`
+  (1e-13) on the band. `MarginSample::reads_sign_only` in `k_stats.rs`
+  answers the same question exactly, from the band, per sample.
+- An angle is judged as metres. No rule tells the two apart.
+- An ε-coupled margin is judged as metres too, since no live name is on a
+  list.
+
+**The ε-coupled ones read by hand:**
+
+- `SeparatingRead::Gap` (recorded as `bool_pair_gap` when it was measured)
+- `SplitClassifyRead::{GateBoxSide, SideFaceReach}`
+- `EdgePairPose::{Parallel, TouchZero}`
+- `PairWindowRead::Width`
+- `SplineChartRead::Hull`
+- `BoundaryRead::ApartReach`
+- `SplineKnownRead::StretchInside`
+- `SolidPointRead::PastEveryReach`
+- `LoopTurnRead::Clearance` and `CurvedSideRead::Clearance`, which are
+  also read for sign only
+
+**What does not fit a kind per decision:**
+
+- `SplitClassifyRead::SideFaceReach` is decided with the pad subtracted
+  (`reach_clears_on`) and with it added back (`reach_not_across`), both in
+  `crates/topo/src/splitting/classify.rs`. `PairWindowRead::Width` in
+  `curve_pair/pose/window.rs` is likewise asked with and without ε.
+- `EdgePairPose::Clear` in `curve_pair/whole.rs` is decided once for sign
+  only and once in metres.
+- Five variants are decided both in a length and over a lever:
+  `WedgeRead::Arm`, `SectionLimbRead::TubeTransversalityStraddleEnd`,
+  `RimRead::Fit`, `TraceRead::Reaches`, `SectorUnaskedRead::DividerSection`.
+  `SplineTrimRead::Clear` uses a length and a rate.
+- Most of the ε-coupled margins are a geometric term less a pad. The same
+  decision is metre-sized when the parts are far apart and exactly the pad
+  when they touch. `bool_pair_gap` is 24·ε at contact and next 1.9e-4 m
+  (`bool-pair-gap-is-eps-coupled-and-flags-74-rows-per-eps-under-k-lint`).
+
+**What declaring a decision ε-coupled does to its flags, under rule (4)
+as it stands (a floor of 150·ε in place of rules 2 and 3):**
+
+- Contact rows still flag, under rule (4): 24·ε is below 150·ε. That was
+  541 rows of `bool_pair_gap` at 1e-6 and at 1e-9 (2026-11-10).
+- A near miss stops flagging at the tight rows. At ε = 1e-9 a margin of
+  1e-5 m flags today, below 4e-5 m, and would not, above 1.5e-7 m.
+
+**What stating a kind costs.** With the kind on the enum and a variant
+overriding it, one word on each of 255 enums and the test enums, and
+about 60 overrides. An open PR that adds an enum stops compiling until it
+says one. Nothing would check that the word is true of the margin.
+
+**Where ε enters a margin.** `Band::escalate_width` and `zero_width`
+return a `BandWidth`, and `BandWidth::at` turns one into a bare scalar. In
+production `src` there are 46 calls of the first; `zero_width()` and the
+raw `band.zero()` are 158 together, and `band.escalate()` 105. Many of
+these are not margins.

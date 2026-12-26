@@ -39,9 +39,9 @@
 //!   (`blend4_r1_probes`) stay at their sites: each is a value that
 //!   suite chose, and moving one here would move a fixture value;
 //! - the `prism(pts, h)` copy class over `(f64, f64)` pairs from
-//!   `SketchPlane::xy()` (`sf2a_r2_probes.rs` = `verbs_shell.rs`,
-//!   `m8_4_intersection_iso.rs` = `r1_p2_probes.rs`, plus six
-//!   singletons) — a different family and not this unit's, tracked as
+//!   `SketchPlane::xy()` — a different family and not this unit's,
+//!   whose home is [`sweep::test_support::prism`]; what is left of it
+//!   is tracked as
 //!   `work/fixture/sweep-boolean-suite-brick-and-prism-copies.md`;
 //! - `super::approx::prism`, which builds the `Surface::Approx`
 //!   surgery's base rather than a boolean operand.

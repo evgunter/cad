@@ -2714,31 +2714,17 @@ impl ViewerApp {
                     self.session.committed_doc(),
                 ));
             }
-            // The placement editor opens on the placement a Place made,
-            // and settles the draft whose change landed or was refused.
-            if matches!(
-                accepted_op,
-                SessionOp::Place { .. }
-                    | SessionOp::SetBundle { .. }
-                    | SessionOp::PlaceAndSetBundle { .. }
-            ) {
-                let answered = self.tools.answered(
-                    &accepted_op,
-                    made,
-                    committed,
-                    self.session.committed_doc(),
-                );
-                let landed = self.session.landed_pair();
-                notices.extend(
-                    answered
-                        .iter()
-                        .map(|notice| frame::tool_notice(notice, landed)),
-                );
-            }
-            self.tools.datum_made(
-                &accepted_op,
-                made.filter(|_| committed),
-                self.session.committed_doc(),
+            // The placement editor opens on the placement or the datum
+            // the op made, and settles the draft whose change landed or
+            // was refused.
+            let tool_notices =
+                self.tools
+                    .answered(&accepted_op, made, committed, self.session.committed_doc());
+            let landed = self.session.landed_pair();
+            notices.extend(
+                tool_notices
+                    .iter()
+                    .map(|notice| frame::tool_notice(notice, landed)),
             );
             // An entry at a field, a number or a text, replaces the text
             // standing in it: refused for its text, by that text, so that
@@ -31040,6 +31026,7 @@ mod properties_pane_tests {
                                 kind,
                                 SurfaceKind::Cylinder
                                     | SurfaceKind::Cone
+                                    | SurfaceKind::Spheroid
                                     | SurfaceKind::Torus
                                     | SurfaceKind::Spindle
                             );

@@ -33,3 +33,14 @@ One type and one family, or names that say what differs. Either touches
 every reader of a cover's distance, so weigh it with
 `a-covers-nearest-from-a-point-has-two-homes-near-and-node-distance-range`,
 whose cure edits the same functions.
+
+## Read 2026-12-26 (nothing run)
+
+`Around` (`crates/geom/src/cover.rs`) now has a fourth arm the row does not
+count: `Around::Meridian`, a line of the half-plane about an axis, whose doc
+calls it "the one measure here with a sign". So `range_about` can answer below
+zero where `distance_range` cannot. The names could carry that difference
+(the `_from` family is a distance, the `_about` family a measure), and one type
+under one distance name would put a signed answer behind it. On a point and a
+line `nearest_about`, `farthest_about` and `range_about` still only forward to
+the `Site` family. The row it names beside this one is still open.

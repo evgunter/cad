@@ -2,12 +2,12 @@
 id: the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis
 kind: unit
 title: The revolve mints a Spheroid wall from an ellipse arc centred on its axis with a principal direction along it, full and partial, and the body is at rest
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spheroid-is-a-surface-kind-that-nothing-mints-yet, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
 ---
 
 
@@ -53,6 +53,9 @@ the kind, and the body is at rest.
   revolve of each (a wedge), a spheroid zone between two plane caps,
   and the lily-shaped meridian (cones and a spheroid belly), one of
   them translated by 1e3.
+- The viewer's mate prompt offers a spheroidal face among the faces to
+  pick: `pickable` (`crates/viewer/src/placement.rs`) leaves the kind out
+  while no feature makes one.
 - `mesh::tessellate`, `measure` and STEP export of such a body refuse
   typed (unit 1's refusals) until units 6 to 8.
 
@@ -92,3 +95,5 @@ the sphere's), **stop and report**.
 - 2026-12-24 — Two facts from the spheroid kind (PR 10328), true off the surface, that this unit meets:
   - **The residual's size is no distance.** At the band it is the distance `δ` to first order. Farther outside it is between `δ/(a/c + c/a)` and `δ`. Farther inside it is at least `δ`, so as a clearance it is on the unsafe side.
   - **The inverse is no foot.** A point `δ` off the surface reads the place on its ray from the centre, up to `(a/c + c/a)/2 · δ` from it: 5δ at 10:1. So a point within ε can read a place outside ε. The azimuth is exact. A door that needs a foot brings its own.
+
+- 2026-12-26 — **Split, and brought up to date.** The readers at rest are a unit of their own, `a-spheroid-face-is-read-by-every-reader-at-rest`, on main. What stays here is the revolve: `SweptSeg` (`crates/sweep/src/swept.rs`) learns an ellipse, which `revolve/axis.rs` and `revolve/leg.rs` refuse today as `RevolveError::EllipseUnbuilt` before `classify_segment` sees it; then the two verdicts, the wall, the poles and the interior extremum. Built on PR 10614. The radii are one witness, `geom::SpheroidRadii`, with no margin on `a − c`. "At every lane scalar" reads as every scalar at which validation answers such a profile. The bodies are at rest once both halves are in, and whichever lands second adds the rows that hold it.

@@ -24,16 +24,15 @@
 //! (`BASELINE_FLOOR_MARGIN`, now 4.0e-5): the floor may never be cut
 //! below 2.315e-6, or the datum goes definite-and-clean at 1e-9 and
 //! 1e-12 and the lint stops earning its name. Current clearance: 1.2
-//! decades. `Gate::CarrierLineCircle` is also deliberately NOT an
-//! ε-coupled family — the #99 margin is a model-scale distance, so it
-//! must answer to the metre floor.
+//! decades. `Gate::CarrierLineCircle` answers to the metre
+//! floor: the #99 margin is a model-scale distance.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Point2;
 use geom_core::Tol;
 use geom_core::k_stats::{self, Probe};
-use k_lint::{BASELINE_FLOOR_MARGIN, Reason, is_eps_coupled, lint_sample, zero_arm_usage};
+use k_lint::{BASELINE_FLOOR_MARGIN, Reason, lint_sample, zero_arm_usage};
 use profile::{
     Gate, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via, start, test_support::bulge_loop,
 };
@@ -141,7 +140,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
     // documented: cut the floor below this datum and the two definite
     // rows below go clean.
     assert!(
-        !is_eps_coupled(LINE_CIRCLE.name()) && margin < BASELINE_FLOOR_MARGIN,
+        margin < BASELINE_FLOOR_MARGIN,
         "the baseline floor {BASELINE_FLOOR_MARGIN:e} no longer covers \
          the #99 datum {margin:e} — the litmus contract is broken"
     );
