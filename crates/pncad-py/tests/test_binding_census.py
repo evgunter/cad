@@ -2547,6 +2547,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # How a node reads the line it turns about, held by
+    # `EditError::AxisLine` to choose the way through its sentence gives;
+    # the message says it.
+    "LineReader": INTERIOR,
     # The proof a mesh passed the STL writers' door: the read runs behind
     # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
     # one.

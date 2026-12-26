@@ -3103,8 +3103,8 @@ mod axis_pick_review {
         let len = crate::test_support::len;
         let axis = Pose2Def::moved(
             SketchAxis::Y,
-            [len(0.0), len(0.0)],
-            crate::test_support::ang(0.0),
+            [Dimension::Length; 2].map(pncad::document::Formula::zero),
+            pncad::document::Formula::zero(Dimension::Angle),
         );
         let turns = pncad::document::Formula::literal(0.25, Dimension::Scalar);
         let screw = Node::Sweep {
@@ -3134,6 +3134,7 @@ mod axis_pick_review {
             "{}",
             driver.dump()
         );
+        assert!(!driver.shows("axis: the y axis of Profile, moved"));
         for door in ["Re-pick…", "Flip"] {
             assert!(!driver.shows(door), "{door}: {}", driver.dump());
         }
@@ -3143,7 +3144,11 @@ mod axis_pick_review {
             text: "0.5 mm".to_owned(),
         }]);
         driver.settle().expect("settles");
-        assert!(driver.shows("axis: the y axis of Profile, moved"));
+        assert!(
+            driver.shows("axis: the y axis of Profile, moved"),
+            "{}",
+            driver.dump()
+        );
         let run = driver.session().evaluation().expect("a run");
         assert!(run.value(node).is_some(), "and it builds");
     }
