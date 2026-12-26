@@ -27,3 +27,18 @@ Either:
 - until then, a spiric run edge refuses as a capability gap that ends "not yet", with its own variant or with `RunImageNotYet` re-worded so it does not claim the edge is "none of its own curves".
 
 Either way, a row cuts a torus twice through one wall face and pins the outcome at `f64` and at `Interval`.
+
+## Read 2026-12-26 (nothing run)
+
+The walk this row cites is gone: neither `face_azimuth_images` nor
+`chart_azimuth_range` is in `crates/`. Its successor,
+`chord_join::chart_island_region`, refuses every face but a cylinder before
+it lifts a run (`ring_island_unread`), and its docs send a sphere, a cone
+and a torus face to `path_island_winding`, which winds without a chart. So
+a spiric run edge on a torus wall likely no longer asks for an azimuth box,
+and the ending in the title is not reached that way.
+
+`Pcurve::closed_form_span_box` still answers `None` for `Pcurve::Spiric`.
+What is left to check is the second half of "Done when": whether a row cuts
+a torus twice through one wall face at `f64` and `Interval`. That was not
+searched for. If one does, or once one is added, this row looks done.

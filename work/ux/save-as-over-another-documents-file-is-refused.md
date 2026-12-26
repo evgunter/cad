@@ -40,3 +40,16 @@ returns with words a person can act on. A document that other
 documents use as a part is the case that wants care.
 
 The refusal lives on PYDOOR's ground (`crates/pncad/src/workspace.rs`); the row is filed here for what the GUI says and offers, and a change to the refusal itself goes to PYDOOR.
+
+## Read 2026-12-26 (nothing run)
+
+Is the index the only thing in the way? No, the refusal is made twice
+(`crates/pncad/src/workspace.rs`): `save_at_path` refuses where the index
+gives the path to another id, and the landing below it refuses again where
+the file's own header names another id. So dropping the old document from the
+index does not by itself let the save land; replacing needs a yes that
+reaches both.
+
+`Replaces`, which the save already takes, does not carry one: its
+`Replaces::Head` is a head expected of the *same* document, and is compared
+only after the header's id has matched.

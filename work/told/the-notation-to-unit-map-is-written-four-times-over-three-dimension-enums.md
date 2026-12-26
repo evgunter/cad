@@ -34,3 +34,12 @@ arm). Not folded in PR 7229: it renames a public `geom-core` enum
 that `profile` and the sweeps' payloads name.
 `three-dimensions-do-not-cover-the-sentences-already-in-the-tree`
 changes the same enum and should land first or with it.
+
+## Read 2026-12-26 (nothing run)
+
+Whether the four copies still stand: they do not. `quantity::Notation::unit_of` (`crates/quantity/src/notation.rs`) takes a `UnitQuantity`, which is the fold this row proposes, and the readers go through it:
+- `geom_core::Dimension::unit` (`told.rs`) is `notation.unit_of(self.quantity())`, with `Dimension::quantity` and its inverse `Dimension::of` the one mapping.
+- `WorkingNotation::unit` (`crates/viewer/src/props.rs`) is `dimension.quantity().map(|measured| self.unit_of(measured))`, over `editor_core::Dimension::quantity` (`expr.rs`), which answers `None` for a count.
+- `viewer::readout::dimension` is `geom_core::Dimension::of(unit.quantity())`.
+
+Three enums remain, each mapped to `UnitQuantity` once, which is the row's second allowed shape. The row looks done; what is left is to confirm that nothing else was wanted and close it.

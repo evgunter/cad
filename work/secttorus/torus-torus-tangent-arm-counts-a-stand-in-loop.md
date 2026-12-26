@@ -87,3 +87,11 @@ Until then, the one reader that needs a whole-section claim
 exemption) reads `pair_section::coaxial_tangent_circle` beside the
 count. That is the pair's own coaxial pose deciding tangency along one
 parallel, which for these meridians is the whole section.
+
+## Read 2026-12-26 (nothing run)
+
+Question: how much of the typed split exists now? A part, on the component's carrier and not on `Components`.
+- `ClassCarrier::Tangent(parallel)` (`crates/geom-brep/src/pair_section.rs`) is a tangency whose locus the pose certifies. A stand-in is `ClassCarrier::Unminted(NoCarrier::Tangent)`, from `tangent_component` (`pair_section/torus.rs`). The coaxial sphere × torus, cylinder × torus and cylinder × sphere arms give the first.
+- Both still sit in `Components::Counted`, whose doc says "these, and no others". The `(Parallel | General, Tangent)` arm of `torus_torus`, `cone_torus.rs`'s `KtStance::Apart(Tangent)` arm and `plane_torus.rs`'s `PtStance::Tilted(None)` arm still list the stand-in there.
+- **`Unminted(Tangent)` does not itself mean stand-in.** The coaxial `Sign::Zero` arm of `torus_torus` lists `tangent_component(None, [true, true])`, which looks like one whole parallel given no carrier (`PairPose::tangent_parallel` answers `None` for a torus pair). `pair_section.rs`'s cylinder × sphere figure-eight carries it too. So the split cannot be read off the carrier as it stands.
+- `section_cert::lone_tangent_parallel` no longer reads `coaxial_tangent_circle` beside the count: it reads `PairPose::tangent_parallel`, and checks the count only in a debug assertion.

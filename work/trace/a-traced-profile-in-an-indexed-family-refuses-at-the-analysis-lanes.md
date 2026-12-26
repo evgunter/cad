@@ -28,3 +28,21 @@ own nominal evaluation. One way is for the member pass to evaluate the
 member at the nominal bindings once, as `evaluate_at_descent` does for
 the whole document. A test then draws a traced boss inside an indexed
 family and evaluates it at the Interval lane.
+
+## Read 2026-12-26 (nothing run)
+
+Does the gap still stand, now that the code it cites has moved? Yes.
+`LaneEnv` holds no nominal results any more. They are passed to `eval_node`
+as `beside`, and the refusal is now made in one place: the `eval_family`
+closure in `crates/editor-core/src/eval/mod.rs` calls `eval_node` with
+`(op_env, None)`, under a comment that says a member reading a trace
+"resolves at the nominal lane alone". `None` leaves `traces.faces` empty, and
+`crates/editor-core/src/trace.rs` turns that into `TraceStepFault::Undrawn`.
+Two of the parts a repair needs are already there. `eval_family`
+(`eval/members.rs`) binds each member's index into the nominal environment
+too, and passes it on as the member's `LaneEnv::nominal`. The whole document's
+nominal evaluation (`nominal_ev`) is built wherever `doc_reads_a_trace` holds
+at such a lane, so it holds this family, member by member.
+What is missing is a `Results` over that evaluation seen from one member, as
+the lane's own results are by `overlay.at(&bound)`. So a second evaluation
+of the member is likely not needed. Not looked at: how the overlay is typed.

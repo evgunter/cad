@@ -69,7 +69,8 @@ Which items still hold on current main (`crates/topo/src/injective.rs`):
   arm for `Reflex`), not by one `match`. `leaves_graph` still wraps `leaving`
   for `present_wall` alone, its only call site. `RunOn`, `RunEnd`,
   `Curved::run`, `On::run` and `Graph::run` (now a `GraphRun`) all remain.
-- **Partly out of date.** `docs/predicate-dimension-audit.md` still names
-  `leaves_graph`. The two `SELF_INTERSECTION_*` names do not occur in it.
+- `docs/predicate-dimension-audit.md` still names `leaves_graph`. It has rows
+  for `self_intersection_column` and `self_intersection_graph`; whether they
+  list the quantities this row says were gained was not compared.
 
 Not looked at: the mutants, and the proof's steps at `present_corner`.

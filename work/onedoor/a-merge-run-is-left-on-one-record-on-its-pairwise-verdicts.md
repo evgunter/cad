@@ -26,3 +26,18 @@ rather than shipping wrong. Wanted: the run's verdict read once over
 the run (the merge's token's extent), refusing with the coincidence
 decision's lever where it is in band, or a ruling that pairwise reading
 suffices for a run.
+
+## Read 2026-12-26 (nothing run)
+
+`Body::one_record_of_run` no longer exists. `merge_coplanar_faces_staged`
+(`merge_faces.rs`) still joins a run's faces pair by pair
+(`faces_continue`), but the act now takes one token for the whole run:
+`Body::class_token` (`one_record.rs`) collects each record the run wears
+with the closure of faces it would move, and `mint` keeps a record only if
+it holds every cell the act moves, else `ClassUnheld`, which the merge
+returns as `MergeCoplanarError::ClassUnheld`. That looks like the first of
+the two outcomes the row asks for. The refusal carries its lever too:
+`ClassUnheld::refusal` gives the worst cell's margin where the reading is
+in band or only bounded, with `CLASS_LEVER` ("tighten ε below the gap
+between the faces, ..."). By reading, nothing the row asks for is left, so
+the next step is to check it against its owner's intent and close it.

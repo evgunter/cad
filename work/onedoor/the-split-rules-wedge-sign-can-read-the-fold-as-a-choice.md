@@ -34,5 +34,8 @@ Its order is smooth or not first (`spline_edge_smooth` for a spline
 sector, else `classify_dihedral`), then `enters_material_at_reach`, whose
 arm is `folded_lever_arm`, or the plain extent for a spline. So a move onto
 the fold must also carry the spline arm, which this row does not list, and
-it changes the station on every edge whose faces are both tangent-read, if
-the fold's schedule does not include the vertex (not read).
+it changes the station on every edge whose faces are both tangent-read:
+the fold reads `geom_brep::dihedral::interior_stations`, which leaves out
+both ends of the edge. The fold can also answer `WedgeVerdict::Mixed`,
+where stations disagree, which a one-point reading never does; the split
+has no arm for that today.

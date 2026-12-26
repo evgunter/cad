@@ -64,3 +64,23 @@ them red).
 
 **That fix read the tangent in a selection, and is replaced (MSOLVE, 2026-12-24,
 `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`):** DL5.3 has a dual select on its value alone, so `zero_everywhere` reads a dual's value, and the aligned branches are written so that their tangent flows. DL5.3 rules out "What would fix it" above for the same reason: a general spelling chosen by the tangent makes a seeded build take another construction than the plain one.
+
+## Read 2026-12-26 (nothing run)
+
+The "can drop" group as the code stands (DL5.3 has a dual select on its
+value, so the question at each is whether the taken branch keeps the tangent):
+- `Ray::start_point`, `from_start` and `past_start`
+  (`crates/geom/src/curves.rs`) still return the origin, `reach` and `at`
+  where the start's value is zero. The tangent of the start is lost.
+  `Ray::new` starts at `T::zero()`, which has none; only `Ray::starting`
+  can bring one. Its production callers are `ray_crossings`
+  (`crates/topo/src/solid_contain.rs`) and two sites in
+  `crates/topo/src/side_reader.rs`.
+- `Tube::new` (`crates/geom/src/cover.rs`) now picks a label, `Hub::Centre`
+  or `Hub::Core`, and keeps `major` in the tube. The tangent is dropped
+  where `Tube::hub` answers `Around::Point`, not in the constructor.
+- `bulge_leg` (`crates/profile/src/lib.rs`) is unchanged, and `arc_bulge`
+  (`crates/profile/src/path.rs`) has the same shortcut, which this row does
+  not list: a bulge of value zero returns `None`, a line.
+- `ahead_of` (`crates/topo/src/solid_contain.rs`) is a new caller and is
+  safe: it works on the value channel.

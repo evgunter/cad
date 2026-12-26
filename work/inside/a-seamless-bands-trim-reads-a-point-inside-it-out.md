@@ -32,3 +32,23 @@ The plane × cylinder loops name no witness, as the guard's hand classifier neve
 ## Done when
 
 The trim placement of a point inside a seamless band reads `In`, or refuses. A row pins it: the witness above, placed on `seamless_band(-1.0, 1.0)`.
+
+## Read 2026-12-26 (nothing run)
+
+- Is the `Out` a reader's fault? Likely the fixture's. `seamless_band`
+  (`crates/topo/src/boolean/section_cert_rows.rs`) winds both rims the same
+  way round. `full_rim` states each circle about `+z`, and `mef` leaves
+  `he_plus` (carrier-forward) in the OLD loop (`crates/topo/src/euler.rs`,
+  "`he_plus`: ... in the OLD loop"), at the lone site and at
+  `he1 == he2` alike. Both old loops are the band's.
+- `ruled_region` puts the face along `N × τ`. With `N` outward and both rims
+  counter-clockwise that is `+z` at each: above the bottom rim, which is the
+  band, and also above the top rim, which is outside it. So a path that
+  reaches the top rim first would read a point of the band `Out`, and one
+  that reaches the bottom rim first `In`.
+- `test_support_fixtures::seamless_drum` builds the same shape of wall with
+  its rims wound opposite ways, and says so in its doc.
+- `test_support_fixtures::seamless_band_on_cone` has the same `mef` steps as
+  `seamless_band`; its rims' axes (`cone_rim`) were not read.
+- Next step: place the row's witness on `seamless_drum`'s wall. `In` there
+  would make this row a mis-wound fixture and not a soundness class.

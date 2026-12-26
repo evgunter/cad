@@ -134,3 +134,11 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+How many of the 42 "production" lines are production: 24. 14 sit in files declared as modules under `#[cfg(test)]`, several through `#[path = "..."]` (`curved_lane_spline_rows.rs`, `offer_rows.rs`, `section_cert_rows.rs`, `section_cert_axis_pose_rows.rs`, `pierce_rows.rs`, `one_record_rows.rs`, `cone_pair_search.rs`, `iso.rs` or its like, `tier3_tests.rs`). Four were in `link/cone_fuzz.rs`, which is no longer there.
+
+The rest, by file: `shell.rs` 10, `replace_face.rs` 7, `session_box.rs` 3, `props.rs` 2, `contain.rs` 1, `euler.rs` 1. I checked each file's module declaration, and did not open each line.
+
+`props.rs` also writes volumes in m³ in its claim refusals and recourses, which Pattern A does not match and `geom_core::Dimension` has no arm for. That part waits on `three-dimensions-do-not-cover-the-sentences-already-in-the-tree`.

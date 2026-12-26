@@ -15,3 +15,16 @@ Found by the r1 review of PR 7225 (MINOR 2) and filed by that PR's lane.
 **The shape of a fix.** Candidates where the face's net is extreme along each axis, each projected onto the face (`spline_region::spline_face_placement` places a point and reports its in-trim foot), kept where placed on the face; or the net's extreme control points' feet. Either gives points on the face from below.
 
 **Why P2.** With no point read on a spline face, a body past the box by a spline face alone is refused as a limit rather than as past it. That is the right body refused for the wrong reason, and its recourse (move the geometry) is the same. No valid body's verdict moves, so this is the message's precision, not the box's.
+
+## Read 2026-12-26 (nothing run)
+
+- The same gap holds on a spheroid: `cover::carrier_crests`
+  (`crates/topo/src/cover.rs`) returns `None` for `Surface::Spheroid` beside
+  the two spline kinds, so `face_extreme_points` is empty there too. Its
+  comment says only that the crests "are not built"; a spheroid's have a
+  closed form.
+- The door for a candidate exists: `cover::inside_face` answers whether a point
+  of the face's surface is decided inside it, and `spline_face_placement`
+  returns the in-trim foot with an `In`. What is missing is only the source of
+  candidate points. `face_extreme_points` filters `Crest`s, so a net's feet
+  would need to enter beside them.

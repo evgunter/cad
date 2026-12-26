@@ -24,3 +24,27 @@ it reads is worked out, so the editor should ask whether those nodes
 stand as the committed document has them, and not whether the whole run
 has landed. That is the per-node state that the store of results
 (`work/doctail/evaluation-has-no-resident-cache.md`) gives the viewer.
+
+## Read 2026-12-26 (nothing run)
+
+**The cause named above is gone, for the change in the row.**
+
+- The tool in `crates/viewer/src/pane/create.rs` no longer asks
+  `session.busy()`. It asks `DocSession::run_for_draft`
+  (`crates/viewer/src/session.rs`), which waits only for the nodes that
+  `PlacementEditor::reads` names.
+- A run that ran out of its budget now lands with what it has
+  (`DocSession::land_part_way`, `Reach::Stopped`), at the document's own
+  generation; `a_run_that_stopped_is_drawn_and_leaves_nothing_pending`
+  (`crates/viewer/src/app.rs`) asserts that for both ways of stopping. So a
+  draft whose nodes settled before the stop is likely offered. No test found
+  opens the placement editor over such a run.
+
+**One part still waits on the whole run.** `DocSession::relating` answers
+`None` while `busy()`, and `relating_shown` then shows the last answer as not
+to be pressed. `busy()` stays true of a stopped run, so the acts that relate a
+draft's bodies between two spaces are never pressable there.
+
+Next step: a test of "a new space" over a stopped run, and `relating` asked by
+the nodes it reads. If `relating` gets a row of its own, this one can close on
+that test.

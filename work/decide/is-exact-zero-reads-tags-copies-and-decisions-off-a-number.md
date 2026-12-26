@@ -123,3 +123,19 @@ learns no identity and stores the same real either way.
 2026-12-13).** `pcurve_cache.rs` `cylinder_rim_axial` no longer skips
 its decision on exact zeros: both lanes decide and log
 `pcurve_cylinder_chart_axial`.
+
+
+## Read 2026-12-26 (nothing run)
+
+One "not checked" of class 1: `Tube::new` (`geom` `cover.rs`) takes `major`
+as an argument, and its comment gives the zero's meaning ("no spine (a
+sphere): its core circle is its centre"). It already turns the read into a
+variant, `Hub::Centre` or `Hub::Core`, so a caller that says which it is
+would remove the read. Its callers were not traced.
+
+Non-test callers that the classes above do not name, by a search:
+`topo` `solid_contain.rs` (`ray.start()`, class 1's ray), `geom-core`
+`period.rs` (`x - lo` and `x - hi`, class 2's domain end, now what
+`spline_known::corners` reads as `period::domain_end`), `geom-brep`
+`chart_cover.rs` (two), `contact.rs` (`a - b`), and `certify.rs`
+(`param_end - param_start`, an empty span).
