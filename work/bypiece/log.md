@@ -119,3 +119,16 @@
   changes alone follows, then the merge.
 - **PR 11151**: the three faults of behaviour are fixed, and flat pieces
   are read exactly; its last red rows are in hand.
+
+## 2026-12-26, 02:00Z: PR 11151's confirming read
+
+- **NOT-MERGEABLE-AS-IS**, for two overlaps that go unsaid. A slab through a
+  chamfer's fill reads clear, since the new exact reading takes an edge's
+  ends in the wrong order. And small pieces inside what a turn of two edges
+  adds are never read. The second may be older than the PR and may hide a
+  feature of the solid itself: the lane tests that on main first.
+- No false certain overlap in about 4,000 random scenes.
+- **PR 11074**: the wrong `∪` now refuses. A check of the changes alone and
+  the last suites run on one head.
+- **The rest within the fill** (P1, `bypiece/blend-rest-within-fill`) builds
+  in its scenes; it waits for PR 11151's fixes.
