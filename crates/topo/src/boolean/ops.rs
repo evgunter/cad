@@ -2586,12 +2586,14 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // A face past an end of a screw's wall meets it on its boundary alone,
     // whose edges the sweep reads.
     {
-        use super::screw_parts::{Part, past_a_screws_end};
+        use super::screw_parts::{Part, screw_heights};
         let past = |wall, part| {
-            past_a_screws_end(wall, part, band).map_err(|diag| BooleanError::Escalated {
-                decision: BooleanDecision::ScrewStand,
-                diag,
-            })
+            screw_heights(wall, part, band)
+                .map(|heights| heights != geom_brep::screw_stand::Heights::Shared)
+                .map_err(|diag| BooleanError::Escalated {
+                    decision: BooleanDecision::ScrewStand,
+                    diag,
+                })
         };
         if past((a, fa.face), (b, Part::Face(fb.face)))?
             || past((b, fb.face), (a, Part::Face(fa.face)))?

@@ -791,18 +791,24 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                     continue;
                 }
                 let why = {
-                    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+                    use geom_brep::screw_stand::{Heights, ScrewStand, screw_stand};
                     let of = |b: &Body<T>, f| b.proven_face(f).expect_described().clone();
                     match screw_stand(&of(body, face), &of(other, other_face), band) {
                         Some(Ok(
                             ScrewStand::Clear | ScrewStand::Row { .. } | ScrewStand::Columns(_),
                         )) => continue,
-                        Some(Ok(ScrewStand::Crosses)) => {
-                            use super::screw_parts::{Part, past_a_screws_end};
+                        Some(Ok(stand @ (ScrewStand::Along | ScrewStand::Crosses))) => {
+                            use super::screw_parts::{Part, screw_heights};
                             let part = (other, Part::Face(other_face));
-                            match past_a_screws_end((body, face), part, band) {
-                                Ok(true) => continue,
-                                Ok(false) => PairGap::ScrewCrosses,
+                            match screw_heights((body, face), part, band) {
+                                Ok(Heights::Apart) => continue,
+                                // A wall that runs along a cylinder meets it
+                                // at an end in a whole stretch of its rim,
+                                // smoothly, which no arm reads.
+                                Ok(Heights::Touch) if matches!(stand, ScrewStand::Crosses) => {
+                                    continue;
+                                }
+                                Ok(Heights::Touch | Heights::Shared) => PairGap::ScrewCrosses,
                                 Err(diag) => PairGap::ScrewUndecided(diag),
                             }
                         }
@@ -4806,8 +4812,8 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
     (y, wall): (&Body<T>, FaceKey),
     band: Band,
 ) -> Result<Option<AgainstScrew<T>>, BooleanError> {
-    use super::screw_parts::{Part, past_a_screws_end};
-    use geom_brep::screw_stand::{ScrewStand, screw_stand};
+    use super::screw_parts::{Part, screw_heights};
+    use geom_brep::screw_stand::{Heights, ScrewStand, screw_stand};
     let surface = y.proven_face(wall).expect_described();
     if surface.screw().is_none() {
         return Ok(None);
@@ -4827,13 +4833,13 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
             _ => {}
         }
     }
-    let past = past_a_screws_end((y, wall), (x, Part::Edge(edge)), band).map_err(|diag| {
+    let heights = screw_heights((y, wall), (x, Part::Edge(edge)), band).map_err(|diag| {
         BooleanError::Escalated {
             decision: BooleanDecision::ScrewStand,
             diag,
         }
     })?;
-    if past {
+    if heights != Heights::Shared {
         return Ok(Some(AgainstScrew::Boundary));
     }
     // cover-reader: refuses — an edge's cover's heights along a wall's axis: looser reads more of the wall's columns, which hold no more meetings

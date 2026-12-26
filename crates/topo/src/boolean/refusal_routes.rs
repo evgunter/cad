@@ -66,7 +66,7 @@ pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are
 
 /// [`BooleanDecision::ScrewStand`]'s subject.
 const SCREW_STAND: &str = "whether a face keeps clear of a screw's wall or cuts it square to its \
-                           axis, and at which height";
+                           axis or round about it, and where";
 
 /// The corner edge-length lever as a literal, for `concat!`
 /// ([`CORNER_EDGES`]).
@@ -2300,7 +2300,9 @@ pub(in crate::boolean) mod tests {
                 SCREW_STAND,
                 Ending::Lever(
                     "Recourse: move the parts so the face is clearly square to the screw's axis, \
-                     and at an end of its wall or clearly off it, or keeps clear of the wall",
+                     and at an end of its wall or clearly off it, or is round about that axis \
+                     and clearly wider or thinner than the thread is at its crest and at its \
+                     root, or keeps clear of the wall",
                 ),
             ),
             BooleanDecision::WallRoots(WallRung::Discriminant) => (

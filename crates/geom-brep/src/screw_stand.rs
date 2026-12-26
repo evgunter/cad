@@ -10,7 +10,8 @@
 //! - **A cylinder along the axis** meets it nowhere where it keeps outside
 //!   the farthest that the section reaches, or inside the nearest.
 //! - **A cylinder about the axis** meets it in whole columns of its chart,
-//!   one wherever the section's distance from the axis passes the radius.
+//!   one wherever the section's distance from the axis passes the radius. A
+//!   section that stays at the radius for a part runs along the cylinder.
 //!
 //! Two bounded parts of the pair are read by their heights along the axis
 //! alone ([`screw_parts`]): a part past an end of the wall's meets it
@@ -73,6 +74,10 @@ pub enum ScrewStand<T> {
     /// They meet in whole columns of the wall's chart, one or more, in
     /// order along the section.
     Columns(Vec<ScrewColumn<T>>),
+    /// The surface is a cylinder about the axis, and the wall runs along it or
+    /// touches it: its section stays at the radius for a part, or comes to it
+    /// and turns back.
+    Along,
     /// None is decided: they may cross in any other way.
     Crosses,
 }
@@ -161,6 +166,18 @@ pub fn screw_rows_near<T: Decide>(
     (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
 }
 
+/// How two bounded parts stand to each other along a screw's axis
+/// ([`screw_parts`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heights {
+    /// A gap parts them.
+    Apart,
+    /// They share the height of one plane alone, to within the band.
+    Touch,
+    /// They share more, or none of that is decided.
+    Shared,
+}
+
 /// **Whether a bounded part of a screw's wall and a bounded part of
 /// anything else share no height along the axis but that of the plane
 /// between them**: `wall` and `other` are the least and the greatest height
@@ -169,7 +186,7 @@ pub fn screw_rows_near<T: Decide>(
 ///
 /// A row of the wall is a section at one height, so the wall's part is
 /// highest and lowest on its boundary, to within what the net is off its
-/// rows' heights. Where this answers `true` the two meet on the boundary of
+/// rows' heights. Where they do, the two meet on the boundary of
 /// each, if at all, and never inside the wall.
 ///
 /// # Errors
@@ -180,7 +197,7 @@ pub fn screw_parts<T: Decide>(
     wall: (T, T),
     other: (T, T),
     band: Band,
-) -> Option<Result<bool, Indeterminate>> {
+) -> Option<Result<Heights, Indeterminate>> {
     let net = surface
         .approx()
         .filter(|a| a.screw().is_some())?
@@ -189,7 +206,11 @@ pub fn screw_parts<T: Decide>(
     let gap = (other.0 - wall.1).max(wall.0 - other.1) - slack;
     Some(
         decide(ScrewStandRead::Past, Margin::of(gap), band)
-            .map(|s| s != Sign::Negative)
+            .map(|s| match s {
+                Sign::Positive => Heights::Apart,
+                Sign::Zero => Heights::Touch,
+                Sign::Negative => Heights::Shared,
+            })
             .map_err(|e| e.erased()),
     )
 }
@@ -434,7 +455,7 @@ impl<T: Decide> Standing<'_, T> {
         let found = (radius.point_value())
             .and_then(|radius| self.net.columns_at(radius, self.band.escalate()));
         let Some(found) = found else {
-            return Ok(ScrewStand::Crosses);
+            return Ok(ScrewStand::Along);
         };
         let mut columns = Vec::with_capacity(found.len());
         for column in found {

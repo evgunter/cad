@@ -819,7 +819,7 @@ pub(super) fn classified<T: Decide>(
             let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
             return lane.spline(pose, band);
         }
-        Some(Ok(ScrewStand::Crosses)) => {
+        Some(Ok(ScrewStand::Along | ScrewStand::Crosses)) => {
             geom::surfaces::screw::screw_took_general_route(&pose.wall, "the section of a pair");
         }
     }
