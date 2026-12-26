@@ -20,8 +20,8 @@ interval evaluation over the cell, for every carrier kind. On a spline
 chart that is `NurbsSurface::eval` at a wide parameter, whose basis
 enclosures lose the partition of unity: over a cell that holds a whole
 knot span the reach is the whole line (the curve case measured in
-`work/nurbs/nurbs-curve-interval-eval-loses-the-partition-of-unity-over-a-wide-t.md`;
-`work/nurbs/nurbs-interval-ders-at-a-wide-parameter-grows-with-translation.md`
+`work/curve/nurbs-curve-interval-eval-loses-the-partition-of-unity-over-a-wide-t.md`;
+`work/curve/nurbs-interval-ders-at-a-wide-parameter-grows-with-translation.md`
 is the surface `ders` face). The cell is then `Undecided`, which is
 sound, and a smaller cell inside one span reads finite but several
 times too wide.

@@ -239,7 +239,7 @@ fn posed(
 /// session box is refused, typed (`PastReach`), by the reach door
 /// ([`reads_within_reach`]); the base read it `On` through the run's
 /// rounding reach, which ONEROUND hands down
-/// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+/// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
 /// Most poses at scale 1e3 pass it. Each scale, band and offset also
 /// reads one thin torus posed inside the box `On`.
 ///
@@ -405,7 +405,7 @@ const DOOR_SPAN: (f64, f64) = (0.3, 2.1);
 
 /// The reach the within-band reader reads a stored frame within: the
 /// door's own, the session box until the run's reach is handed down
-/// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+/// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
 use crate::curve_face::pose::STORED_FRAME_REACH;
 
 /// The span's lever from the torus's stored centre, as the reach door
