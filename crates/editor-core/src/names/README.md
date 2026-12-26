@@ -384,8 +384,9 @@ lines.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
-  its faces bound none of those edges. A face that bounds no line there
-  is not cited.
+  its faces bound none of those edges. So is a seam along which a cut
+  united its tool's parts (`[topo.cut-material]`). A face that bounds no
+  line there is not cited.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward
@@ -457,11 +458,6 @@ and mostly in some member orders only. It happens
   side. On straight edges the kernel says which edges share a line, and the
   wall is found
   (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
-- where several tools together divide a face along a line, each touching the
-  face there without taking area from it. Only the cut that completes the
-  division records the line, so the pieces cite that tool's walls alone, and
-  the tools' order decides which tool that is
-  (`work/borders/a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only.md`);
 - where tops a fraction of ε apart stand under a leaning wall, since the
   finished body itself then differs by member order
   (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).

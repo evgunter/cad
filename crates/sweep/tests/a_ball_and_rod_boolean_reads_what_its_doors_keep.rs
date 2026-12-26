@@ -109,14 +109,11 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
 /// higher ratio. The 170 is fitted to the counts at three ε and not
 /// traced; the windows at the views' ends would account for it.
 ///
-/// The count holds what a test build's check of a held reading cuts
-/// (`geom_core::k_stats::replay_or_derive`), all of it again: a cut for
-/// each of the loop's spans for the rod and two for the stub, but for 4
-/// and 8 spans. With it the ratio is 0.97 for the rod and 1.19 for the
-/// stub at ε 1e-6, and 0.78 to 0.99 at 1e-9 and the least ε; without it,
-/// 0.54 and 0.57, and near a third. Where a view shares none of its
-/// loop's cells it is 4.2 and 3.4 at 1e-6, and 3.8 and 2.8 without the
-/// check (local).
+/// The ratio is 0.54 for the rod and 0.57 for the stub at ε 1e-6, near a
+/// third at 1e-9 and the least ε, and 2.8 to 3.9 where a view shares none
+/// of its loop's cells (local, ε 1e-6 and 1e-9). What a test build's check
+/// of a held reading cuts is not counted
+/// (`geom_core::k_stats::held_check`).
 fn assert_cut_once(
     geom::test_support::SpeedCuts { certified, read }: geom::test_support::SpeedCuts,
 ) {
