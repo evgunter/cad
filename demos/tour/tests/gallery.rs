@@ -123,11 +123,12 @@ mod tests {
                 doc: demo_tour::impeller::gallery_document(tol),
                 placements: 1,
                 at_rest: 0,
-                // The 24-gon hub's 26 faces, and each blade's three
+                // The hub's two caps and its wall in two seam halves (a
+                // `Circle` loop is two arcs), and each blade's three
                 // outer walls plus its top and bottom.
                 product: Some(Product {
                     solids: 1,
-                    faces: 26 + 6 * 5,
+                    faces: 4 + 6 * 5,
                 }),
                 why: "the union of the hub and the blade group, at the scene's first count; \
                       the union fuses the blade family, so its six blades are one body",
