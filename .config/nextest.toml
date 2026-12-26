@@ -2714,14 +2714,14 @@ failure-output = "immediate-final"
 # An oblique cut through a wrapped keel's tip, checked against its closed form
 # (PR 7421's gate, hosted, alone):
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
-# Poked crowns over every bottom and poke depth, each crossing pair asked
-# alone and each body whole at the at-rest gate's budgets (PR 8707's
 # A cut by a slab that touches itself and what stands on it (a cloud box, opt 0, beside other runs):
 #   1 s  topo::all a_solid_whose_faces_meet_themselves_is_cut_and_stood_on::a_cut_by_what_stands_on_a_slabs_own_touch_builds
 # Faces that hold a point in two cells (hosted runner, alone):
 #   3.5 s  topo census::tests::a_wedge_turned_about_a_point_in_several_cells_shares_what_they_hold
 #   1.2 s  topo census::tests::a_meeting_whose_corners_are_all_at_spikes_on_the_faces_own_wall_is_found
 #   0.31 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat
+# Poked crowns over every bottom and poke depth, each crossing pair asked
+# alone and each body whole at the at-rest gate's budgets (PR 8707's
 # review probe, hosted, at two poses):
 #   20 s  topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded
 # The pierce's readings over a drawn sweep of caps, each placed point's
