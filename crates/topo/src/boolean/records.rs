@@ -712,7 +712,8 @@ impl ContactRecords {
         region: Option<T::RegionLane>,
     ) -> Result<(Self, Vec<Cell>), CarryRefusal> {
         let removed = self.removed_in(lineage, removed);
-        let (out, unread) = self.placed(input, lineage, (&[result], &removed), (band, region))?;
+        let (out, unread) =
+            self.placed(input, lineage, (&[result], Some(&removed)), (band, region))?;
         let [out] = <[Self; 1]>::try_from(out)
             .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok((out, unread))
@@ -861,21 +862,24 @@ impl ContactRecords {
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<Vec<Self>, CarryRefusal> {
-        let (out, _) = self.placed(input, lineage, (sides, &[]), (band, region))?;
+        let (out, _) = self.placed(input, lineage, (sides, None), (band, region))?;
         Ok(out)
     }
 
-    /// [`Self::carried_onto`], removed members read in `removed`, with the
-    /// cells it left unread ([`Self::carried_through_removing`]).
+    /// [`Self::carried_onto`], and for the door that names what it `removed`,
+    /// the members read there and the cells left unread handed back
+    /// ([`Self::carried_through_removing`]).
     fn placed<T: crate::props::AtRestPolicy>(
         &self,
         input: u32,
         lineage: &crate::Lineage,
-        (sides, removed): (&[&Body<T>], &[RemovedIn<'_, T>]),
+        (sides, removed): (&[&Body<T>], Option<&[RemovedIn<'_, T>]>),
         (band, region): (geom_core::Band, Option<T::RegionLane>),
     ) -> Result<(Vec<Self>, Vec<Cell>), CarryRefusal> {
         let rows: Vec<[Cell; 2]> = self.rows.iter().map(|r| r.cells()).collect();
         let mut confirms = Confirms::new(sides.len());
+        confirms.unread = removed.map(|_| Vec::new());
+        let removed = removed.unwrap_or_default();
         let landed = landings(
             &rows,
             lineage,
@@ -901,7 +905,7 @@ impl ContactRecords {
                 Cites::one(Backing::Carried { input, record }),
             ));
         }
-        Ok((out, confirms.unread))
+        Ok((out, confirms.unread.unwrap_or_default()))
     }
 
     /// These records with every citation mapped through `f`, each to
@@ -1050,9 +1054,11 @@ struct Held {
 pub(crate) struct Confirms<'b, T: crate::props::AtRestPolicy> {
     sides: Vec<Option<crate::census::RecordConfirm<'b, T>>>,
     removed: Option<crate::census::RecordConfirm<'b, T>>,
-    /// The cells of a side that a landing left unread, the touch being
-    /// settled by what the op removed ([`landings`]).
-    unread: Vec<Cell>,
+    /// The cells of a side that a landing left unread, the touch being settled
+    /// by what the op removed ([`landings`]), where the caller is handed them
+    /// ([`ContactRecords::carried_through_removing`]). `None` where it is not,
+    /// and such a row refuses.
+    unread: Option<Vec<Cell>>,
 }
 
 impl<'b, T: crate::props::AtRestPolicy> Confirms<'b, T> {
@@ -1098,7 +1104,7 @@ impl<T: crate::props::AtRestPolicy> Confirms<'_, T> {
         Self {
             sides: (0..sides).map(|_| None).collect(),
             removed: None,
-            unread: Vec::new(),
+            unread: None,
         }
     }
 }
@@ -1337,8 +1343,8 @@ fn faces_beside(
 /// where:
 ///
 /// - its touch is found on a member its cells' divisions name removed,
-///   whatever a pair of kept cells leaves unread (those cells are then
-///   answered as unread),
+///   even where a pair of kept cells does not read, if the caller is handed
+///   those cells to read ([`ContactRecords::carried_through_removing`]),
 ///   each member against every cell `removed` holds of the other record
 ///   cell, in `removed`'s body, read for the touch's presence whatever
 ///   class the census would give it there
@@ -1633,8 +1639,11 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                 Err(refusal) => unread = unread.or(Some(refusal)),
             }
         }
-        if on_removed {
-            confirms.unread.extend(kept_unread.iter().flatten());
+        if on_removed && kept_unread.is_empty() {
+            continue;
+        }
+        if on_removed && let Some(unread) = &mut confirms.unread {
+            unread.extend(kept_unread.iter().flatten());
             continue;
         }
         if let Some(&cells) = kept_unread.first() {

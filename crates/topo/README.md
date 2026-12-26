@@ -879,9 +879,9 @@ into pieces, or *removed*. One carry reads that, for every operation:
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies. An
   operation that removes part of a cell names that part and the body it cut
-  it in, and the touch is read against it there. A touch found there is
-  settled, whatever a piece that was kept leaves unread, and the operation's
-  gate then reads that piece afresh.
+  it in, and the touch is read against it there. Where the touch is there and a
+  kept piece does not read, the record goes for an operation whose gate then
+  reads that piece afresh, as a blend's does, and refuses for any other.
   Otherwise it is stale. A cell that was not accounted for refuses.
 - **A cut copies a cell that lies on it once for each run of material
   that the cell bounds there**, and says so where it makes the copy.
