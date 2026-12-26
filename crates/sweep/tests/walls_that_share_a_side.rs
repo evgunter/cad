@@ -12,7 +12,7 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::test_support::{no_event_section_report, pinned_volume};
-use topo::{AtRestBody, BooleanError, BooleanResult, FaceKey};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, FaceKey};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -273,29 +273,53 @@ fn a_boss_flush_with_a_corner_unites() {
 }
 
 /// **A boss whose edge ends near the plinth's corner unites to the right
-/// volume or refuses**, inside the corner and past it, at half a zero of the
-/// band, 3 and 30, in either order.
+/// volume where the two are one point, and refuses by type past that**,
+/// inside the corner and past it, in either order. At nine tenths of a zero
+/// the corners are one point too, and the union refuses. In the band the
+/// boss's corner is undecided. At 30 zeros it is plainly off the corner, and
+/// the edge's crossings beside it are not settled
+/// (`work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md`).
 #[test]
 fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
+    type Refusal = fn(&BooleanError) -> bool;
+    let near: Refusal = |e| {
+        matches!(
+            e,
+            BooleanError::CurvedPairUnsupported { .. }
+                | BooleanError::EdgeUndescribed { .. }
+                | BooleanError::SplineCrossingUnsettled { .. }
+        )
+    };
+    let undecided: Refusal = |e| {
+        matches!(
+            e,
+            BooleanError::Escalated {
+                decision: BooleanDecision::Containment { .. },
+                ..
+            }
+        )
+    };
+    let apart: Refusal = |e| matches!(e, BooleanError::SplineCrossingUnsettled { .. });
     let low = plinth();
-    let read = |what, b: &AtRestBody<f64>| pinned_volume(what, b, tol());
-    let l = read("low", &low);
-    for k in [0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
-        let high = boss(0.2, 1.0 + k * tol().eps());
-        let h = read("high", &high);
-        for (order, a, b) in [("low ∪ high", &low, &high), ("high ∪ low", &high, &low)] {
-            let Ok(whole) = topo::union(a, b, tol()) else {
-                println!("{k} zeros, {order}: refused");
+    for (k, refusal) in [
+        (0.5, None),
+        (0.9, Some(near)),
+        (3.0, Some(undecided)),
+        (30.0, Some(apart)),
+    ] {
+        for k in [k, -k] {
+            let high = boss(0.2, 1.0 + k * tol().eps());
+            let what = format!("{k} zeros");
+            let Some(refusal) = refusal else {
+                unite_as(&what, &low, &high, 11);
                 continue;
             };
-            println!("{k} zeros, {order}: built");
-            let v = read(order, &body(order, Ok(whole)));
-            let pad = v.volume_pad + l.volume_pad + h.volume_pad + 1e-12;
-            let off = (v.volume - l.volume - h.volume).abs();
-            assert!(
-                off <= pad,
-                "{k} zeros, {order}: {off:e} off, within {pad:e}"
-            );
+            for (order, a, b) in [("low ∪ high", &low, &high), ("high ∪ low", &high, &low)] {
+                match topo::union(a, b, tol()) {
+                    Err(e) if refusal(&e) => {}
+                    other => panic!("{what}, {order}: {other:?}"),
+                }
+            }
         }
     }
 }
