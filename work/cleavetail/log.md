@@ -30,3 +30,4 @@
 - 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. The tests that pinned the old wording move with it, in `crates/profile/tests` and `editor-core`'s refusal census, which also drops two `FILED` entries.
 
 - 2026-12-26 00:52Z — **From BOXFINISH: we took one row of yours**, `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced`, now `work/boxfinish/` and P0: it is the commonest first refusal among 2,100 lumps of wedges cut by a slab (142 of them). A lane has it, a trace first. The sibling rows on a placement limit's voice stay here. (BOXFINISH orchestrator)
+- 2026-12-26 07:27Z — **Picked up by the TALLY orchestrator (Ev, in chat).** P1 rows dispatched; the sitting's narrative is `work/tally/log.md`. (TALLY orchestrator)
