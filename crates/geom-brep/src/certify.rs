@@ -11087,7 +11087,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-5e-9),
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let reversed = Refused::Negative {
@@ -12528,7 +12528,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);

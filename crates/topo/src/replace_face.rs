@@ -230,9 +230,9 @@ use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
-    Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
-    KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
-    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance, WorkNeed,
+    Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate, KERNEL_DEFECT_ENDING,
+    KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag, NOT_YET_ENDING, Point3, Real,
+    Sign, Tol, Vec3, WorkAllowance, WorkNeed,
 };
 
 use crate::attach::{Rechart, Redescription};
@@ -1409,7 +1409,7 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::CarrierLaneUnsupported { what, .. } => write!(
                 f,
-                "an edge beside the face cannot follow the offset: {what}. {NOT_YET_ENDING}"
+                "an edge of the body cannot follow the offset: {what}. {NOT_YET_ENDING}"
             ),
             Self::VertexBeyondRange { .. } => f.write_str(
                 "a corner of the face moves past what a coordinate can hold: its solved points \
@@ -3499,51 +3499,11 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
     };
     let new_mid = carrier.mid_point(t0, t1);
 
-    // **The declaring pushforward travels with the face** (PCURVE
-    // P-1b), and it travels the same way whichever arm below the
-    // edge's description takes — so it is answered once, here, rather
-    // than three times inside the match.
-    //
-    // U2 split what used to be one datum in two. The LOCUS is a chart
-    // image, stated in the chart's own coordinates, so the offset
-    // re-parameterizes the chart and the image needs no transport —
-    // that argument is what let this unit retire the *"not a rigid
-    // translation"* refusal for conventional edges, and it is right.
-    // The DECLARATION beside it is the other half: a `MappedCurve`,
-    // sketch data under a 3-SPACE placement, which is exactly the
-    // thing that must be carried bodily with the face. Before the
-    // collapse that payload WAS the description and went down the
-    // scaffolding arm, which translated it; writing `declared: None`
-    // at its new home silently destroyed it for every edge the fence
-    // had converted.
-    //
-    // The `delta` requirement is the pre-collapse one, unchanged and
-    // for the pre-collapse reason: a pushforward can only be carried
-    // when the offset is a rigid translation of a family that
-    // translates. It is asked for ONLY when a declaration is actually
-    // present and the restated edge keeps it, so an edge whose locus
-    // nothing declared, or whose moved pair the rule reads intrinsic,
-    // still crosses a non-translating offset freely — which is what
-    // the retirement bought, and this keeps it.
-    let carried_declaration =
-        || -> Result<Option<geom_brep::MappedCurve<T>>, ReplaceFaceError<T>> {
-            curve
-                .authority()
-                .declared()
-                .map(|mc| {
-                    let delta = delta.ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-                        edge,
-                        what: "its declared sketch record cannot follow the face, whose offset \
-                               is not a rigid shift",
-                    })?;
-                    translate_mapped(mc, delta).ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-                        edge,
-                        what: "it was swept by a rotation, and its sweep does not shift with the \
-                               face",
-                    })
-                })
-                .transpose()
-        };
+    // The declaring sketch record beside the edge travels with it, and is
+    // asked for only where the restated edge keeps it.
+    let carry =
+        |mc| crate::offset_restate::carried_record(mc, delta, (&carrier, t0, t1), edge, band);
+    let carried_declaration = || curve.authority().declared().map(carry).transpose();
 
     // Whether the section of the moved chart and an untouched neighbour
     // is one this kernel can state.
@@ -3715,60 +3675,9 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
                 }
             }
         }
-        // **A refusal the collapse retired for DERIVED conventional
-        // edges only — narrowed, after the wider claim was published
-        // and proved wrong** (PCURVE P-1b).
-        //
-        // Both `what`s below say the same thing about the same thing:
-        // a pushforward is stated in 3-SPACE, so it has to be carried
-        // bodily with the face it hangs off, and it can only be
-        // carried when the offset is a rigid translation of a family
-        // that translates.
-        //
-        // The wider claim was that a CHART IMAGE is stated in the
-        // chart's own coordinates — the offset re-parameterizes the
-        // chart and leaves the image untouched — so the question does
-        // not arise at all and these refusals stop firing for every
-        // conventional edge at rest. **The premise is right and the
-        // conclusion overreached.** U2 did not delete the pushforward,
-        // it MOVED it: out of the description, into the authority
-        // record beside the image (Q3). The image needs no transport;
-        // the declaration beside it does, and `carried_declaration`
-        // above raises this same statement from that arm. So what the
-        // retirement actually bought is narrower and still worth
-        // having: an edge the KERNEL derived — a seam, an iso
-        // boundary, a cap rim, anything with no declaring sketch
-        // entity — now crosses a non-translating offset freely, where
-        // before it refused.
-        //
-        // The wider claim looked true only because this lane was
-        // silently dropping the declaration (`declared: None`), so
-        // nothing was left to ask the transport question of. That is
-        // recorded rather than quietly narrowed, because it shipped in
-        // this PR as a "verdict that moved" and the two `demos/tour`
-        // teapot rows were re-baselined onto it.
-        //
-        // The arm below is NOT dead code: the scaffolding door is
-        // still real for edges whose surfaces do not exist yet, and it
-        // is unreachable for a body AT REST because tier 3's
-        // transience fence (`ValidationError::ScaffoldAtRest`) refuses
-        // a scaffold there. `demos/tour`'s
-        // `the_not_a_rigid_translation_door_is_unreachable_at_rest`
-        // asserts both halves on the fixtures: no scaffolds (this arm
-        // unreachable) AND declarations present (the other arm is what
-        // answers).
-        EdgeDescription::Scaffold(mapped) => {
-            let delta = delta.ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-                edge,
-                what: "its sketch record cannot follow the face, whose offset is not a rigid shift",
-            })?;
-            EdgeDescriptionSpec::Scaffold(translate_mapped(mapped, delta).ok_or(
-                ReplaceFaceError::CarrierLaneUnsupported {
-                    edge,
-                    what: "it was swept by a rotation, and its sweep does not shift with the face",
-                },
-            )?)
-        }
+        // Unreachable for a body at rest, where a scaffold is refused
+        // (`ValidationError::ScaffoldAtRest`).
+        EdgeDescription::Scaffold(mapped) => EdgeDescriptionSpec::Scaffold(carry(mapped)?),
         // An image in an untouched neighbour's chart: the edge has left
         // the locus it draws and lies on the moved surface and that
         // neighbour, whose pair the rule is asked; it stores what the
@@ -3894,19 +3803,9 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
     untilted(edge, &description)?;
     if let Some((carrier, delta)) = carried_alike(edge, old, (t0, t1), (a, b), band, tol)? {
         // Both charts move, so an image in either has slid within it and
-        // is derived afresh from the moved carrier; a declaration rides
-        // the edge's own rigid shift.
-        let carried = |mc| {
-            let delta = delta.ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-                edge,
-                what: "its declared sketch record cannot follow the face, whose offset is not a \
-                       rigid shift",
-            })?;
-            translate_mapped(mc, delta).ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-                edge,
-                what: "it was swept by a rotation, and its sweep does not shift with the face",
-            })
-        };
+        // is derived afresh from the moved carrier.
+        let carried =
+            |mc| crate::offset_restate::carried_record(mc, delta, (&carrier, t0, t1), edge, band);
         let description = crate::offset_restate::restate(
             description,
             curve.authority(),
@@ -4379,36 +4278,6 @@ fn shift_chart_v<T: Real>(pcurve: &geom_brep::Pcurve<T>, shift: T) -> Option<geo
     })
 }
 
-/// `mapped` under the translation `delta` — the placement's own
-/// translation absorbs it. `None` on the rotation family, whose
-/// trajectory is not a rigid function of the placement's translation.
-pub(crate) fn translate_mapped<T: Real>(
-    mapped: geom_brep::MappedCurve<T>,
-    delta: Vec3<T>,
-) -> Option<geom_brep::MappedCurve<T>> {
-    let shifted = |place: Affine3<T>| Affine3::from_parts(place.linear, place.translation + delta);
-    let source = match mapped.source {
-        geom_brep::MappedSource::PlacedSegment { segment, place } => {
-            geom_brep::MappedSource::PlacedSegment {
-                segment,
-                place: shifted(place),
-            }
-        }
-        geom_brep::MappedSource::ExtrudedPoint { point, place, vec } => {
-            geom_brep::MappedSource::ExtrudedPoint {
-                point,
-                place: shifted(place),
-                vec,
-            }
-        }
-        geom_brep::MappedSource::RevolvedPoint { .. } => return None,
-    };
-    Some(geom_brep::MappedCurve {
-        source,
-        range: mapped.range,
-    })
-}
-
 /// `faces` onto one fresh chart, `slot`, each keeping the material
 /// side it has now. The chart in `slot` is the old one moved, and its
 /// normal moved with it (an offset leaves the normal, a draft turns it
@@ -4754,62 +4623,30 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                     t_new
                 }
             };
-            // **The door RE-STATES the sketch datum; it does not
-            // patch the carrier around it.** The datum is the placed
-            // segment whose pushforward determined this locus, and it
-            // has to end where the edge now ends.
-            //
-            // **Both homes of that datum, since PCURVE P-1b.** It
-            // still IS the description while an edge is transient
-            // (the scaffolding door), and on an edge AT REST it is the
-            // AUTHORITY record beside a chart image (U2 Q3). Moving
-            // only the first was this unit's own miss: an at-rest cap
-            // seam re-anchored fine and kept a `declared` segment that
-            // still ended at the wall's OLD radius — a provenance
-            // record contradicting the geometry it claims to have
-            // determined. `verbs_offd::the_untouched_cap_seams_are_
-            // re_anchored` reads the datum where it now lives and is
-            // what caught it.
-            //
-            // The refusal is mirrored onto the new home DELIBERATELY,
-            // not by omission: an arc's carrier and a trajectory's
-            // family are sketch data this door cannot author, and that
-            // was a refusal before the collapse. Dropping the
-            // declaration instead would silently flip
-            // `EdgeAuthority::is_declared`, which tier 3's
-            // prefer-intrinsic rules read — a verdict change, which
-            // this unit does not make.
-            let restate = |m| move_mapped_endpoint(m, point, is_start).map_err(|r| r.on(edge));
-            description = match description {
-                EdgeDescriptionSpec::Scaffold(m) => EdgeDescriptionSpec::Scaffold(restate(m)?),
-                EdgeDescriptionSpec::Chart {
-                    surface,
-                    image,
-                    wrap,
-                    declared: Some(mc),
-                } => EdgeDescriptionSpec::Chart {
-                    surface,
-                    image,
-                    wrap,
-                    declared: Some(restate(mc)?),
-                },
-                EdgeDescriptionSpec::OnPair {
-                    pair,
-                    declared: Some(mc),
-                } => EdgeDescriptionSpec::OnPair {
-                    pair,
-                    declared: Some(restate(mc)?),
-                },
-                other @ (EdgeDescriptionSpec::Intersection { .. }
-                | EdgeDescriptionSpec::TangentIntersection { .. }
-                | EdgeDescriptionSpec::OnPair { declared: None, .. }
-                | EdgeDescriptionSpec::Chart { declared: None, .. }) => other,
-            };
             if is_start {
                 t0 = t_new;
             } else {
                 t1 = t_new;
             }
+        }
+        // The sketch record beside the edge ends where the edge now does.
+        let corner = |v: VertexKey, moved: Option<Point3<T>>| {
+            moved.unwrap_or_else(|| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)))
+        };
+        let ends = (corner(start, new_start), corner(end, new_end));
+        let restated = |m| crate::offset_restate::reauthor(m, &carrier, ends, edge, band);
+        match &mut description {
+            EdgeDescriptionSpec::Scaffold(m)
+            | EdgeDescriptionSpec::Chart {
+                declared: Some(m), ..
+            }
+            | EdgeDescriptionSpec::OnPair {
+                declared: Some(m), ..
+            } => *m = restated(*m)?,
+            EdgeDescriptionSpec::Intersection { .. }
+            | EdgeDescriptionSpec::TangentIntersection { .. }
+            | EdgeDescriptionSpec::OnPair { declared: None, .. }
+            | EdgeDescriptionSpec::Chart { declared: None, .. } => {}
         }
         // **The witness follows the parameter range.** An intrinsic
         // description's witness is pinned to the edge's MID-PARAMETER
@@ -5995,9 +5832,8 @@ fn read_ends<T: Decide>(
     plan.spec.param_start = t0;
     plan.spec.param_end = t1;
     // A sketch record beside the edge ends where the edge now does.
-    let restate =
-        |m, point, is_start| move_mapped_endpoint(m, point, is_start).map_err(|r| r.on(edge));
-    let restated = |m| restate(restate(m, p_start, true)?, p_end, false);
+    let restated =
+        |m| crate::offset_restate::reauthor(m, &plan.spec.carrier, (p_start, p_end), edge, band);
     match &mut plan.spec.description {
         spec @ (EdgeDescriptionSpec::Intersection { .. }
         | EdgeDescriptionSpec::TangentIntersection { .. }) => {
@@ -6506,93 +6342,6 @@ fn pair_over_its_span<T: Decide>(
             source: margin.reading(),
         }),
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
-    }
-}
-
-/// `mapped` with the sketch endpoint that images `is_start` moved to
-/// `point` — the authoritative sketch datum re-stated, not the carrier
-/// patched around it.
-///
-/// A swept point's strut keeps its point, its placement and its vector,
-/// and covers another part of its trajectory: that end of its range moves
-/// by the moved end's travel along the vector. What the end stands off
-/// the strut is not read here; the attach door certifies the record
-/// against the carrier.
-///
-/// A sketch line's result is a whole line from the moved end to the edge's other
-/// end ([`geom_brep::SketchLine::through`]), that other end read one
-/// way on every range: the line's own evaluation at that end of the
-/// edge's range (the stored start verbatim at `0`, the stride's far
-/// end at `1`).
-///
-/// # Errors
-///
-/// [`MovedEndRefusal::NotStraight`] for an arc and a point swept by a
-/// rotation; [`MovedEndRefusal::NoStride`] where the line through the
-/// moved end and the other has no stride.
-fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
-    mapped: geom_brep::MappedCurve<T>,
-    point: Point3<T>,
-    is_start: bool,
-) -> Result<geom_brep::MappedCurve<T>, MovedEndRefusal> {
-    let (segment, place) = match mapped.source {
-        geom_brep::MappedSource::PlacedSegment {
-            segment: segment @ geom_brep::SketchSegment::Line(_),
-            place,
-        } => (segment, place),
-        geom_brep::MappedSource::ExtrudedPoint { vec, .. } => {
-            let end = mapped.eval(if is_start { T::zero() } else { T::one() });
-            let travel = Some((point - end).dot(vec) / vec.norm_squared());
-            let range = if is_start {
-                mapped.range.moved(travel, None)
-            } else {
-                mapped.range.moved(None, travel)
-            };
-            return Ok(geom_brep::MappedCurve { range, ..mapped });
-        }
-        geom_brep::MappedSource::PlacedSegment { .. }
-        | geom_brep::MappedSource::RevolvedPoint { .. } => {
-            return Err(MovedEndRefusal::NotStraight);
-        }
-    };
-    let q = place.inverse().transform_point(point);
-    let moved = geom_core::Point2::new(q.x, q.y);
-    let kept = segment.eval(mapped.range.at(if is_start { T::one() } else { T::zero() }));
-    let (a, b) = if is_start {
-        (moved, kept)
-    } else {
-        (kept, moved)
-    };
-    let line = geom_brep::SketchLine::through(a, b).map_err(MovedEndRefusal::NoStride)?;
-    Ok(geom_brep::MappedCurve::whole(
-        geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Line(line),
-            place,
-        },
-    ))
-}
-
-/// Why [`move_mapped_endpoint`] restates nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MovedEndRefusal {
-    /// The description is no straight one: a sketch arc, or a point
-    /// swept by a rotation.
-    NotStraight,
-    /// The line through the moved end and the other has no stride.
-    NoStride(geom_brep::ChordRefusal),
-}
-
-impl MovedEndRefusal {
-    /// The door's refusal for `edge`.
-    fn on<T: Real>(self, edge: EdgeKey) -> ReplaceFaceError<T> {
-        match self {
-            Self::NotStraight => ReplaceFaceError::CarrierLaneUnsupported {
-                edge,
-                what: "it is drawn from a sketch arc or a revolved point, which the offset \
-                       cannot redraw",
-            },
-            Self::NoStride(refusal) => ReplaceFaceError::declared_line(refusal, edge),
-        }
     }
 }
 
@@ -9165,214 +8914,6 @@ mod spline_corner {
             "an untouched spline edge refuses the corner, got {:?}",
             root(&cylinder, false)
         );
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic)]
-mod move_mapped_endpoint_rows {
-    use geom_core::{Affine3, Point2, Point3, Vec3};
-
-    use super::move_mapped_endpoint;
-
-    /// The sketch chord `(0, 0) → (4, 2)` placed at `(1, 2, 3)`.
-    fn chord() -> geom_brep::MappedCurve<f64> {
-        geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Line(
-                geom_brep::SketchLine::through(Point2::new(0.0, 0.0), Point2::new(4.0, 2.0))
-                    .expect("two distinct points"),
-            ),
-            place: Affine3::translation(Vec3::new(1.0, 2.0, 3.0)),
-        })
-    }
-
-    fn placed(x: f64, y: f64) -> Point3<f64> {
-        Point3::new(x + 1.0, y + 2.0, 3.0)
-    }
-
-    /// **The rounding an end carries here**, `8ε` of the fixture's
-    /// scale, counted rather than measured. A kept end is the old
-    /// line's stride evaluated at a range end (its unit within about
-    /// `2ε` of the chord's direction, its length within `ε`, the
-    /// product and the sum `½` an ulp each: about `4ε` of the chord's
-    /// scale), and the new line's far end evaluates a fresh chord mint
-    /// the same way (another `4ε`) under a translation that adds `½` an
-    /// ulp of the placed coordinate. The fixture's coordinates are at
-    /// most `5`, so `8ε·5` covers the sum with room. The review
-    /// measured the end of `through(a, b)` against `b` over 200,000
-    /// chords at `2.14ε` of the scale, inside the half of this bound
-    /// one mint takes.
-    fn rounding() -> f64 {
-        8.0 * f64::EPSILON * 5.0
-    }
-
-    /// The description's two ends against `want`: the moved end bit for
-    /// bit where it is the start (a line's `s = 0` is its stored start),
-    /// every other end within [`rounding`].
-    fn ends_are(
-        m: geom_brep::MappedCurve<f64>,
-        want: [Point3<f64>; 2],
-        moved_start: bool,
-        what: &str,
-    ) {
-        let (p, q) = (m.eval(0.0), m.eval(1.0));
-        if moved_start {
-            assert_eq!(
-                [p.x, p.y, p.z],
-                [want[0].x, want[0].y, want[0].z],
-                "{what}: the moved start, verbatim"
-            );
-        } else {
-            assert!(
-                p.distance(want[0]) <= rounding(),
-                "{what}: start {p:?} against {:?}",
-                want[0]
-            );
-        }
-        assert!(
-            q.distance(want[1]) <= rounding(),
-            "{what}: end {q:?} against {:?}",
-            want[1]
-        );
-    }
-
-    /// **A moved end on a restricted range re-authors a whole chord
-    /// from the moved point to the edge's other end.** The edge is the
-    /// chord's `[¼, ¾]`, from `(1, ½)` to `(3, 1½)`; with either end
-    /// moved, the description runs from the moved point to the edge's
-    /// unmoved end over a whole range — not from the moved point to
-    /// the authored chord's far end, and not over the old range of a
-    /// chord whose authored end was moved.
-    #[test]
-    fn a_restricted_edge_moves_its_own_end() {
-        let edge = chord().restrict(0.25, 0.75);
-        let moved = placed(1.0, 0.75);
-        let m = move_mapped_endpoint(edge, moved, true).expect("a placed line moves its end");
-        assert!(m.range.is_whole(), "the moved description is whole");
-        ends_are(
-            m,
-            [moved, placed(3.0, 1.5)],
-            true,
-            "the moved start runs to the edge's own end",
-        );
-        let moved = placed(3.0, 1.25);
-        let m = move_mapped_endpoint(edge, moved, false).expect("a placed line moves its end");
-        assert!(m.range.is_whole(), "the moved description is whole");
-        ends_are(
-            m,
-            [placed(1.0, 0.5), moved],
-            false,
-            "the moved end runs from the edge's own start",
-        );
-    }
-
-    /// **On a whole range the kept end is read the way a restricted
-    /// range reads it**: the stored start verbatim, the stride's far
-    /// end to its rounding.
-    #[test]
-    fn a_whole_edge_keeps_its_own_other_end() {
-        let moved = placed(0.5, -0.25);
-        let m = move_mapped_endpoint(chord(), moved, true).expect("a placed line moves its end");
-        assert!(m.range.is_whole());
-        ends_are(
-            m,
-            [moved, placed(4.0, 2.0)],
-            true,
-            "a moved start keeps the stride's end",
-        );
-        let m = move_mapped_endpoint(chord(), moved, false).expect("a placed line moves its end");
-        let p = m.eval(0.0);
-        let start = placed(0.0, 0.0);
-        assert_eq!(
-            [p.x, p.y, p.z],
-            [start.x, start.y, start.z],
-            "a moved end keeps the stored start, verbatim"
-        );
-    }
-
-    /// **A moved end landing on the other end is refused, typed**, on a
-    /// whole range and on a restricted one: the line between them has
-    /// no direction. Anything but a placed line is no line to move.
-    #[test]
-    fn a_moved_end_onto_the_other_is_refused() {
-        use super::MovedEndRefusal;
-        assert_eq!(
-            move_mapped_endpoint(chord(), placed(4.0, 2.0), true).map(|_| ()),
-            Err(MovedEndRefusal::NoStride(geom_brep::ChordRefusal::NotApart)),
-            "the start moved onto the stride's own end"
-        );
-        assert_eq!(
-            move_mapped_endpoint(chord(), placed(0.0, 0.0), false).map(|_| ()),
-            Err(MovedEndRefusal::NoStride(geom_brep::ChordRefusal::NotApart)),
-            "the end moved onto the stored start"
-        );
-        let edge = chord().restrict(0.25, 0.75);
-        let near = edge.eval(0.0);
-        assert_eq!(
-            move_mapped_endpoint(edge, near, false).map(|_| ()),
-            Err(MovedEndRefusal::NoStride(geom_brep::ChordRefusal::NotApart)),
-            "a restricted edge's end moved onto its own start"
-        );
-        let far = geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Line(
-                geom_brep::SketchLine::through(Point2::new(1e308, 0.0), Point2::new(1e308, 1.0))
-                    .expect("two distinct points"),
-            ),
-            place: Affine3::identity(),
-        });
-        assert_eq!(
-            move_mapped_endpoint(far, Point3::new(-1e308, 0.0, 0.0), true).map(|_| ()),
-            Err(MovedEndRefusal::NoStride(
-                geom_brep::ChordRefusal::Unbounded
-            )),
-            "a moved end whose chord to the other overflows"
-        );
-        assert!(matches!(
-            MovedEndRefusal::NoStride(geom_brep::ChordRefusal::Unbounded)
-                .on::<f64>(crate::EdgeKey::default()),
-            super::ReplaceFaceError::DeclaredLineBeyondRange { .. }
-        ));
-        let strut = geom_brep::MappedCurve::whole(geom_brep::MappedSource::ExtrudedPoint {
-            point: Point2::new(0.0, 0.0),
-            place: Affine3::identity(),
-            vec: Vec3::new(0.0, 0.0, 1.0),
-        });
-        for (range, label) in [
-            (strut, "a whole strut"),
-            (strut.restrict(0.25, 0.75), "a part of one"),
-        ] {
-            for (is_start, z) in [(true, -0.5), (true, 0.5), (false, 0.625), (false, 2.0)] {
-                let kept = range.eval(if is_start { 1.0 } else { 0.0 });
-                let to = Point3::new(0.0, 0.0, z);
-                let moved = move_mapped_endpoint(range, to, is_start)
-                    .unwrap_or_else(|e| panic!("{label}: a strut's end moves along it: {e:?}"));
-                let (start, end) = (moved.eval(0.0), moved.eval(1.0));
-                let (at, other) = if is_start { (start, end) } else { (end, start) };
-                assert!(
-                    at.distance(to) < 1e-15 && other.distance(kept) < 1e-15,
-                    "{label}: start {is_start} to {z}: {at:?}, {other:?}"
-                );
-            }
-        }
-        let latitude = geom_brep::MappedCurve::whole(geom_brep::MappedSource::RevolvedPoint {
-            point: Point2::new(1.0, 0.0),
-            place: Affine3::identity(),
-            axis: geom::Line {
-                origin: Point3::origin(),
-                dir: geom_core::UnitVec3::exact_z(),
-            },
-            angle: 1.0,
-        });
-        assert_eq!(
-            move_mapped_endpoint(latitude, placed(0.0, 0.0), true).map(|_| ()),
-            Err(MovedEndRefusal::NotStraight),
-            "a revolved point's trajectory is no straight one"
-        );
-        assert!(matches!(
-            MovedEndRefusal::NoStride(geom_brep::ChordRefusal::NotApart)
-                .on::<f64>(crate::EdgeKey::default()),
-            super::ReplaceFaceError::DeclaredLineCollapses { .. }
-        ));
     }
 }
 
