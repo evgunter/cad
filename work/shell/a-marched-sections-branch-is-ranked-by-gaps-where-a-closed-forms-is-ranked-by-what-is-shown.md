@@ -2,10 +2,12 @@
 id: a-marched-sections-branch-is-ranked-by-gaps-where-a-closed-forms-is-ranked-by-what-is-shown
 kind: issue
 title: A marched section's branch is picked by comparing gaps at feet, where a closed form's is ranked by what is shown
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
+branch: shell/marched-branch-shown
 ---
 
 The offset door picks which loop of a section a moved edge follows, and
@@ -37,8 +39,5 @@ Both picks go through `shown_nearest` (`crates/topo/src/offset_derive.rs`), whic
 ranks two branches by `nearer` over each one's own run. The row is
 `offset_derive::branches::a_component_whose_foot_is_not_found_is_ranked_by_what_is_shown`.
 
-What still rests on a foot: whether a component is a candidate at all. Its turn
-about the surfaces, and whether it runs with the edge, are read at the least of
-its knot spans' feet (`passes_nearest`), which is not shown to be its nearest
-point. A foot at a wrong place could drop the right loop there. The three points
-have to agree, as before.
+What still rests on a foot, whether a component is a candidate at all, is
+`a-marched-component-is-left-out-by-its-sense-at-a-foot-not-shown-nearest`.
