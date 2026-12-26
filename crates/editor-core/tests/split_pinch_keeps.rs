@@ -1663,7 +1663,7 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     );
     assert_eq!(
         fixture::digest::digest(&ev),
-        0xb7ee_4859_61cd_d6aa,
+        0x0797_f90f_b242_e5c3,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

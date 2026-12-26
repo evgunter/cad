@@ -483,7 +483,7 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
         .iter()
         .filter_map(|&h| body.get_half_edge(h).map(|h| h.start))
         .collect();
-    match inside_at_every_vertex(&vertices, |vertex| {
+    match inside_at_every_vertex::<T, _, _>(&vertices, |vertex| {
         let Some(q) = body
             .get_vertex(vertex)
             .and_then(|v| body.points.get(v.point))
@@ -771,6 +771,87 @@ mod tests {
             }
         }
         out
+    }
+
+    /// **A cycle that crosses another at some members of a box is read so**:
+    /// a triangle in a cylinder's sheet, two of its corners about the sheet's
+    /// rim, read against the sheet's own boundary.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_cycle_about_a_curved_faces_rim_is_read_so_at_every_member() {
+        use crate::construction::{MefSite, MevSite};
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+        use geom_core::test_support::members::{Draw, Off, Tally, band, off, trial};
+        use geom_core::{Interval, Tol};
+        fn read<T: Decide + crate::props::AtRestPolicy + geom_brep::ScalarLanes>(
+            p: T,
+            corners: [Off; 2],
+        ) -> Option<&'static str> {
+            let (tol, frame) = (Tol::witness(), CylFrame::canonical(1.0));
+            let mut body = Body::<T>::new();
+            let face = cyl_wall_sheet(&mut body, frame, (0.0, 3.0), (0.0, 1.0), tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
+            let outer = body.get_face(face).unwrap().outer;
+            let crate::entity::LoopBoundary::Cycle { first } =
+                body.get_loop(outer).unwrap().boundary
+            else {
+                panic!("the sheet's outer loop is a cycle")
+            };
+            let mut mev = |he, at| {
+                body.mev_line(MevSite::Fan { he1: he, he2: he }, at, tol)
+                    .unwrap()
+            };
+            let at = |u: f64, v: Off| {
+                let foot = frame.at::<T>(u, 0.0);
+                geom_core::Point3::new(foot.x, foot.y, off(p, v))
+            };
+            let strut = mev(first, frame.at(0.5, 0.5));
+            let x = mev(strut.he_minus, at(0.8, corners[0]));
+            let y = mev(x.he_minus, at(1.3, corners[1]));
+            let (he1, he2) = (x.he_plus, y.he_minus);
+            body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+            let cycles = crate::surface_boundary::surface_cycle_windings(&body, face).unwrap();
+            assert_eq!(cycles.len(), 2, "one loop walks two surface cycles");
+            let sides = [x.he_plus, x.he_minus];
+            let of_triangle = |c: &(Vec<HalfEdgeKey>, _)| sides.iter().any(|he| c.0.contains(he));
+            let inner = cycles.iter().position(of_triangle).unwrap();
+            let mut cut = door_region(&body, face).unwrap().cut(&[1 - inner]);
+            match read_cycle(&body, &cycles[inner].0, &mut cut, band(tol)) {
+                Read::Face => Some("face"),
+                Read::Off(_) => Some("off"),
+                Read::Exempt => Some("exempt"),
+                Read::InBand(..) => None,
+            }
+        }
+        let still = |z: f64| (z, 0.0, 0.0);
+        assert_eq!(read(0.0, [still(0.8), still(0.9)]), Some("face"));
+        assert_eq!(read(0.0, [still(0.8), still(1.2)]), Some("off"));
+        let mut draw = Draw(0x1050_8003);
+        let mut tally = Tally::default();
+        for _ in 0..200 {
+            let eps = Tol::witness().eps();
+            let corners = [(); 2].map(|()| {
+                let near = draw.pick(&[-0.2, 0.0, 5.0 * eps, 9.97 * eps, 9.97 * eps, 30.0 * eps]);
+                (1.0, near, draw.pick(&[0.0, 1.0, -1.0]))
+            });
+            // An edge's end is certified over the box, so a box is no wider
+            // than the band's zero.
+            let half = draw.pick(&[0.01, 0.04]) * eps;
+            trial(
+                &mut tally,
+                (half, Tol::witness()),
+                |p: Interval| read(p, corners),
+                |p| read(p, corners),
+                || format!("{corners:?} ±{half:e}"),
+            );
+        }
+        eprintln!("a cycle about a rim: {tally:?}");
+        tally.answers_alike("read_cycle", 30);
     }
 
     /// Every (cycle, cut) reads one verdict in every walk order, and some

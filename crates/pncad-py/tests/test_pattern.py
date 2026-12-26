@@ -335,6 +335,40 @@ class TestAListLeavesOutMembers(unittest.TestCase):
                 with self.subTest(list=what, count=COUNT + more):
                     self.assertAlmostEqual(mass_of(ev, node).volume, (held + more) * volume)
 
+    def test_a_shorter_key_is_a_row_of_a_grid(self):
+        """`g[i].less()` lists one row and `g.less(i)` all but one, and both
+        follow the inner count. A row is no one body, so without `less()`
+        it is refused."""
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(2)))
+        one = box(doc)
+        i = index(doc, "i", 3)
+        j = index(doc, "j", doc.parse_formula("n"), after=i)
+        pitch = Formula.length_in(PITCH, m)
+        grid = doc.insert(Node.grid((i, "x", pitch), (j, "y", pitch), one, doc.space(one)))
+        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
+        volume = mass_of(evaluate(doc), one).volume
+        rows = {
+            "one row": (doc.insert(Node.union([grid[1].less()])), lambda n: n),
+            "one less a member": (doc.insert(Node.union(grid[1].less((1, 0)))), lambda n: n - 1),
+            "all but one": (doc.insert(Node.union([grid.less(1)])), lambda n: 2 * n),
+        }
+        for count in (2, 4):
+            doc.apply(DocEdit.define_var(VarName("n"), FreeVar.count(count)))
+            ev = evaluate(doc)
+            for what, (node, held) in rows.items():
+                with self.subTest(list=what, count=count):
+                    self.assertAlmostEqual(mass_of(ev, node).volume, held(count) * volume)
+        self.assertTrue(repr(grid[1].less((1, 0))).endswith("[1].less((1, 0))"))
+        for entry, tag in (
+            (grid[1], "index_rank"),
+            (grid[1, 0].less(), "spliced_member"),
+            (grid[1].less(1), "left_out_row"),
+        ):
+            with self.subTest(refused=tag), self.assertRaises(EditError) as caught:
+                doc.insert(Node.union([entry]))
+            self.assertEqual(caught.exception.inner_variant, tag)
+
     def test_a_family_named_beside_a_body_is_refused_in_words(self):
         """The refusal says to list the members, and prints no spelling
         that Python lacks (a splice's `…`)."""

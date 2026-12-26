@@ -1945,7 +1945,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_agreeing::<T, _, _, _>(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
             Ok(s) => Rung::Answers(Ok(s)),
@@ -6069,7 +6069,8 @@ pub struct SeamLoops<T: Real> {
 }
 
 /// [`SeamLoops`] of the region on `surface` whose boundary is `boundary`
-/// and whose members' loops are `members`.
+/// and whose members' loops are `members`, each its chart image
+/// ([`crate::chart_image`]).
 ///
 /// # Errors
 ///
@@ -6116,7 +6117,10 @@ pub fn seam_loops<T: Decide>(
 ///   A pole on no member's loop is not read: the region is the side
 ///   without it only where no face holds a chart singularity off its
 ///   loop, which tier 3 refuses ([`crate::chart_singularity`]) and this
-///   reader does not assume. `Unencoded` when no pole
+///   reader does not assume. Nor is a pole at a member's wrap tip, which
+///   its chart image drops: the face that holds the tip puts that pole off
+///   every other member's loop, so each member encodes its side alone and
+///   none asks the region's. `Unencoded` when no pole
 ///   is read, among them a boundary carrying both poles: that region
 ///   and its complement are both legal, and for a region of one face,
 ///   flipping its bit describes the other one, a valid body and not a
@@ -9151,6 +9155,35 @@ mod sphere_region_cover_rows {
         }
     }
 
+    /// A member every loop of which its chart image drops claims the whole
+    /// sphere, and hands in no loop: a one-face ball, whose loop is its
+    /// seam out and back. One reads once; two of them, or one beside a
+    /// hemisphere, claim it twice.
+    ///
+    /// No body's region holds two such members: a face that shares no edge
+    /// is a region alone, and two regions of one sphere are not counted
+    /// together (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+    #[test]
+    fn a_member_of_no_loop_claims_the_whole_sphere() {
+        let c = circles(1.0);
+        for sense in [true, false] {
+            let ball = (sense, &[][..]);
+            assert_eq!(census(1.0, 1e-9, &[], &[], &[ball]), Ok(SeamCover::Once));
+            assert_eq!(
+                census(1.0, 1e-9, &[], &[], &[ball, ball]),
+                Ok(SeamCover::Over { times: 2 })
+            );
+        }
+        // The hemisphere bounds the region, so the ball's claim is over it.
+        for hemisphere in [NORTH, SOUTH] {
+            let two = [(true, &[][..]), (true, &[hemisphere][..])];
+            assert_eq!(
+                census(1.0, 1e-9, &c, &[hemisphere], &two),
+                Ok(SeamCover::Over { times: 2 })
+            );
+        }
+    }
+
     /// Members whose bits disagree are no cover: check 4's lamina.
     #[test]
     fn members_whose_bits_disagree_are_not_read() {
@@ -10049,5 +10082,73 @@ mod pole_side_rows {
 
     fn pick_start(k: i32) -> f64 {
         [0.0, PI / 4.0, 1.0][usize::try_from(k / 2 % 3).unwrap()]
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rim_member_rows {
+    use super::{LengthLevel, LinearBoundary, Rim, RimArms, unanimous_rim_side};
+    use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
+    use geom_core::{Band, Decide, NonzeroSign, Tol};
+
+    /// Two rims at a face's two levels, the upper about the band from the
+    /// lower, each run either way.
+    fn read<T: Decide>(p: T, ups: [bool; 2], level: Off, near: f64) -> Option<String> {
+        let at = off(p, level);
+        let edges = [T::zero(), at + T::from_f64(near)];
+        let rims = [T::zero(), at]
+            .into_iter()
+            .zip(ups)
+            .map(|(level, up)| Rim {
+                d_u_sign: if up {
+                    NonzeroSign::Positive
+                } else {
+                    NonzeroSign::Negative
+                },
+                dt: super::Extent::between(T::zero(), T::one()),
+                level: LengthLevel(level),
+            })
+            .collect();
+        let b = LinearBoundary {
+            rims,
+            levels: edges.into_iter().chain([at]).map(LengthLevel).collect(),
+            arms: RimArms::lengths(T::one()),
+            sides: Vec::new(),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ends = super::RimLevel::extremes(&b.levels).ok()?;
+        unanimous_rim_side(&b, ends, band)
+            .ok()
+            .map(|side| format!("{side:?}"))
+    }
+
+    /// **A box whose rims answer holds no member that answers otherwise or
+    /// refuses**, as one did while a rim undecided at some members alone was
+    /// passed over ([`geom_core::ladder::climb_agreeing`]).
+    #[test]
+    fn rims_read_over_a_box_are_read_so_at_every_member() {
+        let eps = Tol::witness().eps();
+        let mut draw = Draw(0x1050_9001);
+        let mut tally = Tally::default();
+        for _ in 0..20_000 {
+            let ups = [(); 2].map(|()| draw.pick(&[true, false]));
+            let level = (
+                0.0,
+                draw.pick(&[0.5, 5.0, 9.0, 9.9, 10.1, 11.0, 30.0]) * eps,
+                draw.pick(&[0.0, 1.0]),
+            );
+            let near = draw.pick(&[0.0, 0.5, 0.9]) * eps;
+            let half = draw.pick(&[0.05, 0.3, 1.0, 4.0]) * eps;
+            trial(
+                &mut tally,
+                (half, Tol::witness()),
+                |p| read(p, ups, level, near),
+                |p| read(p, ups, level, near),
+                || format!("{ups:?} {level:?} {near:e} ±{half:e}"),
+            );
+        }
+        eprintln!("unanimous rims: {tally:?}");
+        tally.answers_alike("unanimous_rim_side", 1000);
     }
 }

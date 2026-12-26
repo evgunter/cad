@@ -224,11 +224,8 @@ fn a_filleted_box() -> Fixture {
     let (doc, node) = insert(doc, Node::fillet(the_box, radius, vertical));
     let face = crate::fixture::table(&f64_run(&doc), node)
         .iter()
-        .find_map(|(n, _)| match n.path.as_slice() {
-            [RoleSeg::From { of, .. }] if *of.name() == top => Some(n.clone()),
-            _ => None,
-        })
-        .expect("the fillet carries the box's top");
+        .find_map(|(n, _)| (*n == top).then(|| n.clone()))
+        .expect("the fillet passes on the box's top");
     Fixture { doc, node, face }
 }
 

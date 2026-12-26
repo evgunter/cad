@@ -46,7 +46,8 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         // it) under one more op.
         RoleSeg::From { of: n, .. }
         | RoleSeg::SplitFragment { parent: n, .. }
-        | RoleSeg::Member { of: n, .. } => Head::Through(n),
+        | RoleSeg::Member { of: n, .. }
+        | RoleSeg::Copy(n) => Head::Through(n),
         RoleSeg::Merged(set) => Head::Merged(set),
         // New entities an op minted FROM a source — a blend face, a
         // shell's cavity twin (an offset line, not the source's), a
@@ -118,6 +119,7 @@ pub(super) fn seam_edge_sides_carried(name: &StableName) -> Option<(StableName, 
                         of: inner,
                     },
                     RoleSeg::SplitFragment { .. } => RoleSeg::SplitFragment { parent: inner },
+                    RoleSeg::Copy(_) => RoleSeg::Copy(inner),
                     RoleSeg::Member { at, .. } => RoleSeg::Member {
                         at: at.clone(),
                         of: inner,

@@ -103,13 +103,14 @@ pub struct Tally {
     /// Of the answered, the ones a member that answers leaves an escalation
     /// beside its answer in.
     pub beside: usize,
-    /// Of those, the ones a member answers otherwise.
+    /// Of the answered, the ones a member answers otherwise.
     pub wrong: usize,
-    /// Of those, the ones a member refuses.
+    /// Of the answered, the ones a member refuses.
     pub refused: usize,
-    /// Of the refused, the ones whose middle member, the witness, leaves the
-    /// box's record: they certify.
-    pub certified_past_a_refusal: usize,
+    /// Of the wrong and the refused, the ones whose middle member, the
+    /// witness, answers as the box does and leaves its verdicts: they
+    /// certify, falsely.
+    pub certified: usize,
     /// The first of each, to read.
     pub shown: Vec<String>,
 }
@@ -143,6 +144,24 @@ impl Tally {
     #[track_caller]
     pub fn holds_beside(&self, site: &str, least: usize) {
         self.agrees(site, least);
+    }
+
+    /// **The claim of a site whose verdicts are its readings' own**, which no
+    /// question asks yet: of at least `least` boxes that answered, no member
+    /// answers otherwise or refuses, whatever else it leaves on the record.
+    ///
+    /// # Panics
+    ///
+    /// Where one does, or where fewer boxes answered.
+    #[track_caller]
+    pub fn answers_alike(&self, site: &str, least: usize) {
+        assert!(self.answered >= least, "{site}: {self:?}");
+        assert_eq!(
+            (self.wrong, self.refused, self.certified),
+            (0, 0, 0),
+            "{site}: {:?}",
+            self.shown
+        );
     }
 
     #[track_caller]
@@ -228,5 +247,5 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
     tally.beside += usize::from(beside);
     tally.wrong += usize::from(wrong);
     tally.refused += usize::from(refused);
-    tally.certified_past_a_refusal += usize::from(refused && witnessed);
+    tally.certified += usize::from((refused || wrong) && witnessed);
 }

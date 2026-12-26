@@ -138,16 +138,19 @@ fn both_blends_evaluate_in_one_document() {
         );
     }
     // The two branches are different geometry under different node ids,
-    // so their tables share no name: this is what "the discrimination
-    // is the minting id" means, executed.
+    // so no name that either blend minted is in the other's table: this
+    // is what "the discrimination is the minting id" means, executed.
+    // What both keep of the one body, both hold under its names.
     let names = |id: RecipeNodeId| -> std::collections::BTreeSet<String> {
         ev.table_at(id)
             .unwrap()
             .iter()
+            .filter(|(n, _)| n.node == id)
             .map(|(n, _)| format!("{n:?}"))
             .collect()
     };
     let (a, b) = (names(filleted), names(chamfered));
+    assert!(!a.is_empty() && !b.is_empty(), "each mints names");
     assert!(
         a.intersection(&b).next().is_none(),
         "the fillet's and chamfer's tables collide"
@@ -191,8 +194,10 @@ fn both_blends_evaluate_in_one_document() {
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x8f3d_7e34_beeb_3f39_u64),
-        ("die_chamfer", 0xb8cb_4bde_cbf8_86d9),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so their tables spell and order them otherwise; no body moved.
+        ("die_fillet", 0x7ee2_bf88_ed54_c6e9_u64),
+        ("die_chamfer", 0x0b83_ca16_8ce0_4a19),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -286,7 +291,9 @@ fn a_boolean_document_round_trips_byte_identical() {
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("crossing_slots", 0xeb25_8350_3a8a_dbd9_u64),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so its tables spell and order them otherwise; no body moved.
+        ("crossing_slots", 0xcc8f_dd78_593d_281a_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // a family, `Stand::Family`); fed `instances` instead, the old pin holds.

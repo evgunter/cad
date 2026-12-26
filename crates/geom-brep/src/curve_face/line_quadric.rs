@@ -261,17 +261,24 @@ pub(super) fn line_method<T: Decide>(
 /// posture.
 #[derive(Debug, Clone, Copy)]
 pub enum WallRoots<T> {
-    /// The line is parallel to the axis: its residual is constant, so
-    /// the quadratic degenerates and there is no root to report.
+    /// The line's drift off the axis over `span`, half of the window, is in the
+    /// zero band, and the window is not shown clear of the wall: the residual is
+    /// read as constant, so the quadratic degenerates and there is no root to
+    /// report. How far the wall is stays the reader's to ask: `topo`'s ray lane
+    /// passes the face only where the datum is more than `Kε` off it.
     AxisParallel,
     /// The discriminant is in the zero band — the line is TANGENT to
     /// the wall, and a tangency is not a crossing at any order this
     /// function can see.
     Tangent,
-    /// A definitely negative discriminant: no real root.
+    /// No point of the window is on the wall: it is read more than `Kε` off, by
+    /// the clearance or by a definitely negative discriminant. One reader needs
+    /// that much, and not only more than `ε`: `topo`'s
+    /// `solid_contain/curved_edges.rs` drops every edge of a missed face, and an
+    /// edge may stand `ε` off its carrier.
     Miss,
     /// Two definite roots of the carrier's own parameter, ascending
-    /// ([`Centred::roots`]).
+    /// ([`Centred::roots`]), in the window or past it.
     Two([T; 2]),
 }
 
@@ -286,7 +293,16 @@ pub enum WallRoots<T> {
 /// and folding them here would have made this the ray's function with
 /// a second caller rather than a shared primitive.
 ///
-/// **Both trileans are lengths.**
+/// **The window is `span` either side of the line's datum**, which is where a
+/// ray's caller reads its crossings: a ray's line is stated from the middle of
+/// what it is cast through, and starts before it.
+///
+/// **Asked first whether the window stands clear of the wall however the line
+/// drifts** (`EdgeFacePose::Clearance`, [`super::pose::off_the_wall`]): a line
+/// that does misses it, wherever past the window its roots may be, and the
+/// record says that alone.
+///
+/// **Both trileans behind it are lengths.**
 ///
 /// - **`EdgeFacePose::AxisParallel`**, the axis-parallel rung: `|d⊥|`,
 ///   the line's speed off the axis, levered by `span`, the run of the
@@ -313,11 +329,11 @@ pub fn line_wall_roots<T: Decide>(
     span: T,
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
-    use super::pose::LineQuadric;
-    // The roots are read over the run, the datum held either side of the
-    // start by as much.
-    let clamp = (T::zero() - span, span);
-    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), clamp, band) {
+    use super::pose::{Answers, LineQuadric};
+    // The window that the roots are read in, `span` either side of the datum.
+    let window = (T::zero() - span, span);
+    let wall = (wall, radius);
+    let read = || match super::pose::line_wall_read(line, wall, (T::zero(), span), window, band) {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
@@ -330,7 +346,18 @@ pub fn line_wall_roots<T: Decide>(
             rung: WallRung::AxisParallel,
             diag,
         }),
-    }
+    };
+    super::pose::past_a_clearance(
+        super::pose::off_the_wall(line, wall, window, band),
+        || Ok(WallRoots::Miss),
+        read,
+        // A root in the window refutes the clearance by its own bound, which is
+        // then decided not clear: at the root the window is on the wall.
+        |read| match *read {
+            Ok(WallRoots::Miss) => Answers::Nowhere,
+            _ => Answers::Unsaid,
+        },
+    )
 }
 
 /// **The line × wall quadratic** `|d⊥|²s² + 2(w⊥·d⊥)s + (|w⊥|² − r²)`,
@@ -1433,15 +1460,15 @@ mod wall_root_rows {
     }
 
     /// **The axis-parallel rung reads the drift over the run.** A ray
-    /// from the axis of a unit wall, tilted off it so that over a unit
-    /// run it drifts `ε/4` from the axis, stays inside the band there and
-    /// is axis-parallel; tilted to drift `4Kε`, it is not, and has its
-    /// roots far beyond the run.
+    /// from a point of a unit wall, tilted outward so that over a unit run
+    /// it drifts `ε/4` from the axis, stays inside the band there and is
+    /// axis-parallel; tilted to drift `4Kε`, it is not, and has the root it
+    /// starts at.
     #[test]
     fn the_axis_parallel_rung_reads_the_drift_over_the_run() {
         let tol = Tol::witness();
         let ray = |drift: f64| Vec3::new(drift, 0.0, 1.0).normalize();
-        let q = Point3::new(0.0, 0.0, 0.0);
+        let q = Point3::new(1.0, 0.0, 0.0);
         let near = roots(q, ray(tol.eps() / 4.0), 1.0, 1.0);
         assert!(
             matches!(near, WallRoots::AxisParallel),
@@ -1452,8 +1479,8 @@ mod wall_root_rows {
             panic!("a drift of 4Kε over the run has roots: {clear:?}");
         };
         assert!(
-            t0 < -1.0 && t1 > 1.0,
-            "the roots lie beyond the unit run: {t0}, {t1}"
+            t0 < -1.0 && t1.abs() < 1e-6,
+            "one root is the ray's start and the other lies behind: {t0}, {t1}"
         );
     }
 }

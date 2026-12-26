@@ -3,6 +3,7 @@
 //! with the names its search leaves written out.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::separating::SeparatingRead;
 use std::collections::BTreeMap;
 
 use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
@@ -379,4 +380,37 @@ fn two_solids_apart_leave_the_census_nothing() {
         assert_eq!(found, [], "{what}: nothing touches");
         assert_eq!(left, [0, 0], "{what}: every pair reads clear");
     }
+}
+
+/// What the census of a drum and `outline` under it leaves undecided, the
+/// top of `outline` below the plane of the drum's foot by five bands' zeros.
+fn left_under_a_drum(outline: &[(f64, f64)]) -> Vec<Option<geom_core::Predicate>> {
+    let tol = Tol::witness();
+    let drum = crate::test_support_fixtures::seamless_drum::<f64>(0.12, 0.5, tol);
+    let top = -5.0 * band().zero();
+    let body = beside(&drum, &prism_z::<f64>(outline, -1.0, top, tol).body);
+    let bracket = Bracket::open();
+    census(&body);
+    let left = bracket.finish().escalations;
+    left.iter().map(|e| e.source.predicate).collect()
+}
+
+/// **A curved pair that the backstop proves apart leaves nothing undecided,
+/// though its gap along a world axis is in the band**: a drum beside a cut
+/// block, its foot in the gap over the plane of the block's top. Red where
+/// the axis's reading stays on the record of the pair that another parts.
+#[test]
+fn a_curved_pair_that_a_direction_parts_leaves_nothing_undecided() {
+    let cut = [(-0.85, -0.85), (0.15, -0.85), (-0.85, 0.15)];
+    assert_eq!(left_under_a_drum(&cut), []);
+}
+
+/// **One that nothing parts leaves its question undecided**: the drum in the
+/// gap over the block itself. Red where the gap in the band leaves nothing.
+#[test]
+fn a_curved_pair_that_nothing_parts_keeps_its_gap_undecided() {
+    let under = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+    let apart = Some(SeparatingRead::Apart.erased());
+    let left = left_under_a_drum(&under);
+    assert!(left.contains(&apart), "{left:?}");
 }

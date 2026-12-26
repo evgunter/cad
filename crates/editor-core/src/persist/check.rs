@@ -655,16 +655,26 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         {
             return Some(PoseFault::NotACopy { var: *copy });
         }
-        // A move, a flip or a carried pose is of the kind it reads.
-        if let Some(kept) = def.kept()
-            && let Some(held) = snapshot.var(kept.read)
-        {
-            let defined = kept.role.map_or(held.kind(), crate::pose::PoseRole::kind);
-            if defined != kind {
+        // A move, a flip, a carried pose or a cut is of the kind its reads
+        // make.
+        let of = |read: crate::VarId| snapshot.var(read).map(crate::Var::kind);
+        match def.kind_over(|&read| of(read)) {
+            Some(defined) if defined != kind => {
                 return Some(PoseFault::Kind {
                     stored: kind,
                     defined,
                 });
+            }
+            Some(_) => {}
+            None => {
+                if let PoseDef::Cut { pose, by } = def
+                    && let (Some(pose), Some(by)) = (
+                        crate::mate::side_kind(snapshot, *pose),
+                        crate::mate::side_kind(snapshot, *by),
+                    )
+                {
+                    return Some(PoseFault::NoCut { pose, by });
+                }
             }
         }
         // A definition reaching itself through the poses it reads.

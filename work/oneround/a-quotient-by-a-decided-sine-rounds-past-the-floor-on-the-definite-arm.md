@@ -88,3 +88,27 @@ where the pole clause's rounding reach R would have to answer.
   `s`, which a short chain reads under the floor. Where they bound the
   crossing gap and the reaches well enough for the census's question is
   not weighed here.
+
+## 2026-12-25: option (d) is built for two edges; a ray's edge pass is left
+
+`censusread/small-sine`: `crossing_reading` reads two edges by their ends'
+distances from each other's lines (`crossing_run`). The one
+quotient left there places a foot along an edge, and the distance read at it
+moves by the rounding and not by the rounding over the sine (`nearest_to_line`). `ee_lines_closest`, with both charges, is left to the ray's
+edge pass alone (`line_passes`, for `solid_contain::edge_meets`).
+
+**Measured of the ray's reading**, at `f64`: a ray's span and an edge down to
+three bands of tilt over it, both of the edge's ends past the band's escalation
+from the ray by exact arithmetic (an end nearer than that is marked by its own
+vertex's reading), about 31,000 pairs a line. None was read met, past or beyond
+against the exact answer. The gap was unplaced, an escalation, on:
+
+| ε | the ray's span | unplaced |
+|---|---|---|
+| 1e-6 | 2 m | 0 |
+| 1e-9 | 2 m | 85 |
+| 1e-9 | 1800 m, the edge 0 to 900 m along | 8589 |
+| 1e-12 | 2 m | 16221 |
+
+So what is left here is the ray's refusals, and its charge. The same
+distances would answer it.

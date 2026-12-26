@@ -328,13 +328,102 @@ pub fn seamless_cone_band_on(
     z1: f64,
     tol: Tol,
 ) -> (Body<f64>, FaceKey) {
+    seamless_cone_band_off(0.0, (apex, k), z0, z1, tol)
+}
+
+/// [`seamless_cone_band_on`] whose surface's cone stands `off` along `z`
+/// from the one its rims lie on, which the rims' certificates allow within
+/// the tolerance.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_cone_band_off(
+    off: f64,
+    (apex, k): (f64, f64),
+    z0: f64,
+    z1: f64,
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
+    let at = [z0, z1];
+    seamless_band_on_cone(
+        (apex + off, k),
+        at.map(|z| Point3::new(k * (z - apex), 0.0, z)),
+        |body, cone, end| {
+            let normal = [Vec3::new(0.0, 0.0, -1.0), Vec3::unit_z()][end];
+            cone_rim(body, cone, (apex, k), at[end], normal)
+        },
+        tol,
+    )
+}
+
+/// **A seamless band cut askew** of the cone about `z` with its apex at the
+/// origin and radius `k` per unit of height, between its cuts by
+/// `z = lean·x + c`, `c` each of `cuts`: one face on two closed ellipses,
+/// whose radii run from `k·c/(1 + k·lean)` to `k·c/(1 − k·lean)`.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug), or a cut is
+/// no ellipse (`k·lean ≥ 1`).
+pub fn cone_band_cut_askew(k: f64, lean: f64, cuts: [f64; 2], tol: Tol) -> (Body<f64>, FaceKey) {
+    let n = (1.0 + lean.powi(2)).sqrt();
+    let ends = |c: f64| (k * c / (1.0 - k * lean), -k * c / (1.0 + k * lean));
+    let on = |c: f64, x: f64| Point3::new(x, 0.0, lean * x + c);
+    seamless_band_on_cone(
+        (0.0, k),
+        cuts.map(|c| on(c, ends(c).0)),
+        |body, cone, end| {
+            let c = cuts[end];
+            let (x1, x2) = ends(c);
+            let centre = on(c, 0.5 * (x1 + x2));
+            let semi_v = ((k * centre.z).powi(2) - centre.x.powi(2)).sqrt();
+            let frame = |side: f64| {
+                geom::Frame::new(
+                    centre,
+                    Vec3::new(-lean / n, 0.0, 1.0 / n) * side,
+                    Vec3::new(1.0 / n, 0.0, lean / n),
+                )
+            };
+            let outward = [-1.0, 1.0][end];
+            let plane = body.add_surface(Surface::Plane {
+                frame: frame(outward),
+            });
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(cone, plane),
+                    selector: geom_brep::CurveSelector::Witness(on(c, x2)),
+                },
+                carrier: geom_brep::StatedCurve::new(Curve3::Ellipse(geom::Ellipse::new(
+                    frame(-outward),
+                    geom_core::Size::fixture(0.5 * (x1 - x2) * n),
+                    geom_core::Size::fixture(semi_v),
+                ))),
+                param_start: 0.0,
+                param_end: core::f64::consts::TAU,
+            };
+            (spec, plane)
+        },
+        tol,
+    )
+}
+
+/// The band both [`seamless_cone_band_off`] and [`cone_band_cut_askew`]
+/// build, on the cone about `z` with its apex at `(0, 0, apex)` and radius
+/// `k` per unit of height: `rim` states the edge and the plane of each end,
+/// `0` and `1`, whose edge starts and ends at its point of `starts`.
+fn seamless_band_on_cone(
+    (apex, k): (f64, f64),
+    starts: [Point3<f64>; 2],
+    mut rim: impl FnMut(
+        &mut Body<f64>,
+        crate::geometry::SurfaceKey,
+        usize,
+    ) -> (EdgeCurveSpec<f64>, crate::geometry::SurfaceKey),
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
-    let seed = body
-        .mvfs(
-            Point3::new(k * (z0 - apex), 0.0, z0),
-            geom_brep::FaceSense::ALONG,
-        )
-        .unwrap();
+    let seed = body.mvfs(starts[0], geom_brep::FaceSense::ALONG).unwrap();
     let cone = body
         .set_face_surface(
             seed.face,
@@ -345,14 +434,13 @@ pub fn seamless_cone_band_on(
                         geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    slope: geom::ConeSlope::fixture_half_angle(geom_core::Real::atan(k)),
+                    slope: geom::ConeSlope::fixture(k),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let (bottom, bottom_plane) =
-        cone_rim(&mut body, cone, (apex, k), z0, Vec3::new(0.0, 0.0, -1.0));
+    let (bottom, bottom_plane) = rim(&mut body, cone, 0);
     let cap_b = body
         .mef(
             MefSite::Lone {
@@ -372,11 +460,11 @@ pub fn seamless_cone_band_on(
                 he1: cap_b.he_plus,
                 he2: cap_b.he_plus,
             },
-            Point3::new(k * (z1 - apex), 0.0, z1),
+            starts[1],
             tol,
         )
         .unwrap();
-    let (top, top_plane) = cone_rim(&mut body, cone, (apex, k), z1, Vec3::unit_z());
+    let (top, top_plane) = rim(&mut body, cone, 1);
     body.mef(
         MefSite::Chords {
             he1: strut.he_minus,
