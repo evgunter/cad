@@ -791,9 +791,8 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-a bend that opens on a flare
-(`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
-and a ball a fraction of ε off the circle it shares with a bend
+and a ball or a sloped flare a fraction of ε off the circle it shares
+with a bend
 (`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
 refuse.
 
@@ -1383,6 +1382,33 @@ edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
 write.
 
+**A read that an edit of something else has left with nothing to read is
+unresolved, and a document may hold it.** `[recipe.unresolved]` What a
+read needs of the variable that it reads (that it is still there, that
+it is one body and not a family, that it takes as many indices as the
+read gives) is a fact about both, so an edit of the variable can make it
+false and never touch the reader. That edit lands and reports each read
+that it left unresolved. Saving and loading accept the document,
+evaluation refuses at the reader for the same reason, and nothing is
+re-pointed (REFERENCES DM6).
+
+- **It is worked out from the document and never stored**, so a read
+  resolves again once what it reads is back. One function says what a
+  read reads, or why it reads nothing, and every door, report and
+  evaluation asks that one.
+- **A read that an edit writes has to resolve.** An edit writes a read
+  where what it stores there differs from what was there, so a list
+  stated again writes only the reads that changed in it.
+- **Loading refuses only what no edit of something else could make
+  false**: today, that ids are minted, that a variable keeps its kind,
+  that names are unique and that nothing reads itself. So every document
+  that edits can reach saves, and loads to itself.
+
+*Not yet*: a changed index, a deleted one and a picked piece that has
+gone leave a document that does not save, and some edits are refused for
+the readers of what they change
+(`work/refs/a-rank-change-leaves-readers-unsaveable.md`).
+
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
@@ -1670,8 +1696,9 @@ A profile's program repeats part of itself with `each k { … }`
 
 **Containment.** A definition that reads `k` may be read only by
 definitions that read `k`, or by its binder's yields. Any other reader
-is refused when written, and on load is unresolved and typed, so no
-reader outside a binder silently becomes plural. A binder with no yield
+is refused when written, and is unresolved where an edit elsewhere makes
+it one ([recipe.unresolved]), so no reader outside a binder silently
+becomes plural. A binder with no yield
 is refused.
 
 **Reading a family.** A read at a full key is one member anywhere:
@@ -1691,6 +1718,17 @@ kind says what is meant:
   member.
 - An irregular family is its members written out; there is no list
   literal.
+
+**No edit changes which member a read means.** `[repetition.keys]` A
+read says which member by its key, and the family's indices can be
+nested, dropped or put in another order without the reader being
+touched. So a key holds what each of its counts is a count of. Today it
+stores each count beside the id of its index, as a member's name does,
+and is written and shown by position, `xs[2]`. It resolves where its
+indices are its family's, or, at a list seat, the outermost of them,
+which is a row. *Not yet*: a key stores positions, and can come to mean
+another member with nothing said
+(`work/refs/a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved.md`).
 
 **Where an index enters.** Into a placement, an index enters as a slide
 or a spin that is an expression over it, or through a mate whose target
