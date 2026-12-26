@@ -1995,7 +1995,8 @@ fn plane_conic_root<T: Decide>(
     } else {
         phi + delta
     };
-    carrier.param_near(carrier.eval(root), near)
+    // Whole turns alone, so that `near`'s width does not enter the root.
+    carrier.period().map(|turn| turn.near(root, near))
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,

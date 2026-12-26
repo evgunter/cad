@@ -1073,35 +1073,47 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 }
 
 /// The gate's refusal of the drafted body, `body` the operand or the
-/// drafted clone, which have the same cells: the wall and the curved face beside it where the wall uncovered a pole or an apex
-/// of that face, which no other reading asks, and otherwise as the gate
-/// made it.
+/// drafted clone, which have the same cells. What the gate alone asks of a
+/// curved face is named with the wall beside it: a loop of it that the wall
+/// passed, or a pole or an apex that it uncovered. Anything else is as the
+/// gate made it.
 fn not_finished<T: Real>(
     body: &Body<T>,
     plan: &Plan<T>,
     findings: crate::NotFinished,
 ) -> DraftError<T> {
-    let uncovered = findings.as_slice().iter().find_map(|finding| {
-        let &crate::ValidationError::ChartSingularityNotAVertex { face, .. } = finding else {
-            return None;
-        };
-        let wall = body
-            .proven_face(face)
+    use crate::ValidationError as V;
+    let wall_beside = |face| {
+        body.proven_face(face)
             .loops()
             .flat_map(|(lp, ..)| loop_vertices(body, lp))
             .flat_map(|v| body.faces_of_vertex_linked(v))
-            .find(|&f| plan.wall_of(f).is_some())?;
-        Some((wall, face))
-    });
-    match uncovered {
-        Some((wall, neighbour)) => DraftError::NeighbourUnserved {
-            wall,
-            neighbour,
-            kind: body.proven_face(neighbour).expect_described().kind(),
-            why: NeighbourLimit::Method("a pole or an apex of it comes out from behind the wall"),
-        },
-        None => DraftError::NotValid { findings },
-    }
+            .find(|&f| plan.wall_of(f).is_some())
+    };
+    let named = findings
+        .as_slice()
+        .iter()
+        .find_map(|finding| match *finding {
+            V::ChartSingularityNotAVertex { face, .. } => Some(DraftError::NeighbourUnserved {
+                wall: wall_beside(face)?,
+                neighbour: face,
+                kind: body.proven_face(face).expect_described().kind(),
+                why: NeighbourLimit::Method(
+                    "a pole or an apex of it comes out from behind the wall",
+                ),
+            }),
+            V::CycleOffFaceSide { face, at, .. } if !is_flat(body, face) => {
+                let mut across = body.faces_of_vertex_linked(at).into_iter();
+                Some(DraftError::Passes {
+                    wall: Some(wall_beside(face)?),
+                    feature: across
+                        .find(|&f| f != face && plan.wall_of(f).is_none())
+                        .unwrap_or(face),
+                })
+            }
+            _ => None,
+        });
+    named.unwrap_or(DraftError::NotValid { findings })
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.

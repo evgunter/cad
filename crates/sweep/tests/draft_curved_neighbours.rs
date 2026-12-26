@@ -19,7 +19,7 @@ use geom_core::{Interval, Point2, Point3, Vec3};
 use sweep::test_support::{
     ball_poled_y, extruded, finished, lofted_cylinder, revolved_about_y_at, sketch_from_axes,
 };
-use topo::{Body, DraftError, FaceKey, NeighbourLimit, SectionVerdict, draft_faces};
+use topo::{Body, DraftError, DraftQuestion, FaceKey, NeighbourLimit, SectionVerdict, draft_faces};
 
 use super::draft_plane_walls::{
     DEG, Done, Lane, TWO, at_rest, block, block_volume, facing, from_level, keys, less, normal_of,
@@ -427,7 +427,7 @@ fn a_channel_in_the_top_matches_its_closed_form_at_interval() {
 
 /// A blind hole into an upright edge, square to it and halving its angle:
 /// at each corner on it, two drafted walls meet the bore.
-fn a_hole_into_an_edge<T: Lane>() {
+fn bored_edge<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
     let (r, deep, h) = (0.3, 1.0, 0.9);
     let side = core::f64::consts::FRAC_1_SQRT_2;
     let at = |d: f64| [4.0 + d * side, 3.0 + d * side, h];
@@ -443,17 +443,36 @@ fn a_hole_into_an_edge<T: Lane>() {
     // the edge less what the two walls take off its corners, `w²`.
     let edge_in = 2.0_f64.sqrt() * h * angle.tan();
     let hole = PI * r * r * (deep - edge_in) - 4.0 * r.powi(3) / 3.0;
-    drafts_to(body, &walls, 0.0, angle, block_volume(0.0, angle) - hole);
+    (body, walls, block_volume(0.0, angle) - hole)
 }
 
 #[test]
 fn a_hole_into_an_upright_edge_matches_its_closed_form() {
-    a_hole_into_an_edge::<f64>();
+    let (body, walls, want) = bored_edge::<f64>();
+    drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
 }
 
+/// At the least ε the enclosure of a corner that two turned walls share is
+/// wider than the band, and the draft says it cannot decide.
 #[test]
 fn a_hole_into_an_upright_edge_matches_its_closed_form_at_interval() {
-    a_hole_into_an_edge::<Interval>();
+    let (body, walls, want) = bored_edge::<Interval>();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    if band.zero() > test_utils::least_eps() {
+        drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
+        return;
+    }
+    let error = draft_faces(&at_rest(body), &walls, from_level(0.0, 5.0 * DEG), tol()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            DraftError::Undecided {
+                question: DraftQuestion::Crosses,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
 }
 
 // ---- What the draft refuses, before it writes anything. ----
@@ -596,23 +615,32 @@ fn a_ball_whose_pole_the_wall_uncovers_refuses() {
     less(first.clone(), ball());
 }
 
-/// Two holes that cross inside the block, the wall short of the crossing.
+/// **A window through a boss**: a loop of the boss's round face, which the
+/// wall leaves alone, runs into or passes whole.
 #[test]
-fn a_hole_with_another_across_it_drafts() {
+fn a_window_in_a_boss_is_kept_or_refused() {
+    let (r, h) = (0.4, 1.2);
+    let boss = with(block::<f64>(), bar([3.0, 1.5, h], [6.0, 1.5, h], r));
+    // Level through the boss, clear of the seams along its top and bottom:
+    // `x` from 4.3 to 4.4, and 0.2 high.
     let body = less(
-        less(block::<f64>(), bar([-1.0, 1.5, 0.6], [5.0, 1.5, 0.6], 0.3)),
-        bar([2.5, 1.5, 0.6], [2.5, 1.5, 3.0], 0.25),
+        boss,
+        slab(&[&rect((4.3, 4.4), (0.5, 2.5))], (h - 0.1, h + 0.1)),
     );
     let wall = ends(&body)[0];
-    let was = topo::mass_properties(
-        &at_rest(body.clone()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap()
-    .enclosure
-    .volume_bracket();
-    let angle = 3.0 * DEG;
-    let off = off_the_ends(1.0, 0.0, angle) - PI * 0.09 * 0.6 * angle.tan();
-    drafts_to(body, &[wall], 0.0, angle, 0.5 * (was.lo() + was.hi()) - off);
+    let operand = at_rest(body.clone());
+    let across = draft(&operand, wall, 0.0, -16.0).unwrap_err();
+    names(&across, wall, "use an angle nearer to zero");
+    let past = draft(&operand, wall, 0.0, -30.0).unwrap_err();
+    assert!(
+        matches!(past, DraftError::Passes { wall: Some(w), .. } if w == wall),
+        "{past:?}"
+    );
+    let angle = -10.0 * DEG;
+    let wall_at = 4.0 - h * angle.tan();
+    // The boss is 2·√(r² − s²) across at `s` off its middle.
+    let across = 0.1 * (r * r - 0.01_f64).sqrt() + r * r * (0.1 / r).asin();
+    let window = 0.1 * 2.0 * across;
+    let want = 24.0 - off_the_ends(1.0, 0.0, angle) + PI * r * r * (6.0 - wall_at) - window;
+    drafts_to(body, &[wall], 0.0, angle, want);
 }
