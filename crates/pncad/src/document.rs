@@ -150,10 +150,10 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // the indices an expression reaches (`Doc::expr_reach`) and each member's
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
-    Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, KeyCount, ListFault, LoftMatch,
-    LoftSection, LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
-    RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
-    extrude_translation, is_key_of, key_covers, straight,
+    Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, KeyCount, KeySeat, ListFault,
+    LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot,
+    OutputPort, PortKind, RecipeNodeId, SeatRead, SlotDimension, SlotId, SlotKind, Spell,
+    StationMove, TubeWindow, extrude_translation, is_key_of, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -691,7 +691,7 @@ pub use topo::coincidence;
 // `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
 // the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    CanonicalSegment, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
     TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,

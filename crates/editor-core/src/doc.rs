@@ -2949,7 +2949,8 @@ impl<P> Doc<P> {
     /// ([`Self::written`]), of the index that it was of, so a selection
     /// authored afresh over another read of its body reads the same
     /// member.
-    pub(crate) fn written_body(
+    #[must_use]
+    pub fn written_body(
         &self,
         body: &crate::BodyRead<VarId>,
         read: crate::Operand,

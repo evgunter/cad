@@ -1291,20 +1291,32 @@ fn a_held_plane_is_of_its_member_or_of_none() {
     assert!(!taken(&turned), "the other order");
 }
 
-/// **A re-pick writes the read and its key together**: of a seat whose key
-/// is of its family's indices in another order, the member picked is the one
-/// then read. Red if the read is written first, which the door refuses, since
-/// it does not know what the key names.
+/// **A re-pick writes the member picked, and never the one it opened on by
+/// place**: at a seat whose key is of its family's indices in another order
+/// the tool opens empty, where it held the member before, and the member then
+/// picked is the one read. Red if the tool holds the copy at the key's
+/// counts, whose commit would say the key again.
 #[test]
 fn a_re_pick_writes_a_stale_key_again() {
     let (doc, [k, j], family, mirror) = mirrored_member([2, 1]);
+    let slot = pncad::document::OperandSlot::Body;
+    let opens = |doc: &Doc<ProfileProgram>| {
+        let mut session = common::inline_without_door(doc.clone(), Tol::witness());
+        session.pump();
+        let tool = viewer::combine::RepickTool::aimed(doc, mirror, slot, Tol::witness());
+        let tool = tool.expect("a re-pick writes the slot");
+        let tool = tool.reading(doc, session.evaluation());
+        tool.reads(doc, session.evaluation()).is_some()
+    };
+    assert!(opens(&doc), "the member it reads");
     let doc = reseated(&reseated(&doc, j, 2, None), k, 3, Some(j));
+    assert!(!opens(&doc), "a key of no member");
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     let pick = BodyRead::indexed(family, vec![Formula::count(1), Formula::count(2)]);
     let re_pick = SessionOp::Repick {
         node: mirror,
-        slot: pncad::document::OperandSlot::Body,
+        slot,
         pick: viewer::session::Repicked::Read(pick),
     };
     lands(&mut session, re_pick, "the re-pick");
@@ -2465,7 +2477,7 @@ fn members_brought_into_the_world_come_alone() {
     let away = DocEdit::SetParam {
         node: family,
         slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(space.into()),
+        value: space.into(),
         fresh: Vec::new(),
     };
     let doc = pncad::document::apply(&doc, &away, tol).expect("the family leaves");
@@ -2771,7 +2783,7 @@ fn a_family_less_a_member_comes_into_the_world_less_it() {
     let away = DocEdit::SetParam {
         node: family,
         slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-        value: pncad::document::SlotValue::Read(space.into()),
+        value: space.into(),
         fresh: Vec::new(),
     };
     let away = pncad::document::apply(&doc, &away, tol).expect("the family leaves");

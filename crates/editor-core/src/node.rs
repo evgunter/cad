@@ -309,7 +309,7 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`at`, an arc spec's anchor, the
+    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
     /// far-end `to`).
     PointX,
     /// That point's y.
@@ -397,7 +397,7 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
-    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// A block's index ([`crate::LoopEntry::Each`]): the count of
     /// copies it draws, read as the index it repeats over.
     Index,
 }
@@ -1733,9 +1733,9 @@ pub enum InputFault {
     /// **A key that nothing says a member or a row of the family read
     /// for**: its counts are of other indices (DESIGN
     /// `[repetition.keys]`), and what it named there is no guide. Refused
-    /// where an edit points the read at another family and does not write
-    /// the key, unless it named a member there and names one here, or a row
-    /// and a row; and where a split or an inline would carry a key whose
+    /// where an edit points a list's entry at another family and does not
+    /// write the key it leaves out, unless that named a member there and
+    /// names one here, or a row and a row; and where a split or an inline would carry a key whose
     /// index stays behind.
     KeyOfOthers {
         /// Where the key stands.
@@ -4044,8 +4044,8 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
-    /// The role of the read at `seat`, writable: what a re-point of
-    /// that read clears, since the read it writes is replaced whole.
+    /// The role of the read at `seat`, writable; `None` where the seat
+    /// takes none.
     pub(crate) fn seat_role_mut(
         &mut self,
         seat: crate::OperandSlot,
@@ -4088,6 +4088,28 @@ pub type AuthoredNode<P = crate::ProfileProgram> =
     Node<<P as crate::program::ProfilePayload>::Authored, crate::Formula>;
 
 impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **The read at `seat` as the document holds it**, written back
+    /// unchanged: its variable, each count of its key by itself and of the
+    /// index that it is of, as [`Self::authored`] writes them, and its
+    /// role. `None` where the
+    /// node has no such seat. An edit that sends the read elsewhere
+    /// writes [`crate::SeatRead::over`] of it, which keeps the part the
+    /// seat takes.
+    #[must_use]
+    pub fn seat_read(&self, seat: crate::OperandSlot) -> Option<crate::SeatRead> {
+        let (_, var) = (self.operand_rows().into_iter()).find(|&(at, _)| at == seat)?;
+        let read = crate::Operand::Var(var);
+        if let Some(role) = self.seat_role(seat) {
+            return Some(crate::pose::RoleRead::through(read, role).into());
+        }
+        let at = self.body_read(seat).map_or(&[][..], |body| &body.at);
+        let count = |at: &crate::KeyCount<VarId>| crate::KeyCount {
+            of: Some(at.of),
+            count: crate::Formula::var(at.count, Dimension::Count),
+        };
+        Some(crate::BodyRead::keyed(read, at.iter().map(count).collect()).into())
+    }
+
     /// **This node re-authored**: every slot a formula reading its
     /// variable by id ([`crate::Formula::var`]), at the dimension the
     /// slot's address reads it at, its profile's payload re-authored
@@ -4458,16 +4480,8 @@ impl<P> Node<P, crate::Formula> {
         target: impl Into<crate::Operand>,
         constraints: Vec<crate::mate::Constraint<crate::Formula>>,
     ) -> Self {
-        let crate::BodyRead { read, at } = source.into();
-        let source = crate::BodyRead {
-            read: match read {
-                read @ crate::Operand::Source(_) => read,
-                read => crate::Operand::source(crate::BodyRead::plain(read)),
-            },
-            at,
-        };
         Node::Place {
-            source,
+            source: source.into().sourced(),
             target: target.into(),
             constraints,
         }
@@ -4930,16 +4944,18 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()]),
                     ProgramStep::Line(zero()),
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
-                ]),
+                ])
+                .into(),
                 LoopProgram::Circle {
                     centre: [zero(), zero()],
                     radius: zero(),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

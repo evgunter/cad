@@ -87,11 +87,14 @@ face.
   variable, so two readers wanting one member share the family and a
   named `Count`. An index outside the range leaves the reader
   unresolved, never re-pointed, and so does a count of an index that is
-  not the family's at that place (DESIGN `[repetition.keys]`). A
-  read pointed at another family keeps its counts there, a member's key a
-  member's and a row's a row's; where the families do not allow it, or the
-  first is gone and the key is not as long as the second's indices, the
-  edit is refused and says which key.
+  not the family's at that place (DESIGN `[repetition.keys]`). An edit
+  that writes a read writes its key: a count written by its place is of
+  the family's index there, and one taken off the document stays of the
+  index that it was of. Where a list's entry is pointed at another
+  family, the keys that it leaves out are not written, and keep their
+  counts there, a member's key a member's and a row's a row's; where the
+  families do not allow it, or the first is gone and the key is not as
+  long as the second's indices, the edit is refused and says which key.
 - **The index is said once.** A member read alone answers with its
   source's names, unqualified, since the read already says which. The
   names carry `Member { (i, …), of }` where the family is read whole, or
