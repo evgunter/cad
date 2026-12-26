@@ -56,9 +56,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::{Body, FaceKey};
 use geom_brep::PairSide;
-use geom_core::ladder::{
-    Answering, IdentityLadder, Refusal, Rung, ask_identity, climb, climb_any,
-};
+use geom_core::ladder::{Answering, IdentityLadder, Refusal, Rung, ask_identity, climb, climb_any};
 
 geom_core::decisions! {
     /// How two rims on one circle cover each other.
