@@ -498,3 +498,71 @@ fn each_conics_arc_ends_where_it_has_parted_over_enclosures() {
         judge(&draw(&mut rng, eps), eps, &enclosed);
     }
 }
+
+/// **A needle's box keeps its touch**: two needles a few zeros wide, their
+/// centres and semi-axes known to a few hundredths of the zero, each beside
+/// another ellipse. Red where the search reads the middle of the level's
+/// enclosure, which by a needle's tip is no member's level, or an end is
+/// proved by the level alone.
+#[test]
+fn a_needles_box_keeps_its_touch() {
+    let eps = 1e-9;
+    let oval = |at, along, axes, left| Oval {
+        at,
+        along,
+        axes,
+        left,
+    };
+    let pairs = [
+        (
+            [
+                oval(
+                    [5.643989948025221e-10, -0.1627211403625132],
+                    [3.4685044213993596e-9, -1.0],
+                    (0.1627211403625132, 5.745298246388326e-9),
+                    false,
+                ),
+                oval(
+                    [-4.7944137973647224e-5, 0.0007838288375479998],
+                    [-0.9825021947940865, 0.1862510059699087],
+                    (0.0009014584246219156, 0.0007792709629105243),
+                    false,
+                ),
+            ],
+            0.002,
+        ),
+        (
+            [
+                oval(
+                    [1.891714025277636e-8, -0.7976860244993415],
+                    [2.371502028589442e-8, -0.9999999999999998],
+                    (0.7976860244993417, 4.119261231282781e-9),
+                    false,
+                ),
+                oval(
+                    [-2.4905324942289094e-9, 0.000546520961145501],
+                    [-4.565369461794578e-6, 0.9999999999895787],
+                    (0.0005465213674705113, 2.3311383117282783e-5),
+                    true,
+                ),
+            ],
+            0.016,
+        ),
+    ];
+    let band = Band::new(eps, 10.0 * eps).unwrap();
+    for (ovals, wide) in pairs {
+        let sized: Vec<f64> = (ovals.iter())
+            .flat_map(|o| [o.at[0], o.at[1], o.axes.0, o.axes.1])
+            .collect();
+        let lift = geom_core::lift::Stated(|x: f64| {
+            if sized.contains(&x) {
+                Interval::from_bounds(x - wide * eps, x + wide * eps)
+            } else {
+                Interval::from_f64(x)
+            }
+        });
+        let middle = |t| geom_core::SpanLocate::middle(t).unwrap();
+        let said = read(&ovals, &lift, &middle, band, false).unwrap();
+        assert_eq!(said.len(), 1, "{ovals:?}");
+    }
+}

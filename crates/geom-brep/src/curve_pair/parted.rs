@@ -205,8 +205,9 @@ impl Level {
     /// Over a box the middle of `f` need be no member's: beside a thin tip,
     /// `f` runs up far faster on one side of its foot than it falls. So it is
     /// read, with the digits that a point beside a large conic needs, where
-    /// all that `f` spreads over is a distance within the band's zero, and else
-    /// the member's sum of squares is.
+    /// all that `f` spreads over is within the band's zero as a distance, and
+    /// else the member's sum of squares is. On the conic `f` rises by at least
+    /// `2/L` a length, `L` its longer semi-axis, at the ends of that axis.
     fn middle_of<T: Decide>(
         conic: &dyn Conic<T>,
         (f, (gx, gy)): (T, (T, T)),
@@ -217,8 +218,7 @@ impl Level {
         let gradient = (gx.middle()?, gy.middle()?);
         // From zero to the spread, at its middle.
         let half = geom_core::width(f).abs().middle()?;
-        let rise = (gradient.0.powi(2) + gradient.1.powi(2)).sqrt();
-        let value = if 2.0 * half <= rise * band.zero() {
+        let value = if half * axes.0.max(axes.1) <= band.zero() {
             f.middle()?
         } else {
             let (u, v) = (gradient.0 * axes.0 / 2.0, gradient.1 * axes.1 / 2.0);
@@ -383,4 +383,167 @@ fn closed(
         }
     }
     Some(far)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod parted_rows {
+    use core::f64::consts::TAU;
+
+    use geom::Curve3;
+    use geom_core::{Band, Interval, Point3, Real, Size, Vec3};
+
+    use super::super::meet_rows::circle;
+    use super::{RunsBeside, first_clear};
+
+    const UP: [f64; 3] = [0.0, 0.0, 1.0];
+
+    /// The run that [`first_clear`] ends at, `off` the straight pieces through
+    /// `points` with the band's escalation at 10 and clear at 20, and `off`
+    /// there.
+    fn ended(points: &[(f64, f64)], look: &[f64]) -> (f64, f64) {
+        let off = |run: f64| {
+            let piece = points.windows(2).find(|p| run <= p[1].0)?;
+            let ((x, y), (z, w)) = (piece[0], piece[1]);
+            Some(y + (w - y) * (run - x) / (z - x))
+        };
+        let run = first_clear(&off, (10.0, 20.0), (0.01, TAU), look).unwrap();
+        (run, off(run).unwrap())
+    }
+
+    /// **A return into the band narrower than a stride ends the arc** where
+    /// the pose found something there: the curve stands `15` off, comes back
+    /// for a fiftieth of a radian at `3`, and is clear at `4`. Red where the
+    /// places found are not looked at.
+    #[test]
+    fn a_return_narrower_than_a_stride_is_looked_for() {
+        let dip = [
+            (0.0, 0.0),
+            (0.5, 15.0),
+            (2.99, 15.0),
+            (3.0, 5.0),
+            (3.01, 15.0),
+            (4.0, 25.0),
+            (7.0, 25.0),
+        ];
+        let (run, off) = ended(&dip, &[3.0]);
+        assert!(run < 2.991 && off > 14.9, "{off} off at {run}");
+    }
+
+    /// **An arc short of clear ends where its curve got farthest**, and not at
+    /// a later rise that is less. Red where the last rise is taken.
+    #[test]
+    fn an_arc_short_of_clear_ends_at_its_greatest_rise() {
+        let rises = [
+            (0.0, 0.0),
+            (1.0, 18.0),
+            (2.0, 12.0),
+            (3.0, 14.0),
+            (4.0, 5.0),
+            (7.0, 5.0),
+        ];
+        let (run, off) = ended(&rises, &[]);
+        assert!(
+            (run - 1.0).abs() < 1e-3 && off > 17.99,
+            "{off} off at {run}"
+        );
+    }
+
+    /// **A rise that is clear between two strides alone ends the arc there.**
+    /// Red where the rise is not looked into.
+    #[test]
+    fn a_rise_clear_between_two_strides_is_found() {
+        let rise = [(0.0, 0.0), (1.2, 20.5), (2.4, 0.0), (7.0, 0.0)];
+        let (run, off) = ended(&rise, &[]);
+        assert!(
+            run < 1.2 && (20.0..20.001).contains(&off),
+            "{off} off at {run}"
+        );
+    }
+
+    /// **An end is proved over the box**: a circle outside another, its centre
+    /// known to a hundredth of the zero, and to more than the escalation. Red
+    /// where the place proposed is taken unproved.
+    #[test]
+    fn an_end_that_its_box_does_not_prove_is_none() {
+        let eps = 1e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let ends = |wide: f64| {
+            let lift = geom_core::lift::Stated(move |x: f64| {
+                if x == 1.4 {
+                    Interval::from_bounds(x - wide, x + wide)
+                } else {
+                    Interval::from_f64(x)
+                }
+            });
+            let own = circle([1.4, 0.0, 0.0], UP, 0.4).fixture_at(&lift);
+            let other = circle([0.0; 3], UP, 1.0).fixture_at(&lift);
+            let beside = RunsBeside {
+                along: own.conic().unwrap(),
+                other: other.conic().unwrap(),
+                outside: true,
+            };
+            beside.clear_about(Interval::pi(), &[], band)
+        };
+        assert!(ends(0.01 * eps).is_some());
+        assert!(ends(15.0 * eps).is_none());
+    }
+
+    /// **The two ends are at most a turn apart**, a curve that gets clear
+    /// nowhere ending at the one place where it is farthest off: circles from
+    /// `11ε` to `20ε` across, outside a round one. Red where the way back is
+    /// not held to what the way on left.
+    #[test]
+    fn two_ends_at_one_far_side_do_not_pass_each_other() {
+        let eps = 1e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let other = circle([0.0; 3], UP, 1.0);
+        for i in 0..40 {
+            let r = (5.5 + 0.1 * f64::from(i)) * eps;
+            let own = circle([1.0 + r, 0.0, 0.0], UP, r);
+            let beside = RunsBeside {
+                along: own.conic().unwrap(),
+                other: other.conic().unwrap(),
+                outside: true,
+            };
+            let touch = core::f64::consts::PI;
+            let [before, after] = beside.clear_about(touch, &[], band).unwrap();
+            let long = after - before;
+            assert!(long <= TAU && long > TAU - 0.02, "{long}, {r:e}");
+        }
+    }
+
+    /// **A point beside a far-centred conic is proved clear by the level's own
+    /// digits**: an ellipse of a thousand kilometres held on its arc, and a
+    /// metre's circle that touches it, at ε 1e-12. Red where the distance is
+    /// read as the difference of two sizes, or the level as its squares less
+    /// one.
+    #[test]
+    fn a_far_centred_conic_is_stood_clear_of() {
+        let (u, axis) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let (a, b) = (1e6, 1e6 / 3.0);
+        let touch = Point3::new(0.0, 0.0, 0.0);
+        for i in 0..20 {
+            let (s0, c0) = (0.3 * f64::from(i)).sin_cos();
+            let far = geom::Ellipse::anchored_at(
+                geom::Frame::new(touch, axis, u),
+                (Size::fixture(a), Size::fixture(b)),
+                (c0, s0),
+            );
+            let out = Vec3::new(b * c0, a * s0, 0.0).normalize();
+            let own = Curve3::circle(touch + out, axis, Size::fixture(1.0), -out);
+            let beside = RunsBeside {
+                along: own.conic().unwrap(),
+                other: &far,
+                outside: true,
+            };
+            let [before, after] = beside.clear_about(0.0, &[], band).unwrap();
+            // The circle's place at `x` is `x²/2` off the ellipse's tangent.
+            for end in [before, after] {
+                let off = end * end / 2.0;
+                assert!((off / 2e-11 - 1.0).abs() < 0.05, "{off:e} off");
+            }
+        }
+    }
 }
