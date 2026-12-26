@@ -4324,10 +4324,16 @@ the lanes report.
    `scalar/briefs`), claims 1 and 3 above all. Then merge, with the row closed.
 2. **P0, a drilled ball less a wedge refused as `BothPoles`** (row
    `a-ball-drilled-through-its-seam-less-a-wedge-…`), a regression of PR 11204:
-   branch `scalar/an-edge-on-both-sides-bounds-nothing`. Next: finish, count
-   what is newly accepted and refused by a generator of poses, single full
-   review, merge, and a line for PR 11204 under "Later escapes, single
-   reviews" in `docs/OPUS-FIRST-LOG.md`.
+   PR 11362, draft, branch `scalar/an-edge-on-both-sides-bounds-nothing`, head
+   `8a617d4ba29`. Built. Its body has the count by scenes against the parent of
+   PR 11204: 287 of 290 results build again, the three being one shape that is
+   still refused and has its own P1 row there
+   (`a-union-face-with-one-pole-inside-it-and-two-corners-at-the-other-refuses-its-side`).
+   Not run: the rest of `topo` and `sweep`, other ε, the interval lane, gates,
+   the workspace's clippy, and a build of bare main (so how many sound bodies
+   PR 11204 refuses there is not counted). Next: those, a single full review,
+   merge, and a line for PR 11204 under "Later escapes, single reviews" in
+   `docs/OPUS-FIRST-LOG.md`.
 3. **P1, a torus that a groove only touches**: PR 11325 is **not to be merged as
    it is**. The review's report is `briefs/reports/review-pr-11325.md` on
    `scalar/briefs`: eight findings, five of them wanted in the mend. The worst: a
