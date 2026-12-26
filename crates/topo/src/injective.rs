@@ -4244,6 +4244,195 @@ fn beside_into_corner(
     )
 }
 
+/// **[`beside_into_corner`]'s rows**: a plane `G` leaving an edge along
+/// the `x` axis toward `−y`, the edge tangent at the origin to a
+/// cylinder's carrier `ψ` (axis along `z`, radius [`R`]), in each of the
+/// program's poses (as built, turned about a generic axis, a hundred
+/// units out, mirrored across a generic plane; the chart's `v` turns with
+/// the mirror, so its side does too).
+/// - The cylinder about `(0, R)`: `G` stands on `ψ`'s positive side but
+///   at the vertex, and a small cell about it reads Within; read toward
+///   the negative side, `G` does not leave `ψ` to it across the edge, and
+///   the reading is not this one (`None`). Red without the point's
+///   rate check.
+/// - The cylinder about `(0, −R)`, read toward its negative side: `G`
+///   leaves into it across the edge but the edge bends out of it, so the
+///   vertex's own point refuses against the parting. Red without the
+///   point's curvature check (the cell's reading only splits).
+/// - The cylinder about `(0, R)` over a cell as wide as its radius: the
+///   cross rate `C` is not proven one sign there, so the Taylor bound's
+///   premise fails and the cell splits. Red without the cell check
+///   (the curvature alone reads Within).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod into_corner_rows {
+    use super::*;
+    use geom_core::Affine3;
+
+    const R: f64 = 0.2;
+
+    fn iv0(x: f64) -> Interval {
+        at(x)
+    }
+
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    /// A pose: its map of points and of directions, and whether it
+    /// reflects.
+    struct Pose {
+        name: &'static str,
+        point: fn(Vec3<f64>) -> Vec3<f64>,
+        dir: fn(Vec3<f64>) -> Vec3<f64>,
+        reflects: bool,
+    }
+
+    fn turn() -> Affine3<f64> {
+        Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.7, 0.1),
+            Vec3::new(0.37, -0.61, 0.7).normalize(),
+            1.1,
+        )
+    }
+
+    fn mirror(v: Vec3<f64>) -> Vec3<f64> {
+        let m = Vec3::new(0.29, 0.83, -0.47).normalize();
+        v - m * (2.0 * v.dot(m))
+    }
+
+    fn poses() -> [Pose; 4] {
+        fn same(v: Vec3<f64>) -> Vec3<f64> {
+            v
+        }
+        fn turned_point(v: Vec3<f64>) -> Vec3<f64> {
+            turn().transform_point(Point3::origin() + v) - Point3::origin()
+        }
+        fn turned(v: Vec3<f64>) -> Vec3<f64> {
+            turn().transform_vec(v)
+        }
+        fn out(v: Vec3<f64>) -> Vec3<f64> {
+            v + Vec3::new(100.0, 100.0, 100.0)
+        }
+        fn mirrored_point(v: Vec3<f64>) -> Vec3<f64> {
+            mirror(v) + Vec3::new(0.13, -0.41, 0.27)
+        }
+        [
+            Pose {
+                name: "as built",
+                point: same,
+                dir: same,
+                reflects: false,
+            },
+            Pose {
+                name: "turned",
+                point: turned_point,
+                dir: turned,
+                reflects: false,
+            },
+            Pose {
+                name: "100 out",
+                point: out,
+                dir: same,
+                reflects: false,
+            },
+            Pose {
+                name: "mirrored",
+                point: mirrored_point,
+                dir: mirror,
+                reflects: true,
+            },
+        ]
+    }
+
+    fn at_point(p: Vec3<f64>) -> Point3<Interval> {
+        Point3::origin() + p.map(iv0)
+    }
+
+    /// The reading over the cell `|u| ≤ half`, `0 ≤ b ≤ depth` across the
+    /// edge, the cylinder about `(0, centre)`, toward `toward`.
+    fn read(pose: &Pose, centre: f64, (half, depth): (f64, f64), toward: Sign) -> Option<Depth> {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                at_point((pose.point)(Vec3::new(0.0, 0.0, 0.0))),
+                (pose.dir)(z).map(iv0),
+                (pose.dir)(x).map(iv0),
+            ),
+        };
+        let psi = Psi::Carrier(Implicit::Cylinder {
+            o: at_point((pose.point)(Vec3::new(0.0, centre, 0.0))),
+            axis: UnitVec3::held((pose.dir)(z).map(iv0)),
+            r: iv0(R),
+        });
+        // `G` lies toward `−y`, which the chart's `v` reads as `−v`, or
+        // through a mirror as `+v`.
+        let (y, s) = if pose.reflects {
+            ((0.0, depth), Side::YLo)
+        } else {
+            ((-depth, 0.0), Side::YHi)
+        };
+        let q = Presented {
+            surface: &plane,
+            map: Map::Chart,
+            x: (-half, half * 1.5),
+            y,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        };
+        let at_v = at_point((pose.point)(Vec3::new(0.0, 0.0, 0.0)));
+        beside_into_corner(&psi, &q, s, at_v, toward, band())
+    }
+
+    #[test]
+    fn a_plane_beside_a_hollows_tangent_reads_within_and_not_toward_it() {
+        for pose in poses() {
+            let at = pose.name;
+            assert!(
+                matches!(
+                    read(&pose, R, (0.02, 0.02), Sign::Positive),
+                    Some(Depth::Within)
+                ),
+                "{at}: the plane stands off the carrier but at the vertex"
+            );
+            assert!(
+                read(&pose, R, (0.02, 0.02), Sign::Negative).is_none(),
+                "{at}: the plane does not leave the carrier to its negative side"
+            );
+        }
+    }
+
+    #[test]
+    fn an_edge_bending_against_the_parting_refuses_at_its_vertex() {
+        for pose in poses() {
+            let at = pose.name;
+            assert!(
+                matches!(
+                    read(&pose, -R, (0.02, 0.02), Sign::Negative),
+                    Some(Depth::Refuse(Refused {
+                        failed: TangentReading::AgainstTheParting,
+                        ..
+                    }))
+                ),
+                "{at}: the edge bends out of the side the plane leaves to"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cell_whose_cross_rate_is_not_proven_one_sign_splits() {
+        for pose in poses() {
+            let at = pose.name;
+            assert!(
+                matches!(read(&pose, R, (R, 0.1), Sign::Positive), Some(Depth::Split)),
+                "{at}: the cross rate is not one sign over a cell as wide as the radius"
+            );
+        }
+    }
+}
+
 /// **The second-order arm at a vertex the pair shares alone, where an
 /// edge of each leaves it along one ray** (tier 3's kept tie,
 /// [`Tie`]): no plane through the vertex signs both faces strictly, as
