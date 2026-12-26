@@ -17429,9 +17429,9 @@ mod tests {
         let (solid, _) = body.solids().next().unwrap();
         let (face, _) = body.faces().next().unwrap();
         let mut entered = crate::props::EnteredFaces::none(&body);
-        assert!(validate_geometric_certified(&entered, tol).is_ok());
+        assert!(validate_geometric_certified(&entered, None, tol).is_ok());
         entered.unread_census(face, PropsError::DegenerateFace);
-        let found = validate_geometric_certified(&entered, tol).map(|_| ());
+        let found = validate_geometric_certified(&entered, None, tol).map(|_| ());
         let source = PropsError::DegenerateFace;
         let source = crate::props::MassPropsError::Face { face, source };
         assert_eq!(
