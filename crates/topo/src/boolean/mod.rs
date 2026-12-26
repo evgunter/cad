@@ -7539,6 +7539,7 @@ impl BooleanError {
                          square to the axis, or keep that face clear of the thread's whole length",
                     geom::SurfaceKind::Cone
                     | geom::SurfaceKind::Sphere
+                    | geom::SurfaceKind::Spheroid
                     | geom::SurfaceKind::Torus
                     | geom::SurfaceKind::Spindle =>
                         "end the thread short of that face, or keep the face clear of the \

@@ -101,6 +101,7 @@ pub fn screw_stand<T: Decide>(
         Surface::Cylinder { frame, radius } => stand.cylinder(frame, radius.get()),
         Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
@@ -161,15 +162,19 @@ pub fn crosses_a_row<T: Decide + geom::StoresFoot>(
     (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
     band: Band,
 ) -> Option<()> {
-    let Curve3::Nurbs(flat) = carrier else {
+    if !matches!(carrier, Curve3::Nurbs(_)) {
         return None;
-    };
+    }
     let approx = wall.approx()?;
     let (stated, net) = (approx.screw()?, approx.screw_net()?);
     let axis = stated.screw.frame.axis();
-    let on = *flat.control().first()?;
-    let off = (flat.control().iter()).fold(T::zero(), |off, &p| off.max((p - on).dot(axis).abs()));
-    if decide_magnitude(ScrewStandRead::Square, Margin::of(off), band).ok()? != Magnitude::Zero {
+    let read = |x: T| Some(Interval::point(x.point_value()?));
+    // How far the carrier's span runs along the axis off one point of it.
+    let on = carrier.eval(t0);
+    let window = geom::cover::ParamWindow::new(t0.min(t1), t0.max(t1));
+    let (low, high) = carrier.cover_over(window).ok()?.range_along(on, axis);
+    let off = max_bound(certified_hi(-read(low)?), certified_hi(read(high)?));
+    if off.is_nan() || off > band.zero() {
         return None;
     }
     let square = Surface::Plane {
@@ -184,11 +189,10 @@ pub fn crosses_a_row<T: Decide + geom::StoresFoot>(
         None => crate::nurbs_iso::interior_iso_u(&chart.transposed(), v).ok()?,
     };
     let row = Curve3::Nurbs(std::sync::Arc::new(row));
-    let read = |x: T| Some(Interval::point(x.point_value()?));
     // What a row runs sideways for each unit that it climbs, and how far the
     // rows stand that hold what is within the band of the carrier.
     let run = Interval::point(net.radii()?.far) * read(stated.screw.rate())?;
-    let slack = Interval::point(net.height_slack()) * Interval::integer(2) + read(off)?;
+    let slack = Interval::point(net.height_slack()) * Interval::integer(2) + Interval::point(off);
     let escalate = Interval::point(band.escalate());
     let wide = certified_hi(escalate + run.powi(2).sqrt() * (escalate + slack) + slack);
     let wide = Band::new(band.zero() / band.escalate() * wide, wide).ok()?;
@@ -213,7 +217,7 @@ struct Standing<'a, T: Real> {
 impl<T: Decide> Standing<'_, T> {
     /// A bound of the net's, in metres, as the scalar holds it.
     fn bound(x: f64) -> T {
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a certified
+        // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — a certified
         // bound on the whole wall, a length
         T::from_f64(x)
     }

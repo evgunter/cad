@@ -975,10 +975,7 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
             PairGap::Kind => super::PairRefusalSite::OperandGate,
             PairGap::ScrewCrosses => super::PairRefusalSite::ScrewStand,
             PairGap::ScrewUndecided(diag) => {
-                return Err(BooleanError::Escalated {
-                    decision: BooleanDecision::ScrewStand,
-                    diag,
-                });
+                return Err(BooleanError::Escalated(AskedReading::of_screw_stand(diag)));
             }
         };
         return Err(BooleanError::CurvedPairUnsupported {

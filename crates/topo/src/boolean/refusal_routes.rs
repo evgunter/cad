@@ -1411,6 +1411,11 @@ impl AskedReading {
         Self::new(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
     }
 
+    /// How a screw's wall stands to a face ([`geom_brep::screw_stand`]).
+    pub(super) const fn of_screw_stand(diag: Indeterminate) -> Self {
+        Self::new(BooleanDecision::ScrewStand, diag)
+    }
+
     /// The question.
     #[must_use]
     pub const fn decision(&self) -> BooleanDecision {

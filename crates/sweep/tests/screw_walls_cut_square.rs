@@ -535,10 +535,8 @@ fn what_is_not_cut_square_is_refused() {
     assert!(
         matches!(
             why,
-            BooleanError::Escalated {
-                decision: topo::BooleanDecision::ScrewStand,
-                ..
-            }
+            BooleanError::Escalated(asked)
+                if matches!(asked.decision(), topo::BooleanDecision::ScrewStand)
         ),
         "{why:?}"
     );
