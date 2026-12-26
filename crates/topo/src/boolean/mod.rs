@@ -869,6 +869,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::CutOrder => "where along an edge its meetings with a face's boundary lie",
             R::Senses => "whether two faces on one carrier face one way",
+            R::WayBetween => "how far apart two points of a lost region's part are",
             // `QUESTIONS`, above.
             R::CornerMeets | R::PartsMeet => return None,
         });
