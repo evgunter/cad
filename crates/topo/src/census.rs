@@ -12353,6 +12353,8 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
+#[cfg(test)]
+mod rv_passes;
 pub(crate) use curved::{
     EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past,
     meeting_unread,
