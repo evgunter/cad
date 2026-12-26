@@ -7,6 +7,7 @@ opened: 2026-12-25
 closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11543
 ---
 
 Found by a review of PR 10888. No loft that main built before that PR has
