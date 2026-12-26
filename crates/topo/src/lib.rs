@@ -1948,7 +1948,9 @@ pub use loop_joints::{
 };
 mod rest_facts;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+mod crease_run;
 mod wedge_reach;
+pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 
@@ -2073,7 +2075,9 @@ pub use offset_derive::{
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
 pub use offset_together::{ChartMove, offset_planes_together};
-pub use pcurves::{ChartWinding, PcurveMintError, SiteRowRefusal, loop_windings, pcurve_of};
+pub use pcurves::{
+    ChartWinding, PcurveMintError, SiteRowRefusal, UndecidedPcurve, loop_windings, pcurve_of,
+};
 
 /// **The minting pass, for a test** (`test-support` only): every curved
 /// face's rows cleared and minted again. Crate-private otherwise — no

@@ -62,3 +62,4 @@
   tell by their kind. Filed, both P1:
   `a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there` and
   `runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope`.
+- 2026-12-26 (from SCALAR): PR 11319 touches rows that PR 11088 built, and none of its code. In `crates/sweep/tests/point_touch_records.rs` the rows name the `CensusUndecidable` findings that their helper dropped, and so do those of `census_reads_conic_records.rs`: a disc leaning over the slab's edge is still left undecided with its vertex-edge record. `stands_on` asks the end rule by the heights that it has decided, and not by `census::point::touch_end`, whose certified run gives up on a gentle lean. The PR files three rows here, all P2: `a-line-touch-inside-a-wall-is-refused-and-its-record-is-never-asked-for`, `a-touch-inside-a-curved-walls-edge-is-refused-and-never-asked-for` and `a-cone-lying-on-its-line-on-record-leaves-the-two-solids-undecided`.
