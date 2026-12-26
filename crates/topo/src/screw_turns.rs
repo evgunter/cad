@@ -172,7 +172,7 @@ impl<T: Real> Nearness<T> {
 }
 
 /// Whether the walls' edges at two points of one curve of a section stand
-/// apart: the ends of a curve, or two sides of a circle.
+/// apart.
 ///
 /// # Errors
 ///
@@ -184,6 +184,24 @@ pub fn stands_apart<T: Decide>(
 ) -> Result<bool, Indeterminate> {
     let margin = Margin::norm3(near.drawn(a) - near.drawn(b));
     geom_core::k_stats::decide(SectionRead::Width, margin, near.band())
+        .map(|read| read == geom_core::Sign::Positive)
+        .map_err(geom_core::decision::Escalation::erased)
+}
+
+/// Whether the wall of a circle of this radius in a section stands apart
+/// from itself: the circle's width, drawn as the axis would shorten it
+/// most.
+///
+/// # Errors
+///
+/// The escalation, in band.
+pub fn circle_stands_apart<T: Decide>(
+    radius: T,
+    near: &Nearness<T>,
+) -> Result<bool, Indeterminate> {
+    let width = T::integer(2) * radius;
+    let drawn = near.short.map_or(width, |(_, nearer, _)| width / nearer);
+    geom_core::k_stats::decide(SectionRead::Width, Margin::of(drawn), near.band())
         .map(|read| read == geom_core::Sign::Positive)
         .map_err(geom_core::decision::Escalation::erased)
 }

@@ -925,50 +925,72 @@ fn a_reader_of_a_screws_turns_is_seen() {
     assert!(general.contains(&"a point against a solid"), "{general:?}");
 }
 
-/// **A section must itself be as wide as its walls need**: a wire's circle
-/// across, and the two corners of a bead cut by a short chord, which no
-/// other pair of segments reads, on a climb steep enough to lean the gap
-/// away.
+/// **A section must itself be as wide as its walls need**: across the
+/// circle of an arc that is most of one, and between the two corners of a
+/// bead whose other arc is a short one, on a climb steep enough to lean the
+/// gap away. No other pair of segments reads either.
 #[test]
 fn a_section_too_narrow_for_its_screw_is_refused() {
-    let gap = 60.0 * tol().eps();
-    let (x, r) = (2.0e-3, 0.5e-3);
-    let wire = |r: f64| profile::circle(p2(x, 0.0), r, tol()).unwrap().loop_;
-    let bead = |chord: f64| {
-        let foot = x + (r * r - 0.25 * chord * chord).sqrt();
-        Open.at(p2(foot, 0.5 * chord))
+    let eps = tol().eps();
+    let x = 2.0e-3;
+    // Most of a circle of radius `r`, closed by an arc bowed into it between
+    // corners `apart`: one above the other, or side by side.
+    let bead = |r: f64, apart: f64, upright: bool| {
+        let half = 0.5 * apart;
+        let foot = (r * r - half * half).sqrt();
+        let sag = apart - (apart * apart - half * half).sqrt();
+        let at = |out: f64, along: f64| {
+            if upright {
+                p2(x + out, along)
+            } else {
+                p2(x - along, out)
+            }
+        };
+        Open.at(at(foot, half))
             .arc_to(
                 Via {
-                    q: p2(x - r, 0.0),
-                    p: p2(foot, -0.5 * chord),
+                    q: at(-r, 0.0),
+                    p: at(foot, -half),
                 },
                 tol(),
             )
             .unwrap()
-            .line_to(Start, tol())
+            .arc_to(
+                Via {
+                    q: at(foot - sag, 0.0),
+                    p: Start,
+                },
+                tol(),
+            )
             .unwrap()
             .into()
     };
-    for (what, narrow, wide) in [
-        ("wire", wire(0.5 * gap), wire(r)),
-        ("bead", bead(gap), bead(0.5e-3)),
+    let made = |lp| {
+        let profile = ConstructedProfile::new(SketchPlane::zx(), vec![lp])
+            .validate(tol())
+            .unwrap();
+        // On this climb a gap in the section leans to about a twelfth.
+        beside(&profile, 0.15, 1.0e-2).map(drop)
+    };
+    // The walls ask for about 150 ε up the axis. The corners of the
+    // second stand clear, as nothing leans a gap across the axis away.
+    for (what, narrow) in [
+        ("corners", bead(83.0 * eps, 135.0 * eps, true)),
+        ("circle", bead(65.0 * eps, 125.0 * eps, false)),
     ] {
-        let made = |lp, climb: f64| {
-            let profile = ConstructedProfile::new(SketchPlane::zx(), vec![lp])
-                .validate(tol())
-                .unwrap();
-            beside(&profile, climb, 1.0e-3 / climb).map(drop)
-        };
-        let e = made(narrow, 4.0).unwrap_err();
+        let e = made(narrow).unwrap_err();
         assert!(
             matches!(
                 &e,
-                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] } if x == y
+                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] }
+                    | ScrewSweepError::TurnsUndecided { turns: 0, segments: [x, y], .. }
+                    if x == y
             ),
             "{what}: {e:?}"
         );
-        made(wide, 4.0).unwrap_or_else(|e| panic!("{what}: {e}"));
     }
+    made(bead(0.5e-3, 0.7e-3, true)).unwrap();
+    made(bead(0.5e-3, 0.7e-3, false)).unwrap();
 }
 
 /// **What the walls stray by is taken off the gap**: turns apart by what

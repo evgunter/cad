@@ -774,26 +774,29 @@ fn reached(
 
 /// Whether one segment is wide enough for its wall to stand apart from
 /// itself, and the edges at its two ends from each other: its ends, where
-/// they are two corners, and an arc's circle across.
+/// they are two corners, and across its circle, where it is more than half
+/// of one. A shorter arc is nowhere nearer itself than at its ends.
 fn wide_enough<T: Decide>(
     flat: &Flat<T>,
     x: &Piece<T>,
     near: &Nearness<T>,
 ) -> Result<(), ScrewSweepError> {
     let lp = &flat.loops[x.at.loop_index];
-    let (a, b) = x.span;
-    let mut across = Vec::new();
+    let mut asked = Vec::new();
     if lp.len() > 1 {
-        across.push((x.curve.eval(a), x.curve.eval(b)));
+        let (a, b) = x.span;
+        let ends = (x.curve.eval(a), x.curve.eval(b));
+        asked.push(topo::screw_turns::stands_apart(ends.0, ends.1, near));
     }
-    if let Curve3::Circle(circle) = &x.curve {
-        use geom::Conic as _;
-        let half = T::pi();
-        across.push((circle.point_at(a), circle.point_at(a + half)));
+    if let SweptKind::Arc { arc, .. } = lp[x.at.segment].kind.get() {
+        let sweep = arc.sweep.abs().structure_ends();
+        if sweep.is_none_or(|e| e.hi() > core::f64::consts::PI) {
+            asked.push(topo::screw_turns::circle_stands_apart(arc.radius, near));
+        }
     }
     let segments = [x.at; 2];
-    for (p, q) in across {
-        match topo::screw_turns::stands_apart(p, q, near) {
+    for read in asked {
+        match read {
             Ok(true) => {}
             Ok(false) => return Err(ScrewSweepError::TurnsMeet { turns: 0, segments }),
             Err(source) => {
