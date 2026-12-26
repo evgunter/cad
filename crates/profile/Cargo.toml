@@ -42,6 +42,8 @@ test-support = ["geom-core/test-support"]
 probe = ["geom-core/probe"]
 
 [dependencies]
+# The angle between two directions, read clear of its cut (`geom::Azimuth`).
+geom = { path = "../geom" }
 geom-core = { path = "../geom-core" }
 
 [dev-dependencies]

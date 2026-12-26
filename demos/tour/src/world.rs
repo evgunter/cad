@@ -14,12 +14,12 @@
 //! - [`on_axis`]: a revolve's copy mated by its own axis to a frame's
 //!   `z`.
 //!
-//! A pose a split or a pattern reads is a frame read off a body's
-//! corners ([`corner_frame`]) and moved by the turns and slides the
-//! scene means ([`moved_frame`]).
-//!
 //! A placement is one edit, the insert of the placement holding its
 //! whole bundle.
+//!
+//! **Reading a document back**: [`evaluated`] runs it, and [`body_of`]
+//! is the one body a node made, where it stands in its space
+//! ([`held_of`] keeps the finished body).
 //!
 //! **The product** is what a document says it is about, and the scene
 //! says it ([`set_product`]): one copy, or a `⊔` of several. Nothing
@@ -27,12 +27,12 @@
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Coord, Doc, DocEdit, EvalOptions, Formula, FrameMove, Mate, Operand,
-    Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, corner_frame, moved_frame,
-    stand,
+    BodyRead, CancelToken, Coord, Doc, DocEdit, EvalOptions, Evaluation, Formula, Mate, Operand,
+    Placed as Answer, ProfileProgram, RecipeNodeId, TargetAxis, apply, evaluate, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
+use pncad::topo::Body;
 
 /// What a placement left: the document and the placement it minted.
 pub struct Placed {
@@ -169,37 +169,6 @@ pub fn turn(den: u64, neg: bool) -> Formula {
     }
 }
 
-/// **A pose read off `body`'s corners** ([`corner_frame`]: `z` along
-/// its edge from `corner` to `up`, `x` toward its vertex at `toward`)
-/// **and moved by `moves`** as written, about and along that frame's
-/// own axes ([`moved_frame`]).
-///
-/// # Panics
-///
-/// If `body` has no line edge from `corner` to `up` or no vertex at
-/// `toward`.
-pub fn frame_on(
-    doc: &Doc<ProfileProgram>,
-    body: impl Into<Operand>,
-    [corner, up, toward]: [[f64; 3]; 3],
-    moves: &[FrameMove],
-    tol: Tol,
-) -> Operand {
-    let body = body.into();
-    let base = corner_frame(
-        doc,
-        &body,
-        corner,
-        up,
-        toward,
-        &EvalOptions::default(),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .unwrap_or_else(|refusal| panic!("a frame is read off {body:?}'s corners: {refusal}"));
-    moved_frame(base, moves)
-}
-
 /// **A copy of the full revolve `revolve` standing on the `z` of
 /// `frame`** — a frame read off the body it joins and stated by exact
 /// moves ([`pncad::document::moved_frame`]), so a quarter turn is
@@ -289,4 +258,47 @@ pub fn in_its_space<S: crate::scalar::Scalar>(
 ) -> pncad::document::Held<S> {
     pncad::export::body_in_space(body, tol)
         .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
+}
+
+/// **`doc` evaluated at `f64`**, every node of it.
+///
+/// # Panics
+///
+/// If the run is stopped, which nothing here does.
+pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
+    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
+}
+
+/// **The one body that `node` made**, where it stands in its space
+/// ([`in_its_space`]), as the evaluation holds it.
+///
+/// # Panics
+///
+/// If the node refused, naming its refusal, or made anything but one body.
+pub fn held_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> pncad::document::Held<S> {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
+    match value.payload.one_body() {
+        Some(Some(body)) => in_its_space(body, tol),
+        _ => panic!("expected one body, got {:?}", value.payload),
+    }
+}
+
+/// [`held_of`]'s body, a copy of its own.
+///
+/// # Panics
+///
+/// As [`held_of`].
+pub fn body_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> Body<S> {
+    Body::clone(&held_of(ev, node, tol))
 }

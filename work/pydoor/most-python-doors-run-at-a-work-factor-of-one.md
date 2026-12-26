@@ -4,6 +4,8 @@ kind: issue
 title: Python's other doors that evaluate state no work factor, so they run at 1
 status: open
 opened: 2026-12-24
+priority: P2
+cost: M
 ---
 
 A node whose search ran out of allowed work refuses with that as its

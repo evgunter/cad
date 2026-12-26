@@ -74,6 +74,11 @@
 //! exit. On the singular set the two turns either side of a killed
 //! strut sum to the turn across both: the strut lies in the face's
 //! sector, and splits it.
+//!
+//! A null edge is a point with no image. Its halves carry the identity,
+//! and the joint out of one keeps the element read across the point, so
+//! a kill of it sums the same way. So on a face whose rows are the
+//! pass's, a kill leaves the pass's rows, byte for byte.
 
 use geom::Surface;
 use geom_brep::Pcurve;

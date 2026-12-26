@@ -96,7 +96,7 @@ At v-degree 1 through k ≥ 3 sections, the loft (and `sweep_body`) now cuts its
 - **Tiers:** tiers 2, 3 and 3′ pass.
 - **Unchanged:** degree ≥ 2 and two-section lofts are byte-identical to main.
 - **Reviewed:** single FULL review, APPROVE-WITH-FIXES; the fix pass addressed every finding.
-- **New refusal:** an interior arc row refined by its neighbours' sub-arc joints refuses typed with its recourse, as evidence on `work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim`.
+- **New refusal:** an interior arc row refined by its neighbours' sub-arc joints refuses typed with its recourse, as evidence on `work/curve/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim`.
 - **Moved off this row:** the slab names' positional placeholder is `work/refs/loft-slab-and-section-names-are-positional` (P1, open). The rest of the crease work is carried by the four rows the Ruled section names.
 
 - 2026-11-14 — moved from TESS to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
