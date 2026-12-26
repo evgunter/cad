@@ -3628,9 +3628,9 @@ class TestTorusvessel(unittest.TestCase):
     The oracle is the scene's own closed form at two thicknesses: the
     boundary moved inward by `t` is a foot cylinder, a torus band over
     `u ∈ [-a', a']` and a neck, so the wall is one form evaluated
-    twice and differenced. Row 46 (`torusvesselcup`) stays NO on its
-    named secondary, `Body::merge_coplanar_faces`, which no document
-    node binds.
+    twice and differenced. A quarter of the same vessel (row 58) is held
+    to a cavity summed by slices. Row 46 (`torusvesselcup`) has no test
+    here.
     """
 
     R_FOOT: ClassVar[float] = 5.0 / 64.0
@@ -3701,11 +3701,10 @@ class TestTorusvessel(unittest.TestCase):
         )
         return volume, area
 
-    def vessel(self, doc):
+    def meridian(self):
         """Base disc, foot, lower shoulder, ONE ARC about a centre off
-        the axis, upper shoulder, neck, mouth disc — then the sealed
-        hollow, which is `Node.shell` with nothing designated open."""
-        meridian = (
+        the axis, upper shoulder, neck, mouth disc."""
+        return (
             start((0 * m, 0 * m))
             .line_to((self.R_FOOT * m, 0 * m))
             .line_to((self.R_FOOT * m, self.Y_FOOT * m))
@@ -3722,7 +3721,11 @@ class TestTorusvessel(unittest.TestCase):
             .line_to((0 * m, self.Y_MOUTH * m))
             .line_to(Start)
         )
-        operand = fully_revolved(doc, teapot_axis(), meridian)
+
+    def vessel(self, doc):
+        """The meridian revolved, then the sealed hollow, which is
+        `Node.shell` with nothing designated open."""
+        operand = fully_revolved(doc, teapot_axis(), self.meridian())
         return operand, doc.insert(Node.shell(doc.output(operand, 0), Formula.length_in(self.WALL, m), []))
 
     def test_a_torus_walled_vessel_hollows_through_the_document(self):
@@ -3767,6 +3770,48 @@ class TestTorusvessel(unittest.TestCase):
         self.assertEqual(len(ev.all_faces(sealed)), 14)
         self.assertEqual(len(ev.all_vertices(sealed)), 12)
         self.assertEqual(len(ev.all_edges(sealed)), 18)
+
+    def quarter_cavity(self, t):
+        """The scene's `quarter_cavity`: a slice is a quarter disc of the
+        moved boundary's radius, less a strip `t` wide along each of its
+        straight sides. The band's slices are summed by Simpson's rule."""
+
+        def slice_area(rho):
+            chord = math.sqrt(rho * rho - t * t)
+            return rho * rho * (math.pi / 4 - math.asin(t / rho)) - t * (chord - t)
+
+        def band(u):
+            return slice_area(self.R_BELLIED + math.sqrt((self.R_TUBE - t) ** 2 - u * u))
+
+        a, steps = self.A_HALF - t, 4096
+        at = [band(2 * a * k / steps - a) for k in range(steps + 1)]
+        summed = (at[0] + at[-1] + 4 * sum(at[1:-1:2]) + 2 * sum(at[2:-1:2])) * 2 * a / steps / 3
+        return (
+            slice_area(self.R_FOOT - t) * self.Y_FOOT
+            + summed
+            + slice_area(self.R_NECK - t) * (self.Y_MOUTH - self.Y_SHOULDER)
+        )
+
+    def test_a_quarter_of_the_vessel_hollows_with_a_wall_behind_its_flat_sides(self):
+        """Tour scene `torusvesselquarter` (row 58)."""
+        doc = Doc()
+        profile = doc.insert(Node.profile(self.meridian()))
+        quarter = doc.insert(Node.revolve(profile, teapot_axis(), Formula.angle_in(90, deg)))
+        hollow = doc.insert(
+            Node.shell(doc.output(quarter, 0), Formula.length_in(self.WALL, m), [])
+        )
+        ev = evaluate(doc)
+        body = ev.value(hollow).body()
+        body.validate()
+        want = self.boundary(0.0)[0] / 4 - self.quarter_cavity(self.WALL)
+        # The cavity's torus wall and its flat ones are bounded by spirics,
+        # and are measured by quadrature: the closed form is in the
+        # enclosure.
+        props = pinned(body)
+        self.assertLess(props.volume_pad, 1e-7 * want)
+        self.assertLess(abs(props.volume - want), props.volume_pad + 1e-12 * want)
+        self.assertEqual(len(ev.all_faces(hollow)), 2 * 9)
+        self.assertEqual(len(ev.all_vertices(hollow)), 2 * 14)
 
 
 class TestTwopeg(unittest.TestCase):
@@ -3879,7 +3924,7 @@ from test_mesh import mesh_signed_volume, unmatched_half_edges  # noqa: E402
 class TestClevis(unittest.TestCase):
     """Tour scene `clevis` (row 52): half a foot, one ear standing on it
     and the ear's hub, mirrored across the foot's own mid-plane, unioned
-    and bored through both ears.
+    and bored through both ears, and its pin through the bore.
 
     The hub is sketched on the ear's outer face. The scene draws the ear
     down to the foot's top, and thins the foot in one edit, which the ear
@@ -3894,10 +3939,16 @@ class TestClevis(unittest.TestCase):
     `2.5 + 13π/256` at the height drawn, and `1.8 + 13π/256` at the
     thinner foot that the scene edits it to. A copy of the half slid
     across the mid-plane has that volume too, so each vertex's reflection
-    is looked for as well."""
+    is looked for as well.
+
+    The document claims the pin's play in the bore, as the scene's does.
+    Python has no door that decides the claim
+    (`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`),
+    so what is checked is that it is recorded, and where the pin stands."""
 
     GAP, EAR, EAR_R, PIN_Y = 0.5, 0.25, 0.5, 1.5
     HUB_R, HUB, BORE_R, PAST = 0.375, 0.125, 0.25, 0.125
+    PIN_R, PROUD = 15 / 64, 0.25
 
     def about_the_pin(self, r):
         return circle((0 * m, self.PIN_Y * m), r * m)
@@ -3930,16 +3981,21 @@ class TestClevis(unittest.TestCase):
 
         mid_plane = plane_on(doc, foot, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0))
         whole = doc.insert(Node.union([half, doc.insert(Node.mirror(half, mid_plane))]))
-        through = 2 * (self.GAP + self.EAR + self.HUB + self.PAST)
-        bore = doc.insert(Node.profile(self.about_the_pin(self.BORE_R)))
-        bore = doc.insert(Node.extrude(bore, through * m))
-        bore = joined(doc, foot, bore, slid(0, 0, -through / 2))
-        return doc, doc.insert(Node.subtract(whole, bore))
+        bore = self.bar(doc, foot, self.BORE_R, self.PAST)
+        pin = self.bar(doc, foot, self.PIN_R, self.PROUD)
+        return doc, doc.insert(Node.subtract(whole, bore)), pin
+
+    def bar(self, doc, foot, r, past):
+        """A round bar about the pin's axis, `past` each hub."""
+        long = 2 * (self.GAP + self.EAR + self.HUB + past)
+        bar = doc.insert(Node.profile(self.about_the_pin(r)))
+        bar = doc.insert(Node.extrude(bar, long * m))
+        return joined(doc, foot, bar, slid(0, 0, -long / 2))
 
     def test_it_builds_at_the_scenes_volume(self):
         for foot_h, straight in ((0.5, 2.5), (0.3, 1.8)):
             with self.subTest(foot_h=foot_h):
-                doc, part = self.clevis(foot_h)
+                doc, part, _ = self.clevis(foot_h)
                 ev = evaluate(doc)
                 body = ev.value(part).body()
                 body.validate()
@@ -3954,6 +4010,26 @@ class TestClevis(unittest.TestCase):
                         any(math.dist((x, y, -z), q) <= 1e-12 for q in at),
                         f"no vertex at the reflection of {(x, y, z)}",
                     )
+
+    def test_its_pin_stands_in_the_bore_and_the_play_is_claimed(self):
+        doc, part, pin = self.clevis(0.5)
+        ev = evaluate(doc)
+        end = self.GAP + self.EAR + self.HUB + self.PROUD
+        body = ev.value(pin).body()
+        body.validate()
+        self.assertAlmostEqual(pinned(body).volume, math.pi * self.PIN_R**2 * 2 * end, delta=1e-9)
+        at = sorted(
+            tuple(c.meters for c in ev.vertex_position(pin, v)) for v in ev.all_vertices(pin)
+        )
+        want = [(x, self.PIN_Y, z) for x in (-self.PIN_R, self.PIN_R) for z in (-end, end)]
+        for got, wanted in zip(at, want, strict=True):
+            self.assertLess(math.dist(got, wanted), 1e-12)
+
+        # As the pin and the part are, whole.
+        seats = [(node, ev.all_bodies(node)[0]) for node in (pin, part)]
+        play = doc.insert(Node.clearance(*seats, at_least=Formula.length_in(1 / 128, m)))
+        verdict = evaluate(doc).value(play).assertion()
+        self.assertEqual((verdict.status, verdict.refusal), ("Refused", "needs_certifying_lane"))
 
 
 class TestMeshCrossCheck(unittest.TestCase):

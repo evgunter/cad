@@ -12,8 +12,8 @@ use core::f64::consts::FRAC_PI_2;
 
 use editor_core::test_support::AnyEvaluate;
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, SweepMotion, ValuePayload,
+    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
+    ProgramDirection, ProgramStep, ProgramTarget, RecipeNodeId, SweepMotion, ValuePayload,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Sym, Tol, Vec2};
@@ -348,8 +348,10 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
             "an arc onto a direction that its chord runs along",
             vec![
                 ProgramStep::Start(len2([0.0, 0.0])),
-                ProgramStep::ArcOnto(ProgramTarget::Point(len2([short(), slack()]))),
-                ProgramStep::Angle(ang(0.0)),
+                ProgramStep::ArcOnto(ProgramDirectedTarget::Point {
+                    p: len2([short(), slack()]),
+                    dir: ProgramDirection::Angle(ang(0.0)),
+                }),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(LONG)),
             ],

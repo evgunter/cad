@@ -1526,6 +1526,9 @@ pi_rad: Final[AngleUnit]  # the half-turn, symbol `pi rad`: a NOTATION carried a
 class StartToken:
     """The type of `Start`, the bound entry as a value."""
 
+    def __call__(self, direction: Direction) -> StartArrives:
+        """`Start` with the direction `arc_onto` arrives along; the seam
+        is classified as every seam is."""
     def arrives_tangent(self) -> ArrivesTangentToken:
         """`Start` with the seam's tangent joint DECLARED: the kernel
         checks the arriving direction against `Start`'s own."""
@@ -1535,6 +1538,22 @@ class ArrivesTangentToken:
     tangent arrival. Every closer takes it: where the leg's data fix its
     end direction it is checked; `arc_onto` and the `Via` arrival take
     `Start`'s direction from it and close at the verb."""
+
+class Direction:
+    """A written direction: `toward(dx, dy)` or `angle(theta)`."""
+
+def angle(theta: Angle) -> Direction:
+    """The direction at `theta` from the profile's +x."""
+
+def toward(dx: float, dy: float) -> Direction:
+    """The direction of the ray `(dx, dy)`, kept exactly; only its ratio
+    is read."""
+
+class StartArrives:
+    """The type of `Start(direction)`, a closing target of `arc_onto`."""
+
+# A target of `arc_onto` that closes the loop.
+_OntoClose: TypeAlias = StartArrives | ArrivesTangentToken
 
 # A closing target: `Start`, with or without the seam's declaration.
 _Close: TypeAlias = StartToken | ArrivesTangentToken
@@ -1787,27 +1806,6 @@ class PathViaArrivalStart:
     def angle(self, theta: Angle) -> ClosedLoop: ...
     def toward(self, dx: float, dy: float) -> ClosedLoop: ...
 
-class PathArcOnto:
-    """`arc_onto(p)`: the target bound, ONE director pending — it names
-    the arc's END tangent, and the departure is derived."""
-
-    @property
-    def step(self) -> AuthoredStep:
-        """The handle of the step the verb that produced this state
-        recorded: what `Doc.step` and `Doc.piece` bind."""
-    def angle(self, theta: Angle) -> PathDirectedPoint: ...
-    def toward(self, dx: float, dy: float) -> PathDirectedPoint: ...
-
-class PathArcOntoStart:
-    """`arc_onto(Start)`: the sharp seam, ONE director pending."""
-
-    @property
-    def step(self) -> AuthoredStep:
-        """The handle of the step the verb that produced this state
-        recorded: what `Doc.step` and `Doc.piece` bind."""
-    def angle(self, theta: Angle) -> ClosedLoop: ...
-    def toward(self, dx: float, dy: float) -> ClosedLoop: ...
-
 class PathPoint:
     """A plain point: position bound, no incoming carrier. There is
     nothing to inherit here, so `tangent` and `turn` are absent."""
@@ -1833,11 +1831,9 @@ class PathPoint:
         self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
     ) -> ClosedLoop: ...
     @overload
-    def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
-    def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
-    @overload
-    def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1888,11 +1884,9 @@ class PathDirectedPoint:
         self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
     ) -> ClosedLoop: ...
     @overload
-    def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
-    def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
-    @overload
-    def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1954,6 +1948,12 @@ class PathDirected:
     def arc_to(
         self, spec: End[StartToken] | End[ArrivesTangentToken] | _PointClose
     ) -> ClosedLoop: ...
+    @overload
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint:
+        """The arc to a point and the direction it arrives along, its
+        derived departure CHECKED against the bound direction."""
+    @overload
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -4460,7 +4460,9 @@ class DocEdit:
         `strut_ids_refused`."""
 
     @staticmethod
-    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
+    def set_param(
+        node: NodeId, slot: str, value: _SlotArg | _PoseRead | IndexedRead | Pose2Def
+    ) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
         `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
@@ -4479,15 +4481,20 @@ class DocEdit:
         here; the `bind_*_param` trio is where they are edited.
 
         An operand is a slot too: at an operand's word (`profile`,
-        `target`, `from`, `cut`, `input`, ...) the value is a read — a
-        `NodeId`, read at its output in that seat, or a `Var` — and the
-        node reads it from then on. A subtract's `tool` is the slot word
-        `cut` (`tool` is a split's plane). A placement's target is the
+        `target`, `from`, `source`, ...) the value is the read that the
+        node's constructor takes there: a `NodeId`, read at
+        its output in that seat, a `Var`, a `PoseDef`, a `RoleRead`, a
+        `PickRead` or a member `xs[i]`. The node reads it from then on,
+        in place of what it read, the role and the indices of that read
+        included. The names that a blend's `selection`, a shell's `open`
+        and a draft's `walls` take in their constructors are not taken
+        here. The word `tool` is a split's plane. A placement's target is the
         word `target_space`: re-targeting it is admitted, and a read it
         leaves across two spaces is reported (`stranded_space`) and
-        refuses `space_mismatch` at evaluation. A loft's `section` and a
-        union's or an intersect's `member` carry a position the word
-        does not; `set_members` writes those lists whole. The line a
+        refuses `space_mismatch` at evaluation. A loft's `section`, a
+        union's or an intersect's `member` and a subtract's `cut` carry a
+        position the word does not; `set_members` writes those lists
+        whole. The line a
         revolve turns about is the word `axis_line`, and its value a
         `Pose2Def`.
 
