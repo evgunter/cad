@@ -4778,4 +4778,7 @@ mod a_crease_within_a_bracketed_reach {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+mod narrow_wall_rows;
+#[cfg(test)]
 mod rational_arm_rows;
