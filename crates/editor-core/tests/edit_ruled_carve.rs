@@ -169,7 +169,7 @@ fn carve(
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -736,19 +736,25 @@ fn the_closest_pair_a_row_must_tell_apart_is_a_foot_and_its_source_vertex() {
 /// node and its fillet node.
 fn d_rod_doc(bored: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let c = rod_chord_at(ROD_FLAT);
-    let mut loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::At([len(ROD_FLAT), len(c.half)]),
-        ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)]),
-            b: scl(c.wall_bulge),
-        }),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])];
+    let mut loops = vec![
+        LoopProgram::Chain(vec![
+            ProgramStep::At([len(ROD_FLAT), len(c.half)]),
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)]),
+                b: scl(c.wall_bulge),
+            }),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+        .into(),
+    ];
     if bored {
-        loops.push(LoopProgram::Circle {
-            centre: [len(0.297), len(0.395)],
-            radius: len(0.002),
-        });
+        loops.push(
+            LoopProgram::Circle {
+                centre: [len(0.297), len(0.395)],
+                radius: len(0.002),
+            }
+            .into(),
+        );
     }
     let doc = ProfileDoc::empty_derived("d_rod", tol());
     let (doc, profile) = fixture::insert(
