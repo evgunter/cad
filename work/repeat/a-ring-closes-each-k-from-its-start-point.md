@@ -72,4 +72,7 @@ What a document stores for `Next`, and for a piece of the reader's own
 copy, is weighed in
 `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`,
 which goes to Ev. This unit takes that answer, and settles no stored form
-before it.
+before it. PR 11422 asks whether `Next` goes, for `P[(k + 1) mod N]`.
+
+Either way it has a prerequisite: no read of a point carries an index key
+in code, only `BodyRead` does (SELFREF's finding, not checked here).

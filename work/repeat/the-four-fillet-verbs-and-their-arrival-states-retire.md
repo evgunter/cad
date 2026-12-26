@@ -49,3 +49,7 @@ Difficulty L.
   (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`,
   which goes to Ev). So the stored `fillet` says `Start` in the form that
   the stored targets have when this lands, and brings no form of its own.
+- **The seam fillet's spelling.** PR 11422 asks Ev whether it becomes
+  `Line::ends_at` the entry, where PATHS now has `Line::along(Start)`. So
+  this unit respells the seam fillets last, in a commit of their own, and
+  after the answer if it has come. The fits and the pieces are the same.
