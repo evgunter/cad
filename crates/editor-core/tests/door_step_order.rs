@@ -15,8 +15,8 @@ use crate::fixture::{self, len, len2, scl};
 use crate::wire::doctored;
 use editor_core::{
     Dimension, DocEdit, EditError, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeErrorKind,
-    PersistError, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget,
-    RecipeNodeId, VarDecl, VarName, load, save,
+    PersistError, ProfileDoc, ProfileProgram, ProgramDirectedTarget, ProgramRefusal, ProgramStep,
+    ProgramTarget, RecipeNodeId, VarDecl, VarName, load, save,
 };
 use geom_core::Tol;
 use profile::{PathErrorKind, ReplayErrorKind};
@@ -196,7 +196,7 @@ fn an_arc_closing_on_its_own_entry_refuses_when_evaluated() {
     let closing = vec![
         LoopProgram::Chain(vec![
             ProgramStep::Start(len2([1.0, 2.0])),
-            ProgramStep::ArcOnto(ProgramTarget::StartArriving),
+            ProgramStep::ArcOnto(ProgramDirectedTarget::StartArriving),
         ])
         .into(),
     ];
