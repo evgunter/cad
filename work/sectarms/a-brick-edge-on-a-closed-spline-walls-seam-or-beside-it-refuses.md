@@ -34,3 +34,23 @@ of the three is traced, and they may be three causes.
 spheroid stored as a net, less a square post up its axis, refuses the same
 `LeverArm(Seam)` at `WedgeRead::Arm`, as a quarter turn and in four walls. Not
 traced.
+
+## Read 2026-12-26 (nothing run)
+
+Where does the third row's `LeverArm(Seam)` with an invalid margin come from?
+Likely from the must-carry rule asked of a spline pair, not from any length.
+
+- `describe_edges` (`crates/topo/src/boolean/ops.rs`) reads an edge's two faces
+  by `seam_reading`, which reads a spline by its chart. Where they are smooth
+  it goes on to `must_carry_reading` whatever the kinds.
+- `must_carry_over_edge` (`crates/geom-brep/src/dihedral.rs`) reads both faces
+  as `FaceJet::Implicit`. A spline has no implicit form (`implicit.rs` answers
+  poison), and the doc of `must_carry_reads` says that the rule then "answers
+  in band at its first station whatever the geometry".
+- `must_carry_reads` is the test for that, and this call does not ask it.
+- So any edge on that worklist between two spline faces that meet smoothly
+  should refuse so: a piece of the closed wall's own seam, or a net's quarter
+  walls, as the spheroid above. Which edge is on the list at 0.02, and why the
+  pocket's subtraction alone puts it there, is not traced.
+- Next step: a run that names the edge. The first two rows of the table do not
+  come from this place.

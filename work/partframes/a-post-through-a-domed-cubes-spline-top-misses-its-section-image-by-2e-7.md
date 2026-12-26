@@ -67,3 +67,18 @@ miss is not the tilt's: it is five hundred times the dome's and six
 orders above ε, on a section any loft wall meets. A ball cutting the same
 walls (`sweep/tests/a_lofted_cylinder_less_a_ball_holds_its_volume.rs`)
 builds, so the plane × NURBS mint is the class, not the wall.
+
+## Read 2026-12-26 (nothing run)
+
+Which image does the edge carry now? The wall's foot path, from
+`carrier_image::carrier_image` (`geom-brep`), which its module doc says the
+trace's certificate, the pcurve mint and the at-rest certificate all call. It is
+at least cubic (`IMAGE_DEGREE`), and it takes knots where it misses the path
+until every reading is within `IMAGE_MISS` (1/16) of the band's zero, for up to
+`IMAGE_ROUNDS` rounds. `edge_nurbs::PXN_IMAGE_DEGREE`, the coarse image this row
+suspects, is no longer in `crates/`.
+So 2e-7 at ε 1e-9 is likely an older image's, and the payload should be measured
+again before anything is built. An `ImageMiss` that still comes is either the
+image's own stop where no span can take a knot (`ImageRefusal::Miss`) or the
+certificate's bound over the span, and running out reads `WallImageStop::Spent`.
+Next step: rerun the two repros above.
