@@ -81,7 +81,7 @@ fn corner<T: Decide>(
         edge,
         line: false,
         circle: false,
-        bend: v(-0.5, 0.0, 0.0),
+        bend: Some(v(-0.5, 0.0, 0.0)),
     };
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
@@ -360,13 +360,12 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                along: UnitVec3::squared(v(0.0, dir, 0.0)),
-                reach: ex(2.0),
+                on: Dir::at(UnitVec3::squared(v(0.0, dir, 0.0)), ex(2.0)),
                 edge: Bound {
                     edge,
                     line: true,
                     circle: false,
-                    bend: Vec3::zero(),
+                    bend: Some(Vec3::zero()),
                 },
                 ends: None,
             };
@@ -469,6 +468,236 @@ fn a_lens_the_bends_do_not_decide_is_not_read_interval() {
     a_lens_the_bends_do_not_decide_is_not_read::<Interval>();
 }
 
+/// A lens whose two edges' directions are read `off` theirs and known within
+/// an `error` of an angle over a metre, as two faces tangent at `p` give a
+/// spline edge's (`census::ground`), or, with a `lean`, as two that cross do:
+/// `off` holds each edge's turn in the sheets' plane, and what it stands off
+/// that plane by, as angles.
+#[derive(Clone, Copy, Debug)]
+struct Fitted {
+    off: [[f64; 2]; 2],
+    error: f64,
+    lean: Option<f64>,
+    /// Whether the edges' rays name their edges, as the census's do.
+    named: bool,
+}
+
+/// [`lens`], its edges [`Fitted`].
+fn fitted<T: Decide>(
+    p: Point3<T>,
+    (first, second): (geom::Surface<T>, geom::Surface<T>),
+    (d0, d1): (Vec3<T>, Vec3<T>),
+    k: [EdgeKey; 2],
+    how: Fitted,
+) -> Result<[TangentPiece<T>; 2], TouchUnread> {
+    let x = v::<T>(1.0, 0.0, 0.0);
+    let ray = |m: Vec3<T>, i: usize| {
+        let d = [d0, d1][i];
+        let [turn, rise] = how.off[i].map(|a| T::from_f64(a) * d.norm());
+        let read = d + x.cross(d).normalize() * turn + x * rise;
+        let turn = T::from_f64(how.error);
+        let error = match how.lean.map(T::from_f64) {
+            Some(lean) => DirError::Across { turn, lean },
+            None => DirError::Within {
+                area: T::zero(),
+                length: turn,
+            },
+        };
+        let ray = Dir::row(read).erring(Some(error)).held_to(m);
+        let on = EdgeWay {
+            edge: k[i],
+            way: Way::Out,
+        };
+        let ray = if how.named { ray.on_edge(on) } else { ray };
+        (ray, k[i])
+    };
+    let face = |surface, sense, m: Vec3<T>, ends: [usize; 2]| {
+        let [(a, ka), (b, kb)] = ends.map(|i| ray(m, i));
+        let spline = |edge| Bound {
+            edge,
+            line: false,
+            circle: false,
+            bend: None,
+        };
+        let fan = TangentFan::Corner {
+            d0: a,
+            d1: b,
+            bounds: [spline(ka), spline(kb)],
+            spur: false,
+        };
+        let sense = geom_brep::FaceSense::of_same_sense(sense);
+        FaceSector::tangent(surface, sense, m, p, fan, band())
+    };
+    Ok([
+        face(first, true, x, [0, 1])?,
+        face(second, false, -x, [1, 0])?,
+    ])
+}
+
+/// **A lens between spline edges is read as one between their curves**,
+/// whatever each edge's direction reads within its error. The rod and the
+/// bore of [`a_lens_is_the_void_or_the_sliver_its_sheets_bend_to`], every
+/// edge read off its own, each of the sixteen ways: two voids, two slivers, a
+/// void in a plane's material and a sliver outside it rest. A void beside a
+/// sliver, a void outside the plane's material, a sliver in it and a plane
+/// through the lens do not. The errors run from under the band to a
+/// thousandth, so the four that rest do so well past where the reading of an
+/// edge against its own face would be in band or outside.
+///
+/// Red where an edge is read off its face, where a pinch is read by the
+/// direction its edge is read in, and where a direction's error is charged
+/// against its own face's plane.
+fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves<T: Decide>() {
+    // On `Interval`, a kilometre off, the rows' own rays are in band.
+    let p = apexes::<T>()[0];
+    let k = edges(4);
+    let pair = |i: usize| [k[i], k[i + 1]];
+    for error in [1e-10, 1e-8, 4.4e-6, 1e-3] {
+        for ways in 0..16_u32 {
+            let sign = |i: usize| if ways >> i & 1 == 0 { 1.0 } else { -1.0 };
+            let e = 0.4 * error;
+            let how = |i: usize| Fitted {
+                off: [
+                    [sign(i) * e, sign(i + 1) * e],
+                    [sign(i + 1) * e, -sign(i) * e],
+                ],
+                error,
+                lean: None,
+                named: true,
+            };
+            let on = |about: [f64; 3], i: usize, turned: bool| {
+                let (rod, bore) = rod_and_bore(p, 1.0);
+                let sheets = if turned { (bore, rod) } else { (rod, bore) };
+                fitted(p, sheets, quarter(about), pair(i), how(i)).expect("a lens's pieces")
+            };
+            let two = |a: [TangentPiece<T>; 2], b: [TangentPiece<T>; 2]| {
+                read(p, a.into_iter().chain(b).collect())
+            };
+            let against = |a: [TangentPiece<T>; 2], m: Vec3<T>| {
+                read(p, a.into_iter().chain([whole(p, m)]).collect())
+            };
+            let up = [0.0, 0.0, 1.0];
+            let down = [0.0, 0.0, -1.0];
+            let (z, y) = (v::<T>(0.0, 0.0, 1.0), v::<T>(0.0, 1.0, 0.0));
+            for (what, got) in [
+                ("two voids", two(on(up, 0, false), on(down, 2, false))),
+                (
+                    "two slivers",
+                    two(
+                        on([0.0, 1.0, 0.0], 0, false),
+                        on([0.0, -1.0, 0.0], 2, false),
+                    ),
+                ),
+                ("a void in material", against(on(up, 0, false), -z)),
+                ("a sliver outside it", against(on(up, 0, true), z)),
+            ] {
+                assert!(
+                    matches!(got, TouchVerdict::Rest(_)),
+                    "{what}, {error:e}, {ways:04b}: {got:?}"
+                );
+            }
+            for (what, got) in [
+                (
+                    "a void beside a sliver",
+                    two(on(up, 0, false), on(down, 2, true)),
+                ),
+                ("a void outside material", against(on(up, 0, false), z)),
+                ("a sliver in it", against(on(up, 0, true), -z)),
+                ("a plane through a void", against(on(up, 0, false), y)),
+                ("a plane through a sliver", against(on(up, 0, true), y)),
+            ] {
+                assert!(
+                    !matches!(got, TouchVerdict::Rest(_)),
+                    "{what}, {error:e}, {ways:04b}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves_f64() {
+    a_lens_between_fitted_edges_is_read_as_one_between_its_curves::<f64>();
+}
+
+#[test]
+fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves_interval() {
+    a_lens_between_fitted_edges_is_read_as_one_between_its_curves::<Interval>();
+}
+
+/// **An error as wide as the lens leaves it undecided**, as do edges whose
+/// rays name none: two voids that rest where each edge is its faces' and
+/// known within a thousandth. So does a gap that the two sheets' planes could
+/// make, each leaning within the band off the one it has on its edges, and one
+/// that a tenth of a radian of either edge could: the flattest pair of voids
+/// that reads.
+#[test]
+fn a_lens_its_edges_errors_could_change_is_undecided() {
+    let p = Point3::<f64>::origin();
+    let k = edges(4);
+    let read_of = |radius: f64, error: f64, lean: Option<f64>, named: bool| {
+        let how = Fitted {
+            off: [[0.0; 2]; 2],
+            error,
+            lean,
+            named,
+        };
+        let one = |up: f64, i: usize| {
+            let wedge = quarter([0.0, 0.0, up]);
+            fitted(
+                p,
+                rod_and_bore_of(p, radius, radius),
+                wedge,
+                [k[i], k[i + 1]],
+                how,
+            )
+        };
+        match (one(1.0, 0), one(-1.0, 2)) {
+            (Ok(a), Ok(b)) => read(p, a.into_iter().chain(b).collect()),
+            (Err(why), _) | (_, Err(why)) => TouchVerdict::Unread(why),
+        }
+    };
+    let voids = |error, named| read_of(1.0, error, None, named);
+    let got = voids(1e-3, true);
+    assert!(matches!(got, TouchVerdict::Rest(_)), "{got:?}");
+    for (error, named) in [(1.0, true), (0.3, true), (1e-3, false)] {
+        let got = voids(error, named);
+        assert!(
+            matches!(got, TouchVerdict::Unread(_)),
+            "{error}, named {named}: {got:?}"
+        );
+    }
+    let eps = geom_core::Tol::witness().eps();
+    let leaning = |radius, lean| read_of(radius, 0.01 * eps, Some(lean), true);
+    let turned = |radius, turn| read_of(radius, turn, None, true);
+    let rests = |got: &TouchVerdict| matches!(got, TouchVerdict::Rest(_));
+    let flattest = (0..400)
+        .map(|i| 10.0 / eps * 0.9_f64.powi(i))
+        .find(|&radius| rests(&leaning(radius, 0.0)) && rests(&turned(radius, 1e-6)))
+        .expect("a pair of voids that reads");
+    for (what, flat, bent) in [
+        (
+            "planes that lean",
+            leaning(flattest, 0.3 * eps),
+            leaning(0.1 * flattest, 0.3 * eps),
+        ),
+        (
+            "edges a tenth off",
+            turned(flattest, 0.1),
+            turned(0.1 * flattest, 0.1),
+        ),
+    ] {
+        assert!(matches!(flat, TouchVerdict::Unread(_)), "{what}: {flat:?}");
+        assert!(rests(&bent), "{what}, ten times as bent: {bent:?}");
+    }
+    // The pinch of two sheets that cross at an angle elsewhere is a zero, and
+    // is read as one only where the edges' errors leave it one.
+    let pinched = |turn: f64| read_of(1.0, turn, Some(0.0), true);
+    assert!(rests(&pinched(0.01 * eps)));
+    let got = pinched(5.0 * eps);
+    assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
+}
+
 /// A planar face cornered at `p`, of outward unit `m`, from `d0` round
 /// to `d1` along the line edges `ends`.
 fn flat<T: Decide>(
@@ -484,7 +713,7 @@ fn flat<T: Decide>(
         edge,
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     };
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
@@ -596,7 +825,7 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
             edge,
             line: true,
             circle: false,
-            bend: Vec3::zero(),
+            bend: Some(Vec3::zero()),
         };
         let top = flat(p, v(0.0, 0.0, 1.0), (x, -x), [k[0], k[1]]);
         let wall = geom::Surface::Cylinder {
@@ -645,13 +874,13 @@ fn thorn<T: Decide>(
         edge,
         line: false,
         circle: false,
-        bend,
+        bend: Some(bend),
     };
     let l = Bound {
         edge: keys[0],
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     };
     let (a, b) = (
         bound(keys[1], v(0.0, 1.0, 0.0)),
@@ -953,7 +1182,7 @@ fn line<T: Real>(edge: EdgeKey) -> Bound<T> {
         edge,
         line: true,
         circle: false,
-        bend: Vec3::zero(),
+        bend: Some(Vec3::zero()),
     }
 }
 
@@ -963,7 +1192,7 @@ fn curve<T: Real>(edge: EdgeKey, bend: Vec3<T>) -> Bound<T> {
         edge,
         line: false,
         circle: false,
-        bend,
+        bend: Some(bend),
     }
 }
 
@@ -1430,8 +1659,7 @@ fn crescent_cut<T: Decide>(
         let (wall, m) = (upright(p, 2.0, 1.0), v(1.0, 0.0, 0.0));
         if cut.held {
             let fan = TangentFan::Edge {
-                along: geom_core::UnitVec3::squared(d0),
-                reach: ex(2.0),
+                on: Dir::at(geom_core::UnitVec3::squared(d0), ex(2.0)),
                 edge: line(up),
                 ends: None,
             };
@@ -2809,7 +3037,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         edge: arc,
         line: false,
         circle: true,
-        bend: -out * T::from_f64(bend),
+        bend: Some(-out * T::from_f64(bend)),
     };
     let tip_of_wall = match how {
         Ridge::CurvedTip => curve(tip, Vec3::zero()),
