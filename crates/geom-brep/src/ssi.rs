@@ -6102,12 +6102,7 @@ mod ending_tests {
                 !shown.contains("Recourse") && !shown.contains("no way through"),
                 "{name}: payload only: {shown}"
             );
-            problems.extend(test_utils::refusal::problems(
-                name,
-                &rendered,
-                &["ssi"],
-                false,
-            ));
+            problems.extend(test_utils::refusal::problems(name, &rendered, &[], false));
         }
         assert!(problems.is_empty(), "{problems:#?}");
         let missing: Vec<usize> = (0..ARMS).filter(|i| !reached[*i]).collect();
@@ -6143,7 +6138,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 56;
+    const ARMS: usize = 57;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
