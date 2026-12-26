@@ -42,3 +42,19 @@ CONTACTHOLD), it moved here by `git mv` with its id unchanged. Priced
 **Re-read 2026-10-29 (INTENT, D10 hold):** re-parked on `a-glued-pair-is-re-read-through-the-declared-rung-which-bridges-in-band`. The ladder survives stage 4 unchanged (`crates/topo/src/census.rs:9688-9800`). Its second rung sends an in-band carrier pair to `confirm_patch` as "the declaration the patch door's rung 3 reads" (`:9712`), which is the bridging rung that row is deciding. One pose reading cannot be written until it is known whether that rung stays.
 
 Moved from `work/contacthold/` to `work/honeone/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Banded P2 (it carried none); P1 is arguable, as a fallback ladder is what D3 forbids.
+
+## Read 2026-12-26 (nothing run)
+
+The ladder is still there, in `confirm_face_pair`
+(`crates/topo/src/census.rs`), in the same order: two planes to
+`confirm_patch`; `carrier_pair_relation`; `point::face_face`;
+`tangent_pair_at_rest`. There is now a fifth reader, reached when the
+fourth declines: `RestTangent::NoLocus { skew: true }` goes on to
+`point::skew_cylinders`.
+The second rung still sends a carrier pair undecided within its edge reach
+to `confirm_patch`; one undecided past it is now its own finding
+(`errors.undecided`).
+The row that this one was parked on
+(`a-glued-pair-is-re-read-through-the-declared-rung-which-bridges-in-band`)
+has no file under `work/` any more, so that hold needs a re-read: how it was
+settled was not looked up here.
