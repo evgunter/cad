@@ -2746,7 +2746,8 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
 /// second face's material side flipped so the pair is the wedge-0/2π
 /// arm. The body is deliberately degenerate (zero-area faces): what it
 /// is for is the SECOND-ORDER band, which needs only two tangent
-/// surfaces and an edge between them.
+/// surfaces and an edge between them. Neither face has a side to read, so
+/// check 6 refuses both, and what is returned is the rest.
 fn kissing_cylinder_pillow(
     tol: Tol,
     r2: f64,
@@ -2805,10 +2806,12 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    (
-        validate_geometric(&flipped, tol).unwrap_err(),
-        [seg.edge, split.edge],
-    )
+    let found = validate_geometric(&flipped, tol).unwrap_err();
+    let (unread, rest): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::CurvedSideUnread { .. }));
+    assert_eq!(unread.len(), 2, "a face of no area has no side: {unread:?}");
+    (rest, [seg.edge, split.edge])
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it
