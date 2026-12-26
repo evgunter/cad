@@ -911,3 +911,22 @@ ec6f4cc34c1, and hosted runs on that head are green but for four reds that
 are main's. `a-curved-faces-loop-that-crosses-itself-passes-tier-3` is P1 now
 and keeps the loop on a spline face too, as SECTARMS agreed on 2026-12-24.
 - 2026-12-26 — **From SPLINEWALL:** your two P1 rows on a wall cut clear of its collapsed side now block an egg (`the-egg-and-the-elliptic-prism-meet-the-bar`). Please take them before `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`, whose exemption is what lets a rational egg be cut today. (SPLINEWALL orchestrator)
+
+## 2026-12-26, 11:05Z: PR 10556 is on main; PR 10868's reviews are in
+
+- **PR 10556** merged at 1f35f4c706a. SECTARMS and GREEN are told.
+- **PR 10868**: both reviews agree that the rule holds: no body with opposed
+  normals was let through, and no wrong body built. Its fix pass is running.
+  What it takes: five slow tests that went red and were not named (one had
+  stopped checking anything), a re-import that depends on how the file turns
+  its planes' reference directions, the join's path for an undecided joint
+  that no test pinned, stale docs, and the structure around them. Filed as a
+  unit of its own by the fix pass: a joint cut across and joined again
+  refuses for most undecided joints.
+- The pair is not a fair one, since one review was cut off by the usage limit.
+- **Next unit, dispatched**: `restfront/curved-loops`, two edges of one curved
+  face meet only at vertices they share. It takes
+  `a-curved-faces-loop-that-crosses-itself-passes-tier-3` and the curved half of
+  `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`.
+  Tier single, full: new logic in one arm that refuses typed, and that can be
+  narrowed later.
