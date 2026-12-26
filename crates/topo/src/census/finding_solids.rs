@@ -135,6 +135,7 @@ pub fn census_finding_solids<T: Real>(
         | E::CurvedSideUnread { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
+        | E::TorusFaceOutsideItsLoops { .. }
         | E::ChartSingularityNotAVertex { .. }
         | E::ChartSingularityUndecided { .. }
         | E::WrapTipOffChartSingularity { .. }

@@ -353,6 +353,74 @@ fn torus_readings(cycles: &[WoundCycle]) -> Option<Result<Vec<Reading>, usize>> 
     Some(Ok(readings))
 }
 
+/// **Check 6's finding on a torus face that by its bit `sense` is what is
+/// left outside its loops** ([`geom_brep::props::is_rest_of_torus`], which
+/// reads `loops`, the face's chart image).
+///
+/// - [`ValidationError::CurvedSenseInverted`] where a loop runs a seam
+///   ([`runs_a_seam`]): the loops bound the torus on both sides of it, so no
+///   face outside them has it for an edge, and the bit is wrong. A band
+///   whose seam cuts it open is so with its bit turned.
+/// - [`ValidationError::TorusFaceOutsideItsLoops`] where every cycle of the
+///   boundary bounds a disc, by its winding.
+///
+/// `None` too where the closed form does not read the loops, and such a face
+/// is not refused here: one with a plane's section for an edge passes with
+/// either bit, and so does a band between two rims with no seam
+/// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`); one with loops
+/// that do not close, or too thin to have a side, is the measure's to
+/// refuse.
+pub(crate) fn torus_rest_finding<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    loops: &[&[geom_brep::props::LoopEdge<T>]],
+    sense: geom_brep::FaceSense,
+    band: Band,
+) -> Option<ValidationError> {
+    if !matches!(surface, geom::Surface::Torus { .. })
+        || !matches!(
+            geom_brep::props::is_rest_of_torus(surface, loops, sense, band),
+            Ok(true)
+        )
+    {
+        return None;
+    }
+    if runs_a_seam(body, face) {
+        return Some(ValidationError::CurvedSenseInverted { face });
+    }
+    let cycles = crate::surface_boundary::surface_cycle_windings(body, face).ok()?;
+    let disc = |&(_, winding): &crate::surface_boundary::WoundCycle| {
+        winding.is_some_and(crate::joint::Winding::is_zero)
+    };
+    (!cycles.is_empty() && cycles.iter().all(disc))
+        .then_some(ValidationError::TorusFaceOutsideItsLoops { face })
+}
+
+/// **Whether a loop of `face` runs a seam**: it uses one edge both ways, at
+/// images whole periods of the chart apart, by the joint elements between
+/// the two uses. The face then lies on both sides of the edge and closes on
+/// itself round the surface there. A slit, or the bridge from one rim to
+/// another, is used both ways at one image, and either side of the loop may
+/// have it for an edge; at rest it is refused for itself, as no wrap edge
+/// ([`ValidationError::DescriptionNotAdjacent`]).
+fn runs_a_seam<T: Decide>(body: &Body<T>, face: FaceKey) -> bool {
+    body.proven_face(face).cycle_loops().any(|(lp, _)| {
+        let edges = lp.edges();
+        (0..edges.len()).any(|i| {
+            let edge = edges[i].half.edge;
+            let Some(j) = (i + 1..edges.len()).find(|&j| edges[j].half.edge == edge) else {
+                return false;
+            };
+            let between: Option<Vec<_>> = edges[i + 1..=j]
+                .iter()
+                .map(|member| body.joint(member.he))
+                .collect();
+            between.is_some_and(|elements| !crate::joint::Winding::of(elements).is_zero())
+        })
+    })
+}
+
 /// How one cycle reads against a cut.
 enum Read {
     /// A vertex decided on the face's side.
