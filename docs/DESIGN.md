@@ -2207,10 +2207,23 @@ differently because it was capped. So raising a cap can turn a refusal
 into an answer or narrow an enclosure, and can do nothing else. A bound
 whose spending picks a value, a route or a construction is part of the
 construction, and is no cap: its docs say so, and no work factor scales
-it. For the same reason a question may be refused for what others spent
-before it, so questions may draw on one shared cap. Today's means: each
-cap is a constant of its own question, times one work factor, which the
-call states and the document does not record.
+it.
+
+**A cap belongs to one question**, and is there so that no question runs
+forever. A question is one search, which refines until one value or one
+verdict settles, however many faces it reads: a body's volume, a body's
+embedding, the fit of one wall's offset. An operation is no question. It
+builds on the answers to many. The parts of a question share its cap, so
+whether a part is settled may depend on what the others spent, and that
+picks no answer. A search that a question asks on its way may count
+against that question's cap, and have a cap of its own as well. Otherwise
+two questions share none, so none is refused for another's work. **No cap
+says how long an operation may take.** That is for whoever waits to say, by
+stopping the run, which refuses nothing ([engineering], Cancelation; *not
+yet* inside one operation:
+`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
+Today's means: each cap is a constant of its own question, times one work
+factor, which the call states and the document does not record.
 *Not yet:* the offset surface's fit is the one question whose caps read
 the factor and whose refusal says that a cap was reached. The other caps
 are constants: some refuse by a name of their own, and some leave a
