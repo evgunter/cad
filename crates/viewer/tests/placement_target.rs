@@ -955,10 +955,11 @@ fn a_retarget_and_a_struck_value_each_derive_a_fresh_proposal() {
 /// (PLACING's probe, filed as
 /// `work/placing/a-combine-re-targets-a-copy-another-copy-is-mated-to.md`):
 /// a plate copy in a space of its own, and copy 1 of the bolt, which
-/// copy 2 rests on. Their union refuses with no relation named, naming
-/// copy 1, and with the move named, naming copy 2 and pointing at copy
-/// 1's "into" row; nothing is recorded, so copy 2 is not stranded. A
-/// body nothing places is placed into the first operand's space.
+/// copy 2 rests on. Copy 1 taken from the plate refuses with no relation
+/// named, naming copy 1, and with the move named, naming copy 2 and pointing
+/// at copy 1's "into" row; nothing is recorded, so copy 2 is not stranded.
+/// (A cut, since a union of the two would stand in copy 1's space, the plate
+/// brought there.) A body nothing places is placed where the combine stands.
 #[test]
 fn the_combine_moves_no_copy_another_reads() {
     let tol = Tol::witness();
@@ -978,7 +979,10 @@ fn the_combine_moves_no_copy_another_reads() {
     );
     let before = session.committed_doc().clone();
     let refused = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
+        spec: BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![c1.into()],
+        },
         relates: Vec::new(),
     });
     assert!(
@@ -988,7 +992,10 @@ fn the_combine_moves_no_copy_another_reads() {
         refused.refusal
     );
     let refused = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
+        spec: BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![c1.into()],
+        },
         relates: vec![viewer::session::Relation::Move {
             placement: c1,
             into: room,
@@ -1033,7 +1040,7 @@ fn the_combine_moves_no_copy_another_reads() {
             .map(|s| doc.through_sources(s).read)
             == doc.read_of_node(loose)
             && doc.node_space(p) == Some(room)),
-        "the body nothing placed is placed into the first operand's space"
+        "the body nothing placed is placed into the union's space"
     );
 }
 
