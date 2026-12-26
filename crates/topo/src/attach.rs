@@ -281,7 +281,11 @@ impl<T: Decide> Body<T> {
                 .settle_edge(site, edge, spec, tol)
                 .map_err(|refused| match refused {
                     EulerOpError::DescriptionUncertified { error, .. } => {
-                        EulerOpError::OutlivesMerge { edge, faces, error }
+                        EulerOpError::OutlivesMerge {
+                            edge,
+                            faces,
+                            error: Box::new(error),
+                        }
                     }
                     other => other,
                 })?;

@@ -931,7 +931,7 @@ fn an_edge_that_outlives_the_merge_rests_or_refuses_by_name() {
             };
             // The image lies elsewhere, measured against the edge's curve.
             assert!(
-                matches!(error, geom_brep::CertifyError::StatedImageMissed { .. }),
+                matches!(**error, geom_brep::CertifyError::StatedImageMissed { .. }),
                 "{at}: {error:?}"
             );
             assert!(cut.contains(&edge), "{at}: {edge:?} is one of {cut:?}");

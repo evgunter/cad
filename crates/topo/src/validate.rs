@@ -6861,6 +6861,7 @@ impl ValidationError {
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
                 | Merge::CapWithNoVertex { .. }
+                | Merge::WithheldRunNotWhole { .. }
                 | Merge::NeighbourNetsUndecided { .. }
                 | Merge::OneRecordUncertified {
                     error: crate::EulerOpError::OutlivesMerge { .. },

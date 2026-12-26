@@ -1095,7 +1095,7 @@ pub enum EulerOpError {
         /// The faces it lies between, its plus half's first.
         faces: [FaceKey; 2],
         /// The write gate's refusal.
-        error: CertifyError,
+        error: Box<CertifyError>,
     },
     /// A describing door ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing),
     /// [`Body::kef_describing`](crate::construction::Construct::kef_describing), [`Body::kfmrh_describing`](crate::construction::Construct::kfmrh_describing)) was handed
@@ -2104,7 +2104,7 @@ pub(crate) fn every_euler_op_error_once()
         EulerOpError::OutlivesMerge {
             edge: ek,
             faces: [fc, fc],
-            error: CertifyError::Unimplemented,
+            error: Box::new(CertifyError::Unimplemented),
         },
         EulerOpError::RechartUndescribed {
             door: RechartDoor::SetFaceSurfacesDescribing,

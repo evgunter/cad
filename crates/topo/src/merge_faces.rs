@@ -692,6 +692,18 @@ pub enum MergeCoplanarError {
         /// The first edge that the run keeps inside the cap.
         edge: EdgeKey,
     },
+    /// A run whose class is staged whole, since its act withheld an edge
+    /// (`[topo.one-record.withheld]`), is one that the merge would hold
+    /// back for its cap or glue in parts. Those two take a run on its own,
+    /// so the merge has no answer for both at once. It refuses the call.
+    ///
+    /// Nothing reaches it today: an edge is withheld on a spline record
+    /// alone, a cap is held back on a torus, and a run is glued in parts on
+    /// a cylinder or a torus.
+    WithheldRunNotWhole {
+        /// The run's survivor.
+        face: FaceKey,
+    },
     /// An internal Euler step refused — surfaced typed (unreachable on
     /// tier-2 input in the supported inventory). One that reports the
     /// arena refuses the call under both failure regimes; the class is
@@ -1640,6 +1652,13 @@ impl MergeCoplanarError {
                 "faces of a ring that meet inside a cap keep the edges between them, since a \
                  later cut round the cap starts from those: the coplanar merge does not take \
                  them out{}",
+                not_yet()
+            ),
+            Self::WithheldRunNotWhole { .. } => write!(
+                f,
+                "faces that the coplanar merge moved onto one surface together would also \
+                 merge in parts, or stay apart round a cap, and it does not take the two at \
+                 once{}",
                 not_yet()
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
@@ -2900,9 +2919,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         }
                     }
                 }
-                // Edges are withheld on a spline record alone, where no run
-                // is held back for its cap (`held_cap`) or glued in parts
-                // (`wrap_parts`).
                 GroupRegime::RecordsASkip => {
                     // The class's later runs are staged with this one where
                     // its act withheld an edge: this run's gate would read
@@ -2937,6 +2953,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     // its period needs no trial to be refused by.
                     let mut stage = Vec::new();
                     for run in runs {
+                        surgery.refuse_unless_whole(run.rep, &run.rest, &edge_order, &parted)?;
                         match surgery.closes_its_period(run.rep, &run.rest, &edge_order, ctx.band) {
                             Some(edge) => {
                                 let reason = MergeCoplanarError::PeriodClosure { edge };
@@ -3223,6 +3240,32 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             group
         };
         Ok((trial, group))
+    }
+
+    /// **A run staged with its whole class is one that nothing takes on its
+    /// own**: it is not held back for its cap ([`Body::held_cap`]) and has
+    /// no parts to glue ([`Body::wrap_parts`]). So it is today, by the kind
+    /// of its carrier: the stage is for a class whose act withheld an edge,
+    /// which is on a spline record. Either reading may come to answer on a
+    /// spline, and then the stage has to take it in.
+    ///
+    /// # Errors
+    ///
+    /// [`MergeCoplanarError::WithheldRunNotWhole`] where either answers.
+    fn refuse_unless_whole(
+        &self,
+        rep: FaceKey,
+        rest: &[FaceKey],
+        edge_order: &SecondaryMap<EdgeKey, usize>,
+        parted: &BTreeSet<EdgeKey>,
+    ) -> Result<(), MergeCoplanarError> {
+        let run: Vec<FaceKey> = core::iter::once(rep).chain(rest.iter().copied()).collect();
+        if self.held_cap(rep, rest, edge_order).is_none()
+            && self.wrap_parts(&run, parted).is_empty()
+        {
+            return Ok(());
+        }
+        Err(MergeCoplanarError::WithheldRunNotWhole { face: rep })
     }
 
     /// **The parts of a skipped run that its wrap edges divide**: the faces
@@ -6072,6 +6115,39 @@ mod tests {
         );
         assert_eq!(skipped.faces.len(), 5);
         assert_eq!(outcome.pending, vec![side]);
+    }
+
+    /// **A run staged with its class refuses where it would be held back
+    /// for its cap or glued in parts**: five faces of the cube on a torus
+    /// are a cap, and two faces of the cube on a cylinder are parts of
+    /// their run where the edge between them was a wrap edge. The same two
+    /// with no such edge pass. The runs are handed in, since no class that
+    /// withholds an edge is on either carrier. *Breaks if* either reading
+    /// is dropped from the stage.
+    #[test]
+    fn a_run_staged_with_its_class_refuses_what_takes_a_run_on_its_own() {
+        let tol = Tol::witness();
+        let torus = torus_same_key_cube(tol);
+        let cap: Vec<FaceKey> = torus.faces().map(|(k, _)| k).take(5).collect();
+        assert_eq!(
+            torus.refuse_unless_whole(cap[0], &cap[1..], &torus.edge_order(), &BTreeSet::new()),
+            Err(MergeCoplanarError::WithheldRunNotWhole { face: cap[0] })
+        );
+
+        let cylinder = curved_same_key_cube(tol);
+        let (one, two) = adjacent_pair(&cylinder);
+        let between = cylinder
+            .adjacent_pairs()
+            .find(|(_, p, m)| BTreeSet::from([p.face, m.face]) == BTreeSet::from([one, two]))
+            .map(|(edge, ..)| edge)
+            .expect("the pair is adjacent");
+        let read =
+            |parted| cylinder.refuse_unless_whole(one, &[two], &cylinder.edge_order(), &parted);
+        assert_eq!(
+            read(BTreeSet::from([between])),
+            Err(MergeCoplanarError::WithheldRunNotWhole { face: one })
+        );
+        assert_eq!(read(BTreeSet::new()), Ok(()));
     }
 
     /// Each vertex of a cube with the three faces at it.
