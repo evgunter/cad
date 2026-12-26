@@ -80,3 +80,13 @@ replays.
 **Tier of the node: dual**, letter H. It adds a node, a saved form and a
 kind of name, which are hard to change once documents hold them. Step 1 of
 the first unit is its own row (`blocked_on`), reviewed singly.
+
+- 2026-12-26 — **What a scene does without it**, from the tour's
+  `bearingplate` stop (`demos/tour/src/bearingplate.rs`), which fits a plate
+  to an imported bracket. Every kernel door that it tried holds on the
+  imported body. What it lacks is all the document's: it finds the bracket's
+  flange by its shape, since no face has a name and the selectors read a
+  document (`Flange::read`); it asks its clearance of the engine's sweep, and
+  not as an assertion; its sizes are numbers copied out of the bracket, so
+  another bracket changes the plate only by a new run; and Python can import
+  the bracket and measure it whole, and neither read a face nor drill it.
