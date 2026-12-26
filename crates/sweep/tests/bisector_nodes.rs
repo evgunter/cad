@@ -134,7 +134,7 @@ fn assert_family(
         );
         // The two solids touch at the nodes along curved faces, which
         // the census's cross-solid backstop cannot read yet
-        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+        // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
         // that refusal is admitted, and nothing else.
         assert!(
             d.three_prime
@@ -2566,7 +2566,7 @@ fn assert_pipe_cross(
             cut("∖")
         );
         // The two solids touch at the nodes along curved faces
-        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+        // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
         assert!(
             d.three_prime
                 .as_ref()
