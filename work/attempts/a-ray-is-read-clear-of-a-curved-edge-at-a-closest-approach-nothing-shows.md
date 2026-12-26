@@ -35,3 +35,30 @@ Clear from something that holds along the ray: the edge's whole span past the
 band from the ray's near stretch, or the certificate of the pair's polish.
 `work/onehome/a-ray-edge-closest-approach-is-a-second-spelling-of-the-pair-polish.md`
 is the closest approach's own row, and a fix there may settle this one.
+
+## What PR 11018 leaves (2026-12-25)
+
+The place is found by tangent steps on the middles of the values, and has
+settled where the next lies within ε/4 along the ray. One that does not
+settle is undecided, at every scalar. Over a box the search runs from both
+ends of the seed's stretch too, and all three have to settle at one place. A
+settled place is where the distance is stationary, and nothing proves it the
+least.
+
+- **What it cured.** With the feet, clean boxes wholly in band of an edge
+  read clear of it where every sampled member met it: 674 of 6,088 on a 10:1
+  ellipse, 2,488 of 6,280 on a thin one, 344 of 1,224 on a spline and 344 of
+  950 on a hairpin. Now none does, on eleven carriers.
+- **The members' places are first order.** They are one step of Newton's
+  from the box's one place, the edge's curvature in it. The step leaves out
+  how the slope changes over those places, by the square of the box, and
+  nothing bounds that. In the draws no member differs.
+- **Two places that both settle are not told apart where the seed's stretch
+  reaches only one.** A ray that passes an edge twice, the nearer time
+  beyond the stretch, reads the farther place. No whole ray counted
+  against the truth is wrong for it.
+
+A proof would take two things: a bound on the edge's curvature over the
+stretch (closed forms have one, a spline its hull), so that no other place
+of the stretch is nearer; and the rest of the span shown past the band, as
+the pair polish's certificate does.

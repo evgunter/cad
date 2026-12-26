@@ -526,13 +526,7 @@ pub(super) fn past_a_clearance<R>(
     let read = geom_core::k_stats::sealed(read);
     let says = says(read.look());
     if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
-        // Spliced under a step and not dropped, so that the K samples still
-        // reach the sink.
-        let read = geom_core::k_stats::step(
-            "the run meets the surface nowhere, which the record says once",
-            || read.splice(),
-            |_| true,
-        );
+        let read = read.stepped("the run meets the surface nowhere, which the record says once");
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return read;
     }

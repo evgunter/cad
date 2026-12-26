@@ -7,12 +7,12 @@
 //!
 //! - **Where the ray passes the edge.** Each carrier crossing of either
 //!   face is read against the edge's carrier first, and one definitely
-//!   off it is clear of the edge there. From one that is not, the ray's
-//!   point is carried to its closest approach to the carrier by alternate
-//!   feet: the point's foot on the carrier ([`geom::Curve3::foot`], the
-//!   one foot reading), then that foot's projection back onto the ray.
-//!   Near the carrier the foot is well placed; far from it (a point on a
-//!   circle's axis) it need not be, and a crossing that far off reads
+//!   off it is clear of the edge there. From one that is not, the search
+//!   goes to where the ray passes nearest the edge ([`approach`]), by the
+//!   edge's tangent and the point's foot on the carrier
+//!   ([`geom::Curve3::foot`], the one foot reading). Near the carrier the
+//!   foot is well placed; far from it (a point on a circle's axis) it
+//!   need not be, and a crossing that far off reads
 //!   nothing about the edge. Two faces on one carrier (a seam split)
 //!   cross it at one root, so their one point is read against the seam
 //!   once.
@@ -59,15 +59,8 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
-use geom_core::k_stats::{BandSide, one_sided, step};
+use geom_core::k_stats::{BandSide, ShownBy, one_sided, sealed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
-
-/// The alternate feet that carry a crossing's point to the ray's closest
-/// approach to an edge's carrier. Each foot is never farther than the one
-/// before it, so the count is work, not soundness: a point short of the
-/// closest approach reads an upper bound on the ray's distance.
-// work-bound: unspendable — every foot is taken, and how near the closest approach the point comes turns on how many
-const FEET: usize = 8;
 
 /// What the ray reads against an edge from one crossing's point.
 enum Passes<T> {
@@ -365,76 +358,390 @@ fn narrow<T: geom::StoresFoot>(
     Ok(())
 }
 
-/// **What `ray` reads against `span` from `seed`**, a point
-/// of it (module docs). A point definitely off the edge's carrier (on the
-/// carrier's lower bound, where it has a closed form) is clear of it
-/// there. One that is not lies near the carrier, where its foot is well
-/// placed, and is carried to the ray's closest approach by alternate
-/// feet, over the edge's span ([`geom_brep::curve_pair::Span::foot`]) and
-/// on the ray, which the point-on-span reading reads ([`geom_brep::curve_pair::Span::read`]).
+/// **What `ray` reads against `span` from `seed`**, a point of it (module
+/// docs): clear of the edge where the seed is past the band from the
+/// carrier, and otherwise what the point-on-span reading
+/// ([`geom_brep::curve_pair::Span::read`]) says where the ray comes nearest
+/// the edge ([`approach`]).
+///
+/// **What it leaves on the record.**
+/// - **The seed's distance**, only where some members of a box are past the
+///   band there and some are not. Past, the seed is an answer of its own.
+/// - **Clear**: nothing. A reading left undecided beside it stays.
+/// - **Met**: one verdict, the gap's at that place, whichever reading showed
+///   it, since a box can be met on the gap where a member is on the
+///   carrier. A box whose gap shows nothing and which is on the carrier by
+///   a symbolic identity keeps the span's verdicts instead.
+/// - **Anything else**: the span's record, whole. So an undecided reading
+///   of the span's ends never goes with the carrier's:
+///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] is answered only where
+///   both ends are decided.
+/// - **No nearest place settled**: one escalation, and the ray is set aside.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a reading the answer rests on none of goes, and is spliced whole otherwise"
+)]
 fn passes<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     ray: &geom::Ray<T>,
     seed: Point3<T>,
     band: Band,
 ) -> Passes<T> {
-    let carrier = span.carrier();
-    let mut near = span.middle();
-    // The carrier's closed-form lower bound on the point's distance from
-    // it, as its on-carrier reading decides off (a spline's is that
-    // reading's own walk): a point far off the carrier asks no foot.
-    // One not shown clear is carried on, and what is read at the ray's
-    // closest approach holds wherever the point it came from lies.
-    let why = "a point not shown clear is read where the ray passes nearest";
-    let clear = match carrier.clearance(seed) {
-        Some(lower) => {
-            let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows_positive()
-        }
-        None => step(
-            why,
-            || {
-                let read = carrier.foot(seed, near, band).on_carrier(band);
-                matches!(read, Ok(geom::OnCarrier::Off))
-            },
-            |_| true,
-        ),
-    };
-    if clear {
+    use geom_brep::curve_pair::{Reading, SpanRefusal};
+    if seed_is_past(span, seed, band) {
         return Passes::Clear;
     }
     let ray = ray.line();
-    let mut r = seed;
-    for _ in 0..FEET {
-        near = span.span().foot(r, near, band).seed();
-        r = ray.foot(carrier.eval(near));
+    let Approach { near, on, own } = match approach(span, &ray, seed, band) {
+        Ok(found) => found,
+        Err(s) => return Passes::Inside(s, Err(unsettled(band))),
+    };
+    let s = ray.param(own.map_or(on, |(_, on)| on));
+    // The members pass the edge each at its own place, so the ends are asked
+    // of all of them, and the distance at the one place.
+    if let Some((near, on)) = own
+        && near.point_value().is_none()
+    {
+        let ends = sealed(|| span.span().read(on, near, band));
+        if at_an_end(ends.look()) {
+            let _ = ends.splice();
+            return Passes::End(s);
+        }
+        let _ = ends.stepped("no member is in band of an end; the distance is read at one place");
     }
-    let s = ray.param(r);
-    use geom_brep::curve_pair::{Reading, SpanRefusal};
-    match span.span().read(r, near, band) {
-        Ok(Reading::On { .. }) => Passes::Inside(s, Ok(Gap::ON_CARRIER)),
-        // Off the carrier, or past the span clear of both ends, whatever
-        // the carrier read there: no reading of the carrier puts the point
-        // on the edge.
-        Ok(Reading::Off) => Passes::Clear,
+    let read = sealed(|| span.span().read(on, near, band));
+    let settled = read.recorded().escalations.is_empty();
+    // How far the ray stands from the place, an upper bound on its distance.
+    let gap = || {
+        let gap = (span.carrier().eval(near) - on).norm();
+        sealed(|| Reach::under(geom::CarrierRead::Gap, gap, band))
+    };
+    let answer = match read.look() {
+        Ok(Reading::On { .. }) => {
+            let gap = gap();
+            if settled && gap.look().within() {
+                let _ = read.stepped("on the edge, which the distance at its place shows met");
+                let _ = gap.splice();
+            } else {
+                let _ = gap.stepped("met by the span's own reading");
+                let _ = read.splice();
+            }
+            return Passes::Inside(s, Ok(Gap::ON_CARRIER));
+        }
+        Ok(Reading::Off) => {
+            if settled {
+                let _ =
+                    read.stepped("off the span at every member, as the seed's distance shows it");
+                return Passes::Clear;
+            }
+            Passes::Clear
+        }
         // In band of an end, or undecided against one, whatever the
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
         Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => Passes::End(s),
         // The refusal may be a lower bound's on the point's distance; the
-        // gap at the foot is an upper one.
+        // gap is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
             Ok(refused) => {
-                let gap = span.span().foot(r, near, band).gap();
-                match Reach::under(geom::CarrierRead::Gap, gap, band) {
-                    Reach::Within(gap) => Passes::Inside(s, Ok(gap)),
-                    // The carrier's refusal says why: it reads both bounds.
-                    Reach::Unplaced(_) => Passes::Inside(s, Err(refused)),
-                    Reach::Past => unreachable!("an upper bound shows nothing passed"),
+                let gap = gap();
+                if let Reach::Within(met) = gap.look() {
+                    let met = met.clone();
+                    let _ = read
+                        .stepped("met on the distance at its place, whatever the carrier's sign");
+                    let _ = gap.splice();
+                    return Passes::Inside(s, Ok(met));
                 }
+                // The carrier's refusal says why: it reads both bounds.
+                let _ = read.splice();
+                let _ = gap.splice();
+                return Passes::Inside(s, Err(refused));
             }
             Err(_) => Passes::Unwalked,
         },
+    };
+    let _ = read.splice();
+    answer
+}
+
+/// **Whether `seed` is past the band from the edge's carrier**, an answer of
+/// its own: the crossing it stands for is clear of the edge, wherever the
+/// ray passes the edge. So a box with members on both sides keeps the
+/// reading ([`geom_core::k_stats::OneSided::answers`]).
+///
+/// Past is shown on a lower bound on the distance: the carrier's closed
+/// form, or a spline's own walk. That no member is past is shown on the same
+/// closed form, and for a spline on the gap at the foot, an upper bound.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a spline's walk goes where it leaves nothing open; where it is off and leaves some, it is spliced whole; and where it is not off, the foot's gap is asked"
+)]
+fn seed_is_past<T: geom::StoresFoot>(
+    span: &crate::census::EdgeSpan<T>,
+    seed: Point3<T>,
+    band: Band,
+) -> bool {
+    let carrier = span.carrier();
+    let why = "a crossing not shown clear of the edge is read where the ray passes nearest";
+    let row = geom::CarrierRead::Clear;
+    let past = if let Some(lower) = carrier.clearance(seed) {
+        one_sided(row, Margin::of(lower), band, why)
+    } else {
+        let foot = carrier.foot(seed, span.middle(), band);
+        let walk = sealed(|| foot.on_carrier(band));
+        let off = matches!(walk.look(), Ok(geom::OnCarrier::Off));
+        if off && !walk.recorded().escalations.is_empty() {
+            // Some members' walks stop where the box's goes on, and theirs
+            // may not be off.
+            let _ = walk.splice();
+            return true;
+        }
+        let _ = walk.stepped(why);
+        if off {
+            return true;
+        }
+        one_sided(
+            row,
+            Margin::held(geom_core::Held::bound_read(foot.gap())).upper_bound(),
+            band,
+            why,
+        )
+    };
+    past.answers(ShownBy::Positive).is_some()
+}
+
+/// Whether `read` is in band of an end of the span, or undecided against one.
+fn at_an_end<T: Decide>(
+    read: &Result<geom_brep::curve_pair::Reading<T>, geom_brep::curve_pair::SpanRefusal>,
+) -> bool {
+    use geom_brep::curve_pair::{Reading, SpanRefusal};
+    matches!(
+        read,
+        Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_))
+    )
+}
+
+/// Where a ray comes nearest an edge ([`approach`]).
+struct Approach<T: geom_core::Real> {
+    /// The place on the edge the ray is read at.
+    near: T,
+    /// The ray's nearest point to that place.
+    on: Point3<T>,
+    /// The members' own places on the edge, and the ray's nearest points to
+    /// them. `None` where the ray runs exactly along the edge's tangent.
+    own: Option<(T, Point3<T>)>,
+}
+
+/// The most places [`approach`] tries. Beside the edge the tangent
+/// step doubles the digits each time, so a search that has not settled by
+/// then is beside no one nearest place: the ray runs all but along the edge.
+// work-bound: cap — the passage is left undecided and the ray set aside; another ray is cast
+const PLACES: usize = 32;
+
+/// How far along the ray the next place may lie from one that has settled, as
+/// a share of ε: a place that near reads the same gap.
+const SETTLED: f64 = 0.25;
+
+/// **Where `ray` comes nearest the edge, searched from `seed`.** `Err` where
+/// no place settles, with the advance it stopped at.
+///
+/// **The search is a choice of place, made on the values**: from each place
+/// it goes to where the edge's tangent line comes nearest the ray, and where
+/// that neither is nearer nor halves the way left, to the foot of the ray's
+/// point. It runs on the edge's whole carrier, from the seed's foot there: a
+/// seed past the edge's end is searched from where it stands. It has settled
+/// where the next place lies within [`SETTLED`] of ε along the ray. Over a
+/// box the ends of the seed's stretch have to settle at the same place as its
+/// middle, or none has. An alternating foot alone closes only the square of
+/// the sine of the angle between ray and edge each time, so beside a shallow
+/// ray it stops short, at a place that depends on the seed.
+///
+/// **The ray is read at that one place, and `own` holds every member's.**
+/// Any place on the edge is a fair one to bound the ray's distance from. But
+/// each member passes the edge at a place of its own, which moves by many
+/// times the box's width on a shallow ray. So `own` is taken one step of
+/// Newton's more, over the box, the edge's curvature in it. That is first
+/// order: it leaves out how the slope changes over the members' places, by
+/// the square of the box
+/// (`work/attempts/a-ray-is-read-clear-of-a-curved-edge-at-a-closest-approach-nothing-shows.md`).
+/// The step also carries a dual's derivative, which the place, a value,
+/// does not.
+fn approach<T: geom::StoresFoot>(
+    span: &crate::census::EdgeSpan<T>,
+    ray: &geom::Line<T>,
+    seed: Point3<T>,
+    band: Band,
+) -> Result<Approach<T>, T> {
+    let begun = ray.param(seed);
+    let search = Search { span, ray, band };
+    let (near, along) = search.settle(seed)?;
+    // Members start all along the seed's stretch, and a ray can pass an edge
+    // at two places: from either end of the stretch the search has to come
+    // to this one.
+    if let Some(ends) = begun.structure_ends()
+        && ends.width() > 0.0
+    {
+        for start in [ends.lo(), ends.hi()] {
+            let (other, _) = search.settle(ray.origin + ray.dir.get() * Search::chosen(start))?;
+            if !search.beside(near, other) {
+                return Err(begun);
+            }
+        }
+    }
+    let on = search.on(near);
+    if along {
+        return Ok(Approach {
+            near,
+            on,
+            own: None,
+        });
+    }
+    let own = search.held(near + search.turned(near));
+    own.structure_ends()
+        .map(|_| Approach {
+            near,
+            on,
+            own: Some((own, search.on(own))),
+        })
+        .ok_or(begun)
+}
+
+/// The search of [`approach`]: an edge, a ray and the band it settles by.
+struct Search<'a, T: geom_core::Real> {
+    span: &'a crate::census::EdgeSpan<T>,
+    ray: &'a geom::Line<T>,
+    band: Band,
+}
+
+impl<T: geom::StoresFoot> Search<'_, T> {
+    /// A number the search chose to stand at: a place, and no value of the
+    /// box.
+    fn chosen(x: f64) -> T {
+        T::from_place(x)
+    }
+
+    /// The middle of `x`, a place; `None` where it has none.
+    fn place(x: T) -> Option<T> {
+        x.middle().map(Self::chosen)
+    }
+
+    /// The ray's nearest point to the edge's place `t`.
+    fn on(&self, t: T) -> Point3<T> {
+        self.ray.foot(self.span.carrier().eval(t))
+    }
+
+    /// `t` within a spline's domain, where its parameter runs out. Any other
+    /// carrier goes on past the edge's ends, and so does the search: whether
+    /// the place it settles at is of the edge is the span's to read.
+    fn held(&self, t: T) -> T {
+        match self.span.carrier() {
+            geom::Curve3::Nurbs(spline) => {
+                let (from, to) = spline.domain();
+                t.max(Self::chosen(from)).min(Self::chosen(to))
+            }
+            _ => t,
+        }
+    }
+
+    /// The carrier's place at the foot of `on`, sought from `near`.
+    fn foot(&self, on: Point3<T>, near: T) -> Option<T> {
+        let on = Point3::new(Self::place(on.x)?, Self::place(on.y)?, Self::place(on.z)?);
+        Self::place(self.span.carrier().foot(on, near, self.band).seed())
+    }
+
+    /// Where along the ray the place `t` stands, and how far from it.
+    fn stands(&self, t: T) -> (f64, f64) {
+        let on = self.on(t);
+        let value = |x: T| x.middle().unwrap_or(f64::NAN);
+        let gap = (self.span.carrier().eval(t) - on).norm();
+        (value(self.ray.param(on)), value(gap))
+    }
+
+    /// From `t` to where the edge's tangent there comes nearest the ray, and
+    /// how fast the ray's own nearest point moves with it.
+    fn tangent(&self, t: T) -> (T, T) {
+        let (tau, d) = (self.span.carrier().deriv(t), self.ray.dir.get());
+        let along = tau.dot(d);
+        let apart = self.on(t) - self.span.carrier().eval(t);
+        (tau.dot(apart) / (tau.dot(tau) - along.powi(2)), along)
+    }
+
+    /// The tangent step with the edge's curvature in it: Newton's, for where
+    /// the distance from the ray is stationary.
+    fn turned(&self, t: T) -> T {
+        let carrier = self.span.carrier();
+        let (tau, d) = (carrier.deriv(t), self.ray.dir.get());
+        let apart = self.on(t) - carrier.eval(t);
+        let slope = tau.dot(tau) - tau.dot(d).powi(2) - carrier.deriv2(t).dot(apart);
+        tau.dot(apart) / slope
+    }
+
+    /// Whether the ray runs exactly along the edge's tangent at `t`. Over a
+    /// box the slope is never exactly that.
+    fn runs_along(&self, t: T) -> bool {
+        let (tau, d) = (self.span.carrier().deriv(t), self.ray.dir.get());
+        (tau.dot(tau) - tau.dot(d).powi(2)).point_value() == Some(0.0)
+    }
+
+    /// How far along the ray the tangent step from `t` still goes.
+    fn left(&self, t: T) -> f64 {
+        let (step, along) = self.tangent(t);
+        (along * step).middle().unwrap_or(f64::NAN).abs()
+    }
+
+    /// Whether two places are one: within [`SETTLED`] of ε along the ray.
+    fn within(&self, (a, b): (f64, f64), times: f64) -> bool {
+        (a - b).abs() <= times * SETTLED * self.band.zero()
+    }
+
+    /// Whether two settled places are the same one, each as far from it as a
+    /// settled place may lie.
+    fn beside(&self, a: T, b: T) -> bool {
+        self.within((self.stands(a).0, self.stands(b).0), 2.0)
+    }
+
+    /// The place the search from `seed` settles at, and whether the ray runs
+    /// exactly along the edge there; `Err`, the advance it stopped at.
+    fn settle(&self, seed: Point3<T>) -> Result<(T, bool), T> {
+        let begun = self.ray.param(seed);
+        let mut near = self.foot(seed, self.span.middle()).ok_or(begun)?;
+        for _ in 0..PLACES {
+            let (s, gap) = self.stands(near);
+            if let Some(next) = Self::place(self.held(near + self.tangent(near).0)) {
+                let (at, nearer) = self.stands(next);
+                if self.within((at, s), 1.0) {
+                    return Ok((if nearer < gap { next } else { near }, false));
+                }
+                // Close to the nearest place the gap moves by less than its
+                // rounding, and the step still says how far there is to go.
+                let level = self.within((nearer, gap), 1.0);
+                if nearer < gap || level && self.left(next) < 0.5 * self.left(near) {
+                    near = next;
+                    continue;
+                }
+            }
+            let next = self.foot(self.on(near), near).ok_or(begun)?;
+            let (at, nearer) = self.stands(next);
+            // The foot stays, and there is no slope to step by: no place
+            // beside this one is nearer.
+            if self.within((at, s), 1.0) && self.runs_along(near) {
+                return Ok((near, true));
+            }
+            if nearer >= gap {
+                break;
+            }
+            near = next;
+        }
+        Err(self.ray.param(self.on(near)))
+    }
+}
+
+/// **A passage with no place settled** ([`approach`]): its gap has no value,
+/// so nothing says whether the ray meets the edge there, at any scalar.
+fn unsettled(band: Band) -> Indeterminate {
+    match Reach::under(geom::CarrierRead::Gap, f64::NAN, band) {
+        Reach::Unplaced(refused) => refused,
+        Reach::Past | Reach::Within(_) => unreachable!("a gap of no value is not placed"),
     }
 }
 
@@ -644,6 +951,210 @@ mod straddle_rows {
                 );
             }
         }
+    }
+
+    /// **What each answer leaves on the record**: a passage met on the gap
+    /// at the foot, the gap's verdict and no escalation; one clear at the
+    /// closest approach and not at the seed, nothing, as one clear at the
+    /// seed; one in the band of an end, the span's reading. At `f64`, a
+    /// line's span, whose two bounds agree. Red where the carrier's
+    /// escalation stays beside a met edge, where a clear one says which
+    /// reading cleared it, and where an end's reading goes with either.
+    #[test]
+    fn a_met_edge_and_a_clear_one_leave_no_route() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let along = geom::Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom::stated_direction(Vec3::unit_x()),
+        });
+        let span = EdgeSpan::of(along, (-1.0, 1.0));
+        // Across the span `off` above it and `x` along it, seeded `aside`
+        // short of the closest approach.
+        let read = |x: f64, off: f64, aside: f64| {
+            let near = Point3::new(x, 0.0, off * ZERO);
+            let ray = geom::Ray::new(
+                near - Vec3::unit_y(),
+                geom::stated_direction(Vec3::unit_y()),
+            );
+            let seed = near - Vec3::unit_y() * (aside * ZERO);
+            let frame = geom_core::k_stats::Bracket::open();
+            let passes = passes(&span, &ray, seed, band);
+            let left = frame.finish();
+            (passes, left.verdicts.len(), left.escalations.len())
+        };
+        assert!(matches!(
+            read(0.0, 5.0, 0.0),
+            (Passes::Inside(_, Ok(_)), 1, 0)
+        ));
+        assert!(matches!(
+            read(0.0, 0.5, 0.0),
+            (Passes::Inside(_, Ok(_)), 1, 0)
+        ));
+        assert!(matches!(read(0.0, 20.0, 0.0), (Passes::Clear, 0, 0)));
+        assert!(matches!(
+            read(1.0 + 20.0 * ZERO, 5.0, 0.0),
+            (Passes::Clear, 0, 0)
+        ));
+        assert!(matches!(read(1.0, 0.5, 0.0), (Passes::End(_), 2, 0)));
+        assert!(matches!(read(1.0, 5.0, 0.0), (Passes::End(_), 0, 1)));
+    }
+
+    /// What [`passes`] answers, and the whole of what it leaves.
+    #[derive(Clone, Debug, PartialEq)]
+    enum Said {
+        Met,
+        Unplaced,
+        End,
+        Unwalked,
+        Clear,
+    }
+
+    /// The edge about `(1, 0, 0)` along `y`, a line or a unit circle's arc,
+    /// and a ray along `z` past it at `off` outside it, `y` along it, read
+    /// from `aside` short of the closest approach.
+    fn beside<T: geom::StoresFoot>(
+        round: bool,
+        [off, y, aside]: [T; 3],
+        band: Band,
+    ) -> (Said, geom_core::k_stats::Recorded) {
+        let one = T::from_f64(1.0);
+        let carrier = if round {
+            geom::Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(one),
+            ))
+        } else {
+            geom::Curve3::Line(geom::Line {
+                origin: Point3::new(one, T::zero(), T::zero()),
+                dir: geom_core::UnitVec3::exact_y(),
+            })
+        };
+        let span = EdgeSpan::of(carrier, (-one, one));
+        let at = one + off;
+        let seed = if round {
+            Point3::new(at * y.cos(), at * y.sin(), aside)
+        } else {
+            Point3::new(at, y, aside)
+        };
+        let ray = geom::Ray::new(seed - Vec3::unit_z(), geom_core::UnitVec3::exact_z());
+        let frame = geom_core::k_stats::Bracket::open();
+        let said = match passes(&span, &ray, seed, band) {
+            Passes::Inside(_, Ok(_)) => Said::Met,
+            Passes::Inside(_, Err(_)) => Said::Unplaced,
+            Passes::End(_) => Said::End,
+            Passes::Unwalked => Said::Unwalked,
+            Passes::Clear => Said::Clear,
+        };
+        (said, frame.finish())
+    }
+
+    /// **A box reads what its members read, answer and record**, where it
+    /// meets the edge or passes it clear and leaves nothing undecided. Each
+    /// box ends at a distance where the `f64` answer or its record turns,
+    /// found by bisecting, or at ε, where the distance's sign turns and
+    /// neither does; or it holds one. It reaches 0.1 ε to 6 ε to either
+    /// side, over the distance alone. Red where an edge met on the
+    /// gap at the foot and one the ray is on record two things, and where a
+    /// clear one says which reading cleared it.
+    #[test]
+    fn a_box_about_a_turn_holds_its_members_whole() {
+        use geom_core::{Interval, Real};
+        /// What a box ends short of a turn by, in ε: over its rounding.
+        const INSET: f64 = 1e-4;
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        for round in [false, true] {
+            let at = |k: f64| beside::<f64>(round, [k * ZERO, 0.3, 0.0], band);
+            let mut turns = Vec::new();
+            for i in 0..80 {
+                let (mut lo, mut hi) = (f64::from(i) * 0.25, f64::from(i + 1) * 0.25);
+                if at(lo) == at(hi) {
+                    continue;
+                }
+                let first = at(lo);
+                for _ in 0..60 {
+                    let mid = 0.5 * (lo + hi);
+                    if at(mid) == first { lo = mid } else { hi = mid }
+                }
+                turns.push((lo, hi));
+            }
+            assert_eq!(turns.len(), 1, "round {round}: one turn, at K·ε: {turns:?}");
+            // The sign of the distance turns here, and no answer shows it.
+            turns.push((1.0, 1.0));
+            let (mut met, mut clear) = (0, 0);
+            for (below, above) in turns {
+                for w in [0.1, 0.7, 2.0, 6.0] {
+                    for (lo, hi) in [
+                        (below - w, below - INSET),
+                        (above + INSET, above + w),
+                        (below - w, above + w),
+                    ] {
+                        let (lo, hi) = (lo.max(0.0), hi);
+                        let off = Interval::from_bounds(lo * ZERO, hi * ZERO);
+                        let point = Interval::from_f64;
+                        let (said, left) = beside(round, [off, point(0.3), point(0.0)], band);
+                        if !left.escalations.is_empty() || !matches!(said, Said::Met | Said::Clear)
+                        {
+                            continue;
+                        }
+                        met += usize::from(said == Said::Met);
+                        clear += usize::from(said == Said::Clear);
+                        for g in [0.0, 1.0, 0.5, 0.07, 0.31, 0.77, 0.93] {
+                            let k = lo + g * (hi - lo);
+                            assert_eq!(
+                                at(k),
+                                (said.clone(), left.clone()),
+                                "round {round}, {lo} ε to {hi} ε at {k} ε"
+                            );
+                        }
+                    }
+                }
+            }
+            assert!(
+                met > 0 && clear > 0,
+                "round {round}: {met} met, {clear} clear"
+            );
+        }
+    }
+
+    /// **An edge read as met is within the band of the ray wherever the
+    /// search for the closest approach began**: seeds drawn along the ray to
+    /// the band's width short of it, places drawn along the edge, past both
+    /// its ends and about one, distances drawn about the band. The distance is
+    /// the closed form's, to the edge and not to its carrier. Red where the
+    /// gap is read at a foot past the edge's end.
+    #[test]
+    fn an_edge_met_from_a_drawn_seed_is_within_the_band() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut draw = |lo: f64, hi: f64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            lo + (hi - lo) * ((x >> 11) as f64 / (1_u64 << 53) as f64)
+        };
+        let mut met = 0;
+        for i in 0..4000 {
+            let round = i % 2 == 0;
+            let k = draw(0.0, 20.0);
+            // Along the edge, or about its end, some bands either side.
+            let y = if i % 4 < 2 {
+                draw(-1.2, 1.2)
+            } else {
+                1.0 + draw(-20.0, 20.0) * ZERO
+            };
+            let aside = draw(-10.0, 10.0) * ZERO;
+            let (said, _) = beside(round, [k * ZERO, y, aside], band);
+            let over = (y.abs() - 1.0).max(0.0);
+            let distance = (k * ZERO).hypot(over);
+            if said == Said::Met {
+                met += 1;
+                assert!(
+                    distance <= band.escalate() * (1.0 + 1e-6),
+                    "round {round}: {k} ε off, {y} along, {aside:e} short: {distance:e}"
+                );
+            }
+        }
+        assert!(met > 200, "{met} met");
     }
 
     /// **An unplaced passage takes part in the fold as a met one does.**
@@ -861,3 +1372,8 @@ mod nearest_rows {
         }
     }
 }
+
+#[cfg(test)]
+mod approach_rows;
+#[cfg(test)]
+mod review_rows;

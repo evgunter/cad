@@ -3923,6 +3923,14 @@ impl<R> Sealed<R> {
         }
     }
 
+    /// The answer, which rests on none of its recording: verdicts and
+    /// escalations go, as a [`step`]'s do, and the K samples reach the sink.
+    /// `why` says what the answer rests on.
+    pub fn stepped(self, why: &'static str) -> R {
+        step(why, || splice(self.recording), |()| true);
+        self.out
+    }
+
     /// The answer, its recording dropped, samples and all: the ledger row
     /// argues why nobody has to see it.
     pub fn dropped_under(self, ledger_row: &'static str) -> R {
@@ -4034,8 +4042,12 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 /// neither record may say so. `why` says what holds where the test shows
 /// nothing. Its K samples reach the sink under `name`.
 ///
-/// **Two things the door cannot check, and the caller owes:**
+/// **Three things the door cannot check, and the caller owes:**
 ///
+/// - **Which of two it is.** Where the longer road finds what the test would
+///   have shown, it asks [`OneSided::prunes`]. Where the test shown is an
+///   answer, or a stop, of its own, it asks [`OneSided::answers`], which puts a
+///   reading that parts the box's members on the record.
 /// - **"Not shown" is not "false".** [`OneSided::shows`] answers `None` for an
 ///   undecided reading, and a site that builds on `None` as if the opposite
 ///   had been shown is silent here. It is a site for [`decide`].
@@ -4057,7 +4069,48 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
     let read = decide_reported(name, margin, band).map_err(N::erase);
     OneSided {
         read,
+        over_a_box: T::WITNESS == crate::Witness::Exact,
         recorded: frame.finish(),
+    }
+}
+
+/// **The signs that a one-sided test is shown by**: some and not all, since
+/// a test that no sign shows, or that every sign does, asks nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShownBy {
+    /// Past the band, above it.
+    Positive,
+    /// Past the band, below it.
+    Negative,
+    /// Within the band's zero.
+    Zero,
+    /// Past the band on either side; which one, the answer says.
+    NonZero,
+    /// Within the band's zero, or past the band above it.
+    NonNegative,
+    /// Within the band's zero, or past the band below it.
+    NonPositive,
+}
+
+impl ShownBy {
+    /// Whether `sign` shows the test.
+    #[must_use]
+    pub const fn holds(self, sign: Sign) -> bool {
+        match sign {
+            Sign::Positive => matches!(self, Self::Positive | Self::NonZero | Self::NonNegative),
+            Sign::Zero => matches!(self, Self::Zero | Self::NonNegative | Self::NonPositive),
+            Sign::Negative => matches!(self, Self::Negative | Self::NonZero | Self::NonPositive),
+        }
+    }
+
+    /// Whether some value that an undecided reading holds would be decided a
+    /// sign that shows the test, at the band's edges as [`Decide`] reads
+    /// them. A poisoned reading holds nothing, and may be any.
+    fn reached(self, open: &Indeterminate) -> bool {
+        let reach = open.edge_reach();
+        (reach.above && self.holds(Sign::Positive))
+            || (reach.below && self.holds(Sign::Negative))
+            || (open.may_be_zero() && self.holds(Sign::Zero))
     }
 }
 
@@ -4067,10 +4120,61 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
 #[must_use = "a test read and not asked prunes nothing"]
 pub struct OneSided {
     read: Result<Decided, Indeterminate>,
+    /// Whether the scalar holds every member of a box, or one number.
+    over_a_box: bool,
     recorded: Recorded,
 }
 
 impl OneSided {
+    /// **The sign that shows the test, where the longer road finds the same**:
+    /// `None` is "not shown", which may be shown otherwise, and leaves nothing.
+    ///
+    /// The caller goes one way where the test is shown and another where it is
+    /// not. Over a box that straddles the test, some members go the first way
+    /// and the box goes the second, and the record does not say so. That is
+    /// sound only where
+    ///
+    /// - the shown way has no answer that the longer road may contradict, and
+    /// - the shown way does not stop the search, or refuse, where the longer
+    ///   road goes on.
+    ///
+    /// A piece dropped that its halves would be dropped for too is the case in
+    /// point. `why` says why the two agree. **A reason that is not a proof has a
+    /// draw beside it**, boxes whose ends sit where the test turns against their
+    /// members (`test_support::members`), and names it. Any other test asks
+    /// through [`Self::answers`].
+    ///
+    /// A search that refuses for want of the test still rests on it
+    /// ([`Self::rests`], [`Wanting`]).
+    #[must_use]
+    pub fn prunes(&self, by: ShownBy, why: &'static str) -> Option<Sign> {
+        let _ = why;
+        self.shows().filter(|&sign| by.holds(sign))
+    }
+
+    /// **The sign that shows the test, where that is an answer or a stop of
+    /// its own**: a reading that some members of the box show, and the box does
+    /// not, goes on the record here, so that the box is split and no leaf
+    /// certifies over members that went the other way.
+    ///
+    /// - What goes there is an undecided reading that holds a value decided a
+    ///   sign `by` holds. One that holds none, wholly in the band among them,
+    ///   takes every member the longer road, and leaves nothing.
+    /// - A scalar that holds one number leaves nothing: it is its own one
+    ///   member.
+    #[must_use]
+    pub fn answers(self, by: ShownBy) -> Option<Sign> {
+        match self.read {
+            Ok(decided) => Some(decided.sign).filter(|&sign| by.holds(sign)),
+            Err(open) => {
+                if self.over_a_box && by.reached(&open) {
+                    relog(&self.recorded);
+                }
+                None
+            }
+        }
+    }
+
     /// The sign the test shows, `None` where it is undecided.
     #[must_use]
     pub fn shows(&self) -> Option<Sign> {

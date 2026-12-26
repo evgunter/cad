@@ -4662,6 +4662,40 @@ pub(crate) fn reach_reading<T: Decide>(
     }
 }
 
+/// **Whether the crossing at `at` is one that `edge` stands for**: within the
+/// band of the edge, inside its span. A face cannot say whether it holds a
+/// crossing there, so the edge, met, speaks for it, however far along a ray
+/// shallow to the edge the two lie apart.
+///
+/// Giving an edge too many of its faces' crossings turns no count by itself:
+/// near the edge the two faces are a wedge, and the mean of the ray's two
+/// signs is its net count, whichever side of the edge it passes. What keeps
+/// the count right is that no crossing stands for two edges, and that each
+/// face's is the one nearest the passage. The distance is asked once, passed
+/// on the carrier's lower bound and met on the gap at the foot; undecided,
+/// it is on the record, and the crossing is asked for as if it were far.
+fn near_edge<N: geom_core::decision::Names, T: geom::StoresFoot>(
+    body: &Body<T>,
+    edge: crate::entity::EdgeKey,
+    at: Point3<T>,
+    band: Band,
+    rows: RayRows<N>,
+) -> bool {
+    let Some(span) = crate::census::edge_span(body, edge, band) else {
+        return false;
+    };
+    let floor = span.carrier().clearance(at).unwrap_or_else(T::zero);
+    let gap = span.span().foot(at, span.middle(), band).gap();
+    let gap = Margin::held(geom_core::Held::bound_read(gap)).upper_bound();
+    let read = geom_core::k_stats::decide_past_between(
+        rows.represents(),
+        floor.without_tangent(),
+        gap,
+        band,
+    );
+    Reach::of(read.map_err(N::erase)).within()
+}
+
 /// **Whether a crossing lies near the passage of a met edge**, `off` along
 /// the ray from it: within the band. One that no reading places is not
 /// near: the crossing then stands only where the face holds it, the
@@ -5013,16 +5047,23 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             }
             // A face whose edges are all read exactly is met at each edge
             // the ray passes in band of, so its crossing lies between them.
-            // Another's crossing stands for the edge only where it lies near
-            // the passage, or where the face definitely holds it and the ray
-            // reaches it from the passage in band of the carrier (a plane's
-            // crossing always is; a curved face's root is where
-            // [`reaches_root_in_band`] says): a ray shallow to the face can
-            // pass an edge of it read clear at the crossings, and cross its
-            // carrier past that edge, outside the face.
+            // Another's crossing stands for the edge only where it lies in
+            // band of the edge ([`near_edge`]) or near the passage, or where
+            // the face definitely holds it and the ray reaches it from the
+            // passage in band of the carrier (a plane's crossing always is;
+            // a curved face's root is where [`reaches_root_in_band`] says):
+            // a ray shallow to the face can pass an edge of it read clear at
+            // the crossings, and cross its carrier past that edge, outside
+            // the face.
             if stands && !every_edge_read(body, f, &meets.whole) {
                 let off = (span.0 - t).max(t - span.1).max(zero);
-                let near = near_passage(off, band, rows);
+                let crossing = match (c, plane) {
+                    (Cross::Plane, Some(p)) => Some(p.p),
+                    (Cross::Root(k), _) => roots[k].solved.map(|(t, _)| q + d.get() * t),
+                    (Cross::Plane, None) => None,
+                };
+                let near = crossing.is_some_and(|at| near_edge(body, m.edge, at, band, rows))
+                    || near_passage(off, band, rows);
                 let held = match (c, plane) {
                     _ if near => Ok(Some(true)),
                     (Cross::Plane, Some(p)) => {

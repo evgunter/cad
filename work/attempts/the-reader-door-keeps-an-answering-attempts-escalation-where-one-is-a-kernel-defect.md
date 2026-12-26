@@ -2,11 +2,10 @@
 id: the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect
 kind: issue
 title: the reader door keeps an answering attempt's escalation, where one is a kernel defect
-status: parked
+status: open
 opened: 2026-12-13
 priority: P1
 cost: M
-blocked_on: [a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer]
 ---
 
 

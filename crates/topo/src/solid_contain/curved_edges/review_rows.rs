@@ -1,0 +1,343 @@
+//! Boxes of one ray beside one edge against their members, over every
+//! kind of carrier: what [`passes`] answers and the whole of what it leaves.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use super::{Passes, passes};
+use crate::census::EdgeSpan;
+use core::f64::consts::TAU;
+use geom::{Curve3, Frame, NurbsCurve3};
+use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::{Band, Interval, Point3, Vec3};
+
+const ZERO: f64 = 1e-9;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Said {
+    Met,
+    MetZero,
+    Unplaced,
+    End,
+    Unwalked,
+    Clear,
+}
+
+pub(super) const KINDS: [&str; 12] = [
+    "line",
+    "arc",
+    "circle endless",
+    "circle with a seam",
+    "ellipse 2:1",
+    "ellipse 10:1",
+    "ellipse closed",
+    "thin ellipse",
+    "spiric",
+    "spline",
+    "hairpin",
+    "tiny arc",
+];
+
+pub(super) fn edge<T: geom::StoresFoot>(kind: usize) -> EdgeSpan<T> {
+    let c = T::from_f64;
+    let frame = || Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let size = |x: f64| geom_core::Size::fixture(c(x));
+    let circle = |r: f64| Curve3::Circle(geom::Circle::new(frame(), size(r)));
+    let ellipse = |a: f64, b: f64| Curve3::Ellipse(geom::Ellipse::new(frame(), size(a), size(b)));
+    let spline = |net: [(f64, f64); 4]| {
+        let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(ends, 3).unwrap();
+        let net = net.map(|(x, y)| Point3::new(x, y, 0.0));
+        let curve = NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(curve.fixture_at(c)))
+    };
+    let s = span_of(kind);
+    let span = (c(s.0), c(s.1));
+    match kind {
+        0 => EdgeSpan::of(
+            Curve3::Line(geom::Line {
+                origin: Point3::new(T::one(), T::zero(), T::zero()),
+                dir: geom_core::UnitVec3::exact_y(),
+            }),
+            span,
+        ),
+        1 | 3 => EdgeSpan::of(circle(1.0), span),
+        2 => EdgeSpan::of_endless(circle(1.0), span),
+        4 => EdgeSpan::of(ellipse(1.0, 0.5), span),
+        5 => EdgeSpan::of(ellipse(1.0, 0.1), span),
+        6 => EdgeSpan::of_endless(ellipse(1.0, 0.5), span),
+        7 => EdgeSpan::of(ellipse(1.0, 1e-4), span),
+        8 => EdgeSpan::of(
+            Curve3::Spiric {
+                frame: frame(),
+                ring: geom::RingTorus::fixture(c(2.0), c(0.5), geom_core::Tol::witness()),
+                offset: c(0.5),
+            },
+            span,
+        ),
+        9 => EdgeSpan::of(
+            spline([(0.0, 0.0), (0.4, 1.0), (0.9, -0.3), (1.0, 0.8)]),
+            span,
+        ),
+        10 => EdgeSpan::of(
+            spline([
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, 30.0 * ZERO),
+                (0.0, 12.0 * ZERO),
+            ]),
+            span,
+        ),
+        _ => EdgeSpan::of(circle(200.0 * ZERO), span),
+    }
+}
+
+pub(super) fn span_of(kind: usize) -> (f64, f64) {
+    match kind {
+        0 | 1 => (-1.0, 1.0),
+        2 | 6 => (0.3, 0.3 + TAU),
+        3 => (0.3, 0.3 + TAU),
+        8 => (0.3, 1.3),
+        9 | 10 => (0.0, 1.0),
+        11 => (0.2, 4.0),
+        _ => (-0.5, 0.5),
+    }
+}
+
+/// `base + u·off + d·adv + τ·along`, the seed; the ray along `d`.
+pub(super) struct Pose {
+    pub(super) base: Point3<f64>,
+    pub(super) u: Vec3<f64>,
+    pub(super) d: Vec3<f64>,
+    pub(super) tau: Vec3<f64>,
+}
+
+/// The ray of `pose` and its seed, at an aim `off`, `adv` and `along` it.
+pub(super) fn posed<T: geom::StoresFoot>(
+    pose: &Pose,
+    [off, adv, along]: [T; 3],
+) -> (geom::Ray<T>, Point3<T>) {
+    let v = |v: Vec3<f64>| Vec3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z));
+    let b = pose.base;
+    let b = Point3::new(T::from_f64(b.x), T::from_f64(b.y), T::from_f64(b.z));
+    let on = b + v(pose.u) * off + v(pose.tau) * along;
+    let ray = geom::Ray::new(on, geom::stated_direction(pose.d).fixture_at(T::from_f64));
+    (ray, on + v(pose.d) * adv)
+}
+
+fn read<T: geom::StoresFoot>(
+    span: &EdgeSpan<T>,
+    pose: &Pose,
+    [off, adv, along]: [T; 3],
+    band: Band,
+) -> (Said, Recorded) {
+    let (ray, seed) = posed(pose, [off, adv, along]);
+    let frame = Bracket::open();
+    let said = match passes(span, &ray, seed, band) {
+        Passes::Inside(_, Ok(gap)) if gap.is_zero() => Said::MetZero,
+        Passes::Inside(_, Ok(_)) => Said::Met,
+        Passes::Inside(_, Err(_)) => Said::Unplaced,
+        Passes::End(_) => Said::End,
+        Passes::Unwalked => Said::Unwalked,
+        Passes::Clear => Said::Clear,
+    };
+    (said, frame.finish())
+}
+
+fn fold(s: Said) -> Said {
+    if s == Said::MetZero { Said::Met } else { s }
+}
+
+/// **A box of rays that certifies reads as each member does**, answer and
+/// record, on every kind of carrier: boxes of the aim off the edge, of the
+/// seed along the ray and of the aim along the edge, about ε, K·ε and past
+/// it, well inside the span and about its ends, at any angle down to a few
+/// thousandths of the edge. A member that refuses counts against its box.
+#[test]
+fn boxes_of_every_kind_against_their_members() {
+    let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+    let draws = test_utils::fuzz::scaled(600) as usize;
+    let (mut certified, mut bad) = (0, Vec::new());
+    for (kind, name) in KINDS.iter().enumerate() {
+        let mut x = 0x9E37_79B9_7F4A_7C15 ^ (kind as u64 * 7919 + 13);
+        let mut rnd = || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let at = edge::<f64>(kind);
+        let boxed = edge::<Interval>(kind);
+        let (t0, t1) = span_of(kind);
+        for _ in 0..if matches!(kind, 9 | 10) {
+            draws / 10
+        } else {
+            draws
+        } {
+            let c = at.carrier();
+            let near_end = rnd() < 0.5;
+            let t = if near_end {
+                if rnd() < 0.5 { t0 } else { t1 }
+            } else {
+                t0 + rnd() * (t1 - t0)
+            };
+            let tau = c.deriv(t).normalize();
+            let w = Vec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+            let u = tau.cross(w).normalize();
+            let v = tau.cross(u);
+            // How far the ray turns off the normal plane.
+            let lean = match (rnd() * 4.0) as usize {
+                0 => 0.0,
+                1 => rnd(),
+                2 => 1.0 - 0.1 * rnd() * rnd(),
+                _ => 1.0 - 1e-4 * rnd(),
+            };
+            let d = (v * (1.0f64 - lean * lean).sqrt() + tau * lean).normalize();
+            let pose = Pose {
+                base: c.eval(t),
+                u,
+                d,
+                tau,
+            };
+            let mut pick = || {
+                let e =
+                    [0.0, 1.0, 5.0, 10.0, 13.0, 18.0][(rnd() * 6.0) as usize] + (rnd() - 0.5) * 2.0;
+                (if rnd() < 0.5 { -e } else { e }) * ZERO
+            };
+            let mut mid = [pick(), pick(), if near_end { pick() } else { 0.0 }];
+            if rnd() < 0.5 {
+                mid[1] *= 10f64.powf(rnd() * 5.0);
+            }
+            let which = (rnd() * 3.0) as usize;
+            let half = ZERO * 10f64.powf(rnd() * 3.0 - 2.0);
+            let iv = |x: f64| Interval::from_bounds(x, x);
+            let mut args = mid.map(iv);
+            args[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
+            let of_box = read(&boxed, &pose, args, band);
+            let one = |r: &(Said, Recorded)| (fold(r.0), r.1.clone());
+            if !of_box.1.escalations.is_empty() || one(&read(&at, &pose, mid, band)) != one(&of_box)
+            {
+                continue;
+            }
+            certified += 1;
+            for g in [0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
+                let mut m = mid;
+                m[which] = mid[which] - half + g * 2.0 * half;
+                let member = read(&at, &pose, m, band);
+                if one(&member) != one(&of_box) {
+                    bad.push(format!(
+                        "{name} t {t} lean {lean} mid/ε {:?} which {which} half/ε {:.3} g {g}: {:?} for {:?}, {} open",
+                        mid.map(|x| x / ZERO),
+                        half / ZERO,
+                        member.0,
+                        of_box.0,
+                        member.1.escalations.len()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(certified >= 2000, "{certified} certified");
+    assert!(
+        bad.is_empty(),
+        "{} of {certified}: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(6)]
+    );
+}
+
+/// The members of the box about `mid` whose `which` spreads by `half`, that
+/// answer or record otherwise, where the box records what its middle does
+/// and leaves nothing undecided; `None` where it does not certify so.
+fn apart(
+    (at, boxed): (&EdgeSpan<f64>, &EdgeSpan<Interval>),
+    pose: &Pose,
+    (mid, which, half): ([f64; 3], usize, f64),
+    band: Band,
+) -> Option<Vec<(f64, Said, Said)>> {
+    let mut args = mid.map(|x| Interval::from_bounds(x, x));
+    args[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
+    let of_box = read(boxed, pose, args, band);
+    let witness = read(at, pose, mid, band);
+    let one = |r: &(Said, Recorded)| (fold(r.0), r.1.clone());
+    if !of_box.1.escalations.is_empty() || one(&of_box) != one(&witness) {
+        return None;
+    }
+    Some(
+        (0..=20)
+            .map(|i| mid[which] - half + f64::from(i) * 0.1 * half)
+            .filter_map(|x| {
+                let mut m = mid;
+                m[which] = x;
+                let member = read(at, pose, m, band);
+                (one(&member) != one(&of_box)).then_some((x / ZERO, of_box.0, member.0))
+            })
+            .collect(),
+    )
+}
+
+/// **A box met on the gap at the foot holds no member read clear at its
+/// seed.** A ray passes 5 ε from a line edge, square to it, read from a seed
+/// 2 ε to 14 ε along the ray: every member's ray is the same and passes the
+/// edge at 5 ε, and one seeded past `√75` ε is clear of the carrier at its
+/// seed. So the box keeps the reading of its seed, undecided. Red where the
+/// seed's test prunes and leaves nothing.
+#[test]
+fn a_box_met_in_band_holds_no_member_read_clear_at_its_seed() {
+    let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+    let pose = Pose {
+        base: Point3::new(1.0, 0.0, 0.0),
+        u: Vec3::unit_x(),
+        d: Vec3::unit_z(),
+        tau: Vec3::unit_y(),
+    };
+    let mid = [5.0 * ZERO, 8.0 * ZERO, 0.0];
+    // `None`, a box that does not certify, is as good.
+    let read = apart((&edge(0), &edge(0)), &pose, (mid, 1, 6.0 * ZERO), band);
+    assert_eq!(read.unwrap_or_default(), Vec::new());
+}
+
+/// **A box read clear of an ellipse holds no member that meets it.** Rays
+/// that pass a 10:1 ellipse's edge at 0.7 ε, 53° off the square to it, read
+/// from boxes of seeds ±1.3 ε about 17.1 ε to 17.9 ε along the ray, whose
+/// nearer members meet the edge and whose farther are clear at the seed.
+/// Red with alternating feet taken over the box, which run away from the
+/// edge, where the seed's test leaves nothing.
+#[test]
+fn a_box_read_clear_of_an_ellipse_holds_no_member_that_meets_it() {
+    let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+    let (at, boxed) = (edge::<f64>(5), edge::<Interval>(5));
+    let mut bad = Vec::new();
+    for i in 0..20 {
+        let t = -0.45 + 0.045 * f64::from(i);
+        let tau = at.carrier().deriv(t).normalize();
+        for k in 0..16 {
+            let turn = f64::from(k) * TAU / 16.0;
+            let v = Vec3::unit_z().cross(tau).normalize();
+            let u = v * turn.cos() + Vec3::unit_z() * turn.sin();
+            let across = tau.cross(u);
+            for (seed, along) in [17.1, 17.5, 17.9]
+                .into_iter()
+                .flat_map(|s| [(s, 0.8), (s, -0.8)])
+            {
+                let pose = Pose {
+                    base: at.carrier().eval(t),
+                    u,
+                    d: (across * 0.6 + tau * along).normalize(),
+                    tau,
+                };
+                let mid = [0.7 * ZERO, seed * ZERO, 0.0];
+                let Some(apart) = apart((&at, &boxed), &pose, (mid, 1, 1.3 * ZERO), band) else {
+                    continue;
+                };
+                let wrong = |&&(_, of_box, member): &&(f64, Said, Said)| {
+                    of_box == Said::Clear && fold(member) == Said::Met
+                };
+                if let Some(first) = apart.iter().find(wrong) {
+                    bad.push(format!(
+                        "t {t:.3} turn {k} seed {seed} along {along}: {first:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(6)]);
+}
