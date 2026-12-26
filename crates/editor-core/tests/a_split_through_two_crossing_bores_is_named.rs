@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use editor_core::names::{Entry, Sense};
+use editor_core::names::{Entry, NameRef, Sense};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::test_support::{axes_at, evaluate, in_world, len, moves_at};
 use editor_core::{
@@ -158,8 +158,8 @@ fn a_plane_through_the_bores_meeting_names_both_halves() {
         let above: BTreeMap<_, usize> = above.collect();
         // A half cut open along a wall holds that wall's own seam no longer,
         // so only the other half has a vertex on it.
-        let shared = |line: &StableName| {
-            let on = |half: &BTreeMap<(StableName, Sense), usize>| {
+        let shared = |line: &NameRef| {
+            let on = |half: &BTreeMap<(NameRef, Sense), usize>| {
                 half.keys().any(|(other, _)| other == line)
             };
             on(&below) && on(&above)
@@ -169,7 +169,7 @@ fn a_plane_through_the_bores_meeting_names_both_halves() {
             .chain(above.keys())
             .filter(|(line, _)| !shared(line) && !format!("{line:?}").contains("LateralEdge"));
         let alone: Vec<_> = alone.collect();
-        let both = |half: &BTreeMap<(StableName, Sense), usize>| -> BTreeMap<_, _> {
+        let both = |half: &BTreeMap<(NameRef, Sense), usize>| -> BTreeMap<_, _> {
             let held = half.iter().filter(|((line, _), _)| shared(line));
             held.map(|(said, n)| (said.clone(), *n)).collect()
         };
