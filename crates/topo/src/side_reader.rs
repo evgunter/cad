@@ -28,8 +28,8 @@ use crate::live::proven;
 use crate::ray_walk::AttemptRefusal;
 use crate::ray_walk::RayFault;
 use crate::solid_contain::{
-    FaceGeo, PointInSolidError, RayHit, RayRows, SolidFaces, face_geo, ray_crossings,
-    selection_ball, side_before, uncrossable,
+    FaceGeo, PointInSolidError, QueryFaces, RayHit, RayRows, SolidFaces, ray_crossings,
+    side_before, uncrossable,
 };
 use crate::stands::Strict;
 
@@ -48,12 +48,10 @@ geom_core::decisions! {
         /// is not.** The side a ray reads is the same for every ray
         /// from outside the body, on a shell whose every face's
         /// sense agrees with its traversal: check 6 refuses a face
-        /// where the two disagree, before any role is read, and a
-        /// curved face whose side it cannot read is the premise's
-        /// gap (`ValidationError::CurvedSenseInverted`'s
-        /// exemptions, the spline reading's including a chart that
-        /// may fold over the loops' window,
-        /// `crate::spline_trim::ChartSideUnread::Fold`). So where
+        /// where the two disagree, before any role is read, and a curved
+        /// face whose side it does not read, unless its loops encode none.
+        /// Those are the premise's gap, and
+        /// `ValidationError::CurvedSenseInverted` lists them. So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:
@@ -95,9 +93,6 @@ geom_core::decisions! {
         Vertex,
         /// The ray meets an edge.
         Edge,
-        /// The two ends of a ray's enclosed distance from a line edge
-        /// disagree.
-        EdgeStraddle,
         /// The ray meets an edge within its span.
         EdgeSpan,
         /// Which way the boundary winds about the ray.
@@ -654,9 +649,11 @@ const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
 /// the side: a selection all of whose faces are cylinders or cones whose
 /// region cannot be read, or whose rays all grazed, met a limit, a
 /// corner or a wedge. A selection holding a face the ray test has no
-/// arm for ([`crate::solid_contain::ray_crosses`]: a spindle sheet's) casts no ray at all: every ray
-/// would fault on that face, whatever it aimed at, so the volume reads
-/// with it as the limit.
+/// arm for ([`crate::solid_contain::ray_crosses`]: a spindle sheet's), and
+/// reading every face for each ray, casts no ray at all: every ray would
+/// fault on that face, whatever it aimed at, so the volume reads with it
+/// as the limit. One that reads what is near casts them, and a ray that
+/// does not reach the face reads past it.
 /// An aimed ray read in band on two faces that do not meet refuses on
 /// its pair ([`SideUnread::InBand`]) without the volume: a pair in band
 /// is the answer. A pair is a gap in band
@@ -689,14 +686,20 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
 ) -> Result<Result<Strict, SideUnread<V>>, PointInSolidError> {
     use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
     // Each face's geometry is read once for every attempt, and in a check
-    // scope: a face's chart can only make the reader refuse.
-    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(sel, band)) {
-        Ok(geos) => (geos, None),
-        Err(limit) => (Vec::new(), Some(limit)),
+    // scope: a face's chart can only make the reader refuse. A selection
+    // with face boxes resolves only the faces its rays reach, as they do.
+    let mut query = QueryFaces::of(sel, band);
+    let limit = if sel.reads_near() {
+        None
+    } else {
+        geom_core::k_stats::checking(|| resolve_every(&mut query, sel)).err()
     };
-    let (body, faces) = (sel.body(), sel.faces());
+    let body = sel.body();
+    let aims = if limit.is_none() { sel.faces() } else { &[] };
     // The volume is the last attempt.
-    let attempts = (0..geos.len())
+    let attempts = aims
+        .iter()
+        .copied()
         .map(Attempt::Face)
         .chain(core::iter::once(Attempt::Volume(volume)));
     // Each attempt runs in a check scope (`SideAtInfinityRead::Side`'s doc): what a ray or the
@@ -705,12 +708,24 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
     let read = read_in_turn_after(SideAtInfinityRead::Side, attempts, |attempt, earlier| {
         let ended = |ending, report| Ok::<_, PointInSolidError>(Err(Ended { ending, report }));
         geom_core::k_stats::checking(|| match attempt {
-            Attempt::Face(at) => {
-                let (face, ref geo) = geos[at];
+            Attempt::Face(face) => {
+                let geo = match query.geo(face) {
+                    Ok(geo) => geo,
+                    Err(e) => {
+                        return ended(
+                            AttemptEnd::Unread,
+                            Kept::SetAside(SetAside {
+                                aimed: face,
+                                aim: None,
+                                why: SetAsideWhy::Limit(e),
+                            }),
+                        );
+                    }
+                };
                 let Some((aim, normal)) = aim_at(body, face, geo, band)? else {
                     return ended(AttemptEnd::Unread, Kept::NoAim);
                 };
-                match aimed_ray(body, faces, &geos, face, aim, normal, band)? {
+                match aimed_ray(body, &mut query, face, aim, normal, band)? {
                     Aimed::Side(side) => Ok(Ok(side.sign())),
                     Aimed::Pair(pair) => ended(AttemptEnd::Undecided(pair.gap), Kept::Pair(pair)),
                     Aimed::SetAside(why) => ended(
@@ -780,7 +795,7 @@ impl AttemptRefusal for VolumeUnasked {
 /// One attempt of the side reader: a face's aimed ray, or the volume,
 /// read by the closure its caller hands in.
 enum Attempt<F> {
-    Face(usize),
+    Face(FaceKey),
     Volume(F),
 }
 
@@ -799,15 +814,16 @@ enum Kept<V> {
     Volume(V),
 }
 
-/// **Each face's geometry, resolved once for every aimed ray**, or the
-/// set-aside that leaves the volume to read alone: a face the ray test
+/// **Every face's geometry, resolved in `query` for every aimed ray**, or
+/// the set-aside that leaves the volume to read alone: a face the ray test
 /// has no arm for faults every ray at `face_geo`, whatever it aims at,
 /// and a face whose geometry refuses refuses every ray that reaches it,
-/// so no ray is cast and that face is the limit.
-fn face_geos<T: geom_brep::ScalarLanes>(
+/// so no ray is cast and that face is the limit. Asked only of a selection
+/// that reads every face for each ray.
+fn resolve_every<T: geom_brep::ScalarLanes>(
+    query: &mut QueryFaces<'_, '_, T>,
     sel: &SolidFaces<'_, T>,
-    band: Band,
-) -> Result<Vec<(FaceKey, FaceGeo<T>)>, SetAside> {
+) -> Result<(), SetAside> {
     let limit = |face, e| SetAside {
         aimed: face,
         aim: None,
@@ -820,14 +836,10 @@ fn face_geos<T: geom_brep::ScalarLanes>(
     {
         return Err(limit(face, e));
     }
-    faces
-        .iter()
-        .map(|&face| {
-            face_geo(body, face, &sel.charts, band)
-                .map(|geo| (face, geo))
-                .map_err(|e| limit(face, e))
-        })
-        .collect()
+    for &face in faces {
+        query.geo(face).map_err(|e| limit(face, e))?;
+    }
+    Ok(())
 }
 
 /// What one aimed ray's count reads in band: a pair, or a corner or a
@@ -888,7 +900,7 @@ enum Aimed {
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
 /// ([`AIM_TURN`]), read off the sign of its count from a start a radius
 /// before the near end of the selection's ball about `aim`
-/// ([`selection_ball`]).
+/// ([`crate::solid_contain::selection_ball`]).
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
 /// starts at, never a start point and a direction read back off it: the
@@ -900,11 +912,9 @@ enum Aimed {
 /// unit as `normal` is, so an advance along it is a length; that a
 /// face's stored normal is unit is the body's to hold, and nothing here
 /// checks it.
-#[allow(clippy::too_many_arguments)] // the selection, the aim and the band
 fn aimed_ray<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    faces: &[FaceKey],
-    geos: &[(FaceKey, FaceGeo<T>)],
+    query: &mut QueryFaces<'_, '_, T>,
     face: FaceKey,
     aim: Point3<T>,
     normal: Vec3<T>,
@@ -922,13 +932,16 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
-    let ball = selection_ball(body, faces, aim, band)?;
+    let ball = query.ball(aim)?;
     // The aim squared: the face's normal is unit only to its carrier's
     // convention, and the ray's advance is in metres.
     let dir = -UnitVec3::squared(out);
     // A radius before the ball's near end along the line through `aim`.
     let start = ball.radius() * T::from_f64(-2.0);
-    let crossings = match ray_crossings(body, geos, (ball, dir, start), band, AIMED_ROWS) {
+    let read = query
+        .along(&geom::Ray::starting(aim, dir, start))
+        .and_then(|faces| ray_crossings(body, &faces, (ball, dir, start), band, AIMED_ROWS));
+    let crossings = match read {
         Ok(crossings) => crossings,
         Err(RayFault::Blocked(e) | RayFault::Fatal(e)) => {
             return Ok(Aimed::SetAside(SetAsideWhy::Limit(e)));
@@ -943,6 +956,11 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             AIMED_ROWS.order(),
             band,
             RayHit::count,
+            |at, place| {
+                place
+                    .read(at, AIMED_ROWS, band)
+                    .map_err(|f| f.map(|e| Unread::Mark(SetAsideWhy::Crossing(e))))
+            },
             |a, b| {
                 a.pair_as(body, b, AIMED_ROWS.order(), band).map_err(|f| {
                     f.map(|(near, gap, far)| {
@@ -987,7 +1005,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         },
     )
 }
-/// **The radius of each solid's ball about `aim`** ([`selection_ball`]):
+/// **The radius of each solid's ball about `aim`** ([`crate::solid_contain::selection_ball`]):
 /// an aimed ray from `aim` starts a radius before the ball's near end
 /// ([`aimed_ray`]), and the probes read the ball's scale off it. A solid
 /// with no face aims no ray, and reads as such: the ball is asked only of
@@ -1004,7 +1022,7 @@ pub(crate) fn aim_ball_radii(
             if sel.faces().is_empty() {
                 return Err("a solid with no face aims no ray".to_owned());
             }
-            selection_ball(body, sel.faces(), aim, band)
+            crate::solid_contain::selection_ball(body, sel.faces(), aim, band)
                 .map(crate::solid_contain::SelectionBall::radius)
                 .map_err(|e| format!("{e:?}"))
         })
@@ -1052,25 +1070,18 @@ pub(crate) fn each_aim_report<T: geom_brep::ScalarLanes>(
             out.push("no selection".to_owned());
             continue;
         };
-        let geos: Vec<_> = match sel
-            .faces()
-            .iter()
-            .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
-            .collect()
-        {
-            Ok(geos) => geos,
-            Err(e) => {
-                out.push(format!("no geometry: {e:?}"));
-                continue;
-            }
-        };
-        for (face, geo) in &geos {
-            let read = match aim_at(body, *face, geo, band) {
+        let mut query = QueryFaces::of(&sel, band);
+        if let Some(e) = sel.faces().iter().find_map(|&f| query.geo(f).err()) {
+            out.push(format!("no geometry: {e:?}"));
+            continue;
+        }
+        for &face in sel.faces() {
+            let aim = query
+                .geo(face)
+                .and_then(|geo| aim_at(body, face, geo, band));
+            let read = match aim {
                 Ok(Some((aim, normal))) => {
-                    format!(
-                        "{:?}",
-                        aimed_ray(body, sel.faces(), &geos, *face, aim, normal, band)
-                    )
+                    format!("{:?}", aimed_ray(body, &mut query, face, aim, normal, band))
                 }
                 Ok(None) => "no aim".to_owned(),
                 Err(e) => format!("aim refuses: {e:?}"),
@@ -1192,17 +1203,10 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     let Ok(sel) = SolidFaces::of(body, solid) else {
         return "no selection".to_owned();
     };
-    let geos: Result<Vec<_>, _> = sel
-        .faces()
-        .iter()
-        .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
-        .collect();
-    match geos {
-        Ok(geos) => format!(
-            "{:?}",
-            aimed_ray(body, sel.faces(), &geos, face, aim, normal, band)
-        ),
-        Err(e) => format!("no geometry: {e:?}"),
+    let mut query = QueryFaces::of(&sel, band);
+    match sel.faces().iter().find_map(|&f| query.geo(f).err()) {
+        None => format!("{:?}", aimed_ray(body, &mut query, face, aim, normal, band)),
+        Some(e) => format!("no geometry: {e:?}"),
     }
 }
 
@@ -1210,7 +1214,9 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
 /// `face`, its faces' order turned left by `turn` and reversed where
 /// `reversed` (an order permutation), each as `(from, to, count,
 /// sideless)` — a mark is sideless — or the fault the walk raised, as
-/// text: the probes read a whole ray's count off it.
+/// text. **It reads every place along the ray**, where a count reads only
+/// those it reaches ([`crate::ray_walk::Crossings::read_every_place`]), so
+/// a mark or a fault here may be one that no answer of the ray meets.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn ray_counts(
     body: &Body<f64>,
@@ -1228,7 +1234,7 @@ pub(crate) fn ray_counts(
     let mut geos: Vec<_> = sel
         .faces()
         .iter()
-        .map(|&f| face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
+        .map(|&f| crate::solid_contain::face_geo(body, f, &sel.charts, band).map(|g| (f, g)))
         .collect::<Result<_, _>>()
         .map_err(|e| format!("{e:?}"))?;
     if reversed {
@@ -1236,16 +1242,19 @@ pub(crate) fn ray_counts(
     }
     let n = geos.len().max(1);
     geos.rotate_left(turn % n);
-    let ball =
-        selection_ball(body, sel.faces(), ray.line().origin, band).map_err(|e| format!("{e:?}"))?;
-    let crossings = ray_crossings(
+    let ball = crate::solid_contain::selection_ball(body, sel.faces(), ray.line().origin, band)
+        .map_err(|e| format!("{e:?}"))?;
+    let mut crossings = ray_crossings(
         body,
-        &geos,
+        &crate::solid_contain::RayFaces::every(&geos),
         (ball, ray.line().dir, ray.start()),
         band,
         AIMED_ROWS,
     )
     .map_err(|e| format!("{e:?}"))?;
+    crossings
+        .read_every_place(|at, place| place.read(at, AIMED_ROWS, band))
+        .map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()
@@ -1371,6 +1380,33 @@ mod pre_filter_tests {
         (body, faces)
     }
 
+    /// **A ray aimed at some faces reads the edges of those faces, and no
+    /// other edge of the body**: beside a brick, another whose every edge
+    /// names a curve that is gone, which a read of it panics on, and
+    /// claims the two sides of one of the first brick's edges. Red for a
+    /// pass over the body's edges, which costs a body of many solids the
+    /// square of them: one that reads each edge, and one that passes over
+    /// those whose sides the ray does not cross.
+    #[test]
+    fn an_aimed_ray_reads_no_edge_off_its_selection() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let (mut body, faces) = brick_and_faces(tol);
+        let beside = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let grafted = crate::graft_disjoint_all_keyed(&mut body, &beside).expect("grafts");
+        let own: Vec<_> = body.edges().map(|(_, e)| (e.he_plus, e.he_minus)).collect();
+        for ((edge, _), (he_plus, he_minus)) in beside.edges().zip(own) {
+            let edge = grafted.edge(edge).expect("a graft maps every edge");
+            let record = body.get_edge_mut(edge).expect("the edge resolves");
+            record.curve = crate::geometry::CurveKey::default();
+            record.he_plus = he_plus;
+            record.he_minus = he_minus;
+        }
+        let sel = SolidFaces::select(&body, faces).expect("the faces select");
+        let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
+        assert!(matches!(read, Ok(Ok(Strict::Out))), "{read:?}");
+    }
+
     /// The predicates an aimed ray logs.
     fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         log.verdicts
@@ -1425,7 +1461,7 @@ mod pre_filter_tests {
             "the volume reads, limited by the spline face: {read:?}"
         );
         assert!(
-            matches!(face_geo(&body, spline, &sel.charts, band), Err(e) if e == want),
+            matches!(crate::solid_contain::face_geo(&body, spline, &sel.charts, band), Err(e) if e == want),
             "a ray meets the same refusal"
         );
     }
@@ -1473,7 +1509,7 @@ mod pre_filter_tests {
         let aim = Point3::new(0.5, 0.5, 0.5);
         let band = Band::linear(Tol::witness()).expect("the witness tolerance is a band");
         assert!(
-            selection_ball(&body, &faces, aim, band).is_ok(),
+            crate::solid_contain::selection_ball(&body, &faces, aim, band).is_ok(),
             "the planar brick has a reach"
         );
         let spline = *faces.last().expect("a brick has faces");
@@ -1482,7 +1518,7 @@ mod pre_filter_tests {
             crate::SurfaceSlot::plain(crate::fixtures::poisoned_net(|_| true))
                 .expect("a plain chart");
         assert_eq!(
-            selection_ball(&body, &faces, aim, band).map(|b| b.radius()),
+            crate::solid_contain::selection_ball(&body, &faces, aim, band).map(|b| b.radius()),
             Err(PointInSolidError::CorruptFace { face: spline }),
             "the poisoned net's face refuses"
         );

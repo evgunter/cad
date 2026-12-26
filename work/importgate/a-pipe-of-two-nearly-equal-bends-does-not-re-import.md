@@ -2,8 +2,11 @@
 id: a-pipe-of-two-nearly-equal-bends-does-not-re-import
 kind: issue
 title: A pipe whose two bends have nearly equal rings finishes and exports, and refuses to re-import: the section circle's place is read from the line of two nearly equal centres, and its lean at the larger ring
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10588
+branch: importgate/equal-bends
 priority: P2
 cost: M
 ---

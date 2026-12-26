@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-02
 priority: P1
 cost: H
-refs: [a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span, a-fitted-section-holds-a-span-for-every-step-of-its-march, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
+refs: [each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole, a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span, a-fitted-section-holds-a-span-for-every-step-of-its-march, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube]
 design: true
 ---
 

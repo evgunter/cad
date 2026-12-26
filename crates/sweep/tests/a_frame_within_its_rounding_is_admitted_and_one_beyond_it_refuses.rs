@@ -38,10 +38,7 @@ fn cylinder() -> topo::Body<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     extrude(&profile, depth, tol()).unwrap().body.into_body()
 }
 

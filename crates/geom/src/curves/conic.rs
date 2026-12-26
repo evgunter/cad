@@ -187,7 +187,7 @@
     reason = "the conic's own module: the centre is derived here and nowhere else"
 )]
 
-use geom_core::k_stats::{Pick, choose};
+use geom_core::k_stats::{Pick, respell};
 use geom_core::lift::{Lift, TryLift};
 use geom_core::spline::SpanLocate;
 use geom_core::{
@@ -1190,7 +1190,7 @@ fn anchored_roots<T: Decide>(h: T, p: T, q: T, (c0, s0): (T, T)) -> [T; 2] {
     let a2 = h - two * big_p;
     let disc = big_q.powi(2) - a2 * h;
     let root = disc.max(T::zero()).sqrt();
-    let w = match choose(ConicRead::AnchoredRootSide, Margin::of(big_q), "F49") {
+    let w = match respell(ConicRead::AnchoredRootSide, Margin::of(big_q), "F49") {
         Pick::Positive => T::zero() - (big_q + root),
         Pick::Negative | Pick::Tie => root - big_q,
     };
@@ -1602,6 +1602,7 @@ const FOOT_GAP: f64 = 1.0 / 1_048_576.0;
 
 /// The Newton steps [`Ellipse::distance_below`] takes: they read 0.98 of the
 /// distance or more at random points at aspects to `10⁸`, and four 0.89.
+// work-bound: unspendable — every step runs, and how near the bound comes turns on how many
 const FOOT_STEPS: u32 = 8;
 
 /// **An ellipse's stored placement as its walk reads it**
@@ -2201,7 +2202,7 @@ impl<T: Real> Ellipse<T> {
     ///
     /// Either axis and either end state this ellipse's point set, so both
     /// are choices between sound statements, not decisions: each is made
-    /// on its sign alone ([`choose`], under ledger row F52), a tie keeping
+    /// on its sign alone ([`respell`], under ledger row F52), a tie keeping
     /// the stored seam, and never refuses or hulls. One ellipse's stored
     /// numbers always pick one axis, by one rounding where it turns, so
     /// any two ellipses this seams from one ellipse are each among the
@@ -2211,12 +2212,30 @@ impl<T: Real> Ellipse<T> {
     where
         T: Decide,
     {
+        let (axis, far) = self.seam_across(theta);
+        if far {
+            axis.half_turned_where(T::one())
+        } else {
+            axis
+        }
+    }
+
+    /// **[`Self::seamed_across`] in its two choices**: this ellipse seamed
+    /// on the axis its own numbers pick, one statement for every `theta`,
+    /// and whether the end `theta` picks is that seam's far one
+    /// ([`Self::half_turned`]). One held on its arc comes back as it is,
+    /// at its near end.
+    #[must_use]
+    pub fn seam_across(&self, theta: T) -> (Self, bool)
+    where
+        T: Decide,
+    {
         if let Held::Arc { .. } = self.held {
-            return *self;
+            return (*self, false);
         }
         let (sin, cos) = theta.sin_cos();
         let minor = matches!(
-            choose(
+            respell(
                 ConicRead::SeamAxis,
                 Margin::of(self.semi_u.get() - self.semi_v.get()),
                 "F52"
@@ -2230,10 +2249,21 @@ impl<T: Real> Ellipse<T> {
         } else {
             (*self, cos)
         };
-        match choose(ConicRead::SeamEnd, Margin::of(along), "F52") {
-            Pick::Negative => axis.half_turned_where(T::one()),
-            Pick::Positive | Pick::Tie => axis,
+        match respell(ConicRead::SeamEnd, Margin::of(along), "F52") {
+            Pick::Negative => (axis, true),
+            Pick::Positive | Pick::Tie => (axis, false),
         }
+    }
+
+    /// **This ellipse with its seam a half turn on**, one held at its
+    /// centre: the point at `t` is this one's at `t + π`. Exact: the
+    /// seam's axes change sign and no number is rounded. `None` for one
+    /// held on its arc, whose parameter's zero is its anchor: turning its
+    /// frame moves no parameter ([`Self::restatements`]), so there is no
+    /// seam to turn.
+    #[must_use]
+    pub fn half_turned(&self) -> Option<Self> {
+        matches!(self.held, Held::Centre).then(|| self.half_turned_where(T::one()))
     }
 
     /// `(sin, cos)` of the eccentric anomaly at the parameter `theta`, and

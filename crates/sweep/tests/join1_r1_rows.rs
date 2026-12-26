@@ -34,10 +34,7 @@ fn prism(pts: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

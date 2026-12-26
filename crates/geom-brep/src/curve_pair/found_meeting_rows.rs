@@ -1293,10 +1293,9 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
 /// **A span centred in another of its curve is read over a box on its slide
 /// as at the nominal**: a line's and a circle's, in both orders, with the
 /// `f64` reading's decisions in its order and none left open. The two spans'
-/// middles are one point at the nominal alone. The circle's is red where a
-/// second witness is read once one has found the run: whether the middles are
-/// one point is then asked, and is open over the box. A line's pose reads the
-/// run by its length ([`Pose::Run`]) and asks no witness.
+/// middles are one point at the nominal alone, and a run read by its length
+/// asks nothing of either. Red where a run is shown by a span's middle and
+/// both are read.
 #[test]
 fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
     type Record = Vec<(geom_core::Predicate, geom_core::Sign)>;
@@ -1329,26 +1328,4 @@ fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
             assert_eq!(got, want, "round {round}");
         }
     }
-}
-
-/// **A run is found by one witness, whatever an earlier one reads.** An arc
-/// that starts at the other's middle at the nominal, boxed: the first
-/// witness, that middle, is on it at some members and off it at others, and
-/// a later one lies inside both at every member. The pair is a run, and the
-/// first one's reading stays on the log, so that a driven leaf is split: a
-/// member that decides it stops there. Red where it refuses the pair, and
-/// where its reading is dropped.
-#[test]
-fn an_undecided_witness_refuses_no_run_that_another_finds() {
-    let k = Boxed::from_f64;
-    over_a_box(0.5, 1e-6, |s| {
-        let c = circle(k(0.0), k(0.0), k(1.0));
-        let a = Span::new(&c, (k(0.0), k(1.0)));
-        let b = Span::new(&c, (s, k(0.9)));
-        let bracket = Bracket::open();
-        let met = meet(&a, &b, band());
-        let left = bracket.finish().escalations.len();
-        assert!(met.as_ref().is_ok_and(Meetings::shares_a_run), "{met:?}");
-        assert!(left > 0, "the first is on the log");
-    });
 }

@@ -252,7 +252,18 @@ fn every_corner_patch_encodes_its_side_and_holds_no_pole_off_a_vertex() {
     let out = fillet_all("the oblique void", &void, &void_edges, 0.05);
     read += every_corner_encodes_and_holds_no_pole("the oblique void", &out);
 
-    // The Interval lane: the cube's eight corners.
+    // 12 cubes, the cavity, two skewed cavities, the clip and the
+    // void: eight corners each; the two prism clips, sixteen between
+    // them.
+    assert_eq!(read, 17 * 8 + 16, "every corner of the corpus was read");
+}
+
+/// **The Interval lane: the cube's eight corners**, by the same checks.
+/// The least corner of an octant's box is its sphere's centre, and the
+/// corner's area is read from there; red if that point's standing off the
+/// sphere is not certified, since the fillet then has no volume.
+#[test]
+fn the_cube_fillets_at_interval_and_its_corners_encode() {
     let body = cube::<Interval>(2.0, Tol::witness());
     let edges = query::all_edges(&body);
     let out = fillet_edges(
@@ -262,12 +273,8 @@ fn every_corner_patch_encodes_its_side_and_holds_no_pole_off_a_vertex() {
         Tol::witness(),
     )
     .expect("the cube fillets at Interval");
-    read += every_corner_encodes_and_holds_no_pole("the cube at Interval", &out);
-
-    // 12 cubes, the cavity, two skewed cavities, the clip, the void
-    // and the Interval cube: eight corners each; the two prism clips,
-    // sixteen between them.
-    assert_eq!(read, 18 * 8 + 16, "every corner of the corpus was read");
+    let read = every_corner_encodes_and_holds_no_pole("the cube at Interval", &out);
+    assert_eq!(read, 8, "every corner was read");
 }
 
 /// **The arm's own chart, as a value**: `corner_ball`'s pole is the

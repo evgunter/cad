@@ -301,7 +301,7 @@ pub(crate) struct EdgeUse {
 
 /// One `EDGE_CURVE`: vertices, exact carrier, and the derived
 /// carrier-parameter interval.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct EdgeSpec {
     /// Start `VERTEX_POINT` id (the plus half's start).
     pub(crate) start: u64,
@@ -831,9 +831,9 @@ impl<'a> Resolver<'a> {
                         },
                     ));
                 }
-                // Minted before the derivation below divides by its
+                // The file states an angle, and the surface holds its
                 // tangent.
-                let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
+                let slope = geom::ConeSlope::from_half_angle(half_angle).map_err(|refusal| {
                     self.budget()
                         .refused(id, interpret::Refusal::HalfAngle { refusal })
                 })?;
@@ -842,13 +842,13 @@ impl<'a> Resolver<'a> {
                 let apex = if radius == 0.0 {
                     location
                 } else {
-                    location - axis * (radius / half_angle.tan())
+                    location - axis * (radius / slope.get())
                 };
                 // The placement's own frame, moved to the apex: its axes
                 // as adopted, not squared again.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
-                    half_angle,
+                    slope,
                 })
             }
             "SPHERICAL_SURFACE" => {
@@ -1316,6 +1316,17 @@ impl<'a> Resolver<'a> {
         if mults.len() != values.len() {
             return Err(StepImportError::MalformedRecord { id, expected });
         }
+        // The degree is the file's number too, and it is in the budget:
+        // a spline has more control points than its degree, and the
+        // points are records the file holds, so this bounds the budget
+        // by the file's own size.
+        if control_points <= degree {
+            return Err(StepImportError::MalformedRecord {
+                id,
+                expected: "a B-spline with more control points than its degree \
+                           (fewer describe no spline of that degree)",
+            });
+        }
         let budget = control_points.saturating_add(degree).saturating_add(1);
         let mut total: usize = 0;
         for m in mults {
@@ -1362,11 +1373,9 @@ impl<'a> Resolver<'a> {
     /// trim is read against the range it covers ([`Self::edge`]). The
     /// build reads the printed carrier as evidence for the edge's
     /// description, not as its carrier: each edge is built from its
-    /// description and the printed carrier read on it (`build::description_gap`:
-    /// certified by locus where `crate::on_built` has an arm for the pair,
-    /// sampled where it has none), so no build reader chooses its arm by
-    /// the promoted kind, though the certificate's tightness depends on
-    /// the kind pair. Where the build carries the edge on a wall's own column
+    /// description and the printed carrier read on it (`on_built::printed_on`:
+    /// certified by locus for every pair of kinds), so no build reader
+    /// chooses its arm by the promoted kind. Where the build carries the edge on a wall's own column
     /// (`build::column_match`), the body holds that spline, and the
     /// curve's promotion record is dropped from the ledger.
     ///
@@ -1781,8 +1790,8 @@ impl<'a> Resolver<'a> {
     /// letter: the locus is adopted whole and only the boundary-graph
     /// tessellation is re-minted, as the kernel's own canonical
     /// splitting of a ball (the census a natively revolved sphere
-    /// carries: 2 faces / 2 edges / 2 vertices, two half-lune faces
-    /// meeting along two pole-to-pole meridians). The mapping is
+    /// carries: 1 face / 1 edge / 2 vertices, a vertex at each pole and
+    /// one wrap edge between them). The mapping is
     /// carried out on the import record as data
     /// ([`crate::StructureNormalization`]) — a reported normalization,
     /// never a silent one. Volume and validity are exact as always.
@@ -3728,6 +3737,18 @@ pub(crate) fn resolve(
         });
     }
 
+    // Minted topology is numbered past every id the file states, so the
+    // greatest one leaves room to count: at the top of the format a mint
+    // would land on a stated id or overflow.
+    let greatest = file.data.keys().next_back().copied().unwrap_or(0);
+    if greatest > u64::MAX / 2 {
+        return Err(StepImportError::MalformedRecord {
+            id: greatest,
+            expected: "an entity id below 2^63 (topology the import adds is numbered past \
+                       the greatest id the file states)",
+        });
+    }
+
     // Three passes, in this order by necessity: which contexts govern
     // is a structural question (keywords and reference slots only),
     // its answer says what a coordinate MEANS, and only then does the
@@ -3749,14 +3770,7 @@ pub(crate) fn resolve(
         budget: std::cell::Cell::new(interpret::FileBand::unread()),
         tol,
         // Past every stated id, so minted topology cannot collide.
-        next_id: std::cell::Cell::new(
-            file.data
-                .keys()
-                .next_back()
-                .copied()
-                .unwrap_or(0)
-                .saturating_add(1),
-        ),
+        next_id: std::cell::Cell::new(greatest + 1),
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
         partial_promotions: std::cell::RefCell::new(BTreeMap::new()),

@@ -89,9 +89,15 @@ fn an_iso_line_wall_extracts_and_certifies_positive_area() {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    let body = sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body;
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body;
     let wall = nurbs_wall(&body);
     let kinds = wall_pcurve_kinds(&body, wall);
     assert!(
@@ -131,9 +137,15 @@ fn a_rational_iso_arc_wall_extracts_and_certifies_positive_area() {
         ])]
     };
     let sections = vec![bulged(), bulged()];
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0]), 1, Tol::witness())
-        .expect("the bulged prism builds")
-        .body;
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the bulged prism builds")
+    .body;
     // Find the arc wall: the NURBS face whose rims are IsoArc.
     let arc_wall = body
         .faces()

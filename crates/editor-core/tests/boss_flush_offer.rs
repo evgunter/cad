@@ -39,6 +39,7 @@ fn the_flush_boss_unions() {
         Node::Extrude {
             profile: path.into(),
             distance: len(4.0 * MM),
+            slide: editor_core::straight(),
         },
     );
     // The boss stands on the block's top, flush with its x = 20 wall.

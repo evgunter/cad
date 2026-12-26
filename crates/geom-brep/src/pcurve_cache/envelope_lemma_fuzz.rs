@@ -22,9 +22,11 @@ test_utils::gated_to![
     "crates/geom/src/surfaces.rs",
     "crates/geom/src/curves.rs",
     "crates/geom/src/azimuth.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
-use crate::pcurve_cache::EnvelopeRead;
+use crate::pcurve_cache::{EnvelopeRead, HeldEnds};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod projected;
@@ -187,7 +189,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
         (
             Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(half_angle),
+                slope: geom::ConeSlope::fixture_half_angle(half_angle),
             },
             half_angle,
         )
@@ -410,7 +412,7 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
                     };
                     let chart = Surface::Cone {
                         frame: geom::Frame::new(at, axis, u_ref),
-                        half_angle: geom::HalfAngle::fixture(half_angle),
+                        slope: geom::ConeSlope::fixture_half_angle(half_angle),
                     };
                     (chart, sign(s) * rho / half_angle.tan())
                 }
@@ -487,7 +489,7 @@ fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surfac
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -497,7 +499,7 @@ fn chart_turned(s: &mut fuzz::Rng, surface: &Surface<f64>, delta: f64) -> Surfac
             let (axis, u_ref) = off(s, axis, u_ref);
             Surface::Cone {
                 frame: geom::Frame::new(apex, axis, u_ref),
-                half_angle,
+                slope,
             }
         }
         Surface::Sphere {
@@ -1000,7 +1002,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
             e_at = e.render(crate::recourse::Reading::Build)
         )
     });
-    let envelope = terms.total();
+    let envelope = terms.total().hi();
     // A NaN envelope decides `Invalid`, which refuses (a circle past a
     // sphere's pole has no polar angle): sound, and no bound to compare.
     if envelope.is_nan() {
@@ -1053,7 +1055,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
             !matches!(
                 decide(
                     EnvelopeRead::Term,
-                    Margin::of(terms.0[EnvelopeTerm::FidelityU.slot()]),
+                    Margin::held(terms.0[EnvelopeTerm::FidelityU.slot()]),
                     band()
                 ),
                 Ok(Sign::Zero)
@@ -1061,7 +1063,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
             "{}: a row a whole period off is no row, yet its FidelityU term {:e} is in the \
              band — {}",
             context(),
-            terms.0[EnvelopeTerm::FidelityU.slot()],
+            terms.0[EnvelopeTerm::FidelityU.slot()].hi(),
             fuzz::replay()
         );
     } else if mode == 3 && images_exactly(class) {
@@ -1101,7 +1103,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     tally.rows += 1;
     Some(Row {
         arm: arm(derivation),
-        terms: terms.0,
+        terms: terms.0.map(HeldEnds::hi),
         noise,
     })
 }
@@ -1214,9 +1216,9 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         );
         let noise = 64.0 * f64::EPSILON * (r + 1.0);
         assert!(
-            terms.total() >= sup - noise && terms_i.total().hi() >= sup - noise,
+            terms.total().hi() >= sup - noise && terms_i.total().hi() >= sup - noise,
             "trial {trial}: meridian (pole {pole}) incidence {:e} / {:e} under the sampled sup {sup:e} — {}",
-            terms.total(),
+            terms.total().hi(),
             terms_i.total().hi(),
             fuzz::replay()
         );
@@ -1225,7 +1227,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         let alpha = s.range(0.2, 1.3);
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let v = z * 10f64.powf(s.range(2.0, 4.0));
         let carrier = Curve3::circle(
@@ -1266,9 +1268,9 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         .map(|t| t.total().hi());
         let noise = 64.0 * f64::EPSILON * (v + 1.0);
         assert!(
-            at_f64.total() >= sup - noise && at_iv.as_ref().is_ok_and(|&hi| hi >= sup - noise),
+            at_f64.total().hi() >= sup - noise && at_iv.as_ref().is_ok_and(|&hi| hi >= sup - noise),
             "trial {trial}: cone (α {alpha}, v {v:e}) envelope {:e} / {at_iv:?} under the sampled sup {sup:e} — {}",
-            at_f64.total(),
+            at_f64.total().hi(),
             fuzz::replay()
         );
     }
@@ -1338,7 +1340,7 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     // On the chart: the cone's rim at its own height, the lemon sheet's
     // parallel of radius `ρ` near its upper apex, `R + r·cos v = ρ`.
     let h = match *chart {
-        Surface::Cone { half_angle, .. } => rho / half_angle.tan(),
+        Surface::Cone { slope, .. } => rho / slope.get(),
         Surface::Spindle { sheet, .. } => {
             let (big, r) = sheet.radii();
             r * (1.0 - ((rho - big) / r).powi(2)).sqrt()
@@ -1400,9 +1402,9 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     });
     let sup = sampled_sup(&stored, chart, &carrier, 0.0, TAU);
     assert!(
-        terms.total() >= sup - noise,
+        terms.total().hi() >= sup - noise,
         "{floors} floors: envelope {:e} under the sampled sup {sup:e}",
-        terms.total()
+        terms.total().hi()
     );
     let lift = Interval::from_f64;
     let carrier_i = carrier.fixture_at(geom_core::lift::Stated(lift));
@@ -1429,7 +1431,7 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     (
         Row {
             arm: arm(derivation),
-            terms: terms.0,
+            terms: terms.0.map(HeldEnds::hi),
             noise,
         },
         at_iv.0[EnvelopeTerm::Centre.slot()].lo(),
@@ -1527,7 +1529,7 @@ fn zero_winding_near_the_pole(
         )
     });
     (
-        terms.total(),
+        terms.total().hi(),
         at_iv.total().hi(),
         sampled_sup(&stored, chart, carrier, t0, t1),
         64.0 * f64::EPSILON * scale(chart, carrier, reach),
@@ -1590,13 +1592,12 @@ fn a_zero_winding_parallel_near_the_pole_is_bounded() {
 #[test]
 fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4() {
     let rim = |rho: f64| {
-        let half_angle = (rho / (1e3 * band().escalate())).atan();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture(rho / (1e3 * band().escalate())),
         };
         let carrier = circle(
-            Point3::new(0.0, 0.0, rho / half_angle.tan()),
+            Point3::new(0.0, 0.0, 1e3 * band().escalate()),
             Vec3::unit_z(),
             rho,
             Vec3::unit_x(),
@@ -1650,7 +1651,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         band(),
     )
     .unwrap();
-    let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()];
+    let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()].hi();
     assert!(
         matches!(
             decide(EnvelopeRead::Term, Margin::of(fidelity), band()),
@@ -1759,7 +1760,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
         // The data are of unit size, so the move itself rounds by a few
         // ulps of 1.
         let ulps = 8.0 * f64::EPSILON;
-        let read = at_f64.0[term.slot()];
+        let read = at_f64.0[term.slot()].hi();
         assert!(
             (read - d).abs() <= ulps,
             "{term:?} reads {read:e} for a move of {d:e}"
@@ -1805,7 +1806,7 @@ fn axis_charts() -> [(Surface<f64>, &'static str); 2] {
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.01),
+                slope: geom::ConeSlope::fixture_half_angle(0.01),
             },
             "cone rim, zero winding",
         ),
@@ -1879,7 +1880,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.4),
+                slope: geom::ConeSlope::fixture_half_angle(0.4),
             },
             circle(
                 Point3::new(0.0, 0.0, -1.0),
@@ -2076,10 +2077,10 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
         let mut terms = EnvelopeTerms::new();
         incidence(form, &surface, derivation, reach, &mut terms);
         assert!(
-            terms.total() <= noise,
+            terms.total().hi() <= noise,
             "trial {trial} ({class:?}, {derivation:?}): an exact carrier's incidence is {:e}, \
              terms {:?} — {}",
-            terms.total(),
+            terms.total().hi(),
             terms.0,
             fuzz::replay()
         );
@@ -2106,7 +2107,7 @@ fn cone_section_wide(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f64>)> {
     let half_angle = s.range(0.15, 1.3);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let room = FRAC_PI_2 - half_angle;
     let tilt = if s.below(3) == 0 {
@@ -2169,7 +2170,7 @@ pub(super) fn cone_section(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f6
     let half_angle = s.range(0.15, 1.3);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     // A tilt under the generator's keeps the section an ellipse.
     let tilt = s.range(0.02, 0.8) * (FRAC_PI_2 - half_angle);
@@ -2788,7 +2789,7 @@ mod focal_section_term_rows {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let e = 2.0 * beta / (1.0 + beta * beta);
         let exact = Pcurve::FocalSection(FocalImage {
@@ -2934,7 +2935,7 @@ fn case_bits(
 ) -> String {
     let h = |x: f64| format!("{:016x}", x.to_bits());
     let v = |p: Vec3<f64>| format!("{},{},{}", h(p.x), h(p.y), h(p.z));
-    let Surface::Cone { frame, half_angle } = *cone else {
+    let Surface::Cone { frame, slope } = *cone else {
         unreachable!("a cone section")
     };
     let Curve3::Ellipse(e) = carrier else {
@@ -2943,11 +2944,11 @@ fn case_bits(
     let (a, b) = e.semi_axes();
     let data = format!("{:?}", carrier.data());
     format!(
-        "apex={} cone_axis={} cone_u={} alpha={} beta={} span={},{} a,b={},{} data={data}",
+        "apex={} cone_axis={} cone_u={} slope={} beta={} span={},{} a,b={},{} data={data}",
         v(frame.origin() - Point3::origin()),
         v(frame.axis()),
         v(frame.u_ref()),
-        h(half_angle.get()),
+        h(slope.get()),
         h(image.beta),
         h(t0),
         h(t1),
@@ -2984,7 +2985,7 @@ fn review_section(
 ) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let rho = Vec3::new(phi.cos(), phi.sin(), 0.0);
     let tan = Vec3::new(-phi.sin(), phi.cos(), 0.0);
@@ -3087,7 +3088,7 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
         let apex = Point3::origin() + v3(apex);
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(bits(alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(bits(alpha)),
         };
         let (u, v) = (v3(u), v3(v));
         let carrier = Curve3::Ellipse(geom::Ellipse::anchored(
@@ -3239,7 +3240,7 @@ fn a_moved_carrier_stored_about_a_far_centre_reads_its_heights_bounds() {
             hex3("3fecac88aa40cc67,bfdc4b44e3d2ca8c,3fa4a7069f71bc77"),
             hex3("bfcb21715a901842,bfe03052dd3e983b,bfeac1b5312f4f70"),
         ),
-        half_angle: geom::HalfAngle::fixture(bits("3fc6682515411020")),
+        slope: geom::ConeSlope::fixture_half_angle(bits("3fc6682515411020")),
     };
     let axis = Vec3::new(
         0.29300814247665624,
