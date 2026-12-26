@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: M
 branch: perf/a-finish-reads-each-faces-region-once
+pr: 11331
 ---
 
 A finish reads the cover of every face for the boxes that its body will
