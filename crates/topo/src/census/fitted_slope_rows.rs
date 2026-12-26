@@ -459,7 +459,7 @@ fn net_floor(tool: &mut Body<f64>) {
     let axis = Vec3::new(0.0, 1.0, 1.0).normalize();
     let (floor, centre, radius) = tool
         .faces()
-        .find_map(|(f, face)| match face.surface() {
+        .find_map(|(f, _)| match tool.face(f)?.surface() {
             Ok(geom::Surface::Cylinder { frame, radius }) => {
                 (frame.axis().dot(axis) > 0.99).then(|| (f, frame.origin(), radius.get()))
             }
