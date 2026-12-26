@@ -32,9 +32,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, NamePat, NamingError, Node, NodeErrorKind, NodeStanding, ProfileDoc,
-    RecipeNodeId, SelectRefusal, Selector, evaluate, select_where,
+    RecipeNodeId, SelectRefusal, Selector, select_where,
 };
 use fixture::{desc, insert};
 use geom_core::tolerance::{DEFAULT_K, Tolerance};

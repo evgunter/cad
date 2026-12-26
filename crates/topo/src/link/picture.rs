@@ -391,8 +391,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// unit `r̂ = α·â + β·b̂` in the wedge's plane, the wedge's own rays
     /// weighted so; the cutting ray's reach does not enter. Its caller
     /// (`Link::pieces`) has decided the ray strictly inside the wedge, so
-    /// `α` and `β` are positive; where rounding leaves one of no single
-    /// sign the cut has no extent and the piece refuses ([`Dir::drawn`]).
+    /// `α` and `β` are positive; where rounding leaves one about zero, the
+    /// other carries the sum and the cut has its extent still
+    /// ([`Dir::drawn`]).
     fn cut(self, _: Point3<T>, m: Vec3<T>, (a, b): (Self, Self)) -> Option<Self> {
         let (r, ua, ub) = (self.unit().get(), a.unit().get(), b.unit().get());
         let d = ua.cross(ub).dot(m);
@@ -434,16 +435,18 @@ impl<T: Decide> Picture<T> for Dir<T> {
         self.between(w, ox / (ox - oy))
     }
 
-    /// The base's two: the far points' sum, and the rays' unit bisector,
+    /// The base's two: the far points' sum, each ray's where its face ends
+    /// ([`Dir::on_its_face`]), and the rays' unit bisector,
     /// each at the probe's extent ([`ArcReach::Near`]) or out at the
     /// greater of that and the wedge's shorter ray's
     /// ([`ArcReach::Out`]), as the point picture carries its references.
     /// The probe's extent, used by a reference leaving another point,
     /// widens by the distance between the two ([`Dir::extent_at`]).
     fn references(self, b: Self, _: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
-        let centroid = self.mid(b);
-        let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
-        let ray = self.arm().min(b.arm());
+        let (a, b) = (self.on_its_face(), b.on_its_face());
+        let centroid = a.mid(b);
+        let bisector = Dir::drawn(a, T::one() / a.sum_norm(), b, T::one() / b.sum_norm());
+        let ray = a.arm().min(b.arm());
         [centroid, bisector].map(|c| c.map(|c| c.at_extent(arc_extent(arc, q.extent_at(c), ray))))
     }
 

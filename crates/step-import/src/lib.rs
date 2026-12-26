@@ -31,10 +31,10 @@
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
-//!    built from its ratio vectors by `build_axes`, kept bit for bit
-//!    where the file states it rigid within its rounding, and its move
-//!    reported beyond that ([`NormalizationKind::PlacementReMinted`]); a
-//!    cone placed at its base circle is moved to its apex; a NURBS
+//!    built from its ratio vectors by `build_axes`, which keeps a frame
+//!    that it brings no nearer square as the file states it, and its move
+//!    is reported where it is beyond rounding
+//!    ([`NormalizationKind::PlacementReMinted`]); a cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
 //!    ([`NormalizationKind::OneRecord`]); a relation between two
@@ -56,10 +56,10 @@
 //!    pole or an apex), else, where the description leaves it free along
 //!    one built carrier, at the foot of its printed point on that
 //!    carrier, each interval by the carrier's own inverse; each printed
-//!    carrier is read on its built one over its trim, certified by locus
-//!    where [`on_built`] has an arm for the pair and at its ends and
-//!    middle where it has none. No curve or point the file printed is a cache. Surfaces attach (one
-//!    kernel surface key per surface record: the faces citing one entity
+//!    carrier is certified on its built one over its whole trim, for every
+//!    pair of kinds ([`on_built`]), and a built spline on the printed trim
+//!    it stands for. No curve or point the file printed is a cache.
+//!    Surfaces attach (one kernel surface key per surface record: the faces citing one entity
 //!    share it), `same_sense` lands as [`topo::Face::sense`] honored, not
 //!    healed, and the one built description is **certified** by the
 //!    kernel's own gates at ε; a smooth join the must-carry rule answers
@@ -169,10 +169,10 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! Multi-ring NURBS faces keep refusing typed at the curved-face ring
-//! gate (no NURBS chart inversion — stage-1 recognition territory,
-//! named there), as do spline sub-types the writer never emits
-//! (knots-implied `QUASI_UNIFORM_CURVE` and kin).
+//! A NURBS face with more than one bound refuses typed (a spline chart
+//! has no closed-form inverse to read how a bound winds), as do spline
+//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
+//! and kin).
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -203,12 +203,15 @@
 //!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
-//!   inch and degree both, never a table of what an inch is — and the
-//!   units that govern are the ones the geometry's own context names,
-//!   so a mass-property unit cluster and Open CASCADE's dimensionless
-//!   per-pcurve `GEOMETRIC_REPRESENTATION_CONTEXT(2)` are simply not
-//!   consulted. A file's angle scale reaches the one angle in the
-//!   subset, a cone's `semi_angle`.
+//!   inch and degree both, never a table of what an inch is. A length or
+//!   an angle is read in the units that the context of its own
+//!   representation states, so the parts and the levels of an assembly
+//!   may each state their own, and a mass-property unit cluster or Open
+//!   CASCADE's dimensionless per-pcurve
+//!   `GEOMETRIC_REPRESENTATION_CONTEXT(2)` is not consulted. A context
+//!   that states no unit for what is read in it, or two, refuses. The one
+//!   angle in the subset is a cone's `semi_angle`. An uncertainty is read
+//!   in the unit its own record names.
 //! - **Directions and vectors**: a `VECTOR` may have any positive
 //!   magnitude and a `DIRECTION` need not be normalized (both are
 //!   ratios per ISO 10303-42); an `AXIS2_PLACEMENT_3D` may leave its
@@ -220,25 +223,30 @@
 //!   `INTERSECTION_CURVE`) is read as the 3-D curve it states. Its
 //!   pcurves are not read: the importer mints its own and certifies the
 //!   3-D curve on both faces.
-//! - **Assemblies**: one rigid `ITEM_DEFINED_TRANSFORMATION` covering
-//!   all of a file's content places the body through
-//!   [`topo::transform_rigid`]. Per-component placement, and any
-//!   transformation stated as an operator (which can mirror or
-//!   scale), refuse typed.
+//! - **Assemblies**: each path of `ITEM_DEFINED_TRANSFORMATION`s from a
+//!   part up to the root places one copy of the part, by the motions
+//!   composed along it. The first placement of a pair is read in the
+//!   placed representation's unit and the second in its holder's. A
+//!   transformation stated as an operator (which can mirror or scale) and
+//!   a `MAPPED_ITEM` refuse typed, and so does a file whose placements ask
+//!   for more copies than one import makes
+//!   ([`StepImportError::AssemblySpent`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
 //! What the wild states that this reader still refuses is named at
-//! the point of refusal: a curved face carrying a genuine interior
-//! ring, which this reader adopts on no curved chart yet — `topo`
-//! measures one on a cone wall and on a cylinder or torus wall bounded
-//! by rims and rulings, and no other — and edges whose built description does
-//! not certify. Open CASCADE's
-//! seamless periodic band NORMALIZES since
-//! M7-5: cylinder and torus bands take the seam re-mint
-//! ([`NormalizationKind::SeamlessPeriodicBand`]); band shapes on
-//! other charts keep a typed refusal naming that re-mint as the
-//! recourse.
+//! the point of refusal, among them edges whose built description does
+//! not certify.
+//!
+//! **A curved face with several bounds** is read off how each bound winds
+//! its surface's axis: bounds that wind nothing nest, one outer and the
+//! rest its interior rings; two that wind oppositely are the rims of a
+//! seamless band, re-minted with a seam
+//! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
+//! a sphere alone is the rim of a cap. Any of the three may hold interior
+//! rings. On a sphere no bound is outer by the geometry, so a file may state
+//! any of them outer, or none. Bounds that name no one region refuse typed,
+//! as does a spline face with more than one bound.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
@@ -260,12 +268,14 @@ mod knot_split;
 mod normalize;
 mod on_built;
 mod one_record;
+mod origin;
 mod parse;
 mod reach;
 mod recognize;
 mod recognize_curve;
 mod signed_zero;
 mod snap;
+mod stand_off;
 mod units;
 
 pub use error::{
@@ -274,6 +284,12 @@ pub use error::{
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
+pub use interpret::{AgreesAt, Rest};
+
+pub use origin::{
+    CellOrigin, CellOrigins, Division, EdgeOrigin, EdgeSource, FaceOrigin, FaceSource,
+    KnotDirection, KnotLine, KnotSide, SingularPoint, VertexOrigin, WholeEdge,
+};
 
 use geom_core::Tol;
 
@@ -316,7 +332,7 @@ impl FaceCensus {
 /// representation the solid resolved under, the placement is the
 /// identity, and there is no occurrence to name — so a consumer never
 /// has to ask whether the record exists.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct PlacedInstance {
     /// Index of this instance's solid in the shipped body, in
     /// [`topo::Body::solids`] order — the bridge from this record back
@@ -341,6 +357,12 @@ pub struct PlacedInstance {
     pub relationship: Option<u64>,
     /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
     pub transform: Option<u64>,
+    /// **The placements of the assemblies that hold this occurrence**, the
+    /// nearest first, up to the file's root: empty where nothing holds it.
+    /// `occurrence` alone does not tell two instances apart where a
+    /// sub-assembly occurs twice, since each copy of the sub-assembly holds
+    /// the one occurrence. [`Self::copy`] is one instance's alone.
+    pub within: Vec<HeldBy>,
     /// The rigid map actually applied to this copy, through
     /// [`topo::transform_rigid`]. `None` is the identity — the file
     /// stated a placement that is the identity at ε_in, or stated
@@ -353,6 +375,46 @@ pub struct PlacedInstance {
     /// representation context declares. An assembly's parts may each
     /// declare their own.
     pub eps_in: f64,
+}
+
+impl PlacedInstance {
+    /// Which copy of its solid this is.
+    #[must_use]
+    pub fn copy(&self) -> SolidCopy {
+        SolidCopy {
+            solid: self.solid,
+            relationship: self.relationship,
+            within: self.within.iter().map(|held| held.relationship).collect(),
+        }
+    }
+}
+
+/// **Which copy of a solid the file places**, in the file's own entity ids:
+/// no two instances of one import have the same. It is the scope of an answer
+/// of [`CellOrigins`], whose ids are of one solid's record.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SolidCopy {
+    /// The `MANIFOLD_SOLID_BREP` ([`PlacedInstance::solid`]).
+    pub solid: u64,
+    /// The placement of the part itself ([`PlacedInstance::relationship`]).
+    pub relationship: Option<u64>,
+    /// The placements of the assemblies that hold it, the nearest first
+    /// ([`PlacedInstance::within`]).
+    pub within: Vec<u64>,
+}
+
+/// One placement of an assembly that holds an instance
+/// ([`PlacedInstance::within`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HeldBy {
+    /// The `REPRESENTATION_RELATIONSHIP` complex that places the assembly
+    /// in the one that holds it.
+    pub relationship: u64,
+    /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
+    pub transform: u64,
+    /// The `NEXT_ASSEMBLY_USAGE_OCCURRENCE` it is, where the file links
+    /// one.
+    pub occurrence: Option<u64>,
 }
 
 /// The analytic kinds D7 stage-1 surface recognition can promote a
@@ -415,7 +477,9 @@ pub enum NormalizationKind {
     /// The minted wrap edge is the surface's own meridian
     /// (`geom::pole_form`) at the azimuth of the face's boundary point
     /// nearest the singular point (ties going to the least turn from the
-    /// surface's `u_ref`), so it meets the boundary there first; that
+    /// surface's `u_ref`), so it meets the boundary there first, or at an
+    /// azimuth clear of the face's interior rings where one of them
+    /// spans that one; that
     /// edge is split there for every face sharing it. A wrap tip the
     /// file states (Open CASCADE's full cone and sphere cap) is adopted
     /// as stated, with no record. What the file leaves undecidable, or
@@ -431,25 +495,28 @@ pub enum NormalizationKind {
         /// Where the file put the point.
         found: SingularityFound,
     },
-    /// A **seamless periodic band** (M7-5): a cylinder or torus
-    /// lateral face stated as its two full-period rim bounds with NO
+    /// A **seamless periodic band**: a cylinder, cone, sphere or torus
+    /// face stated as its two full-period rim bounds with NO
     /// seam generator between them (Open CASCADE never splits a
     /// periodic face on export). The kernel's face model has one outer
     /// loop plus rings, and a ring that winds the chart's period is a
     /// loop whose chart walk does not close on its start
     /// (`topo::loop_windings`), so the band cannot adopt as stated. Re-minted as the kernel's
     /// own shape for the same locus:
-    /// ONE single-loop face whose loop walks one rim, the minted seam
-    /// generator (the surface's u_ref ruling for a cylinder, its u_ref
-    /// meridian arc for a torus), the other rim, and the generator
-    /// again reversed — the seam edge used twice, exactly what a
-    /// natively revolved wall carries. Where a rim has no vertex at
-    /// the u_ref azimuth it is split there first, and the split
+    /// ONE face whose outer loop walks one rim, the minted seam
+    /// generator (the surface's ruling or its meridian arc), the other
+    /// rim, and the generator again reversed — the seam edge used
+    /// twice, exactly what a natively revolved wall carries. Interior
+    /// rings the file states stay rings of that face. The generator
+    /// stands at the surface's u_ref azimuth, or, where that does not
+    /// read clear of every ring, at the clearest middle of the gaps
+    /// between them; rings that leave none refuse typed. Where a
+    /// rim has no vertex there it is split first, and the split
     /// propagates to every face sharing that rim. The face's winding
     /// is DERIVED (each rim's chart-u direction against `same_sense`);
-    /// an orientation-inverted cylinder band refuses typed pre-body,
-    /// and a torus band's winding × sense pair selects which of the
-    /// two v-intervals between its rims the face covers.
+    /// an orientation-inverted cylinder, cone or sphere band refuses
+    /// typed pre-body, and a torus band's winding × sense pair selects
+    /// which of the two v-intervals between its rims the face covers.
     SeamlessPeriodicBand,
     /// **A net side the file states one point, made exactly that
     /// point** (`[import]` healing, `[extensibility]`): every control
@@ -595,9 +662,19 @@ pub enum NormalizationKind {
     /// printed one is not reported. Keyed by the `EDGE_CURVE`; its census
     /// pair is empty.
     CarrierBuilt {
-        /// The move (metres): the farthest of the printed carrier's ends,
-        /// quarters and middle from the built carrier, measured as read
-        /// (zero for the same locus under another datum).
+        /// The move (metres): a certified bound on how far any point of
+        /// the printed carrier over the edge stands off the built
+        /// carrier's locus, or, where that is more, a distance that a point
+        /// of the built edge is proved to stand off the printed one (a bulb
+        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// bound, and may be loose**: never by more than the file band's
+        /// zero, which any bound here is within. Two splines on one basis
+        /// are read by their farthest pair of controls, which can stand
+        /// farther apart than the curves do; a pair with another closed form
+        /// at rounding; any other within an eighth of the zero of the
+        /// distance it bounds, so the same locus may read as that and not as
+        /// zero, and within the zero itself where an eighth would take too
+        /// long.
         moved_by: f64,
     },
     /// **A NURBS carrier promoted to an analytic kind** (D7 stage 1,
@@ -867,6 +944,11 @@ pub enum StepImport {
         /// here and expensive to retrofit, so it is kept whether or
         /// not the file states an assembly at all.
         instances: Vec<PlacedInstance>,
+        /// **What each cell of `body` is, said of the file**
+        /// ([`CellOrigins`]): the entity that states it, the entities it
+        /// merges or joins, the piece it is of one, or what the import made
+        /// it for, under the instance of `instances` it belongs to.
+        origins: CellOrigins,
         /// **The census's decisions `body`'s contact records cite**
         /// ([`topo::AtRestBody::records`]: one record per touch the at-rest
         /// census found between two of `body`'s solids, minted inside
@@ -1001,7 +1083,7 @@ fn import_bytes(
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
     let file = parse::parse_file(bytes)?;
-    let model = entities::resolve(&file, options.eps_in, tol)?;
+    let mut model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.
     let eps_in = model.eps_in.iter().copied().fold(0.0, f64::max);
@@ -1024,7 +1106,7 @@ fn import_bytes(
             // finished copy by it.
             //
             // The copies meet in one arena through
-            // `topo::graft_disjoint` — the disjoint half of the
+            // `topo::graft_disjoint_all_keyed` — the disjoint half of the
             // boolean pipeline's combine door, which transplants a
             // body's solid under a solid of its own with fresh keys in
             // deterministic slot order. Nothing is fused; the shipped
@@ -1048,16 +1130,22 @@ fn import_bytes(
                 usize,
                 (topo::AtRestBody<f64>, Option<geom_core::RigidMotion<f64>>),
             > = std::collections::BTreeMap::new();
-            for (index, instance) in model.instances.iter().enumerate() {
+            // What each distinct solid's cells are, by the keys of its own
+            // body, which a finish and a rigid motion both keep.
+            let mut cells: std::collections::BTreeMap<usize, origin::SolidOrigins> =
+                std::collections::BTreeMap::new();
+            let mut placed_cells = Vec::with_capacity(model.instances.len());
+            for index in 0..model.instances.len() {
+                let instance = &model.instances[index];
                 let spec = &solids[instance.solid];
                 let part_eps_in = model.eps_in[instance.solid];
                 let file = geom_core::FileCoincidence::new(part_eps_in);
-                let motion = match instance.placed {
+                let motion = match &instance.placed {
                     Some(entities::Placed {
                         map: Some(motion),
                         transform,
                         ..
-                    }) => Some((motion, transform)),
+                    }) => Some((*motion, *transform)),
                     _ => None,
                 };
                 // The motion from the copy first finished to this one, a
@@ -1080,7 +1168,7 @@ fn import_bytes(
                                     Some(relative(m).map_err(|_| not_finite(*transform))?)
                                 }
                                 (None, Some(at)) => Some(at.inverse().map_err(|_| {
-                                    not_finite(instance.placed.map_or(0, |p| p.transform))
+                                    not_finite(instance.placed.as_ref().map_or(0, |p| p.transform))
                                 })?),
                             };
                             match relative {
@@ -1096,9 +1184,34 @@ fn import_bytes(
                             .into_body()
                         }
                         None => {
-                            let (built, joins, held) = assemble::build_one_solid(spec, tol, file)?;
-                            normalizations.extend(joins);
+                            // What a miss offers is said for the file, so
+                            // the solids not built yet are read for theirs.
+                            let built_one = assemble::build_one_solid(spec, tol, file);
+                            let built_one = built_one.map_err(|refused| {
+                                let later: std::collections::BTreeSet<usize> = model.instances
+                                    [index + 1..]
+                                    .iter()
+                                    .map(|later| later.solid)
+                                    .filter(|s| *s != instance.solid && !finished.contains_key(s))
+                                    .collect();
+                                let (solids, eps_in) = (&solids, &model.eps_in);
+                                let shells = later.into_iter().flat_map(|s| {
+                                    let shells = solids[s].voids.iter();
+                                    std::iter::once(&solids[s].outer)
+                                        .chain(shells)
+                                        .map(move |shell| (shell, eps_in[s]))
+                                });
+                                build::widened(refused, shells, tol)
+                            })?;
+                            let assemble::Built {
+                                body: built,
+                                origins,
+                                moves,
+                                holders: held,
+                            } = built_one;
+                            normalizations.extend(moves);
                             holders.extend(held);
+                            cells.insert(instance.solid, origins);
                             let one =
                                 match &motion {
                                     Some((m, transform)) => topo::transform_rigid(&built, m)
@@ -1121,26 +1234,35 @@ fn import_bytes(
                             }
                         }
                     };
-                topo::graft_disjoint(&mut body, &one).map_err(|source| {
+                let keys = topo::graft_disjoint_all_keyed(&mut body, &one).map_err(|source| {
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
                         file,
                     }
                 })?;
+                placed_cells.push(cells[&instance.solid].grafted(&keys));
                 // The A7 record, minted where the instance is: `index`
                 // is the graft order, and the graft appends one solid
                 // per call, so it IS the shipped body's `solids()`
                 // order (pinned by `freecad.rs`'s
                 // `the_assembly_record_retains_the_occurrence_structure`
                 // and `the_assembly_record_covers_a_file_that_places_nothing`).
+                //
+                // The holders are moved and not copied: the assembly's bound
+                // (`AssemblySpent`) is sized by one copy of them.
+                let instance = &mut model.instances[index];
                 record.push(PlacedInstance {
                     index,
                     solid: spec.id,
                     component: instance.component,
-                    occurrence: instance.placed.and_then(|p| p.occurrence),
-                    relationship: instance.placed.map(|p| p.relationship),
-                    transform: instance.placed.map(|p| p.transform),
+                    occurrence: instance.placed.as_ref().and_then(|p| p.occurrence),
+                    relationship: instance.placed.as_ref().map(|p| p.relationship),
+                    transform: instance.placed.as_ref().map(|p| p.transform),
+                    within: instance
+                        .placed
+                        .as_mut()
+                        .map_or_else(Vec::new, |p| std::mem::take(&mut p.within)),
                     placement: motion.map(|(m, _)| m.to_affine()),
                     eps_in: part_eps_in,
                 });
@@ -1191,11 +1313,13 @@ fn import_bytes(
             // aggregate census sweeps every entity of every instance.
             let (body, coincidences) = gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
             normalizations.retain(|n| promotion_carried(n, &holders));
+            let origins = CellOrigins::of(&body, placed_cells, solids[0].id)?;
             Ok(StepImport::Solid {
                 body,
                 eps_in,
                 normalizations,
                 instances: record,
+                origins,
                 coincidences,
             })
         }

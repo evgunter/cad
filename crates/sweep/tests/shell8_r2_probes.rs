@@ -1010,11 +1010,14 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
                     pair: geom_brep::SurfacePair::new(wall, key),
                     selector: geom_brep::CurveSelector::Witness(p + (q - p) * 0.5),
                 },
-                carrier: geom::Curve3::line(p, geom::stated_direction((q - p) / len)),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                    p,
+                    geom::stated_direction((q - p) / len),
+                )),
                 param_start: 0.0,
                 param_end: len,
             };
-            (edge, spec)
+            (edge, topo::construction::Redescription::TakesCurve(spec))
         })
         .collect();
     body.set_face_surfaces_describing(

@@ -34,6 +34,7 @@ fn cube_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -443,6 +444,7 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };

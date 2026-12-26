@@ -52,6 +52,13 @@ through-point stays a point, and the bulge is derived at replay.
   both read that one answer. Whether an open chain's sides cross is
   asked once it closes, by validation
   ([said sooner](../../work/ux/a-crossing-in-an-open-outline-is-said-only-at-its-close.md)).
+- **An open chain says how the path runs along each leg**
+  (`Leg::course`): straight, or around a circle by a turn, between the
+  directions that the joints hold its two ends to (`Leg::departs`,
+  `Leg::arrives`). Where a leg's own data fix its tangent and a check
+  accepted it, that tangent lies off the joint's direction by up to the
+  tolerance over the leg's arm, which on a short leg is a large angle. A
+  sweep turns between the joints' directions.
 - **A step order is said to a person in one set of words**
   (`path::words::Order`), with the phrases of the editor's menu.
   `ReplayError`'s own `Display` keeps the table's names, for a reader of
@@ -104,8 +111,7 @@ and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Ellipse`, `Rectangle`). `Ellipse` is *Not yet*
-(`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+`CircleSplit`, `Ellipse`, `Rectangle`).
 Text is a complete form that draws several
 loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
@@ -143,7 +149,8 @@ and no sweep ever sees a program. A chain's seam may sit at any joint
   are already some steps' arguments, as `polygon`'s are, expands to
   those steps.
 - **VQ6.** Every check runs at the run's one tolerance.
-- **VQ7.** *Not built:* NURBS legs
+- **VQ7.** An ellipse arc is a segment of its own, and `ellipse_to`
+  draws it. *Not built:* NURBS legs
   (`work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md`).
 - **VQ9.** Values bind once, at evaluation, so a program that refuses at
   some values is legal at rest (V1).
@@ -163,14 +170,20 @@ at one vertex.
 *Not yet:* no pair of an ellipse arc with another segment is read, and
 no sweep takes one. Each refuses by name as unbuilt. So a validated
 profile holds an ellipse arc only as a whole ellipse, alone in it; one
-that is flat to the band is a line, and its loop is read as any other.
+that is flat to the band is a line, one that is nearly round a circle's
+arc, and either loop is read as any other.
 The rows are
 [the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
 the revolved wall, [centred on the
 axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
-and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md); the verb that draws one is
-[`ellipse_to`](../../work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md).
+and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
+The verb that draws an ellipse arc is `ellipse_to`
+(`docs/PATHS-DESIGN.md` §2, "Legs"), and the one step that draws a whole
+ellipse is `ellipse` (§2a, item 1), whose one vertex is the end of its
+first semi-axis. [The lift](src/lift.rs) writes a stored one as that
+step, and refuses by name one that starts at no axis end or runs
+clockwise, which no step draws.
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses
@@ -199,6 +212,10 @@ The form is redundant, and its consistency is never trusted (below).
 its turn, levered by the shorter of its legs' arms, in one reading that
 the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
+*Not yet*: two lines are first asked for a shared carrier, over the
+leaving line alone, so beside a much shorter line the answer can depend
+on which way the loop is walked
+(`work/profile/two-lines-share-a-carrier-is-read-over-the-leaving-line.md`).
 
 - **An ellipse arc's arm is the semi-diameter conjugate to its end's**,
   bounded by its chord: the leg's speed at that end, which on a circle is
@@ -217,6 +234,18 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   every pair are neighbours, so that loop is also read across: a third
   corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
+- **A pair of segments is asked one question**, whether they meet anywhere
+  but at a corner they share (`Gate::SegmentsMeet`), and the record holds
+  that answer alone. Which reading settles it (their projections lie
+  apart, one stands to one side of the other, their carriers miss) turns
+  as two walls draw level, with nothing meeting. The readings that may
+  show a pair clear are asked first, and where they show nothing the pair is
+  read in full. Those that the full reading does not ask, the gap between two
+  projections and one segment's clearance of the other's whole carrier, are
+  each charged for their rounding. Whether two carriers miss is not: the full
+  reading asks the same margin and decides by it alike. A box that answers clear
+  does so for every member (`validate::judge_pair`). An undecided reading
+  that an arc's pair answers past stays beside the answer.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
@@ -257,9 +286,8 @@ where the loop came from, and its type says that.
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where
 its vertices stand.
 
-- **Its semi-axes are positive, and apart.** Two within the band of each
-  other are a circle to it, and one carrier is written one way, so they
-  refuse (`EllipseNearCircle`) and name `arc_to`.
+- **Its semi-axes are positive.** They may be equal: how round the arc is
+  chooses the form that validation stores it as, below.
 - **Its sweep is within a turn, or a whole one**, held against it at its
   slowest end and at its fastest. One that they read apart is undecided.
 - **Both its vertices are on the carrier, and its sweep carries each onto
@@ -276,6 +304,72 @@ A fact that fails refuses `InconsistentEllipse`, or
 `EllipseBelowSceneResolution` where the coordinates are too large for ε
 to resolve it. A slender ellipse carries a vertex's rounding from its
 slow end to its fast one, and that counts.
+
+**A nearly round ellipse arc is stored as a circle's arc where one stands
+in for it to within ε, and as the ellipse arc everywhere else**, in band
+included (DESIGN `[verdicts.consumers]`, a lane choice). The ellipse arc is
+exact at every ratio of its semi-axes, so what a leg cannot have as a
+circle's arc it has as itself, and refuses only as an ellipse arc does.
+
+**It stands in where what the profile can tell of the readers after it
+stays within ε of the drawing**, and not the leg's own points alone. The
+change of form turns the leg's tangent at its ends, by up to `g/r`, `g` the
+difference of the semi-axes and `r` their mean, and each reader takes that
+turn over a lever of its own.
+
+- **One function chooses** (`round_leg::circle_for`), and validation asks
+  it: after the arc's own facts and the joints beside it, which are read
+  once on the legs as they were written, and before the pairs, which see
+  the stored form alone. A loop holds what its author wrote, so an
+  `ellipse_to` of factor 1 is an ellipse arc there, and the lift writes it
+  back as `ellipse_to`. The preview of a sketch draws from the loop too,
+  within ε of the solid's edge.
+- **The circle is at the mean of the semi-axes**, about the ellipse's
+  centre, with its sweep.
+- **The two are one along the leg** (`Gate::EllipseRound`): `2g` reads
+  zero. So two legs that both change form part by no more than ε there.
+- **And at its ends** (`Gate::EllipseRoundEnds`): the vertices' distances
+  off the circle, the miss of its landing, and the turn at each smooth joint
+  with the arc in place, taken over the lever that its readers have, with the
+  vertex's distance off the circle added and a share left for the readers'
+  certified bounds. `round_leg::turn_in_metres` has the levers and the
+  share, and what each is for. An authored turn counts too, so a leg that
+  is a circle to begin with stays an ellipse arc beside a joint already
+  turned that far. A reader's rounding is not answered for: at a band of a
+  few hundred units of rounding of the part's size, rounding takes most of ε
+  and the change of form can take the rest, so an edge may refuse beside a
+  circle's arc as it does beside any other.
+- **A revolve about an axis near a smooth joint may refuse there**, loudly
+  (`ContactRead::Touch`), where the leg drawn as a circle builds. Its reader
+  divides the vertex's distance off the circle by its distance to the axis,
+  which the profile does not know. A joint whose vertex is off its arc
+  within ε meets the same reader however it was drawn. In one measured case,
+  a leg of radius 1 with its vertex 0.21 ε off, it refuses with the axis
+  within about 0.12 of the joint, and builds from 0.19 on. *Not yet*:
+  [a round leg's joint near the axis](../../work/ovoid/a-round-legs-smooth-joint-near-the-axis-refuses-to-revolve.md).
+- **A corner stays a corner** (`Gate::EllipseRoundCorner`): where the change
+  of form could take its turn into the band, the ellipse arc stays.
+- **An offset or a shell takes a joint's turn over its own distance**, which
+  no profile knows, so this choice does not answer for it.
+- **An open path is not validated**, so a sweep along one asks it for its
+  legs in form (`PlanarChain::legs_in_form`), by the same choice and one
+  reader more, the rest of the path (`Gate::EllipseRoundPath`): a sweep lays
+  each leg from the frame that the last one left. The arcs stand in where
+  every vertex after them, and every point of the section on it, is swept to
+  within ε of where it was drawn, and together or not at all.
+- **The arc rests on the two semi-axes being one**, and says so to a proof
+  and to a derivative. A coincidence proven through it names that Zero.
+  Along a parameter that parts the semi-axes its slopes are unknown
+  (DESIGN `[scalars]`), since the ellipse there stretches one way alone and
+  no circle does. Along one that keeps them equal, and along every other,
+  they are the circle's. The leg's vertices keep the slopes they were
+  drawn with.
+- **A replay takes the form from the record.** A recorded ellipse arc is
+  kept with nothing asked. A recorded circle's arc has to stand in over the
+  whole box, or the replay refuses at the segment's shape. *Not yet:* a body
+  built where the ellipse is a circle cannot have its slider's whole range
+  checked
+  ([its row](../../work/ovoid/a-slider-built-where-a-leg-is-a-circle-cannot-check-its-whole-range.md)).
 
 ## Enclosing tangency
 

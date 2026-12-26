@@ -17,13 +17,13 @@ use crate::wire::doctored;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, Axis3, CancelToken, Dimension, DocEdit, DocumentId,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
     MeasurePrimitive, NamePat, Node, NodeErrorKind, NodeStanding, PersistError, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector,
-    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, evaluate,
-    select_where,
+    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, select_where,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -190,6 +190,7 @@ fn boxed(
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -231,7 +232,7 @@ fn sphere(
     cz: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(-r)]),
+        ProgramStep::Start([len(0.0), len(-r)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(r)]),
             b: scl(1.0),
@@ -242,7 +243,7 @@ fn sphere(
         doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![half],
+                loops: vec![half.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -282,10 +283,13 @@ fn cylinder(
         doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(cx), len(cy)],
-                    radius: len(r),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(cx), len(cy)],
+                        radius: len(r),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -299,6 +303,7 @@ fn cylinder(
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -734,10 +739,13 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
         &d1,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
-                    radius: len(0.001),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(0.0), len(0.0)],
+                        radius: len(0.001),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -751,6 +759,7 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(0.01),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -855,6 +864,7 @@ fn r2_no_op_consumes_a_measure_or_a_verdict() {
                 Node::Extrude {
                     profile: victim.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             ),
         ];
@@ -927,10 +937,7 @@ fn r2_a_violated_assertion_is_invisible_to_every_shared_node() {
     for (id, y) in c.stands() {
         let x = a.stand(id);
         assert!(
-            !matches!(
-                x,
-                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
-            ),
+            !matches!(x, Err(NodeStanding::NotInDocument { .. })),
             "shared"
         );
         match (x, y) {

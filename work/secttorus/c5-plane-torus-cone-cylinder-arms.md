@@ -19,7 +19,7 @@ Opened 2026-08-27; 0 comments.
 
 **`plane × torus`.** `geom_brep::intersect::route(Plane, Torus).implemented` is false, so `topo::replace_face_offset` refuses `NeighborPairUnroutable { Plane, Torus }` and `topo::shell` carries that up. The configuration actually needed is the easy one: **a plane CONTAINING the torus axis cuts it in two circles** — closed form, no marching, the same shape as the existing `plane_cylinder_section` / `plane_cone_section` doors. (The general tilted case is a quartic and is not what any current consumer needs.)
 
-**`cone × cylinder`.** Same table, same shape of gap. Pinned by `verbs_offd::an_undescribable_neighbor_pair_refuses_typed`.
+**`cone × cylinder`.** Same table, same shape of gap. Pinned by `verbs_offd::an_undescribable_neighbor_pair_refuses_typed` (since replaced by `a_cone_moves_along_its_cone_neighbour`).
 
 **What they block.** The Klein bottle's walls are all revolved, so every one of its hand-built `r ± t/2` wall pairs — the demo's own findings list calls this "paid once per wall" — waits on these two arms before a `shell` call can replace it. A partial revolve of a disc gives a torus wall and two planar meridian caps, so every rim is `plane × torus`; the flare adds `cone × cylinder`. Until both land, the debt cannot start retiring and the demo keeps spelling the wall thickness into two call sites per elbow.
 

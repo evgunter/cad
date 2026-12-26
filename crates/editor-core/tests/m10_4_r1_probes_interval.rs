@@ -21,10 +21,11 @@ use editor_core::stackup::{
     Chamber, Rss, SensitivityOutcome, SensitivityRefusal, StackupRefusal, Unavailable,
     sensitivities, stackup,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, SitedRef, UnitSym, VarName, analysis::seed_env, evaluate, expr::ParamValue,
+    ProgramTarget, SitedRef, UnitSym, VarName, analysis::seed_env, expr::ParamValue,
 };
 use geom_core::{Dual64, Tol};
 
@@ -129,7 +130,9 @@ fn stepped_shaft_sized(
     });
     let base_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-o, -o), (o, -o), (o, o), (-o, o)]).expect("finite corners"),
+            LoopProgram::polygon([(-o, -o), (o, -o), (o, o), (-o, o)])
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -137,10 +140,13 @@ fn stepped_shaft_sized(
     let base = r.insert(Node::Extrude {
         profile: base_p.into(),
         distance: param("h1", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let boss_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-i, -i), (i, -i), (i, i), (-i, i)]).expect("finite corners"),
+            LoopProgram::polygon([(-i, -i), (i, -i), (i, i), (-i, i)])
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -148,6 +154,7 @@ fn stepped_shaft_sized(
     let boss_raw = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: param("h2", Dimension::Length),
+        slide: editor_core::straight(),
     });
     // The boss stands on the base's top: placed against the base, slid
     // `h1` up its own z.
@@ -209,7 +216,7 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
     // touch.
     let half_w = Formula::mul(param("w", Dimension::Length), scl(0.5)).expect("Length · Scalar");
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([
             param("w", Dimension::Length),
             len(0.0),
@@ -225,13 +232,14 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
     let slab = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // Segment 3 is the x = 0 wall, segment 1 the x = w wall; their
     // distance is `w`, so ∂m/∂w = 1 exactly.
@@ -1106,10 +1114,10 @@ fn r1_seed_env_refuses_a_foreign_name() {
         &editor_core::Seeding::one(a.var_named("h1").expect("h1")),
     )
     .expect("h1");
-    let free = |id: &editor_core::VarId| a.var(*id).is_some_and(|v| v.def().free().is_some());
+    let free = |id: editor_core::VarId| a.var(id).is_some_and(|v| v.def().free().is_some());
     let mut ones = 0_usize;
     let mut zeros = 0_usize;
-    for (_, v) in env.bindings.iter().filter(|(id, _)| free(id)) {
+    for (_, v) in env.values().filter(|&(id, _)| free(id)) {
         if let ParamValue::Continuous { value, .. } = v {
             if value.deriv.to_bits() == 1.0f64.to_bits() {
                 ones += 1;
@@ -1121,9 +1129,8 @@ fn r1_seed_env_refuses_a_foreign_name() {
         }
     }
     let continuous = env
-        .bindings
-        .iter()
-        .filter(|(id, v)| free(id) && matches!(v, ParamValue::Continuous { .. }))
+        .values()
+        .filter(|&(id, v)| free(id) && matches!(v, ParamValue::Continuous { .. }))
         .count();
     assert_eq!(ones, 1, "exactly one seeded lift");
     assert_eq!(

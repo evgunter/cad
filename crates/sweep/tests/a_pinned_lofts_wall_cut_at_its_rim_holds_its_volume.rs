@@ -108,6 +108,7 @@ fn a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes() {
     let loft: AtRestBody<f64> = sweep::loft_body::<f64>(
         &[pinned_square(), pinned_square()],
         &rigid_places(&[Affine3::identity(), turned], tol),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

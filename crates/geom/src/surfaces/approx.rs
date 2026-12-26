@@ -118,7 +118,8 @@ pub struct OffsetCertificate {
 ///
 /// The fit is a flat section turned: one spline in the plane square to the
 /// axis, carried by one spline that stands for the turn. So the claim is
-/// proved in three parts, and only the last reads the whole net. The
+/// proved in three parts, of which only the last reads the whole net, and
+/// what the frame's own numbers are off by is charged beside them. The
 /// derivation is [`super::screw_fit`]'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrewCertificate {
@@ -133,8 +134,12 @@ pub struct ScrewCertificate {
     /// section and the one span's turn put there: what makes every span
     /// the one that was proved, moved.
     pub net_sup: f64,
+    /// The most that reading the three in the frame's coordinates errs,
+    /// whose vectors are unit and square only as far as their numbers are.
+    pub frame_sup: f64,
     /// The certified bound between fit and description over the whole
-    /// chart: the sum of the three. This is the number that certifies.
+    /// chart: the sum of the four, and what the frame makes of a length.
+    /// This is the number that certifies.
     pub hull_sup: f64,
 }
 
@@ -178,7 +183,25 @@ pub enum SurfaceDescription<T: Real> {
     Screw(SweptByScrew<T>),
 }
 
+/// Which [`SurfaceDescription`] a surface is of, for a refusal's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DescribedKind {
+    /// [`SurfaceDescription::Offset`].
+    Offset,
+    /// [`SurfaceDescription::Screw`].
+    Screw,
+}
+
 impl<T: Real> SurfaceDescription<T> {
+    /// Which description this is.
+    #[must_use]
+    pub const fn kind(&self) -> DescribedKind {
+        match self {
+            Self::Offset { .. } => DescribedKind::Offset,
+            Self::Screw(_) => DescribedKind::Screw,
+        }
+    }
+
     /// **A test's fixture built at `U`**, every number through `f`, by
     /// the walk its record map takes: test builds only.
     #[cfg(any(test, feature = "test-support"))]

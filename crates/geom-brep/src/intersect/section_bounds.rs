@@ -59,7 +59,8 @@
 //! **The stretch** is `Γ` inside the carrier's control hulls padded by
 //! `T`: each span the edge's interval meets has its Bernstein net read
 //! off its homogeneous coefficients by the blossom and, where its box
-//! could set a floor, is cut into pieces by de Casteljau splits, in
+//! could set a floor, is cut into pieces by de Casteljau splits until
+//! the pieces' floors read the carrier (`Span::floors`), in
 //! certification arithmetic, and a span or a piece lies in the box of
 //! its Cartesian control points, so a point of
 //! the carrier and its nearest point on `Γ_c` within `T` both lie in one
@@ -85,8 +86,12 @@
 //! - **plane × sphere**: `cos θ = n̂·v/R = −δ/R`, constant; `m = 2R`.
 //! - **plane × cone**: on `Γ`, `ρ = |z| tan α` and `∇h = cos α·ρ̂ −
 //!   sin α·sgn(z)·â`, so `cos θ = −(δ·cos²α/|z| + sgn(z)·c)/sin α`, affine
-//!   in `1/|z|` on the nappe the stretch lies on; `m = 2|z| sin α`. A
-//!   stretch reaching the apex's height straddles `z = 0` and states
+//!   in `1/|z|` on the nappe the stretch lies on; `m = 2|z| sin α`. The
+//!   same gradient bounds it at every height: `|n̂·ρ̂| ≤ s = ‖n̂ × â‖`, so
+//!   `|cos θ| ≤ s cos α + |c| sin α` and `sin θ ≥ |s sin α − |c| cos α|`,
+//!   met at a vertex. The affine form runs on past the vertex, where the
+//!   section has no point, and near the apex it runs far within the pad.
+//!   A stretch reaching the apex's height straddles `z = 0` and states
 //!   nothing; one near it has `m` small, so the moat fails there: the
 //!   apex neighbourhood at a small stand-off, where the two branches of a
 //!   hyperbola meet in the overlap, owes the tube.
@@ -109,6 +114,7 @@
 //! owes the tube.
 
 use geom::{NurbsCurve3, Surface, SurfaceKind};
+use geom_core::bisect::{Exhausted, Step, bisect};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::algebra::certainly_positive;
@@ -228,13 +234,7 @@ pub fn tube_bounds<T: CertifiedBounds>(
         for i in order {
             let read = match whole[i] {
                 Ok(f) if !f.below(&least) => f,
-                _ => spans[i].pieces().ok_or(unread)?.iter().try_fold(
-                    Floors {
-                        sin: f64::INFINITY,
-                        m: [f64::INFINITY; 2],
-                    },
-                    |acc, h| Ok(acc.min(&floors(a, b, h.pad(pad), pair)?)),
-                )?,
+                _ => spans[i].floors(|h| floors(a, b, h.pad(pad), pair), unread)?,
             };
             least = least.min(&read);
         }
@@ -357,12 +357,9 @@ impl Quadric {
                     radius: Interval::from_certified(radius.get()),
                 }
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
-                let (sin_a, cos_a) =
-                    crate::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+                let (sin_a, cos_a) = crate::implicit::cone_sin_cos(slope, Interval::from_certified);
                 Self::Cone {
                     apex: point(apex),
                     axis: unit(axis),
@@ -370,7 +367,8 @@ impl Quadric {
                     cos_a,
                 }
             }
-            Surface::Torus { .. }
+            Surface::Spheroid { .. }
+            | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -451,6 +449,11 @@ impl Floors {
         }
     }
 
+    /// Whether every floor is at least half of `o`'s.
+    fn half_of(&self, o: &Self) -> bool {
+        self.sin >= 0.5 * o.sin && (self.m.iter().zip(o.m)).all(|(&m, o)| m >= 0.5 * o)
+    }
+
     /// Whether any floor is below `o`'s.
     fn below(&self, o: &Self) -> bool {
         self.sin < o.sin || self.m[0] < o.m[0] || self.m[1] < o.m[1]
@@ -464,6 +467,8 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
     let two = Interval::point(2.0);
     let zero = Interval::point(0.0);
     let y = boxed(region);
+    // What the pair's sine squared stays over wherever on `Γ`.
+    let mut anywhere = zero;
     let (cos, m): (Interval, [Interval; 2]) = match (a, b) {
         (Quadric::Plane { normal: n1, .. }, Quadric::Plane { normal: n2, .. }) => {
             return finish(n1.cross(n2).norm_squared().sqrt(), [one, one]);
@@ -505,8 +510,11 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
             };
             let side = Interval::point(if above { 1.0 } else { -1.0 });
             let height = z * side;
+            let c = normal.dot(axis);
+            let s = normal.cross(axis).norm_squared().sqrt();
+            anywhere = (s * sin_a - c.sqr().sqrt() * cos_a).sqr();
             (
-                zero - (delta * cos_a.sqr() / height + side * normal.dot(axis)) / sin_a,
+                zero - (delta * cos_a.sqr() / height + side * c) / sin_a,
                 [one, two * Interval::point(certified_lo(height)) * sin_a],
             )
         }
@@ -571,7 +579,13 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
         ),
         _ => return Err(pair),
     };
-    let square = one - cos.sqr();
+    let here = one - cos.sqr();
+    let low = |x: Interval| x.ends().map_or(f64::NEG_INFINITY, Ends::lo);
+    let square = if low(anywhere) > low(here) {
+        anywhere
+    } else {
+        here
+    };
     if !square.ends().is_some_and(|x| x.lo() > 0.0) {
         return Err(Unstated::Pose(
             "the crossing angle's sine has no positive floor over the carrier's stretch",
@@ -631,49 +645,120 @@ fn finish(sin: Interval, m: [Interval; 2]) -> Result<Floors, Unstated> {
     Ok(Floors { sin, m: [m0, m1] })
 }
 
-/// How many pieces a span is cut into where its whole box could set a
-/// floor ([`tube_bounds`]). A piece's control net stands off its arc by
+/// How many pieces a span is first cut into where its whole box could set
+/// a floor ([`tube_bounds`]), each then halved for as long as its own box
+/// is what limits it ([`Span::floors`]). A piece's control net stands off its arc by
 /// an amount that falls with the square of the piece's length (a
 /// quadratic's middle control point stands off its arc by half its
 /// sagitta), and its box is what the floors are read over, so cutting
 /// buys floors that read the carrier rather than its net: the rows of
 /// `tests/section_bounds.rs` pin how close they come.
+// work-bound: unspendable — every piece is read, and how near the carrier the floors come turns on how many
 const PIECES: u8 = 8;
 
 /// One span's Bernstein rows: the homogeneous points `w·P` and the
 /// weights `w`.
 type Rows = (Vec<V3>, Vec<Interval>);
 
-/// A span the edge's interval meets: its rows, the box of its whole net,
-/// and its [`PIECES`] pieces' boxes, cut when first asked for.
+/// A span the edge's interval meets: its rows and the box of its whole
+/// net.
 struct Span {
     rows: Rows,
     whole: Box3,
-    pieces: core::cell::OnceCell<Option<Vec<Box3>>>,
 }
 
 impl Span {
-    /// The boxes of the span's [`PIECES`] pieces, cut by de Casteljau
-    /// splits ([`split`]) at equal steps of its parameter; `None` where
-    /// a piece's box is not certified.
-    fn pieces(&self) -> Option<&[Box3]> {
-        self.pieces
-            .get_or_init(|| {
-                let mut rest = self.rows.clone();
-                let mut boxes = Vec::with_capacity(usize::from(PIECES));
-                for j in 0..PIECES - 1 {
-                    // The piece is the first `1/(PIECES − j)` of what is left.
-                    let at = Interval::point(1.0 / f64::from(PIECES - j));
-                    let (points, rest_points) = split(&rest.0, at);
-                    let (masses, rest_masses) = split(&rest.1, at);
-                    boxes.push(hull_of(&(points, masses))?);
-                    rest = (rest_points, rest_masses);
+    /// **The span's floors, `over` read on pieces cut until they read the
+    /// carrier**: the span's [`PIECES`] pieces, cut by de Casteljau splits
+    /// ([`split`]) at equal steps of its parameter, each halved until
+    /// every floor over its box is at least half of the one at its own
+    /// middle point.
+    ///
+    /// A piece's box is as long as the piece and as wide, whatever way the
+    /// piece runs, so on a long piece askew to the axes it holds points far
+    /// off the carrier, and a floor over it says how the body is turned and
+    /// not how the surfaces cross. The floor at the piece's middle is over
+    /// the carrier's own point, so half of it is a floor the box does not
+    /// set, and one a small enough piece reaches wherever the surfaces do
+    /// cross: the floors are then the pose's to a factor of two, in every
+    /// frame.
+    ///
+    /// **The least over the settled pieces is a floor over the whole
+    /// span.** The splits part the span's parameters with nothing left
+    /// out, and a piece leaves the walk only settled or as its two
+    /// halves, so the settled pieces cover the span; each floor holds
+    /// over its piece's whole padded box, and the section's stretch lies
+    /// in the union of those boxes (module docs, "The stretch"). The half
+    /// decides only how finely the span is cut, never whether a floor
+    /// holds.
+    ///
+    /// **Where the surfaces touch the walk refuses.** The floor at the
+    /// middle falls to nothing along the pieces that near the touch, so
+    /// no piece holding it settles. It is cut until its middle states no
+    /// floor, or until the budget is spent, and either is a refusal: no
+    /// floor read so far is answered with.
+    ///
+    /// # Errors
+    ///
+    /// `over`'s refusal at a piece's middle point, where the pose itself
+    /// states nothing; `over`'s last refusal where the walk's budget
+    /// ([`geom_core::bisect::PIECE_BUDGET`]) is spent; `unread` where a
+    /// piece's box is not certified.
+    fn floors(
+        &self,
+        over: impl Fn(Box3) -> Result<Floors, Unstated>,
+        unread: Unstated,
+    ) -> Result<Floors, Unstated> {
+        let mut pieces = Vec::with_capacity(usize::from(PIECES));
+        let mut rest = self.rows.clone();
+        for j in 0..PIECES - 1 {
+            // The piece is the first `1/(PIECES − j)` of what is left.
+            let (piece, after) = halves(&rest, Interval::point(1.0 / f64::from(PIECES - j)));
+            pieces.push(piece);
+            rest = after;
+        }
+        pieces.push(rest);
+        let mut least = Floors {
+            sin: f64::INFINITY,
+            m: [f64::INFINITY; 2],
+        };
+        let mut refused = unread;
+        let walk = bisect(pieces, |piece: Rows| -> Step<Rows, Unstated> {
+            let (first, second) = halves(&piece, Interval::point(0.5));
+            // The two halves meet at the piece's middle point.
+            let middle = (vec![second.0[0]], vec![second.1[0]]);
+            let (Some(hull), Some(middle)) = (hull_of(&piece), hull_of(&middle)) else {
+                return Step::Stop(unread);
+            };
+            let at_middle = match over(middle) {
+                Ok(read) => read,
+                Err(why) => return Step::Stop(why),
+            };
+            match over(hull) {
+                Ok(read) if read.half_of(&at_middle) => {
+                    least = least.min(&read);
+                    Step::Settled
                 }
-                boxes.push(hull_of(&rest)?);
-                Some(boxes)
-            })
-            .as_deref()
+                read => {
+                    refused = read.err().unwrap_or(refused);
+                    Step::Halve([first, second])
+                }
+            }
+        });
+        match walk {
+            Ok(None) => Ok(least),
+            Ok(Some(why)) => Err(why),
+            Err(Exhausted) => Err(refused),
+        }
     }
+}
+
+/// The rows of the piece before `at` and of the piece after it
+/// ([`split`]).
+fn halves((points, masses): &Rows, at: Interval) -> (Rows, Rows) {
+    let (points, after) = split(points, at);
+    let (masses, masses_after) = split(masses, at);
+    ((points, masses), (after, masses_after))
 }
 
 /// **The spans of the carrier over `params`**: each span the edge's
@@ -729,7 +814,6 @@ fn control_hulls<T: CertifiedBounds>(
         spans.push(Span {
             whole: hull_of(&rows)?,
             rows,
-            pieces: core::cell::OnceCell::new(),
         });
     }
     (!spans.is_empty()).then_some(spans)
@@ -765,8 +849,8 @@ fn hull_of((points, masses): &Rows) -> Option<Box3> {
 ///
 /// Not `geom_core`'s `split_restrict`: that one restricts a scalar row to
 /// one sub-range by two splits, crate-private to `geom_core`, where a
-/// span here is cut whole into its pieces, a vector row and its weights,
-/// one split per piece. Its width caution (a split row read unmet is
+/// piece here is cut in two and both are kept ([`halves`]), a vector row
+/// and its weights. Its width caution (a split row read unmet is
 /// wider than the blossom's) holds here too, and the tightness rows of
 /// `tests/section_bounds.rs` pin what the floors lose to it.
 fn split<V>(row: &[V], at: Interval) -> (Vec<V>, Vec<V>)

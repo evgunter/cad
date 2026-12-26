@@ -25,6 +25,7 @@ from pncad import (
     EntityKind,
     Formula,
     NamePat,
+    LoftMatch,
     Node,
     VarName,
     StationMove,
@@ -172,7 +173,7 @@ class TestTheContinuousSlotEdit(unittest.TestCase):
             for _ in range(2)
         )
         loft = doc.insert(
-            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1))
+            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], LoftMatch.in_order(), Formula.count(1))
         )
         with self.assertRaises(EditError) as caught:
             doc.apply(DocEdit.set_param(loft, "v_degree", doc.parse_formula("1")))

@@ -44,7 +44,14 @@ fn a_slab_short_of_the_band_refuses_at_the_fold_at_every_scale() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     for step in [5e-10, 1e-12, 1e-15, 1e-16, 1e-17, 1e-300, 0.0] {
-        let out = loft_body::<f64>(&squares(4), &middle_step(step), 2, tol).map(|_| ());
+        let out = loft_body::<f64>(
+            &squares(4),
+            &middle_step(step),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        )
+        .map(|_| ());
         if step <= eps {
             match out {
                 Err(e @ LoftError::DegenerateStacking { slab: 1 }) => {
@@ -98,11 +105,24 @@ fn a_slab_short_of_the_band_refuses_at_the_fold_at_every_scale() {
 fn below_1e_16_the_parameterization_has_no_step_on_the_same_placements() {
     let tol = Tol::witness();
     assert!(
-        loft_parameters(&squares(4), &middle_step(1e-15), 2, tol).is_ok(),
+        loft_parameters(
+            &squares(4),
+            &middle_step(1e-15),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol
+        )
+        .is_ok(),
         "a 1e-15 chord step still ascends in f64"
     );
     for step in [1e-16, 1e-17, 0.0] {
-        match loft_parameters(&squares(4), &middle_step(step), 2, tol) {
+        match loft_parameters(
+            &squares(4),
+            &middle_step(step),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        ) {
             Err(SkinError::NoParameterStep { section: 2 }) => {}
             other => panic!("step {step:e}: expected NoParameterStep at section 2, got {other:?}"),
         }
@@ -128,7 +148,7 @@ fn sections_apart_whose_parameterization_cannot_step_refuse_without_claiming_coi
     );
     let tall = stacked_at(&[-1e14, 0.0, thin, 1.0]);
     for (what, sections, places, at) in [("a 1 mm slab under 1e14 m", squares(4), tall, 2)] {
-        match loft_body::<f64>(&sections, &places, 2, tol) {
+        match loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol) {
             Err(LoftError::Skin(e @ SkinError::NoParameterStep { section })) => {
                 assert_eq!(section, at, "{what}: the stepless section is named");
                 let msg = e.to_string();
@@ -236,9 +256,17 @@ fn a_hinged_section_refuses_naming_its_hinge() {
         Affine3::translation(Vec3::new(2.0 * n.x, 2.0 * n.y, 2.0 * n.z)) * pp,
     ]
     .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
-    let params = loft_parameters(&sections, &rounding, 2, tol).expect("the sections parameterize");
-    let g = loft_geometry(&sections, &rounding, 2, &params, tol)
-        .expect("the geometry door has no stacking door");
+    let params = loft_parameters(&sections, &rounding, &sweep::LoftMatch::InOrder, 2, tol)
+        .expect("the sections parameterize");
+    let g = loft_geometry(
+        &sections,
+        &rounding,
+        &sweep::LoftMatch::InOrder,
+        2,
+        &params,
+        tol,
+    )
+    .expect("the geometry door has no stacking door");
     assert!(
         g.section_params[1] > 0.1,
         "the outer loop's other rows step, so the hinge does not decide v: {:?}",
@@ -274,7 +302,13 @@ fn a_hinged_section_refuses_naming_its_hinge() {
         ("exact hinge on strip 0", &exact_strip_0, 0),
         ("exact hinge on segment 2", &off_strip_0, 2),
     ] {
-        match loft_body::<f64>(&sections, places.as_slice(), 2, tol) {
+        match loft_body::<f64>(
+            &sections,
+            places.as_slice(),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        ) {
             Err(
                 e @ LoftError::PinnedCorner {
                     loop_index: 0,
@@ -287,7 +321,7 @@ fn a_hinged_section_refuses_naming_its_hinge() {
                 let msg = e.render(geom_brep::recourse::Reading::Build);
                 assert!(
                     msg.contains(&format!(
-                        "loft sections 1 and 2 hold segment {segment} (both its corners) of \
+                        "loft sections 1 and 2 hold both struts of wall {segment} of \
                          loop 0 at one point, and sections 2 and 3 do not"
                     )),
                     "{what}: the refusal names the hinge and both slabs: {msg}"
@@ -306,7 +340,7 @@ fn a_hinged_section_refuses_naming_its_hinge() {
     // The enclosure lane reads the same door on the lifted sections.
     let lane = sweep::test_support::lift_sections::<Interval>(&sections);
     let lane_places = sweep::test_support::lift_places::<Interval>(&off_strip_0, tol);
-    match loft_body::<Interval>(&lane, &lane_places, 2, tol) {
+    match loft_body::<Interval>(&lane, &lane_places, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(LoftError::PinnedCorner {
             loop_index: 0,
             at: PinnedSite::Segment(2),

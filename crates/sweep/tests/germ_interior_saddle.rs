@@ -34,10 +34,7 @@ fn yz_prism(lp: ProfileLoop<f64>, x0: f64, dist: f64) -> Body<f64> {
         .expect("the profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: dist,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(dist, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the profile extrudes")

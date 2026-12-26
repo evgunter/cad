@@ -19,7 +19,7 @@ use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Poin
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, sketch_at};
 use topo::clearance::{Budgets, Embedding};
-use topo::{AtRestBody, Body, BooleanBody, BooleanResult};
+use topo::{AtRestBody, Body, BooleanBody, BooleanResult, FaceKey};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -326,7 +326,15 @@ fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
             (near(a, p) && near(b, q)) || (near(a, q) && near(b, p))
         })
     };
-    (Pinned::of(&got, back_at), format!("{got:?}"))
+    let walls_at = |v, faces: [FaceKey; 2]| {
+        let [round, flat] = [0, 1].map(|i| body.face_surface(faces[i]));
+        let walls = matches!(round, Ok(geom::Surface::Cylinder { .. }))
+            && matches!(flat, Ok(geom::Surface::Plane { .. }));
+        [-1.0, 1.0]
+            .into_iter()
+            .find(|&x| walls && near(at(v), Point3::new(x, 1.4, 1.0)))
+    };
+    (Pinned::of(&got, back_at, walls_at), format!("{got:?}"))
 }
 
 /// The ends as built of the horn's edge at the joint `(x, 1.4, 1)`,
@@ -348,13 +356,22 @@ enum Pinned {
     /// `Uncertified` by the departure across [`horn_back`]`(x)`, the horn's
     /// edge along the prism's back face at the joint on `x = ±1` as built.
     AcrossHornBack(f64),
+    /// `Uncertified` by the departure between the fillet's wall and the
+    /// prism's wall on `x = ±1` as built, tangent there, which share the
+    /// joint `(±1, 1.4, 1)` alone, one under it and one over.
+    WallsAtJoint(f64),
 }
 
 impl Pinned {
     /// The door's verdict `got`, `back_at` telling at which joint's horn
     /// an edge runs along the prism's back face ([`horn_back`]), if at
-    /// either.
-    fn of(got: &Embedding, back_at: impl Fn(topo::EdgeKey) -> Option<f64>) -> Option<Self> {
+    /// either, and `walls_at` at which joint a vertex lies that a
+    /// cylinder and a plane share.
+    fn of(
+        got: &Embedding,
+        back_at: impl Fn(topo::EdgeKey) -> Option<f64>,
+        walls_at: impl Fn(topo::VertexKey, [FaceKey; 2]) -> Option<f64>,
+    ) -> Option<Self> {
         use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
         match got {
             Embedding::Embedded => Some(Pinned::Embedded),
@@ -363,6 +380,13 @@ impl Pinned {
                 arm: CertificateArm::Departure,
                 ..
             }) => back_at(*e).map(Pinned::AcrossHornBack),
+            Embedding::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                shared: SharedCell::Vertex(v),
+                arm: CertificateArm::Departure,
+                ..
+            }) => walls_at(*v, [*a, *b]).map(Pinned::WallsAtJoint),
             _ => None,
         }
     }
@@ -391,11 +415,12 @@ impl Pinned {
 /// to the line's reading from the tie (`present_vertex_corner`), and with
 /// the horn presented as its wedge the walk parts the pair in a smaller
 /// cell. Measured with the wedge on in both runs, not with the tie's
-/// reading alone. At ε
-/// 1e-12, at `Interval`, three cells are pinned, none this pair's: a
-/// horn and the prism's back face refuse `Uncertified` across their edge
-/// ([`horn_back`]), at the left joint turned and a hundred units out, at
-/// the right mirrored
+/// reading alone. At the
+/// least ε, at `Interval`, three cells are pinned, none this pair's:
+/// turned and a hundred units out, the right fillet's wall and the
+/// prism's wall over it, tangent at the joint they share, refuse
+/// `Uncertified` there; mirrored, the right horn and the prism's back
+/// face do, across their edge ([`horn_back`])
 /// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`).
 /// Red on `8bb750d9d5` in every `f64` cell and every `Interval` cell
 /// pinned embedded, where the horn is read as its line's whole face
@@ -405,13 +430,13 @@ impl Pinned {
 /// rounding is refused `Structural`.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
-    // At ε 1e-12 three cells refuse, none by this pair.
+    // At the least ε three cells refuse, none by this pair.
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::Turned | Pose::Out if fine => Pinned::AcrossHornBack(-1.0),
+            Pose::Turned | Pose::Out if fine => Pinned::WallsAtJoint(1.0),
             Pose::Mirrored if fine => Pinned::AcrossHornBack(1.0),
             _ => Pinned::Embedded,
         };

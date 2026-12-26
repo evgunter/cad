@@ -41,9 +41,10 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box, var
 use editor_core::drive::{
     BudgetKind, DriveConfig, ReasonClass, RefusalReason, VerdictVector, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
-    Node, ProfileDoc, ProfileProgram, VarName, evaluate,
+    Node, ProfileDoc, ProfileProgram, VarName,
 };
 use geom_core::{Interval, Tol};
 
@@ -76,13 +77,14 @@ fn slab_with(nominal: f64, dist: Distribution, distance: Formula) -> ProfileDoc 
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance,
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -427,7 +429,9 @@ fn a_degenerate_varying_axis_is_one_leaf_and_never_a_silent_partial() {
     assert_eq!(degenerate.split(depth), None);
     // And it binds at Interval as the nominal exactly.
     let env = var_env_over::<Interval, _>(&doc, &degenerate).expect("a point axis binds");
-    let editor_core::expr::ParamValue::Continuous { value, .. } = env.bindings[&depth] else {
+    let editor_core::expr::ParamValue::Continuous { value, .. } =
+        *env.binding(depth).expect("bound")
+    else {
         panic!("depth is continuous")
     };
     use geom_core::test_support::RawEnds as _;
@@ -653,11 +657,13 @@ fn a_consumer_drives_a_two_parameter_document_at_four_widths() {
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite plate corners"),
+                    .expect("finite plate corners")
+                    .into(),
                 LoopProgram::Circle {
                     centre: [len(1.0), len(1.0)],
                     radius: Formula::named(name("hole_r"), Dimension::Length),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -665,6 +671,7 @@ fn a_consumer_drives_a_two_parameter_document_at_four_widths() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: Formula::named(name("plate_h"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         r.doc
     };

@@ -378,7 +378,9 @@ fn rekey(body: &mut Body<f64>, key: SurfaceKey) {
             c.with(k, s)
         });
     let charts = vec![chart];
-    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        body.carried_redescriptions(&charts).unwrap(),
+    );
     body.set_face_surfaces_describing(charts, &specs, Tol::witness())
         .expect("the same surface under a new key attaches");
 }
@@ -391,7 +393,9 @@ fn recharted(
     surface: Surface<f64>,
 ) -> Result<Vec<SurfaceKey>, topo::EulerOpError> {
     let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
-    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        body.carried_redescriptions(&charts).unwrap(),
+    );
     body.set_face_surfaces_describing(charts, &specs, Tol::witness())
 }
 
@@ -495,10 +499,7 @@ fn a_moved_vertex_misses_exactly_the_faces_whose_carriers_changed() {
         ]);
         extrude(
             &validated(vec![lp]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()

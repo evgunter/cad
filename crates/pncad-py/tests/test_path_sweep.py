@@ -15,9 +15,10 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    End,
     EvaluationError,
     Node,
-    Open,
+    start,
     PathPlace,
     Start,
     Sweep,
@@ -39,7 +40,7 @@ def square(doc, x, y):
 
 def corner_path(first=2.0, second=2.0):
     """A line, a quarter-turn corner to the left, and a line."""
-    return Open.at((0 * m, 0 * m)).angle(0 * deg).line(first * m).turn(90 * deg).line(second * m).end()
+    return start((0 * m, 0 * m)).angle(0 * deg).line(first * m).turn(90 * deg).line(second * m).end()
 
 
 class TestPathSweep(unittest.TestCase):
@@ -81,7 +82,7 @@ class TestPathSweep(unittest.TestCase):
 
     def test_a_cusp_refuses_at_the_leg_it_turns_back_into(self):
         doc = Doc()
-        path = Open.at((0 * m, 0 * m)).angle(0 * deg).line(1 * m).cusp().tangent_arc_to((-1 * m, 2 * m)).end()
+        path = start((0 * m, 0 * m)).angle(0 * deg).line(1 * m).cusp().arc_to(End((-1 * m, 2 * m))).end()
         body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(path)), 0 * deg))
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)
@@ -90,10 +91,10 @@ class TestPathSweep(unittest.TestCase):
         self.assertEqual((err.place.variant, err.place.index), ("leg", 1))
 
     def test_a_section_across_an_arcs_axis_refuses_at_the_arc(self):
-        """The kernel's own refusal, placed on the drawn leg it names."""
+        """An arc too tight for the section, placed on the drawn leg it names."""
         doc = Doc()
         path = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .angle(0 * deg)
             .line(2 * m)
             .tangent()
@@ -104,7 +105,7 @@ class TestPathSweep(unittest.TestCase):
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)
         err = refused.exception
-        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "crosses_axis"))
+        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "bend"))
         self.assertEqual((err.place.variant, err.place.index), ("leg", 1))
 
     def test_a_refusal_with_no_path_has_no_place(self):
@@ -123,7 +124,7 @@ class TestPathSweep(unittest.TestCase):
         exact = 2.0 + 3.0 + 1.5 * math.pi / 2
         self.assertLessEqual(abs(props.volume - exact), props.volume_pad + 1e-9)
 
-        closed = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m)).line_to((1 * m, 1 * m)).line_to(Start)
+        closed = start((0 * m, 0 * m)).line_to((1 * m, 0 * m)).line_to((1 * m, 1 * m)).line_to(Start)
         doc.apply(DocEdit.set_program(path, closed, [{}]))
         ev = evaluate(doc)
         self.assertFalse(ev.unfinished(path), "a chain that closed is past a path's end")

@@ -37,10 +37,16 @@ fn prism(bulge: f64) -> Body<f64> {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[profile(), profile()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[profile(), profile()],
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the prism builds")
+    .body
+    .into_body()
 }
 
 /// Every cap rim's half-edge on its wall, with its stored image: the
@@ -85,7 +91,7 @@ fn restate(
         .unwrap()
         .restated_spec();
     if let Some((c, t0, t1)) = carrier {
-        (spec.carrier, spec.param_start, spec.param_end) = (c, t0, t1);
+        (spec.carrier, spec.param_start, spec.param_end) = (geom_brep::StatedCurve::new(c), t0, t1);
     }
     let pair = SurfacePair::new(a, b);
     spec.description = if intersection {

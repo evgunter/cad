@@ -35,10 +35,10 @@
 //!   idle, and the loop stalls on its [`PATIENCE`]th idle round in a
 //!   row. Before any round's bound is finite no round is idle, since a
 //!   bound falling from `+∞` is converging.
-//! - **Work** has two bounds, each in the loop's own units: a cap on
+//! - **Work** has two bounds, each in the loop's own units: one on
 //!   the object one round builds (a grid's sample count, a composite's
 //!   cuts), and a cumulative budget on all rounds together
-//!   ([`Counter`]), which bounds the wait where the cap bounds only the
+//!   ([`Counter`]), which bounds the wait where the first bounds only the
 //!   size.
 //! - **Precedence** ([`Descent::stop`]): where a stall and a wall both
 //!   end one round, the stall speaks. It is the finding about the
@@ -81,6 +81,7 @@ use core::num::NonZeroU32;
 /// evidence that refinement has stopped paying: stopping on one would
 /// refuse loops that are still converging, and waiting for more pays a
 /// whole round each time for what the lowest bound already reports.
+// work-bound: floor — idle rounds in a row are the evidence that more rounds lower the bound no further
 pub const PATIENCE: usize = 2;
 
 /// **How far one round got**: the share of the question that has no

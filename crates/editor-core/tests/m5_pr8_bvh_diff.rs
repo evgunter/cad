@@ -83,7 +83,6 @@ fn corpus_evaluations_bit_equal_realized_vs_idealized() {
         // the per-run identity token (epoch, minted per options) and
         // the per-node results (scrubbed-compared below).
         assert_eq!(real.order, ideal.order, "{}: evaluation order", d.name);
-        assert_eq!(real.outcome, ideal.outcome, "{}: outcome", d.name);
         assert_eq!(real.recomputed, ideal.recomputed, "{}: recomputed", d.name);
         assert_eq!(real.reused, ideal.reused, "{}: reused", d.name);
         assert_eq!(
@@ -194,6 +193,10 @@ fn corpus_boolean_operands_superset_pin() {
         }
     }
     assert!(booleans > 0, "the corpus exercises boolean nodes");
+    // The first cut of `crossing_slots` alone: the slot's two floor edges
+    // each pierce the plate's two end faces, and the plate's two end edges
+    // on its top each pierce the slot's two walls.
+    assert!(accepted >= 8, "only {accepted} accepted pairs to be lost");
     println!(
         "superset pin: {booleans} boolean node(s), {examined} realized candidate pair(s) \
          ⊇ {accepted} idealized accepted pair(s)"

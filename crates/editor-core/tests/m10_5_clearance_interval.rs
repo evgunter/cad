@@ -287,13 +287,18 @@ pub(crate) fn translated(r: &mut Recorder, input: RecipeNodeId, by: Formula) -> 
 /// A prism over a literal polygon, extruded a literal depth.
 pub(crate) fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(points.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(points.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -415,13 +420,14 @@ pub(crate) fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         radius: len(radius),
     };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![circle(1.0), circle(0.5)],
+        loops: vec![circle(1.0).into(), circle(0.5).into()],
         ids: Vec::new(),
         on: None,
     }));
     let solid = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.2),
+        slide: editor_core::straight(),
     });
     let placed = translated(
         &mut r,
@@ -1610,6 +1616,7 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
                 }],
             })
             .collect(),
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,
     });

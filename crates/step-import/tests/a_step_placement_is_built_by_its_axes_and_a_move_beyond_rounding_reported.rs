@@ -1,6 +1,6 @@
 //! **A STEP placement is built by its axes, and a move beyond rounding
 //! is reported** (ISO 10303-42's `build_axes` as
-//! `RigidMotion::from_axis_and_reference`,
+//! `RigidMotion::from_stated_directions`,
 //! `NormalizationKind::PlacementReMinted`). A cylinder of radius 2.5 m,
 //! exported at the origin in a file that declares a coincidence distance
 //! ε_in, is placed by an `ITEM_DEFINED_TRANSFORMATION` turning it about
@@ -58,10 +58,7 @@ fn exported_at(eps_in: f64) -> String {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let options = step_export::StepOptions {
         uncertainty_m: Some(eps_in),
@@ -201,4 +198,31 @@ fn a_files_leaning_reference_is_built_and_its_metres_long_move_reported() {
         *moved_by >= 0.02 * SESSION_BOX_EXTENT,
         "the move is reported at its size: {moved_by}"
     );
+}
+
+/// **A placement whose reference lies along its axis refuses as it is
+/// read**, whichever way round and however long either is: its two
+/// directions name no frame, so none is stored as stated.
+#[test]
+fn a_placement_whose_reference_lies_along_its_axis_refuses() {
+    let text = placed(&exported(), 0.0, 0.0);
+    let reference = text
+        .lines()
+        .find(|l| l.starts_with("#9006 ="))
+        .expect("the placement's reference");
+    for along in [1.0, -1.0, 2.0, 1e-3] {
+        let parallel = format!("#9006 = DIRECTION('',(0.,0.,{along:.17e}));");
+        let refused = import_step(
+            text.replace(reference, &parallel),
+            &ImportOptions::default(),
+            tol(),
+        );
+        assert!(
+            matches!(
+                refused,
+                Err(step_import::StepImportError::MalformedRecord { id: 9003, .. })
+            ),
+            "a reference {along} along its axis: {refused:?}"
+        );
+    }
 }

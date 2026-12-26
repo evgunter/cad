@@ -204,8 +204,8 @@ fn a_region_shown_one_to_one_meets_no_line_twice() {
                 .iter()
                 .map(|p| walk.gradients(p, [n1, n2]))
                 .collect();
-            let cones = Walk::cones_apart(&parts).ok();
-            let turning = Walk::turn_together(&parts).ok();
+            let cones = Walk::cones_apart(&parts, &mut Wanting::default());
+            let turning = Walk::turn_together(&parts, &mut Wanting::default());
             turned += usize::from(cones.is_none() && turning.is_some());
             let mut twice = false;
             for k in 0..3 {
@@ -284,7 +284,7 @@ fn a_region_is_clear_of_a_line_from_the_bands_edge() {
                     let origin = corner - n * (band.escalate() * (1.0 + hair));
                     let walk = about_line(&chart, origin, d, band);
                     let region = walk.region(rect);
-                    let says = walk.verdict(&region, false, None, &mut None);
+                    let says = walk.verdict(&region, false, None, &mut Pending::default());
                     assert!(
                         matches!(says, Verdict::Clear) == clear,
                         "{what}: {rect:?} along {d:?}, {hair:e} past the band's edge; {replay}"
@@ -305,5 +305,49 @@ fn a_region_is_clear_of_a_line_from_the_bands_edge() {
         }
         eprintln!("{what}: {read} read, {alone} clear by their own planes alone");
         assert!(alone > 0, "{what}: the fixed planes read every region");
+    }
+}
+
+/// **The partials of a region are shown to turn together just as far as
+/// they do.** The middle of its gradients is the identity, and at one of
+/// its coefficients the two gradients lean toward each other by `lean`: the
+/// matrix there is definite below one and folds past it. A lean of either
+/// way is one end of the last entry's hull. *Red where* the room for that
+/// entry is not four times the product of the other two, or either end of
+/// its hull is not asked.
+#[test]
+fn a_region_is_shown_to_turn_together_up_to_the_lean_that_folds_it() {
+    for way in [1.0, -1.0] {
+        for (lean, holds) in [
+            (0.5, true),
+            (1.0 - 1.0e-9, true),
+            (1.0 + 1.0e-9, false),
+            (1.5, false),
+        ] {
+            // `∂rᵢ/∂u` is of degree one less along `u`, and `∂rᵢ/∂v` along `v`.
+            let along_u = |c: [f64; 2]| Form {
+                du: 0,
+                dv: 1,
+                c: c.to_vec(),
+            };
+            let along_v = |c: [f64; 2]| Form {
+                du: 1,
+                dv: 0,
+                c: c.to_vec(),
+            };
+            let part = |l: f64| -> Gradients<f64> {
+                [
+                    along_u([1.0; 2]),
+                    along_v([l; 2]),
+                    along_u([l; 2]),
+                    along_v([1.0; 2]),
+                ]
+            };
+            let l = way * lean;
+            // The middle leans no way.
+            let parts = [part(l), part(-l / 3.0), part(-l / 3.0), part(-l / 3.0)];
+            let says = Walk::turn_together(&parts, &mut Wanting::default());
+            assert_eq!(says, holds.then_some(Sign::Positive), "a lean of {l}");
+        }
     }
 }

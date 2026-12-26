@@ -79,17 +79,12 @@ fn arm(
     side: Sign,
     locus: Option<geom::Circle<f64>>,
 ) -> Result<CurvedEvent<f64>, BooleanError> {
-    let (u, v) = crate::query::edge_ends(x, edge);
     curved_face_arm(
         x,
         &mut y.clone(),
         Operand::A,
         x.proven_edge(edge),
-        u,
-        v,
         face,
-        point(x, u),
-        point(x, v),
         &glued((parent, face), side, locus),
         &mut ContactAcc::default(),
         band(),
@@ -424,6 +419,51 @@ fn a_circle_in_a_tangent_plane_of_a_torus_refuses() {
     );
 }
 
+/// **A circle round a torus's tube comes near a circle about its axis once
+/// a meeting, and no other circle on the torus is said to**: not one leaned
+/// off the tube's by a thousandth, one about the axis, or a tube's circle
+/// against another tube's.
+///
+/// Mutants: any circle on a torus taken for the tube's, red; the tube's own
+/// refused, red; `locus` not asked to be about the axis, red.
+#[test]
+fn a_circle_round_a_torus_tube_comes_near_a_parallel_once() {
+    let (body, face) = torus((-0.5, 3.6));
+    let on = body.proven_face(face).expect_described().clone();
+    let tube = |azimuth: f64, lean: f64| {
+        let out = Vec3::new(azimuth.cos(), azimuth.sin(), 0.0);
+        let across = Vec3::unit_z().cross(out);
+        geom::Curve3::circle(
+            Point3::origin() + out * 2.0,
+            across + Vec3::unit_z() * lean,
+            geom_core::Size::fixture(0.5),
+            out,
+        )
+    };
+    let about = |r: f64, h: f64| geom::Curve3::Circle(about_z(r, h));
+    let top = about(2.0, 0.5);
+    let once = |c: &geom::Curve3<f64>, locus: &geom::Curve3<f64>| {
+        super::one_approach_a_meeting(c, &on, locus, band()).unwrap()
+    };
+    for azimuth in [0.0, 0.7, 3.0] {
+        assert!(once(&tube(azimuth, 0.0), &top), "the tube's at {azimuth}");
+        assert!(
+            !once(&tube(azimuth, 1e-3), &top),
+            "the tube's at {azimuth}, leaned"
+        );
+        assert!(
+            !once(&tube(azimuth, 0.0), &tube(azimuth + 0.5, 0.0)),
+            "against another tube's circle"
+        );
+    }
+    assert!(!once(&about(2.5, 0.0), &top), "one about the axis");
+    let gap = 2.0 * (band().zero() * band().escalate()).sqrt();
+    assert!(
+        super::one_approach_a_meeting(&tube(0.7, gap), &on, &top, band()).is_err(),
+        "one leaned by the band's gap is undecided"
+    );
+}
+
 /// **An ellipse in a torus's tangent plane that comes near the tangent
 /// circle where it does not meet it refuses.** Its semi-axes are a little
 /// over 2 and 2, its centre a little off the torus's axis, both by a few
@@ -651,7 +691,7 @@ fn crossing(
 ) -> super::CrossAnswer<f64> {
     let curve = super::certified(x.proven_edge(edge)).unwrap();
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    geom_brep::curve_face::cross(&span, y.face_surface(face).unwrap(), band())
+    geom_brep::curve_face::cross(&span, y.face(face).unwrap().surface().unwrap(), band())
 }
 
 /// What [`super::touch_inside`] answers of an edge whose start is on the
@@ -665,7 +705,7 @@ fn inside(
 ) -> Result<Option<CurvedEvent<f64>>, BooleanError> {
     super::touch_inside(
         (x, Operand::A, edge),
-        (y, face, y.face_surface(face).unwrap()),
+        (y, face, y.face(face).unwrap().surface().unwrap()),
         [true, false],
         answer,
         &glued((parent, face), side, locus),
@@ -769,6 +809,7 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
             why: CrossWhy::Pose(PoseRefusal::Fault("the row's fault")),
         }],
         beside_ends: Vec::new(),
+        open_end: false,
     }));
     assert!(
         matches!(
@@ -779,24 +820,4 @@ fn a_reading_the_cover_rules_out_is_not_passed_over() {
         ),
         "a reading's fault: {fault:?}"
     );
-}
-
-/// **A meeting reader's kernel fault is no unread meeting.** Every other
-/// refusal of it leaves the meetings unread, for the crossing reading to
-/// answer.
-#[test]
-fn a_meeting_readers_fault_goes_out_as_one() {
-    use geom_brep::curve_pair::MeetFault;
-    for fault in [
-        MeetFault::Desync,
-        MeetFault::Contradiction { readings: "two" },
-    ] {
-        let got = super::fault_or_unread(fault);
-        assert!(
-            matches!(got, Err(BooleanError::ClassificationInvariant { .. })),
-            "{fault:?}: {got:?}"
-        );
-    }
-    let unread = super::fault_or_unread(MeetFault::Unsupported { pose: "the row's" });
-    assert!(unread.is_ok(), "{unread:?}");
 }

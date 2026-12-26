@@ -25,7 +25,7 @@ use geom_core::Tol;
 /// revolved a full turn about y.
 pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),
@@ -35,7 +35,7 @@ pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -103,6 +103,7 @@ pub(crate) fn brick_toward(
         Node::Extrude {
             profile: p.into(),
             distance: len(t),
+            slide: editor_core::straight(),
         },
     );
     (doc, brick, axes_at(n.map(|x| x * s), u, v))

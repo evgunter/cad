@@ -202,7 +202,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
         ];
         for s in &open {

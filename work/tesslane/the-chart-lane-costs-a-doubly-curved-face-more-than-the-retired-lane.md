@@ -1,7 +1,7 @@
 ---
 id: the-chart-lane-costs-a-doubly-curved-face-more-than-the-retired-lane
 kind: issue
-title: The chart lane takes 1.1-1.8x the retired lane's time on a sphere, spindle or torus face at equal triangles: the fold read, emit's sort before dedup, and hashing
+title: The chart lane takes 1.1-1.8x the retired lane's time on a sphere, spindle or torus face at equal triangles: the fold read and hashing
 status: open
 priority: P3
 cost: E
@@ -52,8 +52,17 @@ The measuring harness was an untracked example (each body meshed
 `REPS` times at δ 1e-2 and 1e-3, printing the best wall time and
 triangle count); it is not committed.
 
+## Where it stands (2026-12-24)
+
+`TrimmedFace::emit` gives each grid point one place before it sorts, and
+`grid_ids` is a table by candidate. A torus at δ 1e-3 went from 72.0M to
+62.1M instructions a call. Two of the three costs are left: the fold read's
+per-triangle cost, and `region::classify_faces`, which asks its hashed
+`crossings` map about every CDT edge (about 1.3M a call on that torus), where
+only a constraint edge can be in it.
+
 ## Done when
 
-The emit sort deduplicates before it sorts, and the fold read's
-per-triangle cost is stated where it is paid or shrunk; re-measure the
-table.
+The fold read's per-triangle cost is stated where it is paid or shrunk,
+`classify_faces` asks its map only about constraint edges, and the table is
+re-measured.

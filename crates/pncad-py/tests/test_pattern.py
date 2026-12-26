@@ -21,9 +21,11 @@ from pncad import (
     DocEdit,
     EditError,
     EntityKind,
+    EvaluationError,
     Formula,
     Frame,
     FreeVar,
+    MeasurePrimitive,
     NamePat,
     Node,
     PoseDef,
@@ -160,6 +162,21 @@ class TestTheRowIsAFamily(unittest.TestCase):
         self.assertEqual(len(value.members()), COUNT)
         self.assertEqual(value.bodies(), [])
 
+    def test_a_family_that_is_no_one_value_answers_its_coincidences(self):
+        """`{k: solids(row[k])}`: a family of measures is no one value, so
+        `value` raises, and its coincidences are its members': none."""
+        doc = Doc()
+        family = row_of(doc, box(doc))
+        counts = doc.each(
+            family, lambda k: doc.insert(Node.measure(MeasurePrimitive.solids(family[k])))
+        )
+        ev = evaluate(doc)
+        self.assertTrue(ev.succeeded(counts))
+        with self.assertRaises(EvaluationError) as caught:
+            ev.value(counts)
+        self.assertEqual(caught.exception.reason, "node_members")
+        self.assertEqual(ev.coincidences(counts), [])
+
     def test_each_member_weighs_what_the_row_says_it_weighs(self):
         doc = Doc()
         family = row_of(doc, box(doc))
@@ -290,6 +307,104 @@ class TestAMemberReadReadsAFamily(unittest.TestCase):
                 self.assertEqual(caught.exception.variant, tag)
 
 
+class TestAListLeavesOutMembers(unittest.TestCase):
+    """`xs.less(k)`: a family as one entry of a list, less the members
+    at its keys."""
+
+    def test_the_members_that_stay_are_read_beside_other_bodies(self):
+        """Alone or in a list, over a node or its variable; a count that
+        goes up brings its new members, and `xs.less()` is every one."""
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(COUNT)))
+        one = box(doc)
+        family = row_of(doc, one, count=doc.parse_formula("n"))
+        volume = mass_of(evaluate(doc), one).volume
+        lists = {
+            "alone": (family.less(1), COUNT - 1),
+            "every one": ([family.less()], COUNT),
+            "beside a member": ([doc.output(family, 0).less(1, 0), family[0]], COUNT - 1),
+        }
+        nodes = {
+            what: (doc.insert(Node.union(members)), held)
+            for what, (members, held) in lists.items()
+        }
+        for more in (0, 2):
+            doc.apply(DocEdit.define_var(VarName("n"), FreeVar.count(COUNT + more)))
+            ev = evaluate(doc)
+            for what, (node, held) in nodes.items():
+                with self.subTest(list=what, count=COUNT + more):
+                    self.assertAlmostEqual(mass_of(ev, node).volume, (held + more) * volume)
+
+    def test_a_shorter_key_is_a_row_of_a_grid(self):
+        """`g[i].less()` lists one row and `g.less(i)` all but one, and both
+        follow the inner count. A row is no one body, so without `less()`
+        it is refused."""
+        doc = Doc()
+        doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(2)))
+        one = box(doc)
+        pitch = Formula.length_in(PITCH, m)
+        grid = doc.grid(
+            (3, "x", pitch), (doc.parse_formula("n"), "y", pitch), one, doc.space(one)
+        )
+        volume = mass_of(evaluate(doc), one).volume
+        rows = {
+            "one row": (doc.insert(Node.union([grid[1].less()])), lambda n: n),
+            "one less a member": (doc.insert(Node.union(grid[1].less((1, 0)))), lambda n: n - 1),
+            "all but one": (doc.insert(Node.union([grid.less(1)])), lambda n: 2 * n),
+        }
+        for count in (2, 4):
+            doc.apply(DocEdit.define_var(VarName("n"), FreeVar.count(count)))
+            ev = evaluate(doc)
+            for what, (node, held) in rows.items():
+                with self.subTest(list=what, count=count):
+                    self.assertAlmostEqual(mass_of(ev, node).volume, held(count) * volume)
+        self.assertTrue(repr(grid[1].less((1, 0))).endswith("[1].less((1, 0))"))
+        for entry, tag in (
+            (grid[1], "index_rank"),
+            (grid[1, 0].less(), "spliced_member"),
+            (grid[1].less(1), "left_out_row"),
+        ):
+            with self.subTest(refused=tag), self.assertRaises(EditError) as caught:
+                doc.insert(Node.union([entry]))
+            self.assertEqual(caught.exception.inner_variant, tag)
+
+    def test_a_family_named_beside_a_body_is_refused_in_words(self):
+        """The refusal says to list the members, and prints no spelling
+        that Python lacks (a splice's `…`)."""
+        doc = Doc()
+        one = box(doc)
+        family = row_of(doc, one)
+        with self.assertRaises(EditError) as caught:
+            doc.insert(Node.union([family, one]))
+        self.assertEqual(caught.exception.variant, "slot_var_kind")
+        said = str(caught.exception)
+        self.assertIn("list the members of", said)
+        self.assertNotIn("…", said)
+
+    def test_a_key_is_one_member_once(self):
+        """A key past the family refuses at evaluation, as a left-out key; a
+        key written twice, or of another rank, at the door, and
+        `set_members` keeps the same rules."""
+        doc = Doc()
+        family = row_of(doc, box(doc))
+        past = doc.insert(Node.assemble([family.less(COUNT)]))
+        self.assertEqual(refusal(self, doc, past), "member_left_out")
+        for entry, tag in (
+            (family.less(1, 1), "left_out_twice"),
+            (family.less((0, 1)), "left_out_rank"),
+        ):
+            for write in (
+                lambda entry=entry: doc.insert(Node.assemble([entry])),
+                lambda entry=entry: doc.apply(DocEdit.set_members(past, entry)),
+            ):
+                with self.subTest(refused=tag), self.assertRaises(EditError) as caught:
+                    write()
+                self.assertEqual(caught.exception.variant, "indexed_read")
+                self.assertEqual(caught.exception.inner_variant, tag)
+        doc.apply(DocEdit.set_members(past, family.less(0)))
+        self.assertTrue(evaluate(doc).succeeded(past))
+
+
 class TestTheRefusalsAreTyped(unittest.TestCase):
     """The family's own refusals, by their tags."""
 
@@ -412,6 +527,9 @@ class TestTheCountIsTheIndexs(unittest.TestCase):
 
 class TestTheGridAndTheRing(unittest.TestCase):
     def test_a_grid_is_indexed_outer_then_inner(self):
+        """The binder is written edit by edit, which is the public form
+        under `Doc.each`: `VarDecl.index`, the second `after` the first,
+        then `DocEdit.set_yields`."""
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
@@ -438,13 +556,13 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(
-            Node.circular_pattern(
-                doc, k, block, doc.space(block), (axis, axis), step=Formula.angle_in(90, deg)
-            )
+        step = Formula.angle_in(90, deg)
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(
+                Node.circular_pattern(doc, k, block, doc.space(block), (axis, axis), step=step)
+            ),
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
         group = doc.insert(Node.union(ring))
         self.assertEqual(mass_of(evaluate(doc), group).volume, 4.0)
 
@@ -452,9 +570,12 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis)))
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(
+                Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis))
+            ),
+        )
         group = doc.insert(Node.union(ring))
         ev = evaluate(doc)
         self.assertEqual(len(ev.value(ring).bodies()), 4)
@@ -466,16 +587,19 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), axis))
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), axis)),
+        )
         group = doc.insert(Node.union(ring))
         ev = evaluate(doc)
         self.assertEqual(len(ev.value(ring).bodies()), 4)
         self.assertEqual(mass_of(ev, group).volume, 4.0)
         self.assertEqual(doc.recognise(ring).kind, "circular")
         with self.assertRaises(TypeError):
-            Node.circular_pattern(doc, k, block, doc.space(block), axis, count=4, slide=1 * m)
+            Node.circular_pattern(
+                doc, VarName("k"), block, doc.space(block), axis, count=4, slide=1 * m
+            )
 
     def test_a_ring_takes_exactly_one_spacing(self):
         doc = Doc()
@@ -511,17 +635,13 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         frame = own_frame(doc, block, (2.0, -0.5, 0.0), (3.0, -0.5, 0.0))
-        k = index(doc, "k", COUNT)
-        row = doc.insert(
-            Node.linear_pattern(
-                k,
-                block,
-                doc.space(block),
-                [(RoleRead(frame, "x"), Formula.length_in(PITCH, m))],
-                across=["y", "z"],
-            )
+        row = doc.linear_pattern(
+            COUNT,
+            block,
+            doc.space(block),
+            [(RoleRead(frame, "x"), Formula.length_in(PITCH, m))],
+            across=["y", "z"],
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(row)]))
         group = doc.insert(Node.union(row))
         self.assertEqual(mass_of(evaluate(doc), group).volume, float(COUNT))
         seen = doc.recognise(row)
@@ -534,9 +654,12 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         block = slab(doc, (2, 3), (-0.5, 0.5), (0, 1))
         axis = z_axis(doc, block)
-        k = index(doc, "k", 4)
-        ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis)))
-        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
+        ring = doc.each(
+            4,
+            lambda k: doc.insert(
+                Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis))
+            ),
+        )
         seen = doc.recognise(ring)
         self.assertEqual(seen.kind, "circular")
         self.assertEqual(seen.steps, [])
@@ -545,21 +668,17 @@ class TestTheReadSide(unittest.TestCase):
     def test_a_grid_is_recognised_as_a_grid(self):
         doc = Doc()
         cube = box(doc)
-        i = index(doc, "i", 2)
-        j = index(doc, "j", 3, after=i)
-        grid = doc.insert(
-            Node.grid(
-                (i, "x", Formula.length_in(PITCH, m)),
-                (j, "y", Formula.length_in(PITCH, m)),
-                cube,
-                doc.space(cube),
-            )
+        grid = doc.grid(
+            (2, "x", Formula.length_in(PITCH, m)),
+            (3, "y", Formula.length_in(PITCH, m)),
+            cube,
+            doc.space(cube),
+            name=VarName("i"),
         )
-        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
         seen = doc.recognise(grid)
         self.assertEqual(seen.kind, "grid")
         self.assertEqual(doc.var_name(seen.index), VarName("i"))
-        self.assertEqual(doc.var_name(seen.inner_index), VarName("j"))
+        self.assertEqual(doc.var_name(seen.inner_index), VarName("i1"))
         self.assertEqual([axis for axis, _ in seen.steps], ["x"])
         self.assertEqual([axis for axis, _ in seen.inner_steps], ["y"])
         self.assertIsNone(seen.step)

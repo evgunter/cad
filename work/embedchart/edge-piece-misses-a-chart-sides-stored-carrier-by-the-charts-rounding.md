@@ -58,3 +58,11 @@ rests on the chart box against the stored carrier.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: no failing case. `a_filleted_drum_certifies_across_its_fillet` passes on main. The rounding gap needs a print in `graph_of` and was not re-traced.
+
+## A curve's points fall outside the piece too (2026-12-24)
+
+`a-section-a-picometre-off-its-faces-misses-their-cells-boxes-so-its-pair-has-no-graph`
+measures bodies whose section splines, 4e-14 to 2e-12 m off their faces, miss
+the cells' boxes altogether. There the pair is refused, since a curve carries
+parameters. A side on a spline chart carries none, so for it the same miss is
+read as zero, which is this row.

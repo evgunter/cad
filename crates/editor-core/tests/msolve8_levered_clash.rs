@@ -43,6 +43,7 @@ fn unit_box(doc: ProfileDoc, x0: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -256,7 +257,7 @@ fn a_determined_bundle_and_a_v_block_keep_their_verdicts_under_the_witness() {
     assert!(
         matches!(
             &fault,
-            MateFault::Overconstrained { placement, constraints, free: 1 }
+            MateFault::Overconstrained { placement, constraints, free: 1, .. }
                 if *placement == r.copy && constraints.len() == 2
         ),
         "the V-block's second wall fixes a normal the first fixes: {fault:?}"

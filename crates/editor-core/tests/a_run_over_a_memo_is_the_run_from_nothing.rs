@@ -11,11 +11,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::blocks::block;
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
-    Advisory, Bodies, CancelToken, ChecksConfig, Coord, DocEdit, DocRef, EvalOptions, EvalOutcome,
-    Evaluation, Formula, Node, Operand, PartResolver, ProfileDoc, RecipeNodeId, ResolveFailure,
-    Severity, SlotId, Subject, TargetAxis, VarId, evaluate, product_recorded,
-    run_checks_at_rest_on,
+    Advisory, Bodies, CancelToken, ChecksConfig, Coord, DocEdit, DocRef, EvalOptions, Evaluation,
+    Formula, KeptResults, Node, Operand, PartResolver, PriorRun, ProfileDoc, RecipeNodeId,
+    ResolveFailure, RunOf, RunWatch, Severity, SlotId, Subject, TargetAxis, VarId, evaluate_kept,
+    product_recorded, run_checks_at_rest_on,
 };
 use geom_core::Tol;
 
@@ -234,7 +235,7 @@ fn sequence(seed: u64, steps: usize) {
     let mut rng = Rng(seed | 1);
     let mut doc = host.doc.clone();
     let mut history = vec![doc.clone()];
-    let mut prior: Option<Evaluation<f64>> = None;
+    let mut prior: Option<Box<dyn PriorRun<f64>>> = None;
     let mut stopped = 0usize;
     let mut landings = 0usize;
     for step in 0..steps {
@@ -260,42 +261,115 @@ fn sequence(seed: u64, steps: usize) {
             }
             _ => {}
         }
-        let ev = evaluate::<f64>(&doc, prior.as_ref(), &cancel, &opts, tol);
+        let ran = editor_core::evaluate::<f64>(&doc, prior.as_deref(), &cancel, &opts, tol);
         if let Some(timer) = timer {
             timer.join().unwrap();
         }
         *cancelling.armed.lock().unwrap() = None;
-        assert!(ev.prior_refused.is_none(), "seed {seed}, step {step}");
-        if ev.outcome == EvalOutcome::Completed {
+        let refused = match &ran {
+            Ok(ev) => ev.prior_refused,
+            Err(run) => run.prior_refused(),
+        };
+        assert!(refused.is_none(), "seed {seed}, step {step}");
+        if let Ok(ev) = &ran {
             let fresh = evaluate::<f64>(&doc, None, &CancelToken::new(), &plain, tol);
-            assert_eq!(fresh.outcome, EvalOutcome::Completed);
             let from_nothing = landed(&doc, &fresh);
             assert!(
-                stands(&doc, &ev) == stands(&doc, &fresh),
+                stands(&doc, ev) == stands(&doc, &fresh),
                 "seed {seed}, step {step}: a node stands otherwise over the memo"
             );
             // Twice: the second reads what the first kept.
             for pass in 0..2 {
                 assert!(
-                    landed(&doc, &ev) == from_nothing,
+                    landed(&doc, ev) == from_nothing,
                     "seed {seed}, step {step}, pass {pass}: the landing differs from the one \
                      from nothing\n--- over the memo\n{}\n--- from nothing\n{from_nothing}",
-                    landed(&doc, &ev),
+                    landed(&doc, ev),
                 );
             }
             landings += 1;
         } else {
-            // What a reader of a stopped run asks is asked of the values
-            // the next run is served.
-            let _ = landed(&doc, &ev);
             stopped += 1;
         }
-        prior = Some(ev);
+        prior = Some(match ran {
+            Ok(ev) => Box::new(ev),
+            Err(run) => Box::new(run),
+        });
     }
     assert!(
         stopped > 0 && landings > 0,
         "seed {seed}: {stopped} stopped, {landings} landed"
     );
+}
+
+/// **Runs over a document's kept results land as from nothing**, over the
+/// same random edits: each run begins while the canceled ones before it
+/// still go, on threads of their own, and every one that completes is
+/// compared, whatever it was handed by a run that others gave up.
+fn overlapping(seed: u64, steps: usize) {
+    let tol = Tol::witness();
+    let (store, part) = part(tol);
+    let opts = fixture::resolver::with_resolver(store);
+    let host = host(part, tol);
+    let mut rng = Rng(seed | 1);
+    let mut history = vec![host.doc.clone()];
+    let kept = KeptResults::default();
+    let (mut whole, mut reused) = (0usize, 0usize);
+    let ran = std::thread::scope(|scope| {
+        let mut runs = Vec::new();
+        for step in 0..steps {
+            let doc = edited(&mut rng, &host, &history[step], &history);
+            history.push(doc.clone());
+            let of = *rng.pick(&[RunOf::Committed, RunOf::Preview, RunOf::Trial]);
+            let opts = EvalOptions {
+                parallel: rng.below(3) > 0,
+                ..opts.clone()
+            };
+            let cancel = CancelToken::new();
+            let (stop, kept) = (cancel.clone(), &kept);
+            let ran = doc.clone();
+            let run = scope.spawn(move || {
+                fixture::on_pool(2, || {
+                    evaluate_kept::<f64>(&ran, (kept, of), &stop, &opts, &RunWatch::new(), tol)
+                })
+            });
+            if rng.below(3) > 0 {
+                let wait = rng.below(20_000) as u64;
+                std::thread::sleep(std::time::Duration::from_micros(wait));
+                rng.pick(&[CancelToken::cancel, CancelToken::give_up])(&cancel);
+            }
+            runs.push((step, doc, run));
+        }
+        (runs.into_iter())
+            .map(|(step, doc, run)| (step, doc, run.join().unwrap()))
+            .collect::<Vec<_>>()
+    });
+    for (step, doc, ran) in ran {
+        let Ok(ev) = ran else { continue };
+        assert!(ev.prior_refused.is_none());
+        let fresh = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
+        assert!(
+            stands(&doc, &ev) == stands(&doc, &fresh),
+            "seed {seed}, step {step}: a node stands otherwise over the kept results"
+        );
+        assert!(
+            landed(&doc, &ev) == landed(&doc, &fresh),
+            "seed {seed}, step {step}: the landing differs from the one from nothing"
+        );
+        whole += 1;
+        reused += ev.reused;
+    }
+    assert!(
+        whole > 0 && reused > 0,
+        "seed {seed}: {whole} whole, {reused} reused"
+    );
+}
+
+/// Red if a kept result is served under keys that do not say all it was
+/// made from.
+#[test]
+fn overlapping_runs_land_as_from_nothing() {
+    overlapping(0x08D1_2E6B_76C8_4D11, 12);
 }
 
 /// Red if a kept gather is served for sources it was not made from: this
@@ -314,7 +388,6 @@ fn the_host_this_file_drives_evaluates() {
     let opts = fixture::resolver::with_resolver(store);
     let host = host(part, tol);
     let ev = evaluate::<f64>(&host.doc, None, &CancelToken::new(), &opts, tol);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     let mut gathered = 0;
     for product in &host.products {
         let Ok(applied) = host.doc.apply(

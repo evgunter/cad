@@ -16,7 +16,7 @@
 //! crate's `src` still SPELLS an `Indeterminate` literal outside a test
 //! body. That closes the eight sites' own shape, and it is a census
 //! over one spelling in one crate — a mint through `sign_within` plus
-//! `with_predicate`, through an alias, or from a helper one module over
+//! `OpenSign::named`, through an alias, or from a helper one module over
 //! walks straight past it. Its own doc comment lists the routes, each
 //! one executed rather than imagined.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -235,7 +235,7 @@ fn the_dihedral_sign_gate_records_its_escalation() {
 }
 
 /// **The structural half, at the eight sites: this crate spells no
-/// `Indeterminate` literal of its own.** Every escalation `geom-brep`
+/// `Indeterminate` or `OpenSign` literal of its own.** Every escalation `geom-brep`
 /// hands a caller comes back from a funnel door, which is the same call
 /// that put it on the frame's log — so "does the log hold it" is not a
 /// property each of those sites has to remember.
@@ -246,7 +246,7 @@ fn the_dihedral_sign_gate_records_its_escalation() {
 /// by the review of the change that added this row:
 ///
 /// - **The raw classifier route.** `margin.sign_within(band).map(|d| d.sign)` followed
-///   by `.with_predicate(name)` mints the defect's exact payload with no
+///   by `.named(name)` mints the defect's exact payload with no
 ///   `Indeterminate` token anywhere in the file. Nothing here sees it.
 /// - **The same shape through `k_stats::decide` and a hand-built
 ///   error.** Ask the funnel, match `Positive`, build the refusal — with
@@ -277,7 +277,7 @@ fn shipped_geom_brep_code_spells_no_indeterminate_literal() {
     }
     assert!(
         mints.is_empty(),
-        "shipped geom-brep code builds an `Indeterminate` directly instead of taking one back \
+        "shipped geom-brep code builds an `Indeterminate` or an `OpenSign` directly instead of taking one back \
          from a funnel door, so the escalation it hands its caller is on no frame's log: {mints:?}"
     );
 }
@@ -320,21 +320,40 @@ fn the_mint_scanner_finds_a_shipped_literal_and_nothing_else() {
         "a return type NAMES the type; it does not construct one"
     );
     assert_eq!(
+        found("fn f(x: &T) -> &geom_core::Indeterminate {\n    g(x)\n}"),
+        0,
+        "nor does a reference to it, by its path"
+    );
+    assert_eq!(
+        found("fn f() -> R { geom_core::Indeterminate { band } }"),
+        1,
+        "a mint by the type's path"
+    );
+    assert_eq!(
+        found("fn f() -> R { Err(OpenSign { margin, band, terminal_sliver: false }.named(p)) }"),
+        1,
+        "an open sign built by hand and named is a mint too"
+    );
+    assert_eq!(
         found("impl Indeterminate {\n    fn f() {}\n}"),
         0,
         "nor does an inherent impl block"
     );
 }
 
-/// The byte offset of every `Indeterminate { … }` struct literal in
+/// The byte offset of every `Indeterminate { … }` and `OpenSign { … }`
+/// struct literal in
 /// `code` (a code-only view) that is not inside a `#[cfg(test)]` item.
 fn shipped_mints(code: &str) -> Vec<usize> {
     let fixtures = cfg_test_bodies(code);
     let mut out = Vec::new();
-    let mut at = 0usize;
-    while let Some(rel) = code[at..].find("Indeterminate") {
-        let start = at + rel;
-        at = start + "Indeterminate".len();
+    let mut names: Vec<(usize, &str)> = ["Indeterminate", "OpenSign"]
+        .into_iter()
+        .flat_map(|name| code.match_indices(name))
+        .collect();
+    names.sort_unstable();
+    for (start, name) in names {
+        let at = start + name.len();
         if !test_utils::source::boundary_before(code, start) {
             continue;
         }
@@ -345,7 +364,12 @@ fn shipped_mints(code: &str) -> Vec<usize> {
         // friends NAME the type where a literal CONSTRUCTS one, and a
         // `{` follows either way.
         let before = code[..start].trim_end();
-        let names_rather_than_builds = before.ends_with("->")
+        // A return type may be a reference, or the type's path.
+        let returned = before
+            .trim_end_matches(|c: char| c.is_alphanumeric() || c == '_' || c == ':')
+            .trim_end_matches('&')
+            .trim_end();
+        let names_rather_than_builds = returned.ends_with("->")
             || ["impl", "struct", "enum", "union", "for"].iter().any(|kw| {
                 before.ends_with(kw)
                     && test_utils::source::boundary_before(before, before.len() - kw.len())

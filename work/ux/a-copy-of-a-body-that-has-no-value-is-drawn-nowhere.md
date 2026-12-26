@@ -33,3 +33,17 @@ the body: each copy of a body with no value shows that body's stand-in
 at the copy's own place, marked, and is said there. A mate reads faces
 of the body, so a copy that is placed by one may have no place of its
 own: say what is drawn then.
+
+## Read 2026-12-26 (nothing run)
+
+What would have to change for a stand-in to stand at a copy's place? The
+picture's own type. `Picture::before` (`crates/viewer/src/world.rs`) pushes a
+`StandIn` of a node, which of its bodies, and the reader; none of the three is
+a place. A failed subtract's inputs are therefore drawn once, where they stand,
+and a copy's `StandIn` names the subtract, which has no value to draw.
+The way from a copy to its body is there (`copy_source`, same file).
+`Picture::before` takes the document and a `RunStanding`, which tells it which
+nodes lack a value and not where a copy stands. So the place has to come from
+the evaluation, or be worked out from the copy's bundle, and a drawing has to
+carry it. The pick index draws by node and body too (`PickIndex::stands_in_for`),
+so three copies of one input would need telling apart there as well.

@@ -1,6 +1,6 @@
 # HONEONE — plan
 
-No orchestrator yet. Live state is `work/honeone/log.md`'s tail and the
+No orchestrator holds the track. Live state is `work/honeone/log.md`'s tail and the
 item files beside this plan.
 
 Branch prefix **`honeone/`**; away-channel tag `(HONEONE orchestrator)`.

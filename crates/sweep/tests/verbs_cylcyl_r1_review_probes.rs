@@ -27,10 +27,7 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -599,8 +596,7 @@ fn the_r6_bracket_pocket_edge_no_longer_reaches_the_corner_wall() {
 /// fixture — same numbers as #347), in millimetres.
 fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let tol = Tol::witness();
-    let outline = profile::Open
-        .at(Point2::new(w / 2.0, 0.0))
+    let outline = profile::start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, tol)
         .unwrap()
         .fillet(r, tol)
@@ -609,18 +605,21 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
         .unwrap()
         .to(Point2::new(w, h / 2.0), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .toward(-1.0, 0.0, tol)
         .unwrap()
         .to(Point2::new(w / 2.0, h), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .toward(0.0, -1.0, tol)
         .unwrap()
         .to(Point2::new(0.0, h / 2.0), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .to(profile::Start, tol)
@@ -629,17 +628,10 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let prof = Profile::new(plane, vec![outline.into()])
         .validate(tol)
         .unwrap();
-    extrude(
-        &prof,
-        Extrusion::Distance {
-            depth: thick,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&prof, Extrusion::straight(thick, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// The D5 trap stays closed through the PUBLIC boolean door: the

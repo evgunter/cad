@@ -3,9 +3,9 @@
 //! every predicate `point_in_solid` decides must fire the same number of
 //! times with the same verdicts, and every decisive margin must be the
 //! metre twin's over a thousand. A margin decided on its sign alone
-//! (`MarginSample::reads_sign_only`, a decision at `Band::least()`) has
-//! no scale to keep, so only its verdicts are compared. The wall arm's two rungs are what this
-//! suite exists for — the axis-parallel rung,
+//! (`MarginSample::reads_sign_only`) has no scale to keep, so only its
+//! verdicts are compared. The wall arm's two rungs are what this suite
+//! exists for — the axis-parallel rung,
 //! `geom_brep::EdgeFacePose::AxisParallel` (`|d⊥|` levered by the
 //! selection's reach), and
 //! `geom_brep::EdgeFacePose::Disc` (the half-chord's depth) — and both are
@@ -50,16 +50,9 @@ fn margins_at(scale: f64) -> (Streams, Vec<topo::SolidContainment>) {
     let lp = profile::circle(Point2::new(s(0.0), s(0.0)), s(1.0), tol).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(s(0.0), s(0.0), s(-2.0)));
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
-    let body = extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: s(4.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let body = extrude(&vp, Extrusion::straight(s(4.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let band = Band::linear(tol).unwrap();
     let probes = [
         (0.25, 0.125, 0.5),
@@ -165,16 +158,9 @@ fn bore_margins(scale: f64, name: geom_core::Predicate) -> Vec<f64> {
     )
     .validate(tol)
     .unwrap();
-    let pipe = extrude(
-        &pipe,
-        Extrusion::Distance {
-            depth: s(4.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let pipe = extrude(&pipe, Extrusion::straight(s(4.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let corners = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]
         .map(|(x, y)| (Point2::new(s(x), s(y)), Probe(0.0)));
     let plate = Profile::new(
@@ -183,16 +169,9 @@ fn bore_margins(scale: f64, name: geom_core::Predicate) -> Vec<f64> {
     )
     .validate(tol)
     .unwrap();
-    let plate = extrude(
-        &plate,
-        Extrusion::Distance {
-            depth: s(1.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let plate = extrude(&plate, Extrusion::straight(s(1.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let plate = topo::test_support::finished("the plate", plate, tol);
     let pipe = topo::test_support::finished("the pipe", pipe, tol);
     k_stats::start_recording();

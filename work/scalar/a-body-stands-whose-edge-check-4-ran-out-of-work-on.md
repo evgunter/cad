@@ -1,0 +1,130 @@
+---
+id: a-body-stands-whose-edge-check-4-ran-out-of-work-on
+kind: issue
+title: A body stands whose edge check 4 ran out of work on, and the check says nothing
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+---
+
+## What
+
+The contact reader's cover of an edge halves a piece it cannot decide `DEPTH`
+(10) times, within `READS` (512) pieces (`crates/geom-brep/src/contact.rs`). A
+piece still undecided there leaves the edge at `WedgeRung::Span`, and check 4
+(`crates/topo/src/validate.rs`, `wedge_reading`) leaves such an edge unmarked and
+raises nothing. So the body stands, and a larger bound can turn that answer into
+a refusal, which `docs/DESIGN.md` `[failure]` ("A cap decides whether there is an
+answer, never which") rules out.
+
+**Seen by scaling the bound.** The loft of
+`a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed`
+(`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`) refuses
+`MixedDihedral` with `DEPTH` at 10 and at 5, and builds at 2.
+
+The mark is stored too: unmarked, where more work may read a crease.
+`SPAN_HALVINGS` and `SPAN_STATIONS` (`crates/geom-brep/src/edge_wedge.rs`) reach
+the same arm, by reading alone. So does `PAIRINGS`
+(`crates/geom-brep/src/contact.rs`): past it the cut escalates as
+`ContactRead::RowPairings`, which `contact_class` puts at `WedgeRung::Span`.
+
+So do `QUOTIENT_WORK_MAX` (`crates/geom-brep/src/patch_bound.rs`), where a spline
+wall's normal turn is not bounded, and `WINDOW_COPIES` (`chart_cover.rs`), by
+reading alone. **`QUOTIENT_WORK_MAX` was seen by running**, at `0d2888ab584`: a
+flat unit-square floor, exact at every degree, beside a cylinder of radius 10,
+with the walk of
+`a_spline_faces_agreeing_stations_certify_a_class_only_under_its_bound`. It is the
+first input on which more *work* answers there, and the escalation says nothing
+of a bound that ran out:
+
+| Floor's degree and `u` spans | At 22 000 | At 40 000 |
+|---|---|---|
+| (18, 1), 22 spans | crease | crease |
+| (19, 1), 21 spans | crease | crease |
+| (19, 1), 22 spans | unread, at `Span` | crease |
+| (18, 18), 1 span | crease | crease |
+| (19, 19), 1 span | unread, at `Span` | crease |
+
+**A limit that is no work does it too, and at a lower degree**: `contact.rs`
+`Coeffs::times` forms no product past degree 56 (`BINOMIAL_EXACT_MAX`), so a wall
+of degree 16 along its row on a plane is unread. The same floor against an
+upright plane reads a crease at degree (1, 14) and is at `Span` at (1, 16).
+
+## Why P2
+
+Its effect was measured and is small: the bodies that the shipped depth passes
+and a deeper one refuses lie in a window about 7e-7 m high, 700ε at ε 1e-9.
+
+The loft family of the test above, the tilted D with its arc side down and its
+second section 1.2 m along, at angle 0.7 and height 0.64421715: **it builds at
+`DEPTH` 10 and refuses `MixedDihedral` at 11**. The height at which it starts to
+build, in metres:
+
+| Angle | `DEPTH` 10 | `DEPTH` 11 | `DEPTH` 20, `READS` 200000 | sin(angle) |
+|---|---|---|---|---|
+| 0.3 | 0.2955195338 | 0.2955197458 | 0.2955202060 | 0.2955202067 |
+| 0.5 | 0.4794249256 | 0.4794252689 | 0.4794255380 | 0.4794255386 |
+| 0.7 | 0.6442169823 | 0.6442174435 | 0.6442176867 | 0.6442176872 |
+| 0.9 | 0.7833261028 | 0.7833266635 | 0.7833269092 | 0.7833269096 |
+
+Below sin(angle) the rulings at the arc's crown turn down, so a body between the
+first column and the last is truly mixed, and stands. To run it, on the branch
+`scalar/review-a-spent-bound-picks-nothing-r`: `DEPTH_PROBE=11 cargo test -p sweep
+--test all probe_depth -- --nocapture`.
+
+`QUOTIENT_WORK_MAX` does not raise the rank: it takes a wall of degree 19 or more,
+and no whole body was built that stands on it.
+
+## What `Span` holds
+
+At least three causes, and only the last is a cap's:
+
+- a tangency that no bound can carry;
+- a kind with no turn
+  (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`);
+- a cover, or the walk's halving, that spent its work.
+
+**Counted** at main `101e25b51` over the fast sets of `geom-brep`, `topo`, `mesh`
+and `sweep` (13115 tests), each reading of check 4's once a test: 40 ended at
+`Span`, against some 62000 that read a class or were refused otherwise.
+
+- 25, in 6 tests, after a cover that stopped at `DEPTH` or `READS`: 21 on the
+  crossing's margin and 4 on the touch's.
+- 15, in 4 tests, for another reason: 10 with no turn bound to carry the crease, 5
+  with a row not read as on its plane.
+
+Among the 6 are lofts whose tests hold that they build
+(`a_corner_pinned_through_three_sections_builds`,
+`a_sweep_turning_about_a_profile_edge_builds_its_wedge`), so a refusal of the
+spent cause refuses bodies that stand today. A piece whose arm is not read is
+halved to the end as well, so not every one of the 25 is a question that more
+work would answer: that is not told apart here. The slow tests were not counted.
+
+**Counted again** at `0d2888ab584` over the fast sets of `geom-brep` (4085 tests)
+and `sweep` (3125), every reading and not one a test:
+
+- Check 4 ended at `Span` 13 times in some 247 000 readings, all in 4 tests of
+  `sweep`. 11 stopped at `READS`: 4 edges each in
+  `a_corner_pinned_through_three_sections_builds` and
+  `a_corner_pinned_through_a_cubic_solve_stays_one_point`, and 3 in
+  `a_sweep_turning_about_a_profile_edge_builds_its_wedge`. 2 stopped at `DEPTH`,
+  one edge read twice in
+  `a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`.
+- **More work answers none of the 13**: with `DEPTH` 16 and `READS` 40 000 they end
+  the same. On these bodies the cause is a margin that is no number (a norm not
+  bounded off zero), and not the cap.
+- `PAIRINGS` was never passed: `geom-brep` reads 34 open cuts, of 12 pairings at
+  most, and `sweep` none. `SPAN_HALVINGS` and `SPAN_STATIONS` were spent in
+  `geom-brep`'s own tests alone.
+
+## Where it goes
+
+`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md` holds
+Ev's answer for all of them: an edge that is not read is refused at rest, typed
+as a kernel limit. It is parked on the creases that the reader does not read yet.
+Landing it closes this row, if the spent cause then says that a cap was reached,
+and which. Refusing the spent cause alone could come sooner.
+
+Check 6 had the same shape for a turn it could not read, which PR 10693 makes a
+refusal.

@@ -197,3 +197,77 @@ fn a_cap_tilted_between_its_scopes_two_reaches_escalates_at_the_gate() {
         ),
     }
 }
+
+/// **An edge between two charts that stay keeps its rows.** The disc
+/// drum's top cap alone moves, so the bottom cap and the wall keep
+/// their charts and no solve is asked for a bottom corner: the bottom
+/// rim's arcs keep the curves they had, and each of their halves keeps
+/// its row. A strut's top end moves, so it takes a curve, and its rows
+/// go.
+///
+/// Red if the door lists such an edge as taking a curve. The finish
+/// would derive those rows again, so that costs the derivations and is
+/// no wrong answer; the door's own result is what shows it.
+#[test]
+fn an_edge_between_two_charts_that_stay_keeps_its_rows() {
+    let tol = Tol::witness();
+    let mut body = crate::common::shell_operands::disc_drum(R, H);
+    topo::mint_pcurves(&mut body, tol).expect("the drum's rows mint");
+    let height = |b: &Body<f64>, v| b.vertex_points().find(|&(k, _)| k == v).unwrap().1.y;
+    // An edge's height by its ends: a bottom arc, a top arc, a strut.
+    let ends = |b: &Body<f64>, e| {
+        let (s, t) = b.edge_vertices(e).expect("live");
+        (height(b, s), height(b, t))
+    };
+    let (mut bottom, mut struts) = (Vec::new(), Vec::new());
+    for (e, _) in body.edges() {
+        match ends(&body, e) {
+            (0.0, 0.0) => bottom.push(e),
+            (a, b) if a != b => struts.push(e),
+            _ => {}
+        }
+    }
+    assert_eq!((bottom.len(), struts.len()), (2, 2), "FIXTURE: the drum");
+    let halves = |b: &Body<f64>, e| {
+        let e = b.get_edge(e).expect("live");
+        [e.he_plus, e.he_minus].map(|h| b.pcurve(h).is_some())
+    };
+    let before: Vec<_> = bottom.iter().map(|&e| halves(&body, e)).collect();
+    assert!(
+        before.iter().all(|h| h.contains(&true)),
+        "FIXTURE: each bottom arc has a row to keep: {before:?}"
+    );
+    let moves = charts(&body)
+        .into_iter()
+        .map(|faces| {
+            let top = body
+                .face(faces[0])
+                .unwrap()
+                .loops()
+                .flat_map(|(lk, _, _)| {
+                    let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).unwrap().boundary
+                    else {
+                        unreachable!("the drum's loops are cycles")
+                    };
+                    body.loop_cycle(first).unwrap()
+                })
+                .all(|he| height(&body, body.get_half_edge(he).unwrap().start) == H);
+            topo::ChartMove {
+                faces,
+                distance: if top { D } else { 0.0 },
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        moves.iter().filter(|m| m.distance != 0.0).count(),
+        1,
+        "FIXTURE: the top cap alone moves"
+    );
+    topo::offset_charts_together(&mut body, &moves, Band::linear(tol).unwrap(), tol)
+        .expect("the cap lifts");
+    let after: Vec<_> = bottom.iter().map(|&e| halves(&body, e)).collect();
+    assert_eq!(after, before, "the bottom rim's rows stand");
+    for e in struts {
+        assert_eq!(halves(&body, e), [false, false], "a strut's rows go");
+    }
+}

@@ -1,6 +1,6 @@
 //! **Check 6's spline arm, face by face** (`topo::validate`'s curved
 //! arm, `topo::spline_trim::chart_side`): on honest spline-faced bodies
-//! every spline face's side reads off its loops' signed area in its
+//! every spline face's side reads off its loops' winding in its
 //! chart and agrees with its `sense`, and the same body with ONE spline
 //! face's bit flipped through the sense door is refused
 //! `CurvedSenseInverted` at that face and at no other.
@@ -9,9 +9,9 @@
 //! `spline_subtract_intersect_census` do not flip: a wavy loft, a
 //! saddle, the lofted cylinder (rational quarter walls) and the swept
 //! elbow. Every wall of them is bounded by four iso rows, so these rows
-//! hold the arm's convention and its per-face refusal, not its lune
-//! bound or its rings (`topo`'s `spline_trim::chart_side_rows` hold the
-//! area reader's).
+//! hold the arm's convention and its per-face refusal, not its curved
+//! edges or its rings (`topo`'s `spline_trim::side::side_rows` hold the
+//! reader's).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
@@ -35,10 +35,16 @@ fn wavy() -> topo::Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the wavy loft skins")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the wavy loft skins")
+    .body
+    .into_body()
 }
 
 fn saddle() -> topo::Body<f64> {
@@ -54,6 +60,7 @@ fn saddle() -> topo::Body<f64> {
     sweep::loft_body(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

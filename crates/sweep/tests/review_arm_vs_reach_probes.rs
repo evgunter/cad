@@ -47,10 +47,7 @@ fn prism(
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let mut map = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     if let Some(t) = turn {

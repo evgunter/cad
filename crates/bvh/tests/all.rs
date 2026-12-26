@@ -35,6 +35,8 @@
 
 #[path = "aggregator_headers.rs"]
 mod aggregator_headers;
+#[path = "beam.rs"]
+mod beam;
 #[path = "determinism.rs"]
 mod determinism;
 #[path = "marks.rs"]

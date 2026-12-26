@@ -8,8 +8,9 @@ use crate::fixture;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc, ValuePayload, evaluate,
+    CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc, ValuePayload,
 };
 use fixture::{ang, insert, len, on_frame};
 use geom_core::Tol;
@@ -45,6 +46,7 @@ fn unit_cube(doc: ProfileDoc, x0: f64, y0: f64) -> (ProfileDoc, editor_core::Rec
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -151,7 +153,7 @@ fn a_row_evaluates_its_members_as_data() {
         doc,
         Node::Union {
             members: editor_core::Bodies::Spelled(vec![
-                editor_core::Spell::All(row.into()),
+                editor_core::Spell::all(row),
                 editor_core::Spell::One(other.into()),
             ]),
         },

@@ -529,7 +529,7 @@ fn parallel_equal_cylinders_trio() {
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -1626,7 +1626,7 @@ mod interval {
         };
         let cone: Surface<Interval> = Surface::Cone {
             frame: geom::Frame::new(ip(Point3::new(1.0, 2.0, 3.0)), iv(axis3), iv(u3)),
-            half_angle: geom::HalfAngle::fixture(Interval::from_f64((4.0_f64 / 3.0).atan())),
+            slope: geom::ConeSlope::fixture(Interval::from_f64(4.0_f64 / 3.0)),
         };
         let cyl: Surface<Interval> = Surface::Cylinder {
             frame: geom::Frame::new(
@@ -2583,7 +2583,7 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
 fn cone_43(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture((4.0_f64 / 3.0).atan()),
+        slope: geom::ConeSlope::fixture(4.0_f64 / 3.0),
     }
 }
 
@@ -2848,7 +2848,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     use geom_core::Sign;
     assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "zero radius");
@@ -3043,7 +3043,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     let (apex, axis, u_ref) = cc_frame();
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture((30.0 * eps()).asin()),
+        slope: geom::ConeSlope::fixture_half_angle((30.0 * eps()).asin()),
     };
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
@@ -3078,7 +3078,7 @@ fn a_coaxial_circle_is_listed_by_its_station_and_not_by_the_aperture() {
     };
     let cone_at = |half_angle: f64| Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let (c1, _) = both(
         cone_cylinder_section(
@@ -3121,7 +3121,7 @@ fn a_coaxial_cone_torus_section_is_circles_on_both() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
+        slope: geom::ConeSlope::fixture(1.0_f64 / 6.0),
     };
     let torus = |major: f64, minor: f64| Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
@@ -3173,7 +3173,7 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
+        slope: geom::ConeSlope::fixture(1.0_f64 / 6.0),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.01, 0.109375, 0.0), axis, u_ref),
@@ -3193,7 +3193,7 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 }
 
 /// **The coaxial tangent circle is built only where the pose reads
-/// tangent** (`geom_brep::coaxial_tangent_circle`): a sphere of the
+/// tangent** (`geom_brep::coaxial_tangent`): a sphere of the
 /// cylinder's radius on its axis touches it along its equator, which lies
 /// on both; a larger coaxial sphere crosses it, and has no tangent circle
 /// (the mutant that drops the cylinder × sphere pose's `Zero`-wall guard,
@@ -3201,7 +3201,12 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 /// torus's tube from inside, and one crossing it (`st_anytube`).
 #[test]
 fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
-    use geom_brep::coaxial_tangent_circle;
+    let touch = |a: &Surface<f64>,
+                 b: &Surface<f64>,
+                 extent: geom_core::Lever<f64>,
+                 band: geom_core::Band| {
+        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+    };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let sphere = |radius: f64| Surface::Sphere {
@@ -3221,11 +3226,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
             );
         }
     };
-    let touching = coaxial_tangent_circle(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
+    let touching = touch(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
         .expect("the coaxial pose classifies")
         .expect("a sphere of the cylinder's radius touches it along its equator");
     on_both(&touching, &cylinder, &sphere(1.0));
-    let crossing = coaxial_tangent_circle(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
+    let crossing = touch(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
         .expect("the coaxial pose classifies");
     assert!(
         crossing.is_none(),
@@ -3235,11 +3240,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
         ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
-    let inside = coaxial_tangent_circle(&sphere(2.0), &torus, fixture_lever(4.0), band())
+    let inside = touch(&sphere(2.0), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies")
         .expect("a sphere of radius R − r touches the tube from inside along one parallel");
     on_both(&inside, &sphere(2.0), &torus);
-    let through = coaxial_tangent_circle(&sphere(2.5), &torus, fixture_lever(4.0), band())
+    let through = touch(&sphere(2.5), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies");
     assert!(
         through.is_none(),
@@ -3256,12 +3261,12 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
             Vec3::unit_y(),
         ),
     };
-    let crown = coaxial_tangent_circle(&cap(0.0), &torus, fixture_lever(4.0), band())
+    let crown = touch(&cap(0.0), &torus, fixture_lever(4.0), band())
         .expect("the square pose classifies")
         .expect("a plane on the tube's top touches it along a circle");
     on_both(&crown, &cap(0.0), &torus);
     let tilted = cap(0.5 * eps());
-    let got = coaxial_tangent_circle(&tilted, &torus, fixture_lever(4.0), band());
+    let got = touch(&tilted, &torus, fixture_lever(4.0), band());
     assert!(
         matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
         "an in-band tilt leaves the tangency undecided: {got:?}"
@@ -3289,7 +3294,7 @@ fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone: Surface<f64> = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let sphere = |x: f64| Surface::Sphere {
         frame: geom::Frame::new(Point3::new(x, 0.0, 1.0), axis, u_ref),

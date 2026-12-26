@@ -29,3 +29,12 @@ Not searched: how many such sentences there are. The explorer's count of
 **The question.** Whether the dimension set grows (area, curvature, a
 per-parameter rate), becomes a power of length the type carries, or
 those sentences are reworded to tell lengths.
+
+## Read 2026-12-26 (nothing run)
+
+How many sentences write a unit outside the three dimensions: a search of `crates/*/src` for a formatted value before `m²`, `m³`, `m^2` or `m^3` finds few.
+- Area per parameter area: one, the `offset_meters.rs` arm the row names.
+- Volume: the larger group, all in `crates/topo/src/props.rs`: the volume claim's refusals and recourses (a tolerance "of at least {} m³", "widen its range to [{}, {}] m³", "the volume lies in [{lo:e}, {hi:e}] m³") and a margin's own `Display` ("its volume reads {:e} m³"). The row does not name volume as a candidate, and some of these are offers.
+- `pncad-py`'s `MassProperties` and `MassMeasurement` strings also write m^3 and m^2.
+
+The search cannot see a unit written apart from its number, or a curvature or rate spelled in words ("m per chart unit" in `SsiError`). So the choice of dimension set has to cover volume, not only area and curvature.

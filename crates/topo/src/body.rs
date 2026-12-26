@@ -373,6 +373,16 @@ impl<T: Real> Body<T> {
             .insert(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)))
     }
 
+    /// Inserts the entry of an edge whose curve is held off the body
+    /// ([`crate::null::NoCarrier::Withheld`]), returning its key.
+    ///
+    /// Crate-internal raw insertion: the act that withholds the curve
+    /// also settles it ([`crate::one_record::Withheld`]).
+    pub(crate) fn add_withheld_curve(&mut self) -> CurveKey {
+        self.curves
+            .insert(CurveGeom::NoCarrier(crate::null::NoCarrier::Withheld))
+    }
+
     /// Inserts a surface slot, returning its key.
     ///
     /// Crate-internal raw insertion: no validity promises beyond the
@@ -1901,8 +1911,8 @@ impl<T: Real> Body<T> {
     ///
     /// [`crate::pcurves::RingPlacementError`]: a loop has no lift, the
     /// outer loop or a ring does not close in the chart, the face has no
-    /// outline (its outer loop is one vertex), or a ring has no one
-    /// decided place. A lone-vertex ring bounds no area and is no ring
+    /// outline (its outer loop is one point), or a ring has no one
+    /// decided place. A point ring bounds no area and is no ring
     /// of the lift.
     ///
     /// # Panics

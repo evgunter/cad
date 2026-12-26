@@ -27,7 +27,7 @@
 #    normal is the caller's, unit or not), `Reach::of_face`, a
 #    `Reach::Measured` or `Reach::Face` literal, geom-brep's
 #    crate-private `of_crossing_cylinders` (two axis lines and two
-#    radii) and `generator_lever` (an axis line and a half-angle),
+#    radii) and `generator_lever` (an axis line and a slope),
 #    and the extent home's own `hinge_lever` and `turn_lever`: home,
 #    geom-brep's `extent.rs`.
 #
@@ -288,8 +288,27 @@ plant_new_site_naming() {
 
 plant_repo_without_base() { git -C "$1" init -q; }
 
+# Each word a statement is read for, alone in one: a door spelled with no
+# type is counted, and a type renamed is an alias. Straight through the
+# counter, which passes over a statement at a time.
+UNTYPED_DOORS=(curvature_radius within_curvature points_lever_from points_diameter of_cover_within
+  lever_from_point_and_plane of_crossing_cylinders generator_lever hinge_lever turn_lever)
+words_alone() {
+  local word n=0 records='' out
+  for word in "${UNTYPED_DOORS[@]}"; do n=$((n + 1)); records+="crates/p/src/lib.rs:$n:x.$word(p)"$'\n'; done
+  for word in Lever ExtentBall Reach; do n=$((n + 1)); records+="crates/p/src/lib.rs:$n:use g::$word as Q"$'\n'; done
+  out=$(printf '%s' "$records" | python3 "$CENSUS")
+  for word in "${UNTYPED_DOORS[@]}"; do
+    grep -qx "COUNT $word 1 crates/p/src/lib.rs" <<<"$out" \
+      || { printf 'SELFTEST FAILED: the counter does not count `%s` alone in a statement:\n%s\n' "$word" "$out" >&2; exit 1; }
+  done
+  [ "$(grep -c '^ALIAS ' <<<"$out")" = 3 ] \
+    || { printf 'SELFTEST FAILED: the counter does not see an alias of each of the three types:\n%s\n' "$out" >&2; exit 1; }
+}
+
 gate_selftest() {
   unset GATE_BASE
+  words_alone
   gate_selftest_clean
   gate_selftest_without_tool python3 "the counter failed"
   gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" plant_point_site
@@ -316,7 +335,7 @@ gate_selftest() {
     "RAISED ExtentBall::point crates/clean/src/lib.rs: 1 -> 3" "RAISED ExtentBall::point crates/clean/src/lib.rs: 3 -> 4"
   gate_selftest_case "is not a commit" plant_repo_without_base
   unset GATE_BASE
-  printf '%s selftest OK: passes a clean fixture, a new site with no base, the fixture against itself, a door in a test, a type alias that only holds a Lever, a site gone with no other edit, a file git moved and a split file naming its origin; fires against the base on a point extent, a bare radius, a turbofish split over lines, a qualified path, a caller'"'"'s plane normal, a Measured literal, a curvature arm in the extent home, a fn pointer, one door swapped for another in a file, a raised count, a split half naming no origin and a new site naming an unchanged origin; fires on an alias of a type and of a free fn and an impl outside the home; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, a new site with no base, the fixture against itself, a door in a test, a type alias that only holds a Lever, a site gone with no other edit, a file git moved and a split file naming its origin; fires against the base on a point extent, a bare radius, a turbofish split over lines, a qualified path, a caller'"'"'s plane normal, a Measured literal, a curvature arm in the extent home, a fn pointer, one door swapped for another in a file, a raised count, a split half naming no origin and a new site naming an unchanged origin; fires on an alias of a type and of a free fn and an impl outside the home; counts each door spelled with no type, and sees an alias of each type, alone in its statement; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -14,16 +14,16 @@
 //! These rows execute them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use editor_core::Formula;
+use editor_core::{Formula, ProgramArcData};
 use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget};
 use geom_core::{Point2, Tol};
-use profile::{Open, Start};
+use profile::{End, Start, start};
 use std::f64::consts::FRAC_PI_2;
 
 /// Ev's D-shape, whose closing leg declares BOTH facts.
 fn d_shape() -> Vec<profile::Step<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -38,7 +38,8 @@ fn d_shape() -> Vec<profile::Step<f64>> {
         .unwrap()
         .line_to(Point2::new(0.0, -1.0), t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t)
+        .tangent()
+        .line_to(Start.arrives_tangent(), t)
         .unwrap()
         .program
 }
@@ -46,19 +47,29 @@ fn d_shape() -> Vec<profile::Step<f64>> {
 /// The stadium, whose closing cap declares the G1 arrival.
 fn stadium() -> Vec<profile::Step<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .unwrap()
         .program
 }
@@ -80,8 +91,9 @@ fn r2_the_declared_arrivals_lift_to_the_document() {
                 matches!(
                     s,
                     ProgramStep::LineTo(ProgramTarget::StartArriving)
-                        | ProgramStep::ContinueTo(ProgramTarget::StartArriving)
-                        | ProgramStep::TangentArcTo(ProgramTarget::StartArriving)
+                        | ProgramStep::ArcTo(ProgramArcData::End {
+                            target: ProgramTarget::StartArriving
+                        })
                 )
             })
             .collect();
@@ -104,7 +116,7 @@ fn r2_the_declared_arrivals_survive_the_wire() {
             // Scaffolding: this program is serialized on its own, never
             // inserted into a document, so no row here reads the node
             // the plane points at.
-            loops: vec![LoopProgram::Chain(doc)],
+            loops: vec![LoopProgram::Chain(doc).into()],
             ids: Vec::new(),
             on: None,
         };

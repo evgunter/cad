@@ -14,33 +14,22 @@ use profile::{
     test_support::bulge_loop,
 };
 use sweep::ExtrudeSide;
-use sweep::test_support::finished;
+use sweep::test_support::{corners, finished};
 use sweep::{Extrusion, extrude};
 use topo::Body;
 
 /// The validated profile of a polygon, or the door's typed refusal —
-/// the fallible half of [`prism`], so a row whose fixture is only
+/// the question [`prism`] expects a yes to, so a row whose fixture is only
 /// constructible at some ε rows can *state* what the door said there
-/// instead of panicking through `prism`'s `expect` (R1-E).
+/// instead of panicking through `prism` (R1-E).
 fn try_polygon(pts: &[(f64, f64)]) -> Result<ValidatedProfile<f64>, ProfileError> {
     let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
     Profile::new(SketchPlane::xy(), vec![lp]).validate(Tol::witness())
 }
 
-/// A right prism on a polygon (the PR's own helper, copied).
+/// A right prism on a polygon, which [`try_polygon`] must accept.
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
-    let profile = try_polygon(pts).expect("a polygon is a valid profile");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        Tol::witness(),
-    )
-    .expect("a polygon extrudes")
-    .body
-    .into_body()
+    sweep::test_support::prism(corners(pts), h, Tol::witness())
 }
 
 /// Shoelace area of a CCW polygon.
@@ -549,10 +538,7 @@ fn r1f_one_curved_face_among_planars() {
         .expect("the bulged hexagon validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrudes")

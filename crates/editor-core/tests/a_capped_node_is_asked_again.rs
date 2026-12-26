@@ -13,9 +13,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{Recorder, desc, len, own_failure};
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
 use editor_core::{
     Axis3, CancelToken, EvalOptions, Evaluation, Formula, LoftSection, Node, NodeErrorKind,
-    ProfileDoc, RecipeNodeId, RecordMispairing, StationMove, evaluate, evaluate_recorded,
+    ProfileDoc, RecipeNodeId, RecordMispairing, StationMove,
 };
 use geom_core::{Dual64, Tol};
 
@@ -55,6 +57,7 @@ fn shelled_loft() -> (ProfileDoc, RecipeNodeId) {
                 by: len(scale),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
@@ -127,6 +130,7 @@ fn shelled_box(by: f64) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0 * scale),
+        slide: editor_core::straight(),
     });
     let shell = r.insert(Node::Shell {
         thickness: len(by * scale),
@@ -268,6 +272,7 @@ fn a_parts_refused_node_is_asked_again_at_a_larger_factor() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let part = crate::fixture::place(part, block).0;

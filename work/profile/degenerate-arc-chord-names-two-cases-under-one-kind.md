@@ -16,7 +16,7 @@ Found by #5403's review (F3).
 geometries under one kind, as `docs/PATHS-DESIGN.md` rules ("behind it
 is the full turn (`DegenerateArcChord`)"):
 - the arc's ends coincide (every arc mode);
-- a tangent arc (`tangent_arc_to`, and `arc_onto` run reversed) has
+- a tangent arc (`arc_to(End { p })`, and `arc_onto` run reversed) has
   one end on the line tangent at the other, on the side only a full
   turn reaches. Its chord is whatever the ends span, 2.7 m in the
   rows.
@@ -39,7 +39,7 @@ case it cannot reach.
 
 **The candidate question for Ev.** Should the full-turn case be its
 own variant, with its own kind and its own message per verb (the
-tangent line belongs to the tip for `tangent_arc_to` and to the target
+tangent line belongs to the tip for `arc_to(End { p })` and to the target
 for `arc_onto`)? That changes a ruled kind, so it is an `[ev]` PR.
 
 ## Re-homed at PATHS's close (2026-10-21)

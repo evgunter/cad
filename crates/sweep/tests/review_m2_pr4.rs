@@ -356,10 +356,7 @@ fn survives_hole_near_outer_canonical_start() {
     let hole = circle_loop(0.011, 0.011, 0.005);
     let t = extrude(
         &validated(vec![outer, hole]),
-        Extrusion::Distance {
-            depth: 0.3,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.3, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -389,10 +386,7 @@ fn survives_multiple_holes_genus_h() {
                 .chain(holes2)
                 .collect::<Vec<_>>(),
         ),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -411,10 +405,7 @@ fn survives_multiple_holes_genus_h() {
     ];
     let t3 = extrude(
         &validated(core::iter::once(outer).chain(holes3).collect::<Vec<_>>()),
-        Extrusion::Distance {
-            depth: 0.7,
-            side: ExtrudeSide::Against,
-        },
+        Extrusion::straight(0.7, ExtrudeSide::Against),
         Tol::witness(),
     )
     .unwrap();
@@ -608,10 +599,7 @@ fn survives_dihedral_band_sweep_at_the_strut_arm() {
     for margin in [0.5, 3.0, 30.0].map(|m| m * eps()) {
         let t = extrude(
             &validated(vec![corner_profile(margin / w)]),
-            Extrusion::Distance {
-                depth: w,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(w, ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap();
@@ -648,10 +636,7 @@ fn survives_collinear_lines_sweep_one_wall() {
     ]);
     let t = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -695,10 +680,7 @@ fn survives_notched_circle_wrap_join_builds_one_wall() {
     assert_eq!(vp.loops()[0].vertices()[0].x, -1.0);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.5, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -753,10 +735,7 @@ fn wrap_crossing_arc_run_builds_one_wall() {
     assert_eq!(vp.loops()[0].vertices()[0].x, -1.0);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.5, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -820,10 +799,7 @@ fn survives_near_cosurface_dies_typed_at_the_profile_gate() {
             // typed (escalated cosurface or sliver join) — NEVER build.
             let res = extrude(
                 &vp,
-                Extrusion::Distance {
-                    depth: 1.0,
-                    side: ExtrudeSide::Along,
-                },
+                Extrusion::straight(1.0, ExtrudeSide::Along),
                 Tol::witness(),
             );
             assert!(
@@ -860,10 +836,7 @@ fn survives_near_cosurface_dies_typed_at_the_profile_gate() {
         Ok(vp) => {
             let res = extrude(
                 &vp,
-                Extrusion::Distance {
-                    depth: 1.0,
-                    side: ExtrudeSide::Along,
-                },
+                Extrusion::straight(1.0, ExtrudeSide::Along),
                 Tol::witness(),
             );
             assert!(
@@ -886,10 +859,7 @@ fn survives_near_cosurface_dies_typed_at_the_profile_gate() {
 fn survives_cosurface_bitwise_center_agreement() {
     let t = extrude(
         &validated(vec![circle_loop(0.25, -0.375, 0.5)]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -953,10 +923,7 @@ fn survives_mixed_turn_arcs_cap_certifies() {
     let vp = validated(vec![lp]);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -996,10 +963,7 @@ fn survives_digon_caps_apex_determined() {
     let h = 0.75;
     let t = extrude(
         &validated(vec![circle_loop(0.0, 0.0, r)]),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -1041,10 +1005,7 @@ fn survives_far_offset_profiles_honest() {
         ]);
         extrude(
             &validated(vec![lp]),
-            Extrusion::Distance {
-                depth: 1.5,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.5, ExtrudeSide::Along),
             Tol::witness(),
         )
     };
@@ -1134,10 +1095,7 @@ fn survives_error_paths_extended() {
     for d in [3.0 * eps(), -3.0 * eps()] {
         let err = extrude(
             &vp,
-            Extrusion::Distance {
-                depth: d,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(d, ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap_err();
@@ -1151,10 +1109,7 @@ fn survives_error_paths_extended() {
     assert_eq!(
         extrude(
             &vp,
-            Extrusion::Distance {
-                depth: 0.5 * eps(),
-                side: ExtrudeSide::Along
-            },
+            Extrusion::straight(0.5 * eps(), ExtrudeSide::Along),
             Tol::witness()
         )
         .unwrap_err(),
@@ -1164,25 +1119,12 @@ fn survives_error_paths_extended() {
     assert!(matches!(
         extrude(
             &vp,
-            Extrusion::Distance {
-                depth: f64::NAN,
-                side: ExtrudeSide::Along
-            },
+            Extrusion::straight(f64::NAN, ExtrudeSide::Along),
             Tol::witness()
         )
         .unwrap_err(),
         ExtrudeError::ExtrusionEscalated { .. }
     ));
-    // Oblique with a definite in-plane part riding a definite normal.
-    assert_eq!(
-        extrude(
-            &vp,
-            Extrusion::Vector(Vec3::new(0.0, 2e-3, 1.0)),
-            Tol::witness()
-        )
-        .unwrap_err(),
-        ExtrudeError::ObliqueExtrusion
-    );
     // NaN placement: validation refuses the plane before any loop is
     // read, so no profile with no place in space reaches the extrude.
     let bad_plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(f64::NAN, 0.0, 0.0)));

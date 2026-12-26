@@ -125,6 +125,7 @@ fn probe_sampled_bounds_hold_on_the_acceptance_walls() {
             SketchPlane::xy(),
             SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         ],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -154,6 +155,7 @@ fn probe_sampled_bounds_hold_on_the_acceptance_walls() {
             SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
             SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
         ],
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -408,7 +410,7 @@ const SHARE: f64 = 0.85;
 /// [`SHARE`] of the sampled least, the assembly enters, and
 /// [`check_certified_arms`] holds every floor below the sampled truth. The pair-term floor this statement replaced
 /// refused all three from about `1.7×`
-/// (`work/nurbs/rational-inf-floor-reach-refines-before-reading.md`).
+/// (`work/curve/rational-inf-floor-reach-refines-before-reading.md`).
 #[test]
 fn probe_rational_charts_enter_at_wide_spreads() {
     for spread in [4.0, 8.0] {

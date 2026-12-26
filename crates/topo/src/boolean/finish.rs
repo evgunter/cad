@@ -44,6 +44,7 @@ use crate::body::Body;
 use crate::carve::{carve, single_solid};
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::FaceSurface;
+use crate::face_boxes::Indexed;
 use crate::live::{BoundaryMember, proven};
 use geom_core::Tol;
 use std::collections::{BTreeMap, BTreeSet};
@@ -137,7 +138,7 @@ fn classify_shell<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     shell: ShellKey,
     side_of: &SecondaryMap<FaceKey, SideCode>,
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     operand: Operand,
     coincident: &[super::SettledPair],
     band: Band,
@@ -172,7 +173,7 @@ fn classify_solid<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     solid: SolidKey,
     side_of: &SecondaryMap<FaceKey, SideCode>,
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     operand: Operand,
     coincident: &[super::SettledPair],
     band: Band,
@@ -204,8 +205,8 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
     op: BooleanOp,
     mut red: BooleanReduction<T>,
     connected: &super::join::Connected,
-    a_pristine: &Body<T>,
-    b_pristine: &Body<T>,
+    a_pristine: &Indexed<'_, T>,
+    b_pristine: &Indexed<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<FinishOut<T>, BooleanError> {

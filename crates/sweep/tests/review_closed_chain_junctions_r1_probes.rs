@@ -368,17 +368,10 @@ fn extruded(vs: Vec<(Point2<f64>, f64)>, h: f64) -> Body<f64> {
     let pf = Profile::new(SketchPlane::xy(), vec![bulge_loop(vs)])
         .validate(tol())
         .unwrap();
-    extrude(
-        &pf,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&pf, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// A stadium: two lines and two semicircles, CCW.

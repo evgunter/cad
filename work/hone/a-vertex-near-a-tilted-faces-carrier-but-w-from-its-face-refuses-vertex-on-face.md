@@ -50,3 +50,10 @@ not in band refuses as one.
 **What is owed.** Find the read, and have it place the vertex against
 the face (its trim), or refuse only on a pair the band forbids. Then
 pin the leaning channel at 10.5ε.
+
+## Read 2026-12-26 (nothing run)
+
+- The read, traced in `boolean/reduce.rs`: on the planar face arm's line lane the closure `side` asks `vertex_on_plane` for each end of the edge, before `curve_face::cross` and before any trim is read. That goes to `vertex_face_side`, then `decide_vertex_on_plane` with the offset from the face's carrier plane, under `VertexFaceRead::Plane`.
+- An offset in band leaves through `vertex_refusal`'s `VertexRefusal::Offset` arm at once (`side((u, pu))?`). The trim is asked only by `vertex_on_face`, and only for a vertex already read `Zero`, so an in-band vertex far from the face never reaches it.
+- `read_on_plane` (a vertex a split minted) has the same order, and so has the cover's `side` on the curved-carrier lane.
+- Next step: at an in-band offset, ask whether the vertex stands past the band from the face itself before refusing. The two ends' signs also feed `straddle` and `line_side`, so an answer of "clear of the face" needs a value those can take, not only a skipped refusal. What the box and separating screens ahead of this arm make of the pair was not traced.

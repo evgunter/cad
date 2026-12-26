@@ -9,7 +9,7 @@ mod tests {
 
     /// The verdict bits a plate's assertion lands on: its nominal `f64`
     /// verdict, the Monte Carlo lane's verdict tally and its population
-    /// of the asserted web, and — at the certifiable box — what the
+    /// of the asserted web, and — at stop 2's ε/64 scale — what the
     /// requirement decides over the certified leaves, with its masses.
     /// The pins, one per ε row CI gates (1e-6, the default 1e-9, the
     /// least, keyed by `test_utils::eps_row`): the studies are built from `tol.eps()`, so their verdict
@@ -45,7 +45,8 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        );
+        )
+        .expect("nothing stops the run");
         let nominal = match ev.value(p.assertion).map(|v| &v.payload) {
             Some(ValuePayload::Assertion(v)) => {
                 format!("{} {:?}", v.label(), v.clone().map(f64::to_bits))
@@ -185,7 +186,8 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             dials.retry,
             || {
                 let ev: Evaluation<Sym<Interval>> =
-                    evaluate(&p.doc, None, &CancelToken::new(), &opts, tol);
+                    evaluate(&p.doc, None, &CancelToken::new(), &opts, tol)
+                        .expect("nothing stops the run");
                 let refused: Vec<String> = ev
                     .order
                     .iter()

@@ -512,7 +512,7 @@ fn what_a_held_pick_costs() {
         let ids = c.doc.ids().len();
         let mut s = over(c.doc, tol);
         let base = std::time::Instant::now();
-        let _: pncad::document::Evaluation<f64> = pncad::document::evaluate(
+        let _: pncad::document::Evaluation<f64> = editor_core::test_support::evaluate(
             s.committed_doc(),
             None,
             &pncad::document::CancelToken::new(),

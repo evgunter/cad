@@ -53,7 +53,7 @@ use test_utils::{fuzz, vacuity::Exposure};
 const DELTA: f64 = 0.1;
 
 fn run(doc: &ProfileDoc) -> Evaluation<f64> {
-    editor_core::evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
@@ -77,6 +77,7 @@ fn box_node(doc: ProfileDoc, ox: f64, oy: f64, w: f64, h: f64) -> (ProfileDoc, R
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

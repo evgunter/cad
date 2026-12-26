@@ -44,12 +44,16 @@ re-posing that empties a file lowers or drops its row in the same change.
   `pair_section::gap` and `solid_contain`'s `charged`. Each re-posing
   deletes one helper's site. `ruling`'s `before` is band-derived, not a
   rounding charge.
-- `topo::census`, `pierce_span` / `span_reach` / the curve-clear
-  charges: the pierce parameter `r0 / (r0 − r1)` and its reach, charged
-  through the division by the lever. `span_reach` also charges
-  `rounding_charge(|p₀| + len·|t|)`, a world-origin term that grows with
-  the edge's distance from the origin rather than with what it sums
-  (PR 6638's review).
+- `topo::census`, `gap_from_ends` / `reach_from_end`: a quotient by a
+  decided sine, charged as it reads; the pierce and the span readings
+  beside them are re-posed and charge nothing. These two are not
+  re-posable by reading them plainly
+  (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
+- `profile::seg`'s `on_one_line_charged`: the one-line reading of
+  `gaps_apart` and the collinear arm, charged at the spans' lengths,
+  because `profile` bounds no coordinate by the session box
+  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
+  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
@@ -66,6 +70,11 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 
+- `topo::cell_region`, `CHART_ROUNDING` (named so on 2026-12-24; it was read
+  through `ADMISSION_FLOOR` before): how far off its trim a spline face's
+  station is held, for the rounding of the trim's cuts at `f64`. Read at
+  `Interval` the door needs none, which is EMBED's
+  `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,
@@ -281,8 +290,10 @@ band. Three have the shape, all precision-headroom gates this row
 already holds: `profile::seg::resolution_headroom`,
 `profile::sugar::offset_circles`' least lever, and
 `topo::census::span_charge` (`pm_census_span_precision`, of the span
-family above, not named there before). Four are near it and are
-scheduled: `census::span_reach` and `pcurve_cache::incidence_at`'s
+family above, not named there before; removed since with the span
+family's re-posing). Four are near it and are
+scheduled: `census::span_reach` (removed since, with `span_charge`) and
+`pcurve_cache::incidence_at`'s
 charge fraction (here), `pair_section::torus_arms::parallel_torus_arm`'s
 neck (here, with `torus_arms`), and `curve_pair::pose::route`'s arm
 `length + 2Kε`, a pinned `Lever::unsourced` of the sibling units. One
@@ -371,7 +382,7 @@ when it is dispatched; until then it lives in `units.md`.
 | U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
 | U14 | pcurve incidence | 20 | M | Q8 |
 | U16 | mass properties | 10 | M | Q11 |
-| U10 | profile arcs | 7 | M | Q3 |
+| U10 | profile arcs, and since PR 11024 (2026-12-25) `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle`, charged for arcs of 1e5 m and more, whose rows are red without them | 7 + 3 | M | Q3 |
 | U3b | the torus walk | 35 | H | Q5 |
 | U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
 | U7 | the apex gap on a needle cone | 9 | M | Q1 |
@@ -482,7 +493,7 @@ since fixed for the torus by PR 9167 and for the rest by PR 9591).
 - `Rounded::abs` keeps a production caller (`implicit::conic_cone_residual`, read by `curve_face::conic_quadric`); `running::euclidean` keeps `Tracked::net_drift` until the spline-drift unit retires it; `Tracked::rounding` has no reader and goes with that unit.
 - `Rounded::{quotient, select_le_zero, divisor}`, `direction_rounding` and `validate::resolved_as` keep callers (the sine-pose lane's finding); `fan::conditioned` had a second caller in `join.rs`.
 - `running::distance_toward_zero` is read by `topo::cover::holds_points`; the census's U8 ends that caller.
-- U1 (pads, PR 9010): ten of the census's `d` sites are not pads. Each chain starts from a world-coordinate difference, then projects it and takes a norm (9 to 13 roundings at that difference's scale), against about 4.6 the admission floor covers at the box diagonal: `pair_section::torus::{sphere_gap, SphereTorusPose::decide}`'s coaxial tube, `ruling::RuledCylinders::{discriminant, discriminant_slope}`, `cones::against_sphere`, `cone_torus::apex_on_torus`, `curve_face::circle_torus::meridian`, `profile::seg::segment_clear_of_circle`, and `solid_contain`'s torus root slack and `reach_margin`'s incidence. They keep main's charge and are `world-difference-chains-exceed-the-admission-floor-at-the-diagonal` (`sphere_gap` reads the wrong side at the least ε without it). Three more are not pads either: `implicit::circle_sphere_harmonic`'s `lo`/`hi` chain (its bound is divided by the roots' vanishing slope `√(−lo·hi)` in `harmonic_roots_as`), `window::Window::along_b`'s `2ε·|m|` and skew terms (a conic parameter far from zero; the velocities' rounding at the semi-axes' scale), and `geom::carrier_speed`'s `DEFECT_ROUNDING` (a parameter unbounded by the box, read against a steep slope beside a near-pinch). The census's `b` sites `pair_section::farthest`, `pcurve_cache::patch::Patch::over`, `spline_implicit::bracket`'s `next_up` and `cells::Cells::near` are hand-written outward rounding of an `Interval` lane's bound, owed the computation at `Interval`. `pair_section::gap`'s far-centre group goes with U6, whose branches share its `Rounded`. `cones::against_sphere`'s swing is read across four rows, not two.
+- U1 (pads, PR 9010): ten of the census's `d` sites are not pads. Each chain starts from a world-coordinate difference, then projects it and takes a norm (9 to 13 roundings at that difference's scale), against about 4.6 the admission floor covers at the box diagonal: `pair_section::torus::{sphere_gap, SphereTorusPose::decide}`'s coaxial tube, `ruling::RuledCylinders::{discriminant, discriminant_slope}`, `cones::against_sphere`, `cone_torus::apex_on_torus`, `curve_face::circle_torus::meridian`, `profile::seg::segment_clear_of_circle`, and `solid_contain`'s torus root slack and `reach_margin`'s incidence. They keep main's charge and are `world-difference-chains-exceed-the-admission-floor-at-the-diagonal` (`sphere_gap` reads the wrong side at the least ε without it). Three more are not pads either: `implicit::circle_sphere_harmonic`'s `lo`/`hi` chain (its bound is divided by the roots' vanishing slope `√(−lo·hi)` in `harmonic_roots_as`), `window::Window::along_b`'s `2ε·|m|` and skew terms (a conic parameter far from zero; the velocities' rounding at the semi-axes' scale), and `geom::carrier_speed`'s `DEFECT_ROUNDING` (a parameter unbounded by the box, read against a steep slope beside a near-pinch). The census's `b` sites `pair_section::farthest`, `pcurve_cache::patch::Patch::over`, `spline_implicit::bracket`'s `next_up` and `cells::Cells::near` are hand-written outward rounding of an `Interval` lane's bound, owed the computation at `Interval`. `pair_section::gap`'s far-centre group goes with U6, whose branches share its `Rounded`. `cones::against_sphere`'s swing is read across four rows, not two. The first eight of the ten, and `along_b`'s skew, have since lost their charges under the floor at the diagonal (that row's Closed section); `solid_contain`'s two are `solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish`.
 
 **Q1 answered: a plane's stand-off from a point is its one posed reading.** Two designers agreed on their first reports. The census read the needle cone's apex gap as well conditioned over an ill conditioned sine; it is the reverse. `(apex − q)·n` with `q` far along the plane cancels terms the size of `|apex − q|`, so it loses digits exactly where the gap is decided, and its re-posing is already on main: `geom::plane_offset` on `Real::difference_dot` (PR 7411), which `intersect.rs` was never swept onto. Unit: `a-planes-stand-off-from-a-point-is-its-one-posed-reading-in-every-section-arm` (`oneround/apex-gap`, dispatched). **The class**, for every unit after it: a far-stated datum's offset spelled by hand, over a definite but small sine, is not a site with no re-posing; the offset is read through the door. Two other sites of the shape were found this week (a vertex on a grazing section plane; `torus_arms::{square_pose, square_folds}`'s fold drift) and the sine-pose lane is asked which reading each takes.
 
@@ -541,3 +552,32 @@ terms.
 It is re-posed as a move in metres and holds no charge, no `turning` and
 no `toward_zero`. The lines above that name it (the charges, `e_r1` and
 `e_r2` over `rho`, and its share of U6) have no site left there.
+
+## 2026-12-24: `one_curve_gap`'s charge cannot go while an ellipse is held on its arc
+
+PR 9580's admission floor covers a gap between two conics held at their
+centres. The stored extent bounds their radii, and the chain's own count,
+`15.1u·(m_e + m_f) + 5u·g`, then fits the floor's `32·u·D`. It does not
+cover an ellipse held on its arc: that one is asked its anchor alone
+(`Ellipse::stored_extent`; `session_box.rs`'s row admits one with
+semi-axes twice the bound), and production mints it
+(`geom_brep::mapped::placed_ellipse`). Its offset to its constant rounds
+at its semi-axis, which nothing bounds:
+`the_one_curve_gap_holds_a_derived_centres_rounding` is a pair at 1e9 m
+that the bare gap reads one and that stand over 1e-9 apart. So the charge
+stays.
+
+The charge itself can pass the band, which has its own row:
+`the-one-curve-readings-charge-reads-one-far-ellipse-as-two-curves`.
+
+What does not wait for either: a gap proven zero is one curve, with no
+charge added (`pose::one_curve`).
+
+## 2026-12-25: an open conic's two (PR 10418)
+
+- `geom_brep::intersect::conic_arc`, `ConeTilt::parabolic` (class `pose`):
+  whether `K` is an exact parabola's zero, read at `8u·m²`. A `K` left at its
+  rounding gives a weight wider than a point at an enclosure, which a carrier
+  does not hold.
+- `topo::chord_join`, `cut_arc` (`re-pose`): whether a chord's end is at a
+  knot of its arc. A site that stated the knot it stands on would need none.

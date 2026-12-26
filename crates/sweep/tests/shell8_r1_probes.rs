@@ -344,16 +344,14 @@ fn r1_a_part_inside_another_solids_void() {
 }
 
 // ---------------------------------------------------------------------
-// Claim 6 — the lift's door
+// Claim 6 — the offset door
 // ---------------------------------------------------------------------
 
 /// **A box beside a vessel, opened on the VESSEL's void ceiling.** The
-/// lift's door must be the vessel's minted thin solid's — axial — not
-/// the body's, which is neither planar nor axial. If the lift read the
-/// whole result the vessel's cylindrical counterpart would take the
-/// general door and the rim would not land.
+/// offset door must be the vessel's own, axial, and not the body's, which
+/// is neither planar nor axial.
 #[test]
-fn r1_the_lift_door_is_the_designated_faces_solids() {
+fn r1_the_offset_door_is_the_designated_faces_solids() {
     let (r, h, t1, t2) = (1.0, 2.0, 0.2, 0.05);
     let hollow_vessel = topo::shell(
         &finished("the operand", vessel(r, h), tol()),
@@ -390,7 +388,7 @@ fn r1_the_lift_door_is_the_designated_faces_solids() {
     .expect("the vessel's void ceiling opens beside a box")
     .body;
     println!(
-        "[r1] lift beside a box: solids={} shells={} volume={:.12}",
+        "[r1] opened beside a box: solids={} shells={} volume={:.12}",
         opened.solids().count(),
         opened.shells().count(),
         volume(&opened)

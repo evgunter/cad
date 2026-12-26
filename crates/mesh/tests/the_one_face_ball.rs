@@ -198,7 +198,7 @@ fn a_wrap_tip_cap_meshes_off_its_rim() {
             "hemisphere",
             one_wrap_edge(hemisphere(), NORTH),
             (2.0 * PI / 3.0, 3.0 * PI),
-            0xeafa_4aac_a981_9d9a_u64,
+            0x27ce_f28f_7c03_6aec_u64,
         ),
         (
             "cone",

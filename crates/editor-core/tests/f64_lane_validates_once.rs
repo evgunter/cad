@@ -13,7 +13,8 @@
 
 use crate::corpus::documents;
 
-use editor_core::{CancelToken, EvalOptions, Node, ValuePayload, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, ValuePayload};
 use geom_core::Tol;
 use profile::test_support::{decided_facts, stored_scalars};
 use profile::{SketchPlane, ValidatedProfile};
@@ -162,7 +163,7 @@ fn a_default_interval_evaluation_of_an_extruded_copied_arc_builds() {
     use geom_core::Interval;
     let mut r = Recorder::new();
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([-79.674_068_761_865_71, -8.743_422_184_344_226])),
+        ProgramStep::Start(len2([-79.674_068_761_865_71, -8.743_422_184_344_226])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([-79.456_229_843_363_16, -7.494_651_585_468_935])),
             b: scl(1.649_230_685_601_469_6),
@@ -170,13 +171,14 @@ fn a_default_interval_evaluation_of_an_extruded_copied_arc_builds() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let tol = Tol::witness();
     let at = |doc| {

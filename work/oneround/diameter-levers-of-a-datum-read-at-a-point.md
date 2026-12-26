@@ -54,7 +54,7 @@ Out of class (a datum of the whole span):
 
 **The second sweep: the point doors and `.lever_from(`**, production code (not `#[cfg(test)]` modules, rows, fuzz or probe files): 53 sites on PR 7294's tree before it merged main `9863cf938e`, read for this row and cited by function, since the lines move with every merge.
 
-- **In class, fixed by PR 7294:** `ring_path.rs` `spline_crossings`' ruling/segment arm (the chord `from → to`) and its iso arm (`IsoPiece::travel`, the chord between the piece's ends on this branch, `edge_extent_inf` on main since PR 7228). The rows are `ring_path::crossing_reach_rows`; red at the chord and at half the reach.
+- **In class, fixed by PR 7294:** `ring_path.rs` `spline_crossings`' ruling/segment arm (the chord `from → to`) and its iso arm (`IsoPiece::travel`, the chord between the piece's ends on this branch, `edge_extent_inf` on main since PR 7228). The reading, and its rows, went when a meeting came to say whether it crosses (`curve_pair::MeetingKind`).
 - **In class, left:** `crates/topo/src/ring_path/spline_wall.rs` `IsoPiece::reach`, the arm of an arrival's lean. The lean is a cosine read where the piece stops, levered at `IsoPiece::travel().0`, folded with the stop's bend radius. Since PR 7228 that is `edge_extent_inf` from below; on this branch before it, the chord. The reach from the stop is what the lean moves over.
 - **Out of class, a direction with no point:** `crates/topo/src/cover.rs` `face_extent_below` (added by PR 7228), the largest boundary edge's `edge_extent_inf`. It levers a planar face's normal read as a unit direction (`separating::planar_axis`, `boolean/reduce.rs` `vertex_face_side`).
 - **In-class candidate, not yet read to its consumer:** `crates/sweep/src/blend/battery.rs` `extent_of`. `points_diameter` of the rim's samples levers "what is read along the edge", the chain's G1 at a shared vertex (its caller's comment). The G1 is read at the vertex, whose reach can be shorter than the diameter. The verdict's direction is not yet read.
@@ -66,12 +66,14 @@ Out of class (a datum of the whole span):
 - **Not in class: a wedge reach from the edge's middle.** `wedge_reach.rs` and `pcurves/decision.rs` `edge_reach` read the faces' points from the edge's middle (the wedge levers this row excluded at the start).
 - **Not classified here: a region read from a pivot.** Its pivot has to be checked against where the datum is read: `boolean/join.rs` (`:1488`, `:3208`, `:3225`, `:4238`), `boolean/section_cert.rs` (`:1247`, `:1314`, `:1393`), `boolean/trace.rs:357`, `geom-brep` `locus.rs:580`, `:615`, `intersect.rs:551`, `:2410`, `carrier_eq.rs:839`, `pair_section/torus.rs:147`, `pair_section/cones.rs` (`:180`, `:221`, `:459`, `:673`), and `props/curved.rs:6582`. Each names an apex, anchor, frame origin or foot. Most read a datum at that same point (a cone's pose readings from its apex), but this row has not checked each.
 
-**Open, scheduled here: `spline_crossings`' arc arm has no row.** The arc arm reads the arc's reach from the meeting (`√2` at a half turn's middle). Its old arm, the arc length (`π`), and the diameter (`2`) survive every `ring_path` row and the eight slow ring suites.
+**Closed: `spline_crossings` has no arc arm.** It counts the meetings that `curve_pair` says cross, and levers nothing. What was found of the arm, while it was open:
+
+The arc arm reads the arc's reach from the meeting (`√2` at a half turn's middle). Its old arm, the arc length (`π`), and the diameter (`2`) survive every `ring_path` row and the eight slow ring suites.
 
 - **What is known.** No pose found reaches the crossing reading with those levers deciding differently:
   - The review's: a unit half turn met at its middle by a straight spline tilted out of its plane. `meet` escalates on `curve_pair_meet_stretch`: two in-band meetings `3.2·10⁻⁶` apart, before the crossing is read.
   - PR 7294's: the same half turn met in its plane by a cubic bent to the circle, `(1 − v²/2 + s·v + K·v³, v, 0)`, at `K` from 50 to 500 and `s` from `5·10⁻³` to `10⁻²`, under the band `(10⁻³, 10⁻²)`. `meet` escalates on `curve_pair_walk_pair_gap`, `curve_pair_meet_window` or `curve_pair_meet_stretch`, or says nothing.
-  - The same cubic against a straight piece does reach the reading and decides cleanly (`crossing_reach_rows`). So what stops the arc is `meet`'s conic-against-spline reader, not the lever.
+  - The same cubic against a straight piece does reach the reading and decides cleanly. So what stops the arc is `meet`'s conic-against-spline reader, not the lever.
 - **What is not excluded.** A pose whose curves match curvature well enough to pass the stretch and window rules, and still meet at a sine between `ε/(2r)` and `ε/(√2·r)`.
 - **The bound swap is unkillable at a circle piece**: its cover is exact, so its two bounds are one.
 
