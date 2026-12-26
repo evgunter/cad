@@ -9,3 +9,6 @@ R1 = Opus, R2 = Opus, a concurrent pair.
 Implementer: cloud session, served by claude-opus-5-6 (its `last_served_model`).
 Dispatched 2026-12-26 07:09:35 UTC, first report 08:24:48, second (after
 the rule on `along`'s point) 09:08:54.
+
+Reports in, 2026-12-26: R1 delivered 10:14 (3,712 s, 183,985 tokens), R2 11:08 (6,958 s, 230,238 tokens), both on the frozen head fcd47c83dae.
+Blinding byte 225 (even: R1 = A; odd: R2 = A). `repeat-one-fillet/A.md`, `B.md`: the stripped reports.
