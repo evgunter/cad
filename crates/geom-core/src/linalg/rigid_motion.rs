@@ -293,8 +293,10 @@ use crate::tolerance::{RoundingReach, Tol};
 
 /// The bound the suites hold every stored frame to, in units of roundoff
 /// ([module docs](self), "The mint invariant"): a statement of what
-/// construction keeps, read by nothing.
+/// construction keeps, read by the suites alone.
 #[cfg(any(test, feature = "test-support"))]
+// work-bound: unspendable — it bounds no loop: a count of roundoffs that
+// the suites compare a stored frame with
 pub(crate) const MINT_UNITS: u32 = 4;
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed

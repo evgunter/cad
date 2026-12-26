@@ -1364,9 +1364,6 @@ BOUND_AS = {
     # it keeps.
     "LoftStrut": "LoftMatch.struts",
     "PinRefusal": "EditError.variant",
-    # What a frame fails to be a placement crosses as the refusal of
-    # the door that met it, on `EditError.variant`.
-    "FrameFault": "EditError.variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -3331,7 +3328,7 @@ NOT_BOUND = {
     "Member": INTERIOR,
     # One placing node on a `Member`'s chain: interior with it.
     "Placing": INTERIOR,
-    # The one thing `Frame::rotate_then_translate` refuses, and the
+    # The one thing `editor_core::rotate_then_translate` refuses, and the
     # only thing `EditError::PlacementAxis` converts from — a type so
     # that no other node refusal can reach a caller wearing the axis's
     # words. Python never holds one: the constructor raises EditError
@@ -3439,13 +3436,11 @@ NOT_BOUND = {
     "ShellOrientation": INTERIOR,
     # The rigid-motion WITNESS — a frame's origin and right-handed
     # orthonormal triple, minted where its axes were decided or by a
-    # construction that keeps it rigid. Python never holds one: a
-    # `Frame` is minted into one behind the door that takes it
-    # (`Frame.rotate_then_translate` and its siblings), and a placement's
-    # motion is minted or decided at `evaluate`. What crosses is the
-    # refusal when a frame's axes span no plane (`FrameError.variant`)
-    # and a placement's motion refusal (`motion`) — never the witness
-    # itself.
+    # construction that keeps it rigid. A Python `Frame` wraps one and
+    # reads its columns out, and the type crosses under no name of its
+    # own. A placement's motion is minted or decided at `evaluate`; what
+    # crosses there is its refusal (`motion`), as `FrameError.variant` is
+    # the refusal of a frame's axes that span no plane.
     "RigidMotion": INTERIOR,
     # The evaluation environment, and the entry that had been on the
     # WRONG side of the line: it was listed as a `G1` gap on the
