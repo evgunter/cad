@@ -47,8 +47,7 @@ Rows: branch `attempts/review-ladder-sites-4`. "Undo" below means the site's lad
    | undo | run / cut in a plane / shell side / insides | red: 188 / 201 / 97 / 88 parted |
    | undecided reading and its record dropped | run / cut in a plane / shell side / insides | red: 238 / 228 / 538 / 961 wrong |
    | the same, on a curved face only | **cut in a wall** | red: **314 wrong, 115 of them certify** |
-   | a point's ladder stops at a kept rung | run / cut in a plane | red: 399 / 434 refuse |
-   | the ladder stops at a kept rung, at box and point | shell side / insides | red: 470 / 166 refuse |
+   | a member's ladder alone stops at a kept rung | run / cut in a plane / shell side / insides | red: 399 / 434 / 470 / 166 refuse |
    | one shell's inside answer flipped | insides | **green**; three `pieces` tests go red |
 
    So each row sees a member that refuses, the wall's half excepted: the row stops at the plane first. The three pins of an answer past a kept rung go red when it stops there.
