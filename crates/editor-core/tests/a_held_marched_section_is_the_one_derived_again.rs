@@ -40,7 +40,7 @@ fn two_crossing_rods_are_cut_over_a_box_with_the_check_on() {
     )
     .0;
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -75,7 +75,7 @@ fn two_crossing_rods_are_cut_over_a_box_with_the_check_on() {
         *radius = Formula::named(name(), Dimension::Length);
     }
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![across],
+        loops: vec![across.into()],
         ids: Vec::new(),
         on: Some(editor_core::DrawnOn {
             frame: back,
