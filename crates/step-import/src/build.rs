@@ -11,7 +11,8 @@
 //! 1. **Selection.** Each edge's description is read off its two faces'
 //!    surfaces at the file band ([`FileBand`]), the printed carrier only
 //!    choosing the component: a spline wall's boundary column or row it
-//!    repeats, the section of two distinct surfaces, their tangency, a
+//!    repeats, or runs along a piece of where a second wall's does too, the
+//!    section of two distinct surfaces, their tangency, a
 //!    periodic face's wrap edge, or a curve one surface holds.
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
@@ -33,8 +34,8 @@
 //!    refuses as spent.
 //! 3. **Vertices.** Each vertex is the root of a surface around it along
 //!    a built carrier through it that the surface does not hold
-//!    ([`topo::root_along`]), else the foot of the printed point on its
-//!    one carrier; the move from the printed point is read at the file
+//!    ([`topo::root_along`]), or the end of a wall's side that it stands
+//!    at, else the foot of the printed point on its one carrier; the move from the printed point is read at the file
 //!    band and reported where it passes rounding.
 //! 4. **Parameters.** Each edge's interval is its built ends read on its
 //!    built carrier by the carrier's own inverse.
