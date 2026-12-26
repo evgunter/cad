@@ -1402,16 +1402,8 @@ fn served_pair(
         }
         return Err(match carried {
             Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::SsiError::Escalated { decision, cause },
-            ))) => escalated_at(
-                file,
-                (BuiltEntity::Edge, id),
-                match decision {
-                    geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
-                    _ => BuildQuestion::Meeting,
-                },
-                cause,
-            ),
+                geom_brep::SsiError::Escalated { cause, .. },
+            ))) => escalated_at(file, (BuiltEntity::Edge, id), BuildQuestion::Meeting, cause),
             Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
             Err(e) => match e.ran_out() {
                 Some(out) => spent(

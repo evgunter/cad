@@ -5257,7 +5257,7 @@ impl CubeEnd {
 /// the geometry's, not the march's, as the chart chain's node ends are
 /// (`node_ends`): a trace reads it so, and so does every reader of its
 /// tube, the edge certificate at rest among them, which holds no march;
-/// nothing of it is stored but the half-widths. An end the slab cuts at
+/// nothing of it is stored but the half-widths. An end the region cuts at
 /// the node is the node's end too: the arcs meeting there are the
 /// cube's. Every other end is read as an arc's, and so is one whose end
 /// link the widest cube does not hold: the chain has no box there that

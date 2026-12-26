@@ -58,21 +58,6 @@ impl fmt::Display for AdoptionCandidate {
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
-/// What [`BuildQuestion::SectionExit`] asks.
-pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
-     edge's own end";
-
-/// **Whether a section's march has left the edge's own ball, read at the
-/// run's band**. Where a step of the march lands is the march's own, no size
-/// of the geometry, and it moves with the band: another tolerance usually
-/// decides it, and no tolerance is known to, a smaller one included. So it
-/// ends in that and in no value.
-const SECTION_EXIT_READING: LeverOnly = LeverOnly {
-    lever: "import at another tolerance: where the march's steps land beside the edge's end \
-            moves with it, so most decide this and neither a smaller nor a larger one is sure \
-            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
-};
-
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
 /// call (two surfaces nearly tangent, an end nearly at a third surface)
@@ -133,10 +118,6 @@ pub enum BuildQuestion {
     /// Whether the surfaces of an edge the file's band reads tangent
     /// touch along it: only their touching answers it.
     Tangency,
-    /// Whether the march of the section of the edge's surfaces has left the
-    /// ball it is marched in, which ends at the edge's own ends: another
-    /// tolerance may answer it, and none is sure to.
-    SectionExit,
     /// Whether an edge's surfaces cross along the circle it is an arc of:
     /// only their crossing there answers it.
     Crossing,
@@ -149,7 +130,6 @@ impl BuildQuestion {
             Self::Meeting => BUILD_SUBJECT,
             Self::Tangency => TANGENCY_SUBJECT,
             Self::Crossing => CROSSING_SUBJECT,
-            Self::SectionExit => SECTION_EXIT_SUBJECT,
         }
     }
 
@@ -159,7 +139,6 @@ impl BuildQuestion {
             Self::Meeting => BUILD_READING.recourse(arm, at),
             Self::Tangency => TANGENCY_READING.recourse(arm, at),
             Self::Crossing => CROSSING_READING.recourse(arm, at),
-            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }

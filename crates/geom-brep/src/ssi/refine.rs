@@ -343,11 +343,8 @@ where
 /// the midpoint does not settle and the surfaces are near tangent there.
 /// Where nothing halves: [`SsiError::ShortBranchUncertified`] in the
 /// polyline's length where every gap's half falls in the band, bounded
-/// by the lane ([`BranchBound::of_lane`]). Otherwise, on the ℝ³ lane,
-/// [`SsiError::RefinementExhausted`] stopped with nothing to halve, the
-/// slab's limit as its refusal ([`SsiError::TraceUnresolved`]); on a
-/// chart lane, [`SsiError::MarchShortOfFit`], counting what each gap's
-/// midpoint did.
+/// by the lane ([`BranchBound::of_lane`]). Otherwise
+/// [`SsiError::MarchShortOfFit`], counting what each gap's midpoint did.
 pub(crate) fn fit_minimum<const M: usize, const N: usize, S>(
     sys: &S,
     mut states: Vec<[f64; N]>,
@@ -416,27 +413,12 @@ where
                 bounded_by: BranchBound::of_lane::<N>(),
             });
         }
-        return Err(match BranchBound::of_lane::<N>() {
-            BranchBound::Slab => SsiError::RefinementExhausted {
-                stop: RefineStop::NothingToHalve {
-                    in_band: halves_in_band,
-                    unsettled,
-                    off_domain,
-                },
-                samples: states.len(),
-                refusal: Box::new(SsiError::TraceUnresolved {
-                    samples: states.len(),
-                    step: gaps.first().map_or(0.0, |&i| chord(&states, i)),
-                }),
-                earlier: Vec::new(),
-            },
-            BranchBound::Wall => SsiError::MarchShortOfFit {
-                samples: states.len(),
-                in_band: halves_in_band,
-                unsettled,
-                off_domain,
-                reading,
-            },
+        return Err(SsiError::MarchShortOfFit {
+            samples: states.len(),
+            in_band: halves_in_band,
+            unsettled,
+            off_domain,
+            reading,
         });
     }
     Ok(states)
@@ -939,7 +921,7 @@ mod tests {
     /// the vertex, 1 from the chord's midpoint, as a sample, which the
     /// fit and the certificate decide. Two states the band apart are too
     /// short to halve: the sized refusal in their length, bounded by the
-    /// lane (ℝ³, the slab).
+    /// lane (ℝ³, the region).
     #[test]
     fn the_fits_minimum_halves_to_four_keeping_every_settled_midpoint() {
         use super::fit_minimum;
@@ -966,7 +948,7 @@ mod tests {
             Err(SsiError::ShortBranchUncertified {
                 length,
                 limb: None,
-                bounded_by: BranchBound::Slab,
+                bounded_by: BranchBound::Region,
                 ..
             }) => assert!((length - 2e-9).abs() < 1e-18, "its length {length:e}"),
             other => panic!("two states the band apart: expected the sized refusal, got {other:?}"),
@@ -976,8 +958,8 @@ mod tests {
     /// **A midpoint that does not settle is read by the transversality
     /// decision at the gap's chord midpoint.** Across the hole, where the
     /// surfaces cross at a right angle, the gap is one nothing halves:
-    /// the fit's minimum stops with nothing to halve, one gap unsettled,
-    /// the slab's limit its refusal; refinement counts it and halves the
+    /// the fit's minimum stops with nothing to halve, one gap unsettled;
+    /// refinement counts it and halves the
     /// rest. Across the sliver between the two lines `0.1` apart, the
     /// surfaces are tangent at the chord's midpoint, and both refuse
     /// there by the transversality decision, whose ending is the clearer
@@ -991,19 +973,13 @@ mod tests {
         let ctx = kernel_ctx(band);
         let sys = GraphR3(holed);
         match fit_minimum(&sys, vec![[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0]], &ctx, band) {
-            Err(SsiError::RefinementExhausted {
-                stop:
-                    RefineStop::NothingToHalve {
-                        in_band: 0,
-                        unsettled: 1,
-                        off_domain: 0,
-                    },
-                refusal,
+            Err(SsiError::MarchShortOfFit {
+                samples: 2,
+                in_band: 0,
+                unsettled: 1,
+                off_domain: 0,
                 ..
-            }) => assert!(
-                matches!(*refusal, SsiError::TraceUnresolved { .. }),
-                "the slab's limit: {refusal:?}"
-            ),
+            }) => {}
             other => panic!("across the hole: expected nothing to halve, got {other:?}"),
         }
         let states: Vec<[f64; 3]> = [-0.8, -0.4, 0.4, 0.8].map(|x| [x, 0.0, 0.0]).to_vec();

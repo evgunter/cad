@@ -57,3 +57,10 @@ refuses at the march's exit.
 
 Both files get past these edges at each ε above, with the pose levers still
 read off the edge's own region.
+
+## 2026-12-26: the march's exit is answered (`ssi/region-bounds-the-search`)
+
+A march ends at the crossing of the ball, wherever its steps land, and
+decides no margin there, so "whether the march ... has gone past the
+edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
+gone). What is left of this row is the sweep cell (`ruling_cut`).

@@ -389,7 +389,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    parallel-but-OFFSET one both cut a QUARTIC, classified on the sweep \
                    along the cone's rulings \
                    over the operation's region and marched in ℝ³ on the IMPLICIT PAIR \
-                   from the count's witnesses (geom_brep::ssi::cone_ruled_ssi), the cone \
+                   from the count's witnesses (geom_brep::PairSection::carry), the cone \
                    read as the double cone through its elevation; an arc that ends at a \
                    node (the apex on the cylinder, or a crossing tangency) is classified \
                    and not marched",
@@ -421,7 +421,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    sweep along one cone's rulings over the operation's region, its \
                    tangency the sweep's double root decided on the rulings' clearance \
                    ceiling, and marched in ℝ³ on the IMPLICIT PAIR from the count's \
-                   witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
+                   witnesses (geom_brep::PairSection::carry), both cones read through \
                    their elevations; an arc that ends at a node (one apex on the other \
                    cone, or a crossing tangency) is classified and not marched; two \
                    cones through one apex are not classified here, and two of one \
@@ -436,7 +436,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    tangencies decided in closed form first (the centre's distance from \
                    each of the cone's lines in its meridian plane against the radius), \
                    and marched in ℝ³ on the IMPLICIT PAIR from the count's witnesses \
-                   (geom_brep::ssi::cone_ruled_ssi); an apex on the sphere is \
+                   (geom_brep::PairSection::carry); an apex on the sphere is \
                    classified, a node or a touch, and not marched; the coaxial pose is \
                    the closed form's (cone_sphere_section)",
         },
@@ -4069,7 +4069,7 @@ fn coaxial_cone_sphere<T: Decide>(
             return Err(SectionError::RoutesToGeneralRung {
                 pair: "cone×sphere",
                 why: "a sphere whose centre is off the cone's axis cuts a QUARTIC, which \
-                      the general rung marches (ssi::cone_ruled_ssi)",
+                      the general rung marches (PairSection::carry)",
             });
         }
     }

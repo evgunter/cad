@@ -19,7 +19,7 @@
 
 use crate::shared::surf;
 use crate::shared::tol::{band, eps};
-use geom_brep::ssi::{self, BranchEnd, SsiDomain, SsiError};
+use geom_brep::ssi::{self, BranchEnd, SsiError, SsiScale};
 use geom_core::{Point3, Vec3};
 
 /// The accounting floor this file's floor-clamped fixture plants, **in
@@ -33,7 +33,7 @@ fn sphere() -> Surface {
 
 type Surface = geom::Surface<f64>;
 
-fn run(cyl: Surface, d: SsiDomain) -> Result<geom_brep::SsiOutcome, SsiError> {
+fn run(cyl: Surface, d: SsiScale) -> Result<geom_brep::SsiOutcome, SsiError> {
     ssi::cylinder_sphere_ssi(&cyl, &sphere(), d, band())
 }
 
@@ -50,9 +50,7 @@ fn a_loop_smaller_than_the_seed_floor_is_found_or_refused_typed() {
         ),
         radius: geom::Radius::fixture(0.008, geom_core::Tol::witness()),
     };
-    let d = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.5,
+    let d = SsiScale {
         extent: 2.0,
         floor_scale: 1.0,
     };
@@ -81,21 +79,20 @@ fn a_loop_smaller_than_the_seed_floor_is_found_or_refused_typed() {
     }
 }
 
-/// The same pair with the domain center dithered so the loops straddle
-/// subdivision-cell boundaries instead of sitting at symmetric centers.
+/// The pair's ball is cut in half at its centre and the halves cut
+/// again, so a cylinder off both axes puts its loops across cell
+/// boundaries instead of at symmetric centers.
 #[test]
 fn a_loop_straddling_cell_boundaries_is_found_or_refused_typed() {
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(
-            Point3::new(0.03, 0.0, 0.0),
+            Point3::new(0.0163, 0.0261, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
-    let d = SsiDomain {
-        center: Point3::new(0.0137, -0.0261, 0.0407),
-        half_extent: 1.47,
+    let d = SsiScale {
         extent: 1.9,
         floor_scale: 1.0,
     };
@@ -104,7 +101,7 @@ fn a_loop_straddling_cell_boundaries_is_found_or_refused_typed() {
             assert_eq!(
                 out.branches.len(),
                 2,
-                "SILENT MISS under a dithered domain: got {} (exhaustiveness {:?})",
+                "SILENT MISS off the axes: got {} (exhaustiveness {:?})",
                 out.branches.len(),
                 out.exhaustiveness
             );
@@ -113,38 +110,9 @@ fn a_loop_straddling_cell_boundaries_is_found_or_refused_typed() {
     }
 }
 
-/// Reproduce the reported seed count on the one-loop slab (the
-/// floor-refusal fixture's domain, healthy floor).
-#[test]
-fn one_loop_slab_seed_count_reproduces() {
-    let cyl = Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.03, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
-    };
-    let d = SsiDomain {
-        center: Point3::new(0.03, 0.0, 0.996),
-        half_extent: 0.2,
-        extent: 0.4,
-        floor_scale: 1.0,
-    };
-    match run(cyl, d) {
-        Ok(out) => println!(
-            "one-loop slab: seeds = {}, branches = {}, exhaustiveness = {:?}",
-            out.seeds,
-            out.branches.len(),
-            out.exhaustiveness
-        ),
-        Err(e) => println!("one-loop slab refused: {e}"),
-    }
-}
-
 /// My own floor-refusal variant on the tiny pair.
 ///
-/// **The clamp is stated in metres.** `SsiDomain::floor` is
+/// **The clamp is stated in metres.** `SsiScale::floor` is
 /// `SSI_FLOOR · band.zero() · floor_scale`, so a literal scale names a
 /// different width at every ε — the `1.0e8` this row carried is 0.1 m at
 /// the compiled default and **1e-4 m at ε = 1e-12**, which is *below*
@@ -164,11 +132,9 @@ fn the_tiny_pair_floor_variant_refuses_typed() {
         ),
         radius: geom::Radius::fixture(0.008, geom_core::Tol::witness()),
     };
-    let d = SsiDomain {
-        center: Point3::new(0.01, 0.0, 0.9999),
-        half_extent: 0.05,
+    let d = SsiScale {
         extent: 0.1,
-        floor_scale: SsiDomain::floor_scale_for(FLOOR_CLAMP_METRES, band()),
+        floor_scale: SsiScale::floor_scale_for(FLOOR_CLAMP_METRES, band()),
     };
     match run(cyl, d) {
         Err(SsiError::ExhaustivenessInconclusive(_)) => {}

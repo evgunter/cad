@@ -88,7 +88,7 @@ use crate::recourse::{RefusedArm, RefusedSide, SizedDecision};
 pub const SSI_FLOOR: f64 = 1.0;
 
 /// The seed-generation floor, as a fraction of the caller's named
-/// **extent** (not of ε — see `SsiDomain::seed_floor`): a seed only has
+/// **extent** (not of ε — see `SsiScale::seed_floor`): a seed only has
 /// to land in Newton's basin, whose size is a property of the geometry.
 pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 
@@ -488,7 +488,7 @@ impl FloorRefusal {
     }
 }
 
-/// The ℝ³ lane's floor is finer than the slab's coordinates resolve:
+/// The ℝ³ lane's floor is finer than the pair's coordinates resolve:
 /// the geometry sits too far from the origin for ε.
 pub(super) const R3_SCALE: SizedDecision = SizedDecision {
     lever: "move the geometry nearer the origin, within the model's size range, where its \

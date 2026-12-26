@@ -410,8 +410,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
 
     /// **The region the pose was read across**, which holds every
     /// section point the operation can use: the ball the ruling sweep
-    /// cuts the section by and the march ends at, its cube the march's
-    /// domain.
+    /// cuts the section by and the march ends at.
     pub fn region(&self) -> ExtentBall<T> {
         self.region
     }

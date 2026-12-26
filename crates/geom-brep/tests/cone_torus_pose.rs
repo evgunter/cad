@@ -30,7 +30,7 @@ use core::f64::consts::{FRAC_PI_4, FRAC_PI_6, TAU};
 use geom::Surface;
 use geom_brep::ssi::{self, SsiError};
 use geom_brep::{
-    ApexContact, Components, ConeTorusPose, KtStance, PairPose, SectionError, SectionRead, TorusGap,
+    ApexContact, Components, ConeTorusPose, KtStance, SectionError, SectionRead, TorusGap,
 };
 use geom_core::{Point3, Vec3};
 
@@ -148,8 +148,7 @@ fn tangent_row(lower: bool) {
         );
         assert!(pose.tangency().is_some(), "the pose names its tangency");
     }
-    let domain = PairPose::ConeTorus(decided(&k, &t)).domain();
-    let got = ssi::cone_torus_ssi(&k, &t, domain, band());
+    let got = ssi::cone_torus_ssi(&k, &t, band());
     assert!(
         matches!(
             got,
@@ -238,7 +237,7 @@ fn an_apex_on_the_torus_reads_node_or_touch_as_the_torus_crosses_it() {
             matches!(section, Err(SectionError::RoutesToGeneralRung { .. })),
             "{name}: the section refuses typed: {section:?}"
         );
-        let got = ssi::cone_torus_ssi(&k, &t, PairPose::ConeTorus(pose).domain(), band());
+        let got = ssi::cone_torus_ssi(&k, &t, band());
         assert!(
             matches!(got, Err(SsiError::UnsupportedCertificate { .. })),
             "{name}: the door does not march it: {got:?}"
@@ -273,13 +272,7 @@ fn a_ruling_in_the_tangent_plane_at_the_apex_refuses() {
         matches!(&gate, Ok(r) if !r.implemented),
         "the gate does not serve it: {gate:?}"
     );
-    let domain = geom_brep::ssi::SsiDomain {
-        center: Point3::origin(),
-        half_extent: 3.5,
-        extent: 7.0,
-        floor_scale: 1.0,
-    };
-    let got = ssi::cone_torus_ssi(&k, &t, domain, band());
+    let got = ssi::cone_torus_ssi(&k, &t, band());
     assert!(
         matches!(got, Err(SsiError::UnsupportedCertificate { .. })),
         "the door does not march it: {got:?}"
@@ -352,7 +345,7 @@ fn a_coaxial_cone_is_read_elsewhere() {
     );
     let read = geom_brep::pair_section(&k, &t, None, None::<geom_core::NoLane>, band());
     assert!(matches!(read, Ok(SectionRead::Elsewhere(_))), "{read:?}");
-    let got = ssi::cone_torus_ssi(&k, &t, PairPose::ConeTorus(pose).domain(), band());
+    let got = ssi::cone_torus_ssi(&k, &t, band());
     assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
 }
 
@@ -459,7 +452,7 @@ fn the_meridian_triangles_cone_crosses_its_torus_certified() {
     };
     assert!(matches!(section.components(), Components::Marched));
     {
-        let out = ssi::cone_torus_ssi(&k, &t, section.pose().domain(), band())
+        let out = ssi::cone_torus_ssi(&k, &t, band())
             .unwrap_or_else(|e| panic!("the door marches the crossing: {e}"));
         eprintln!(
             "the meridian cone: {} branches, {} cells examined",
@@ -518,8 +511,7 @@ fn a_cone_clear_of_the_torus_finds_nothing() {
     assert!(least > 1.0, "the oracle: the torus stands clear ({least})");
     let pose = decided(&k, &t);
     assert!(matches!(gap(&pose), TorusGap::Transverse));
-    let out = ssi::cone_torus_ssi(&k, &t, PairPose::ConeTorus(pose).domain(), band())
-        .unwrap_or_else(|e| panic!("{e}"));
+    let out = ssi::cone_torus_ssi(&k, &t, band()).unwrap_or_else(|e| panic!("{e}"));
     assert!(out.branches.is_empty(), "no branch");
 }
 
