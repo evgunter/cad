@@ -24,3 +24,17 @@ composed through the nearest frame they share". Done when
 the plate and bolt of DESIGN's mate example, the plate placed over a
 box, the bolt's relative motion as wide as the mate's own width and no
 wider.
+
+## Read 2026-12-26 (nothing run)
+
+Whether `relative` can walk to a nearer frame with what it holds today: no.
+`Frame<T>` (`crates/editor-core/src/eval/framed.rs`) is `Own` or one
+`Map(Arc<RigidMotion<T>>)`, and `Frame::moved` composes the new motion onto
+the old map at once, so the parent frame is not kept. The only sharing
+`Frame::relative` sees is `Frame::same`, by `Arc::ptr_eq` on the whole map.
+`Frame::relative` now calls `RigidMotion::relative`
+(`crates/geom-core/src/linalg/rigid_motion.rs`), which is still
+`a.inverse()?.compose(b)?`; its doc cites `[placement.frame]`, but the
+frame shared is whichever one the two maps were composed to.
+So the next step is the representation: `Frame` has to keep its chain (a
+parent and a step) before `relative` can stop at a common one.

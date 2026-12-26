@@ -965,8 +965,11 @@ which is what actually moves the number.
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_sense | the old carrier's plane normal (a circle's `axis`, a spiric's `u_ref`) against the section curve's, a cosine of unit vectors levered at the body's radial extent | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_side | the old generator's midpoint's distance from the moved pair's second line less its distance from the first | m | OK (new in OFFSET conic arc) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_sense | the old line's unit direction against the chosen one's, a cosine levered at the body's radial extent | m | OK (new in OFFSET conic arc) |
-| offset_axial.rs (`forward_window`) | offset_axial_edge_turn | the turn-kept span less the read one, `keep_turn(s_old, t₁ − t₀) − (t₁ − t₀)` (radians, zero or whole turns) levered at the carrier's speed ceiling (`param_speeds`: a circle's radius; a spiric's `r(R − r)/√((R − r)² − d²)`). Routing only: `Zero` keeps the read end | m | OK (new in SHELL axial-closed) |
-| offset_axial.rs (`forward_window`) | offset_axial_edge_window | a moved edge's window span `t₁ − t₀`, levered at the carrier's speed floor on a periodic carrier (`param_speeds`: a circle's radius, a spiric's tube radius — an arc in metres at least) and unlevered on a line (arc length). `Positive` required; else the edge has no forward window | m | **GAP** on an ellipse or a spline: `param_speeds` answers `None` there, so the window decides unlevered, an ellipse's radians as metres (`work/shell/an-ellipse-edges-offset-window-decides-radians-as-metres.md`). OK on a circle, a spiric and a line (SHELL axial-closed; was `offset_axial_rim_window`, spiric rims only) |
+| offset_axial.rs (`on_the_old_turn`) | offset_axial_edge_turn | the turn-kept span less the read one, `keep_turn(s_old, t₁ − t₀) − (t₁ − t₀)` (radians, zero or whole turns) levered at the carrier's speed ceiling (`param_speeds`: a circle's radius; a spiric's `r(R − r)/√((R − r)² − d²)`). Routing only: `Zero` keeps the read end | m | OK (new in SHELL axial-closed) |
+| replace_face.rs (`corners_in_order`, asked by the three offset doors) | `topo::ReplaceFaceRead::MovedEdgeRun` | a moved edge's run between its corners, `t₁ − t₀`, metered at the carrier's least speed on a closed form (`carrier_speed::speed_inf`: 1 on a line, a circle's radius, an ellipse's smaller semi-axis, a spiric's tube radius) and levered at a spline's speed at its start. `Positive` required; else its corners pass each other (`MovedCornersPass`) | m | OK; first order on a spline |
+| replace_face.rs (`is_used_up`) | `topo::ReplaceFaceRead::FaceWidth` | twice the vector area a face's sides go round, over the ring's length. Read under F97, to name a face in a refusal: whatever it cannot decide names no face | m | OK |
+| replace_face.rs (`is_used_up`) | `topo::ReplaceFaceRead::MovedFaceWidth` | the moved ring's vector area along the old one's direction, doubled, over the old ring's length; a side's bow off its chord is taken at its old shape and its chord's new length. `Zero` or `Negative` says the face is used up (F97) | m | OK |
+| replace_face.rs (`is_used_up`) | `topo::ReplaceFaceRead::MovedSideRun` | a side's moved chord along its old direction. The face is used up where every side reads `Zero` or `Negative` (F97) | m | OK |
 | offset_axial.rs (`param_on`) | offset_axial_edge_anchor | the distance from `q` to the new carrier's point a half turn on from the old parameter, less its distance to the old parameter's point — metres. `Negative` starts the read a half turn on, `Zero` or `Positive` at the old parameter; an escalation escalates | m | OK (new in SHELL axial-closed) |
 | offset_axial.rs (`param_on`) | offset_axial_edge_carried | the old point's read on the new carrier less its old parameter (radians) levered at the carrier's speed ceiling (`param_speeds`) — an arc in metres at most. Routing only: `Zero` keeps the old parameter verbatim (a carried frame), a definite read is the old point's place in a new frame | m | OK (new in SHELL axial-closed) |
 | offset_axial.rs (`reauthor`) | offset_axial_reauthor_plane / offset_axial_reauthor_end | a revolved point's moved start (end) corner's out-of-plane coordinate in its declaration's start (end) sketch plane — a rigid placement's inverse applied to a metre point, so a metre coordinate. Routing only: `Zero` keeps that end's azimuth, a definite side turns the declaration to the corner's own azimuth | m | OK (`_plane` routes since the equator-seam unit, where it had refused; `_end` new there) |
@@ -3876,6 +3879,7 @@ Notes (verified honest, kept for the design conversation):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+
 - **F95** (added by ATTEMPTS' crease spans) the carrying of a crease's sign
   over one span of its walk (`geom-brep/src/edge_wedge.rs`
   `WedgeWalk::covers`): the turn of the faces' normals on each size of cell,
@@ -3920,3 +3924,19 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::quote(.., "F96")`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.
+
+- **F97** (added by SHELL's reading of a face that a move uses up)
+  `topo/src/replace_face.rs` `is_used_up`, under
+  `ReplaceFaceRead::{FaceWidth, MovedFaceWidth, MovedSideRun}`: whether a
+  move leaves a face beside a refused edge no width, on the area its sides go
+  round before and after and the way each side runs. The edge's corners are
+  decided to pass each other before it is asked, and it names a face in that
+  refusal; what it cannot decide names none. So nothing that a leaf certifies
+  rests on it, and logged, it would leave an escalation beside a refusal that
+  is decided, as F75's would.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::unlogged("F97", ..)`**, one scope a face; its K
+  samples reach the sink under their own names. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.

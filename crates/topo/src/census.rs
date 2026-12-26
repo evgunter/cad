@@ -22163,27 +22163,15 @@ mod tests {
     #[test]
     fn the_isolator_pair_answers_false_with_the_door_in_hand_too() {
         let tol = Tol::witness();
-        let post: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-            0.0,
-            0.5,
-            tol,
-        );
-        let shelf: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-            0.5,
-            0.54,
-            tol,
-        );
+        let seat = crate::test_support_fixtures::straddle_seat(tol);
         let block: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
             &[(0.10, 0.30), (0.30, 0.30), (0.30, 0.50), (0.10, 0.50)],
             0.5,
             0.54,
             tol,
         );
-        let post_top = post.top_face;
-        let mut body = post.body;
-        let _ = crate::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
+        let post_top = seat.post_top;
+        let mut body = seat.body;
         let bkeys = crate::graft_disjoint_all_keyed(&mut body, &block.body).unwrap();
         let block_bottom = bkeys.face(block.bottom_face).unwrap();
         for region in [Some(RegionLane::certified()), None] {
