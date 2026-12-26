@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::cap_rims::face_edges;
 use core::f64::consts::{PI, TAU};
 use geom_core::{Affine3, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::SketchPlane;
@@ -17,8 +18,8 @@ use sweep::test_support::{
     ball_poled, brick, extruded, finished, lofted_cylinder, revolved_about_y, sketch_at, turn_about,
 };
 use topo::{
-    Body, Cell, Cited, Cites, Contact, ContactRecords, EntityId, FaceKey, ValidationError,
-    validate_pseudomanifold,
+    Body, Cell, CensusContact, Cited, Cites, Contact, ContactRecords, CurveKind, EntityId, FaceKey,
+    ValidationError, validate_pseudomanifold,
 };
 
 type Outline = Vec<(f64, f64, f64)>;
@@ -571,25 +572,42 @@ fn a_ball_that_dips_beside_its_corner_is_never_sound() {
 }
 
 /// **A bar lying on the plate, with the pair of its wall and the top on
-/// record and nothing else**: each end of the bar touches the top at the
-/// lowest point of its arc, which is on the line that the pair's record is of.
+/// record**: each end of the bar touches the top at the lowest point of its
+/// arc, which is on the line that the pair's record is of. So nothing more is
+/// asked of the wall. What bounds the touch is asked: a record at each end of
+/// the line, which is the arc's on the top.
 #[test]
-fn a_bar_lying_on_its_wall_needs_no_more_on_record() {
+fn a_bar_lying_on_its_wall_needs_no_more_on_record_than_its_ends() {
     for turned in [
         Affine3::identity(),
         turn_about([0.3, -0.2, 0.7], [0.48, 0.6, 0.64], 0.7),
     ] {
         for swapped in [false, true] {
             let s = stood(&lying(&round((0.5, 1.5), 0.5, PI / 2.0)), swapped, &turned);
+            let read = |cells: &[(Cell, Cell)]| {
+                validate_pseudomanifold(&s.body, &records(&s.body, cells), tol()).map(|_| ())
+            };
+            let is_end = |e: &ValidationError| {
+                let end = |c: &CensusContact| matches!(c, CensusContact::FaceFaceTangentEnd { .. });
+                matches!(e, ValidationError::UnrecordedContact { contact, .. } if end(contact))
+            };
             let walls = (s.body.faces().map(|(f, _)| f))
                 .filter(|&f| !matches!(s.body.face_surface(f), Ok(geom::Surface::Plane { .. })));
-            let sound: Vec<_> = walls
+            let lies: Vec<_> = walls
                 .filter(|&w| {
-                    let pair = [(Cell::Face(s.top), Cell::Face(w))];
-                    validate_pseudomanifold(&s.body, &records(&s.body, &pair), tol()).is_ok()
+                    let found = read(&[(Cell::Face(s.top), Cell::Face(w))]);
+                    matches!(found, Err(found) if found.len() == 2 && found.iter().all(is_end))
                 })
                 .collect();
-            assert_eq!(sound.len(), 1, "the one wall that lies on the top");
+            let [wall] = lies[..] else {
+                panic!("the one wall that lies on the top: {lies:?}");
+            };
+            let arcs = (face_edges(&s.body, wall).into_iter())
+                .filter(|&e| topo::query::edge_carrier_kind(&s.body, e) == Some(CurveKind::Circle));
+            let ended = [Cell::Face(wall)].into_iter().chain(arcs.map(Cell::Edge));
+            let ended: Vec<_> = ended.map(|c| (Cell::Face(s.top), c)).collect();
+            assert_eq!(ended.len(), 3, "an arc at each end of the bar");
+            assert_eq!(read(&ended), Ok(()));
         }
     }
 }
