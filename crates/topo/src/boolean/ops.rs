@@ -4568,7 +4568,7 @@ fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
 /// certified as it stands, and keeps that description where this scalar
 /// cannot give it another: beside a spline face with no spline lane to
 /// read the dihedral by ([`crate::props::AtRestPolicy::nurbs_lane`],
-/// a dual), or
+/// a dual), smooth beside one, whose tangency no rule here reads, or
 /// transverse where the gate read the edge on both faces and holds no
 /// certificate that they cross along it alone ([`no_certificate_here`], an
 /// enclosure). A certificate that is read and fails refuses. `skipped` is
@@ -4683,6 +4683,10 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     Ok(_) => {}
                 }
             }
+            // The must-carry rule reads a face by its implicit form, which a
+            // spline has not, so it demands no tangency of the pair, and the
+            // image on a side's chart is where the edge rests.
+            geom_brep::DihedralClass::Smooth if rests_on_a_side && beside_a_spline => {}
             geom_brep::DihedralClass::Smooth => {
                 // F1 (the declared-merge SKIP lane): a SURVIVING
                 // smooth-adjacency edge whose existing

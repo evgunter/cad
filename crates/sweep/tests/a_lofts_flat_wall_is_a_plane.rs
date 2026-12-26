@@ -585,6 +585,61 @@ fn slab_walls_glue_beside_a_net_at_every_scalar() {
     assert_eq!(kinds::<geom_core::Interval>(), (4, 4));
 }
 
+/// The rounded square of half width `r` whose corners are quarter turns of
+/// radius `r / 2`.
+fn rounded(r: f64) -> Section {
+    let p = Point2::new;
+    let turn = (core::f64::consts::PI / 8.0).tan();
+    let (h, t) = (r / 2.0, turn);
+    vec![bulge_loop(vec![
+        (p(-h, -r), 0.0),
+        (p(h, -r), t),
+        (p(r, -h), 0.0),
+        (p(r, h), t),
+        (p(h, r), 0.0),
+        (p(-h, r), t),
+        (p(-r, h), 0.0),
+        (p(-r, -h), t),
+    ])]
+}
+
+/// **Slab walls glue where they run smoothly into a curved one.** Rounded
+/// squares that shrink evenly: each side's two slab walls are one plane,
+/// tangent all along to the corners' nets, which stay two each. The body
+/// finishes and measures as the frustum it is, and a dual stores the same
+/// planes. (An enclosure holds no arc section: its weight is no point there.)
+///
+/// Red where the merge asks the tangency's rule of a spline, which has no
+/// implicit form for it to read: the loft then refuses `MergeUndecided`.
+#[test]
+fn slab_walls_glue_where_they_run_smoothly_into_a_net() {
+    let sections = [1.0, 0.75, 0.5].map(rounded);
+    let lofted = loft("rounded", &sections, &stacked_at(&[0.0, 1.0, 2.0]), 1);
+    // Two caps and four sides; a net for each corner in each slab.
+    assert_eq!(planes_and_nets(&lofted.body), (6, 8));
+    let body = finished("the rounded frustum", lofted.body, tol());
+    let area = 4.0 - (4.0 - core::f64::consts::PI) * 0.25;
+    let want = area * 2.0 * (1.0 + 0.5 + 0.25) / 3.0;
+    let (got, pad) = volume(&body);
+    assert!(
+        (got - want).abs() <= pad + 1e-9,
+        "{got} ± {pad}, not {want}"
+    );
+    let dual = sweep::test_support::loft_body_construction::<geom_core::Dual64>(
+        &sweep::test_support::lift_sections(&sections),
+        &sweep::test_support::lift_places(&stacked_at(&[0.0, 1.0, 2.0]), tol()),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("at a dual: {e}"));
+    let planes = dual
+        .body
+        .faces()
+        .filter(|&(f, _)| matches!(dual.body.face_surface(f), Ok(Surface::Plane { .. })));
+    assert_eq!(planes.count(), 6, "at a dual");
+}
+
 /// **A plane wall with spline edges is read by every reader.** Rectangles
 /// of half width 1, 1.3 and 1 and one depth, lofted at degree 2: the two
 /// sides across the depth are planes whose seams are parabolas, and the
