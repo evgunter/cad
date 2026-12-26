@@ -1,9 +1,10 @@
 ---
 id: the-s-duct-is-swept-along-its-own-two-arcs
 kind: unit
-title: The s_duct samples its two arcs at 17 points and sweeps along a spline through them; no scene uses Node::Path or Node::Sweep
-status: open
+title: The lily's leaf samples its one arc at 9 points and sweeps along a spline through them (the s_duct now sweeps its own two arcs)
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -22,4 +23,16 @@ Other text that names the sampled spine and may need a look: `crates/sweep/tests
 
 ## The lily's half (2026-12-26, `demos/lily`)
 
-Done: `SweptLeaf::build` sweeps the leaf's section by `path_sweep` along one `PathLeg::Turn`, and its two walls are exact tori. `lily.rs` has no "open chain" gap comment to correct. What is left of this row is `skinned.rs`.
+Done: `SweptLeaf::build` sweeps the leaf's section by `path_sweep` along one `PathLeg::Turn`, and its two walls are exact tori. `lily.rs` has no "open chain" gap comment to correct.
+
+## Done: the s_duct (2026-12-26)
+
+`skinned.rs`'s `s_duct` is a document: a square, a `Node::Path` of two
+`arc_to(End)` legs and a `Node::Sweep` along it. Its volume and area are
+held to Pappus's closed forms, and it is in the gallery. The document was
+taken over `path_sweep`, whose `PathLeg::Turn` wants each arc's axis and
+signed angle in the section's coordinates, where a path is drawn by its
+points. `twisted_duct` holds what was said of the fitted sweep.
+
+The narration above the scenes no longer borrows its arc from a closed loop
+either: `Open … .end(tol)` authors the open chain.
