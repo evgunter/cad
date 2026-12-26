@@ -59,9 +59,12 @@
 //! bound on how far a point of the component lies from the carrier.
 //!
 //! **At the seam** the last box's piece and the first's share a point,
-//! as every other neighbouring pair's do: limb 3 links those two of a
-//! closed carrier's chain as it links each box to the next
-//! (`ssi::one_arc`). The homotopy, [`once_round`]'s wrap and [`gated`]'s
+//! as every other neighbouring pair's do. Limb 3 proves it of an ℝ³
+//! chain whose carrier's ends are not read apart and neither of which is
+//! a node, and of a chart chain whose image closes in the chart as well
+//! (`ssi::one_arc`). Of any other chain it is a premise, which nothing
+//! checks (`work/ssi/winds-presumes-a-seam-link-that-limb-three-may-not-have-made.md`).
+//! The homotopy, [`once_round`]'s wrap and [`gated`]'s
 //! neighbour rest on it.
 //!
 //! **The walk winds as many times round the component as it goes
