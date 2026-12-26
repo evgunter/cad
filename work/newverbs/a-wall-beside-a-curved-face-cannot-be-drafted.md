@@ -17,8 +17,7 @@ drafted wall meets is served.
 
 A wall that crosses the curved face now drafts: the face holds, and the
 wall's edge on it is the section of the turned plane and the held
-surface, derived as an offset derives one. What still refuses has rows
-of its own: a wall that runs smoothly into a curved face, as into a
-fillet, is `a-wall-that-runs-into-a-fillet-cannot-be-drafted`, and an
-open section of a cone or an uncovered pole is
+surface, derived as an offset derives one. What still refuses has
+other rows: a wall that runs smoothly into a curved face, as into a
+fillet, is part of `a-cylinder-wall-drafts-into-a-cone`, and an open section of a cone or an uncovered pole is
 `a-drafted-wall-cannot-cut-a-cone-in-an-open-curve`.
