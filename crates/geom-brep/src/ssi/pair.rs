@@ -551,7 +551,7 @@ impl PairLane<'_> {
                         ((hi - width[k]).max(lo), hi)
                     }
                 }));
-                let signs = direction_over(&pair, cell).map(super::section::sign);
+                let signs = direction_over(pair, cell).map(super::section::sign);
                 let signs: Option<Vec<bool>> = signs.into_iter().collect();
                 if signs.is_some() {
                     return Some((cell, signs));
@@ -576,7 +576,7 @@ impl PairLane<'_> {
             pass.cells.push(cell);
         }
         let roots =
-            face_roots_outside(&pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
+            face_roots_outside(pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
         for (q, k, high) in roots {
             pass.crossings.push(self.settle_crossing(q, k, high)?);
         }
@@ -983,7 +983,7 @@ impl Section<'_> {
         }
 
         // ---- the closed loops, from the subdivision's seeds ----
-        let seeds = exhaust::seed_pair(&pair, seed_floor)?;
+        let seeds = exhaust::seed_pair(pair, seed_floor)?;
         #[allow(clippy::cast_possible_truncation)]
         let seed_count = seeds.len() as u32;
         self.banked.closed_loops(&ends, seeds, &pass.cells, &[])?;

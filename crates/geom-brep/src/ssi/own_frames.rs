@@ -27,13 +27,16 @@ use super::enclose::{Box3, NurbsBoxes, UvWindow};
 /// The two walls written in one frame.
 type Framed<'a, T> = Rc<[NurbsBoxes<'a, T>; 2]>;
 
+/// The walls in the frames of one of them, by its station.
+type ByStation<'a, T> = RefCell<BTreeMap<(u32, u32), Framed<'a, T>>>;
+
 /// **Two walls, with the frames each has been read in so far** (module
 /// docs), kept for as long as the pair is.
 pub(crate) struct OwnFrames<'a, T: CertifiedBounds> {
     /// The walls in the world's frame.
     walls: [NurbsBoxes<'a, T>; 2],
     /// Both walls in the frames of each, by its station.
-    held: [RefCell<BTreeMap<(u32, u32), Framed<'a, T>>>; 2],
+    held: [ByStation<'a, T>; 2],
 }
 
 impl<'a, T: CertifiedBounds> OwnFrames<'a, T> {
