@@ -21402,8 +21402,7 @@ mod tests {
     /// where its reading is reported beside an answer.
     #[test]
     fn a_sliver_at_one_stretch_is_unread_until_another_settles_it() {
-        let eps = Tol::witness().eps();
-        let from = 20.0 - (3.0 * eps / 0.5).to_degrees();
+        let from = 20.0 - (3.0 * band().zero() / 0.5).to_degrees();
         for (to, share) in [(27.0, None), (50.0, Some(true))] {
             let ring = [(0.0, 0.0), out_along(from, 0.5), out_along(to, 0.5)];
             let (body, on) = on_a_notched_quarter(&ring);

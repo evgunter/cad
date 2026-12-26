@@ -33,3 +33,23 @@ volumes are right, and a crack does not show in a volume (SCALAR's log says
 so of the arc seats: such a row is held by the area). If they do rest, the
 refusal is right and its name is the poorer one. If they only share a
 stretch of boundary, the reading refuses ordinary unions.
+
+## 2026-12-26: they share boundary only
+
+Measured on main at `6062b7c09d5`, ε 1e-9. Each of the twelve is the block's
+top against the ramp's underside, opposite ways up in one plane, the ramp's
+foot on the block's rim. By polygon clipping of their loops, apart from the
+kernel, they share an area of exactly zero and a stretch of rim: the volumes
+were right, and so were the solids.
+
+The prism stands on the block with a corner of its foot on that same rim, so
+the block's top passes that point twice. The region door proves the two apart
+and touching, and has no way to say so but `TouchingBoundary`;
+`census::face_interiors_meet` is asked next, and refused `Unbuilt` for the one
+reason that `census::face_cone` read no cone of a face that passes a point more
+than once.
+
+Over `RV_SEED` 1 to 8, `RV_N=60`, 32 of 11,520 union orders refused so (0.28%),
+in 6 scenes of 480, every one with this shape and this reason. The parent of
+`5a9ab4d7f53` built 30 of the 32 at the right volume and refused the other two
+elsewhere.

@@ -5876,7 +5876,6 @@ filter = '''(binary_id(sweep::all) & (
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time) |
-  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::two_pieces_along_a_rim_that_a_third_touches_by_a_corner_are_joined) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)

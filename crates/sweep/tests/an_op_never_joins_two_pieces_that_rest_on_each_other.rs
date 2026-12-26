@@ -1250,7 +1250,8 @@ fn two_pieces_along_a_rim_that_a_third_touches_by_a_corner_are_joined() {
 /// slab reaches in over the block beside the post, so the two rest on each
 /// other, and share the run of rim at the post's corner as well. The census
 /// records a seat with straight sides, and one that holds an arc the op reads
-/// for itself. Red where a reading at that corner parts the whole of the two.
+/// for itself. Red where the op's reading calls the two apart, and where the
+/// census does not place the touch at that corner and so records no seat.
 #[test]
 fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat() {
     let [block, post] = block_and_post();
