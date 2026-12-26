@@ -1,0 +1,11 @@
+END 0 0
+dome a=-0.01 b=-0.03 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(16v1) }
+dome a=-0.02 b=-0.02 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(16v1) }
+dome a=-0.02 b=0 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(17v1) }
+dome a=-0.02 b=0.01 | REFUSED(n(10, 15, 8)->(10, 15, 8)) CornerSection { vertex: VertexKey(10v1), edge: EdgeKey(16v1), verdict: NoRoot }
+dome a=0.005 b=0.005 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(16v1) }
+dome a=0.01 b=0 | REFUSED(n(10, 15, 8)->(10, 15, 8)) ReanchorPastCarrierEnd { edge: EdgeKey(16v1), gap: 0.009950371902136929 }
+dome a=0.02 b=-0.01 | REFUSED(n(10, 15, 8)->(10, 15, 8)) CornerSection { vertex: VertexKey(12v1), edge: EdgeKey(16v1), verdict: NoRoot }
+dome a=0.02 b=0.01 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(16v1) }
+dome a=0.02 b=0.02 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(16v1) }
+dome a=0.04 b=0.04 | REFUSED(n(10, 15, 8)->(10, 15, 8)) MovedCornersPass { edge: EdgeKey(16v1) }

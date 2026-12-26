@@ -1,5 +1,5 @@
 import glob,re,collections
-S='/tmp/claude-0/s/377668757204/scratchpad/out/'
+S='@S@/out/'
 def load(t):
     d={}
     for f in glob.glob(S+f'chain-{t}-*.txt'):

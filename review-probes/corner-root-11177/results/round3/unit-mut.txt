@@ -1,0 +1,23 @@
+== 0
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 106.29s
+== 1
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 100.00s
+== 2
+test offset_derive::rational_carriers::a_walk_that_comes_back_just_past_its_corner_comes_back ... FAILED
+test offset_derive::rational_carriers::a_walk_touches_the_old_plane_and_does_not_go_back_through_it ... FAILED
+test result: FAILED. 104 passed; 2 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 121.83s
+== 7
+test offset_derive::rational_carriers::a_touch_behind_the_corner_is_not_on_its_walk ... FAILED
+test result: FAILED. 105 passed; 1 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 143.92s
+== 8
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 99.47s
+== 11
+test offset_derive::rational_carriers::a_walk_past_its_pieces_is_unread ... FAILED
+test offset_derive::rational_carriers::a_walk_that_comes_back_just_past_its_corner_comes_back ... FAILED
+test offset_derive::rational_carriers::a_walk_touches_the_old_plane_and_does_not_go_back_through_it ... FAILED
+test result: FAILED. 103 passed; 3 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 112.47s
+== 12
+test offset_derive::rational_carriers::a_corner_on_a_grazing_edge_has_no_way_to_go ... FAILED
+test result: FAILED. 105 passed; 1 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 109.21s
+== 13
+test result: ok. 106 passed; 0 failed; 0 ignored; 0 measured; 6342 filtered out; finished in 150.75s

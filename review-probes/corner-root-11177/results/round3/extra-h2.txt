@@ -1,0 +1,23 @@
+END 0 0
+END 1 0
+bore d=-0.1 | OK
+bore d=-0.2 | OK
+bore d=-0.3 | REFUSED(n(18, 27, 11)->(18, 27, 11)) MovedEdgesMeet { edge: EdgeKey(8v3), other: EdgeKey(9v9) }
+bore d=-0.4 | REFUSED(n(18, 27, 11)->(10, 15, 7)) PANIC moved is not a finished body: NotFinished { findings: [SplineSideUnread { face: FaceKey(8v3), why: NoOneRegion }, RingOutsideOuter { face: FaceKey(6v3), ring: LoopKey(11v1), ring_vertex: VertexKey(18v
+bore d=-0.6 | REFUSED(n(18, 27, 11)->(10, 15, 7)) PANIC moved is not a finished body: NotFinished { findings: [SplineSideUnread { face: FaceKey(8v3), why: NoOneRegion }, RingOutsideOuter { face: FaceKey(6v3), ring: LoopKey(11v1), ring_vertex: VertexKey(18v
+bore d=0.05 | OK
+mitre k=1.95 d=-0.03 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::LoopRead::Plane") } })))
+mitre k=1.95 d=-0.08 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::LoopRead::Plane") } })))
+mitre k=1.95 d=-0.15 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::LoopRead::Plane") } })))
+mitre k=1.95 d=0.03 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::LoopRead::Plane") } })))
+mitre k=1.95 d=0.08 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::LoopRead::Plane") } })))
+mitre k=2.05 d=-0.03 | OK
+mitre k=2.05 d=-0.08 | REFUSED(n(14, 21, 9)->(12, 18, 8)) CornerSection { vertex: VertexKey(21v1), edge: EdgeKey(18v1), verdict: NoRoot }
+mitre k=2.05 d=-0.15 | REFUSED(n(14, 21, 9)->(12, 18, 8)) CornerSection { vertex: VertexKey(21v1), edge: EdgeKey(18v1), verdict: NoRoot }
+mitre k=2.05 d=0.03 | OK
+mitre k=2.05 d=0.08 | REFUSED(n(14, 21, 9)->(12, 18, 8)) ReanchorPastCarrierEnd { edge: EdgeKey(16v1), gap: 0.3294711470661982 }
+mitre k=2.15 d=-0.03 | OK
+mitre k=2.15 d=-0.08 | WRONGVOL 8.44786967870527 vs 8.447852079490685 n(12, 18, 8) (14, 21, 9) h 5.01e-1 census Ok(())
+mitre k=2.15 d=-0.15 | REFUSED(n(12, 18, 8)->(12, 18, 8)) CornerSection { vertex: VertexKey(17v1), edge: EdgeKey(16v1), verdict: NoRoot }
+mitre k=2.15 d=0.03 | OK
+mitre k=2.15 d=0.08 | OK

@@ -51,7 +51,7 @@ fn fin(g: Result<topo::BooleanResult<f64>, topo::BooleanError>, tol: Tol) -> Res
     Ok(finished("cut", b, tol))
 }
 fn short(e: &impl std::fmt::Debug) -> String {
-    format!("{e:?}").chars().take(170).collect::<String>().replace('\n', " ")
+    format!("{e:?}").chars().take(420).collect::<String>().replace('\n', " ")
 }
 fn plane_face(b: &Body<f64>, is: impl Fn(Point3<f64>, Vec3<f64>) -> bool) -> Vec<FaceKey> {
     b.faces().map(|(f, _)| f).filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Plane { frame, .. }) if is(frame.origin(), frame.axis()))).collect()
@@ -70,8 +70,11 @@ fn compare(got: &B, want: &B, tol: Tol) -> String {
     let (pg, pw) = (pts(got), pts(want));
     let far = |a: &[Point3<f64>], b: &[Point3<f64>]| a.iter().map(|p| b.iter().map(|q| (*p - *q).norm()).fold(9e9, f64::min)).fold(0.0, f64::max);
     let h = far(&pg, &pw).max(far(&pw, &pg));
-    if dv > g.1 + w.1 { return format!("WRONGVOL {} vs {} n{:?} {:?} h {h:.2e}", g.0, w.0, n(got), n(want)); }
-    if n(got) != n(want) || h > 1e-7 { return format!("CELLS n{:?} {:?} h {h:.2e}", n(got), n(want)); }
+    if dv > g.1 + w.1 || n(got) != n(want) || h > 1e-7 {
+        let census = one(|| topo::validate_pseudomanifold(got, &topo::ContactRecords::default(), tol).map_err(|e| short(&e))).and_then(|x| x);
+        let what = if dv > g.1 + w.1 { "WRONGVOL" } else { "CELLS" };
+        return format!("{what} {} vs {} n{:?} {:?} h {h:.2e} census {census:?}", g.0, w.0, n(got), n(want));
+    }
     "OK".into()
 }
 fn one<X>(f: impl FnOnce() -> X) -> Result<X, String> {
@@ -761,6 +764,138 @@ fn twist(lo: u64, hi: u64, tol: Tol) {
         if made == 0 { println!("W {seed} | NOPOSE") }
     }
 }
+/// A round-rimmed disc cut by two planes whose common line pierces the rim's
+/// torus: a plane's section there is a spiric, marched and no spline wall's.
+#[cfg(not(feature = "old"))]
+fn ring(lo: u64, hi: u64, tol: Tol) {
+    use geom_core::{Affine3, Mat3, Vec2};
+    let (big, rim) = (2.0, 0.5);
+    let lp = profile::test_support::bulge_loop(vec![(Point2::new(0.0, -rim), 0.0), (Point2::new(big, -rim), 1.0), (Point2::new(big, rim), 0.0), (Point2::new(0.0, rim), 0.0)]);
+    let pr = profile::Profile::new(SketchPlane::xy(), vec![lp]).validate(tol).unwrap();
+    let disc = sweep::revolve(&pr, sweep::RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, sweep::Revolution::Full, tol).unwrap().body;
+    // its axis turned from y onto z
+    let turn = Affine3::from_parts(Mat3::from_cols(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, -1.0, 0.0)), Vec3::new(0.0, 0.0, 0.0));
+    let disc = finished("disc", topo::transform_rigid(&finished("d", disc, tol), &geom_core::test_support::rigid(&turn, tol)).unwrap(), tol);
+    for seed in lo..hi {
+        let mut r = R(seed.wrapping_mul(86028121).wrapping_add(17));
+        let (rho, th, s) = (r.r(2.08, 2.42), r.r(0.35, 1.2), r.r(-0.8, 0.6));
+        let (c, yc) = (rho * th.cos(), rho * th.sin());
+        let cut = |c: f64, yo: f64| -> Result<B, String> {
+            let t = |x: f64| yo + s * x;
+            one(|| fin(topo::intersect(&disc, &prism([(-4.0, -9.0), (c, -9.0), (c, t(c)), (-4.0, t(-4.0))], -2.0, 4.0, tol), tol), tol)).and_then(|x| x)
+        };
+        let yo = yc - s * c;
+        let body = cut(c, yo);
+        let cos = (1.0 + s * s).sqrt();
+        for k in 0..5 {
+            let (d, rise) = (r.r(-0.12, 0.1), r.r(-0.12, 0.1));
+            let (d, rise) = match k { 0 => (d, 0.0), 1 => (0.0, rise), _ => (d, rise) };
+            let at = ((c + d).powi(2) + (yo + rise + s * (c + d)).powi(2)).sqrt();
+            let tag = format!("R {seed}.{k} rho={rho:.3}->{at:.3} s={s} c={c:.4} d={d} rise={rise}");
+            report(&tag, &body, |b| {
+                let end = plane_face(b, |_, n| n.x.abs() > 0.9999);
+                let top = plane_face(b, |_, n| n.y.abs() > 0.5 && (n.x / n.y + s).abs() < 1e-6);
+                let mut mv: Vec<_> = end.iter().map(|&f| (f, d)).collect();
+                mv.extend(top.iter().map(|&f| (f, rise / cos)));
+                if rise == 0.0 { offs(b, &end, d, tol) } else if d == 0.0 { offs(b, &top, rise / cos, tol) } else { together(b, &mv, tol) }
+            }, || cut(c + d, yo + rise), tol);
+        }
+    }
+}
+/// Two planes nearly parallel (even parts), or one move a thousandth of the
+/// other (odd parts), on a strip or a twisted wall. Direct cut as the oracle.
+fn thin(lo: u64, hi: u64, tol: Tol) {
+    for seed in lo..hi {
+        let mut r = R(seed.wrapping_mul(67867967).wrapping_add(29));
+        let n = 5 + (r.u() * 4.0) as usize;
+        let twist = r.u() < 0.5;
+        let mut z = -1.0;
+        let mut st = Vec::new();
+        for _ in 0..n { let w = r.r(0.92, 1.18); let k = if twist { r.r(-0.1, 0.1) } else { 0.0 }; st.push((z, w - k, w + k)); z = ((z + r.r(0.25, 3.6 / n as f64)) * 1000.0).round() / 1000.0; }
+        let deg = 2 + (r.u() * 2.0) as usize;
+        let top_z = st[n - 1].0;
+        let loops: Vec<_> = st.iter().map(|&(_, a, b): &(f64, f64, f64)| vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, -1.0), 0.0), (Point2::new(1.0, -1.0), 0.0), (Point2::new(1.0, b), 0.0), (Point2::new(-1.0, a), 0.0)])]).collect();
+        let places: Vec<_> = st.iter().map(|&(z, _, _)| SketchPlane::xy_at(Point3::new(0.0, 0.0, z))).collect();
+        let whole = match one(|| {
+            #[cfg(not(feature = "old"))]
+            let b = loft_body_construction::<f64>(&loops, &places, &sweep::LoftMatch::InOrder, deg, tol).expect("thin");
+            #[cfg(feature = "old")]
+            let b = loft_body_construction::<f64>(&loops, &places, deg, tol).expect("thin");
+            finished("thin", b.body, tol)
+        }) { Ok(w) => w, Err(e) => { println!("N {seed} | NOLOFT {e}"); continue } };
+        let mut made = 0;
+        for _ in 0..12 {
+            // the top falls steeply from the end face's own top at (c, h)
+            let steep = -(10f64.powf(r.r(0.7, 3.3)));
+            let near = made == 0;
+            let s = if near { steep } else { r.r(0.05, 0.4) };
+            let (z0, z1, c, h) = (r.r(-0.95, -0.1), r.r(0.2, top_z - 0.05), r.r(-0.3, 0.6), r.r(0.97, 1.13));
+            let arm = |c: f64, h: f64| -> Result<B, String> {
+                let ps = if near { vec![(-0.95, -0.5), (c, -0.5), (c, h), (c + (1.7 - h) / s, 1.7), (-0.95, 1.7)] } else { vec![(-0.95, -0.5), (c, -0.5), (c, h), (-0.95, h + s * (-0.95 - c))] };
+                one(|| fin(topo::intersect(&whole, &finished("prism", prism_at(ps.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect(), z0, z1 - z0, tol), tol), tol), tol)).and_then(|x| x)
+            };
+            let Ok(body) = arm(c, h) else { continue };
+            let end = plane_face(&body, |p, n| (p.x - c).abs() < 1e-9 && n.x.abs() > 1.0 - 1e-12);
+            let cos = (1.0 + s * s).sqrt();
+            let top = plane_face(&body, |p, n| (n.x + s * n.y).abs() < 1e-9 && !(n.x.abs() > 1.0 - 1e-12) && (p.y - h - s * (p.x - c)).abs() < 1e-6 * cos);
+            if end.len() != 1 || top.len() != 1 { continue }
+            made += 1;
+            for k in 0..6 {
+                let d = r.r(-0.3, 0.25);
+                // the new height of the common line at x = c + d
+                let to = if near { r.r(0.95, 1.15) } else {
+                    let small = d * 1e-3 * if r.u() < 0.5 { -1.0 } else { 1.0 };
+                    if k < 3 { h + s * d + small } else { h + s * (small) + r.r(-0.08, 0.08) }
+                };
+                let d = if !near && k >= 3 { (to - h) * 1e-3 } else { d };
+                if c + d < -0.8 || c + d > 0.95 { continue }
+                let e = (to - h - s * d) / cos;
+                let tag = format!("N {seed}.{made}.{k} twist={twist} st={st:?} deg={deg} s={s} h={h}->{to} z=({z0},{z1}) c={c} d={d} e={e}");
+                report(&tag, &Ok(body.clone()), |b| together(b, &[(end[0], d), (top[0], e)], tol), || arm(c + d, to), tol);
+            }
+            if made == 2 { break }
+        }
+        if made == 0 { println!("N {seed} | NOPOSE") }
+    }
+}
+/// Two planes that move together twice. The wall rises, dips and rises again
+/// along z. The body is cut under the dip; both planes go up until the top spans
+/// it (`hollow`), and up once more past the hump: the corner's curve comes back
+/// through the old line before it lands. The direct cut at the last place is
+/// whole again, so it is the oracle there.
+fn pair(tol: Tol) {
+    let st = [(-1.0, 0.88), (-0.5, 1.10), (-0.2, 1.02), (0.4, 1.2), (1.0, 1.27)];
+    for turned in [false] {
+        let mut st = st.to_vec();
+        if turned { st = st.iter().rev().map(|&(z, w)| (-z, w)).collect(); }
+        let Ok(whole) = one(|| loft(&st, false, 2, tol)).map_err(|e| println!("P NOLOFT {e}")) else { continue };
+        let Some(whole) = whole else { println!("P NOLOFT"); continue };
+        let v: Vec<f64> = std::env::var("PAIR").unwrap_or("0.045,0.99,1.06,1.16,-0.1".into()).split(',').map(|x| x.parse().unwrap()).collect();
+        let far = v[4];
+        for s in [v[0], -v[0]] {
+            let arm = |c: f64, h: f64| -> Result<B, String> {
+                let t = |x: f64| h + s * (x - c);
+                one(|| fin(topo::intersect(&whole, &prism([(far, -0.5), (c, -0.5), (c, t(c)), (far, t(far))], -0.93, 1.86, tol), tol), tol)).and_then(|x| x)
+            };
+            let cos = (1.0f64 + s * s).sqrt();
+            for cs in [[0.1, 0.2, 0.35], [0.1, 0.2, 0.05], [0.3, 0.2, 0.35], [0.3, 0.2, 0.05]] {
+                let hs = [v[1], v[2], v[3]];
+                let tag = format!("P turned={turned} s={s} c={cs:?} h={hs:?}");
+                let body = match arm(cs[0], hs[0]) { Ok(b) => b, Err(e) => { println!("{tag} | NOBODY {e}"); continue } };
+                let go = |b: &AtRestBody<f64>, i: usize| -> Result<B, String> {
+                    let end = plane_face(b, |p, n| (p.x - cs[i]).abs() < 1e-9 && n.x.abs() > 0.9999);
+                    let top = plane_face(b, |_, n| n.x.abs() > 0.03 && n.y.abs() > 0.5);
+                    let d = cs[i + 1] - cs[i];
+                    let rise = hs[i + 1] - hs[i] - s * d;
+                    together(b, &[(end[0], d), (top[0], rise / cos)], tol)
+                };
+                let step = match one(|| go(&body, 0)).and_then(|x| x) { Ok(b) => b, Err(e) => { println!("{tag} | step 1 REFUSED {e}"); continue } };
+                report(&tag, &Ok(step), |b| go(b, 1), || arm(cs[2], hs[2]), tol);
+            }
+        }
+    }
+}
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let a: Vec<String> = std::env::args().collect();
@@ -773,6 +908,10 @@ fn main() {
     if fam == "chain" { return chain(lo, hi, tol); }
     if fam == "troughs" { return troughs(lo, hi, tol); }
     if fam == "twist" { return twist(lo, hi, tol); }
+    #[cfg(not(feature = "old"))]
+    if fam == "ring" { return ring(lo, hi, tol); }
+    if fam == "pair" { return pair(tol); }
+    if fam == "thin" { return thin(lo, hi, tol); }
     if fam == "dome" { return dome(tol); }
     #[cfg(not(feature = "old"))]
     if fam == "tori" { return tori::b5_pads(); }

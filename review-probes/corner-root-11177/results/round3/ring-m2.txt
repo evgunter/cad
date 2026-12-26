@@ -1,0 +1,92 @@
+END 0 0
+END 1 0
+END 10 0
+END 11 0
+END 12 0
+END 13 0
+END 14 0
+END 2 0
+END 3 0
+END 4 0
+END 5 0
+END 6 0
+END 7 0
+END 8 0
+END 9 0
+R 0.0 rho=2.251->2.212 s=-0.34 c=1.7461 d=-0.071 rise=0 | OK
+R 0.1 rho=2.251->2.181 s=-0.34 c=1.7461 d=0 rise=-0.113 | OK
+R 0.2 rho=2.251->2.195 s=-0.34 c=1.7461 d=0.024 rise=-0.114 | OK
+R 0.3 rho=2.251->2.232 s=-0.34 c=1.7461 d=0.036 rise=-0.064 | OK
+R 0.4 rho=2.251->2.176 s=-0.34 c=1.7461 d=-0.102 rise=-0.03 | OK
+R 1.0 rho=2.386->2.369 s=-0.319 c=2.1557 d=-0.022 rise=0 | OK
+R 1.1 rho=2.386->2.350 s=-0.319 c=2.1557 d=0 rise=-0.088 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.981489455266841e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 1.2 rho=2.386->2.323 s=-0.319 c=2.1557 d=-0.056 rise=-0.046 | OK
+R 1.3 rho=2.386->2.332 s=-0.319 c=2.1557 d=-0.109 rise=0.061 | OK
+R 1.4 rho=2.386->2.311 s=-0.319 c=2.1557 d=-0.037 rise=-0.112 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.633554881749972e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 10.0 rho=2.205->2.173 s=0.592 c=1.6808 d=-0.028 rise=0 | OK
+R 10.1 rho=2.205->2.215 s=0.592 c=1.6808 d=0 rise=0.015 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.7546479661296207e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 10.2 rho=2.205->2.301 s=0.592 c=1.6808 d=0.074 rise=0.017 | OK
+R 10.3 rho=2.205->2.144 s=0.592 c=1.6808 d=-0.047 rise=-0.011 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.211631514181249e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 10.4 rho=2.205->2.300 s=0.592 c=1.6808 d=0.09 rise=-0.012 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.4743558630020174e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 11.0 rho=2.216->2.191 s=-0.199 c=1.5970 d=-0.044 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.613159658248495e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 11.1 rho=2.216->2.204 s=-0.199 c=1.5970 d=0 rise=-0.018 | OK
+R 11.2 rho=2.216->2.130 s=-0.199 c=1.5970 d=-0.109 rise=-0.034 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.937647567539784e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 11.3 rho=2.216->2.135 s=-0.199 c=1.5970 d=-0.089 rise=-0.042 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.597630441973479e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 11.4 rho=2.216->2.087 s=-0.199 c=1.5970 d=-0.105 rise=-0.098 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.887610094428396e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 12.0 rho=2.293->2.301 s=-0.288 c=1.3487 d=0.023 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorCollapse { edge: EdgeKey(18v1), offset: 0.023 }
+R 12.1 rho=2.293->2.278 s=-0.288 c=1.3487 d=0 rise=-0.018 | OK
+R 12.2 rho=2.293->2.196 s=-0.288 c=1.3487 d=-0.031 rise=-0.106 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.779024148111489e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 12.3 rho=2.293->2.174 s=-0.288 c=1.3487 d=-0.071 rise=-0.116 | OK
+R 12.4 rho=2.293->2.351 s=-0.288 c=1.3487 d=0.083 rise=0.034 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.4986355468855665e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 13.0 rho=2.120->2.142 s=-0.247 c=0.9122 d=0.094 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.09399999999996311 }
+R 13.1 rho=2.120->2.018 s=-0.247 c=0.9122 d=0 rise=-0.114 | REFUSED(n(6, 9, 5)->(10, 15, 7)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(3v3) }
+R 13.2 rho=2.120->2.131 s=-0.247 c=0.9122 d=0.089 rise=-0.011 | OK
+R 13.3 rho=2.120->2.053 s=-0.247 c=0.9122 d=-0.056 rise=-0.062 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.348322673626182e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 13.4 rho=2.120->2.120 s=-0.247 c=0.9122 d=-0.013 rise=0.003 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.7269746460945043e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 14.0 rho=2.171->2.196 s=-0.209 c=1.9206 d=0.032 rise=0 | OK
+R 14.1 rho=2.171->2.199 s=-0.209 c=1.9206 d=0 rise=0.058 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.392149039184805e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 14.2 rho=2.171->2.168 s=-0.209 c=1.9206 d=-0.015 rise=0.019 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.309691759766864e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 14.3 rho=2.171->2.164 s=-0.209 c=1.9206 d=-0.027 rise=0.03 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.026963158991494e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 14.4 rho=2.171->2.140 s=-0.209 c=1.9206 d=0.022 rise=-0.111 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.03661824143284e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 15.0 rho=2.142->2.134 s=-0.12 c=1.9645 d=-0.009 rise=0 | OK
+R 15.1 rho=2.142->2.125 s=-0.12 c=1.9645 d=0 rise=-0.043 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.6144892049830947e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 2.0 rho=2.308->2.380 s=-0.165 c=1.9268 d=0.095 rise=0 | REFUSED(n(10, 15, 7)->(6, 9, 5)) CornerSection { vertex: VertexKey(6v3), edge: EdgeKey(10v1), verdict: NoRoot }
+R 2.1 rho=2.308->2.324 s=-0.165 c=1.9268 d=0 rise=0.028 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(27v1), gap: 0.02762646014386392 }
+R 2.2 rho=2.308->2.400 s=-0.165 c=1.9268 d=0.065 rise=0.079 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.522190582928197e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 2.3 rho=2.308->2.168 s=-0.165 c=1.9268 d=-0.103 rise=-0.115 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.788134717228665e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 2.4 rho=2.308->2.300 s=-0.165 c=1.9268 d=-0.011 rise=0.001 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.046963390494126e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 3.0 rho=2.164->2.191 s=-0.272 c=1.1344 d=0.085 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorCollapse { edge: EdgeKey(18v1), offset: 0.085 }
+R 3.1 rho=2.164->2.117 s=-0.272 c=1.1344 d=0 rise=-0.055 | OK
+R 3.2 rho=2.164->2.109 s=-0.272 c=1.1344 d=0.008 rise=-0.068 | OK
+R 3.3 rho=2.164->2.105 s=-0.272 c=1.1344 d=-0.068 rise=-0.046 | OK
+R 3.4 rho=2.164->2.116 s=-0.272 c=1.1344 d=-0.061 rise=-0.036 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.5691970207428826e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 4.0 rho=2.334->2.283 s=-0.136 c=1.6609 d=-0.085 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.479100367329238e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 4.1 rho=2.334->2.304 s=-0.136 c=1.6609 d=0 rise=-0.043 | OK
+R 4.2 rho=2.334->2.341 s=-0.136 c=1.6609 d=-0.102 rise=0.093 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.6815465665494e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 4.3 rho=2.334->2.386 s=-0.136 c=1.6609 d=-0.025 rise=0.094 | OK
+R 4.4 rho=2.334->2.349 s=-0.136 c=1.6609 d=0.048 rise=-0.021 | OK
+R 5.0 rho=2.118->2.163 s=0.247 c=0.7891 d=0.074 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(28v1), gap: 0.07399999999959439 }
+R 5.1 rho=2.118->2.145 s=0.247 c=0.7891 d=0 rise=0.029 | OK
+R 5.2 rho=2.118->2.168 s=0.247 c=0.7891 d=-0.066 rise=0.095 | OK
+R 5.3 rho=2.118->2.013 s=0.247 c=0.7891 d=0.004 rise=-0.116 | REFUSED(n(10, 15, 7)->(10, 15, 7)) VertexDisagreement { vertex: VertexKey(10v1), gap: 1.1037725536756364e-8 }
+R 5.4 rho=2.118->2.183 s=0.247 c=0.7891 d=0.001 rise=0.069 | OK
+R 6.0 rho=2.084->2.018 s=0.358 c=0.7668 d=-0.096 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.937887654321573e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 6.1 rho=2.084->1.992 s=0.358 c=0.7668 d=0 rise=-0.099 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.285470653388648e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 6.2 rho=2.084->1.949 s=0.358 c=0.7668 d=-0.112 rise=-0.062 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.2739084776523004e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 6.3 rho=2.084->2.171 s=0.358 c=0.7668 d=-0.004 rise=0.096 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.415018433652109e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 6.4 rho=2.084->2.196 s=0.358 c=0.7668 d=0.06 rise=0.075 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.356226573383084e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 7.0 rho=2.329->2.358 s=0.57 c=1.9049 d=0.025 rise=0 | OK
+R 7.1 rho=2.329->2.276 s=0.57 c=1.9049 d=0 rise=-0.094 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.0178937278264607e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 7.2 rho=2.329->2.386 s=0.57 c=1.9049 d=0.062 rise=-0.024 | OK
+R 7.3 rho=2.329->2.431 s=0.57 c=1.9049 d=0.044 rise=0.088 | OK
+R 7.4 rho=2.329->2.333 s=0.57 c=1.9049 d=-0.034 rise=0.074 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.405966105234112e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 8.0 rho=2.256->2.248 s=-0.239 c=1.6212 d=-0.015 rise=0 | OK
+R 8.1 rho=2.256->2.179 s=-0.239 c=1.6212 d=0 rise=-0.113 | OK
+R 8.2 rho=2.256->2.335 s=-0.239 c=1.6212 d=0.049 rise=0.075 | OK
+R 8.3 rho=2.256->2.347 s=-0.239 c=1.6212 d=0.046 rise=0.094 | OK
+R 8.4 rho=2.256->2.328 s=-0.239 c=1.6212 d=0.053 rise=0.062 | OK
+R 9.0 rho=2.099->2.050 s=0.544 c=1.6295 d=-0.044 rise=0 | OK
+R 9.1 rho=2.099->2.087 s=0.544 c=1.6295 d=0 rise=-0.019 | OK
+R 9.2 rho=2.099->2.202 s=0.544 c=1.6295 d=0.067 rise=0.044 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.7421051479357317e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 9.3 rho=2.099->2.077 s=0.544 c=1.6295 d=-0.072 rise=0.09 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.3017288331133445e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }
+R 9.4 rho=2.099->1.980 s=0.544 c=1.6295 d=-0.053 rise=-0.097 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.959274372206748e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::ReplaceFaceRead::VertexAgreement") } }

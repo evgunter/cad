@@ -1,0 +1,40 @@
+C 0.0 | NOPOSE
+C 0.1 | NOPOSE
+C 0.2 | NOPOSE
+C 0.3 | NOPOSE
+C 1.0 | NOPOSE
+C 1.1 | NOPOSE
+C 1.2 | NOPOSE
+C 1.3 | NOPOSE
+C 2.0 st=[(-1.0, 1.144), (-0.784, 0.942), (-0.545, 0.962), (-0.267, 1.144), (0.059, 1.106), (0.288, 1.175), (0.683, 1.105), (0.888, 1.117)] deg=2 s=0.297 y0=0.96 z=(-0.58,0.351) 0.239->0.518->0.663 trough z 0.027 x 0.486 root z 0.217 | FIRST BOOL Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: Escalated { check: PlaneNurbsHull, sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6061276796002399e-9, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicat
+C 2.1 st=[(-1.0, 1.144), (-0.784, 0.942), (-0.545, 0.962), (-0.267, 1.144), (0.059, 1.106), (0.288, 1.175), (0.683, 1.105), (0.888, 1.117)] deg=2 s=0.376 y0=0.966 z=(-0.665,0.182) 0.295->0.451->0.551 trough z 0.027 x 0.368 root z 0.277 | REFUSED Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(11v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-0.0952122061652739, None, ZeroWord(0))) })) } } }
+C 2.2 st=[(-1.0, 1.144), (-0.784, 0.942), (-0.545, 0.962), (-0.267, 1.144), (0.059, 1.106), (0.288, 1.175), (0.683, 1.105), (0.888, 1.117)] deg=2 s=0.103 y0=1.112 z=(-0.825,0.809) -0.493->0.087->0.496 trough z 0.027 x -0.074 root z 0.236 | INVALID PANIC moved is not a finished body: NotFinished { findings: [RingOutsideOuter { face: FaceKey(2v3), ring: LoopKey(11v1), ring_vertex: VertexKey(1v3) }] }
+C 2.3 st=[(-1.0, 1.144), (-0.784, 0.942), (-0.545, 0.962), (-0.267, 1.144), (0.059, 1.106), (0.288, 1.175), (0.683, 1.105), (0.888, 1.117)] deg=2 s=0.304 y0=1.142 z=(-0.533,0.56) -0.32->0.021->0.059 trough z 0.027 x -0.124 root z 0.226 | REFUSED MovedEdgesMeet { edge: EdgeKey(20v1), other: EdgeKey(12v9) }
+C 3.0 | NOPOSE
+C 3.1 | NOPOSE
+C 3.2 | NOPOSE
+C 3.3 | NOPOSE
+C 4.0 | NOPOSE
+C 4.1 st=[(-1.0, 1.214), (-0.689, 0.958), (-0.324, 0.986), (-0.02, 1.087), (0.32, 1.204), (0.587, 0.916), (1.096, 0.918)] deg=3 s=0.258 y0=1.001 z=(-0.682,0.888) -0.574->0.203->0.82 trough z -0.586 x -0.205 root z -1.000 | REFUSED Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(8v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-0.31721357503517233, None, ZeroWord(0))) })) } } }
+C 4.2 | NOPOSE
+C 4.3 | NOPOSE
+C 5.0 st=[(-1.0, 0.966), (-0.574, 1.178), (-0.233, 1.132), (0.034, 1.147), (0.344, 1.053), (0.561, 1.131)] deg=3 s=0.346 y0=1.013 z=(-0.882,0.24) 0.256->0.388->0.477 trough z -0.256 x 0.343 root z -0.575 | WRONGVOL 2.222375908472001 vs 2.222072145392587 n(10, 15, 7) (12, 18, 8) h 2.29e-1 census Ok(()) census Ok(())
+C 5.1 st=[(-1.0, 0.966), (-0.574, 1.178), (-0.233, 1.132), (0.034, 1.147), (0.344, 1.053), (0.561, 1.131)] deg=3 s=0.154 y0=1.069 z=(-0.066,0.412) -0.033->0.524->0.562 trough z -0.256 x 0.406 root z -0.446 | REFUSED Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(3v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-0.37963460191546516, None, ZeroWord(0))) })) } } }
+C 5.2 st=[(-1.0, 0.966), (-0.574, 1.178), (-0.233, 1.132), (0.034, 1.147), (0.344, 1.053), (0.561, 1.131)] deg=3 s=0.111 y0=1.076 z=(-0.566,0.248) 0.225->0.658->0.827 trough z -0.256 x 0.500 root z -0.509 | INVALID PANIC moved is not a finished body: NotFinished { findings: [RingOutsideOuter { face: FaceKey(5v3), ring: LoopKey(11v1), ring_vertex: VertexKey(16v1) }] }
+C 5.3 st=[(-1.0, 0.966), (-0.574, 1.178), (-0.233, 1.132), (0.034, 1.147), (0.344, 1.053), (0.561, 1.131)] deg=3 s=0.083 y0=1.109 z=(-0.795,0.38) 0.094->0.396->0.59 trough z -0.256 x 0.272 root z -0.458 | REFUSED MovedEdgesMeet { edge: EdgeKey(20v1), other: EdgeKey(9v9) }
+C 6.0 st=[(-1.0, 1.21), (-0.787, 1.1), (-0.436, 1.074), (0.008, 0.996), (0.465, 0.95), (0.823, 1.083), (1.326, 1.043)] deg=2 s=0.109 y0=1.058 z=(-0.936,0.54) -0.281->0.185->0.266 trough z -0.630 x 0.179 root z -0.733 | OK census Ok(())
+C 6.1 st=[(-1.0, 1.21), (-0.787, 1.1), (-0.436, 1.074), (0.008, 0.996), (0.465, 0.95), (0.823, 1.083), (1.326, 1.043)] deg=2 s=0.177 y0=0.951 z=(-0.625,0.273) 0.248->0.721->0.875 trough z -0.630 x 0.715 root z -0.806 | REFUSED Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(3v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-0.18086542605006395, None, ZeroWord(0))) })) } } }
+C 6.2 | NOPOSE
+C 6.3 | NOPOSE
+C 7.0 | NOPOSE
+C 7.1 | NOPOSE
+C 7.2 | NOPOSE
+C 7.3 | NOPOSE
+END 0 0
+END 1 0
+END 2 0
+END 3 0
+END 4 0
+END 5 0
+END 6 0
+END 7 0

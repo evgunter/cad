@@ -1,5 +1,5 @@
 import glob,re,collections,sys
-S='/tmp/claude-0/s/377668757204/scratchpad/out/'
+S='@S@/out/'
 P,L=sys.argv[1],sys.argv[2]
 def load(t):
     d={}

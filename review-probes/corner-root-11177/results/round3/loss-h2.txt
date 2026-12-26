@@ -1,0 +1,6 @@
+loss t=1 | OK
+loss t=0.8 | OK
+loss t=0.6 | OK
+loss t=0.4 | OK
+loss t=0.2 | OK
+loss t=0.1 | OK

@@ -1,0 +1,10 @@
+[package]
+name = "cov"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[profile.release]
+opt-level = 1
+[dependencies]
+geom = { path = "@W@/crates/geom", features = ["test-support"] }
+geom-core = { path = "@W@/crates/geom-core", features = ["test-support"] }

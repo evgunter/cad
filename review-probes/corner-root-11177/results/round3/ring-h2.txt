@@ -1,0 +1,240 @@
+END 0 0
+END 1 0
+END 10 0
+END 11 0
+END 12 0
+END 13 0
+END 14 0
+END 15 0
+END 16 0
+END 17 0
+END 18 0
+END 19 0
+END 2 0
+END 20 0
+END 21 0
+END 22 0
+END 23 0
+END 24 0
+END 25 0
+END 26 0
+END 27 0
+END 28 0
+END 29 0
+END 3 0
+END 30 0
+END 31 0
+END 32 0
+END 33 0
+END 34 0
+END 35 0
+END 36 0
+END 37 0
+END 38 0
+END 39 0
+END 4 0
+END 5 0
+END 6 0
+END 7 0
+END 8 0
+END 9 0
+R 0.0 rho=2.251->2.212 s=-0.34 c=1.7461 d=-0.071 rise=0 | OK
+R 0.1 rho=2.251->2.181 s=-0.34 c=1.7461 d=0 rise=-0.113 | OK
+R 0.2 rho=2.251->2.195 s=-0.34 c=1.7461 d=0.024 rise=-0.114 | OK
+R 0.3 rho=2.251->2.232 s=-0.34 c=1.7461 d=0.036 rise=-0.064 | OK
+R 0.4 rho=2.251->2.176 s=-0.34 c=1.7461 d=-0.102 rise=-0.03 | OK
+R 1.0 rho=2.386->2.369 s=-0.319 c=2.1557 d=-0.022 rise=0 | OK
+R 1.1 rho=2.386->2.350 s=-0.319 c=2.1557 d=0 rise=-0.088 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.981489455266841e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 1.2 rho=2.386->2.323 s=-0.319 c=2.1557 d=-0.056 rise=-0.046 | OK
+R 1.3 rho=2.386->2.332 s=-0.319 c=2.1557 d=-0.109 rise=0.061 | OK
+R 1.4 rho=2.386->2.311 s=-0.319 c=2.1557 d=-0.037 rise=-0.112 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.633554881749972e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 10.0 rho=2.205->2.173 s=0.592 c=1.6808 d=-0.028 rise=0 | OK
+R 10.1 rho=2.205->2.215 s=0.592 c=1.6808 d=0 rise=0.015 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.7546479661296207e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 10.2 rho=2.205->2.301 s=0.592 c=1.6808 d=0.074 rise=0.017 | OK
+R 10.3 rho=2.205->2.144 s=0.592 c=1.6808 d=-0.047 rise=-0.011 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.211631514181249e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 10.4 rho=2.205->2.300 s=0.592 c=1.6808 d=0.09 rise=-0.012 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.4743558630020174e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 11.0 rho=2.216->2.191 s=-0.199 c=1.5970 d=-0.044 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.613159658248495e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 11.1 rho=2.216->2.204 s=-0.199 c=1.5970 d=0 rise=-0.018 | OK
+R 11.2 rho=2.216->2.130 s=-0.199 c=1.5970 d=-0.109 rise=-0.034 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.937647567539784e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 11.3 rho=2.216->2.135 s=-0.199 c=1.5970 d=-0.089 rise=-0.042 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.597630441973479e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 11.4 rho=2.216->2.087 s=-0.199 c=1.5970 d=-0.105 rise=-0.098 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.887610094428396e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 12.0 rho=2.293->2.301 s=-0.288 c=1.3487 d=0.023 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.022999999999265164 }
+R 12.1 rho=2.293->2.278 s=-0.288 c=1.3487 d=0 rise=-0.018 | OK
+R 12.2 rho=2.293->2.196 s=-0.288 c=1.3487 d=-0.031 rise=-0.106 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.779024148111489e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 12.3 rho=2.293->2.174 s=-0.288 c=1.3487 d=-0.071 rise=-0.116 | OK
+R 12.4 rho=2.293->2.351 s=-0.288 c=1.3487 d=0.083 rise=0.034 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.4986355468855665e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 13.0 rho=2.120->2.142 s=-0.247 c=0.9122 d=0.094 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.09399999999996311 }
+R 13.1 rho=2.120->2.018 s=-0.247 c=0.9122 d=0 rise=-0.114 | REFUSED(n(6, 9, 5)->(10, 15, 7)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(3v3) }
+R 13.2 rho=2.120->2.131 s=-0.247 c=0.9122 d=0.089 rise=-0.011 | OK
+R 13.3 rho=2.120->2.053 s=-0.247 c=0.9122 d=-0.056 rise=-0.062 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.348322673626182e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 13.4 rho=2.120->2.120 s=-0.247 c=0.9122 d=-0.013 rise=0.003 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.7269746460945043e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 14.0 rho=2.171->2.196 s=-0.209 c=1.9206 d=0.032 rise=0 | OK
+R 14.1 rho=2.171->2.199 s=-0.209 c=1.9206 d=0 rise=0.058 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.392149039184805e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 14.2 rho=2.171->2.168 s=-0.209 c=1.9206 d=-0.015 rise=0.019 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.309691759766864e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 14.3 rho=2.171->2.164 s=-0.209 c=1.9206 d=-0.027 rise=0.03 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.026963158991494e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 14.4 rho=2.171->2.140 s=-0.209 c=1.9206 d=0.022 rise=-0.111 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.03661824143284e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 15.0 rho=2.142->2.134 s=-0.12 c=1.9645 d=-0.009 rise=0 | OK
+R 15.1 rho=2.142->2.125 s=-0.12 c=1.9645 d=0 rise=-0.043 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.6144892049830947e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 15.2 rho=2.142->2.104 s=-0.12 c=1.9645 d=-0.075 rise=0.062 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.915402885784456e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 15.3 rho=2.142->2.166 s=-0.12 c=1.9645 d=0.047 rise=-0.046 | REFUSED(n(10, 15, 7)->(6, 9, 5)) CornerSection { vertex: VertexKey(6v3), edge: EdgeKey(10v1), verdict: NoRoot }
+R 15.4 rho=2.142->2.164 s=-0.12 c=1.9645 d=-0.01 rise=0.073 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.4471376860450017e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 16.0 rho=2.379->2.354 s=0.11 c=1.9223 d=-0.029 rise=0 | OK
+R 16.1 rho=2.379->2.342 s=0.11 c=1.9223 d=0 rise=-0.063 | OK
+R 16.2 rho=2.379->2.385 s=0.11 c=1.9223 d=-0.014 rise=0.031 | OK
+R 16.3 rho=2.379->2.375 s=0.11 c=1.9223 d=-0.005 rise=0 | OK
+R 16.4 rho=2.379->2.400 s=0.11 c=1.9223 d=0.079 rise=-0.086 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.7183104363191205e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 17.0 rho=2.413->2.415 s=-0.621 c=1.2997 d=-0.109 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.265199914423651e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 17.1 rho=2.413->2.494 s=-0.621 c=1.2997 d=0 rise=0.095 | REFUSED(n(6, 9, 5)->(6, 9, 5)) PANIC moved is not a finished body: NotFinished { findings: [Pcurve { finding: LoopDiscontinuity { half_edge: HalfEdgeKey(1v3) } }, EssentialCyclesUnpaired { face: FaceKey(3v1), essential: 1 }] }
+R 17.2 rho=2.413->2.372 s=-0.621 c=1.2997 d=-0.066 rise=-0.048 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.17575546257854e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 17.3 rho=2.413->2.424 s=-0.621 c=1.2997 d=0.087 rise=0.009 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.5519068514465803e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 17.4 rho=2.413->2.417 s=-0.621 c=1.2997 d=0.011 rise=0.005 | OK
+R 18.0 rho=2.292->2.312 s=0.522 c=1.8050 d=0.018 rise=0 | OK
+R 18.1 rho=2.292->2.224 s=0.522 c=1.8050 d=0 rise=-0.114 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.580090704185714e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 18.2 rho=2.292->2.233 s=0.522 c=1.8050 d=-0.03 rise=-0.042 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.0948035331840966e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 18.3 rho=2.292->2.214 s=0.522 c=1.8050 d=-0.019 rise=-0.095 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.858926618815757e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 18.4 rho=2.292->2.267 s=0.522 c=1.8050 d=-0.029 rise=0.011 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.4841571389608235e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 19.0 rho=2.277->2.274 s=-0.145 c=1.7357 d=-0.004 rise=0 | OK
+R 19.1 rho=2.277->2.289 s=-0.145 c=1.7357 d=0 rise=0.018 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(27v1), gap: 0.01781370750572952 }
+R 19.2 rho=2.277->2.283 s=-0.145 c=1.7357 d=0.059 rise=-0.054 | OK
+R 19.3 rho=2.277->2.236 s=-0.145 c=1.7357 d=-0.094 rise=0.03 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-9.100221103925832e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 19.4 rho=2.277->2.272 s=-0.145 c=1.7357 d=-0.037 rise=0.029 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-9.016392591088061e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 2.0 rho=2.308->2.380 s=-0.165 c=1.9268 d=0.095 rise=0 | REFUSED(n(10, 15, 7)->(6, 9, 5)) CornerSection { vertex: VertexKey(6v3), edge: EdgeKey(10v1), verdict: NoRoot }
+R 2.1 rho=2.308->2.324 s=-0.165 c=1.9268 d=0 rise=0.028 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(27v1), gap: 0.02762646014386392 }
+R 2.2 rho=2.308->2.400 s=-0.165 c=1.9268 d=0.065 rise=0.079 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.522190582928197e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 2.3 rho=2.308->2.168 s=-0.165 c=1.9268 d=-0.103 rise=-0.115 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.788134717228665e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 2.4 rho=2.308->2.300 s=-0.165 c=1.9268 d=-0.011 rise=0.001 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.046963390494126e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 20.0 rho=2.225->2.274 s=0.46 c=0.9894 d=0.057 rise=0 | OK
+R 20.1 rho=2.225->2.161 s=0.46 c=0.9894 d=0 rise=-0.072 | OK
+R 20.2 rho=2.225->2.274 s=0.46 c=0.9894 d=-0.011 rise=0.065 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.549993271041352e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 20.3 rho=2.225->2.212 s=0.46 c=0.9894 d=0.033 rise=-0.046 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.07455260830993e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 20.4 rho=2.225->2.155 s=0.46 c=0.9894 d=-0.105 rise=0.02 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.096415037380879e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 21.0 rho=2.251->2.240 s=-0.791 c=1.7041 d=-0.047 rise=0 | OK
+R 21.1 rho=2.251->2.190 s=-0.791 c=1.7041 d=0 rise=-0.095 | OK
+R 21.2 rho=2.251->2.276 s=-0.791 c=1.7041 d=0.097 rise=-0.002 | OK
+R 21.3 rho=2.251->2.302 s=-0.791 c=1.7041 d=0.008 rise=0.074 | OK
+R 21.4 rho=2.251->2.171 s=-0.791 c=1.7041 d=-0.091 rise=-0.09 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-8.319045757294474e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 22.0 rho=2.378->2.324 s=0.405 c=1.2202 d=-0.063 rise=0 | OK
+R 22.1 rho=2.378->2.283 s=0.405 c=1.2202 d=0 rise=-0.111 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.667300596971042e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 22.2 rho=2.378->2.404 s=0.405 c=1.2202 d=0.093 rise=-0.065 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.750436598346976e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 22.3 rho=2.378->2.361 s=0.405 c=1.2202 d=0.076 rise=-0.099 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.794045522198537e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 22.4 rho=2.378->2.186 s=0.405 c=1.2202 d=-0.108 rise=-0.115 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.551744758884985e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 23.0 rho=2.260->2.199 s=0.485 c=1.9511 d=-0.055 rise=0 | OK
+R 23.1 rho=2.260->2.226 s=0.485 c=1.9511 d=0 rise=-0.068 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.187048848420195e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 23.2 rho=2.260->2.299 s=0.485 c=1.9511 d=0.037 rise=-0.003 | OK
+R 23.3 rho=2.260->2.342 s=0.485 c=1.9511 d=0.092 rise=-0.041 | REFUSED(n(10, 15, 7)->(6, 9, 5)) CornerSection { vertex: VertexKey(6v3), edge: EdgeKey(10v1), verdict: NoRoot }
+R 23.4 rho=2.260->2.194 s=0.485 c=1.9511 d=-0.037 rise=-0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.959732806748624e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 24.0 rho=2.392->2.440 s=0.28 c=1.5497 d=0.056 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.233401294077707e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 24.1 rho=2.392->2.388 s=0.28 c=1.5497 d=0 rise=-0.005 | OK
+R 24.2 rho=2.392->2.359 s=0.28 c=1.5497 d=0.021 rise=-0.068 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.5927236242426965e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 24.3 rho=2.392->2.319 s=0.28 c=1.5497 d=-0.02 rise=-0.074 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.756545352453944e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 24.4 rho=2.392->2.270 s=0.28 c=1.5497 d=-0.074 rise=-0.077 | OK
+R 25.0 rho=2.085->2.045 s=-0.452 c=1.7979 d=-0.065 rise=0 | OK
+R 25.1 rho=2.085->2.122 s=-0.452 c=1.7979 d=0 rise=0.072 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(27v1), gap: 0.06560915313136936 }
+R 25.2 rho=2.085->1.978 s=-0.452 c=1.7979 d=-0.097 rise=-0.09 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.717365441396063e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 25.3 rho=2.085->1.975 s=-0.452 c=1.7979 d=-0.104 rise=-0.087 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-8.279254538129206e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 25.4 rho=2.085->2.092 s=-0.452 c=1.7979 d=-0.025 rise=0.043 | OK
+R 26.0 rho=2.342->2.327 s=-0.036 c=1.7545 d=-0.021 rise=0 | OK
+R 26.1 rho=2.342->2.361 s=-0.036 c=1.7545 d=0 rise=0.028 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(27v1), gap: 0.02798187361748107 }
+R 26.2 rho=2.342->2.270 s=-0.036 c=1.7545 d=-0.092 rise=-0.009 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.777498724253658e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 26.3 rho=2.342->2.353 s=-0.036 c=1.7545 d=0.041 rise=-0.029 | OK
+R 26.4 rho=2.342->2.392 s=-0.036 c=1.7545 d=0.056 rise=0.014 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.39391521081108e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 27.0 rho=2.324->2.272 s=-0.402 c=2.0168 d=-0.079 rise=0 | REFUSED(n(6, 9, 5)->(10, 15, 7)) MovedEdgesMeet { edge: EdgeKey(27v1), other: EdgeKey(6v5) }
+R 27.1 rho=2.324->2.274 s=-0.402 c=2.0168 d=0 rise=-0.104 | OK
+R 27.2 rho=2.324->2.362 s=-0.402 c=2.0168 d=0.052 rise=0.006 | OK
+R 27.3 rho=2.324->2.238 s=-0.402 c=2.0168 d=-0.056 rise=-0.099 | REFUSED(n(6, 9, 5)->(10, 15, 7)) VertexDisagreement { vertex: VertexKey(7v1), gap: 1.1606194036761588e-8 }
+R 27.4 rho=2.324->2.380 s=-0.402 c=2.0168 d=0.019 rise=0.086 | OK
+R 28.0 rho=2.195->2.204 s=-0.177 c=1.0596 d=0.027 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.026999999996253132 }
+R 28.1 rho=2.195->2.223 s=-0.177 c=1.0596 d=0 rise=0.032 | OK
+R 28.2 rho=2.195->2.064 s=-0.177 c=1.0596 d=-0.103 rise=-0.112 | REFUSED(n(6, 9, 5)->(10, 15, 7)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(3v3) }
+R 28.3 rho=2.195->2.108 s=-0.177 c=1.0596 d=-0.12 rise=-0.057 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.9280390051743554e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 28.4 rho=2.195->2.164 s=-0.177 c=1.0596 d=0.069 rise=-0.064 | OK
+R 29.0 rho=2.242->2.207 s=0.178 c=1.2563 d=-0.05 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.770297407612595e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 29.1 rho=2.242->2.309 s=0.178 c=1.2563 d=0 rise=0.08 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-8.220365346781561e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 29.2 rho=2.242->2.251 s=0.178 c=1.2563 d=-0.007 rise=0.017 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.562880017213506e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 29.3 rho=2.242->2.332 s=0.178 c=1.2563 d=0.076 rise=0.043 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.794469405349339e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 29.4 rho=2.242->2.242 s=0.178 c=1.2563 d=0.066 rise=-0.058 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.34386890294059e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 3.0 rho=2.164->2.191 s=-0.272 c=1.1344 d=0.085 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.08499999999767938 }
+R 3.1 rho=2.164->2.117 s=-0.272 c=1.1344 d=0 rise=-0.055 | OK
+R 3.2 rho=2.164->2.109 s=-0.272 c=1.1344 d=0.008 rise=-0.068 | OK
+R 3.3 rho=2.164->2.105 s=-0.272 c=1.1344 d=-0.068 rise=-0.046 | OK
+R 3.4 rho=2.164->2.116 s=-0.272 c=1.1344 d=-0.061 rise=-0.036 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.5691970207428826e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 30.0 rho=2.135->2.082 s=0.318 c=1.9589 d=-0.051 rise=0 | OK
+R 30.1 rho=2.135->2.132 s=0.318 c=1.9589 d=0 rise=-0.007 | OK
+R 30.2 rho=2.135->2.052 s=0.318 c=1.9589 d=-0.063 rise=-0.044 | OK
+R 30.3 rho=2.135->2.174 s=0.318 c=1.9589 d=0.002 rise=0.088 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.0597639557523403e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 30.4 rho=2.135->2.168 s=0.318 c=1.9589 d=0.019 rise=0.033 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.4169009156729402e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 31.0 rho=2.262->2.218 s=0.447 c=1.7110 d=-0.042 rise=0 | OK
+R 31.1 rho=2.262->2.223 s=0.447 c=1.7110 d=0 rise=-0.061 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.27369276158327e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 31.2 rho=2.262->2.148 s=0.447 c=1.7110 d=-0.063 rise=-0.073 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.815649167429626e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 31.3 rho=2.262->2.185 s=0.447 c=1.7110 d=-0.03 rise=-0.071 | OK
+R 31.4 rho=2.262->2.246 s=0.447 c=1.7110 d=-0.076 rise=0.094 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.583468466058553e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 32.0 rho=2.363->2.326 s=0.527 c=1.2084 d=-0.039 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.3787876113348462e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 32.1 rho=2.363->2.421 s=0.527 c=1.2084 d=0 rise=0.067 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.6648442650016175e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 32.2 rho=2.363->2.174 s=0.527 c=1.2084 d=-0.111 rise=-0.095 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.6765770428104362e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 32.3 rho=2.363->2.449 s=0.527 c=1.2084 d=0.038 rise=0.057 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.881942240406943e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 32.4 rho=2.363->2.213 s=0.527 c=1.2084 d=-0.087 rise=-0.077 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.6681224724333107e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 33.0 rho=2.127->2.119 s=0.249 c=0.7806 d=-0.014 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.6183907809194143e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 33.1 rho=2.127->2.182 s=0.249 c=0.7806 d=0 rise=0.059 | OK
+R 33.2 rho=2.127->2.057 s=0.249 c=0.7806 d=-0.048 rise=-0.044 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.9018552833169924e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 33.3 rho=2.127->2.163 s=0.249 c=0.7806 d=0.07 rise=-0.007 | OK
+R 33.4 rho=2.127->2.043 s=0.249 c=0.7806 d=-0.088 rise=-0.035 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.533212472068732e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 34.0 rho=2.332->2.322 s=-0.652 c=0.9971 d=0.07 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.07000000000193363 }
+R 34.1 rho=2.332->2.406 s=-0.652 c=0.9971 d=0 rise=0.082 | OK
+R 34.2 rho=2.332->2.416 s=-0.652 c=0.9971 d=-0.025 rise=0.087 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.4074156002029898e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 34.3 rho=2.332->2.294 s=-0.652 c=0.9971 d=-0.041 rise=-0.05 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.1464263134116797e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 34.4 rho=2.332->2.404 s=-0.652 c=0.9971 d=-0.001 rise=0.079 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.888485172216437e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 35.0 rho=2.306->2.279 s=-0.159 c=1.2653 d=-0.068 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.4483354211830644e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 35.1 rho=2.306->2.376 s=-0.159 c=1.2653 d=0 rise=0.083 | OK
+R 35.2 rho=2.306->2.338 s=-0.159 c=1.2653 d=-0.045 rise=0.059 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.6645434181869e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, 
+R 35.3 rho=2.306->2.349 s=-0.159 c=1.2653 d=-0.044 rise=0.072 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.761880889603281e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 35.4 rho=2.306->2.319 s=-0.159 c=1.2653 d=0.01 rise=0.01 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.703455346368518e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 36.0 rho=2.106->2.140 s=-0.181 c=1.4414 d=0.06 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(28v1), gap: 0.05999999999943828 }
+R 36.1 rho=2.106->2.107 s=-0.181 c=1.4414 d=0 rise=0.002 | OK
+R 36.2 rho=2.106->2.153 s=-0.181 c=1.4414 d=0.016 rise=0.052 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.6297024254046166e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 36.3 rho=2.106->2.144 s=-0.181 c=1.4414 d=0.003 rise=0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.429771077203327e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 36.4 rho=2.106->2.054 s=-0.181 c=1.4414 d=-0.075 rise=-0.016 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.5460061553749257e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 37.0 rho=2.161->2.156 s=-0.381 c=1.4616 d=-0.012 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.90134815961585e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 },
+R 37.1 rho=2.161->2.174 s=-0.381 c=1.4616 d=0 rise=0.018 | OK
+R 37.2 rho=2.161->2.206 s=-0.381 c=1.4616 d=0.022 rise=0.049 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-6.667112278397781e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 37.3 rho=2.161->2.164 s=-0.381 c=1.4616 d=-0.061 rise=0.034 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.6020002797984036e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 37.4 rho=2.161->2.139 s=-0.381 c=1.4616 d=-0.109 rise=0.024 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.403334890630163e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 38.0 rho=2.307->2.349 s=-0.51 c=1.7359 d=0.096 rise=0 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(18v1), gap: 0.09599999999863029 }
+R 38.1 rho=2.307->2.369 s=-0.51 c=1.7359 d=0 rise=0.093 | REFUSED(n(6, 9, 5)->(6, 9, 5)) ReanchorPastCarrierEnd { edge: EdgeKey(16v1), gap: 0.08284769745102058 }
+R 38.2 rho=2.307->2.308 s=-0.51 c=1.7359 d=-0.119 rise=0.067 | REFUSED(n(6, 9, 5)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-8.859234317843856e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 38.3 rho=2.307->2.343 s=-0.51 c=1.7359 d=0.085 rise=-0.002 | OK
+R 38.4 rho=2.307->2.253 s=-0.51 c=1.7359 d=-0.061 rise=-0.044 | OK
+R 39.0 rho=2.323->2.338 s=0.242 c=1.1860 d=0.021 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(28v1), gap: 0.020999999999920416 }
+R 39.1 rho=2.323->2.377 s=0.242 c=1.1860 d=0 rise=0.063 | OK
+R 39.2 rho=2.323->2.399 s=0.242 c=1.1860 d=-0.002 rise=0.09 | OK
+R 39.3 rho=2.323->2.218 s=0.242 c=1.1860 d=-0.061 rise=-0.071 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.813212412495659e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 39.4 rho=2.323->2.268 s=0.242 c=1.1860 d=0.037 rise=-0.096 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.508747540934223e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 4.0 rho=2.334->2.283 s=-0.136 c=1.6609 d=-0.085 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-5.479100367329238e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 4.1 rho=2.334->2.304 s=-0.136 c=1.6609 d=0 rise=-0.043 | OK
+R 4.2 rho=2.334->2.341 s=-0.136 c=1.6609 d=-0.102 rise=0.093 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.6815465665494e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, 
+R 4.3 rho=2.334->2.386 s=-0.136 c=1.6609 d=-0.025 rise=0.094 | OK
+R 4.4 rho=2.334->2.349 s=-0.136 c=1.6609 d=0.048 rise=-0.021 | OK
+R 5.0 rho=2.118->2.163 s=0.247 c=0.7891 d=0.074 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(28v1), gap: 0.07399999999959439 }
+R 5.1 rho=2.118->2.145 s=0.247 c=0.7891 d=0 rise=0.029 | OK
+R 5.2 rho=2.118->2.168 s=0.247 c=0.7891 d=-0.066 rise=0.095 | OK
+R 5.3 rho=2.118->2.013 s=0.247 c=0.7891 d=0.004 rise=-0.116 | REFUSED(n(10, 15, 7)->(10, 15, 7)) VertexDisagreement { vertex: VertexKey(10v1), gap: 1.1037725536756364e-8 }
+R 5.4 rho=2.118->2.183 s=0.247 c=0.7891 d=0.001 rise=0.069 | OK
+R 6.0 rho=2.084->2.018 s=0.358 c=0.7668 d=-0.096 rise=0 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-3.937887654321573e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 6.1 rho=2.084->1.992 s=0.358 c=0.7668 d=0 rise=-0.099 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-7.285470653388648e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 6.2 rho=2.084->1.949 s=0.358 c=0.7668 d=-0.112 rise=-0.062 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.2739084776523004e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 6.3 rho=2.084->2.171 s=0.358 c=0.7668 d=-0.004 rise=0.096 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.415018433652109e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 6.4 rho=2.084->2.196 s=0.358 c=0.7668 d=0.06 rise=0.075 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-4.356226573383084e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 7.0 rho=2.329->2.358 s=0.57 c=1.9049 d=0.025 rise=0 | OK
+R 7.1 rho=2.329->2.276 s=0.57 c=1.9049 d=0 rise=-0.094 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.0178937278264607e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 7.2 rho=2.329->2.386 s=0.57 c=1.9049 d=0.062 rise=-0.024 | OK
+R 7.3 rho=2.329->2.431 s=0.57 c=1.9049 d=0.044 rise=0.088 | OK
+R 7.4 rho=2.329->2.333 s=0.57 c=1.9049 d=-0.034 rise=0.074 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.405966105234112e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }
+R 8.0 rho=2.256->2.248 s=-0.239 c=1.6212 d=-0.015 rise=0 | OK
+R 8.1 rho=2.256->2.179 s=-0.239 c=1.6212 d=0 rise=-0.113 | OK
+R 8.2 rho=2.256->2.335 s=-0.239 c=1.6212 d=0.049 rise=0.075 | OK
+R 8.3 rho=2.256->2.347 s=-0.239 c=1.6212 d=0.046 rise=0.094 | OK
+R 8.4 rho=2.256->2.328 s=-0.239 c=1.6212 d=0.053 rise=0.062 | OK
+R 9.0 rho=2.099->2.050 s=0.544 c=1.6295 d=-0.044 rise=0 | OK
+R 9.1 rho=2.099->2.087 s=0.544 c=1.6295 d=0 rise=-0.019 | OK
+R 9.2 rho=2.099->2.202 s=0.544 c=1.6295 d=0.067 rise=0.044 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-1.7421051479357317e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 9.3 rho=2.099->2.077 s=0.544 c=1.6295 d=-0.072 rise=0.09 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.3017288331133445e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 
+R 9.4 rho=2.099->1.980 s=0.544 c=1.6295 d=-0.053 rise=-0.097 | REFUSED(n(10, 15, 7)->(6, 9, 5)) Escalated { source: Indeterminate { margin: MarginDiag(Value(-2.959274372206748e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }

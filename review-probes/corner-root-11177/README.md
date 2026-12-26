@@ -39,3 +39,25 @@ return to the old plane never refuses), which stands in for the changed rule:
 - `troughs`: two troughs or more (`.0` to `.2`), a slab that ends in the
   trough (`.3`). No Boolean in the oracle.
 - `twist`: a twisted wall, one plane or two moved, against the direct cut.
+
+## Round 3: head `4ebe003be`, main's merge base `816dc7d28`
+
+Same build settings; the held readings' second derivation is off here too. The
+head was run as the tree `faults2.py` makes, with no fault set. `results/round3/`
+names the head `h2` and main `m2`.
+
+- `ring`: two flats on a round-rimmed disc, whose common line pierces the torus.
+- `thin`: planes nearly parallel (`.1`), or one move a thousandth of the other
+  (`.2`), against the direct cut.
+- `pair 0 0`: a corner of two planes moved out twice over a dip. `PAIR` is the
+  slope, three heights and the far end.
+- `depth/`: the walk's depth loop, copied, against dense samples.
+- `faults2.py`: the faults of the two-plane walk. 3 and 4 force it outward and
+  inward, 5 drops the start check, 6 the check of the landed place, 10 takes the
+  nearest root, 14 the last edge's sense, 16 no walk. `rows-mut.txt` and
+  `unit-mut.txt` hold the verdicts; faults 3 to 6, 9, 10 and 14 to 16 ran on the
+  two-plane rows, and 1, 7, 8, 11 and 12 on the others.
+- `persists.py`: does each corner live through the move, by a model of the wall.
+- `hump.py`: is an excess over the direct cut one hump kept or one dip spanned.
+
+`@S@` is a scratch directory whose `out/` holds the printed tables.
