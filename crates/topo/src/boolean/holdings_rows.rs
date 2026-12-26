@@ -320,14 +320,16 @@ fn a_part_of_a_region_is_the_pieces_that_it_lies_in() {
 }
 
 /// **Where no way between two loops is read they are taken for one piece.** Two
-/// arms reach into the region from its sides, and a needle from below stands
-/// between them, whose width is in band where every way from one arm to the other
-/// crosses it. The band is wide, since no body so thin is made at its own. The
-/// region and the face say the same in either place.
+/// arms reach into the region from its sides, and a spike from below stands
+/// between them, on a wide foot. Where its shaft is as thin as the band, every way
+/// from one arm to the other is in band there, and the arms are one piece: a way
+/// to the foot is read, so the spike is another. The band is wide, since no body
+/// so thin is made at its own. The region and the face say the same in either
+/// place.
 #[test]
 fn loops_with_no_way_read_between_them_are_one_piece() {
     let wide = Band::new(0.01, 0.1).unwrap();
-    let frame = |needle: Option<f64>| {
+    let frame = |shaft: Option<f64>| {
         let mut points = vec![
             (-1.0, -1.0),
             (9.0, -1.0),
@@ -339,8 +341,15 @@ fn loops_with_no_way_read_between_them_are_one_piece() {
             (8.0, 5.0),
             (8.0, 0.0),
         ];
-        if let Some(foot) = needle {
-            points.extend([(3.0 + foot, 0.0), (3.0 + foot / 2.0, 9.0), (3.0, 0.0)]);
+        if let Some(width) = shaft {
+            points.extend([
+                (4.5, 0.0),
+                (4.0 + width, 1.0),
+                (4.0 + width, 9.0),
+                (4.0, 9.0),
+                (4.0, 1.0),
+                (3.0, 0.0),
+            ]);
         }
         points.extend([
             (0.0, 0.0),
@@ -357,11 +366,11 @@ fn loops_with_no_way_read_between_them_are_one_piece() {
     let (body, face) = at_one(&rect((0.0, 8.0), (0.0, 10.0)), true);
     let region =
         super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
-    for (needle, count) in [(None, 2), (Some(1.0), 3), (Some(0.15), 1)] {
-        let frame = frame(needle);
+    for (shaft, count) in [(None, 2), (Some(0.5), 3), (Some(0.05), 2)] {
+        let frame = frame(shaft);
         for (region, face) in [(&region, &frame), (&frame, &region)] {
             let pieces = HeldPart::of(region, face, wide).unwrap();
-            assert_eq!(pieces.len(), count, "a needle {needle:?} wide at its foot");
+            assert_eq!(pieces.len(), count, "a shaft {shaft:?} wide");
         }
     }
 }
