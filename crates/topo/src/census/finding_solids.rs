@@ -132,7 +132,7 @@ pub fn census_finding_solids<T: Real>(
         | E::LoopTurnUncertified { .. }
         | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
-        | E::SplineSideUnread { .. }
+        | E::CurvedSideUnread { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
         | E::TorusFaceOutsideItsLoops { .. }
@@ -154,6 +154,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::FaceRegionUnbuilt { .. }
         | E::RingWoundWithFace { .. }
         | E::LoopsNotShownApart { .. }
         | E::LoopPlaceUnread { .. }

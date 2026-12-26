@@ -51,6 +51,17 @@ fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
     .expect("the arc-sided prism lofts")
 }
 
+/// [`loft`] with its edges left whole: the build alone.
+fn unparted<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T, topo::Body<T>> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
+    let sections = [section(b), section(b)];
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, Tol::witness())
+        .expect("the arc-sided prism builds")
+}
+
 /// Where the wall's net holds pole `iu` of section `iv` (u-major).
 fn pole<T: Real>(wall: &geom::NurbsSurface<T>, iu: usize, iv: usize) -> usize {
     iu * wall.control_counts().1 + iv
@@ -85,7 +96,11 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     let built_at_b1 = arc_wall(&loft::<f64>(b1));
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
     let ((weights, corner, struts, build, walks), _) = with_session(budget, || {
-        let (lofted, decisions) = record(|| loft::<S>(S::param(symbol, b0)));
+        // Read off the build alone: the loft then reads each rim's walls
+        // along it, to end the rim where they turn, and a rim's image is
+        // checked there again.
+        let (_, decisions) = record(|| unparted(S::param(symbol, b0)));
+        let lofted = loft::<S>(S::param(symbol, b0));
         let wall = arc_wall(&lofted);
         let weights: Vec<Option<u64>> = wall
             .weights()
@@ -543,7 +558,10 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
         1,
         Tol::witness(),
     ) {
-        Err(LoftError::PlacementNotFinite { section: 1 }) => {}
+        Err(LoftError::Skin(sweep::SkinError::Section {
+            section: 1,
+            source: sweep::ProfileRefusal::Invalid(profile::ProfileError::PlaneNotFinite),
+        })) => {}
         other => panic!(
             "expected section 1's placement refusal, got {:?}",
             other.map(|_| ())

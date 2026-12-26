@@ -333,7 +333,10 @@ fn a_fraction_is_read_in_the_bodys_scalar() {
             Tol::witness(),
         )
         .expect("the five-cornered loft builds");
-        let edge = built.seam_edges[0][2][0].own().expect("the cut's seam");
+        let edge = built.seam_edges[0][2][0]
+            .own()
+            .expect("the cut's seam")
+            .first();
         let curve = built.body.edge(edge).unwrap().certified().unwrap();
         curve.carrier().eval(curve.params().0)
     }

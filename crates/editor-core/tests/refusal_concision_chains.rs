@@ -221,7 +221,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Revolve/WallInvariant",
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     "Blend/SurgeryInvariant",
-    "Loft/SectionStructure",
     "Revolve/FullRangeAngle",
     "Revolve/VoidInsertion",
     "Skin/BadDegree",
@@ -809,7 +808,7 @@ mod kernel {
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
             EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
             NotParallel, ParallelUndecided, NotConvex, ConvexUndecided, FacingUndecided,
-            StationUndecided, HolesCross, HolesUndecided,
+            StationUndecided, HolesCross, HolesUndecided, WallsFold,
         ];
     }
 
@@ -841,11 +840,11 @@ mod kernel {
     test_utils::f6_variants! {
         /// `LoftError`'s arms, for the `Loft/` rows.
         pub(super) const LOFT_ERROR: LoftError = [
-            Band, Skin, Euler, SeamStructure, SectionStructure,
-            SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
+            Band, Skin, Euler,
+            SectionRim, SectionNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished, CornerRimFlat,
+            StackingEscalated, NotFinished, CornerRimFlat, TurnUndecided,
         ];
     }
 
@@ -4152,6 +4151,42 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             },
         ),
         tried(
+            "Match/WallsFold",
+            M::WallsFold {
+                sections: [1, 2],
+                loop_index: 0,
+                at: sweep::WallsMeet::Strut { strut: 1 },
+                pinched: false,
+                opposed: Some([1, 2]),
+                join: Some(2),
+            },
+        ),
+        tried(
+            "Match/WallsFold(a pinch, no match known)",
+            M::WallsFold {
+                sections: [1, 2],
+                loop_index: 0,
+                at: sweep::WallsMeet::Strut { strut: 1 },
+                pinched: true,
+                opposed: Some([1, 2]),
+                join: None,
+            },
+        ),
+        tried(
+            "Match/WallsFold(a cap)",
+            M::WallsFold {
+                sections: [1, 2],
+                loop_index: 0,
+                at: sweep::WallsMeet::Cap {
+                    section: 2,
+                    wall: 1,
+                },
+                pinched: false,
+                opposed: None,
+                join: None,
+            },
+        ),
+        tried(
             "Match/NotParallel",
             M::NotParallel {
                 section: 1,
@@ -4394,18 +4429,7 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             E::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
         ),
         ("Euler", E::Euler(euler())),
-        (
-            "SeamStructure",
-            E::SeamStructure {
-                source: geom_core::spline::Built::new(geom_core::SplineError::DomainInvalid {
-                    lo: 1.0,
-                    hi: 0.0,
-                }),
-            },
-        ),
-        ("SectionStructure", E::SectionStructure),
         ("SectionRim", E::SectionRim { section: 1 }),
-        ("PlacementNotFinite", E::PlacementNotFinite { section: 1 }),
         ("SectionNotFinite", E::SectionNotFinite { section: 1 }),
         ("ReversedStacking", E::ReversedStacking { slab: 1 }),
         ("DegenerateStacking", E::DegenerateStacking { slab: 1 }),
@@ -4416,6 +4440,15 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
                 moving: 11,
+            },
+        ),
+        (
+            "TurnUndecided",
+            E::TurnUndecided {
+                slab: 1,
+                loop_index: 0,
+                at: sweep::WallsMeet::Strut { strut: 1 },
+                source: diag(),
             },
         ),
         (
@@ -6398,12 +6431,6 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "JoinedPieceOffRoot",
-            NamingError::JoinedPieceOffRoot {
-                edge: topo::EdgeKey::default(),
-            },
-        ),
-        (
             "BandVerdictsDisagree",
             NamingError::BandVerdictsDisagree {
                 vertex: topo::VertexKey::default(),
@@ -7544,6 +7571,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         ),
         offset("NotClosedUnderOffset", O::NotClosedUnderOffset),
         offset("ApproxNesting", O::ApproxNesting),
+        offset("Spheroid", O::Spheroid),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
     rows.extend(

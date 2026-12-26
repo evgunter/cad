@@ -220,6 +220,9 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
+        ChartRegionError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         ChartRegionError::SeamBranch {
             seam: crate::SeamChannel::AboutAxis,
         },
@@ -706,6 +709,9 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::UnresolvedSurface { key },
         CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
+        CertifyError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
             read: None,
@@ -1161,6 +1167,17 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),
+            asks: crate::UndecidedPcurve::Gap,
+        },
+        PcurveMintError::Escalated {
+            half_edge,
+            cause: diag(),
+            asks: crate::UndecidedPcurve::Side,
+        },
+        PcurveMintError::Escalated {
+            half_edge,
+            cause: diag(),
+            asks: crate::UndecidedPcurve::Interval,
         },
         PcurveMintError::NetStretchUndecided {
             half_edge,
@@ -1190,6 +1207,9 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
 fn props_errors() -> Vec<PropsError> {
     vec![
         PropsError::Unimplemented,
+        PropsError::KindUnbuilt {
+            kind: geom::SurfaceKind::Spheroid,
+        },
         PropsError::NotIsoRectangle {
             what: "a trim edge that is not an iso-parameter line",
         },
@@ -1945,6 +1965,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             other: edge,
             source: diag(),
         },
+        ValidationError::FaceRegionUnbuilt {
+            face,
+            kind: geom::SurfaceKind::Spheroid,
+        },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
             face,
@@ -2049,20 +2073,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         s.push((label("Band", &error), ValidationError::Band { error }));
     }
     for (name, why) in [
-        ("NoOneRegion", crate::SplineSideWhy::NoOneRegion),
+        ("NoOneRegion", crate::CurvedSideWhy::NoOneRegion),
         (
             "RanOut",
-            crate::SplineSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
+            crate::CurvedSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
         ),
-        ("Unlifted", crate::SplineSideWhy::Unlifted),
+        ("Unlifted", crate::CurvedSideWhy::Unlifted),
+        ("BothPoles", crate::CurvedSideWhy::BothPoles),
         (
             "Chain",
-            crate::SplineSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
+            crate::CurvedSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
         ),
     ] {
         s.push((
-            format!("SplineSideUnread/{name}"),
-            ValidationError::SplineSideUnread {
+            format!("CurvedSideUnread/{name}"),
+            ValidationError::CurvedSideUnread {
                 face: crate::entity::FaceKey::default(),
                 why,
             },
@@ -2201,10 +2226,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
-                "SplineSideUnread/NotFound",
-                ValidationError::SplineSideUnread {
+                "CurvedSideUnread/NotFound",
+                ValidationError::CurvedSideUnread {
                     face,
-                    why: crate::SplineSideWhy::NotFound(cause),
+                    why: crate::CurvedSideWhy::NotFound(cause),
                 },
             ),
             (
@@ -2230,6 +2255,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             WedgeCheck::Normal,
             WedgeCheck::Image,
             WedgeCheck::Span,
+            WedgeCheck::Kind(geom::SurfaceKind::Spheroid),
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -4005,6 +4031,7 @@ mod tests {
                 CertifyError::UnresolvedSurface { .. }
                     | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
+                    | CertifyError::KindUnbuilt { .. }
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated

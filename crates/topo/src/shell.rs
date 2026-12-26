@@ -4791,7 +4791,11 @@ fn chart_read<T: Decide>(
     {
         return Ok(None);
     }
-    let (tau, v_lever) = (T::tau(), chart.v_lever());
+    // A chart with no one `v` lever (a spheroid's) has no flat picture.
+    let Some(v_lever) = chart.v_lever() else {
+        return Ok(None);
+    };
+    let tau = T::tau();
     let mut out = Vec::new();
     let mut reference: Option<T> = None;
     for run in runs {
@@ -6142,7 +6146,11 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
-            decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
+            decide(
+                ShellRead::MovedWallsApart,
+                Margin::of(gap).zero_as_read(),
+                band
+            ),
             Ok(Sign::Positive)
         )
     };

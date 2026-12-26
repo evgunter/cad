@@ -1,0 +1,37 @@
+---
+id: only-a-lofts-edges-end-where-their-faces-turn
+kind: issue
+title: Only a loft's edges end where their faces turn from convex to concave; any other door leaves the edge whole and tier 3 refuses it
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+---
+
+DESIGN `[topology.conventions]` says that an edge ends where the way its
+two faces meet changes, whichever door made it. One operation cuts there
+(`topo::construction::Construct::part_at_changes`,
+`crates/topo/src/crease_run.rs`), and today the loft and the path sweep
+over stations are its only callers. What is left:
+
+- **The other doors.** A Boolean, a blend, an offset and an import each
+  give an edge its description, and none asks for its changes. An import
+  is the likeliest to meet one: a file whose author's kernel held the
+  edge whole is refused `MixedDihedral` here. No such file is in hand.
+- **Two analytic faces.** The reader (`WedgeWalk::changes`) reads the
+  cover of a spline chart's row, against another row or a plane. Between
+  two analytic faces it answers `None`, and the edge stays whole.
+- **A change to or from a tangency** that lasts along the edge. DESIGN
+  names it beside the change of sign. Within one knot span a wall's sine
+  is one polynomial, so it cannot vanish along part of the span; across
+  an interior knot, at v-degree 2 or more, it can. No body that does is
+  known. Such an edge stays whole and tier 3 refuses it.
+- **A flat turn close to a wall's point.** Where the walls lean less than
+  about a thousand times ε past it, the last piece would be no crease that
+  the finish decides, so the loft leaves the edge whole with its class open
+  (`sweep`'s `a_turn_beside_a_walls_point_is_cut_or_left_open`; the rule is
+  in `crates/sweep/README.md`, "A seam that turns"). A fold there
+  refuses, unless it lasts no farther than ε along the edge.
+
+A dip that touches flat and returns to its own side is no change, and is
+`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.

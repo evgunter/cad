@@ -280,6 +280,13 @@ pub(super) fn translated_surface<T: Decide>(
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             radius,
         },
+        Surface::Spheroid {
+            frame: carrier_frame,
+            radii,
+        } => Surface::Spheroid {
+            frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
+            radii,
+        },
         Surface::Torus {
             frame: carrier_frame,
             ring,
@@ -2021,14 +2028,14 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
             "a spline face's ring lies outside its outer loop — it is no hole in the face"
         }
         L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
-        L::Way(_, crate::spline_trim::SplineSideWhy::NoOneRegion) => {
+        L::Way(_, crate::spline_trim::CurvedSideWhy::NoOneRegion) => {
             "a loop of a spline face with a hole crosses itself, so it bounds no one region"
         }
-        L::Way(_, crate::spline_trim::SplineSideWhy::RanOut(_)) => {
+        L::Way(_, crate::spline_trim::CurvedSideWhy::RanOut(_)) => {
             "which way round a loop of a spline face with a hole runs is not decided — its \
              edges were cut into as many pieces as the reading may take"
         }
-        L::Way(_, crate::spline_trim::SplineSideWhy::NotFound(_)) => {
+        L::Way(_, crate::spline_trim::CurvedSideWhy::NotFound(_)) => {
             "which way round a loop of a spline face with a hole runs is not decided — no \
              point was found that it winds round and that stands farther than the tolerance \
              from its every edge"
@@ -2405,7 +2412,25 @@ fn held_poles<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
+    /// **A spheroid is carried as every analytic kind is**: its centre
+    /// moved and its axis, seam and radii kept, so a body holding one is
+    /// not reported as a carrier with no datum to move.
+    #[test]
+    fn a_translated_spheroid_is_the_same_spheroid_elsewhere() {
+        use geom_core::{Point3, Vec3};
+        let frame = geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
+        let of = |frame| geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let by = Point3::new(0.25, -1.0, 4.0);
+        let moved = super::translated_surface(&of(frame), by).expect("an analytic kind");
+        let want = of(frame.with_origin(Point3::new(0.75, 3.0, -1.0)));
+        assert!(moved.shares_content_by(&want, |x, y| x == y), "{moved:?}");
+    }
+
     /// **A sphere face a loop of which passes a pole reads no side, and
     /// is not assembled** ([`super::material_sign`]): a meridian from the
     /// north pole, with no stored image to assemble. The same loop clear

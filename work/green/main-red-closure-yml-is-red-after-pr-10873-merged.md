@@ -2,7 +2,9 @@
 id: main-red-closure-yml-is-red-after-pr-10873-merged
 kind: issue
 title: main red: closure.yml is red after PR 10873 merged (sweep::all a_seam_in_the_band_takes_its_general_image_at_interval)
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11320
 opened: 2026-12-25
 priority: P1
 ---
@@ -20,3 +22,12 @@ Failing tests:
 
 Done when: each is green on main, or pinned on a row that owns it, and
 the cause is traced to PR 10873 or to a merge beside it.
+
+## Closed (GREEN, lane C, PR 11320)
+
+**Settled on main by SCALAR PR 11028** (merge `aff0a06fae8`, a column in band of a chart's side is
+read by the collapse). Its body names the cause: SCALAR PR 10892 turned the three rows red, not
+PR 10873, which only ran closure after them. A first-parent bisect from nightly `977a256b551`
+(all three red) to main `a3c1da3fa4f` (all three green) puts the cure at that merge: red at its
+first parent `3cfef45efd6`. On main `a3c1da3fa4f` the three pass at the default ε, 1e-6 and the
+least, run locally.

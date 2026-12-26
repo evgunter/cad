@@ -462,9 +462,10 @@ impl Blames {
         match error {
             LoftError::Skin(error) => Self::of_skin(error),
             // How the sections stand to each other, decided over the match,
-            // and what their walls then come to: a seam that turns from
-            // convex to concave is one finding of an unfinished body.
+            // and what their walls then come to. One of it is whether the
+            // walls lie flat where the corner between them turns.
             LoftError::NotFinished { .. }
+            | LoftError::TurnUndecided { .. }
             | LoftError::SectionRim { .. }
             | LoftError::ReversedStacking { .. }
             | LoftError::DegenerateStacking { .. }
@@ -479,14 +480,11 @@ impl Blames {
             | LoftError::StackingEscalated { .. } => Self::Values,
             // Read before the match is.
             LoftError::SectionNotFinite { .. }
-            | LoftError::PlacementNotFinite { .. }
             // Raised over the match, as the skin's own is before it: a
             // tolerance with no band, which no value of the loft answers.
             | LoftError::Band(_)
             // Faults of the assembly, whose accounts name no value.
             | LoftError::Euler(_)
-            | LoftError::SeamStructure { .. }
-            | LoftError::SectionStructure
             | LoftError::ClearanceFault { .. } => Self::Another,
         }
     }
