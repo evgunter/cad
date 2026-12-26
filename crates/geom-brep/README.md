@@ -634,9 +634,9 @@ The fourth has one question and one answer, for every reader:
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- two readers that still place such roots by a rule of their own
-  (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
-  `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
+- a reader that still places a root that a run joins to an end by a rule
+  of its own
+  (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
 
 ### Fitted-cache structure
 
@@ -1056,15 +1056,27 @@ are with the code (`topo/src/props/curved.rs`, `chart_singularity.rs`).
 **No loop of a torus's face says its side.** A ring torus is closed both
 ways and has no singular point, so whatever its loops, the rest of the
 torus is as good a face as the one that they bound, and the sense bit alone
-says which it is. From this:
+says which it is. The exception is a loop that runs a seam, one edge both
+ways at images a whole turn apart: both sides of that edge are inside the
+loop, so the rest of the torus does not have it. From this:
 
-- **The face's area and flux are read by its bit**, up to whole tori.
-  *Not yet* for a loop of arcs, which is read as the side of its disc
-  (`work/scalar/a-loop-of-arcs-on-a-torus-is-read-for-a-side.md`).
-- **A torus face is not refused for a side that its loops do not say.**
+- **The face's area and flux are read by its bit**, up to whole tori,
+  in the closed form and by quadrature alike.
+- **A torus face is not refused for a side that its loops do not say.** One
+  whose bit makes it the rest round a loop that runs a seam is refused as
+  inside-out: a band, or the torus less a disc, whose seams cut it open.
   *Not yet* reported: a face too thin for its area to say how much of the
   torus it claims, which the count below leaves out
   (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+- **A face that is all of its torus less discs is a face like any other.**
+  *Not yet* finished: its bit alone tells it from the patch inside its
+  loops, and where that bit is wrong nothing yet sees the face run through
+  the rest of its body, so tier 3 refuses such a face of arcs by name, as a
+  limit (`ValidationError::TorusFaceOutsideItsLoops`,
+  `work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`).
+  A band between two rims is not one, on either side of them. Nor is the
+  torus less a disc where its loop runs the seams too: it is inside that
+  loop, and is read.
 - **A region has to be claimed exactly once**, by the sphere's rule: the
   members' areas, less the area that the region's boundary claims, are a
   whole number of tori, and tier 3 and the measurement refuse any number
