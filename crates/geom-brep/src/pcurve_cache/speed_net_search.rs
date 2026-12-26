@@ -485,7 +485,7 @@ fn a_drawn_held_image_answers_what_one_read_afresh_does() {
             asks.push((a, (a + 1e-9).min(d1)));
         }
         // A signed zero is asked where the domain holds it.
-        asks.retain(|&(a, _)| a >= d0);
+        asks.retain(|&(a, b)| d0 <= a && a <= b);
         for i in (1..asks.len()).rev() {
             asks.swap(i, g.below(i + 1));
         }
