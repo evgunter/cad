@@ -1143,6 +1143,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// ([`WedgeEscalation::spent`]), or unread where a face has no bound
     /// over it, which no cut is known to give; a middle station's own
     /// escalation where its faces are not read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F95): how a span is cut turns on how wide the box is, and the span's one verdict is logged once it is carried"
+    )]
     fn covers(
         &self,
         stations: &[StationRead<'_, T>],
@@ -1165,14 +1169,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     crate::dihedral_side::unread(WedgeChartRead::Span, band),
                 ));
             };
-            // How the span is cut is no decision (ledger row F95). What a
-            // piece left open and still carried stands, as a station's does.
-            geom_core::k_stats::unlogged_but_escalations(
+            // How the span is cut is no decision, and the one verdict that it
+            // is carried is logged below. What a piece left open stands.
+            let carried = geom_core::k_stats::unlogged_but_escalations(
                 "F95",
                 || self.carry(span.ends, reads, 0, &mut budget, reach, band),
                 |_| true,
-            )
-            .map_err(|e| e.at_station(sample))?;
+            );
+            carried.map_err(|e| e.at_station(sample))?;
             geom_core::k_stats::answered(WedgeChartRead::Span, geom_core::Sign::Positive);
         }
         Ok(())
@@ -1214,10 +1218,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
         // refused there (a normal not bounded from zero) is not cut
         // again for nothing.
         let mut bounded_before = true;
-        // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
         let (climbed, went_without) = Wanting::reading(
             "a span its ladder does not carry is halved, and each half carried on its own",
             || {
+                // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
                 climb(
                     Answering::Any,
                     crate::CellResolution::LADDER.into_iter().enumerate(),
