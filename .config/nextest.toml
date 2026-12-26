@@ -4907,6 +4907,8 @@ failure-output = "immediate-final"
 # Two rods that cross, one union of them and then five with their volumes (this box, dev, beside other runs):
 #    5.6 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
+# A spheroid's wall read under a symbolic session, three times (this box, the ci profile, alone):
+#    0.41 s  sweep revolve::spheroid_rows::a_spheroid_rests_on_the_zeros_it_was_read_on
 default-filter = """
 not (
   (binary_id(editor-core::all) & (test(=refusal_concision::a_block_across_a_cones_wall_unions_through_the_document))) |
@@ -5830,6 +5832,7 @@ not (
   (binary_id(step-import::all) & (test(=parser::truncations_refuse_without_panicking) | test(=r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit) | test(=recognize_pins::a_displaced_seam_carrier_refuses_with_the_measured_residual) | test(=review_probes::g7_full_truncation_sweep) | test(=review_probes_m7_3::probe_arc_loft_weights_snapped_to_one_refuses))) |
   (binary_id(stl::all) & (test(=export::the_acceptance_exports_agree_are_honest_and_are_byte_identical))) |
   (binary_id(sweep) & (test(=offer_rows::every_sphere_offer_passes_just_below_it))) |
+  (binary_id(sweep) & test(=revolve::spheroid_rows::a_spheroid_rests_on_the_zeros_it_was_read_on)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall)) |
