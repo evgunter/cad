@@ -20,7 +20,7 @@ stands `apart²/2R = escalate/2` off the tube's seam ruling, inside the
 band `(zero, escalate)`.
 
 - `tube ∪ cap` and `cap ∪ tube` refuse `Escalated { Coincidence(SectorSide, Moot) }`
-  on `curve_face_departure`, margin `∓4.99999974756804e-9` (ε 1e-9),
+  on `topo::SectorPairRead::FaceDeparture`, margin `∓4.99999974756804e-9` (ε 1e-9),
   `∓4.99999e-6` (1e-6), `∓4.99978e-12` (1e-12): the band-relative pose
   is in band at every ε.
 - `tube ∖ cap`, `cap ∖ tube`, `tube ∩ cap` and `cap ∩ tube` build at

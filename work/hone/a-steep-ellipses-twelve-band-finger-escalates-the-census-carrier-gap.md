@@ -69,3 +69,7 @@ The carrier-gap escalation that the id names is answered at every ε (PR 10022).
 ## 2026-12-24: the least ε row moves from 1e-12 to 1.37e-12
 
 At the admission floor's least ε (`.config/least-eps`), `k = 60`, `A ∪ B` escalates the census once, at `topo::CensusRead::PierceCurveClear` on a margin of `-1.3033e-11` against the band's 1.37e-11 escalation. The straddle that 1e-12 read no longer escalates. The row's least-ε pin reads this stop; what remains is that margin and the pad at 1e-6.
+
+## 2026-12-24: the least ε row builds
+
+The pierce reads its place as computed (`a-spans-projection-is-read-from-its-own-start-and-charges-nothing`), so `CensusRead::PierceCurveClear` is gone with the span it was asked about. At 1.37e-12 every op at both `k` reads `SOUND`, and the least-ε pin is off. What remains is the pad at 1e-6.

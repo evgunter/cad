@@ -4,8 +4,9 @@ kind: unit
 title: a plane's or line's origin and a cylinder's axis point are anchored at the carrier's point nearest the session box's centre
 status: open
 opened: 2026-12-19
-priority: P2
+priority: P1
 cost: M
+design: true
 ---
 
 
@@ -21,3 +22,7 @@ From the reach-lengths design fork on `[ev]` PR 9580 (both designers agree after
 **Not checked:** whether any caller relies on `frame.origin()` being the point it passed (a sketch's own origin). If one does, the sketch keeps its own datum beside the carrier.
 
 Builds after PR 9580 lands.
+
+**Order, 2026-12-24 (orchestrator).** P1, since the cone's storage unit waits on it. It follows the motion step: a moved carrier is stored by the same constructor, so what a move stores has to be settled first. It also meets `34c56038a6`, by which an imported line is stored where its surfaces alone fix it, so that an import is a fixed point: the anchor has to keep that.
+
+**It meets a rule approved later, 2026-12-24 (orchestrator).** Ev approved on PR 9965, a day after PR 9580, that a rigid motion changes no parameter on a line (`crates/geom-core/README.md`, "A stored direction"). A point chosen from the carrier alone, in its constructor, moves along the line at every move, and with it whatever the chart stores. So where a carrier is held is with three designers again, together with the cone's storage, which has to go to Ev too: `briefs/where-a-carrier-is-held.md` on `oneround/briefs`.

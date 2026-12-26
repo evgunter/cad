@@ -25,7 +25,9 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_core::{Point3, Real, UnitVec3, Vec3};
+use geom_core::{Decided, Lever, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+
+use crate::Levered;
 
 geom_core::decisions! {
     /// What bounds a tangent certificate's drift.
@@ -69,6 +71,135 @@ pub struct TangentJet<T: Real> {
     /// perpendicular `∇F₂ · n̂` straddles zero at `Interval`, so `σ₂`
     /// hulls to `[−1, 1]` and `κ_rel`'s enclosure straddles zero.
     pub kappa_rel: T,
+}
+
+/// **What a tangency is asked of its jet**, each question's margin
+/// spelled here and decided by its readers under their own names: the
+/// edge certifier and the wedge walk of this crate, and `topo`'s contact
+/// table (`topo::boolean::contact_verify`).
+impl<T: Real> TangentJet<T> {
+    /// **Whether the two surfaces part at second order at the sample**:
+    /// `|κ_rel|`, as a sagitta. Positive is jet-determinate, the locus
+    /// determined there ([`crate::tangent_second_order`]).
+    #[must_use]
+    pub fn separation(&self) -> Levered<T> {
+        Levered::second(self.kappa_rel.abs())
+    }
+
+    /// **Whether they part so over the span the sample stands for**, its
+    /// `|κ_rel|` drifting by at most `drift` between samples
+    /// ([`TangentSpanBounds::kappa_drift`]): [`Self::separation`] less the
+    /// drift, the certificate's tube at one sample.
+    #[must_use]
+    pub fn separation_past(&self, drift: T) -> Levered<T> {
+        less_drift(self.kappa_rel.abs(), drift)
+    }
+
+    /// **`κ_rel` with its sign**, against the first surface's implicit
+    /// gradient and in no face's material frame, as a sagitta: what a
+    /// reader of a change of sign along the locus asks.
+    #[must_use]
+    pub fn bend(&self) -> Levered<T> {
+        Levered::second(self.kappa_rel)
+    }
+
+    /// **The cusp/slit discriminant**: [`Self::bend`] signed into the
+    /// PLUS face's OUTWARD frame, the plus face the jet's first surface
+    /// with sense `sense_plus`.
+    ///
+    /// `kappa_rel` is `κ₊ − κ₋`, both measured against the plus surface's
+    /// implicit gradient `n̂`. Two sign steps carry it into the material
+    /// frame, both exact negations, so the magnitude, and with it
+    /// [`Self::separation`]'s verdict, is untouched:
+    ///
+    /// 1. **The implicit convention.** Expanding `F = 0` in the frame
+    ///    `(d̂, n̂)` gives `|∇F|·t + ½u²·d̂ᵀ∇²F d̂ = 0`, so a surface's
+    ///    HEIGHT coefficient over its tangent plane along `+n̂` is `−κ`: a
+    ///    positive jet curvature is a surface bending away from `n̂`.
+    /// 2. **The material side.** The plus face's outward normal is `n̂`
+    ///    where the face's `Face::sense` bit is set and `−n̂` where it is
+    ///    not, so measuring the heights along it flips them again on a
+    ///    reversed face. `sense_plus` is that BIT, not a sign to multiply
+    ///    by ([`crate::enters::OutwardNormal::from_chart`]'s doc says why):
+    ///    `-x` flips every value exactly, a signed zero and a `NaN`
+    ///    included, where a `[-1, -1]` product pads at `Interval`.
+    ///
+    /// The result is `h₊ − h₋`, the two surfaces' height coefficients over
+    /// their shared tangent plane along the plus face's outward normal.
+    /// Where the two outward normals oppose, positive is a crescent both
+    /// materials hold between the sheets ([`crate::WedgeEnd::Cusp`]), and
+    /// negative a void one ([`crate::WedgeEnd::Slit`]).
+    #[must_use]
+    pub fn material_bend(&self, sense_plus: crate::FaceSense) -> Levered<T> {
+        Levered::second(crate::dihedral::material_kappa_rel(
+            self.kappa_rel,
+            sense_plus,
+        ))
+    }
+
+    /// **Whether the normals are parallel within the tangency's angle**
+    /// (D4 ¶1, C7): `sin θ` at the arm it is consumed over. Where the
+    /// surfaces decide apart at the sample that arm is `1/|κ_rel|`, how
+    /// far off the locus the normals part by `θ`. Everywhere else no such
+    /// arm exists, and the defect is metered at `folded`, the faces'
+    /// folded arm ([`crate::folded_lever`]).
+    ///
+    /// `1/|κ_rel|` is a length at the sample, so the sample's own
+    /// [`Self::separation`] picks it. Whether that outlasts the drift
+    /// ([`Self::separation_past`]) is about the span between samples, and
+    /// is no reason to lever the sample's angle elsewhere.
+    #[must_use]
+    pub fn parallelism(&self, sampled: SampledSeparation, folded: Lever<T>) -> Margin<T> {
+        match sampled {
+            SampledSeparation::Decided(Sign::Positive) => {
+                Margin::levered_inv(self.sin_theta, self.kappa_rel.abs())
+            }
+            SampledSeparation::Decided(Sign::Zero | Sign::Negative)
+            | SampledSeparation::Undecided
+            | SampledSeparation::NotRead => folded_parallelism(self.sin_theta, folded),
+        }
+    }
+}
+
+/// **What [`TangentJet::separation`] read at the sample**, which picks
+/// [`TangentJet::parallelism`]'s lever.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SampledSeparation {
+    /// Decided, with this sign.
+    Decided(Sign),
+    /// In band, or poisoned.
+    Undecided,
+    /// Not read, for want of a length to lever it at: two faces that meet
+    /// only on the locus (the contact table's `LocusOnly`), or whose run
+    /// beside it is itself in band.
+    NotRead,
+}
+
+impl SampledSeparation {
+    /// The reading `read` of [`TangentJet::separation`].
+    #[must_use]
+    pub fn of<E>(read: &Result<Decided, E>) -> Self {
+        match read {
+            Ok(decided) => Self::Decided(decided.sign),
+            Err(_) => Self::Undecided,
+        }
+    }
+}
+
+/// **A second-order separation of `kappa` that drifts by at most
+/// `drift`**, as a sagitta: at one sample
+/// ([`TangentJet::separation_past`]), or at the least of several
+/// (`crate::dihedral::tube_separation`).
+pub(crate) fn less_drift<T: Real>(kappa: T, drift: T) -> Levered<T> {
+    Levered::second(kappa - drift)
+}
+
+/// **The parallelism defect at the folded lever arm**: `sin θ` metered
+/// over [`crate::folded_lever_arm`], where no lever `1/|κ_rel|` exists
+/// ([`TangentJet::parallelism`]) or no jet is read (a refused orientation
+/// of the shared normal, `crate::certify`).
+pub(crate) fn folded_parallelism<T: Real>(sin_theta: T, arm: Lever<T>) -> Margin<T> {
+    Margin::levered(sin_theta, arm)
 }
 
 /// `sin θ` between two implicit gradients, `|g₁ × g₂| / (|g₁||g₂|)`:
@@ -123,6 +254,23 @@ pub(crate) fn jet_of<T: Real>(
         sin_theta,
         kappa_rel: k1 - k2,
     }
+}
+
+/// **`κ_rel` of a curve and a surface it touches at `carrier(t)`**: the
+/// second derivative per arc length of the curve's height over the
+/// surface, `(C′ᵀ(∇²F)C′ + ∇F·C″)/(|∇F||C′|²)`, signed by the surface's
+/// implicit gradient. At a touch the curve leaves the surface by half of
+/// it times the distance squared. Off a touch it is no curvature. Poison
+/// where the surface has no implicit form.
+pub fn curve_touch_kappa<T: geom_core::spline::SpanLocate>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    t: T,
+) -> T {
+    let (p, d1, d2) = (carrier.eval(t), carrier.deriv(t), carrier.deriv2(t));
+    let gradient = crate::implicit_gradient(surface, p);
+    (crate::implicit_hessian_form(surface, p, d1) + gradient.dot(d2))
+        / (gradient.norm() * d1.norm_squared())
 }
 
 /// The jet schedule's span-wide bound between samples: how far `|κ_rel|`

@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or carries it as an allowance of the margin. It never becomes a `T` |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -104,6 +104,9 @@ count of the selected structure is a constant, and an integer that
 encodes a value is that value. A door names the source and cannot check
 it, so the name is what review reads.
 
+The run's rounding reach is a constant, a setting read off its tolerance,
+and no bound: it is a `RoundingReach`, and enters by `RoundingReach::at`.
+
 #### A proposed value
 
 **A value is proposed only where it has no closed form to hold in `T`,
@@ -136,7 +139,11 @@ At a dual a crossing's door runs the base scalar's on the value channel,
 and the dual side keeps its bits and adds the tangent of the equation
 solved, `dt/dp = −(∂F/∂p)/F′(t)`. It makes no finding of its own. Where
 the tangent has no bound it refuses (DL3), and where the lift is not
-built it refuses as not implemented.
+built it refuses as not implemented. A proposed value moves with the
+inputs, so a zero tangent in that place would be false of it, where a
+place's and a constant's are true. *Today's means:* `Real::from_computed`
+answers at the value channel (`T::Value`), so what it hands back at a
+dual is no dual.
 
 *Which values:* those the body stores, as a parameter an edge is split
 at. A solved value that is only evaluated at is a place.
@@ -148,9 +155,15 @@ family, the site refuses. A parameter solved in closed form is itself an
 enclosure of each member's root, held in `T`.
 
 `Real::from_computed` has three callers: these doors, a scalar's own
-impl, and the private step of an evaluator handed a solved place. *Not
-yet everywhere:* `scripts/gates/from-computed-sites.sh` lists the calls
-still owed.
+impl, and the private step of an evaluator handed a solved place, which
+is read on the value channel, so nothing asks for its tangent. *Not yet
+everywhere:* `scripts/gates/from-computed-sites.sh` lists the calls
+still owed, and `scripts/gates/from-f64-allowlist.sh` the computed
+numbers that still enter as constants, which at a dual would have a zero
+tangent: [an edge's parameter
+ends](../../work/inlane/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md)
+and [the
+rest](../../work/scalar/from-f64-sites-the-split-left-on-the-bare-door.md).
 
 #### What is decided from an admitted value
 
@@ -165,6 +178,17 @@ and the distance across the face. At `f64` the first of a crossing's two
 bounds which number was drawn, and not where the root is (above). A
 check that bounds less than its readers need is widened, or the reader
 re-posed.
+
+How far along another candidate lies has one type, `solved::Reach`, which
+every such reading takes. It is a bound, so only a margin's term reads its
+number. A place with no other candidate has none, which is not a reach of
+zero: over a bound no margin is proved zero. It may shrink with the box, so
+a refusal under it is final only where the reading alone is undecided. A
+reading over a reach is one decision over both its ends: `Margin::within` and
+`either_way` for a sign, which is undecided alone on either side of the band;
+`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
+against the rest, which is so on that sign's side only. Those two leave the
+answer on the record and not the sign.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form
@@ -278,6 +302,11 @@ numbers with it (`Decide::resting_on`), only in a deferring session:
   which the lint reads.
 - `sym::deferred::rests_or_why` discharges a value's marks, or names one
   that is no identity.
+
+A `Sym` carries a second mark, on which real its number is a reading of
+(`NumberOf`, `sym/scalar.rs`). A `Decide::free_identity` margin's number
+bounds another real than its node, and a value computed from one is read by
+its number alone.
 
 ## Choosing among spellings of one quantity (W1)
 
@@ -561,23 +590,25 @@ somewhere by a map, of the body where the map puts it.
 that rotation, and nothing measures how far off they are. At `Interval`
 the frame is the enclosure of it.
 
-An operation that can add stretch, as a product of two motions, takes
-one step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
+The one place that stores a frame's axes is `held::Axes`
+(`src/linalg/rigid_motion.rs`), whose doc lists every way in. An
+operation that can add stretch, as a product of two motions, takes one
+step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
 rounds nothing, a translation or a product with a factor whose entries
 are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
-share it is held by their construction, or decided at the band.
+share it is held by their construction, or decided at the band. A frame
+read from two stated directions, as a file's, is corrected only while that
+brings it nearer square. So its first reading can move it by rounding, and
+written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
 
-*Not yet:* a product is still kept or squared by how far a measured
-defect stands from a rounding charge
-(`work/oneround/a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect.md`),
-takes no step, and `RigidMotion::check_rigid` still takes twelve numbers
-(`work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation.md`).
+*Not yet:* `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`).
 
 ## A stored direction
 

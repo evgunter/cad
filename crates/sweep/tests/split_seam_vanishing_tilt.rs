@@ -137,8 +137,10 @@ impl Seam {
     }
 
     /// **Whether `error` on `half_edge` is the ellipse's rounding**: a
-    /// half of the ellipse, refused on its map residual or its chart
-    /// height (`EnvelopeTerm(FidelityV)`), and either undecided in the
+    /// half of the ellipse, refused on its map residual, its chart height
+    /// (`EnvelopeTerm(FidelityV)`) or its centre's offset from the wall's
+    /// axis (`EnvelopeTerm(Centre)`, read on the stored frame), and either
+    /// undecided in the
     /// band with a margin within [`Self::bound`], or, at ε below 1e-9,
     /// past the band where the bound itself exceeds the band's zero.
     /// `ResidualExceeded` carries no residual, so its size is read off the
@@ -152,7 +154,8 @@ impl Seam {
         let read_off_the_centre = |check: &PcurveCheck| {
             matches!(
                 check,
-                PcurveCheck::MapResidual | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV)
+                PcurveCheck::MapResidual
+                    | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV | EnvelopeTerm::Centre)
             )
         };
         if !self.ellipse.contains(&half_edge) {
@@ -277,13 +280,20 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
         }
     }
     assert!(answered >= 20, "the ψ = 10⁻³ poses answer: {answered}");
-    // Measured: 30 at ε = 1e-9, 18 at 1e-12, none at 1e-6, where
-    // the semi-axis's rounding stays inside ε.
-    if tol().eps() <= 1e-9 {
+    // Measured: 8 at ε = 1e-9. None at 1e-6, where the semi-axis's rounding
+    // stays inside ε, and none at the least ε, where every smaller tilt
+    // stops before a side is built.
+    if tol().eps() == 1e-9 {
         assert!(
             refused_at_rest > 0,
             "the witness poses reach the at-rest gate at ε = {:e}",
             tol().eps()
+        );
+    } else {
+        test_utils::vacuity::clause_not_asked(
+            "a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses",
+            "a pose reaches the at-rest gate",
+            "no pose does at this ε; every pose's own check ran",
         );
     }
     eprintln!(

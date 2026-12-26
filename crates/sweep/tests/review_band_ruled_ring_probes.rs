@@ -59,17 +59,10 @@ fn keyhole_block_with(extra: Vec<ProfileLoop<f64>>) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the keyholed profile validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the keyholed profile extrudes")
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol())
+        .expect("the keyholed profile extrudes")
+        .body
+        .into_body()
 }
 
 /// The area the convex band removes at one keyhole junction, per unit

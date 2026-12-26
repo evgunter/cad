@@ -106,8 +106,8 @@ fn a_face_of_iso_rows_across_its_walls_seam_has_its_volume() {
 }
 
 /// **A face across the seam that holds a ring has its volume**, the ring
-/// before the seam, past it or over it: every loop is read on the one net,
-/// repeated past the seam. The window planted in the wall is a face of the
+/// before the seam, past it or over it, the wall closed in either channel:
+/// every loop is read on the one net, repeated past the seam. The window planted in the wall is a face of the
 /// wall as well, so the solid's volume is the barrel's, and its area too.
 ///
 /// *Breaks if* the outline is read on the repeated net and the ring on the
@@ -118,8 +118,17 @@ fn a_face_across_its_walls_seam_with_a_ring_has_its_volume() {
     let wall = barrel(1.0, 0.0);
     let whole = topo::test_support::finished("the barrel", tube(0.3, 0.95), tol());
     let area = topo::test_support::pinned_volume("the barrel", &whole, tol()).surface_area;
-    for window in [(0.96, 0.985), (0.98, 1.03), (1.1, 1.2)] {
-        let body = barrel_solid_windowed(&wall, (0.3, 0.95), (window, (0.3, 0.7)), tol());
+    for (axis, window) in [
+        (ChartAxis::U, (0.96, 0.985)),
+        (ChartAxis::U, (0.98, 1.03)),
+        (ChartAxis::U, (1.0, 1.05)),
+        (ChartAxis::U, (0.96, 1.0)),
+        (ChartAxis::U, (1.1, 1.2)),
+        (ChartAxis::V, (0.98, 1.03)),
+        (ChartAxis::V, (1.0, 1.05)),
+        (ChartAxis::V, (1.1, 1.2)),
+    ] {
+        let body = barrel_solid_windowed(&wall, axis, (0.3, 0.95), (window, (0.3, 0.7)), tol());
         assert_eq!(body.faces().map(|(_, f)| f.rings.len()).sum::<usize>(), 1);
         // Raw door: the window's face and its host are on one spline wall, whose join tier 3 leaves undecided (JoinUndecidedAtRest).
         let read = topo::test_support::measure_unvalidated(
@@ -127,17 +136,20 @@ fn a_face_across_its_walls_seam_with_a_ring_has_its_volume() {
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
-        .unwrap_or_else(|e| panic!("window {window:?}: {e:?}"))
+        .unwrap_or_else(|e| panic!("closed in {axis:?}, window {window:?}: {e:?}"))
         .met()
         .unwrap();
         let off = (read.volume - barrel_volume()).abs();
         assert!(
             off <= read.volume_pad + 1e-12 && read.volume_pad < 1e-4,
-            "window {window:?}: {off:e} off, half-width {:e}",
+            "closed in {axis:?}, window {window:?}: {off:e} off, half-width {:e}",
             read.volume_pad
         );
         let off = (read.surface_area - area).abs();
-        assert!(off < 1e-3, "window {window:?}: the area is {off:e} off");
+        assert!(
+            off < 1e-3,
+            "closed in {axis:?}, window {window:?}: the area is {off:e} off"
+        );
     }
 }
 
@@ -226,4 +238,68 @@ fn a_split_across_the_seam_places_each_childs_row() {
     // two surfaces is no arm of the join
     // (`work/honejoin/a-chart-image-between-two-surfaces-is-never-joined.md`).
     assert_eq!(validate_geometric(&body, tol()), Ok(()));
+}
+
+/// **A plane across a wall closed on itself refuses the split by name**,
+/// the seam on an edge or inside a face. The section is a loop about the
+/// wall, listed as one curve whose two ends meet at the seam, and an arc is
+/// paired inside one run of its parameter.
+///
+/// *Breaks if* a face's crossings are paired without asking that each arc
+/// that leaves one ends at the next.
+#[test]
+fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name() {
+    use topo::splitting::{SplitError, SplitReduceError, WallSectionFault};
+    let across = topo::test_support::split_plane(
+        geom_core::Point3::new(0.0, 0.0, 0.3),
+        geom_core::Vec3::unit_z(),
+        tol(),
+    );
+    for (a, b) in [(0.0, 0.5), (0.4, 0.95)] {
+        let body = topo::finish(topo::Built::of(tube(a, b)), tol()).unwrap();
+        let got = topo::split(&body, &across, tol());
+        assert!(
+            matches!(
+                got,
+                Err(SplitError::Reduce(SplitReduceError::WallSection {
+                    why: WallSectionFault::Unpaired,
+                    ..
+                }))
+            ),
+            "cut at {a} and {b}: {:?}",
+            got.err()
+        );
+    }
+}
+
+/// **A ring on a closed curved wall is read against its outline**: a window
+/// over the seam or with a side on it, inside the outline, leaves tier 3 nothing to say of the
+/// face's region, and one across the outline's generator past the seam is
+/// not shown apart from it, on a net that closes in `u` and on one that
+/// closes in `v`.
+///
+/// *Breaks if* a closed chart is exempt from the region arm, or if a ring
+/// past the seam is read on another lap than its outline.
+#[test]
+fn a_ring_on_a_closed_wall_is_shown_apart_or_refused() {
+    let region = |axis, window| {
+        let wall = barrel(1.0, 0.0);
+        let body = barrel_solid_windowed(&wall, axis, (0.3, 0.95), (window, (0.3, 0.7)), tol());
+        let (face, record) = body.faces().find(|(_, f)| f.rings.len() == 1).unwrap();
+        let loops = [record.outer, record.rings[0]];
+        let mut found = validate_geometric(&body, tol()).err().unwrap_or_default();
+        // The window's own face is on its host's wall, which tier 3 leaves undecided.
+        found.retain(|e| !matches!(e, topo::ValidationError::JoinUndecidedAtRest { .. }));
+        (found, face, loops)
+    };
+    for axis in [ChartAxis::U, ChartAxis::V] {
+        for window in [(0.98, 1.03), (1.0, 1.1), (0.96, 1.0)] {
+            assert_eq!(region(axis, window).0, [], "{axis:?}, window {window:?}");
+        }
+        let (found, face, loops) = region(axis, (1.2, 1.4));
+        assert!(
+            found.contains(&topo::ValidationError::LoopsNotShownApart { face, loops }),
+            "{axis:?}: {found:?}"
+        );
+    }
 }

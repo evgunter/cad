@@ -7,9 +7,12 @@
 //! centres. Two such tubes of one radius whose spines touch hold one
 //! circle, centred where the spines touch and square to them, and are
 //! tangent all along it, whatever planes the spines lie in and whichever
-//! way each bends.
+//! way each bends ([`shared_section_circle`]). A cone whose axis touches a
+//! bend's spine where it is as wide as the tube shares the circle too, and
+//! crosses the bend along it; so does a ball whose centre a tangent of the
+//! spine passes ([`crossing_section_circles`]).
 //!
-//! **The circle says nothing of sides.** Past it the walls part at second
+//! **A tangent circle says nothing of sides.** Past it the walls part at second
 //! order by the difference of their spines' curvatures, to opposite sides
 //! on the inside and the outside of a bend, and they cross through each
 //! other at points of the circle itself. So this is no
@@ -29,14 +32,63 @@ use crate::dihedral::decide;
 geom_core::decisions! {
     /// Whether two tube walls share a section circle.
     pub enum SectionCircleRead {
-        /// A cylinder's axis is square to a torus's, as a line touching
-        /// its spine is.
-        AxisSquare,
         /// Two tori's centres and axes span one plane, which the circle's
         /// is where they share one.
         SectionPlane,
-        /// The two walls' own section circles are one.
+        /// A ball's centre is outside a torus's spine, where the spine's
+        /// tangents reach.
+        OutsideSpine,
+        /// The bend's section circle, where the other wall's axis or a
+        /// tangent through its centre touches the spine, is on that wall.
         Circles,
+    }
+}
+
+/// **A circle that two walls cross along if they cross along any there**
+/// ([`crossing_section_circles`]): a section circle of the bend, placed and
+/// not yet read. A reader that holds an edge asks first whether the edge
+/// lies on it, so that a pair in the band refuses no edge that runs
+/// elsewhere, and only then whether the walls share it ([`Self::shared`]).
+#[derive(Clone, Debug)]
+pub struct CrossingCircle<T: Real> {
+    circle: Curve3<T>,
+    /// How far any point of it stands off the other wall, at most.
+    miss: T,
+    /// How far outside the spine the line that places it passes, where that
+    /// is a tangent through a point: there is none inside.
+    outside: Option<T>,
+}
+
+impl<T: Real> CrossingCircle<T> {
+    /// The circle, which the bend holds.
+    #[must_use]
+    pub const fn circle(&self) -> &Curve3<T> {
+        &self.circle
+    }
+
+    /// The circle where both walls hold it; `None` where they do not.
+    ///
+    /// # Errors
+    ///
+    /// A reading in the band.
+    pub fn shared(self, band: Band) -> Result<Option<Curve3<T>>, Indeterminate>
+    where
+        T: Decide,
+    {
+        if let Some(outside) = self.outside {
+            match decide(SectionCircleRead::OutsideSpine, Margin::of(outside), band)
+                .map_err(|e| e.erased())?
+            {
+                Sign::Positive => {}
+                Sign::Zero | Sign::Negative => return Ok(None),
+            }
+        }
+        match decide(SectionCircleRead::Circles, Margin::of(self.miss), band)
+            .map_err(|e| e.erased())?
+        {
+            Sign::Zero => Ok(Some(self.circle)),
+            Sign::Positive | Sign::Negative => Ok(None),
+        }
     }
 }
 
@@ -67,6 +119,19 @@ impl<T: Real> Bend<T> {
     fn ends(&self, along: Vec3<T>) -> [Point3<T>; 2] {
         let out = along.cross(self.axis) * self.ring;
         [self.center + out, self.center - out]
+    }
+
+    /// The tube's circle at `center`, a point of the spine, which runs
+    /// `along` there.
+    fn circle(&self, center: Point3<T>, along: UnitVec3<T>) -> Curve3<T> {
+        Curve3::Circle(Circle::new(
+            geom::Frame::of_motion(&RigidMotion::squared_about_stated(
+                center,
+                along,
+                center - self.center,
+            )),
+            self.tube,
+        ))
     }
 
     /// How far a direction that leans `along` out of square to the axis
@@ -113,79 +178,163 @@ pub fn shared_section_circle<T: Decide>(
         (None, Some(bend)) => (bend, a),
         (None, None) => return Ok(None),
     };
-    // The direction along both spines where they touch, how far the two
-    // circles lean out of the plane square to it, and where each spine may
-    // run along it.
-    let (along, lean, sites, tube) = if let Surface::Cylinder { frame, radius } = *other {
-        let along = frame.axis_unit();
-        let lean = bend.lean(along.get());
-        match decide(SectionCircleRead::AxisSquare, Margin::of(lean), band)
-            .map_err(|e| e.erased())?
-        {
-            Sign::Zero => {}
-            Sign::Positive | Sign::Negative => return Ok(None),
-        }
-        let line = frame.axis_line();
-        let sites = bend.ends(along.get()).map(|p| (p, line.at(line.param(p))));
-        (along, lean, sites.to_vec(), radius.get())
-    } else if let Some(next) = Bend::of(other) {
-        // The plane of the circle holds both centres and both axes, so any
-        // two of the three directions they give name it, and the longest
-        // of their products names it best.
-        let apart = next.center - bend.center;
-        let normal = [
-            apart.cross(bend.axis),
-            apart.cross(next.axis),
-            bend.axis.cross(next.axis) * (bend.ring + next.ring),
-        ]
-        .into_iter()
-        .reduce(|best, n| pick(n.norm() - best.norm(), best, n))
-        .unwrap_or_else(|| unreachable!("three products are listed"));
-        match decide(
-            SectionCircleRead::SectionPlane,
-            Margin::of(normal.norm()),
-            band,
-        )
-        .map_err(|e| e.erased())?
-        {
-            Sign::Positive => {}
-            Sign::Zero | Sign::Negative => return Ok(None),
-        }
-        let along = UnitVec3::squared(normal);
-        let lean = bend.lean(along.get()) + next.lean(along.get());
-        let ends = next.ends(along.get());
-        let sites = bend
-            .ends(along.get())
-            .into_iter()
-            .flat_map(|p| ends.map(|q| (p, q)))
-            .collect();
-        (along, lean, sites, next.tube.get())
-    } else {
+    if let Surface::Cylinder { frame, radius } = *other {
+        return on_the_axis(&bend, &frame, |_| radius.get()).shared(band);
+    }
+    let Some(next) = Bend::of(other) else {
         return Ok(None);
     };
+    // The plane of the circle holds both centres and both axes, so any two
+    // of the three directions they give name it, and the longest of their
+    // products names it best.
+    let apart = next.center - bend.center;
+    let normal = [
+        apart.cross(bend.axis),
+        apart.cross(next.axis),
+        bend.axis.cross(next.axis) * (bend.ring + next.ring),
+    ]
+    .into_iter()
+    .reduce(|best, n| pick(n.norm() - best.norm(), best, n))
+    .unwrap_or_else(|| unreachable!("three products are listed"));
+    match decide(
+        SectionCircleRead::SectionPlane,
+        Margin::of(normal.norm()),
+        band,
+    )
+    .map_err(|e| e.erased())?
+    {
+        Sign::Positive => {}
+        Sign::Zero | Sign::Negative => return Ok(None),
+    }
+    let along = UnitVec3::squared(normal);
+    let lean = bend.lean(along.get()) + next.lean(along.get());
+    let ends = next.ends(along.get());
+    let sites = bend
+        .ends(along.get())
+        .into_iter()
+        .flat_map(|p| ends.map(|q| (p, p.distance(q) + (bend.tube.get() - next.tube.get()).abs())))
+        .collect();
+    one_circle(&bend, along, lean, sites).shared(band)
+}
+
+/// **The section circles a ring torus and a cone or a sphere may cross
+/// along**, in either order, where a taper or a ball runs into a bend; none
+/// for any other two kinds. Each is placed and not read: whether the walls
+/// share it is [`CrossingCircle::shared`]'s to answer. The line that
+/// touches the torus's spine at the circle's centre is the cone's axis, or
+/// runs through the ball's centre, and the cone or the ball is as wide as
+/// the tube there. A cone shares at most one circle, on either nappe; a
+/// ball at most two, one to each side of its centre. A cone's is read and
+/// built as a cylinder's in [`shared_section_circle`], with the cone's width
+/// at the touch for the cylinder's; a ball's by the ball's width there and
+/// how far its centre stands out of the spine's plane.
+///
+/// The walls cross along a circle at one angle all the way round, since the
+/// tube's normal lies in the circle's plane and the other wall's leans out
+/// of it by that angle. So no other part of the pair's section meets the
+/// circle, but **there may be other parts**: each is one component and
+/// never the section. A ball of the tube's own radius centred on the spine
+/// is tangent to the tube and shares none here. Nor does a ball centred `s`
+/// from its circle's centre along the tangent, where that is so short that
+/// the centre stands no further outside the spine than ε (`s` under about
+/// `√(2·ring·ε)`): moving such a centre by ε slides its circles along the
+/// spine by about `ring·ε/s`, many times ε, so the pair does not say where
+/// they are.
+#[must_use]
+pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<CrossingCircle<T>> {
+    let (bend, other) = match (Bend::of(a), Bend::of(b)) {
+        (Some(bend), None) => (bend, b),
+        (None, Some(bend)) => (bend, a),
+        _ => return Vec::new(),
+    };
+    match *other {
+        Surface::Cone { frame, slope } => {
+            vec![on_the_axis(&bend, &frame, |station| {
+                station.abs() * slope.get()
+            })]
+        }
+        Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+/// The circles a bend may share with a ball: at each of the two points of
+/// its spine whose tangent passes the ball's centre.
+fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [CrossingCircle<T>; 2] {
+    let apart = center - bend.center;
+    // How far the centre stands out of the spine's plane, and where it
+    // stands in it.
+    let out = apart.dot(bend.axis);
+    let (toward, reach) = (apart - bend.axis * out).direction_and_length();
+    // The length along the tangent, zero where the centre is inside the
+    // spine and has none, and the ball's width across it there, zero where
+    // the ball does not reach it.
+    let root = |square: T| square.select_le_zero(T::zero(), square).sqrt();
+    let station = root((reach - bend.ring) * (reach + bend.ring));
+    let width = root((radius - station) * (radius + station));
+    let off = out.abs() + (width - bend.tube.get()).abs();
+    let across = bend.axis.cross(toward);
+    let (cos, sin) = (bend.ring / reach, station / reach);
+    [sin, -sin].map(|sin| {
+        let radial = toward * cos + across * sin;
+        CrossingCircle {
+            circle: bend.circle(
+                bend.center + radial * bend.ring,
+                UnitVec3::squared(bend.axis.cross(radial)),
+            ),
+            miss: off,
+            outside: Some(reach - bend.ring),
+        }
+    })
+}
+
+/// The circle a bend may share with a surface about `frame`'s axis, `width`
+/// its radius at a station of that axis: where the bend's spine touches
+/// the axis.
+fn on_the_axis<T: Real>(
+    bend: &Bend<T>,
+    frame: &geom::Frame<T>,
+    width: impl Fn(T) -> T,
+) -> CrossingCircle<T> {
+    // An axis out of square to the bend's leans the two circles apart, up
+    // to the bend's whole ring where the two axes are one.
+    let along = frame.axis_unit();
+    let lean = bend.lean(along.get());
+    let line = frame.axis_line();
+    let sites = bend
+        .ends(along.get())
+        .map(|p| {
+            let station = line.param(p);
+            let off = p.distance(line.at(station));
+            (p, off + (bend.tube.get() - width(station)).abs())
+        })
+        .to_vec();
+    one_circle(bend, along, lean, sites)
+}
+
+/// The bend's own section circle at the nearest of `sites`, each a point
+/// of its spine with how far the other wall's circle there stands off it,
+/// which `lean` adds to.
+fn one_circle<T: Real>(
+    bend: &Bend<T>,
+    along: UnitVec3<T>,
+    lean: T,
+    sites: Vec<(Point3<T>, T)>,
+) -> CrossingCircle<T> {
     let origin = Point3::origin();
     let (center, miss) = sites
         .into_iter()
-        .map(|(p, q)| (p - origin, p.distance(q)))
+        .map(|(p, off)| (p - origin, off))
         .reduce(|(p, near), (q, far)| {
             let d = near - far;
             (pick(d, p, q), d.select_le_zero(near, far))
         })
         .unwrap_or_else(|| unreachable!("a spine has two ends along a direction"));
-    let miss = miss + lean + (bend.tube.get() - tube).abs();
-    match decide(SectionCircleRead::Circles, Margin::of(miss), band).map_err(|e| e.erased())? {
-        Sign::Zero => {}
-        Sign::Positive | Sign::Negative => return Ok(None),
+    CrossingCircle {
+        circle: bend.circle(origin + center, along),
+        miss: miss + lean,
+        outside: None,
     }
-    let center = origin + center;
-    Ok(Some(Curve3::Circle(Circle::new(
-        geom::Frame::of_motion(&RigidMotion::squared_about_stated(
-            center,
-            along,
-            center - bend.center,
-        )),
-        bend.tube,
-    ))))
 }
 
 #[cfg(test)]
@@ -291,6 +440,192 @@ mod tests {
                 assert_eq!(circle.radius(), 0.25, "{name}");
             }
             assert!(!coaxial(a, b), "{name}: two readers answer one pair");
+        }
+    }
+
+    /// A cone about `axis` through `at`, as wide as the tube there; its
+    /// apex behind `at` where `half_angle` is positive.
+    fn taper(at: Vec3<f64>, axis: Vec3<f64>, half_angle: f64, width: f64) -> Surface<f64> {
+        let to_apex = axis.normalize() * (width / half_angle.tan());
+        Surface::Cone {
+            frame: frame(at - to_apex, axis),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle.abs()),
+        }
+    }
+
+    /// **A taper crosses a bend along the section they meet at**, narrowing
+    /// or widening into it, on either nappe and in either order; the
+    /// circle lies on both walls, and the tangent circle's reader leaves
+    /// the pair alone.
+    #[test]
+    fn a_taper_and_a_bend_cross_along_the_section_they_meet_at() {
+        let at = v(3.0, -2.0, 0.5);
+        for half_angle in [0.002, 0.2, 1.4, -0.2, -1.4] {
+            for toward in [0.0, 2.0] {
+                let name = format!("half-angle {half_angle}, bent toward {toward}");
+                let cone = taper(at, Vec3::unit_z(), half_angle, 0.25);
+                let bend = bend(at, 1.0, toward);
+                for (a, b) in [(&cone, &bend), (&bend, &cone)] {
+                    let circles = shared(a, b).expect("read");
+                    let [circle] = &circles[..] else {
+                        panic!("{name}: {circles:?}");
+                    };
+                    for i in 0..8 {
+                        let p = circle.eval(f64::from(i));
+                        let out = p - Point3::origin() - at;
+                        assert!(out.z.abs() < 1e-13, "{name}: {out:?} out of the section");
+                        assert!((out.norm() - 0.25).abs() < 1e-13, "{name}: {out:?} off it");
+                    }
+                    assert!(
+                        matches!(shared_section_circle(a, b, band()), Ok(None)),
+                        "{name}: read tangent"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The circles that both walls are read to hold.
+    fn shared(a: &Surface<f64>, b: &Surface<f64>) -> Result<Vec<Curve3<f64>>, Indeterminate> {
+        crossing_section_circles(a, b)
+            .into_iter()
+            .filter_map(|circle| circle.shared(band()).transpose())
+            .collect()
+    }
+
+    /// A cone off the section circle in any way is not read as holding it:
+    /// clearly, or in the band by three ε.
+    #[test]
+    fn a_taper_off_the_section_circle_is_not_read_on_it() {
+        let e = band().zero();
+        let (at, z) = (v(0.0, 0.0, 0.0), Vec3::unit_z());
+        let bend = bend(at, 1.0, 0.0);
+        for (name, k, cone) in [3.0, 1e4]
+            .into_iter()
+            .flat_map(|k| {
+                [
+                    ("wider", k, taper(at, z, 0.2, 0.25 + k * e)),
+                    (
+                        "aside",
+                        k,
+                        taper(at + Vec3::unit_y() * (k * e), z, 0.2, 0.25),
+                    ),
+                    (
+                        "toward the bend",
+                        k,
+                        taper(at + Vec3::unit_x() * (k * e), z, 0.2, 0.25),
+                    ),
+                    (
+                        "leaned",
+                        k,
+                        taper(at, z + Vec3::unit_y() * (k * e), 0.2, 0.25),
+                    ),
+                ]
+            })
+            .chain([
+                (
+                    "coaxial with the bend",
+                    1e4,
+                    taper(v(1.0, 0.0, 0.0), Vec3::unit_y(), 0.2, 0.75),
+                ),
+                ("across the tube", 1e4, taper(at, Vec3::unit_x(), 0.2, 0.25)),
+            ])
+        {
+            let circles = shared(&cone, &bend);
+            if k == 3.0 {
+                assert!(circles.is_err(), "{name}, three ε: {circles:?}");
+            } else {
+                assert!(circles.is_ok_and(|c| c.is_empty()), "{name}, clear");
+            }
+        }
+    }
+
+    /// **A ball crosses a bend along two of its sections**, one to each
+    /// side of its centre; one of the tube's radius, or off the circle in
+    /// any way, along none.
+    #[test]
+    fn a_ball_crosses_a_bend_along_its_sections() {
+        let e = band().zero();
+        let at = v(3.0, -2.0, 0.5);
+        let bend = bend(at, 1.0, 2.0);
+        let ball = |c: Vec3<f64>, radius: f64| Surface::Sphere {
+            frame: frame(c, v(1.0, 2.0, 3.0)),
+            radius: Radius::fixture(radius, Tol::witness()),
+        };
+        let z = Vec3::unit_z();
+        for s in [0.01, 0.1, 3.0, -0.1] {
+            let ball = ball(at + z * s, 0.25_f64.hypot(s));
+            for (a, b) in [(&ball, &bend), (&bend, &ball)] {
+                let circles = shared(a, b).expect("read");
+                assert_eq!(circles.len(), 2, "{s}");
+                for circle in &circles {
+                    for i in 0..8 {
+                        let p = circle.eval(f64::from(i));
+                        for (wall, off) in [("bend", &bend), ("ball", &ball)].map(|(name, wall)| {
+                            let n = crate::implicit_gradient(wall, p);
+                            (name, crate::implicit_residual(wall, p) / n.norm())
+                        }) {
+                            assert!(off.abs() < 1e-12, "{s}: {off:e} off the {wall}");
+                        }
+                    }
+                }
+                let here = circles.iter().filter(|circle| {
+                    let Curve3::Circle(circle) = circle else {
+                        return false;
+                    };
+                    (circle.frame().origin() - Point3::origin() - at).norm() < 1e-12
+                });
+                assert_eq!(here.count(), 1, "{s}: one is the joint's");
+            }
+        }
+        let out = z.cross(v(2.0_f64.cos(), 2.0_f64.sin(), 0.0));
+        let right = 0.25_f64.hypot(0.1);
+        for (name, by, radius) in [
+            ("wider", 0.0, right + 1e4 * e),
+            ("out of the plane", 1e4 * e, right),
+            ("too small to reach", 0.0, 0.05),
+        ] {
+            let circles = shared(&bend, &ball(at + z * 0.1 + out * by, radius));
+            assert!(circles.is_ok_and(|c| c.is_empty()), "{name}");
+        }
+        let undecided = shared(&bend, &ball(at + z * 0.1 + out * (3.0 * e), right));
+        assert!(undecided.is_err(), "three ε out: {undecided:?}");
+        // Centred so near its circles' own that ε slides them far.
+        for s in [0.0, (0.5 * e).sqrt()] {
+            let circles = shared(&bend, &ball(at + z * s, 0.25_f64.hypot(s)));
+            assert!(
+                circles.is_ok_and(|c| c.is_empty()),
+                "{s:e} from its circles"
+            );
+        }
+    }
+
+    /// **A pose in the band where the circles are clearly apart is no
+    /// question**: an axis three ε out of square beside the tube, a ball
+    /// three ε off the tube's radius, centred on either side of the spine.
+    #[test]
+    fn a_pair_clear_of_the_circle_is_not_undecided() {
+        let e = band().zero();
+        let bend = bend(v(0.0, 0.0, 0.0), 1.0, 0.0);
+        let leaned = Vec3::unit_z() + Vec3::unit_y() * (3.0 * e);
+        let rod = rod(v(0.1, 0.0, 0.0), leaned, 0.25);
+        assert!(matches!(
+            shared_section_circle(&rod, &bend, band()),
+            Ok(None)
+        ));
+        let ball = |x: f64, radius: f64| Surface::Sphere {
+            frame: frame(v(x, 0.0, 0.0), Vec3::unit_z()),
+            radius: Radius::fixture(radius, Tol::witness()),
+        };
+        // The spine passes the origin, and its centre is at x = 1.
+        for (name, other) in [
+            ("a leaned taper", taper(v(0.1, 0.0, 0.0), leaned, 0.2, 0.25)),
+            ("a ball inside", ball(0.3, 0.25 + 3.0 * e)),
+            ("a ball at the ring's centre", ball(1.0, 0.25 - 3.0 * e)),
+            ("a ball outside", ball(-0.3, 0.25 + 3.0 * e)),
+        ] {
+            let circles = shared(&other, &bend);
+            assert!(circles.is_ok_and(|c| c.is_empty()), "{name}");
         }
     }
 

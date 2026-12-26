@@ -4,6 +4,8 @@ kind: issue
 title: An edge's diameter, whether a reach is exact, and the pivot it is read at still match on Curve3: the cover has no method for them
 status: open
 opened: 2026-11-02
+priority: P3
+cost: M
 ---
 
 

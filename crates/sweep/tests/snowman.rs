@@ -300,7 +300,7 @@ fn the_near_tangent_family_builds_to_1e_6_and_escalates_at_1e_8() {
         let e = refusal(op, &a, &b);
         assert!(
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(topo::ReduceRead::VertexFaceSide.erased())
+                diag.predicate == Some(topo::VertexFaceRead::Curved.erased())
             }),
             "δ = 1e-8 under {op:?}: expected the vertex-side escalation, got {e:?}"
         );
@@ -550,7 +550,7 @@ fn the_snowman_builds_at_the_interval_scalar() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
         let slack = 1e-9 * expected.max(1.0);
         assert!(
             v.lo() - slack <= expected && expected <= v.hi() + slack,

@@ -14,9 +14,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, is_empty};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, EntityKind, EvalOptions, Evaluation, Node, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, VarId, evaluate,
+    RecipeNodeId, RoleSeg, StableName, VarId,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::Tol;
@@ -50,6 +51,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -76,7 +78,7 @@ fn volume(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
     .volume
 }
 
-fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::BodyRead<editor_core::Formula>> {
+fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::Formula> {
     Bodies::spelled(reads.iter().map(|&r| r.into()).collect())
 }
 

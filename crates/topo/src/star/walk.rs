@@ -6,7 +6,7 @@ use geom_brep::OutwardNormal;
 use geom_brep::sector_shape::{
     CornerArm, CornerShape, SectorFault, SectorShape, TurnOrder, corner_shape,
 };
-use geom_core::{Band, Decide, Indeterminate, Lever, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Escalation, Lever, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, DividerReach, FaceBend, NoReach};
@@ -16,7 +16,8 @@ use crate::live::Proven;
 use super::departure::Departure;
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
-    SlitTips, apex_corner_shape, apex_extrema_inside, apex_over_half_turn, tangent_extrema_inside,
+    SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
+    tangent_extrema_inside,
 };
 
 /// One bound out of the star's vertex: an edge of its orbit, or a
@@ -222,7 +223,7 @@ pub(crate) enum StarFault {
     /// A corner's shape refused at its rungs.
     Shape(FaceKey, SectorFault),
     /// Whether a datum's extremum lies inside a sector is in the band.
-    Cut(FaceKey, Indeterminate),
+    Cut(FaceKey, Escalation<WithinSectorRead>),
 }
 
 impl<T: Real> Star<T> {
@@ -494,8 +495,8 @@ impl<T: Decide> Star<T> {
     /// ([`tangent_extrema_inside`]), and it reads the segment joining the
     /// two bounds' far points ([`geom_brep::Spread::far_side`]).
     /// Without a reach where a bound has none, for that bound's reason,
-    /// and [`NoReach::CutWithoutFarSide`] where a weight is of no one sign
-    /// or the far side has none. It is the arithmetic of
+    /// and [`NoReach::CutWithoutFarSide`] where the far side has none. It
+    /// is the arithmetic of
     /// [`crate::link::Dir::drawn`] (the cone's `Picture::cut`), which the
     /// walk, below the cone, does not call;
     /// `star::walk::tests::a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach`
@@ -506,8 +507,8 @@ impl<T: Decide> Star<T> {
         let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
         let far = |re, rs| {
             geom_brep::Spread::of_reach(re)
-                .weighted(we)?
-                .plus(geom_brep::Spread::of_reach(rs).weighted(ws)?)
+                .weighted(we)
+                .plus(geom_brep::Spread::of_reach(rs).weighted(ws))
                 .far_side((e * we + s * ws).norm())
         };
         match (end.reach(), start.reach()) {
@@ -548,7 +549,7 @@ impl<T: Decide> Star<T> {
             }
             (StarFace::Tangent(normal), Datum::Cone(other)) => {
                 tangent_extrema_inside(normal.vec(), (start, end), other, s.arm, band)
-                    .map_err(|raised| StarFault::Cut(s.face, raised.erased()))
+                    .map_err(|raised| StarFault::Cut(s.face, raised))
             }
         }
     }
@@ -576,7 +577,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },

@@ -263,14 +263,25 @@ pub enum ProgramStep<S = crate::VarId> {
     Line(S),
     /// `line_to(target)`.
     LineTo(ProgramTarget<S>),
-    /// `continue_to(target)` — the declared point-target straight
-    /// continuation; `Start` targets close the loop.
-    ContinueTo(ProgramTarget<S>),
     /// `arc_to(spec)` — the sharp arc leg, every §2c mode in the one
     /// unified spec record (derived quantities re-derived at replay).
     ArcTo(ProgramArcData<S>),
-    /// `tangent_arc_to(target)`.
-    TangentArcTo(ProgramTarget<S>),
+    /// `ellipse_to(Stretched { c, along, factor, winding, p })` — the arc
+    /// of the ellipse that the circle about `c` through the tip becomes
+    /// when it is stretched by `factor` along `along`.
+    EllipseTo {
+        /// The ellipse's centre.
+        c: [S; 2],
+        /// The stretch direction's components (Scalar — ratio only).
+        along: [S; 2],
+        /// The size along `along` over the size across it (Scalar).
+        factor: S,
+        /// Travel sense (structural).
+        #[serde(with = "crate::persist::wire::arc_sweep")]
+        winding: ArcSweep,
+        /// The authored endpoint (`Start` closes).
+        target: ProgramTarget<S>,
+    },
     /// `arc_onto(target)` — the arc whose END tangent the following
     /// director names; `Start.arrives_tangent()` closes at the verb.
     ArcOnto(ProgramTarget<S>),
@@ -400,17 +411,23 @@ pub enum ProgramArcData<S = crate::VarId> {
         /// The arc length.
         len: S,
     },
+    /// `End { p }` — the arc along the bound heading, its shape derived
+    /// at replay.
+    End {
+        /// The authored endpoint (`Start` closes).
+        target: ProgramTarget<S>,
+    },
 }
 
 /// One loop's program: a CHAIN step list, or one of the complete-loop
-/// forms (`circle` / `circle_split` / `rectangle` — one-step programs
+/// forms (`circle` / `circle_split` / `ellipse` / `rectangle` — one-step programs
 /// whose form is structural). The chain-vs-complete-loop distinction is
 /// the enum, so "a circle program is exactly one step" is
 /// unrepresentable to violate.
 ///
 /// **It is a document vocabulary, and [`Self::resolve`] is its construct
 /// hop**, the fourth one: it matches THIS enum and builds
-/// `Step::Circle` / `Step::CircleSplit` / `Step::Rectangle`, so a form added here
+/// `Step::Circle` / `Step::CircleSplit` / `Step::Ellipse` / `Step::Rectangle`, so a form added here
 /// alone can be resolved into an existing kernel step and never be
 /// seen. That is [`ProgramStep`]'s hazard one level out, and
 /// [`Self::ALL_NAMES`] is its anchor for the same reason.
@@ -438,6 +455,19 @@ pub enum LoopProgram<S = crate::VarId> {
         n: u32,
         /// The first vertex's angle from +x.
         phase: S,
+    },
+    /// `ellipse(centre, along, a, b)` — the whole ellipse as written
+    /// (PATHS-DESIGN §2a).
+    Ellipse {
+        /// The ellipse's centre.
+        centre: [S; 2],
+        /// The direction `a` lies along (ratio only, but one whose length
+        /// is within the tolerance of zero refuses).
+        along: [S; 2],
+        /// The semi-axis along `along`.
+        a: S,
+        /// The semi-axis across it.
+        b: S,
     },
     /// `rectangle(centre, width, height)` — the axis-aligned rectangle
     /// as written (PATHS-DESIGN §1a).
@@ -1513,7 +1543,8 @@ impl crate::Say for ProgramRefusal {
                 write!(
                     f,
                     "a program expression failed to resolve at slot {}",
-                    slot.label()
+                    // The program alone does not say whose it is.
+                    slot.label(profile::ReadAs::Loops)
                 )
             }
             Self::Transition {
@@ -1607,7 +1638,8 @@ pub enum StraySeat {
 impl core::fmt::Display for StraySeat {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Slot(slot) => write!(f, "slot {}", slot.label()),
+            // Only a profile's program holds a block.
+            Self::Slot(slot) => write!(f, "slot {}", slot.label(profile::ReadAs::Loops)),
             Self::Operand(crate::OperandSlot::Frame) => f.write_str("the frame it is drawn on"),
             Self::Operand(crate::OperandSlot::Traced(i)) => write!(f, "traced face {i}"),
             Self::Operand(other) => write!(f, "the read at {other}"),
@@ -1634,7 +1666,7 @@ pub(crate) fn write_lattice(
         state,
         verb,
         after: None,
-        path: false,
+        read: profile::ReadAs::Loops,
     };
     write!(
         f,
@@ -2043,10 +2075,10 @@ pub(crate) fn program_index(i: usize) -> u32 {
 /// step's first (or only) spec, its `arrival` twin on a fused step's
 /// second spec.
 ///
-/// EVERY spec role has a twin, including the three whose modes are not
+/// EVERY spec role has a twin, including those whose modes are not
 /// arrival modes (§2c: `family::ArrivalSpec` is implemented for
 /// `Radius`, `Via` and `Center` alone, so no recording surface can put
-/// a `Bulge`, `Sweep` or `ArcLen` in second position). The role table
+/// a `Bulge`, `Sweep`, `ArcLen` or `End` in second position). The role table
 /// is total over the data type, and a hand-built step may carry one:
 /// without its own twin such a spec's argument would share the
 /// incoming spec's role, which addresses the incoming argument twice
@@ -2127,6 +2159,7 @@ macro_rules! spec_roles {
                 $out.push((carrier_radius_role(second), r));
                 $out.push((twin(second, A::ArcLenVal, A::ArcLenVal2), len));
             }
+            S::End { target } => target_roles!(target, second, $out),
         }
     }};
 }
@@ -2150,10 +2183,24 @@ macro_rules! step_roles {
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
-            P::LineTo(t) | P::ContinueTo(t) | P::TangentArcTo(t) | P::ArcOnto(t) => {
+            P::LineTo(t) | P::ArcOnto(t) => {
                 target_roles!(t, false, $out)
             }
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
+            P::EllipseTo {
+                c: [x, y],
+                along: [dx, dy],
+                factor,
+                target,
+                ..
+            } => {
+                $out.push((A::CenterX, x));
+                $out.push((A::CenterY, y));
+                $out.push((A::DirX, dx));
+                $out.push((A::DirY, dy));
+                $out.push((A::Stretch, factor));
+                target_roles!(target, false, $out);
+            }
             P::Fillet(radius) => $out.push((FILLET_RADIUS_ROLE, radius)),
             P::FilletArc { radius, spec } => {
                 $out.push((FILLET_RADIUS_ROLE, radius));
@@ -2214,6 +2261,20 @@ macro_rules! loop_roles {
                 phase,
                 ..
             } => Some((centre, radius, Some(phase))),
+            LoopProgram::Ellipse {
+                centre: [x, y],
+                along: [dx, dy],
+                a,
+                b,
+            } => {
+                $out.push(((0, A::CenterX), x));
+                $out.push(((0, A::CenterY), y));
+                $out.push(((0, A::DirX), dx));
+                $out.push(((0, A::DirY), dy));
+                $out.push(((0, A::SemiAlong), a));
+                $out.push(((0, A::SemiAcross), b));
+                None
+            }
             LoopProgram::Rectangle {
                 centre: [x, y],
                 width,
@@ -2349,7 +2410,23 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(_)
             | LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => None,
+        }
+    }
+
+    /// **Whether this loop is written as one circle**, a block's as the
+    /// loop it repeats: a `circle_split` in two draws the same two arcs,
+    /// and they are its author's.
+    #[must_use]
+    pub fn draws_a_circle(&self) -> bool {
+        match self {
+            LoopProgram::Circle { .. } => true,
+            LoopProgram::Each { body, .. } => body.draws_a_circle(),
+            LoopProgram::Chain(_)
+            | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
+            | LoopProgram::Rectangle { .. } => false,
         }
     }
 
@@ -2365,6 +2442,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(steps) => steps.len(),
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => 1,
             LoopProgram::Each { body, .. } => body.authored_steps(),
         }
@@ -2401,7 +2479,9 @@ impl<S> LoopProgram<S> {
             LoopProgram::Circle { radius, .. } | LoopProgram::CircleSplit { radius, .. } => {
                 Some(radius)
             }
-            LoopProgram::Chain(_) | LoopProgram::Rectangle { .. } => None,
+            LoopProgram::Chain(_) | LoopProgram::Ellipse { .. } | LoopProgram::Rectangle { .. } => {
+                None
+            }
             LoopProgram::Each { body, .. } => body.carrier_radius(),
         }
     }
@@ -2571,9 +2651,20 @@ where
         ProgramStep::Turn(e) => Step::Turn(res(e)?),
         ProgramStep::Line(e) => Step::Line(res(e)?),
         ProgramStep::LineTo(t) => Step::LineTo(res_target(t, res)?),
-        ProgramStep::ContinueTo(t) => Step::ContinueTo(res_target(t, res)?),
         ProgramStep::ArcTo(spec) => Step::ArcTo(res_spec(spec, res)?),
-        ProgramStep::TangentArcTo(t) => Step::TangentArcTo(res_target(t, res)?),
+        ProgramStep::EllipseTo {
+            c,
+            along: [dx, dy],
+            factor,
+            winding,
+            target,
+        } => Step::EllipseTo {
+            c: res_point(c, res)?,
+            along: geom_core::Vec2::new(res(dx)?, res(dy)?),
+            factor: res(factor)?,
+            winding: *winding,
+            target: res_target(target, res)?,
+        },
         ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
         ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
@@ -2647,6 +2738,9 @@ where
             r: res(r)?,
             side: *side,
             len: res(len)?,
+        },
+        ProgramArcData::End { target } => profile::ArcData::End {
+            target: res_target(target, res)?,
         },
     })
 }
@@ -2754,7 +2848,10 @@ impl From<(SlotId, EvalError)> for ProgramResolveFault {
 impl core::fmt::Display for ProgramResolveFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Expr { slot, source } => write!(f, "slot {}: {source}", slot.label()),
+            // The program alone does not say whose it is.
+            Self::Expr { slot, source } => {
+                write!(f, "slot {}: {source}", slot.label(profile::ReadAs::Loops))
+            }
             Self::Trace(refusal) => write!(f, "{refusal}"),
             Self::Unlisted { loop_, index } => write!(
                 f,
@@ -2825,6 +2922,7 @@ impl LoopProgram {
             LoopProgram::Chain(_) => true,
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => false,
             LoopProgram::Each { body, .. } => body.writes_a_chain(),
         }
@@ -2837,38 +2935,42 @@ impl LoopProgram {
             LoopProgram::Chain(steps) => steps,
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. } => &[],
             LoopProgram::Each { body, .. } => body.chain_steps(),
         }
     }
 
-    /// **Where this loop is, as far as it resolves at `env`**: a whole
-    /// loop's centre, or a chain's start
-    /// ([`profile::path::prefix::loop_anchor`] of the steps that resolve
-    /// before the first that does not, or that is found from the pen);
-    /// `None` where that place does not
-    /// resolve, and for a block, which lists no members here.
-    pub(crate) fn anchor_at(
-        &self,
-        env: &VarEnv<f64>,
-        loop_: u32,
-    ) -> Option<geom_core::Point2<f64>> {
+    /// **This loop as far as it resolves at `env`** ([`LoopShort`]): a
+    /// whole loop's centre, or a chain's steps before the first that does
+    /// not resolve or that is found from the pen, and its start
+    /// ([`profile::path::prefix::loop_anchor`]). Nothing for a block,
+    /// which lists no members here.
+    pub(crate) fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
         let centre = |centre: &[VarId; 2]| res_point(centre, &leaf(self.rows(), env, loop_)).ok();
         match self {
             LoopProgram::Circle { centre: at, .. }
             | LoopProgram::CircleSplit { centre: at, .. }
-            | LoopProgram::Rectangle { centre: at, .. } => centre(at),
+            | LoopProgram::Ellipse { centre: at, .. }
+            | LoopProgram::Rectangle { centre: at, .. } => LoopShort {
+                steps: Vec::new(),
+                anchor: centre(at),
+            },
             LoopProgram::Chain(steps) => {
                 // A step found from the pen resolves only through the
-                // trace walk (`crate::trace`), and is no anchor: the steps
-                // before it are read.
-                let resolved: Vec<Step<f64>> = (steps.iter().enumerate())
+                // trace walk (`crate::trace`): the steps before it are
+                // read.
+                let steps: Vec<Step<f64>> = (steps.iter().enumerate())
                     .take_while(|(_, step)| !crate::trace::step_runs_from_the_pen(step))
                     .map_while(|(i, step)| res_chain_step(step, env, loop_, program_index(i)).ok())
                     .collect();
-                profile::path::prefix::loop_anchor(&resolved)
+                let anchor = profile::path::prefix::loop_anchor(&steps);
+                LoopShort { steps, anchor }
             }
-            LoopProgram::Each { .. } => None,
+            LoopProgram::Each { .. } => LoopShort {
+                steps: Vec::new(),
+                anchor: None,
+            },
         }
     }
 
@@ -2938,6 +3040,20 @@ impl LoopProgram {
                     radius: res(radius)?,
                     n: *n as usize,
                     phase: res(phase)?,
+                }])
+            }
+            LoopProgram::Ellipse {
+                centre,
+                along: [dx, dy],
+                a,
+                b,
+            } => {
+                let res = leaf(self.rows(), env, loop_);
+                Ok(vec![Step::Ellipse {
+                    centre: res_point(centre, &res)?,
+                    along: geom_core::Vec2::new(res(dx)?, res(dy)?),
+                    a: res(a)?,
+                    b: res(b)?,
                 }])
             }
             LoopProgram::Rectangle {
@@ -3045,9 +3161,17 @@ fn resolve_loops_with<
 
 /// **One loop of a profile resolved on its own**
 /// ([`ProfileProgram::resolve_each_loop_with`]): a kernel loop's steps,
-/// or for a written loop that did not resolve, where it is as far as it
-/// does ([`LoopProgram::anchor_at`]).
-pub(crate) type LoopResolved = Result<Vec<Step<f64>>, Option<geom_core::Point2<f64>>>;
+/// or a written loop that did not resolve, as far as it does.
+pub(crate) type LoopResolved = Result<Vec<Step<f64>>, LoopShort>;
+
+/// **A written loop as far as it resolves**
+/// ([`LoopProgram::resolved_short`]).
+pub(crate) struct LoopShort {
+    /// A chain's steps before the one that stops it.
+    pub steps: Vec<Step<f64>>,
+    /// Where the loop is, where that resolves.
+    pub anchor: Option<geom_core::Point2<f64>>,
+}
 
 /// Per written loop, the index it repeats over where it is a block;
 /// empty where none is ([`WrittenAt::block`]).
@@ -3187,10 +3311,10 @@ impl ProfileProgram {
     /// **Each written loop resolved on its own** at `env`, as
     /// [`Self::resolve_with`] resolves it, in order: each kernel loop of
     /// a loop that resolves, and for a loop that does not one `Err` in
-    /// their place, holding where it is as far as it resolves
-    /// ([`LoopProgram::anchor_at`]). What a profile refused at resolve
+    /// their place, holding it as far as it resolves
+    /// ([`LoopProgram::resolved_short`]). What a profile refused at resolve
     /// still writes (`crate::eval::WrittenLoops`): the loops that read no
-    /// failing expression, and the place of the one that does.
+    /// failing expression, and the steps before it of the one that does.
     pub(crate) fn resolve_each_loop_with(
         &self,
         env: &VarEnv<f64>,
@@ -3218,7 +3342,7 @@ impl ProfileProgram {
             };
             match drawn {
                 Some(steps) => out.extend(steps.into_iter().map(Ok)),
-                None => out.push(Err(lp.anchor_at(env, loop_))),
+                None => out.push(Err(lp.resolved_short(env, loop_))),
             }
         }
         out
@@ -3291,10 +3415,9 @@ impl ProfileProgram {
     ///
     /// Every verb that consumes a profile iterates its canonical
     /// positions, and the canonical form keeps the author's start and
-    /// hole order. A loft's sections are the case this settles: the
-    /// skin pairs canonical segment `k` of every section into one wall,
-    /// and this door answers any section through that section's own
-    /// anchor.
+    /// hole order. A loft's sections are the case this settles: its
+    /// struts are found on each section's canonical segments, and this
+    /// door answers any section through that section's own anchor.
     ///
     /// Not persisted, and not a cache: it is rebuilt from the record
     /// beside the geometry it describes.
@@ -3428,7 +3551,7 @@ impl ProfileProgram {
     /// loop. A CHAIN answers one pair per recorded emission.
     ///
     /// An arc no radius argument drew — a bulge, a through-point, a
-    /// centre — is absent from the result, which is an answer and not
+    /// centre, an end along the heading — is absent from the result, which is an answer and not
     /// a gap: nothing here claims an edge is drawn at a radius, so
     /// nothing downstream attaches a spelling to an edge that is not.
     ///
@@ -4030,6 +4153,20 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
             },
         ) => pair_bit_eq(ca, cb) && ra.bit_eq(rb) && na == nb && pa.bit_eq(pb),
         (
+            LoopProgram::Ellipse {
+                centre: ca,
+                along: da,
+                a: aa,
+                b: ba,
+            },
+            LoopProgram::Ellipse {
+                centre: cb,
+                along: db,
+                a: ab,
+                b: bb,
+            },
+        ) => pair_bit_eq(ca, cb) && pair_bit_eq(da, db) && aa.bit_eq(ab) && ba.bit_eq(bb),
+        (
             LoopProgram::Rectangle {
                 centre: ca,
                 width: wa,
@@ -4063,6 +4200,7 @@ fn loop_bit_eq<L: crate::expr::LeafSet>(
             LoopProgram::Chain(_)
             | LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. }
             | LoopProgram::Each { .. },
             _,
@@ -4155,13 +4293,15 @@ fn spec_bit_eq<L: crate::expr::LeafSet>(
                 len: lb,
             },
         ) => ra.bit_eq(rb) && sa == sb && la.bit_eq(lb),
+        (S::End { target: ta }, S::End { target: tb }) => target_bit_eq(ta, tb),
         (
             S::Radius { .. }
             | S::Bulge { .. }
             | S::Via { .. }
             | S::Center { .. }
             | S::Sweep { .. }
-            | S::ArcLen { .. },
+            | S::ArcLen { .. }
+            | S::End { .. },
             _,
         ) => false,
     }
@@ -4183,11 +4323,30 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         }
         (P::Tangent, P::Tangent) | (P::Cusp, P::Cusp) | (P::CloseTo, P::CloseTo) => true,
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
-        (P::LineTo(x), P::LineTo(y))
-        | (P::ContinueTo(x), P::ContinueTo(y))
-        | (P::TangentArcTo(x), P::TangentArcTo(y))
-        | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
+        (P::LineTo(x), P::LineTo(y)) | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
+        (
+            P::EllipseTo {
+                c: ca,
+                along: aa,
+                factor: fa,
+                winding: wa,
+                target: ta,
+            },
+            P::EllipseTo {
+                c: cb,
+                along: ab,
+                factor: fb,
+                winding: wb,
+                target: tb,
+            },
+        ) => {
+            pair_bit_eq(ca, cb)
+                && pair_bit_eq(aa, ab)
+                && fa.bit_eq(fb)
+                && wa == wb
+                && target_bit_eq(ta, tb)
+        }
         (
             P::FilletArc {
                 radius: ra,
@@ -4229,9 +4388,8 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             | P::Turn(_)
             | P::Line(_)
             | P::LineTo(_)
-            | P::ContinueTo(_)
             | P::ArcTo(_)
-            | P::TangentArcTo(_)
+            | P::EllipseTo { .. }
             | P::ArcOnto(_)
             | P::Fillet(_)
             | P::FilletArc { .. }
@@ -4429,6 +4587,9 @@ impl<S> ProgramArcData<S> {
                 side: *side,
                 len: f(len)?,
             },
+            ProgramArcData::End { target } => ProgramArcData::End {
+                target: target.try_map_slots(f)?,
+            },
         })
     }
 }
@@ -4456,9 +4617,20 @@ impl<S> ProgramStep<S> {
             ProgramStep::Turn(a) => ProgramStep::Turn(f(a)?),
             ProgramStep::Line(l) => ProgramStep::Line(f(l)?),
             ProgramStep::LineTo(t) => ProgramStep::LineTo(t.try_map_slots(f)?),
-            ProgramStep::ContinueTo(t) => ProgramStep::ContinueTo(t.try_map_slots(f)?),
             ProgramStep::ArcTo(spec) => ProgramStep::ArcTo(spec.try_map_slots(f)?),
-            ProgramStep::TangentArcTo(t) => ProgramStep::TangentArcTo(t.try_map_slots(f)?),
+            ProgramStep::EllipseTo {
+                c,
+                along,
+                factor,
+                winding,
+                target,
+            } => ProgramStep::EllipseTo {
+                c: map_array(c, f)?,
+                along: map_array(along, f)?,
+                factor: f(factor)?,
+                winding: *winding,
+                target: target.try_map_slots(f)?,
+            },
             ProgramStep::ArcOnto(t) => ProgramStep::ArcOnto(t.try_map_slots(f)?),
             ProgramStep::Fillet(r) => ProgramStep::Fillet(f(r)?),
             ProgramStep::FilletArc { radius, spec } => ProgramStep::FilletArc {
@@ -4517,6 +4689,17 @@ impl<S> LoopProgram<S> {
                 radius: f(radius)?,
                 n: *n,
                 phase: f(phase)?,
+            },
+            LoopProgram::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            } => LoopProgram::Ellipse {
+                centre: map_array(centre, f)?,
+                along: map_array(along, f)?,
+                a: f(a)?,
+                b: f(b)?,
             },
             LoopProgram::Rectangle {
                 centre,
@@ -5043,6 +5226,9 @@ fn spec_lit(spec: &profile::ArcData<f64>) -> Result<ProgramArcData<Formula>, Rec
             side: *side,
             len: len_lit(*len)?,
         },
+        profile::ArcData::End { target } => ProgramArcData::End {
+            target: target_lit(target)?,
+        },
     })
 }
 
@@ -5143,6 +5329,22 @@ impl LoopProgram<Formula> {
             });
         }
         if let [
+            Step::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            },
+        ] = steps
+        {
+            return Ok(Self::Ellipse {
+                centre: pt_lit(centre)?,
+                along: [scalar_lit(along.x)?, scalar_lit(along.y)?],
+                a: len_lit(*a)?,
+                b: len_lit(*b)?,
+            });
+        }
+        if let [
             Step::Rectangle {
                 centre,
                 width,
@@ -5171,9 +5373,20 @@ impl LoopProgram<Formula> {
                 Step::Turn(delta) => ProgramStep::Turn(ang_lit(*delta)?),
                 Step::Line(len) => ProgramStep::Line(len_lit(*len)?),
                 Step::LineTo(t) => ProgramStep::LineTo(target_lit(t)?),
-                Step::ContinueTo(t) => ProgramStep::ContinueTo(target_lit(t)?),
                 Step::ArcTo(spec) => ProgramStep::ArcTo(spec_lit(spec)?),
-                Step::TangentArcTo(t) => ProgramStep::TangentArcTo(target_lit(t)?),
+                Step::EllipseTo {
+                    c,
+                    along,
+                    factor,
+                    winding,
+                    target,
+                } => ProgramStep::EllipseTo {
+                    c: pt_lit(c)?,
+                    along: [scalar_lit(along.x)?, scalar_lit(along.y)?],
+                    factor: scalar_lit(*factor)?,
+                    winding: *winding,
+                    target: target_lit(target)?,
+                },
                 Step::ArcOnto(t) => ProgramStep::ArcOnto(target_lit(t)?),
                 Step::Fillet { radius } => ProgramStep::Fillet(len_lit(*radius)?),
                 Step::FilletArc { radius, spec } => ProgramStep::FilletArc {
@@ -5195,7 +5408,10 @@ impl LoopProgram<Formula> {
                 },
                 Step::FarEndTo(p) => ProgramStep::FarEndTo(pt_lit(p)?),
                 Step::CloseTo => ProgramStep::CloseTo,
-                Step::Circle { .. } | Step::CircleSplit { .. } | Step::Rectangle { .. } => {
+                Step::Circle { .. }
+                | Step::CircleSplit { .. }
+                | Step::Ellipse { .. }
+                | Step::Rectangle { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             });
@@ -5328,6 +5544,31 @@ impl LoopProgram<Formula> {
             radius: len_lit(r)?,
             n,
             phase: Formula::literal(phase, Dimension::Angle)?,
+        })
+    }
+
+    /// A literal whole-ellipse loop about `(cx, cy)`: its semi-axis `a`
+    /// along `(dx, dy)`, of which only the ratio is read, and `b` across
+    /// it, all stored as written.
+    ///
+    /// Parametric authors write the `Ellipse` variant out; see
+    /// [`LoopProgram::circle`] for why there is no expression door
+    /// here and where an expression's dimension is checked instead.
+    ///
+    /// # Errors
+    ///
+    /// A non-finite argument.
+    pub fn ellipse(
+        [cx, cy]: [f64; 2],
+        [dx, dy]: [f64; 2],
+        a: f64,
+        b: f64,
+    ) -> Result<Self, DimensionError> {
+        Ok(LoopProgram::Ellipse {
+            centre: [len_lit(cx)?, len_lit(cy)?],
+            along: [scalar_lit(dx)?, scalar_lit(dy)?],
+            a: len_lit(a)?,
+            b: len_lit(b)?,
         })
     }
 

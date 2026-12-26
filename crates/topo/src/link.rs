@@ -9,7 +9,7 @@
 //! pictures ([`picture`]), and its readers are written once over either:
 //! real points, each ray fixed by its point at its reach (a link of planar
 //! faces), or directions read over extents ([`Dir`]: a link of tangent
-//! sectors, [`FaceSector::tangent`], and the boolean's gathered cone). A link of
+//! sectors, [`FaceSector::tangent_on`], and the boolean's gathered cone). A link of
 //! points is a cone whose wedges are its faces' real points, and it is
 //! read at their scale too:
 //! - [`Link::offset`]: a point's signed distance from the cone's
@@ -56,7 +56,8 @@
 //! of magnitude about 1. Beside the signs, [`Link::lowest_on`] and
 //! [`Round::lowest_on`] branch on structure alone: a candidate that is
 //! not a bounded number is skipped (or, for a round carrier's enclosure,
-//! the whole segment stands in for it). `Round::reach_from_axis` reads a
+//! the whole segment stands in for it), and a dual reads no tangent for a
+//! candidate past the least. `Round::reach_from_axis` reads a
 //! point exactly on the axis as structure, by whether the scalar moves it.
 //! `link::tests::the_link_decides_only_through_its_doors` holds the signs
 //! to the doors by reading this file's source, the census's touch
@@ -83,7 +84,7 @@
 //! own solid, as the half-plane through its chord across the edge, which
 //! stands in for it against that face ([`FaceSector::chord`]). Where a solid
 //! touches itself, a link with a curved face or edge in it is read once
-//! more as its faces' tangent cones ([`FaceSector::tangent`]), which
+//! more as its faces' tangent cones ([`FaceSector::tangent_on`]), which
 //! [`rest::one_material`] reads only where its first order decides; no
 //! other reading takes such a link ([`rest::judge`] and
 //! [`rest::by_round`] refuse it).
@@ -119,13 +120,17 @@ use crate::live::UncheckedLoop;
 /// reads. The door admits those, and no other lever or product of other
 /// quantities.
 ///
+/// A curvature charge is the one other thing decided here
+/// ([`Charge`](metric::Charge)): a length whose lever may be an `f64`
+/// bound, so it is held as one and is no `Distance`.
+///
 /// What the type cannot hold: that `n` is a unit normal. Every caller
 /// passes a normalized direction or a face's outward normal, and a
 /// normal scaled by a length would be a lever spelled as a plane; the
 /// source row states that blind spot.
 pub(crate) mod metric {
     use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
-    use geom_core::Decided;
+    use geom_core::{Decided, Held};
 
     /// A point's signed distance from a plane, in metres.
     #[derive(Clone, Copy, Debug)]
@@ -213,9 +218,6 @@ pub(crate) mod metric {
                 Departure::Parted(bend) => geom_brep::parting(bend, n, arm).value(),
                 Departure::Jet(dir, bend) => {
                     geom_brep::rise(dir, n, arm).value() + geom_brep::parting(bend, n, arm).value()
-                }
-                Departure::Charge { slope, lever } => {
-                    crate::bound_side::sagitta_charge(slope, lever, arm.length())
                 }
             })
         }
@@ -314,7 +316,7 @@ pub(crate) mod metric {
         /// the spread of the centre's.
         pub(crate) fn circle_off(
             axis: UnitVec3<T>,
-            half: geom::HalfAngle<T>,
+            half: geom::ConeSlope<T>,
             n: UnitVec3<T>,
             arm: geom_core::Lever<T>,
         ) -> [Self; 2] {
@@ -354,12 +356,29 @@ pub(crate) mod metric {
         /// for a bound whose first order the band decided and a slack hid
         /// or the curvature charge refused.
         Jet(Vec3<T>, Vec3<T>),
-        /// Its tangent ray's least separation from a curved face within
-        /// the reach `arm`, the ray leaving at `slope` (a sine) past a
-        /// bend of radius `lever`: the curvature charge
-        /// ([`crate::bound_side::sagitta_charge`]), which the plane's
-        /// normal does not enter.
-        Charge { slope: T, lever: T },
+    }
+
+    /// **A bound's tangent ray's least separation from a curved face**, in
+    /// metres: the curvature charge ([`crate::bound_side::sagitta_charge`]),
+    /// a [`Distance`] whose lever may be an `f64` bound.
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct Charge<T: Real>(Held<T>);
+
+    impl<T: Decide> Charge<T> {
+        /// The least separation within the reach `arm` of a ray leaving at
+        /// `slope` (a sine) past a bend of radius `lever`. The plane's
+        /// normal does not enter it.
+        pub(crate) fn of(
+            slope: T,
+            lever: crate::bound_side::ChargeLever<T>,
+            arm: geom_core::Lever<T>,
+        ) -> Charge<T> {
+            Charge(crate::bound_side::sagitta_charge(
+                slope,
+                lever,
+                arm.length(),
+            ))
+        }
     }
 
     impl<T: Decide> Distance<T> {
@@ -566,10 +585,12 @@ pub(crate) mod metric {
 
     /// **Why a distance read nothing** ([`settle_as`]): the two of a cone's
     /// reasons ([`Unsettled`](super::Unsettled)) a distance alone can give.
+    /// `E` is the escalation as the reading's own family carries it
+    /// ([`geom_core::Names::Escalation`]).
     #[derive(Clone, Copy, Debug)]
-    pub(crate) enum Refusal {
+    pub(crate) enum Refusal<E = Indeterminate> {
         /// In band: the gate's escalation, on the log.
-        InBand(Indeterminate),
+        InBand(E),
         /// Decided by the band, as `decided`, and read another way over
         /// the slack: no escalation. `lower` and `upper` are the distance
         /// moved down and up by the slack, each read, which straddle the
@@ -581,10 +602,30 @@ pub(crate) mod metric {
         },
         /// Decided by the band, as `decided`, and in band once the slack
         /// moved it: the moved reading's escalation.
-        Moved {
-            decided: Decided,
-            why: Indeterminate,
-        },
+        Moved { decided: Decided, why: E },
+    }
+
+    impl<E> Refusal<E> {
+        /// The refusal with its escalation out of its family, for a
+        /// reader that names no question from it.
+        fn erased<N: geom_core::decision::Names<Escalation = E>>(self) -> Refusal {
+            match self {
+                Self::InBand(why) => Refusal::InBand(N::erase(why)),
+                Self::Slack {
+                    decided,
+                    lower,
+                    upper,
+                } => Refusal::Slack {
+                    decided,
+                    lower,
+                    upper,
+                },
+                Self::Moved { decided, why } => Refusal::Moved {
+                    decided,
+                    why: N::erase(why),
+                },
+            }
+        }
     }
 
     /// [`sign_over`], keeping why it read nothing ([`Refusal`]): the
@@ -596,23 +637,62 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Sign, Refusal> {
-        settle_reported(name, d, r).map(|decided| decided.sign)
+        settle_reported(name, d, r)
+            .map(|decided| decided.sign)
+            .map_err(Refusal::erased::<N>)
     }
 
-    /// [`settle_as`], keeping the margin the band decided the sign on.
+    /// [`settle_as`], keeping the margin the band decided the sign on and
+    /// the escalation's family.
     pub(crate) fn settle_reported<N: geom_core::decision::Names, T: Decide>(
         name: N,
         d: Distance<T>,
         r: Reading<T>,
-    ) -> Result<Decided, Refusal> {
-        let got = decided_as(name, d.0, r.band).map_err(|e| Refusal::InBand(N::erase(e)))?;
-        let Some(slack) = r.slack else {
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        settle_held(name, Held::read(d.0), r)
+    }
+
+    /// [`settle_reported`] of a curvature charge.
+    pub(crate) fn settle_charge<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        d: Charge<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        settle_held(name, d.0, r)
+    }
+
+    /// The length `d` decided by the band and moved by the slack: the one
+    /// body of [`settle_reported`] and [`settle_charge`], whose arguments
+    /// say what the length is.
+    fn settle_held<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        d: Held<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        // A length with a bound in it is a charge at a lever that is one: a
+        // bound from below, so it is past the band or nothing is decided.
+        let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
+            .map_err(Refusal::InBand)?;
+        // The slack may shrink with the box, so it goes in as a bound: a
+        // distance that it moves into the band was decided, and a smaller
+        // slack leaves it so. A slack that no split shrinks (two points that
+        // the model leaves apart) costs the splits down to the budget.
+        let Some(slack) = r.slack.map(Held::bound_read) else {
             return Ok(got);
         };
+        // A bound that the slack takes back from past the band has shown
+        // nothing: no slack hid a side there, since a better bound may clear
+        // it. So it escalates as one that never cleared the band does. Asked
+        // of `d`, as the slack is a bound at every length.
+        if d.is_bound() {
+            return crate::validate::decide_reported(name, margin(d - slack).lower_bound(), r.band)
+                .map(|_| got)
+                .map_err(Refusal::InBand);
+        }
         let (moved, away) = match got.sign {
             Sign::Zero => return Ok(got),
-            Sign::Positive => (d.0 - slack, d.0 + slack),
-            Sign::Negative => (d.0 + slack, d.0 - slack),
+            Sign::Positive => (d - slack, d + slack),
+            Sign::Negative => (d + slack, d - slack),
         };
         match decided_as(name, moved, r.band) {
             Ok(m) if m.sign == got.sign => Ok(got),
@@ -641,10 +721,7 @@ pub(crate) mod metric {
                     upper,
                 })
             }
-            Err(why) => Err(Refusal::Moved {
-                decided: got,
-                why: N::erase(why),
-            }),
+            Err(why) => Err(Refusal::Moved { decided: got, why }),
         }
     }
 
@@ -709,7 +786,7 @@ pub(crate) mod metric {
             of,
             |side| {
                 let (d, r) = read(side);
-                settle_reported(names.0, d, r)
+                settle_reported(names.0, d, r).map_err(Refusal::erased::<N>)
             },
             band,
         )
@@ -730,7 +807,7 @@ pub(crate) mod metric {
             arm,
             |l| {
                 let (d, r) = read(l);
-                settle_reported(names.0, d, r)
+                settle_reported(names.0, d, r).map_err(Refusal::erased::<N>)
             },
             band,
         )
@@ -745,7 +822,7 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        crate::validate::decide_nonzero(name, margin(d.0), band)
+        crate::validate::decide_nonzero(name, margin(Held::read(d.0)), band)
             .map_err(N::erase)
             .err()
     }
@@ -757,7 +834,9 @@ pub(crate) mod metric {
         d: Distance<T>,
         band: Band,
     ) -> Option<Indeterminate> {
-        decided_as(name, d.0, band).map_err(N::erase).err()
+        decided_as(name, Held::read(d.0), band)
+            .map_err(N::erase)
+            .err()
     }
 
     fn read_as<N: geom_core::decision::Names, T: Decide>(
@@ -765,20 +844,20 @@ pub(crate) mod metric {
         v: T,
         band: Band,
     ) -> Option<Sign> {
-        decided_as(name, v, band).ok().map(|d| d.sign)
+        decided_as(name, Held::read(v), band).ok().map(|d| d.sign)
     }
 
     fn decided_as<N: geom_core::decision::Names, T: Decide>(
         name: N,
-        v: T,
+        v: Held<T>,
         band: Band,
     ) -> Result<Decided, N::Escalation> {
         crate::validate::decide_reported(name, margin(v), band)
     }
 
     /// A distance as the margin the gates read: the door's one.
-    fn margin<T: Decide>(v: T) -> Margin<T> {
-        Margin::of(v)
+    fn margin<T: Decide>(v: Held<T>) -> Margin<T::Value, geom_core::HeldTerms> {
+        Margin::held(v)
     }
 }
 
@@ -946,7 +1025,7 @@ pub enum TouchUnread {
     /// face with an edge that is not a line where [`FaceSector::cleared`]
     /// does not read it — held at a corner, or bounded by a curve no
     /// clearance reads; and where the faces' tangent cones are read
-    /// ([`FaceSector::tangent`]), a face with no tangent plane at the
+    /// ([`FaceSector::tangent_on`]), a face with no tangent plane at the
     /// point (a cone's apex; [`CurvedUnread::NoTangentPlane`] where the census
     /// reads it at a corner), or a cusp corner or a bound or plane lying
     /// on another sheet's to first order only (a tangency) that the
@@ -956,8 +1035,11 @@ pub enum TouchUnread {
     /// admits none. A face whose surface or loops do not resolve reads
     /// [`Self::Corrupt`].)
     ///
-    /// An abort: no later face rescues a germ one face makes unreadable,
-    /// so it decides the outcome now. One control whatever the cause
+    /// An abort of the reading of this touch: no later face rescues a germ
+    /// one face makes unreadable, so it decides that reading now. It says
+    /// nothing of another touch, and is no fault of the body: the census's
+    /// backstop holds it for a crossing at another site of the pair, where
+    /// the other aborts end the pair's reading. One control whatever the cause
     /// ([`CurvedUnread`]): each aborts the planar reading and is what its
     /// callers read the tangent cones past ([`TouchUnread::curved_unread`]).
     /// The causes are named apart so a refusal says which it was, not to
@@ -1018,6 +1100,11 @@ pub enum TouchUnread {
 pub enum CurvedUnread {
     /// A curved face or edge the planar reading does not reach, as
     /// [`TouchUnread::Curved`] lists it, where no cause below is named.
+    ///
+    /// The cross-solid backstop's finding of this cause is what kept a body
+    /// from passing where the chart region read two walls in contact as
+    /// apart (`work/scalar/a-pair-on-a-wall-with-no-seam-is-read-apart-by-the-polygon-of-an-open-loop.md`):
+    /// building the reading takes that net away.
     #[default]
     Unreadable,
     /// A corner face has no tangent plane at the vertex: a cone's apex, or
@@ -1030,6 +1117,11 @@ pub enum CurvedUnread {
     /// A spline half-edge at a corner has no chart image to read the
     /// vertex off ([`crate::sector_face::SectorFaceError::Unplaced`]).
     Unplaced,
+    /// Two edges run together beside a spline face, and their faces were not
+    /// shown to keep apart all along the run: they meet between the points
+    /// read, or lie too near each other for the proof
+    /// (`census::run_sheets`).
+    SheetsNotShownApart,
 }
 
 impl TouchUnread {
@@ -1127,12 +1219,12 @@ pub(crate) struct Sector<T: Real, R = Point3<T>> {
 /// wedges are real points of the face; the disc its edges clear
 /// ([`FaceSector::cleared`]), the face's own inside `clear` and carried
 /// past the face beyond it; or the face's tangent cone there
-/// ([`FaceSector::tangent`]), the face only to first order, which only
+/// ([`FaceSector::tangent_on`]), the face only to first order, which only
 /// [`rest::one_material`] reads ([`Tangent`]).
 ///
 /// Its fields are this module's: a face sector is built only by its
 /// builders off a face ([`FaceSector::of_face`], [`FaceSector::cleared`],
-/// [`FaceSector::tangent`]), so a cone that is no body's faces can be a
+/// [`FaceSector::tangent_on`]), so a cone that is no body's faces can be a
 /// [`Cone`] and never a [`Link`].
 pub(crate) struct FaceSector<T: Real, R = Point3<T>> {
     sector: Sector<T, R>,
@@ -1154,7 +1246,7 @@ pub(crate) struct LinkFace<T: Real> {
     /// do. `None` where every wedge is real points of the face.
     clear: Option<T>,
     /// Where the sector is the face's tangent cone at `p` rather than
-    /// real points of it ([`FaceSector::tangent`]): what
+    /// real points of it ([`FaceSector::tangent_on`]): what
     /// [`rest::one_material`] holds such a link to before it reads it.
     /// A chord is `None`: it is a planar sector whose cone reads as the
     /// face's at every scale out to `clear`, so every planar reader may
@@ -1162,7 +1254,7 @@ pub(crate) struct LinkFace<T: Real> {
     tangent: Option<Tangent<T>>,
 }
 
-/// **What a tangent sector keeps of its face** ([`FaceSector::tangent`]):
+/// **What a tangent sector keeps of its face** ([`FaceSector::tangent_on`]):
 /// whether its plane is the face's own, and the edges its bounds run
 /// along at the point.
 #[derive(Clone, Copy, Debug)]
@@ -1172,6 +1264,10 @@ pub(crate) struct Tangent<T: Real> {
     /// The edges along the sector's first ray and its last; `None` for
     /// a closed sector, which has no bound.
     bounds: Option<[Bound<T>; 2]>,
+    /// The face's carrier, by its key in the body: two faces that share it
+    /// lie on one surface by structure ([`second_order::joined`]). `None`
+    /// where the sector was not read off a body's face.
+    carrier: Option<crate::SurfaceKey>,
 }
 
 /// **The edge a tangent sector's bound runs along at the point**: its
@@ -1203,7 +1299,7 @@ impl<T: Real> Bound<T> {
 }
 
 /// **Where a face meets the point, to first order** — the shape
-/// [`FaceSector::tangent`] builds its sector in: directions from the
+/// [`FaceSector::tangent_on`] builds its sector in: directions from the
 /// apex in the face's tangent plane, each with the arm it is read at
 /// ([`Dir`]).
 pub(crate) enum TangentFan<T: Real> {
@@ -1974,7 +2070,7 @@ fn wedge_distance<T: Decide>(
 /// over a unit direction, it is `Ray::ahead`'s decision, and it calls
 /// it, through [`metric::ray_ahead`], so that every verdict sign of the
 /// touch analysis still comes through the module's one door
-/// ([`metric`], whose single `Margin::of` a row pins).
+/// ([`metric`], whose single `Margin::held` a row pins).
 fn ahead<T: Decide>(p: Point3<T>, r: Point3<T>, x: Point3<T>, rd: Reading<T>) -> Option<Sign> {
     ahead_settle(p, r, x, rd).ok()
 }
@@ -3307,7 +3403,7 @@ impl<T: Decide> FaceSector<T> {
 
 impl<T: Decide> Link<T, Dir<T>> {
     /// **A link of faces' tangent cones, horns and cone apices**
-    /// ([`FaceSector::tangent`], [`ApexLobe`]): [`Link::of`] over the
+    /// ([`FaceSector::tangent_on`], [`ApexLobe`]): [`Link::of`] over the
     /// sectors, and where every face is a horn or an apex, a cone of no
     /// sector, its material nowhere but theirs.
     pub(crate) fn of_tangent(
@@ -3378,8 +3474,11 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
     /// [`crate::CurvedUnread::Unreadable`]. A spur's tip, the loop back along the
     /// half-edge it came in by, is the whole turn. One whose turn, or
     /// whose bends' parting, reads in band is [`TouchUnread::InBand`].
-    pub(crate) fn tangent(
-        surface: geom::Surface<T>,
+    ///
+    /// `carrier` is the key of the face's surface ([`Tangent::carrier`]). A
+    /// horn keeps none: it is no sector, and nothing joins it.
+    pub(crate) fn tangent_on(
+        (carrier, surface): (Option<crate::SurfaceKey>, geom::Surface<T>),
         sense: geom_brep::FaceSense,
         outward: Vec3<T>,
         apex: Point3<T>,
@@ -3446,18 +3545,47 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 tangent: Some(Tangent {
                     plane_exact,
                     bounds,
+                    carrier,
                 }),
             },
         }))
     }
 }
 
-/// **A face's tangent cone at the point, or its horn** ([`FaceSector::tangent`]),
+/// **A face's tangent cone at the point, or its horn** ([`FaceSector::tangent_on`]),
 /// or a cone face's corner at its apex, which has none ([`ApexLobe`]).
 pub(crate) enum TangentPiece<T: Real> {
     Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
     Apex(ApexLobe<T>),
+}
+
+#[cfg(test)]
+impl<T: Decide> FaceSector<T, Dir<T>> {
+    /// [`Self::tangent_on`] a carrier no other face of the row names.
+    pub(crate) fn tangent(
+        surface: geom::Surface<T>,
+        sense: geom_brep::FaceSense,
+        outward: Vec3<T>,
+        apex: Point3<T>,
+        fan_of: TangentFan<T>,
+        band: Band,
+    ) -> Result<TangentPiece<T>, TouchUnread> {
+        Self::tangent_on((None, surface), sense, outward, apex, fan_of, band)
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> TangentPiece<T> {
+    /// This piece on the carrier `key` ([`Tangent::carrier`]), for a row.
+    pub(crate) fn on_carrier(mut self, key: crate::SurfaceKey) -> Self {
+        if let Self::Sector(s) = &mut self
+            && let Some(tangent) = &mut s.face.tangent
+        {
+            tangent.carrier = Some(key);
+        }
+        self
+    }
 }
 
 /// **A cone face's corner at the cone's apex**: no tangent plane, but
@@ -3701,6 +3829,81 @@ pub(crate) struct Ruled<T: Real> {
     pub(crate) clear: T,
 }
 
+/// **How far out a ruled face's arc is read, and the one verdict that a
+/// reading that far gives** ([`FaceSector::chord`]; `src/link/README.md`,
+/// the chord reading, has the argument for each). What a reading hands
+/// back is [`Self::Read`], so none is handed a verdict that its reach does
+/// not license.
+pub(crate) trait ChordReach<T: Decide>: Copy {
+    /// What a reading this far out says.
+    type Read;
+
+    /// Whether the arc's point decidedly behind the plane is enough, with
+    /// the tangent undecided or decided off it.
+    const TAKES_A_POINT_BEHIND: bool;
+
+    /// How far the arc's point may stand from `p`: `half`, half the length
+    /// given, of the wall's own (`own`) and of any other bound; `level` is
+    /// where the arc runs level with the plane.
+    fn lever(self, own: T, half: impl Fn(T) -> T, level: impl Fn() -> T) -> T;
+
+    /// What the judged stand-in says at this reach, or why it did not
+    /// stand.
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> Self::Read;
+}
+
+/// **The reach of a rest**: the wall's own lever, however little of its
+/// plane the other face covers. A crossing read here may lie past that
+/// face's end, so it is in the band.
+#[derive(Clone, Copy)]
+pub(crate) struct RestReach;
+
+impl<T: Decide> ChordReach<T> for RestReach {
+    type Read = Result<rest::Rest, TouchUnread>;
+    const TAKES_A_POINT_BEHIND: bool = false;
+
+    fn lever(self, own: T, half: impl Fn(T) -> T, _: impl Fn() -> T) -> T {
+        half(own)
+    }
+
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> Self::Read {
+        match judged? {
+            TouchVerdict::Rest(rest) => Ok(rest),
+            TouchVerdict::Crossing => Err(TouchUnread::InBand),
+            TouchVerdict::Unread(why) => Err(why),
+        }
+    }
+}
+
+/// **The reach of a crossing**, which reads whether there is one: `filled`
+/// is a radius about `p` that the other face fills, and the arc's point
+/// stands within half of it. A rest read here may end where the wall comes
+/// back through the face, so it reads as no crossing and nothing more.
+#[derive(Clone, Copy)]
+pub(crate) enum CrossingReach<T> {
+    /// As far out as the wall and `filled` allow.
+    Filled(T),
+    /// No farther than where the arc runs level with the plane, its
+    /// deepest: a crossing that the arc comes back from.
+    Level(T),
+}
+
+impl<T: Decide> ChordReach<T> for CrossingReach<T> {
+    type Read = bool;
+    const TAKES_A_POINT_BEHIND: bool = true;
+
+    fn lever(self, own: T, half: impl Fn(T) -> T, level: impl Fn() -> T) -> T {
+        match self {
+            Self::Filled(filled) => half(own.min(filled)),
+            Self::Level(filled) => half(own.min(filled)).min(level()),
+        }
+    }
+
+    fn read(judged: Result<TouchVerdict, TouchUnread>) -> bool {
+        matches!(judged, Ok(TouchVerdict::Crossing))
+    }
+}
+
 /// **A ruled face's chord** ([`FaceSector::chord`]): the sector that
 /// stands in for the face, and the lens between the face and the chord,
 /// as the unit directions square to the edge that bound it (the face's
@@ -3722,33 +3925,34 @@ impl<T: Decide> FaceSector<T> {
     ///
     /// The face's parallel circle through `p` leaves it along the face's
     /// tangent `h`, square to the edge, and reaches the face's real point
-    /// `q` at the lever `ℓ`, half the lesser of the face's clearance and
-    /// the circle's radius. `q` and the tangent point `p + h·ℓ` are read
-    /// against the plane: both decided alike, or the tangent Zero and `q`
-    /// decided, put the arc on `q`'s side (to within `z/(2K)` of the
-    /// plane, `z` the band's zero), and the face is read as the
+    /// `q` at the lever `ℓ`, at most half the lesser of the face's clearance
+    /// and the circle's radius, held in by `reach`. `q` and the tangent
+    /// point `p + h·ℓ` are read against the plane: both decided alike, or
+    /// the tangent Zero and `q` decided, put the arc on `q`'s side (to
+    /// within `z/(2K)` of the plane, `z` the band's zero). For a crossing
+    /// `q` behind the plane is enough, whatever the tangent reads
+    /// ([`ChordReach::TAKES_A_POINT_BEHIND`]). The face is then read as the
     /// half-plane from the edge through `q`, oriented as the face. Its
     /// ball is the distance from `p` to the carrier's ruling through `q`,
     /// inside which the face lies between its two rulings: the radius the
-    /// stand-in answers for. The fan's own chords stand `1.01·ℓ` off, so
-    /// the cap moves where a crossing is confirmed by a hundredth of the
-    /// lever on a cylinder and by the cone's shortfall on a cone; it is
-    /// kept as the honest radius, not for a verdict it changes.
-    /// The argument is `crates/topo/README.md`'s (tier 3′, the chord
-    /// reading); it needs every other sheet of the edge outside the lens
-    /// between the arc and the chord, which [`chords_clear`] reads before
+    /// stand-in answers for, which the fan's own chords stand past.
+    /// The argument is `src/link/README.md`'s (the chord reading); it needs
+    /// every other sheet of the edge outside the lens between the arc and
+    /// the chord, which [`chords_clear`] reads before
     /// it hands the stand-in out, and a cone's apex outside the edge.
     ///
     /// A face on another carrier, an edge off the carrier's ruling
     /// through `p`, or a cone's apex decidedly inside the edge, is
-    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc decided
-    /// to cross the plane short of `q`, [`TouchUnread::InBand`]; the arc
-    /// lying in the plane to `q`, [`TouchUnread::Degenerate`]; a lever
-    /// that is not a positive number, [`TouchUnread::ChordScale`].
-    pub(crate) fn chord(
+    /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc
+    /// decided to cross the plane short of `q`, but for one read for a
+    /// crossing that ends behind it, [`TouchUnread::InBand`]; the arc lying
+    /// in the plane to `q`, [`TouchUnread::Degenerate`]; a lever that is not
+    /// a positive number, [`TouchUnread::ChordScale`].
+    pub(crate) fn chord<R: ChordReach<T>>(
         face: &Ruled<T>,
         p: Point3<T>,
         plane: Vec3<T>,
+        reach: R,
         band: Band,
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
@@ -3768,7 +3972,16 @@ impl<T: Decide> FaceSector<T> {
         let (along, m0) = (face.along, face.outward);
         let radial = p - centre;
         let rho = radial.norm();
-        let lever = face.clear.min(rho) * T::from_f64(0.5);
+        let lever = reach.lever(
+            face.clear.min(rho),
+            |length| length * T::from_f64(0.5),
+            || {
+                // The circle runs level with the plane at its two points
+                // farthest off it.
+                let across = (plane - axis.get() * axis.get().dot(plane)).normalize() * rho;
+                (radial - across).norm().min((radial + across).norm())
+            },
+        );
         if !geom_core::is_finite_length(lever) || geom_core::is_zero_length(lever, lever) {
             return Err(TouchUnread::ChordScale);
         }
@@ -3816,6 +4029,7 @@ impl<T: Decide> FaceSector<T> {
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
             (Some(Zero), Some(Positive | Negative)) => {}
+            (_, Some(Negative)) if R::TAKES_A_POINT_BEHIND => {}
             (Some(Zero), Some(Zero)) => return Err(TouchUnread::Degenerate),
             _ => return Err(TouchUnread::InBand),
         }
@@ -3946,6 +4160,11 @@ pub(crate) fn clearance<T: Decide>(
 }
 
 impl<T: Decide> Link<T> {
+    /// The radius about the link's point that its faces' wedges fill.
+    pub(crate) fn filled(&self) -> T {
+        self.ball.ball
+    }
+
     /// **The link at vertex `v` of `body`**: every face around the
     /// vertex, a sector at each place its loops pass through `v`.
     ///
@@ -4078,16 +4297,13 @@ impl<T: Decide> Link<T> {
     /// [`LinkRefusal::Unread`] where none of `q`'s own readings was.
     pub fn offset(&self, q: Point3<T>, band: Band) -> Result<T, LinkRefusal> {
         let rd = Reading::carried_out(band);
-        match self.reading(q, rd)? {
-            (d, Some(true)) => Ok(-d),
-            (d, _) => Ok(d),
-        }
+        self.reading(q, rd).map(|(d, held)| signed(d, held))
     }
 
     /// `q`'s distance from the boundary and whether the material holds
     /// it: `Some(true)` In, `Some(false)` Out or On, `None` where `q`
-    /// lies on a sector within the band (the distance then the reading
-    /// at the band's resolution, [`Link::offset`]).
+    /// lies on a sector within the band (the offset is then of either
+    /// sign, [`signed`]).
     fn reading(&self, q: Point3<T>, rd: Reading<T>) -> Result<(T, Option<bool>), LinkRefusal> {
         let d = self
             .distance(q, rd)
@@ -4095,7 +4311,7 @@ impl<T: Decide> Link<T> {
         match self.cone.reads_over(q, rd) {
             Some(Material::In) => Ok((d, Some(true))),
             Some(Material::Out | Material::On(_)) => Ok((d, Some(false))),
-            Some(Material::Boundary) | None if self.touches(q, rd) => Ok((either(d, -d), None)),
+            Some(Material::Boundary) | None if self.touches(q, rd) => Ok((d, None)),
             Some(Material::Boundary) | None => Err(self.refusal(q, rd)),
         }
     }
@@ -4161,45 +4377,51 @@ impl<T: Decide> Link<T> {
     /// signed distance from the ball's sphere; it refuses the
     /// segment only where no read candidate is that near.
     ///
-    /// **Its derivative.** At a point scalar a candidate is read where
-    /// it stands, and its tangent is that of the pieces nearest it (each
-    /// piece's offset differentiated with the point held still), weighted
-    /// by point values only and grafted onto the value read, which stays
-    /// the `f64` one. One piece nearest, or two at a double root, give the
-    /// envelope's. Two whose runs along the segment are decidedly opposite
-    /// (a kink) give `λ·b_i + (1 − λ)·b_j`, `λ = a_j / (a_j − a_i)` of their
-    /// runs `a` and own derivatives `b`: the tie's motion, bounded by the
-    /// pieces' own. A piece whose run the band does not sign, or at an end
-    /// one running into the segment, counts alone. Among several such
-    /// (`pick_admissible`), and among candidates tied in value, the
-    /// number is one side's derivative chosen by order in three cases (a
-    /// pair tied along the segment, candidates of equal value, a tie at
-    /// an end), and a value between the sides in a fourth (below). That
-    /// follows `min`/`max` keeping the first of a tie;
-    /// the `f64` tangent that carries both slopes, which Ev ratified on
-    /// #8890, makes each side's exact
-    /// (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`).
-    /// With four or more admissible the tangent is in the one-sided
-    /// derivatives' hull and bounded by the nearest pieces' own, but need
-    /// not be a side's (`pick_admissible`). A piece is nearest where its
-    /// carrier's foot is on the sphere of the candidate's distance and on
-    /// the piece; a ray in a nearest plane is that plane's, and an edge's
-    /// two rays are one line.
+    /// **Its derivative** is the envelope's ([`geom::StoresFoot::found`]).
+    /// Each candidate is read with its root along the segment held fixed,
+    /// since moving the root of a least moves the least at second order
+    /// only, and the least's tangent is the least candidate's: at a point
+    /// scalar the first listed of those tied, as `T::min` keeps the first,
+    /// and at an enclosure the hull of every one that can be the least.
+    /// Only a dual reads for a tangent, and what it decides there moves no
+    /// value and no refusal.
+    ///
+    /// What a candidate's own tangent is, `b` a nearest piece's offset
+    /// differentiated at the fixed root and `a` its run along the segment:
+    /// - one piece nearest, or two at a double root: `b`;
+    /// - two whose runs are decidedly opposite (a kink the segment
+    ///   crosses): `λ·b_i + (1 − λ)·b_j`, `λ = a_j / (a_j − a_i)`, the tie's
+    ///   own motion;
+    /// - a tie in which a piece's run is not decided, or at an end of the
+    ///   segment runs into it: that piece alone counts too, as `b`;
+    /// - of several that count so, the first listed ([`pick_admissible`]),
+    ///   which is one side's derivative where two or three count, and
+    ///   between the sides' where more do. The `f64` tangent that carries
+    ///   both slopes, which Ev ratified on #8890, makes each side's exact
+    ///   (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`);
+    /// - a candidate whose own side refused: the same, on the side it took;
+    /// - a root that is an enclosure of some width: that root's own
+    ///   tangent and the piece's, by the chain rule, since no one point of
+    ///   it can be held. It encloses the derivative, and at a double root
+    ///   it has no bound.
+    ///
+    /// A piece is nearest where its carrier's foot is on the sphere of the
+    /// candidate's distance and on the piece; a ray in a nearest plane is
+    /// that plane's, and an edge's two rays are one line.
     ///
     /// Its cost: a root for each pair of pieces, each root read once, and
-    /// the least's own candidate read against every piece for its nearest
-    /// ones. No row holds a timing, since one flakes; a link is read at
+    /// at a dual each candidate that can be the least read against every
+    /// piece for its nearest ones. No row holds a timing, since one flakes; a link is read at
     /// one cell, whose faces are few.
     ///
     /// # Errors
     ///
     /// A candidate's refusal of [`Link::offset`] that no nearer reading
     /// settles, or a link with no wedge.
-    pub fn lowest_on(
-        &self,
-        (x0, x1): (Point3<T>, Point3<T>),
-        band: Band,
-    ) -> Result<T, LinkRefusal> {
+    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let e = x1 - x0;
         let two = T::from_f64(2.0);
         let rd = Reading::carried_out(band);
@@ -4389,10 +4611,6 @@ impl<T: Decide> Link<T> {
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
         let point_of = |t: T| t.point_value();
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
-        //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
-        //   place, decided on; reached by a dual)
-        let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
             Some(Sign::Negative) => Some(Sign::Positive),
@@ -4433,9 +4651,15 @@ impl<T: Decide> Link<T> {
                 )
             }
         };
-        // The tangents a candidate at the point `x`, read `d` from
-        // the boundary with offset `v`, may carry ("Its derivative",
-        // above), each grafted onto `v`; none where one piece is nearest.
+        // `v`'s value with the tangent `w` reads.
+        let found = |v: T, w: T| {
+            let [v] = T::found([v.without_tangent()], |_| [w]);
+            v
+        };
+        // The offsets a candidate at the point `x` of a root held fixed,
+        // read `d` from the boundary with offset `v`, may be read as
+        // ("Its derivative", above), each of `v`'s value; none where one
+        // piece is nearest.
         let admissible = |x: Point3<T>, d: T, v: T, outside: bool| {
             let mut nearest: Vec<TiePiece> = every
                 .iter()
@@ -4465,58 +4689,56 @@ impl<T: Decide> Link<T> {
             if smooth {
                 return out;
             }
-            let base = still(v);
-            let graft = |w: T| Some(grafted(base?, w, still(w)?));
             let (start, end) = (
                 joined(Distance::apart(x, x0)),
                 joined(Distance::apart(x, x1)),
             );
-            let read: Vec<(T, T, Option<Sign>)> = nearest
+            let runs: Vec<(T, T, Option<Sign>)> = nearest
                 .iter()
                 .map(|&piece| own(piece, x, outside))
                 .collect();
-            for (i, &(oi, ai, si)) in read.iter().enumerate() {
+            for (i, &(oi, ai, si)) in runs.iter().enumerate() {
                 let alone = match si {
                     None | Some(Sign::Zero) => true,
                     Some(Sign::Positive) => start,
                     Some(Sign::Negative) => end,
                 };
-                if alone {
-                    out.extend(graft(oi));
+                if alone && point_of(oi).is_some() {
+                    out.push(found(v, oi));
                 }
-                for &(oj, aj, sj) in &read[i + 1..] {
+                for &(oj, aj, sj) in &runs[i + 1..] {
                     let opposite = matches!(
                         (si, sj),
                         (Some(Sign::Positive), Some(Sign::Negative))
                             | (Some(Sign::Negative), Some(Sign::Positive))
                     );
-                    if let (true, Some(ai), Some(aj)) = (opposite, still(ai), still(aj)) {
-                        let l = aj / (aj - ai);
-                        out.extend(graft(oi * l + oj * (T::one() - l)));
+                    if opposite && [oi, oj, ai, aj].iter().all(|&w| point_of(w).is_some()) {
+                        // `λ`, held fixed as the root is.
+                        let lambda = aj / (aj - ai);
+                        let [tie, _] = T::found([v, lambda].map(T::without_tangent), |[_, l]| {
+                            [oi * l + oj * (T::one() - l), lambda]
+                        });
+                        out.push(tie);
                     }
                 }
             }
             out
         };
-        // Each candidate read: its point, its offset, which side it is
-        // read on, and, at a point scalar, its distance and whether it
-        // stands outside (what its tangent is read from).
+        // Each candidate read where its root stands.
         let mut read: Vec<Candidate<T>> = Vec::new();
-        let mut refused: Vec<(Point3<T>, T, LinkRefusal)> = Vec::new();
+        let mut refused: Vec<(T, Point3<T>, T, LinkRefusal)> = Vec::new();
         for t in ts {
             if t.is_poison() || !t.is_bounded() {
                 continue;
             }
-            let at = still(t);
-            let x = on_segment(at.unwrap_or(t));
-            let got = self.reading(x, rd);
-            match got {
+            let x = on_segment(t);
+            match self.reading(x, rd) {
                 Ok((d, held)) => {
-                    let outside = held != Some(true);
-                    let v = if outside { d } else { -d };
-                    read.push((x, v, held, at.map(|_| (d, outside))));
+                    let v = signed(d, held);
+                    read.push(Candidate { t, x, v, held, d });
                 }
                 Err(why) => refused.push((
+                    t,
                     x,
                     self.distance(x, rd)
                         .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))?,
@@ -4524,39 +4746,47 @@ impl<T: Decide> Link<T> {
                 )),
             }
         }
-        for (x, d, why) in refused {
-            let held = read.iter().find_map(|&(y, _, held, _)| {
+        for (t, x, d, why) in refused {
+            let held = read.iter().find_map(|c| {
                 let ball = Round::sphere(x, d, true);
-                let inside = Distance::at(&ball, y)
+                let inside = Distance::at(&ball, c.x)
                     .and_then(|o| metric::sign_as(LinkRead::OffsetBall, o, band))
                     == Some(Sign::Negative);
-                if inside { held } else { None }
+                if inside { c.held } else { None }
             });
-            match held {
-                Some(true) => read.push((x, -d, held, None)),
-                Some(false) => read.push((x, d, held, None)),
-                None => return Err(why),
+            if held.is_none() {
+                return Err(why);
             }
+            let v = signed(d, held);
+            read.push(Candidate { t, x, v, held, d });
         }
-        let least = read
-            .iter()
-            .map(|&(_, v, _, _)| v)
-            .reduce(T::min)
-            .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))?;
-        // At a point scalar the least's tangent is its candidate's (the
-        // first whose value is the least's, the one `T::min` keeps): the
-        // pieces nearest it, picked among the admissible. Only that one
-        // is read for them.
-        let least_at = point_of(least);
-        let kept = read
-            .iter()
-            .find(|&&(_, v, _, _)| least_at.is_some() && point_of(v) == least_at);
-        Ok(match kept {
-            Some(&(x, v, _, Some((d, outside)))) => {
-                pick_admissible(admissible(x, d, v, outside)).unwrap_or(least)
+        let least = read.iter().map(|c| c.v).reduce(T::min);
+        // Whether `v` is past the least, so that its tangent is nobody's:
+        // structure, and a saving alone (`T::min` drops it either way).
+        let past = |v: T| least.is_some_and(|m| (v - m).structure_positive());
+        // A candidate's offset with its envelope tangent, its root `t`
+        // held fixed ("Its derivative", above).
+        let envelope = |c: &Candidate<T>, v: T, t: T| {
+            if point_of(t).is_none() || past(v) {
+                return c.v;
             }
-            _ => least,
-        })
+            let x = on_segment(t);
+            pick_admissible(admissible(x, c.d, v, c.held != Some(true))).unwrap_or_else(|| {
+                let Some(d) = self.distance(x, rd) else {
+                    unreachable!("a link with no wedge refused at its first candidate")
+                };
+                signed(d, c.held)
+            })
+        };
+        read.iter()
+            .map(|c| {
+                let [v, _] = T::found([c.v, c.t].map(T::without_tangent), |[v, t]| {
+                    [envelope(c, v, t), c.t]
+                });
+                v
+            })
+            .reduce(T::min)
+            .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))
     }
 
     /// **`q`'s distance from the cone's boundary**: the least, over every
@@ -4682,11 +4912,30 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
     )
 }
 
-/// A candidate [`Link::lowest_on`] read: its point, its offset, the side
-/// it is read on ([`Link::reading`]'s), and, at a point scalar, its
-/// distance and whether it stands outside, which its tangent is read
-/// from.
-type Candidate<T> = (Point3<T>, T, Option<bool>, Option<(T, bool)>);
+/// A candidate [`Link::lowest_on`] read.
+struct Candidate<T: Real> {
+    /// Its root along the segment.
+    t: T,
+    /// Its point.
+    x: Point3<T>,
+    /// Its offset.
+    v: T,
+    /// The side it is read on: its own ([`Link::reading`]), or where that
+    /// refused a nearer candidate's.
+    held: Option<bool>,
+    /// Its distance from the boundary.
+    d: T,
+}
+
+/// The distance `d` signed by the side it is read on ([`Link::reading`]'s):
+/// negative in the material, and of either sign on a sector within the band.
+fn signed<T: Decide>(d: T, held: Option<bool>) -> T {
+    match held {
+        Some(true) => -d,
+        Some(false) => d,
+        None => either(d, -d),
+    }
+}
 
 /// A ray's line as [`Link::lowest_on`] reads it along a segment: its
 /// squared distance's `[t², t, 1]` coefficients, and the sectors whose
@@ -4702,16 +4951,8 @@ enum TiePiece {
     TiedRay(usize),
 }
 
-/// **`base`'s value carrying `w`'s tangent alone**, `still_w` being `w`
-/// read as a point: `base − (still_w − w)`. The value is `base`'s bit for
-/// bit, a `−0` included (`w`'s value less itself is `+0`, and `x − (+0)`
-/// is `x` at every `x`, where `−0 + (+0)` would be `+0`).
-fn grafted<T: Real>(base: T, w: T, still_w: T) -> T {
-    base - (still_w - w)
-}
-
 /// **The least's tangent among the admissible ones** at a candidate of
-/// [`Link::lowest_on`], each carrying the candidate's value: their
+/// [`Link::lowest_on`], each of the candidate's value: their
 /// `T::max`, which at equal values keeps the first listed, not the
 /// greatest tangent. Two or three admissible (a pair's tie and each piece alone)
 /// read one side's derivative. With four or more (a pyramid's apex on
@@ -4930,17 +5171,15 @@ impl<T: Decide> Round<T> {
         let (w, u) = (self.across(self.off_centre(x0)), self.across(e));
         let ends = self.offset(x0)?.min(self.offset(x1)?);
         let t = -w.dot(u) / u.dot(u);
-        // Where the least is, is structure: a point scalar reads it as
-        // the point it is, a smooth stationary point, so its derivative
-        // is the offset's there (the envelope's); an enclosure with no
-        // bounded least reads every point of the segment.
+        // The least's place is a closed form and keeps its tangent: at
+        // a smooth stationary point it adds nothing to the offset's own
+        // derivative, and held to an end it is the end's constant. An
+        // enclosure with no bounded least reads every point of the
+        // segment.
         let t = if t.is_poison() || !t.is_bounded() {
             T::zero().enclosure_hull(T::one())
         } else {
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
-            //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
-            //   place, decided on; reached by a dual)
-            t.point_value().map_or(t, T::from_computed)
+            t
         };
         if t.is_poison() {
             return Ok(ends);
@@ -5410,7 +5649,7 @@ pub(crate) mod rest {
     }
 
     /// **Whether a link of tangent sectors reads its faces' germ**
-    /// ([`FaceSector::tangent`](super::FaceSector::tangent)): `None` where
+    /// ([`FaceSector::tangent_on`](super::FaceSector::tangent_on)): `None` where
     /// it does, the refusal otherwise. A face is its tangent sector only to
     /// first order, so a reading of the cone stands for the faces' only
     /// where it is stable: every coincidence it reads is one the faces
@@ -5590,6 +5829,8 @@ pub(crate) mod rest {
         if let Some(open) = held_closed(&[link], rd) {
             return open;
         }
+        let joined = super::second_order::joined(link, rd);
+        let link = joined.as_ref().unwrap_or(link);
         if slit(link, rd) {
             return TouchVerdict::Unread(TouchUnread::Degenerate);
         }
@@ -5881,7 +6122,8 @@ pub(crate) mod rest {
 
     /// **A tangent link whose lenses and lunes one order down are read**
     /// ([`super::second_order::lenses`]) over its remainder: its other
-    /// sectors, each sector a lune's wedge ends inside cut short there (a
+    /// sectors, each sector a lune's wedge ends inside cut short there (both
+    /// of the pair, where each runs on past the other's edge; a
     /// whole plane less the wedge of a sheet tangent to it along a line),
     /// and its horns but the lunes' caps, each lens or lune cut out of the
     /// remainder's material (a void) or added to it (a sliver). The link
@@ -5912,8 +6154,8 @@ pub(crate) mod rest {
                 sector: sectors[k].clone(),
                 face: link.faces[k].clone(),
             })
-            .chain(lenses.iter().filter_map(|w| {
-                w.rest.as_ref().map(|f| super::FaceSector {
+            .chain(lenses.iter().flat_map(|w| {
+                w.rest.iter().map(|f| super::FaceSector {
                     sector: f.sector.clone(),
                     face: f.face.clone(),
                 })
@@ -5943,7 +6185,13 @@ pub(crate) mod rest {
         let mut notes = Notes::default();
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
-            let s = &sectors[w.own];
+            // The wedge as a sector of the one sheet that turns with it.
+            let s = &super::Sector {
+                outward: sectors[j].outward,
+                apex: sectors[j].apex,
+                wedges: vec![w.wedge],
+                closed: false,
+            };
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
                 return TouchVerdict::Crossing;
@@ -5976,7 +6224,7 @@ pub(crate) mod rest {
                 others
                     .iter()
                     .map(|&k| &sectors[k])
-                    .chain(w.rest.as_ref().map(|f| &f.sector))
+                    .chain(w.rest.iter().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
             if reaches || crowded {
@@ -7307,7 +7555,7 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::of`);
+    ///   metric` (one `Margin::held`);
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
@@ -7324,19 +7572,20 @@ mod tests {
     ///   of its constructors (the door's doc lists them), and no
     ///   `Distance(`, and those are the module's only functions returning
     ///   a `Distance`. So a product or a lever has no way to become one,
-    ///   not even through an eighth constructor.
+    ///   not even through an eighth constructor. A `Charge` is built in
+    ///   its `of` alone;
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
-    ///   only at fifteen named call sites, each
+    ///   only at fourteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
-    ///   bounded number is skipped; a candidate's location, the least's
-    ///   own candidate, its value and the tangent grafted onto it, and a
-    ///   pair's runs read as points, through one `point_of`; a band
-    ///   joining two points of a point segment), four in
-    ///   `Round::lowest_on` (the same skip and location, the whole segment
-    ///   standing in where an enclosure has no bounded least, and a point
-    ///   scalar then reading its ends), two in `Round::reach_from_axis`
+    ///   bounded number is skipped; a candidate's root, the least's own
+    ///   candidate, and a piece's offset and a pair's runs read as points,
+    ///   through one `point_of`; a band
+    ///   joining two points of a point segment), three in
+    ///   `Round::lowest_on` (the same skip, the whole segment standing in
+    ///   where an enclosure has no bounded least, and a point scalar then
+    ///   reading its ends), two in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
     ///   two in `either` (a hull where the scalar holds one), one in
     ///   `Distance::clearance` (a segment whose length may be zero), and
@@ -7431,7 +7680,8 @@ mod tests {
             open..balanced_end(module, open).expect("its closing brace")
         };
         let metric = body("\npub(crate) mod metric");
-        let lowest_on = body("\n    pub fn lowest_on(\n");
+        let lowest_on =
+            body("\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band)");
         let round_lowest = body(
             "\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>)) -> Result<T, AtTheAxis>",
         );
@@ -7519,7 +7769,6 @@ mod tests {
                 "let t = if t.is_poison() || !t.is_bounded() {",
             ),
             (&round_lowest, "T::zero().enclosure_hull(T::one())"),
-            (&round_lowest, "t.point_value().map_or(t, T::from_computed)"),
             (&round_lowest, "if t.is_poison() {"),
             (
                 &reach_from_axis,
@@ -7638,12 +7887,12 @@ mod tests {
         assert_eq!(
             count("Margin::", &metric),
             1,
-            "the metric door's one `Margin::of`"
+            "the metric door's one `Margin::held`"
         );
         assert_eq!(
-            count("Margin::of(", &metric),
+            count("Margin::held(", &metric),
             1,
-            "the metric door's one `Margin::of`"
+            "the metric door's one `Margin::held`"
         );
         let door = &module[metric.clone()];
         assert!(
@@ -7694,6 +7943,16 @@ mod tests {
         assert!(
             !builds.is_empty() && builds.iter().all(|i| doors.iter().any(|r| r.contains(i))),
             "a `Distance` built outside its named constructors: {builds:?}"
+        );
+        assert_eq!(
+            [
+                module.matches("Charge(").count(),
+                door.matches("Charge(crate::bound_side::sagitta_charge(")
+                    .count(),
+            ],
+            // The struct's own declaration spells `Charge<T: Real>(`.
+            [1, 1],
+            "a `Charge` is the sagitta charge"
         );
         // No constructor of a cone of directions takes a free vector or a
         // free weight beside its named object: the directions come as
@@ -7822,6 +8081,31 @@ mod clearance_rows {
     use geom_core::{Band, Interval, Point3, Real, Tol};
 
     use super::{ArcReach, Reading, Unsettled, metric::Distance};
+
+    /// **A distance its slack moves into the band is no final refusal**
+    /// (E6): 13.1 nm, decided, less a slack of 10 nm, which shrinks with
+    /// the box. Red where the slack is entered as a value. A distance in
+    /// band by itself is final, slack or none.
+    #[test]
+    fn a_distance_its_slack_moves_into_the_band_is_not_final() {
+        use super::metric::{Refusal, settle_reported};
+        let band = Band::new(1e-9, 1e-8).expect("a band");
+        let at = |x: f64| {
+            let p = |x| Point3::new(Interval::from_f64(x), Interval::zero(), Interval::zero());
+            let read = Reading::apart(band, Interval::from_f64(1e-8));
+            settle_reported(super::LinkRead::Ahead, Distance::apart(p(x), p(0.0)), read)
+        };
+        let moved = at(1.31e-8);
+        assert!(
+            matches!(&moved, Err(Refusal::Moved { why, .. }) if !why.erased().terminal_sliver),
+            "{moved:?}"
+        );
+        let own = at(5e-9);
+        assert!(
+            matches!(&own, Err(Refusal::InBand(why)) if why.erased().terminal_sliver),
+            "{own:?}"
+        );
+    }
 
     #[test]
     fn nearly_opposite_ends_read_the_segments_own_clearance() {

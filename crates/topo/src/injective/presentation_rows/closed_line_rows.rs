@@ -106,7 +106,7 @@ fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
                 ray: v3(0.0, end.away(), 0.0),
                 parting: v3(0.0, 0.0, side),
                 parting_dir: v3(0.0, 0.0, side.signum()),
-                arm: geom_core::test_support::fixture_lever(iv0(1.0)),
+                arm: Some(geom_core::test_support::fixture_lever(iv0(1.0))),
             })
         })
         .collect();
@@ -559,7 +559,7 @@ fn an_arc_is_asked_in_the_strip_between_the_cell_and_the_rim() {
 #[test]
 fn a_wall_pinched_at_its_rim_is_parted_from_the_cap_across_it() {
     let crease = |b: Boundary| {
-        b.with_stated_runs(&[edge(10)], 1.0).with_class(
+        b.with_tier_3_read().with_class(
             edge(10),
             crate::EdgeClass::Crease(geom_brep::Convexity::Concave),
         )
@@ -618,7 +618,7 @@ fn a_wall_pinched_at_its_rim_is_parted_from_the_cap_across_it() {
 /// never parted.
 #[test]
 fn two_such_walls_folded_over_each_other_are_a_cusp() {
-    let b = wall(&halves(0.75, 0.0), 1, Stored::Angle).with_stated_runs(&[edge(10)], 1.0);
+    let b = wall(&halves(0.75, 0.0), 1, Stored::Angle).with_tier_3_read();
     let mut twin = b.clone();
     twin.sense = geom_brep::FaceSense::AGAINST;
     for u in twin.edges.iter_mut().flat_map(|e| &mut e.uses) {

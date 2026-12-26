@@ -9,7 +9,7 @@
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::Reach;
-use geom_brep::intersect::{OpenConic, PlaneConeSection, SPAN_WEIGHT_MAX, plane_cone_section};
+use geom_brep::intersect::{OpenConic, PlaneConeSection, plane_cone_section};
 use geom_core::{Point3, Vec3};
 
 use crate::shared::tol::band;
@@ -18,7 +18,7 @@ use crate::shared::tol::band;
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -85,7 +85,8 @@ fn vertical_point(alpha: f64, d: f64, y: f64, side: f64) -> Point3<f64> {
 /// branch and either way round, and its ends are the window's.** The
 /// plane `x = 0.3` along the axis of the cone `α = π/6`, read on the
 /// upper nappe's branch and the lower's, over a short window, one that
-/// crosses the vertex, and one long enough to be halved; and a plane
+/// crosses the vertex, and one twenty times as long as the section is
+/// far from the axis; and a plane
 /// tilted past the generator (`φ = 1.2`).
 #[test]
 fn a_hyperbolic_arc_lies_on_both_surfaces() {
@@ -213,16 +214,15 @@ fn a_seed_names_its_own_nappes_branch_on_either_lean() {
     }
 }
 
-/// **Each span's weight is the closed form's, `cosh` of half its
-/// hyperbolic span, and the arc is halved until it is at most `√2`.**
-/// On the plane `x = d` the hyperbola is `y = d·sinh t`, so a window's
-/// hyperbolic span is `asinh(y₁/d) − asinh(y₀/d)`; halving it `k` times
-/// for the least `k` that brings `cosh(span/2^(k+1))` to `√2` or under
-/// gives `2^k` spans of that weight. `NurbsCurve3::new` takes the
-/// weights above 1. Each span's mid-parameter point, the one point the
-/// weight places, is on the cone.
+/// **A hyperbola's window is one span at any length, its weight the closed
+/// form's `cosh` of half its hyperbolic span.** On the plane `x = d` the
+/// hyperbola is `y = d·sinh t`, so a window's hyperbolic span is
+/// `asinh(y₁/d) − asinh(y₀/d)`. The arc has no knot inside it, which an
+/// edge's curve would have to be cut at, and its mid-parameter point, the
+/// one point the weight places, is on the cone. Red where a long window is
+/// cut into more spans.
 #[test]
-fn the_weight_is_the_closed_forms() {
+fn a_hyperbolas_window_is_one_span_of_the_closed_forms_weight() {
     let alpha = core::f64::consts::FRAC_PI_6;
     let d = 0.3;
     let section = open(alpha, Point3::new(d, 0.0, 0.0), Vec3::unit_x());
@@ -238,54 +238,21 @@ fn the_weight_is_the_closed_forms() {
             )
             .expect("an arc");
         let curve = nurbs(&arc);
-        let span = (y1 / d).asinh() - (y0 / d).asinh();
-        let mut spans = 1_u32;
-        while (span / f64::from(2 * spans)).cosh() > SPAN_WEIGHT_MAX {
-            spans *= 2;
-        }
-        let want = (span / f64::from(2 * spans)).cosh();
-        let weights = curve.weights();
-        assert_eq!(
-            weights.len(),
-            2 * spans as usize + 1,
-            "({y0}, {y1}): span count"
-        );
-        let worst_w = weights
-            .iter()
-            .skip(1)
-            .step_by(2)
-            .map(|w| (w - want).abs() / want)
-            .fold(0.0, f64::max);
-        println!("[measured] window ({y0}, {y1}): weight relative error {worst_w:e}");
-        for (i, w) in weights.iter().enumerate() {
-            let expected = if i % 2 == 1 { want } else { 1.0 };
-            assert!(
-                (w - expected).abs() <= 8.0 * f64::EPSILON * expected,
-                "({y0}, {y1}) weight {i}: {w} against the closed form {expected}"
-            );
-        }
+        let want = (((y1 / d).asinh() - (y0 / d).asinh()) / 2.0).cosh();
+        let &[first, w, last] = curve.weights() else {
+            panic!("({y0}, {y1}): one span, got weights {:?}", curve.weights());
+        };
         assert!(
-            want > 1.0 && want <= SPAN_WEIGHT_MAX,
-            "({y0}, {y1}): {want}"
+            first == 1.0 && last == 1.0 && (w - want).abs() <= 8.0 * f64::EPSILON * want,
+            "({y0}, {y1}): weight {w} against the closed form's {want}"
         );
-        let control = curve.control();
-        for s in 0..spans as usize {
-            let (p0, p1, p2) = (control[2 * s], control[2 * s + 1], control[2 * s + 2]);
-            let mid = Point3::origin()
-                + ((p0 - Point3::origin())
-                    + (p1 - Point3::origin()) * (2.0 * want)
-                    + (p2 - Point3::origin()))
-                    / (2.0 + 2.0 * want);
-            let scale = (p0 - Point3::origin())
-                .norm()
-                .max((p2 - Point3::origin()).norm());
-            assert!(
-                off_cone(alpha, mid) <= 16.0 * f64::EPSILON * scale,
-                "({y0}, {y1}) span {s}: the weighted midpoint stands {:e} off the cone",
-                off_cone(alpha, mid)
-            );
-        }
-        println!("[measured] window ({y0}, {y1}): {spans} spans of weight {want}");
+        let mid = curve.eval(0.5);
+        let scale = y0.abs().max(y1.abs()).max(1.0);
+        let off = off_cone(alpha, mid);
+        assert!(
+            off <= 16.0 * f64::EPSILON * scale,
+            "({y0}, {y1}): the middle stands {off:e} off the cone"
+        );
     }
 }
 

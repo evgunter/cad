@@ -36,25 +36,16 @@ fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
     (body, volume)
 }
 
-/// **A ball cut on a tilted chart imports at its closed form.** Pinned
-/// red at every ε: a NaN distance reaches the `step_built_sense` band
-/// read (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`).
+/// **A ball cut on a tilted chart imports at its closed form.** Red if a
+/// candidate carrier with a frame that is not a number reads as holding the
+/// edge.
 #[test]
 fn a_hole_on_a_tilted_axis_sphere_imports_at_its_closed_form() {
-    let tol = Tol::witness();
-    test_utils::pinned_red::row(
-        tol.eps(),
-        &test_utils::pinned_red::every_row(),
-        "the tilted-axis sphere's cap cut",
-        &["(step_import::Reading::BuiltSense) is not a finite number"],
-        || {
-            let (_, volume) = imported("hole_on_a_tilted_axis_sphere.step", tol);
-            let want = 4.143_631_343_316_944e-6;
-            assert!(
-                (volume - want).abs() <= 1e-9 * want,
-                "volume {volume} vs {want}"
-            );
-        },
+    let (_, volume) = imported("hole_on_a_tilted_axis_sphere.step", Tol::witness());
+    let want = 4.143_631_343_316_944e-6;
+    assert!(
+        (volume - want).abs() <= 1e-9 * want,
+        "volume {volume} vs {want}"
     );
 }
 

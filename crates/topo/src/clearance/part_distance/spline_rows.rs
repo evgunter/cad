@@ -102,7 +102,7 @@ fn inside(chart: &NurbsSurface<f64>, poly: &[(f64, f64)]) -> (Body<f64>, FaceKey
                 surface,
                 Pcurve::iso_line_for_tests(image.0, image.1).unwrap(),
             ),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: (from - start).abs(),
             param_end: (to - start).abs(),
         }

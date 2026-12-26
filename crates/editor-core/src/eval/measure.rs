@@ -321,7 +321,8 @@ pub(crate) enum Pose<T: geom_core::Real> {
 impl<T: geom_core::Real> Pose<T> {
     /// The pose of `value`: a point, an axis or a plane, and a frame as
     /// the plane it lies in, its xy (a split's tool read through `Xy`);
-    /// `None` for a direction.
+    /// `None` for a direction, and for a pivot or a flag, which a
+    /// measure reads through its axis, point, plane or line.
     pub(crate) fn of(value: &crate::pose::PoseValue<T>) -> Option<Self> {
         use crate::pose::PoseValue as V;
         match value {
@@ -335,7 +336,7 @@ impl<T: geom_core::Real> Pose<T> {
                 through: f.origin(),
                 normal: f.w(),
             }),
-            V::Direction { .. } => None,
+            V::Direction { .. } | V::Pivot { .. } | V::Flag(_) => None,
         }
     }
 
@@ -676,13 +677,13 @@ fn parallel<T: Decide>(
     // points' separation; the union's read needs each `Carrier` to hold its region
     // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(
-        what,
+        what.name(),
         u.get(),
         v.get(),
         geom_core::Lever::unsourced(arm),
         band,
     )
-    .map_err(PrimitiveRefusal::Escalated)
+    .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))
 }
 
 /// **The lever arm a parallelism verdict is consumed over: an UPPER
@@ -1681,7 +1682,7 @@ fn measured<T: topo::AtRestPolicy + Decide, P>(
         ));
     };
     let value = super::usable_in(results.get(&node), node, || {
-        super::NodeStanding::NotEvaluated { node }
+        super::NodeStanding::NotInDocument { node }
     })
     .map_err(ObservedRefusal::Measure)?;
     match &value.payload {

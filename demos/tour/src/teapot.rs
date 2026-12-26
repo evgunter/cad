@@ -741,6 +741,7 @@ fn spout_loft(
         Node::Loft {
             first: first.into(),
             then,
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(3),
             first_id: None,
         },
@@ -941,9 +942,8 @@ fn build_doc(tol: Tol) -> Recipe {
     // ---- the lid ----
     let plain_lid = revolved(&mut doc, lid_meridian(), tol);
     // THREE rims, THREE DIFFERENT coaxial arms, in ONE request. The
-    // radius is per REQUEST, not per edge, and each later rim's
-    // seam-piece identities are re-read against the partially-carved
-    // body, so the convenient spelling is the door's grain.
+    // radius is per REQUEST, not per edge, and each band cuts the
+    // piece of a shared wall's seam that still meets its own rim, so the convenient spelling is the door's grain.
     //
     // Each rim is one closed edge, asked for whole ([`rim_names`]).
     //
@@ -1073,7 +1073,8 @@ fn wall_one_pot(tol: Tol) -> Body<f64> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     body_at(&ev, hollow, tol)
 }
 
@@ -1687,7 +1688,8 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     asked
         .into_iter()
         .map(|(what, node)| {
@@ -1849,7 +1851,8 @@ pub fn wall3_reversed_probe(tol: Tol) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     wall3_probe(
         "join the vessel to the CANAL (union, the spout first)",
         &ev,
@@ -1911,7 +1914,8 @@ pub fn evaluated(tol: Tol) -> (Recipe, Evaluation<f64>) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     (r, ev)
 }
 
@@ -2207,9 +2211,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // cylinder × plane. Each is a latitude circle of one closed edge, and
     // each band carves it whole.
     //
-    // The radius is per REQUEST rather than per edge, and each later
-    // rim's seam-piece identities are re-read against the
-    // partially-carved body.
+    // The radius is per REQUEST rather than per edge, and each
+    // band cuts the piece of a shared wall's seam that still meets its own
+    // rim.
     let rolled = body_at(&ev, r.lid, tol);
     assert_eq!(
         (
@@ -2591,6 +2595,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let spout_certificate = pncad::topo::validate_geometric_certificate(&spout, tol)
         .unwrap_or_else(|e| panic!("the spout's tier 3 refused: {e:?}"));
     let spout_gated = spout_certificate.enclosure();
+    let spout_gated_volume = spout_gated.volume.expect("a certified volume");
     let spout_measured = spout_certificate
         .measure(crate::printed())
         .unwrap_or_else(|refusal| panic!("the spout's mass properties: {refusal}"));
@@ -2634,24 +2639,25 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         }
         stop @ (pncad::topo::Stop::Floor | pncad::topo::Stop::Wall) => {
             let b = spout_measured.enclosure.enclosure();
+            let b_volume = b.volume.expect("a certified volume");
             // Each face keeps the narrower of the enclosures it held,
             // so the bracket is the gate's or a narrower one, and never
             // wider.
             assert!(
-                b.volume_hi - b.volume_lo <= spout_gated.volume_hi - spout_gated.volume_lo,
+                b_volume.hi() - b_volume.lo() <= spout_gated_volume.hi() - spout_gated_volume.lo(),
                 "the spout's bracket [{}, {}] is wider than the gate's [{}, {}]",
-                b.volume_lo,
-                b.volume_hi,
-                spout_gated.volume_lo,
-                spout_gated.volume_hi,
+                b_volume.lo(),
+                b_volume.hi(),
+                spout_gated_volume.lo(),
+                spout_gated_volume.hi(),
             );
-            let half = 0.5 * (b.volume_hi - b.volume_lo);
+            let half = 0.5 * (b_volume.hi() - b_volume.lo());
             assert!(
-                b.volume_lo <= v_skin - v_err && v_skin + v_err <= b.volume_hi,
+                b_volume.lo() <= v_skin - v_err && v_skin + v_err <= b_volume.hi(),
                 "the skin's own V = {v_skin} (± {v_err:e}) lies OUTSIDE the canal's certified \
                  bracket [{}, {}]",
-                b.volume_lo,
-                b.volume_hi
+                b_volume.lo(),
+                b_volume.hi()
             );
             format!(
                 "the measurement stopped at its {stop:?} short of the printed precision, so \
@@ -2663,9 +2669,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  V = {v_skin:.9}. The straightened frustum's V = {v_spout:.9} sits {v_fit:.1e} \
                  of itself off the skin's, which is the loft FIT, inside the cubic's \
                  {fit_scale:.1e}",
-                b.volume_lo,
-                b.volume_hi,
-                b.volume_lo / half,
+                b_volume.lo(),
+                b_volume.hi(),
+                b_volume.lo() / half,
             )
         }
         stop => unreachable!("a resolution decides nothing: {stop:?}"),

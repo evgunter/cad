@@ -158,6 +158,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         Some(
             super::plane_refused::<T>(
                 why,
+                super::EdgeEnds::of(x_is, (face, super::VertexFaceRead::Curved), [u, v]),
                 |diag| BooleanError::Escalated {
                     decision: BooleanDecision::Coincidence(
                         Coincide::EdgeOnCurvedFace,
@@ -228,7 +229,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         let landed = match node {
             // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
             // node or off one.
-            Some(_) => node_landing((&*y, x_is.other(), face), p, planes, band)?,
+            Some(_) => node_landing((&*y, x_is.other(), face), wall, p, planes, band)?,
             // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
             // node or off one.
             None => landing(y, face, p, band)?,
@@ -291,7 +292,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             // question-mark: not-a-search — each end's node landing and posture; both ends are
             // read.
             placed[k] = Some(
-                match node_landing((&*y, x_is.other(), face), pw, planes, band)? {
+                match node_landing((&*y, x_is.other(), face), wall, pw, planes, band)? {
                     Landing::At(at, landed) => {
                         let tags = node_at(y, pw)?.0;
                         let partner = match at {
@@ -427,17 +428,13 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
         // off the plane is `ends`' reading: a meeting at an end stands on
         // a vertex not decided off, or the read refuses.
         let vertex_off = |end: usize| ends[end][i].sign != Sign::Zero;
-        if let Err(fault) = geom_brep::curve_face::ends_agree(
+        if let Err(why) = geom_brep::curve_face::ends_agree(
             &span,
             &plane,
             &answer,
             ([vertex_off(0), vertex_off(1)], false),
             band,
         ) {
-            let why = geom_brep::curve_face::CrossWhy::Method {
-                door: geom_brep::curve_face::Door::PlaneCrossing,
-                fault,
-            };
             return match refused(why) {
                 Some(e) => Err(e),
                 None => Ok(None),
@@ -540,7 +537,7 @@ fn plane_side<T: Decide>(
 }
 
 /// How an edge of the partner wall stands to a node ([`passes`]).
-enum Pass {
+pub(super) enum Pass {
     /// It passes through the node strictly inside its span: two of its
     /// plane crossings are one, at the node.
     Through,
@@ -551,15 +548,16 @@ enum Pass {
 }
 
 /// **`edge` of the partner wall, read against the pair's planes at the
-/// node `p`** ([`Pass`]); `None` where no planar lane reads it.
+/// node `p`** ([`Pass`]); `None` where no planar lane reads it. `wall` is
+/// the pair's other wall, which an end of the edge on a plane lies on.
 ///
 /// # Errors
 ///
 /// [`plane_reads`]'s, among them `VertexOnVertex` for crossings in band
 /// of each other; `VertexOnVertex` for a node crossing, or an end on
 /// both planes, in band of `p`.
-fn passes<T: geom_brep::ScalarLanes>(
-    y: &Body<T>,
+pub(super) fn passes<T: geom_brep::ScalarLanes>(
+    (y, y_is, wall): (&Body<T>, Operand, FaceKey),
     edge: crate::entity::EdgeKey,
     p: Point3<T>,
     (planes, face_axis): ([node::Bisector<T>; 2], Vec3<T>),
@@ -568,13 +566,14 @@ fn passes<T: geom_brep::ScalarLanes>(
     let curve = super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
         what: "an edge a node lands on does not resolve",
     })?)?;
-    let ((_, pu), (_, pv)) = super::edge_ends(y, edge)?;
+    let ((u, pu), (v, pv)) = super::edge_ends(y, edge)?;
     let carrier = curve.carrier();
     // A window of a plane's answer: a rung or a root in band refuses as the
     // planar lane reads one, reading no declaration; what the band cannot
     // part leaves the edge unread.
     let refused = |why| {
-        super::plane_refusal(why, |diag| BooleanError::Escalated {
+        let named = super::EdgeEnds::of(y_is, (wall, super::VertexFaceRead::Curved), [u, v]);
+        super::plane_refusal(why, named, |diag| BooleanError::Escalated {
             decision: BooleanDecision::Coincidence(
                 Coincide::EdgeOnCurvedFace,
                 crate::boolean::DeclarationRead::Moot,
@@ -622,8 +621,8 @@ fn passes<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where a point `p` at a node lands in `face`**, a wall of the pair
-/// whose planes are `planes`: within the band of the wall by those planes'
-/// reading.
+/// whose planes are `planes`, `wall` the pair's other: within the band of
+/// the wall by those planes' reading.
 ///
 /// Whether an edge of the face passes through the node is the edge's
 /// own reading, the separation of its two plane crossings
@@ -650,6 +649,7 @@ fn passes<T: geom_brep::ScalarLanes>(
 /// the door's refusals where no edge's reading answers them.
 fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     (y, y_is, face): (&Body<T>, Operand, FaceKey),
+    wall: FaceKey,
     p: Point3<T>,
     planes: [node::Bisector<T>; 2],
     band: Band,
@@ -674,7 +674,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     };
     match landing(y, face, p, band) {
         Ok(Landing::At(FaceContainment::OnEdge(edge), on)) => {
-            match passes(y, edge, p, (planes, face_axis), band)? {
+            match passes((y, y_is, wall), edge, p, (planes, face_axis), band)? {
                 Some(Pass::Clear) => interior(),
                 Some(Pass::Through | Pass::End) | None => {
                     Ok(Landing::At(FaceContainment::OnEdge(edge), on))
@@ -711,7 +711,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
                 // question-mark: not-a-search — the pass leaves at the first edge through the node,
                 // but an edge in band there refuses the Boolean in its own sweep whichever is read
                 // first: a premise of every later reading.
-                match passes(y, edge, p, (planes, face_axis), band)? {
+                match passes((y, y_is, wall), edge, p, (planes, face_axis), band)? {
                     Some(Pass::Through) => {
                         return Ok(Landing::At(FaceContainment::OnEdge(edge), None));
                     }
@@ -830,7 +830,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         edge_key,
         ends: super::ends_of_a_lying_curve([(u, pu), (v, pv)]),
         face,
-        side: Coincide::VertexOnCurvedFace,
+        side: super::VertexFaceRead::Curved,
         band,
         tol,
     };

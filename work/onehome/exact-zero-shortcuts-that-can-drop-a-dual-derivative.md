@@ -61,3 +61,6 @@ them red).
 
 
 **One more site, fixed (DOCTAIL lane, 2026-11-22):** `editor-core` `mate::turn::zero` read `exactly_zero() || (quoted() == 0 && upper() == 0)`. That is the value channel alone at `Dual`, so a mate chart's normal one axis in value, but with a live derivative, read as `aligned`. `aligned` then took the exact branches (`seated`, `spans`, `across`, `slide_direction`) and dropped the tangent. It now reads `SolveScalar::zero_everywhere`: at `Dual`, the value and the derivative both zero. No `Dual` pin was added: no mate-chart row runs at `Dual` with a normal moving off an axis.
+
+**That fix read the tangent in a selection, and is replaced (MSOLVE, 2026-12-24,
+`work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`):** DL5.3 has a dual select on its value alone, so `zero_everywhere` reads a dual's value, and the aligned branches are written so that their tangent flows. DL5.3 rules out "What would fix it" above for the same reason: a general spelling chosen by the tangent makes a seeded build take another construction than the plain one.

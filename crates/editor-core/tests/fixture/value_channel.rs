@@ -58,7 +58,7 @@
 //!
 //! # What it does NOT read, per entry point
 //!
-//! [`props_digest`] reads all four fields of the certificate. The
+//! [`props_digest`] reads every field of the certificate. The
 //! evaluation walks read the payload's STORED geometry only: no curve
 //! carriers, no surface geometry, no pcurves, and nothing outside the
 //! payload — a `NodeValue`'s name table, verdict and escalation logs,
@@ -213,7 +213,7 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     d.u64(u64::from(id.0.ordinal()));
     d.u64(id.0.digest());
     match ev.stand(id) {
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => d.u64(0),
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => d.u64(0),
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
         // A refusal by its class: which arm refused, without the
         // payload (whose numbers are a lane's), so a differential sees a
@@ -357,7 +357,29 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                         d.scalar(leg.from.y);
                         d.scalar(leg.to.x);
                         d.scalar(leg.to.y);
-                        d.scalar(leg.length());
+                        match leg.segment {
+                            profile::ConstructedSegment::Line { stride } => {
+                                d.scalar(stride.length())
+                            }
+                            profile::ConstructedSegment::Arc { arc, .. } => {
+                                d.scalar(arc.radius * arc.sweep.abs())
+                            }
+                            // Its length is no closed form of what it stores, so what it stores is read.
+                            profile::ConstructedSegment::Ellipse { ellipse } => {
+                                for x in [
+                                    ellipse.centre.x,
+                                    ellipse.centre.y,
+                                    ellipse.semi_u,
+                                    ellipse.semi_v,
+                                    ellipse.sweep,
+                                ] {
+                                    d.scalar(x);
+                                }
+                                let along = ellipse.principal.get();
+                                d.scalar(along.x);
+                                d.scalar(along.y);
+                            }
+                        }
                     }
                 }
             }
@@ -375,8 +397,9 @@ pub fn body_digest<T: Decide + ValueChannelBits>(body: &Body<T>) -> (u64, usize)
 }
 
 /// One mass-properties certificate, as a word and the count of words
-/// fed: the two measured quantities through the lane's own value
-/// channel, the two certified pads as the raw `f64` words they are at
+/// fed: the closed-form faces' two sums through the lane's own value
+/// channel, the quadrature's two enclosures by their ends, and the two
+/// reported numbers and their pads as the raw `f64` words they are at
 /// every scalar.
 ///
 /// It lives here and not in its caller because "compare a
@@ -386,8 +409,13 @@ pub fn body_digest<T: Decide + ValueChannelBits>(body: &Body<T>) -> (u64, usize)
 /// says it does.
 pub fn props_digest<T: Decide + ValueChannelBits>(m: &MassProperties<T>) -> (u64, usize) {
     let mut d = Digest::new();
-    d.scalar(m.volume);
-    d.scalar(m.surface_area);
+    d.scalar(m.closed.volume);
+    d.scalar(m.closed.surface_area);
+    for enclosure in m.quadrature.iter().flat_map(|q| [q.volume, q.surface_area]) {
+        d.scalar(enclosure);
+    }
+    d.u64(m.volume.to_bits());
+    d.u64(m.surface_area.to_bits());
     d.u64(m.volume_pad.to_bits());
     d.u64(m.area_pad.to_bits());
     (d.hash(), d.fed())
@@ -454,10 +482,10 @@ pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
         .collect()
 }
 
-/// **A body node's word, its body where it stands**: the record
-/// [`value_digest_nodes`] feeds for a `Body` payload, with the body
-/// composed into its space ([`crate::fixture::in_space`]) first, and
-/// the words fed; a family's word is each member's body, in member
+/// **A body node's word, its body where it stands**: what
+/// [`value_digest_nodes`] feeds for a `Body` payload, without the node's
+/// id and with the body composed into its space
+/// ([`crate::fixture::in_space`]) first, and the words fed; a family's word is each member's body, in member
 /// order. `None` for a node whose value is neither.
 ///
 /// A placement's copy is its source's body under its frame (D10
@@ -465,9 +493,6 @@ pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 /// coordinates; this one digests where the copy stands.
 pub fn placed_body_digest(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(u64, usize)> {
     let mut d = Digest::new();
-    d.u64(u64::from(id.0.ordinal()));
-    d.u64(id.0.digest());
-    d.u64(3);
     let v = match ev.stand(id) {
         Ok(Stand::Value(v)) => v,
         // A family of bodies: each member's body, in member order, and a

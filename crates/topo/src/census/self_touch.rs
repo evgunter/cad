@@ -357,7 +357,7 @@ fn grow_tet(body: &mut Body<f64>, face: FaceKey, ring: &[VertexKey], outer: [P; 
 /// `(2,0,0), (−2,2,0), (−2,−2,0)` of `Q` cross along `[(0,0,0),
 /// (2,0,0)]`, each with a vertex inside the other, and nothing else of
 /// the body meets.
-fn crossing_tetrahedra(lift: f64) -> Body<f64> {
+pub(super) fn crossing_tetrahedra(lift: f64) -> Body<f64> {
     let p = |x: f64, y: f64, z: f64| P::new(x, y, z);
     let [v1, v2, a, b] = [
         p(0.0, 0.0, 0.0),
@@ -483,7 +483,7 @@ fn crossing_tetrahedra(lift: f64) -> Body<f64> {
 }
 
 /// Every vertex-on-face touch a finding names, recorded.
-fn recorded(errors: &[ValidationError]) -> ContactRecords {
+pub(super) fn recorded(errors: &[ValidationError]) -> ContactRecords {
     errors
         .iter()
         .filter_map(|e| match e {

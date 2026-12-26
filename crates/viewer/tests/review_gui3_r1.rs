@@ -26,13 +26,13 @@
 
 use pncad::document::AuthoredNode;
 use pncad::document::{
-    Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
-    RecipeNodeId, SlotId, VarName,
+    Dimension, Doc, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram, RecipeNodeId,
+    SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 
 use crate::common::{edited, inserted, len, row_of, scl, tempdir};
-use viewer::evalseam::EvalDone;
+use viewer::evalseam::EvalSeen;
 use viewer::nodes::RowStatus;
 use viewer::props::{SlotDriver, SlotValue};
 use viewer::session::{DocSession, Landing, Refusal, Selection, SessionOp};
@@ -76,6 +76,7 @@ fn wedge(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
             profile: profile.into(),
             distance: Formula::mul(Formula::named(depth_param(), Dimension::Length), scl(3.0))
                 .expect("length * scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -236,10 +237,11 @@ fn r1_a_result_from_a_future_generation_does_not_land() {
         .clone();
     let future = session.generation().next().next();
     assert_eq!(
-        session.land(EvalDone {
-            generation: future,
-            evaluation: landed,
-        }),
+        session.land(EvalSeen::last(
+            future,
+            std::sync::Arc::new(session.committed_doc().clone()),
+            Ok(landed)
+        )),
         Landing::Stale,
         "only the current generation lands"
     );
@@ -285,12 +287,6 @@ fn r1_a_user_cancel_keeps_the_last_completed_result_on_screen() {
         "the picture is still older than the document"
     );
     assert!(!session.running(), "and nothing is working on it");
-    let evaluation = session.evaluation().expect("a result is on screen");
-    assert_eq!(
-        evaluation.outcome,
-        EvalOutcome::Completed,
-        "the last completed run, not the canceled prefix"
-    );
     assert!(std::sync::Arc::ptr_eq(
         session.evaluation_arc().expect("still shown"),
         &good
@@ -324,6 +320,7 @@ fn r1_an_expression_written_over_a_literal_slot_makes_it_refuse_a_drag() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.005), // literal to begin with,
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -383,6 +380,7 @@ fn r1_document_edits_are_refused_while_a_gesture_is_in_flight() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.005),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -450,6 +448,7 @@ fn r1_a_two_hop_poison_chain_reports_the_root_cause() {
             profile: profile.into(),
             // Well-dimensioned at the door, non-finite at evaluation.
             distance: Formula::div(len(0.005), scl(0.0)).expect("length / scalar"),
+            slide: pncad::document::straight(),
         },
         tol,
     );

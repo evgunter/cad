@@ -104,8 +104,7 @@ and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Ellipse`, `Rectangle`). `Ellipse` is *Not yet*
-(`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+`CircleSplit`, `Ellipse`, `Rectangle`).
 Text is a complete form that draws several
 loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
@@ -143,7 +142,8 @@ and no sweep ever sees a program. A chain's seam may sit at any joint
   are already some steps' arguments, as `polygon`'s are, expands to
   those steps.
 - **VQ6.** Every check runs at the run's one tolerance.
-- **VQ7.** *Not built:* NURBS legs
+- **VQ7.** An ellipse arc is a segment of its own, and `ellipse_to`
+  draws it. *Not built:* NURBS legs
   (`work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md`).
 - **VQ9.** Values bind once, at evaluation, so a program that refuses at
   some values is legal at rest (V1).
@@ -169,8 +169,13 @@ The rows are
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
 the revolved wall, [centred on the
 axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
-and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md); the verb that draws one is
-[`ellipse_to`](../../work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md).
+and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
+The verb that draws an ellipse arc is `ellipse_to`
+(`docs/PATHS-DESIGN.md` §2, "Legs"), and the one step that draws a whole
+ellipse is `ellipse` (§2a, item 1), whose one vertex is the end of its
+first semi-axis. [The lift](src/lift.rs) writes a stored one as that
+step, and refuses by name one that starts at no axis end or runs
+clockwise, which no step draws.
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses
@@ -217,6 +222,18 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   every pair are neighbours, so that loop is also read across: a third
   corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
+- **A pair of segments is asked one question**, whether they meet anywhere
+  but at a corner they share (`Gate::SegmentsMeet`), and the record holds
+  that answer alone. Which reading settles it (their projections lie
+  apart, one stands to one side of the other, their carriers miss) turns
+  as two walls draw level, with nothing meeting. The readings that may
+  show a pair clear are asked first, and where they show nothing the pair is
+  read in full. Those that the full reading does not ask, the gap between two
+  projections and one segment's clearance of the other's whole carrier, are
+  each charged for their rounding. Whether two carriers miss is not: the full
+  reading asks the same margin and decides by it alike. A box that answers clear
+  does so for every member (`validate::judge_pair`). An undecided reading
+  that an arc's pair answers past stays beside the answer.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
@@ -259,7 +276,7 @@ its vertices stand.
 
 - **Its semi-axes are positive, and apart.** Two within the band of each
   other are a circle to it, and one carrier is written one way, so they
-  refuse (`EllipseNearCircle`) and name `arc_to`.
+  refuse (`EllipseNearCircle`) and name `arc_to` or `circle`.
 - **Its sweep is within a turn, or a whole one**, held against it at its
   slowest end and at its fastest. One that they read apart is undecided.
 - **Both its vertices are on the carrier, and its sweep carries each onto

@@ -77,3 +77,8 @@ gate and inherits this row's reach: no door builds the degree-4 fan.
 **2026-12-24 (tracker clean-up):** No body the tree builds reaches it, and what it would give is a typed refusal under the wrong tag, not a wrong body: P4.
 
 Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+**2026-12-24.** A link about a circular rim now reads `cap_incidence` too
+(`battery::corner_at`'s cut-off arm), after the same `valence == 3` read and
+only where one edge at the vertex is requested. A self-closed requested
+edge beside it makes two, so the arm adds a caller and no new reach.

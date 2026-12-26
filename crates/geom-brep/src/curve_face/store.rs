@@ -13,7 +13,7 @@
 //!   band's zero. At an enclosure scalar the admitted value is one number
 //!   for the whole family. The door hands the admitted value back with
 //!   the enclosure's length along the carrier for its reach
-//!   (`geom_core::solved::Reach`); an enclosure with no finite bound
+//!   (`geom_core::solved::CandidateBound`); an enclosure with no finite bound
 //!   admits nothing. What the check admits, by the searched door:
 //!
 //!   - **the ring composite**: a parameter inside the bracket its walk
@@ -82,12 +82,12 @@
 //!   dual, whose tangent is `−J⁻¹·∂R/∂p` over the chart's cell.
 
 use geom::{Curve3, Surface};
-use geom_core::solved::{Reach, Unadmitted};
+use geom_core::solved::{CandidateBound, Unadmitted};
 use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 
-use super::carrier_distance::Between;
+use super::carrier_distance::{Between, Root};
 use super::{Door, Place, Proposal};
-use crate::curve_pair::Span;
+use crate::curve_pair::{Hit, Span, SpanEnd};
 
 geom_core::decisions! {
     /// Whether a stored crossing's tangent can be carried.
@@ -263,19 +263,21 @@ pub trait StoresCrossing: Decide + sealed::Sealed {
         band: Band,
     ) -> Result<(Self, Candidates), StoreRefusal>;
 
-    /// This parameter with the tangent of the equation it solves, its value
-    /// bit for bit: at a dual `−F_p/F′`, `F` the `residual` of a parameter,
-    /// read at this one held fixed, and `F′` the `slope`. At a scalar with
-    /// no tangent, this parameter.
+    /// The parameter `at`, found on the value channel, with the tangent of
+    /// the equation it solves, its value bit for bit: at a dual `−F_p/F′`,
+    /// `F` the `residual` and `F′` the value of the `slope`, each read at
+    /// `at` held fixed. At a scalar with no tangent, `at`, and neither is
+    /// read.
     ///
     /// # Errors
     ///
     /// [`StoreRefusal::FlatSlope`] at a dual whose slope is zero or
     /// undecided.
-    fn lifted(self, residual: impl Fn(Self) -> Self, slope: Self) -> Result<Self, StoreRefusal> {
-        let _ = (residual, slope);
-        Ok(self)
-    }
+    fn lifted(
+        at: Self::Value,
+        residual: impl Fn(Self) -> Self,
+        slope: impl Fn(Self) -> Self,
+    ) -> Result<Self, StoreRefusal>;
 }
 
 /// What a span meets, for [`stored_beside`]: a boundary member of a face,
@@ -283,50 +285,68 @@ pub trait StoresCrossing: Decide + sealed::Sealed {
 #[derive(Clone, Copy)]
 pub enum Member<'a, T: geom_core::Real> {
     /// An edge's span, and the parameter on it where the meeting stands:
-    /// the one the reading that found the meeting holds. Nothing here
-    /// checks it.
-    Edge(&'a Span<'a, T>, T),
+    /// the one the reading that found the meeting holds, a value with no
+    /// tangent. Nothing here checks it.
+    Edge(&'a Span<'a, T>, T::Value),
     /// A vertex's point.
     Vertex(Point3<T>),
 }
 
 /// **The parameter `t` of `span`, where the span is one meeting with
-/// `member`, as a body stores it.** The boundary pass and [`Span::beside`]
-/// find it as the closest pair's, in closed form or by a search, and a
-/// search at a dual over an enclosure hands back an iterate with no tangent
-/// of its own (`curve_pair::polish`). So the tangent is read here, from the
+/// `member`, as a body stores it.** [`Span::beside`] finds it as the closest
+/// pair's, on the value channel. So the tangent is read here, from the
 /// equation the place solves: the span's point over the member's nearest
 /// one is square to the member and to their common normal, or, at a vertex,
-/// to the span. How the member's own parameter moves does not enter, since
-/// that normal is square to the member too; where it stands does, and it
-/// comes in with the member, since a search for it can end on another of
-/// the member's branches. Where the two meet exactly the
-/// tangent is the model's; where they pass within the band of each other it
-/// is the closest pair's to first order in that gap.
+/// to the span.
+///
+/// The member's own parameter comes in as a value, since a search for it
+/// can end on another of the member's branches, and it moves as the member's
+/// foot of the span's point, whose equation has a slope at any angle
+/// between the two. That motion turns the normal and no more, so it enters
+/// by the gap. Where the two meet exactly the tangent is the model's; where
+/// they pass within the band of each other it is the closest pair's to first
+/// order in that gap over the squared sine.
 ///
 /// # Errors
 ///
 /// [`StoresCrossing::lifted`]'s, where the two are parallel at a dual.
-pub fn stored_beside<T: StoresCrossing>(
-    t: T,
+pub fn stored_beside<T: StoresCrossing + geom::StoresFoot>(
+    t: T::Value,
     span: &Span<'_, T>,
     member: Member<'_, T>,
 ) -> Result<T, StoreRefusal> {
-    let da = span.carrier().deriv(t);
-    let (b, square) = match member {
-        Member::Vertex(v) => (v, da),
-        Member::Edge(edge, u) => {
-            let (b, db) = edge.carrier().ders1(u);
-            (b, db.cross(da.cross(db)))
+    // The span's point over the member's, and the direction it is square to.
+    let read = |t: T| {
+        let (p, da) = span.carrier().ders1(t);
+        match member {
+            Member::Vertex(v) => (p - v, da, da),
+            Member::Edge(edge, u) => {
+                let [u] = T::found([u], |[u]| {
+                    [crate::curve_pair::tangent::foot_step(edge, u, p)]
+                });
+                let (b, db) = edge.carrier().ders1(u);
+                (p - b, da, db.cross(da.cross(db)))
+            }
         }
     };
-    t.lifted(|s| (span.carrier().eval(s) - b).dot(square), da.dot(square))
+    T::lifted(
+        t,
+        |t| {
+            let (off, _, square) = read(t);
+            off.dot(square)
+        },
+        |t| {
+            let (_, da, square) = read(t);
+            da.dot(square)
+        },
+    )
 }
 
 /// **What bounds a stored crossing's other candidates, as its door left
 /// it** ([`StoresCrossing::store`]), for a reader that decides where it
 /// stands.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Candidates {
     /// None: a root in closed form, the model's own parameter, read at
     /// the band.
@@ -334,7 +354,7 @@ pub enum Candidates {
     /// A searched root a check admitted: every candidate that check admits
     /// has its point within this reach of the stored one's
     /// (`geom_core::solved::decide_admit`).
-    Within(Reach),
+    Within(CandidateBound),
 }
 
 /// **A crossing as a body stores it** ([`Place::stored`]): the parameter,
@@ -348,6 +368,9 @@ pub struct Stored<T: geom_core::Real> {
     t: T,
     point: Point3<T>,
     candidates: Candidates,
+    /// Whether the point is held on the surface, as a root's is, or read on
+    /// it within the band, as a span end's is ([`Self::at_end`]).
+    on: Root,
 }
 
 impl<T: geom_core::Real> Stored<T> {
@@ -358,6 +381,7 @@ impl<T: geom_core::Real> Stored<T> {
             t,
             point,
             candidates: Candidates::Model,
+            on: Root::Held,
         }
     }
 
@@ -368,6 +392,21 @@ impl<T: geom_core::Real> Stored<T> {
 }
 
 impl<T: Decide> Stored<T> {
+    /// **The meeting that `end` of `span` owns** (C5's end rule), for a
+    /// reader that decided the end on the surface: the body stores the end
+    /// already, and the end is where the meeting stands, wherever the root
+    /// it owns was found. So a reading of the span about it needs no root.
+    #[must_use]
+    pub fn at_end(span: &Span<'_, T>, end: SpanEnd) -> Self {
+        let t = span.at(Hit::End(end));
+        Self {
+            t,
+            point: span.carrier().eval(t),
+            candidates: Candidates::Model,
+            on: Root::Read,
+        }
+    }
+
     /// The parameter.
     pub const fn at(&self) -> T {
         self.t
@@ -380,7 +419,7 @@ impl<T: Decide> Stored<T> {
     /// another crossing's.
     #[must_use]
     pub fn until(&self, span: &Span<'_, T>, surface: &Surface<T>, s: T, band: Band) -> Between {
-        super::carrier_distance::between(surface, span.carrier(), (self.t, s), band)
+        super::carrier_distance::between(surface, span.carrier(), (self.t, s), self.on, band)
     }
 
     /// **A part of `span` about this crossing that holds every feature of
@@ -397,15 +436,16 @@ impl<T: Decide> Stored<T> {
     /// one that [`Self::until`] drops, since the end is a point off on the
     /// way to it: the part leaves out only what its reader would. The
     /// readings are therefore a choice, off every record of the node, the
-    /// symbolic one too (`k_stats::trial`, ledger row F60), and one left
+    /// symbolic one too (`k_stats::trial`, ledger row F77), and one left
     /// undecided ends nothing. Nor are they samples of the K
     /// statistics: how near the band one falls is set by the doubling, not by
     /// the model.
     ///
     /// **The record does feel the length.** What the reader asks on the part
-    /// is logged, and the part's length is in some of it: a line pair's
-    /// margin holds half their overlap (`EdgePairPose::Parallel`), and a
-    /// member far off a short part is pruned where a longer one reads it
+    /// is logged, and the part's length is in some of it: whether a line pair
+    /// stands apart is answered by a margin that holds half their overlap
+    /// (`EdgePairPose::StandsApart`), so a longer part can turn the answer or
+    /// leave a box's open, and a member far off a short part is pruned where a longer one reads it
     /// (`topo::CarrierTouchRead::EdgeClear`). The points halve from the span's end, so
     /// that length turns on where the span ends
     /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
@@ -418,7 +458,7 @@ impl<T: Decide> Stored<T> {
         });
         // Only which point is the end leaves the trial, so nothing that its
         // dropped record names does.
-        let found = geom_core::k_stats::trial(&[PART_TRIAL], || {
+        let found = geom_core::k_stats::trial(&[PART_TRIAL], "F77", || {
             asked.each_ref().map(|points| {
                 points.iter().rposition(|&s| {
                     super::carrier_distance::off(surface, span.carrier().eval(s), band)
@@ -431,10 +471,15 @@ impl<T: Decide> Stored<T> {
 }
 
 /// The word that names the mint scope of [`Stored::part_about`]'s trial.
+// work-bound: unspendable — no loop: the name of a mint scope
 const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
 
 /// How many points [`Stored::part_about`] asks at most each way: the first
 /// of them on a span a kilometre long is two nanometres from the crossing.
+///
+/// The farthest point asked that is decided off is the part's end, and the
+/// record of what is read on the part feels its length.
+// work-bound: construction — the farthest point asked that is decided off is the part's end
 const PART_HALVINGS: usize = 40;
 
 impl<T: StoresCrossing> Place<T> {
@@ -459,6 +504,7 @@ impl<T: StoresCrossing> Place<T> {
                     t,
                     point: span.carrier().eval(t),
                     candidates,
+                    on: Root::Held,
                 })
             }
         }
@@ -476,6 +522,14 @@ macro_rules! admits {
                 band: Band,
             ) -> Result<(Self, Candidates), StoreRefusal> {
                 crate::NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
+            }
+
+            fn lifted(
+                at: Self,
+                _residual: impl Fn(Self) -> Self,
+                _slope: impl Fn(Self) -> Self,
+            ) -> Result<Self, StoreRefusal> {
+                Ok(at)
             }
         }
     )*};
@@ -513,9 +567,10 @@ where
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
                 let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
                     .dot(on_carrier.deriv(value));
-                let lifted = Self::still(value).lifted(
+                let lifted = Self::lifted(
+                    value,
                     |t| crate::implicit_residual(surface, carrier.eval(t)),
-                    Self::still(slope),
+                    |_| Self::still(slope),
                 )?;
                 Ok((lifted, candidates))
             }
@@ -536,10 +591,14 @@ where
         }
     }
 
-    fn lifted(self, residual: impl Fn(Self) -> Self, slope: Self) -> Result<Self, StoreRefusal> {
+    fn lifted(
+        at: B,
+        residual: impl Fn(Self) -> Self,
+        slope: impl Fn(Self) -> Self,
+    ) -> Result<Self, StoreRefusal> {
         // `F` at the value held fixed: its tangent is `∂F/∂p`, per slot.
-        let held = residual(Self::still(self.value));
-        let slope = slope.value;
+        let held = residual(Self::still(at));
+        let slope = slope(Self::still(at)).value;
         // A slope that is zero, or whose enclosure straddles zero, bounds no
         // tangent: refused typed rather than divided by. It is metres per
         // parameter unit, no length the run's band could be held against, so
@@ -550,7 +609,7 @@ where
             Band::enclosure_sign(),
         ) {
             Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
-                Ok(Self::new(self.value, held.deriv.map(|d| -(d / slope))))
+                Ok(Self::new(at, held.deriv.map(|d| -(d / slope))))
             }
             Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
             Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag.erased()))),

@@ -41,6 +41,8 @@ The last column is the nightly of 2026-12-22 (run 50980679397, `3787c9bca9`). "N
 | `wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt` | 1e-6, 1e-12 | at 1e-12 `pc_axis_plane_parallel` escalates where a body is wanted; at 1e-6 a body lands where an escalation is wanted | failed |
 | `topo`'s `a_circle_no_row_holds_ends_alike_in_every_form::a_rim_no_row_holds_ends_alike_in_every_form_at_interval` | 1e-12 | `pcurve_map_residual` escalates, over `[0, 2.5e-12]` | passed |
 
+- 2026-12-24 (PERF): `planes_nearly_along_the_axis_through_a_seam_vertex_split` is red at the default ε too, on main `309ecd214`: `Finish EdgeJoin`, at θ 3e-4 and 3e-5, for (1, 0) with c 50 and for (-1, 1) with c -50.
+
 **Where to start.** The run's `attribution` job was still bisecting when this was filed. Read its result first.
 
 **What done is.** Each row green, or pinned at a reading shown right, with a row on the program whose merge moved it.

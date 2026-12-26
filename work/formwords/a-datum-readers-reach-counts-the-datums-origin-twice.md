@@ -63,7 +63,7 @@ Rows (all in `datum_carriage`; each red on main or under the mutation
 that understates its term, green at `ε` 1e-6, 1e-9 and 1e-12):
 `a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face` (parity
 against the cube placed on the face) and
-`a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it`
+`a_mirror_split_draft_and_measure_near_a_datums_origin_are_levered_about_it`
 drive the overstated reach on the pole side;
 `a_cube_on_a_datums_far_slid_frame_is_levered_where_it_stands` and
 `a_mirror_split_and_measure_far_from_a_datums_origin_are_levered_where_they_stand`
