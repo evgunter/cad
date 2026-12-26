@@ -294,7 +294,13 @@ const UNREAD: &str = "a cell or record of a cut's material reads back to no cell
 /// each record, to the tool's records it carries.
 pub(super) struct Through {
     faces: BTreeMap<FaceKey, FaceKey>,
+    /// An edge of the material that is one of the tool's, alive or dead → that
+    /// edge. No two are one.
     edges: BTreeMap<EdgeKey, EdgeKey>,
+    /// A dead piece of an edge of the tool → that edge. Several can be of
+    /// one, so a lineage names such a piece by its own key ([`Self::edges`]):
+    /// under the tool's, two parents would be one.
+    dead_pieces: BTreeMap<EdgeKey, EdgeKey>,
     vertices: BTreeMap<VertexKey, VertexKey>,
     /// A face the union minted → the tool's face it is a piece of.
     pieces: BTreeMap<FaceKey, FaceKey>,
@@ -404,6 +410,7 @@ impl Through {
         // tool's edge it is a piece of, and whether the edge it was split
         // from was exactly that one.
         let mut split_of: BTreeMap<EdgeKey, (EdgeKey, bool)> = BTreeMap::new();
+        let mut dead_pieces: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
         for step in &material.steps {
             let member: &Body<T> = &material.members[step.member];
             let naming = &step.body.naming;
@@ -492,6 +499,7 @@ impl Through {
                     .get(&k)
                     .map(|&t| (t, !many_edges.contains(&k)))
                     .or_else(|| split_of.get(&k).copied())
+                    .or_else(|| dead_pieces.get(&k).map(|&t| (t, false)))
             };
             let pieces = result
                 .edges()
@@ -572,6 +580,9 @@ impl Through {
             // An edge a stage of the step killed, the carve, the merge or
             // the join, that a kept piece was split from: the tool's edge
             // its own lineage reaches.
+            if naming.a_keys != OperandKeys::Direct {
+                dead_pieces.clear();
+            }
             let [carved_a, carved_b] = &naming.carved_lineage;
             for (&dead, _) in carved_a.iter().chain(&naming.killed_lineage) {
                 let up = |k| {
@@ -580,15 +591,20 @@ impl Through {
                         .or_else(|| naming.killed_lineage.get(&k))
                         .copied()
                 };
-                if let Some(t) = lineage_hit(dead, up, |k| e2.contains_key(&k)) {
-                    let t = e2[&t];
-                    e2.insert(dead, t);
+                let tools = |k| e2.get(&k).or_else(|| dead_pieces.get(&k)).copied();
+                let hit = lineage_hit(dead, up, |k| tools(k).is_some());
+                if let Some(t) = hit.and_then(tools)
+                    && !e2.contains_key(&dead)
+                {
+                    dead_pieces.insert(dead, t);
                 }
             }
             for &(from, dead) in &naming.graft_dead_edges {
                 let up = |k| carved_b.get(&k).copied();
-                if let Some(t) = lineage_hit(from, up, |k| member.get_edge(k).is_some()) {
-                    e2.entry(dead).or_insert(t);
+                if let Some(t) = lineage_hit(from, up, |k| member.get_edge(k).is_some())
+                    && !e2.contains_key(&dead)
+                {
+                    dead_pieces.insert(dead, t);
                 }
             }
             (faces, edges, vertices) = (f2, e2, v2);
@@ -776,6 +792,7 @@ impl Through {
         Ok(Self {
             faces,
             edges,
+            dead_pieces,
             vertices,
             pieces,
             made,
@@ -803,6 +820,7 @@ impl Through {
         let mut through = Self {
             faces: body.faces().map(|(f, _)| (f, f)).collect(),
             edges: body.edges().map(|(e, _)| (e, e)).collect(),
+            dead_pieces: BTreeMap::new(),
             vertices: body.vertices().map(|(v, _)| (v, v)).collect(),
             pieces: BTreeMap::new(),
             made: BTreeSet::new(),
@@ -862,6 +880,8 @@ impl Through {
         let Through {
             faces,
             edges,
+            // The graft gives a dead edge no key.
+            dead_pieces: _,
             vertices,
             pieces,
             made,
@@ -1110,6 +1130,16 @@ impl Through {
         self.edges.get(&e).copied().unwrap_or(e)
     }
 
+    /// The tool's edge that `e` lies on where it is one or a dead piece of
+    /// one; else as [`Self::edge`]. No lineage is stated by it
+    /// ([`Self::dead_pieces`]).
+    fn lies_on(&self, e: EdgeKey) -> EdgeKey {
+        self.dead_pieces
+            .get(&e)
+            .copied()
+            .unwrap_or_else(|| self.edge(e))
+    }
+
     /// As [`Self::face`], for a vertex: a minted one is a crossing
     /// ([`Self::crossings`]) or the cut's own.
     fn vertex(&self, v: VertexKey) -> VertexKey {
@@ -1140,7 +1170,10 @@ impl Through {
         let at = self.hop_root(e);
         match self.hops.get(&at) {
             Some(&Hop::Tool { edge, .. }) => Some(edge),
-            _ => self.seam_edges.get(&at).or(self.edges.get(&at)).copied(),
+            _ => (self.seam_edges.get(&at))
+                .or(self.edges.get(&at))
+                .or(self.dead_pieces.get(&at))
+                .copied(),
         }
     }
 
@@ -1193,7 +1226,7 @@ impl Through {
                 let (t, alone) = match self.seam_edges.get(&at) {
                     Some(&t) => (t, false),
                     None => (
-                        self.edge(at),
+                        self.lies_on(at),
                         self.edges.contains_key(&at)
                             && !self.many_edges.contains(&e)
                             && !self.many_edges.contains(&at),
@@ -1314,7 +1347,7 @@ impl Through {
         for row in &mut n.edge_classes {
             if row.operand == b {
                 row.vertex = self.vertex(row.vertex);
-                row.edge = self.edge(row.edge);
+                row.edge = self.lies_on(row.edge);
             }
         }
         for row in &mut n.shared_rims {
@@ -1367,7 +1400,7 @@ impl Through {
         let rc = &mut n.reduction_contacts;
         rc.rekey(Operand::B, |c| match c {
             Cell::Vertex(v) => Cell::Vertex(self.vertex(v)),
-            Cell::Edge(e) => Cell::Edge(self.edge(e)),
+            Cell::Edge(e) => Cell::Edge(self.lies_on(e)),
             Cell::Face(f) => Cell::Face(self.face(f)),
         });
         for v in &mut out.verdicts {

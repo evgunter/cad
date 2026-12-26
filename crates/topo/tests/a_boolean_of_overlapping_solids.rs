@@ -177,6 +177,26 @@ fn assert_by_the_rule(
     );
 }
 
+/// The body of `out` and its naming agree on the one edge that each edge was
+/// split from, read in the result's keys as a namer reads them.
+fn one_parent_each(what: &str, out: &topo::BooleanBody<f64>) {
+    let naming = &out.naming;
+    let mut keys = BTreeMap::new();
+    for &(from, to) in naming.graft_edges.iter().chain(&naming.graft_dead_edges) {
+        let other = keys.insert(from, to);
+        assert_eq!(other, None, "{what}: {from:?} has two keys in the result");
+    }
+    let mut parents = BTreeMap::new();
+    let own = (out.body.edges()).filter_map(|(e, _)| Some((e, out.body.split_parent(e)?)));
+    let killed = naming.killed_lineage.iter().map(|(&e, &up)| (e, up));
+    let carved = (naming.carved_lineage[1].iter())
+        .filter_map(|(e, up)| Some((*keys.get(e)?, *keys.get(up)?)));
+    for (e, up) in own.chain(killed).chain(carved) {
+        let held = *parents.entry(e).or_insert(up);
+        assert_eq!(held, up, "{what}: {e:?} was split from two edges");
+    }
+}
+
 /// **A cut's naming is in its tool's own cells** (`boolean::material`):
 /// every operand-B row of `cut` that names an operand's cell names one of
 /// `tool`, a discard's face read through the divisions.
@@ -203,6 +223,7 @@ fn names_the_tools_cells(what: &str, cut: &BooleanResult<f64>, tool: &AtRestBody
             "{what}: a classed piece lies on nothing of the tool: {row:?}"
         );
     }
+    one_parent_each(what, out);
     let divided: BTreeMap<_, _> = naming.face_fragments_b.rows().iter().copied().collect();
     for row in naming.discards.iter().filter(|r| r.operand == Operand::B) {
         let mut face = row.face;
@@ -1178,6 +1199,31 @@ fn a_copy_buried_in_one_of_two_overlapping_solids_is_not_apart() {
             let want = if buried { vec![] } else { vec![(0, 1)] };
             assert_eq!(apart, want, "x = {x}, flipped {flipped}");
         }
+    }
+}
+
+/// **An edge of the tool that two unions split is told by one key**, and each
+/// piece of it by the one edge that it was split from: a bar over two feet, in
+/// every order, of which some split a foot's rim twice.
+#[test]
+fn a_cut_by_a_bar_on_two_feet_gives_each_edge_one_parent() {
+    let parts = [
+        [(-1.5, -1.0), (-1.0, 1.0), (-0.1, 0.1)],
+        [(1.0, 1.5), (-1.0, 1.0), (-0.1, 0.1)],
+        [(-2.0, 2.0), (-0.2, 0.2), (0.1, 0.3)],
+    ];
+    let target = bricks(&[[(-3.0, 3.0), (-0.5, 0.5), (0.05, 0.4)]]);
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let tool = bricks(&order.map(|i: usize| parts[i]));
+        let cut = op(BooleanOp::Subtract, &target, &tool).expect("the cut builds");
+        names_the_tools_cells(&format!("{order:?}"), &cut, &tool);
     }
 }
 
