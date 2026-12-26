@@ -4548,13 +4548,13 @@ fn of_attachment(
 /// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
-/// the conventional description (D2's split), which two faces on one
-/// surface record take by that key ([`one_record_reading`]); an undecided
+/// the conventional description (D2's split), which an edge inside one
+/// surface record takes unread ([`inside_one_record`]); an undecided
 /// reading, or a seam a corner at one station and smooth at another,
 /// refuses typed. `skipped` is the merge stage's record of the groups
-/// it left unglued. The boolean's minted edges and the merge door's
-/// kept boundaries are both described here, and each door words the
-/// refusal as its own.
+/// it left unglued. The boolean's minted edges, the slit's, the split's
+/// and the merge door's kept boundaries are all described here, and each
+/// door words the refusal as its own.
 ///
 /// A worklist edge is a key the caller carries: its miss refuses typed
 /// ([`EdgeDescribeFailure::NotWalkable`]).
@@ -4610,9 +4610,17 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
-        match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band)
-            .map_err(|refusal| of_seam_unread(edge, refusal, None))?
-        {
+        match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band).map_err(
+            |refusal| match refusal {
+                crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
+                crate::pcurves::SeamUnread::Crease(_) => {
+                    DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
+                }
+                crate::pcurves::SeamUnread::SmoothAtAFit => {
+                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
+                }
+            },
+        )? {
             geom_brep::DihedralClass::Transverse => {
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
@@ -4671,17 +4679,15 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // re-reads (`must_carry_reading`). A seam that reads a
                 // corner at some station and smooth at another is
                 // certifiable as neither, and refuses (D2).
-                // Two faces on one surface record have no second order
-                // to read between them (`one_record_reading`).
-                let reading = if s1 == s2 {
-                    let halves = [sides.plus.half_edge, sides.minus.half_edge];
-                    let curve = existing.as_ref().ok_or_else(corrupt)?;
-                    one_record_reading(body, edge, halves, surf1, curve, reach, band)?
+                // An edge inside one surface record has no second order to
+                // read (`inside_one_record`).
+                let curve = existing.as_ref().ok_or_else(corrupt)?;
+                let reading = if inside_one_record(body, sides, surf1, curve, band) {
+                    SeamReading::Conventional
                 } else {
-                    let c = existing.as_ref().ok_or_else(corrupt)?;
-                    let (t0, t1) = c.params();
+                    let (t0, t1) = curve.params();
                     let (_, [sa, sb]) = geom_brep::SurfacePair::sorted(s1, surf1, s2, surf2);
-                    must_carry_reading(sa, sb, c.carrier(), t0, t1, reach, band).map_err(
+                    must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band).map_err(
                         |refusal| match refusal {
                             SeamRefusal::Undecided(escalation) => {
                                 DescribeRefusal::undecided(edge, escalation)
@@ -4772,95 +4778,43 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
-/// The describer's refusal for `edge` where its first order was not read
-/// ([`crate::pcurves::SeamUnread`]), at the witness or at the numbered
-/// `station`.
-fn of_seam_unread(
-    edge: crate::entity::EdgeKey,
-    refusal: crate::pcurves::SeamUnread,
-    station: Option<u32>,
-) -> DescribeRefusal {
-    use crate::pcurves::SeamUnread;
-    match refusal {
-        SeamUnread::Lever(e) => {
-            let escalation = geom_brep::MustCarryEscalation::from(e);
-            DescribeRefusal::undecided(
-                edge,
-                station.map_or(escalation, |i| escalation.at_station(i)),
-            )
-        }
-        SeamUnread::Crease(_) => DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease),
-        SeamUnread::SmoothAtAFit => {
-            DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
-        }
-    }
-}
-
-/// **What an edge read smooth at its witness stores where both its faces
-/// lie on the one record of `surface`**: the conventional description,
-/// resting in that surface's chart ([`crate::rest_locus`]). The two faces
-/// are one surface there, so their contact determines no curve and no
-/// second order is read. One key is the ground: two records that agree
-/// within the band are two surfaces, and [`must_carry_reading`] reads them.
+/// **Whether an edge read smooth at its witness lies inside the one record
+/// of `surface` that both its faces are on**, so that it takes the
+/// conventional description, resting in that surface's chart
+/// ([`crate::rest_locus`]). The two faces are one surface along it, so
+/// their contact determines no curve, and no second order is read. One key
+/// is the ground: two records that agree within the band are two surfaces.
 ///
-/// The first order stands on the key alone where the surface has an
-/// implicit form, which has one normal at a point. A spline chart may
-/// carry one curve of space at two places, as a closed one does along the
-/// line where its ends meet, and the two faces then need not be smooth
-/// across the edge. So its two sides are each read on their own image
-/// ([`crate::pcurves::seam_face_at`]) at the must-carry rule's interior
-/// stations:
-///
-/// - smooth at every station ⇒ [`SeamReading::Conventional`];
-/// - a corner at any ⇒ [`DescribeRefusal::Mixed`];
-/// - undecided at one, or with no normal there ⇒ that refusal.
-///
-/// The class is read at the stations alone, and nothing certifies it
-/// between them: the reader that carries a contact over a whole edge
-/// ([`crate::edge_wedge`]) carries no spline tangency. Where both sides
-/// read one image there is nothing to carry, one place of the chart having
-/// one normal.
-///
-/// `halves` are the edge's two half-edges and `curve` its certified curve.
-fn one_record_reading<T: Decide + crate::props::AtRestPolicy>(
+/// A surface with an implicit form has one normal at a point, so the key is
+/// enough. The senses are not asked there: the description says where the edge
+/// lies, and a face turned the wrong way is for the check of the body's sides
+/// ([`crate::validate`]) to refuse. A spline chart may carry one curve of space at two places, or a
+/// corner along a line of its knots, so there the two sides must also be one
+/// line of it that no corner is allowed on
+/// ([`geom_brep::one_smooth_line`]), with one sense. That is a fact of the
+/// chart along the whole edge, and no station is read for it. An edge it
+/// does not hold of is read as any other smooth seam
+/// ([`must_carry_reading`]), which refuses a spline.
+fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    edge: crate::entity::EdgeKey,
-    halves: [crate::entity::HalfEdgeKey; 2],
+    sides: crate::readback::EdgeSides,
     surface: &geom::Surface<T>,
     curve: &geom_brep::EdgeCurve<T>,
-    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-) -> Result<SeamReading, DescribeRefusal> {
-    if surface.spline_chart().is_none() {
-        return Ok(SeamReading::Conventional);
+) -> bool {
+    let (plus, minus) = (sides.plus, sides.minus);
+    if plus.surface != minus.surface {
+        return false;
     }
-    let carrier = curve.carrier();
-    let mut corners = Vec::new();
-    for i in 1..geom_brep::CERT_SAMPLES - 1 {
-        let t = curve.sample_param(i);
-        let face = |half_edge| {
-            crate::pcurves::seam_face_at(body, half_edge, surface, Some((carrier, t)), band)
-                .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
-        };
-        let faces = [face(halves[0])?, face(halves[1])?];
-        let station = geom_brep::Station::on(carrier, t);
-        let class = crate::pcurves::seam_reading(
-            faces,
-            carrier.eval(t),
-            Some(station.tangent()),
-            reach,
-            band,
-        )
-        .map_err(|refusal| of_seam_unread(edge, refusal, Some(i)))?;
-        corners.push((i, class == geom_brep::DihedralClass::Transverse));
-    }
-    if corners.iter().any(|&(_, corner)| corner) {
-        return Err(DescribeRefusal::Mixed {
-            edge,
-            stations: geom_brep::MixedStations::class(&corners),
-        });
-    }
-    Ok(SeamReading::Conventional)
+    let Some(chart) = surface.spline_chart() else {
+        return true;
+    };
+    let sense = |face| body.proven_face(face).sense();
+    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
+    sense(plus.face) == sense(minus.face)
+        && image(plus.half_edge)
+            .zip(image(minus.half_edge))
+            .is_some_and(|(a, b)| geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), band))
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's

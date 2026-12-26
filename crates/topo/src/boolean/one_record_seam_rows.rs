@@ -1,17 +1,17 @@
 //! Rows on an edge between two faces of one spline record
-//! (`one_record_reading`, through [`describe_edges`]): the generator that
-//! parts a closed wall's two faces rests in the wall's chart by the
-//! record's key, and its first order is still read, each side on its own
-//! image.
+//! (`inside_one_record`, through [`describe_edges`]): the generator that
+//! parts a closed wall's two faces rests in the wall's chart where both sides
+//! hold it as one line of the chart that no corner is allowed on, and refuses
+//! everywhere else.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 
-use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
+use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface};
 use geom_brep::{EdgeDescription, FaceSense, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Tol};
+use geom_core::{Band, Point2, Point3, Tol, Vec3};
 
 use super::describe_edges;
 use crate::entity::EdgeKey;
@@ -116,23 +116,78 @@ fn a_generator_on_a_crease_line_refuses() {
     }
 }
 
-/// **A generator on the closed chart's seam refuses at its crease**,
-/// though the wall is smooth there: the seam's two one-sided normals are
-/// not compared.
+/// Whether `got` is the refusal of an edge read as a smooth seam between two
+/// spline walls, whose second order nothing reads: what an edge gets that is
+/// not shown to lie inside one record.
+fn refused_unread(got: &Result<(), DescribeRefusal>) -> bool {
+    matches!(
+        got,
+        Err(DescribeRefusal::Undecided { escalation, .. })
+            if escalation.rung() == geom_brep::MustCarryRung::Arm
+    )
+}
+
+/// The straight wall on eight spans up `v`, its second column of control
+/// `out` of its radius beyond where the wall closes smoothly, over the rows
+/// `turned`: a wall whose two ends meet at a corner there.
+fn closing_at_a_corner(turned: core::ops::RangeInclusive<usize>, out: f64) -> NurbsSurface<f64> {
+    let inserted = [0.5, 0.52, 0.54, 0.56, 0.58, 0.6, 0.62]
+        .iter()
+        .fold(straight_barrel(), |wall, &v| {
+            wall.insert_knot_v(v, 1).unwrap()
+        });
+    let rows = inserted.control_counts().1;
+    let control = inserted
+        .control()
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let at = i / rows == 1 && turned.contains(&(i % rows));
+            let scale = if at { 1.0 + out } else { 1.0 };
+            Point3::new(scale * p.x, scale * p.y, p.z)
+        })
+        .collect();
+    NurbsSurface::new(
+        inserted.knot_values_u().clone(),
+        inserted.knot_values_v().clone(),
+        control,
+        inserted.weights().to_vec(),
+    )
+    .unwrap()
+}
+
+/// **A generator on the closed chart's seam refuses**, where the wall closes
+/// smoothly all along it and where it turns a corner over a stretch between
+/// two of the must-carry rule's stations: the chart allows a corner there, and
+/// points that read smooth do not show that there is none.
 #[test]
 fn a_generator_on_the_charts_seam_refuses() {
-    let (mut body, edge, _) = cut_at(&straight_barrel(), 0.0);
+    for (name, out) in [("smooth", 0.0), ("a corner between two stations", 0.15)] {
+        let wall = closing_at_a_corner(3..=6, out);
+        let normal = |u: f64, v: f64| {
+            let jet = wall.ders(u, v);
+            jet.du.cross(jet.dv).normalize()
+        };
+        let turn = |v: f64| normal(0.0, v).cross(normal(1.0, v)).norm();
+        for i in 1..geom_brep::CERT_SAMPLES - 1 {
+            let v = f64::from(i) / f64::from(geom_brep::CERT_SAMPLES - 1);
+            assert!(turn(v) < 1e-12, "{name}: station {i} turns by {}", turn(v));
+        }
+        assert_eq!(turn(0.56) > 0.4, out > 0.0, "{name}: {}", turn(0.56));
+        let (mut body, edge, _) = cut_at(&wall, 0.0);
+        let got = describe(&mut body, edge);
+        assert!(refused_unread(&got), "{name}: {got:?}");
+    }
+}
+
+/// **A generator that crosses a knot line of full multiplicity refuses**: the
+/// wall may turn a corner on that line, on both sides of the edge.
+#[test]
+fn a_generator_across_a_crease_line_refuses() {
+    let wall = straight_barrel().insert_knot_v(0.3, 2).unwrap();
+    let (mut body, edge, _) = cut_at(&wall, 0.2);
     let got = describe(&mut body, edge);
-    assert!(
-        matches!(
-            got,
-            Err(DescribeRefusal::Failed {
-                failure: EdgeDescribeFailure::Crease,
-                ..
-            })
-        ),
-        "{got:?}"
-    );
+    assert!(refused_unread(&got), "{got:?}");
 }
 
 /// **The key is the ground, not the shape**: with the same net held as a
@@ -158,71 +213,148 @@ fn two_records_of_one_net_are_read_as_two_surfaces() {
         crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap()).surfaces();
     assert!(s1 != s2 && (s1 == key || s2 == key), "two records");
     let got = describe(&mut body, edge);
-    assert!(
-        matches!(
-            got,
-            Err(DescribeRefusal::Undecided { escalation, .. })
-                if escalation.rung() == geom_brep::MustCarryRung::Arm
-        ),
-        "{got:?}"
-    );
+    assert!(refused_unread(&got), "{got:?}");
 }
 
-/// **Each side is read on its own image, along the whole edge**: one side's
-/// stored image leans across the generator, on it at the middle and 0.0075
-/// off at the outer stations, where the wall has turned by 0.05. The edge
-/// is smooth at its witness and a corner toward its ends, so it refuses as
-/// mixed. No edge holds such an image; the fixture states one to part the
-/// two sides' readings.
-#[test]
-fn a_side_that_turns_away_from_the_other_is_a_mixed_edge() {
-    let wall = straight_barrel();
-    let (mut body, edge, key) = cut_at(&wall, 0.2);
+/// `body`'s edge with `image` stated over `carrier` as one side's.
+fn state(
+    body: &mut Body<f64>,
+    (edge, wall): (EdgeKey, SurfaceKey),
+    image: &Pcurve<f64>,
+    carrier: &Curve3<f64>,
+) {
     let half = body.get_edge(edge).unwrap().he_minus;
-    let ends = [(0.19, 0.0), (0.21, 1.0)];
-    let image = Pcurve::General(Arc::new(
-        NurbsCurve2::new(
-            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-            ends.map(|(u, v)| Point2::new(u, v)).to_vec(),
-            vec![1.0; 2],
-        )
-        .unwrap(),
-    ));
-    // Inside one knot cell of the straight wall the leaning line is a
-    // parabola of space, its middle control point the mean of its ends
-    // reflected through its middle.
-    let (p, m, q) = (
-        wall.eval(0.19, 0.0),
-        wall.eval(0.2, 0.5),
-        wall.eval(0.21, 1.0),
-    );
-    let carrier = Curve3::Nurbs(Arc::new(
-        NurbsCurve3::new(
-            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-            vec![p, p + (m - p) * 2.0 - (q - p) * 0.5, q],
-            vec![1.0; 3],
-        )
-        .unwrap(),
-    ));
     let row = PcurveCache::certify_stated_image(
-        &image,
+        image,
         (0.0, 1.0),
-        &carrier,
-        body.get_surface(key).unwrap(),
+        carrier,
+        body.get_surface(wall).unwrap(),
         band(),
         <f64 as crate::props::AtRestPolicy>::fitted_lane(),
     )
     .unwrap();
     body.pcurves.insert(half, row);
+}
+
+/// **Two sides that hold two lines of the chart are not one place of it**,
+/// however near the lines are: one side's stored line stands a tenth of ε off
+/// the other's, so both certify on the edge, and nothing says that a chart
+/// has one normal at two places.
+#[test]
+fn two_lines_of_the_chart_are_not_one_place() {
+    let wall = straight_barrel();
+    let (mut body, edge, key) = cut_at(&wall, 0.2);
+    let curve = body.edge(edge).unwrap().certified().unwrap().clone();
+    let speed = wall.ders(0.2, 0.5).du.norm();
+    let beside = 0.2 + 0.1 * band().zero() / speed;
+    let image = Pcurve::iso_column(beside, (0.0, 1.0), (0.0, 1.0));
+    state(&mut body, (edge, key), &image, curve.carrier());
     let got = describe(&mut body, edge);
-    assert!(
-        matches!(
-            got,
-            Err(DescribeRefusal::Mixed {
-                stations: Some(geom_brep::MixedStations::Class { .. }),
-                ..
-            })
-        ),
-        "{got:?}"
-    );
+    assert!(refused_unread(&got), "{got:?}");
+}
+
+/// **A side whose image is no line of the chart refuses**: it lies on the
+/// generator at every station of the must-carry rule and leans 0.02 across the
+/// chart between two of them, where the wall has turned by 0.12. No edge
+/// holds such an image; the fixture states one to part the two sides.
+#[test]
+fn a_side_that_leans_away_between_two_stations_refuses() {
+    let wall = straight_barrel();
+    let (mut body, edge, key) = cut_at(&wall, 0.2);
+    let at = [
+        (0.2, 0.0),
+        (0.2, 0.5),
+        (0.22, 0.5625),
+        (0.2, 0.625),
+        (0.2, 1.0),
+    ];
+    let image = Pcurve::General(Arc::new(
+        NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 0.5625, 0.625, 1.0, 1.0], 1).unwrap(),
+            at.map(|(u, v)| Point2::new(u, v)).to_vec(),
+            vec![1.0; 5],
+        )
+        .unwrap(),
+    ));
+    // Inside one knot cell of the straight wall a line of the chart is a
+    // parabola of space, its middle control point the mean of its ends
+    // reflected through its middle.
+    let mut control = vec![wall.eval(at[0].0, at[0].1)];
+    for w in at.windows(2) {
+        let ((u0, v0), (u1, v1)) = (w[0], w[1]);
+        let (p, q) = (wall.eval(u0, v0), wall.eval(u1, v1));
+        let m = wall.eval(0.5 * (u0 + u1), 0.5 * (v0 + v1));
+        control.extend([p + (m - p) * 2.0 - (q - p) * 0.5, q]);
+    }
+    let knots = [
+        0.0, 0.0, 0.0, 0.5, 0.5, 0.5625, 0.5625, 0.625, 0.625, 1.0, 1.0, 1.0,
+    ];
+    let carrier = Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            KnotVector::clamped(knots.to_vec(), 2).unwrap(),
+            control,
+            vec![1.0; 9],
+        )
+        .unwrap(),
+    ));
+    state(&mut body, (edge, key), &image, &carrier);
+    let got = describe(&mut body, edge);
+    assert!(refused_unread(&got), "{got:?}");
+}
+
+/// **Two senses on one spline record are no one wall**: the face beyond the
+/// edge turned over is the wall folded back on itself, and refuses.
+#[test]
+fn a_wall_folded_back_on_itself_refuses() {
+    let (mut body, edge, _) = cut_at(&straight_barrel(), 0.2);
+    let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
+    let face = body.faces.get_mut(sides.minus.face).unwrap();
+    face.sense = face.sense.reversed();
+    let got = describe(&mut body, edge);
+    assert!(refused_unread(&got), "{got:?}");
+}
+
+/// **For a surface with an implicit form the record is enough**: the
+/// generator, a straight spline, between two faces of one plane or one
+/// cylinder through it rests in that surface's chart. Read as two surfaces the
+/// pair refuses, since no bound carries their contact along a spline.
+#[test]
+fn a_spline_edge_inside_one_plane_or_cylinder_rests_in_its_chart() {
+    let wall = straight_barrel();
+    let (body, edge, _) = cut_at(&wall, 0.2);
+    let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
+    let foot = wall.eval(0.2, 0.0);
+    let jet = wall.ders(0.2, 0.0);
+    let out = jet.du.cross(jet.dv).normalize();
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    let radius = 0.7;
+    for surface in [
+        Surface::Plane {
+            frame: Frame::new(foot, out, up),
+        },
+        Surface::Cylinder {
+            frame: Frame::new(foot - out * radius, up, out),
+            radius: Radius::fixture(radius, Tol::witness()),
+        },
+    ] {
+        let kind = surface.kind();
+        let mut body = body.clone();
+        body.set_face_surface_unvouched_for_tests(
+            sides.plus.face,
+            crate::euler::FaceSurface::New {
+                surface,
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+        let key = body.faces[sides.plus.face].surface;
+        body.faces.get_mut(sides.minus.face).unwrap().surface = key;
+        for side in [sides.plus, sides.minus] {
+            body.pcurves.remove(side.half_edge);
+        }
+        let got = describe(&mut body, edge);
+        assert!(got.is_ok(), "{kind:?}: {got:?}");
+        let now = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
+        assert!(in_chart(&body, edge, now.plus.surface), "{kind:?}");
+    }
 }
