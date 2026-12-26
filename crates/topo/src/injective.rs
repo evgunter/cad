@@ -4240,7 +4240,7 @@ fn beside_into_corner(
     }
     let rate = ga / speed;
     let behind = (-certified_lo(b)).max(0.0);
-    let beside = |cross: Interval| ((f0 * -sigma).max(at(0.0)) + at(behind) * cross.abs()) / grad;
+    let beside = |_cross: Interval| at(0.0) * (f0 + at(behind)) / grad;
     // The vertex's point alone.
     if enclosure_sign_as(gb, InjectiveRead::SecondOrder) != Some(toward) {
         return None;
