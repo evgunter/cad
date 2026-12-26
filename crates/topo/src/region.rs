@@ -915,11 +915,13 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
 /// (`work/inside/the-solid-doors-take-a-band-beside-the-tolerance-it-comes-from.md`).
 ///
 /// **`apart` bounds the distance from below**, and its positive sign alone is
-/// used, so at `Sym` no proof of a zero is asked ([`Margin::zero_as_read`]). A
-/// floor that reads zero says nothing, and costs the crossing it would have
-/// saved and no more, where the proof of that zero expands a hull's maxima and
-/// roots to show only that. An undecided floor is asked in full, so that the
-/// record over a box is the one its members leave wherever a proof can say so.
+/// used, so it is decided as a bound ([`Margin::hull_bound`]): at `Sym` no
+/// reading of it asks for a proof. A floor that reads zero says nothing, and
+/// costs the crossing it would have saved and no more, where the proof of
+/// that zero expands a hull's maxima and roots to show only that. What it
+/// risks: over a box a bound may stay undecided where a proof would decide,
+/// and the leaf is then refused as parted
+/// (`work/sect/a-clearance-bound-over-a-box-may-refuse-a-leaf-that-a-proof-would-certify.md`).
 ///
 /// **Which edges are passed over is on no record.** Every edge is asked under
 /// one name, so the signs do not say which one was shown clear. They need not:
@@ -930,7 +932,7 @@ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: B
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    let apart = Margin::of(apart).zero_as_read();
+    let apart = Margin::of(apart).hull_bound();
     decided_clear(|| matches!(decide(row, apart, padded), Ok(Sign::Positive)))
 }
 
@@ -2826,9 +2828,8 @@ mod tests {
     /// scalar**, whatever it reads: a parallel and a ruling of a cylinder whose
     /// radius and station are parameters, beside circles, splines and a line
     /// edge that lie on the leg, in the band, and clear of it. Each answers as
-    /// at `f64`. What a cover's distance costs to
-    /// prove zero grows with the cover, and the answer is a crossing spared at
-    /// most.
+    /// at `f64`. What a cover's distance costs to prove zero grows with the
+    /// cover, and the answer is a crossing spared at most.
     ///
     /// Mutant: the clearance, or an edge's side of a ruling, decided as a value,
     /// whose zeros each ask the identity test.
