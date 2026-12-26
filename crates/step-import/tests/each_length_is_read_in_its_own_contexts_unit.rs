@@ -698,16 +698,42 @@ fn a_placed_wireframe_is_copied_and_moved_with_its_assembly() {
         }
     }
 
-    // A curve moved past the last number refuses, naming the transform.
-    let mut a = Assembly::new();
-    let up = holder(&mut a, METRE);
-    place(&mut a, WIRE_REP, up, At([1.7e308, 0.0, 0.0], X));
-    let far = swap(&a.text(WIRE), "(0.005, 0.0, 0.0)", "(1.7e308, 0.0, 0.0)");
-    match refusal(&far) {
-        StepImportError::Structure { what, .. } => {
-            assert!(what.contains("not a finite number"), "{what}");
+    // A curve moved past the last number refuses, whatever its kind, and
+    // a whole line, which has no bounded extent, is placed.
+    let moved_by = |base: &str, x| {
+        let mut a = Assembly::new();
+        let up = holder(&mut a, METRE);
+        place(&mut a, WIRE_REP, up, At([x, 0.0, 0.0], X));
+        a.text(base)
+    };
+    let spline = |x| swap(WIRE, "(0.005, 0.0, 0.0)", &format!("({x:?}, 0.0, 0.0)"));
+    let line = |x: f64| {
+        let base = swap(WIRE, "('', (#8))", "('', (#9100))");
+        append(
+            &base,
+            &format!(
+                "#9100 = LINE('',#9101,#9102);\n\
+                 #9101 = CARTESIAN_POINT('',({x:?},0.,0.));\n\
+                 #9102 = VECTOR('',#9103,1.);\n\
+                 #9103 = DIRECTION('',(0.,1.,0.));\n"
+            ),
+        )
+    };
+    for base in [spline(1.7e308), line(1.7e308)] {
+        match refusal(&moved_by(&base, 1.7e308)) {
+            StepImportError::Structure { what, .. } => {
+                assert!(what.contains("not a finite number"), "{what}");
+            }
+            other => panic!("the placement refuses, got {}", other.render()),
         }
-        other => panic!("the placement refuses, got {}", other.render()),
+    }
+    match import(&moved_by(&line(2.0), 3.0)) {
+        Ok(StepImport::Wireframe { curves, .. }) => {
+            assert_eq!(curves.len(), 1);
+            assert!((curves[0].carrier.eval(0.0).x - 5.0).abs() <= 1e-12);
+        }
+        Ok(_) => panic!("a wireframe was expected"),
+        Err(e) => panic!("{}", e.render()),
     }
 
     // Its copies are bounded too, by their own size. A set of no curves

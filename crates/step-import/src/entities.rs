@@ -3644,7 +3644,7 @@ impl Copied {
             Shape::Wireframe(curves) => Self {
                 sizes: curves
                     .iter()
-                    .map(|c| c.points().len().saturating_add(CURVE_RECORD))
+                    .map(|c| c.stored_points().saturating_add(CURVE_RECORD))
                     .collect(),
                 cap: WIREFRAME_PLACEMENTS,
             },

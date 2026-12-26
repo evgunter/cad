@@ -819,23 +819,33 @@ pub struct WireframeCurve {
 }
 
 impl WireframeCurve {
-    /// The points that carry the curve: a spline's controls, and one point
-    /// of any other.
-    pub(crate) fn points(&self) -> Vec<geom_core::Point3<f64>> {
+    /// How many points the carrier stores, each with a weight or a knot: a
+    /// spline's, and none for any other.
+    pub(crate) fn stored_points(&self) -> usize {
         match &self.carrier {
-            geom::Curve3::Nurbs(n) => n.control().to_vec(),
-            geom::Curve3::Periodic(n) => {
-                let points = std::cell::RefCell::new(Vec::new());
-                let _ = n.map_points(|p| {
-                    points.borrow_mut().push(p);
-                    p
-                });
-                points.into_inner()
-            }
+            geom::Curve3::Nurbs(n) => n.weights().len(),
+            geom::Curve3::Periodic(n) => n.knot_count(),
             geom::Curve3::Line(_)
             | geom::Curve3::Circle(_)
             | geom::Curve3::Ellipse(_)
-            | geom::Curve3::Spiric { .. } => vec![self.carrier.eval(0.0)],
+            | geom::Curve3::Spiric { .. } => 0,
+        }
+    }
+
+    /// Whether the curve stands at finite numbers: its cover over its span
+    /// is bounded, and a whole line's is over its first unit.
+    fn is_finite(&self) -> bool {
+        use geom::cover::{CoverSpan, ParamWindow};
+        let over = |(from, to)| {
+            let window = ParamWindow::new(from, to);
+            self.carrier.cover_over(window).is_ok()
+        };
+        match self.span {
+            Some(span) => over(span),
+            None => match self.carrier.cover_over(CoverSpan::Whole) {
+                Ok(_) => true,
+                Err(refused) => refused.unbounded_only() && over((0.0, 1.0)),
+            },
         }
     }
 
@@ -859,11 +869,7 @@ impl WireframeCurve {
             })?;
         let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
         let moved = Self { carrier, span };
-        if !moved
-            .points()
-            .iter()
-            .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
-        {
+        if !moved.is_finite() {
             return Err(StepImportError::Structure {
                 id: transform,
                 what: "an assembly placement that takes a curve of the wireframe to a point \
