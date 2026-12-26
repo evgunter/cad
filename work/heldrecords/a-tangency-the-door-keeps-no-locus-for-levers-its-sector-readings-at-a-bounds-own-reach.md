@@ -17,7 +17,7 @@ is no run to read, and `sectors::SecondArm::of(None)` answers
 `SecondArm::Unkept`: `sectors::tangent_relative_side` reads each bound
 at its own reach, the lever the row
 `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach` retired
-elsewhere. `GluedPairs::touch` hands no touch there, so the first-order
+elsewhere. `GluedPairs::beside` hands no touch there, so the first-order
 bound readings read the bound's own departure, as before.
 
 ## The routes that keep no locus

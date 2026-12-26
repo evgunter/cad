@@ -99,7 +99,7 @@ fn swap_first_edge_for_a_chord_net(
             pair: SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(q0.lerp(q1, iv(0.5))),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: iv(t0),
         param_end: iv(t1),
     };

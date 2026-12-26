@@ -115,14 +115,16 @@ fn rim_pinned<T: Decide>(
     b: &[Point3<T>],
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    read_identity(
-        a.iter()
-            .zip(b)
-            .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
-        band,
-    )
-    .holds()
-    .map_err(Escalation::erased)
+    geom_core::k_stats::asked_bare(LoftRead::RimHeld, || {
+        read_identity(
+            a.iter()
+                .zip(b)
+                .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
+            band,
+        )
+        .holds()
+        .map_err(Escalation::erased)
+    })
 }
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
@@ -329,7 +331,8 @@ fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Res
         let (near, far) = (struts.round(l, slab), struts.round(l, slab + 1));
         let n = near.struts();
         for j in 0..n {
-            let corner = near.is_corner(j) || far.is_corner(j);
+            // One that both give a point is no wall in this slab.
+            let corner = near.is_corner(j) != far.is_corner(j);
             if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
                 return Err(LoftError::CornerRimFlat {
                     loop_index: l,
@@ -468,7 +471,7 @@ fn pieces<T: Decide>(
                         segment: seg.canonical_segment,
                     },
                     ends,
-                    carrier: spec.carrier,
+                    carrier: spec.carrier.curve().clone(),
                     span: (spec.param_start, spec.param_end),
                 })
             })
@@ -743,5 +746,37 @@ mod rim_pinned_rows {
             rim_pinned(&a, &b(0.0), band).is_err(),
             "with every other row pinned, the row in band refuses"
         );
+    }
+
+    #[test]
+    fn a_pinned_rim_records_what_every_member_records() {
+        use geom_core::test_support::members::{Draw, Tally, trial};
+        fn read<T: geom_core::Decide>(p: T, rows: &[(f64, f64)]) -> Option<bool> {
+            let at = |x: T| Point3::new(x, T::zero(), T::zero());
+            let a: Vec<_> = rows.iter().map(|_| at(T::zero())).collect();
+            let b: Vec<_> = rows
+                .iter()
+                .map(|&(c, k)| at(T::from_f64(c) + T::from_f64(k) * p))
+                .collect();
+            rim_pinned(&a, &b, Band::linear(Tol::witness()).expect("a valid band")).ok()
+        }
+        let mut draw = Draw(0x1050_4001);
+        let mut tally = Tally::default();
+        for _ in 0..12_000 {
+            let n = draw.pick(&[2usize, 3]);
+            let rows: Vec<(f64, f64)> = (0..n)
+                .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+                .collect();
+            let half = draw.half(Tol::witness());
+            trial(
+                &mut tally,
+                (half, Tol::witness()),
+                |p| read(p, &rows),
+                |p| read(p, &rows),
+                || format!("{rows:?} ±{half:e}"),
+            );
+        }
+        eprintln!("rim_pinned: {tally:?}");
+        tally.holds("rim_pinned", 1000);
     }
 }

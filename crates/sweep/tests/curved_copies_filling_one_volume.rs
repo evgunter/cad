@@ -186,6 +186,7 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     let band = Band::linear(Tol::witness()).unwrap();
     let flush = <f64 as topo::AtRestPolicy>::flush_at_rest(
@@ -277,7 +278,7 @@ fn assert_one_same_side(label: &str, body: &Body<f64>, flush_rows: usize) -> top
     );
     assert!(
         recorded.rows.is_empty() && flush.findings.is_empty(),
-        "{label}: an overlapping pair records nothing: {:?} {flush:?}",
+        "{label}: the two rest nowhere, so nothing is recorded: {:?} {flush:?}",
         recorded.rows
     );
     recorded

@@ -2,8 +2,9 @@
 id: a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only
 kind: issue
 title: A flat face divided along a line by several tools cites only the walls of the tool cut last, so its names turn on tool order, silently
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 refs: [a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall]
@@ -30,15 +31,19 @@ With the tools `[a, b]` each piece cites `b`'s slant alone. With `[b, a]` each
 cites `a`'s alone. Both build, with no error, so a selection on a piece misses
 after the tools are reordered.
 
-**A second fault in the same shape, not traced.** `a`'s end wall `y = 3` is left in
-two slivers, one each side of `b`, and each should cite `b`'s slant on its side and
-`p`'s bottom. With `[a, b]` both do. With `[b, a]` the one over `x` in `[1.67,3]`
-cites the bottom alone. The body is its own mirror image, so what tells the two
-slivers apart is a choice that the kernel made, and the line below is likely not
-the cause.
+A second fault in the same shape, on `a`'s end wall `y = 3`, had a cause of its
+own (`a-vertex-fused-before-its-point-was-split-settles-on-one-copy-only`).
 
 With equal slopes the shape refuses in both orders, here and on main ("a copy of
 a corner held as several meets no recorded discard between them").
+
+A slot across the line shows it as well. Both shapes are of the same `p`, and both
+were refused on main until corners fused before they were split were read right:
+
+- one keel over `y` in `[-1,3]` and the slot `[2.5,3.5] × [3,7] × [1,3]`, which goes
+  on from it: two tables by tool order;
+- two keels that stop at `y = 2.5` and `3.5` and the slot `[2,4] × [2.5,3.5] × [1,3]`
+  between them: three tables over the six orders.
 
 ## Why
 
@@ -59,3 +64,14 @@ and this needs that reading.
 A slit borders one face on both sides until a later step divides it, so its
 stretch has to be read against the finished pieces and not against the face that
 the step saw.
+
+## Closed (2026-12-25)
+
+Every parting's line has a discard row (`name_parted`), whether or not it divided
+its face. A slit that divides nothing borders one piece on both of its sides, so no
+piece cites it. The reader of flat faces took the rows as they are.
+
+On a curved face the kernel refuses a parting that would leave a slit
+(`EdgeInFaceGap`), so none reaches the reader there. The equal slopes still refuse,
+in both orders, so the missing line was not their cause
+(`two-grooves-that-meet-end-to-end-refuse-their-corner`).

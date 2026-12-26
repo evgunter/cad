@@ -180,6 +180,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
                    "row plus a Python word"),
+    "WallsMeet": ("argued", "non-carriage with its falsifier, beside the "
+                  "declaration in crates/sweep/src/strut.rs; the carry "
+                  "is the facade crate's row and owes the CUR3 property "
+                  "row plus a Python word"),
     "ClassReading": ("argued", "non-carriage with its falsifier, beside the "
                      "declaration in crates/topo/src/one_record.rs; the carry "
                      "is the facade crate's row and owes the CUR3 property "
@@ -255,6 +259,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # reading against the other solid's faces about a shared line.
     "LineUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
+    # `BooleanError::JoinedRestUnread`'s `why`: what stopped the reading of
+    # whether two joined pieces rest on each other over an area.
+    "RestUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
+                   "in crates/topo/src/boolean/mod.rs"),
     # `BooleanError::SlitFaceGlued`'s gap: which construction along a
     # glued slit is not built.
     "SlitFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
@@ -310,7 +318,7 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                     "in crates/topo/src/loop_winding/turn.rs; the carry is "
                     "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "SplineSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+    "CurvedSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "in crates/topo/src/spline_trim.rs; the carry is "
                       "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "

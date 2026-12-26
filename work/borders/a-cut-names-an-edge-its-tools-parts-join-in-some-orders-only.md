@@ -1,0 +1,54 @@
+---
+id: a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only
+kind: issue
+title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
+status: open
+opened: 2026-12-25
+priority: P0
+cost: M
+---
+
+## What a user meets
+
+Two bars side by side make an L, and an L of the same section stands on them.
+The three are put together as an `Assemble` and cut from a block. Three of
+the six orders of the parts build, with the right volume and one set of
+names. The other three refuse, "... where parts of the cutting tool meet.
+Recourse: unite the tool's parts first, and cut with the union". So a
+document that builds stops building when its members are reordered.
+
+| Bar | Bar | L | Cut from |
+|---|---|---|---|
+| 0..1 × 0..0.2 × 0..1 | 0..0.5 × 0.2..1 × 0..1 | both sections, z 1..2 | 0.3..0.8 × 0.1..0.6 × 1.3..1.6, or × 0.4..0.6 |
+
+On `main` at `a72ea3769d` the three orders panic: "internal error: entered
+unreachable code" in `one_operand_chord` or `senses_at`
+(`crates/editor-core/src/names/emit_topo.rs`).
+
+P0: whether a plain cut builds follows the order of its tool's parts.
+
+## Why
+
+Read from the code, not traced. The upright line at (0.5, 0.2) is an edge of
+the upper L, and below it a seam between the two bars. Uniting the parts joins
+the two stretches into one edge, which keeps one of their keys
+(`crates/topo/README.md`, maximal edges). Where it keeps the L's key, the
+naming reads the whole of it as the L's edge and builds. Where it keeps the
+seam's, `Through` (`crates/topo/src/boolean/material.rs`) can say neither that
+it is a piece of the L's edge nor that it is a seam, since faces on its two
+sides share an edge of the tool. The kernel tells the naming so
+(`topo::OperandEdge::Unread`), and the naming refuses.
+
+The three orders that build name it for the L alone, which is the fault of
+`an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them`:
+one cure may serve both. It shows in the same tool: a block that holds more of
+the L (-0.2..1.2 × -0.2..1.2 × 0.4..1.6, say) builds in the same three orders,
+and those give more than one set of names.
+
+## Done when
+
+The edge is told as what it was joined of, the six orders give one set of
+names, and `an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order`
+(`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`) admits no
+refusal. If that changes a name that the three building orders give today, say
+which.

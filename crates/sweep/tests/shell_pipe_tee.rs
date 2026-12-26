@@ -396,7 +396,8 @@ fn a_drilled_rod_shells_wherever_its_seam_is() {
 /// **A tee and a drilled run shell alike wherever nobody placed their
 /// seams**: each is drawn a turn for each rod's seams, an offset and a
 /// thickness, and the volume is the one the drawing has, which no seam is
-/// in. A draw whose cut touches a loop to the band refuses by name.
+/// in. A draw whose cut touches a loop within the band would refuse, and
+/// so few do that none is allowed for.
 #[test]
 fn a_shell_does_not_depend_on_where_the_seams_are() {
     let mut rng = test_utils::fuzz::start("shell_pipe_tee_seams");
@@ -404,7 +405,9 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
     let still = Vec3::new(0.0, 0.0, 0.0);
     for _ in 0..test_utils::fuzz::scaled(2) {
         let (run, branch) = (rng.range(0.0, PI), rng.range(0.0, PI));
-        let (off, t) = (rng.range(-0.003, 0.003), rng.range(0.0003, 0.002));
+        let off = rng.range(-0.003, 0.003);
+        // The widened hole stays inside the inset rod: `|off| + 6 + t < 10 − t`.
+        let t = rng.range(0.0003, ((0.0038 - off.abs()) / 2.0).min(0.002));
         let drawn = |thin| {
             let shift = Vec3::new(0.0, off, 0.0);
             let from = if thin { 0.0 } else { -REACH };

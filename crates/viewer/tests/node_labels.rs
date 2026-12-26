@@ -471,6 +471,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
@@ -880,6 +881,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                     by: len(0.01),
                 }],
             )],
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
         "skin",
@@ -1278,7 +1280,7 @@ fn the_checks_window_speaks_from_the_landed_document() {
     let rows = viewer::frame::check_rows(
         report,
         session.landed_pair().expect("landed"),
-        session.current(),
+        session.whole_run(),
     );
     let row = rows
         .iter()

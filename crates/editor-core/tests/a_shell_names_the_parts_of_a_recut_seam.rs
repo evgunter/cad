@@ -66,11 +66,7 @@ fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
     let ends = [CapEnd::Start, CapEnd::End].map(|end| {
         let cap = minted(EntityKind::Face, rod, RoleSeg::Cap(end));
-        minted(
-            EntityKind::Face,
-            shell,
-            RoleSeg::Inner(carried(&r.doc, cut, rod, cap).into()),
-        )
+        minted(EntityKind::Face, shell, RoleSeg::Inner(cap.into()))
     });
     let (doc, measure) = fixture::measure_node(
         &r.doc,
@@ -78,16 +74,6 @@ fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
         ends.map(fixture::sited_ref).to_vec(),
     );
     (doc, [rod, cut, shell, measure])
-}
-
-/// `name` of `from`, as `node` carries it through.
-fn carried(
-    doc: &ProfileDoc,
-    node: RecipeNodeId,
-    from: RecipeNodeId,
-    name: StableName,
-) -> StableName {
-    editor_core::carried(node, fixture::out(doc, from), name)
 }
 
 /// The rod less the hole, inset by `by`, whose hole is grown by it: the

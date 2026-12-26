@@ -6,11 +6,9 @@
 //! [`Interval`]: outward-rounded, always compiled, no feature gate,
 //! no LGPL. Nothing in this module evaluates at a `Real` scalar and
 //! nothing in it decides — it produces enclosures which the named
-//! trileans upstairs classify. The one exception is the cone's angle:
-//! its stored half-angle's sine and cosine are taken on the interval
-//! lane outside this file (`implicit::cone_sin_cos`) and crossed in,
-//! until the cone stores its slope
-//! (`work/sectcone/the-cone-stores-its-slope.md`).
+//! trileans upstairs classify. A cone is no exception: it stores its
+//! slope, and its sine and cosine are read from that by a square root
+//! (`implicit::cone_sin_cos`).
 //!
 //! # What lives here
 //!
@@ -390,11 +388,11 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get())
-            .elevation()
-            .unwrap_or_else(Interval::refused),
+        Surface::Cone { frame, slope, .. } => {
+            ConeReading::over(b, frame.origin(), frame.axis(), slope)
+                .elevation()
+                .unwrap_or_else(Interval::refused)
+        }
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in.
         Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Interval::refused(),
@@ -415,12 +413,12 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     b: Box3,
 ) -> Interval {
     match *surface {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => match ConeReading::over(b, frame.origin(), frame.axis(), half_angle.get()) {
-            ConeReading::Gated(g) => g,
-            ConeReading::Off(parts) => parts.quadric(),
-        },
+        Surface::Cone { frame, slope, .. } => {
+            match ConeReading::over(b, frame.origin(), frame.axis(), slope) {
+                ConeReading::Gated(g) => g,
+                ConeReading::Off(parts) => parts.quadric(),
+            }
+        }
         _ => implicit_enclosure(surface, b),
     }
 }
@@ -556,10 +554,8 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let angle = cone_angle(half_angle.get());
+        Surface::Cone { frame, slope, .. } => {
+            let angle = cone_sin_cos(slope);
             let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
@@ -602,13 +598,10 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     partner: &Surface<T>,
     cube: Box3,
 ) -> bool {
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = *cone
-    else {
+    let Surface::Cone { frame, slope, .. } = *cone else {
         return false;
     };
-    let (sin, cos) = cone_angle(half_angle.get());
+    let (sin, cos) = cone_sin_cos(slope);
     let axis = constv(frame.axis());
     let a2 = norm_sq(&axis);
     let c2 = cos.sqr();
@@ -620,18 +613,19 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
 }
 
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
-/// angle crossed first, then taken on the interval lane
+/// slope crossed first, then the pair read on the interval lane
 /// ([`crate::implicit::cone_sin_cos`]), so each brackets the stored
-/// cone's value. No row can tell this order from the other at `f64`:
-/// the two differ by under an ulp of `sin α`, below every enclosure's
-/// own width, so it is held by its spelling, not by a test.
-pub(super) fn cone_angle<T: CertifiedBounds>(half_angle: T) -> (Interval, Interval) {
-    crate::implicit::cone_sin_cos(half_angle, Interval::from_certified)
+/// cone's value. The pair read at the lane first and crossed after would
+/// bracket its own rounding, up to an ulp off the cone's. No verdict of a
+/// row turns on that ulp, so the order is held by its spelling, not by a
+/// test.
+pub(super) fn cone_sin_cos<T: CertifiedBounds>(slope: geom::ConeSlope<T>) -> (Interval, Interval) {
+    crate::implicit::cone_sin_cos(slope, Interval::from_certified)
 }
 
 /// A cone's parts over a box: `h = q·â` and `w = q − âh` of
 /// `q = p − apex` ([`axial_split`]), the axis, and the angle's
-/// `(sin α, cos α)` ([`cone_angle`]).
+/// `(sin α, cos α)` ([`cone_sin_cos`]).
 #[derive(Clone, Copy)]
 struct ConeParts {
     h: Interval,
@@ -682,8 +676,13 @@ enum ConeReading {
 impl ConeReading {
     /// The cone at `apex` along `axis` over `b`, its angle taken once
     /// for the box and its centre.
-    fn over<T: CertifiedBounds>(b: Box3, apex: Point3<T>, axis: Vec3<T>, half_angle: T) -> Self {
-        let angle = cone_angle(half_angle);
+    fn over<T: CertifiedBounds>(
+        b: Box3,
+        apex: Point3<T>,
+        axis: Vec3<T>,
+        slope: geom::ConeSlope<T>,
+    ) -> Self {
+        let angle = cone_sin_cos(slope);
         let parts = ConeParts::over(b, apex, axis, angle);
         match Elevation::gate(parts) {
             Some(over) => Self::Gated(mean_value_met(b, &over, |mid| {
@@ -4730,9 +4729,9 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone { frame, half_angle } => Surface::Cone {
+            Surface::Cone { frame, slope } => Surface::Cone {
                 frame: of(&frame),
-                half_angle,
+                slope,
             },
             other => unreachable!("not a curved partner: {other:?}"),
         }
@@ -4799,9 +4798,9 @@ pub(super) mod tests {
                 frame: turned(&frame, frame.axis(), 0.0, flipped),
                 ring,
             },
-            Surface::Cone { frame, half_angle } => Surface::Cone {
+            Surface::Cone { frame, slope } => Surface::Cone {
                 frame: turned(&frame, frame.axis(), 0.0, false),
-                half_angle,
+                slope,
             },
             other => unreachable!("not a curved partner: {other:?}"),
         }
@@ -4854,7 +4853,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.25),
+            slope: geom::ConeSlope::fixture_half_angle(0.25),
         }
     }
 
@@ -5905,7 +5904,7 @@ pub(super) mod tests {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.6),
+            slope: geom::ConeSlope::fixture_half_angle(0.6),
         };
         let beside = Box3::around(Point3::new(0.6, 0.1, 0.9), 0.02);
         let (read, two) = (
@@ -6374,7 +6373,7 @@ pub(super) mod tests {
         };
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         }
     }
 
@@ -6628,7 +6627,7 @@ pub(super) mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(

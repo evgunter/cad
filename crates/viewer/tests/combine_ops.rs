@@ -1668,12 +1668,11 @@ fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_
     );
 }
 
-/// **A pattern stands, and is no one body to step clear of**
-/// (`combine::step_clear_of`): its standing reads `built`, so a family
-/// is `NotOneBody`, named, never `NoValue` as if it had failed.
+/// **A pattern's members are cleared together**
+/// (`combine::step_clear_of`), so a pattern of it stands clear of it whole.
+/// Red if the step clears one member, or the pattern is refused as no body.
 #[test]
-fn a_patterns_step_clear_is_not_one_body_not_no_value() {
-    use viewer::combine::StepClearFault;
+fn a_patterns_step_clears_all_of_it() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let body = common::xy_box_in(&mut session, A);
@@ -1690,17 +1689,17 @@ fn a_patterns_step_clear_is_not_one_body_not_no_value() {
     );
     session.pump();
     let (doc, eval) = session.landed_pair().expect("the pattern landed");
-    let input: Operand = pattern.into();
-    let fault = viewer::combine::step_clear_of(doc, eval, &input, tol)
-        .expect_err("a family is no one body");
+    let step = |of: Operand| {
+        viewer::combine::step_clear_of(doc, eval, &of, tol).expect("it has a width to clear")
+    };
+    let (alone, row) = (step(body.into()), step(pattern.into()));
+    // Two boxes 50 mm apart: the row is one box and that step wide.
+    let wide = A[0] + 0.05;
+    assert!(alone > A[0] && alone < 0.05 + A[0], "one box: {alone}");
     assert!(
-        matches!(&fault, StepClearFault::NotOneBody { .. }),
-        "a built family is not one body, and has a value: {fault:?}"
+        row > wide && row < 1.5 * wide,
+        "the row, {wide} wide: {row}"
     );
-    // The body it repeats is one body, and clears.
-    let step =
-        viewer::combine::step_clear_of(doc, eval, &body.into(), tol).expect("the box is one body");
-    assert!(step > 0.0, "the box has a width: {step}");
 }
 
 /// **∅ has no material to step clear of, and the step says so**
@@ -3360,6 +3359,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     (profile, slid(0.01)),
                     (filled(Seat::LoftSection), slid(0.02)),
                 ],
+                matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
             },
             // No face opened: the sealed hollow, so the refusal is
@@ -3432,6 +3432,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let out = session.perform(SessionOp::AddLoft {
         first: body,
         then: vec![(profile, slid(0.01))],
+        matching: pncad::document::LoftMatch::InOrder,
         v_degree: Formula::count(1),
     });
     assert!(
@@ -5709,6 +5710,61 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             );
         }
     }
+}
+
+/// **A pick on one member's half reads that half of that member**: of a
+/// family split member by member, which nothing copies, the upper half of
+/// member 1 at the seat a subtract cuts, and the subtract of it lands. A
+/// seat for a list takes that half of every member until the row chooses
+/// one, and so does the split picked in the graph once its half is chosen.
+///
+/// Red if the pick reads that half of the whole family, which the cut
+/// refuses.
+#[test]
+fn a_pick_on_a_members_half_reads_that_half_of_that_member() {
+    use pncad::document::{BodyRead, Formula, Operand};
+    let tol = Tol::witness();
+    let (mut session, body, pattern) = box_and_pattern(tol);
+    session.pump();
+    let plane = common::cut_across(&session, body, A[2] / 4.0);
+    let split = session_insert(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Split {
+            target: pattern.into(),
+            plane,
+        }),
+    );
+    session.pump();
+    let doc = session.committed_doc().clone();
+    let Selection::Face(face) = picked_from_above(&session, A[0] * 2.0, 0.0) else {
+        unreachable!("the helper answers a face")
+    };
+    let half = Operand::output(split, SplitHalf::Above.port());
+    let of_one = BodyRead::indexed(half.clone(), vec![Formula::count(1)]);
+    let picked = |seat| {
+        let mut seats = viewer::seats::Seats::one(seat);
+        seats.pick_at(&doc, face.node, Some(face.body));
+        seats
+    };
+    let cut = picked(Seat::SubtractFrom).body_read(0).expect("seated");
+    assert_eq!(cut, of_one, "the body cut");
+    let mut tool = picked(Seat::SubtractTool);
+    assert_eq!(tool.body_read(0), Some(BodyRead::plain(half)), "a tool");
+    tool.choose_member(0, vec![1]);
+    assert_eq!(tool.body_read(0), Some(of_one.clone()), "a member chosen");
+    let mut graph = viewer::seats::Seats::one(Seat::SubtractTool);
+    graph.pick_at(&doc, split, None);
+    graph.choose_half(0, SplitHalf::Above);
+    graph.choose_member(0, vec![1]);
+    assert_eq!(graph.body_read(0), Some(of_one), "in the graph");
+    let out = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Subtract {
+            from: cut,
+            tool: vec![body.into()],
+        },
+        relates: Vec::new(),
+    });
+    assert!(out.refusal.is_none(), "it cuts: {:?}", out.refusal);
 }
 
 /// **A pattern of a world copy stands in the world, and a pick on its
