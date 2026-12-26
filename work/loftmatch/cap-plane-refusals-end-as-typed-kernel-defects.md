@@ -2,11 +2,14 @@
 id: cap-plane-refusals-end-as-typed-kernel-defects
 kind: issue
 title: A loft refuses states its own validation rules out: LoftError's SeamStructure and SectionStructure, and section_slab's pole counts
-status: open
+status: closed
 opened: 2026-10-20
 parent: a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids
 priority: P3
 cost: E
+closed: 2026-12-26
+pr: 11335
+branch: loftmatch/door-refusals
 ---
 
 A child of the census in `work/encl/a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids.md` (as of main 5df6e6c854); why a typed `KERNEL_DEFECT_ENDING` is wrong in either D2 class is that row's "What" and "Shape of the work".
@@ -47,3 +50,13 @@ Re-check each `likely` or `unsure` argument before acting on it; one that fails 
 **2026-12-24 (tracker clean-up):** The `CapPlaneError` sites are gone (2026-11-14 above); three sites remain, all in the loft and the skin.
 
 Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+## Closed
+
+PR 11335. No validated input reaches any of the three, so each is an
+`unreachable!` that says why, and `LoftError::SeamStructure` and
+`LoftError::SectionStructure` are gone with their arms in the viewer and the
+Python tags. `skin_parameters`, `skin` and `skin_with` keep the pole-count
+check typed, behind public doors.
+
+Left: `the-skins-inner-doors-refuse-typed-where-only-a-bug-reaches`.

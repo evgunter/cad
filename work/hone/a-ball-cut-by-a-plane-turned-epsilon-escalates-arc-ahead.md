@@ -38,3 +38,9 @@ that the turn creates, so first find what that decision compares.
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `bool_join_arc_ahead` is gone: no germ reads a half-turn now; germs along a conic edge are ordered by their feet on the edge's carrier (`join::edge_facing`), and plane × sphere rides the carried lane (PR 7354). The pose above was not re-run here.
+
+## Read 2026-12-26 (nothing run)
+
+- Checked that the refusal named here cannot be returned any more: `bool_join_arc_ahead` is left in `crates/` only in the doc comment of a test, `join.rs` `a_partner_past_the_half_turn_is_ordered_by_its_travel`, which calls it the retired arm.
+- So "find what that decision compares" has no subject left. What is open is only whether the two poses build now or refuse somewhere else, which needs a run.
+- Next step: run the two poses (θ = 0.9e-9 and 3e-9 at ε = 1e-9), then close this or retitle it to the refusal they give.

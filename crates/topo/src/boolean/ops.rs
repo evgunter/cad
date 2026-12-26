@@ -2640,10 +2640,15 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
     use geom::Surface as S;
     match surface {
         S::Cylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
-        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Nurbs(_) | S::Approx(_) => {
+        S::Plane { .. }
+        | S::Sphere { .. }
+        | S::Spheroid { .. }
+        | S::Spindle { .. }
+        | S::Nurbs(_)
+        | S::Approx(_) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "the section certificate's W2 was asked of a face on a plane, a sphere, \
-                       a spindle sheet or a spline, on which no section arm marks a component \
+                       a spheroid, a spindle sheet or a spline, on which no section arm marks a component \
                        essential",
             });
         }
@@ -2810,7 +2815,11 @@ fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
         S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
-        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Approx(_) => false,
+        S::Plane { .. }
+        | S::Sphere { .. }
+        | S::Spheroid { .. }
+        | S::Spindle { .. }
+        | S::Approx(_) => false,
     }
 }
 
@@ -4606,6 +4615,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band).map_err(
             |refusal| match refusal {
                 crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
+                crate::pcurves::SeamUnread::Kind(kind, diag) => {
+                    DescribeRefusal::undecided(edge, unread_kind(kind, diag))
+                }
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
@@ -4765,6 +4777,7 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     )
     .map_err(|refusal| match refusal {
         crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
+        crate::pcurves::SeamUnread::Kind(kind, diag) => seam_refusal(unread_kind(kind, diag)),
         crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
             unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
         }
@@ -4781,9 +4794,9 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// A surface with an implicit form has one normal at a point, so the key is
 /// enough. The senses are not asked there: the description says where the edge
 /// lies, and a face turned the wrong way is for the check of the body's sides
-/// ([`crate::validate`]) to refuse. A spline chart may carry one curve of space at two places, or a
-/// corner along a line of its knots, so there the two sides must also be one
-/// line of it that no corner is allowed on
+/// ([`crate::validate`]) to refuse. A spline chart may carry one curve of
+/// space at two places, or a corner along a line of its knots, so there the
+/// two sides must also be one line of it that no corner is allowed on
 /// ([`geom_brep::one_smooth_line`]), with one sense. That is a fact of the
 /// chart along the whole edge, and no station is read for it. An edge it
 /// does not hold of is read as any other smooth seam
@@ -4810,13 +4823,24 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
             .is_some_and(|(a, b)| geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), band))
 }
 
+/// The must-carry rule's escalation at a face's kind.
+fn unread_kind(
+    kind: geom::SurfaceKind,
+    diag: geom_core::Indeterminate,
+) -> geom_brep::MustCarryEscalation {
+    geom_brep::MustCarryEscalation::at(geom_brep::MustCarryRung::Kind(kind), diag)
+}
+
 /// The boolean's refusal for an undecided seam reading: the seam's
 /// first-order arm or wedge, by rung, or its second-order bend; a span
-/// no bound carries is a limit of the kernel. The
+/// no bound carries and a kind not read yet are limits of the kernel. The
 /// boolean's decision reads the rung and the margin alone, so no
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
+    if let geom_brep::MustCarryRung::Kind(kind) = escalation.rung() {
+        return BooleanError::SeamKindUnbuilt { kind };
+    }
     AskedReading::of_seam(&escalation).map_or_else(
         |diag| BooleanError::SeamUnspanned {
             diag,

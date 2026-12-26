@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface};
+use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface, SurfaceKind};
 use geom_brep::{EdgeDescription, FaceSense, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
@@ -123,7 +123,7 @@ fn refused_unread(got: &Result<(), DescribeRefusal>) -> bool {
     matches!(
         got,
         Err(DescribeRefusal::Undecided { escalation, .. })
-            if escalation.rung() == geom_brep::MustCarryRung::Arm
+            if escalation.rung() == geom_brep::MustCarryRung::Kind(SurfaceKind::Nurbs)
     )
 }
 
