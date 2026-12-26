@@ -2,10 +2,11 @@
 id: tess-meters-review-probes-restate-the-reviewed-trees-pi-over-4-cap
 kind: issue
 title: tess-meter's review probes restate the cone schedule at the reviewed tree's π/4 cap; the kernel's cap is 9π/32
-status: open
+status: dispatched
 opened: 2026-12-07
 priority: P4
 cost: C
+branch: embedsmooth/quick-instrtools
 ---
 
 

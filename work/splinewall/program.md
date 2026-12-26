@@ -14,16 +14,13 @@ keep_out: [opened 2026-11-22 by PROFILE's cut of the ovoid build Ev ruled on PR 
 Part 3 of the build Ev ruled on PR 7289 (2026-11-21): the spline leg
 `docs/PATHS-DESIGN.md` already specifies (the profile README's VQ7),
 and the exact rational `Nurbs` wall for every sweep that has no kind:
-an ellipse arc revolved off its axis or tilted, an ellipse arc
-extruded (unless the build makes the elliptic cylinder a kind), and any
-spline leg. A true egg, blunter at one end, is a spline meridian, so it
+an ellipse arc revolved off its axis or tilted, and any spline leg. A true egg, blunter at one end, is a spline meridian, so it
 is here. The ruled sentence is `docs/DESIGN.md` `[surfaces]`: "a wall
 swept from a profile segment with no kind of its own is the exact
 rational `Nurbs` surface, never an `Approx`".
 
-Nobody has measured what such a body does: no body with a NURBS wall
-of revolution exists in the tree. The first unit is that measurement,
-on hosted CI, and the slate after it is re-cut on its result.
+What such a body does today is measured in
+`measure-what-an-exact-nurbs-wall-of-revolution-does-today`.
 
 Opened beside OVOID, which holds parts 1 and 2 and the parent row.
 Charter and order: `work/splinewall/plan.md`; narrative in

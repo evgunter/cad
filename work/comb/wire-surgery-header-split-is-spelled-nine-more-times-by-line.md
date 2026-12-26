@@ -2,10 +2,11 @@
 id: wire-surgery-header-split-is-spelled-nine-more-times-by-line
 kind: issue
 title: The wire's header/body split is spelled nine more times, by line, outside its one home
-status: open
+status: dispatched
 opened: 2026-09-20
 priority: P4
 cost: E
+branch: embedsmooth/quick-metatools
 ---
 
 

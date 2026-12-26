@@ -129,17 +129,18 @@ fn holds(
 
 /// The refusal of a corner whose dividing ray leaves along the hole's edge
 /// within the band
-/// (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`).
+/// (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`),
+/// or, for the cylinder at the least ε, of a bound the partner's curvature
+/// charge does not clear.
 /// Red where the operation builds: hold it as the others are then.
 fn refuses_at_the_divider(r: Result<BooleanResult<f64>, BooleanError>) {
-    let at_the_divider = match &r {
-        Err(BooleanError::Escalated(asked)) => matches!(
+    let at_the_divider = matches!(
+        &r,
+        Err(BooleanError::Escalated(asked)) if matches!(
             asked.decision(),
-            BooleanDecision::Coincidence(Coincide::SectorSide, _)
-        ),
-        Err(BooleanError::CurvedSectorSideUnsupported { .. }) => true,
-        _ => false,
-    };
+            BooleanDecision::Coincidence(Coincide::SectorSide, _) | BooleanDecision::PierceCurvature
+        )
+    );
     assert!(at_the_divider, "{r:?}");
 }
 
