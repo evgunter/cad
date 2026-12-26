@@ -492,3 +492,12 @@ Nothing dispatched.
   settlement that it already records: what is left on it after our document
   form is its comparison cell. I had moved it here at the same time, and
   that move is dropped.
+- 2026-12-26 — **From SECTARMS:** `JointStep::decide`
+  (`crates/topo/src/pcurves/decision.rs`) now reads the chart's stretch twice:
+  the whole net's first, and where that leaves the joint open, the stretch over
+  the step's own box (`NurbsSurface::stretch_sup_over`), at no less than a
+  sixteenth of the whole net's. Your PR 10374 changes the first of the two to
+  `chart_stretch_ends`, and the second to land merges that line. A screw wall's
+  joint left in band would be read off its net a second time: if your general
+  reads of a screw wall fail there, answer `None` from `JointStep::near` for a
+  screw, and the first reading stands. (SECTARMS)

@@ -1,0 +1,48 @@
+---
+id: a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns
+kind: issue
+title: A pattern of a loft's seam or rim (seg(tag(LoftSeam))) misses the pieces the kernel cuts it into where its crease turns, since a Fragment does not say who asked for the cut
+status: open
+opened: 2026-12-26
+priority: P1
+cost: M
+---
+
+Found by the lane that closed
+`an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces`, from reading.
+It is not yet pinned by a test.
+
+**What happens.** A loft ends a seam or a rim where its two faces turn from
+convex to concave (DESIGN `[topology.conventions]`). The pieces are named as
+any edge's are, `[LoftSeam(..), Fragment(Ends(..))]` (`Runs::pieces`,
+`crates/editor-core/src/names/emit_sweep.rs`). So `seg(tag(LoftSeam))`, which
+reads "every seam of this loft", misses each seam that turns, and
+`seg(tag(RimEdge))` each rim that does. Nothing says so but the guide's *Not
+yet*. These are parts of the same edge, so the principle in
+`names/README.md` (N1, "A pattern that names a loft entity's whole matches
+its pieces") reaches them, as it does `SubArc` and `Between`.
+
+**Why they were left out.** `Fragment` is also what a cut that the author did
+ask for writes, at a boolean or a split, and the segment does not say which
+it was. Exactness is relied on there: a pattern of `SectionEdge` alone means
+the section lines that nothing divides, and
+`crates/pncad-py/tests/test_north_star.py` counts them so, apart from
+`[SectionEdge, Fragment]`. PR 10996 also ends a boolean's seam where it
+turns, so the two will meet on one edge.
+
+**The question to settle first**: should a pattern leave out
+
+- only the ends that a turn makes, which needs the name, or the piece's two
+  `Ends`, to say that a turn cut it. An end that is a `Turn` of the edge's own
+  line says that today for a loft, but a middle piece of an edge that is also
+  cut by a tool has one end of each kind;
+- or every `Fragment`, so that a pattern of a thing always matches its
+  pieces, and "undivided" needs a form of its own?
+
+**Where.** `RoleSeg::is_piece` (`crates/editor-core/src/names/role.rs`) is the
+one place that says what a pattern may leave out, and `fits_in_order`
+(`names/select.rs`) reads it.
+
+**Done when** `seg(tag(LoftSeam))` on a loft whose seam turns selects the
+seam's pieces, and the *Not yet* is gone from `names/README.md`,
+`docs/guide/selecting.md` and the Python binding.
