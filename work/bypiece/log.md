@@ -158,3 +158,11 @@
   since the exact reading of a neighbour's face certifies it clear of bounds
   that leave the wedge out. With BAND's PR 11308 and one match arm every scene
   that finished is said. The rest of the fixes hold.
+
+## 2026-12-26, 05:12Z: PR 11327 goes to review
+
+- `a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill`
+  (P1), PR 11327, stacked on PR 11151. **Letter H, tier dual**: it takes a
+  refusal away and lets a touch go off the record, and a record wrongly
+  dropped is silent. Frozen head c9febfc92a, read against its base
+  fbecaccb7a.
