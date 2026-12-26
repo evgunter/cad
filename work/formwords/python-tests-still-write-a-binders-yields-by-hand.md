@@ -2,11 +2,12 @@
 id: python-tests-still-write-a-binders-yields-by-hand
 kind: issue
 title: Fifteen Python test sites still write a binder's yields by hand instead of Doc.each
-status: open
+status: dispatched
 opened: 2026-12-04
 priority: P3
 cost: C
 refs: [python-writes-repetition-through-doc-each-and-binder-presets]
+branch: embedsmooth/quick-formwords
 ---
 
 

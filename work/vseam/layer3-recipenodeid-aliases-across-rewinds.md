@@ -2,11 +2,12 @@
 id: layer3-recipenodeid-aliases-across-rewinds
 kind: issue
 title: Viewer and editor-core docs still state a node-id reuse hazard that digest ids ended, and two of DI1's rows are missing
-status: open
+status: dispatched
 opened: 2026-08-31
 refs: [1375]
 priority: P4
 cost: E
+branch: embedsmooth/quick-vseamdocs
 ---
 
 A `RecipeNodeId` is a digest of the mint chain (`crates/editor-core/IDENTITY.md` DI1, N1), so a held id can no longer come to name a node nobody picked, and a replaced document drops the tools' and the drafts' holds. The defect this row was filed for (GitHub issue 1384) is fixed. Two things are left.

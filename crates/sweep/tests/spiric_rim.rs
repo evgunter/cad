@@ -342,7 +342,7 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
 /// chart lane's torus row), and the STEP writer, which now WRITES an
 /// export-only spline, refuses this body for a different reason than "no
 /// arm": the sagitta certificate cannot state `ε/4` under the node cap
-/// at the kernel's ε (`work/curved/spiric-step-spline-bound-is-second-order.md`),
+/// at the kernel's ε (`work/export/spiric-step-spline-bound-is-second-order.md`),
 /// which is why the row asserts that exact `kind` rather than any
 /// `spiric…` prefix — the day the bound is fixed this row must move,
 /// loudly. The at-rest gate a boolean operand is finished through no
@@ -754,7 +754,7 @@ fn a_displaced_azimuth_constant_reds_at_every_sample() {
 /// factor of 3·10⁸ — so `ε/4 = 2.5e-10` is unreachable under the
 /// 1024-node cap and the arm answers
 /// `UnsupportedCurve { kind: "spiric: export tolerance not met" }`.
-/// Filed as `work/curved/spiric-step-spline-bound-is-second-order.md`.
+/// Filed as `work/export/spiric-step-spline-bound-is-second-order.md`.
 ///
 /// That refusal is also the row that kills §6's named mutant for this
 /// row: with the node cap ignored the loop does not refuse here at

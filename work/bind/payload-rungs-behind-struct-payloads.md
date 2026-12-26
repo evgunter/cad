@@ -53,7 +53,7 @@ The descent's own limit: a struct inside the struct is not followed.
 
 ## Merged from `boolean-decision-and-contradiction-are-rungs-under-boolean-error` (2026-12-24)
 
-Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
+Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::decision` (a struct payload, so the sweep does not see it), with `SectorRung` and `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
 
 ## Merged from `clearance-and-tube-decisions-are-rungs-under-revolve-and-tube-errors` (2026-12-24)
 

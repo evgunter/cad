@@ -8,6 +8,8 @@ priority: P1
 cost: X
 points: 20
 design: true
+refs: [a-sketch-has-no-constraint-solver, the-viewer-has-no-sketcher, S40]
+branch: sketching/orchestrator
 ---
 
 ## What is missing

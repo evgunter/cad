@@ -2,7 +2,7 @@
 id: comb
 kind: program
 title: COMB — the roll-ups and the sweeps that go last
-status: ready
+status: active
 opened: 2026-09-11
 group: infra/sweeps
 prefix: comb/

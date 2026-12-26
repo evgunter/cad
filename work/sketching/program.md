@@ -2,7 +2,7 @@
 id: sketching
 kind: program
 title: SKETCHING — how a person draws a sketch by constraints and dimensions, and what solves it
-status: ready
+status: active
 opened: 2026-12-23
 group: kernel/sketch
 prefix: sketching/

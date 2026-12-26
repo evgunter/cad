@@ -229,7 +229,7 @@ use super::battery::{
     BatteryVerdict, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt};
+use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt, Meet};
 use super::consume::Feature;
 use super::junction::{
     self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
@@ -852,12 +852,16 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         }))
         .collect();
     let unclear = ring_clearance_pass(source, &opens, &rims, &slivers, &supports, band)?;
-    // ---- Predicate 2's reach: every band against every face of the
-    // body that is not a support of its chain, in any shell. After the
+    // ---- Predicate 2's reach: every band against every face of its
+    // piece that is not a support of its chain, in any shell, and what it
+    // adds against the other pieces (`reach::Neighbour`). After the
     // exact meters above, which judge a support's own rings and edges
     // where both would refuse; the end-face meter's three-way readings
     // and the reach's make one verdict (`reach::Unclear`).
-    let consumed = super::reach::band_reach(
+    let super::reach::Reached {
+        consumed,
+        neighbours,
+    } = super::reach::band_reach(
         source,
         (
             &verdict.chains,
@@ -867,7 +871,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         ),
         radius,
         kind,
-        band,
+        (band, tol),
         unclear.asked(ask),
     )
     .map_err(|e| super::closing::closes_first(e, source, &verdict.chains, radius.get(), band))?;
@@ -1193,8 +1197,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
-    let body = T::finish(topo::Built::of(body).recording(carried), tol)
-        .map_err(|findings| BlendError::NotFinished { findings })?;
+    // The cells the blend made are read against the other solids, and what
+    // its added material reaches is stated with them.
+    let made = topo::Made::of(
+        source,
+        &rec.lineage(),
+        &body,
+        verdict.coincidences().count(),
+        added_material((source, &body), &rec, &neighbours, (band, tol))?,
+    );
+    let topo::FinishedMade { body, read } =
+        T::finish_made(topo::Built::of(body).recording(carried), &made, tol)
+            .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,
@@ -1203,6 +1217,135 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         band_faces,
         naming: rec,
         coincidences: verdict.coincidences().copied().collect(),
+        made: read,
+    })
+}
+
+/// **What the material the blend added does to the other pieces of the
+/// body** ([`super::reach::Neighbour`]), each named by the face the blend
+/// minted there and one of the other piece that the blend left. Where the
+/// band's clearance did not read, as beside a curved support or against a
+/// piece the request blends too, the two are read as the blend left them: a
+/// corner of the other piece, or the middle of an edge, that lies in the
+/// `blended` body's own solid and outside the `source`'s is in what the blend
+/// added, so the two overlap.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] for a band the record names no face of.
+fn added_material<T: Decide + topo::AtRestPolicy>(
+    (source, blended): (&Body<T>, &Body<T>),
+    rec: &BlendNaming,
+    neighbours: &[super::reach::Neighbour],
+    (band, tol): (Band, Tol),
+) -> Result<topo::AddedMaterial, BlendError> {
+    // The solid that a solid of the source is of now: one of its faces that
+    // the blend left says it.
+    let now = |solid: topo::SolidKey| {
+        let faces = source.faces_of_solid(solid).unwrap_or_default();
+        faces.into_iter().find_map(|f| blended.solid_of_face(f))
+    };
+    // A place on `other` as the blend leaves it, which may round it too, in
+    // what the blend added to `own`, both solids of the result: a face there.
+    let place_in_added = |own: topo::SolidKey, other: topo::SolidKey| {
+        let was: Vec<_> = source
+            .solids()
+            .map(|(solid, _)| solid)
+            .filter(|&solid| now(solid) == Some(own))
+            .collect();
+        let read =
+            |body: &Body<T>, solid, at| topo::point_in_solid_of(body, solid, at, band, tol).ok();
+        let added = |at: Point3<T>| {
+            read(blended, own, at) == Some(topo::SolidContainment::In)
+                && was
+                    .iter()
+                    .all(|&solid| read(source, solid, at) == Some(topo::SolidContainment::Out))
+        };
+        let of_other = |cell| topo::census_cell_solid(blended, cell) == Some(other);
+        let corner = || {
+            blended
+                .vertices()
+                .filter(|&(v, _)| of_other(topo::Cell::Vertex(v)))
+                .find(|(_, vertex)| blended.get_point(vertex.point).copied().is_some_and(added))
+                .and_then(|(v, _)| blended.faces_of_vertex(v)?.first().copied())
+        };
+        let middle = |edge| {
+            let (carrier, t0, t1) = super::battery::carrier_of(blended, edge).ok()?;
+            Some(carrier.eval(geom::mid_param(t0, t1)))
+        };
+        corner().or_else(|| {
+            blended
+                .edges()
+                .map(|(edge, _)| edge)
+                .filter(|&edge| of_other(topo::Cell::Edge(edge)))
+                .find(|&edge| middle(edge).is_some_and(added))
+                .map(|edge| topo::edge_faces(blended, edge)[0])
+        })
+    };
+    let mut overlaps = Vec::new();
+    let mut undecided = Vec::new();
+    for n in neighbours {
+        let added = match n.band {
+            Meet::Edge(edge) => {
+                let own = rec.blends.iter().find(|(_, e)| *e == edge).map(|b| b.0);
+                own.or_else(|| {
+                    let of = rec.bands.iter().find(|(_, edges)| edges.contains(&edge));
+                    of.map(|b| b.0)
+                })
+            }
+            Meet::Contact(contact) => {
+                let of = rec.contact_bands.iter().find(|(_, c)| *c == contact);
+                of.map(|b| b.0)
+            }
+        };
+        let added = added.ok_or_else(|| {
+            disagrees(
+                n.band.entity(),
+                "a band that adds material is a face of its own",
+            )
+        })?;
+        let own = blended.solid_of_face(added).ok_or_else(|| {
+            disagrees(
+                EntityId::Solid(n.solid),
+                "a band's face is of a solid of the result",
+            )
+        })?;
+        let other = now(n.solid).ok_or_else(|| {
+            disagrees(
+                EntityId::Solid(n.solid),
+                "a solid beside a band keeps a face of its own",
+            )
+        })?;
+        // The request may have taken the face the reach met.
+        let left = |face: FaceKey| blended.solid_of_face(face) == Some(other);
+        let reached = [n.face]
+            .into_iter()
+            .chain(source.faces_of_solid(n.solid).unwrap_or_default())
+            .find(|&face| left(face))
+            .ok_or_else(|| {
+                disagrees(
+                    EntityId::Solid(n.solid),
+                    "a solid beside a band keeps a face of its own",
+                )
+            })?;
+        let found = if n.overlaps {
+            None
+        } else {
+            place_in_added(own, other)
+        };
+        let pair = topo::AddedPair {
+            added,
+            reached: found.unwrap_or(reached),
+        };
+        if n.overlaps || found.is_some() {
+            overlaps.push(pair);
+        } else {
+            undecided.push(pair);
+        }
+    }
+    Ok(topo::AddedMaterial::Reaching {
+        overlaps,
+        undecided,
     })
 }
 

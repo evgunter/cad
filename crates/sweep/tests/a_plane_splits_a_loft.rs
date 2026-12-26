@@ -695,10 +695,16 @@ fn a_half_is_cut_again_across_its_cap() {
     held(&again, want, "the half cut again");
 }
 
+/// **Along two corner edges**, which the plane `x + y = 0` holds whole.
+#[test]
+fn a_barrel_cut_along_two_corner_edges_is_two_halves() {
+    for loft in [BARREL, FRUSTA] {
+        halves(loft, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
+    }
+}
+
 /// **What still refuses, by name**, each as the boolean refuses the same
 /// cut:
-/// - a plane that holds a spline edge whole (the barrel's two corner edges
-///   in `x + y = 0`), at a wall's side of the plane at the edge's end;
 /// - a plane whose section closes inside a wall, meeting none of its
 ///   edges (a round loft near its belly), at the wall.
 ///
@@ -706,16 +712,6 @@ fn a_half_is_cut_again_across_its_cap() {
 /// a wall, at the finish.
 #[test]
 fn the_cuts_that_refuse_do_so_by_name() {
-    let square = BARREL.body();
-    let got = split(&square, (Point3::origin(), Vec3::new(1.0, 1.0, 0.0)));
-    assert!(
-        matches!(
-            got,
-            Err(SplitError::Reduce(SplitReduceError::SliverSector { .. }))
-        ),
-        "the plane holds two edges: {:?}",
-        got.err()
-    );
     let got = split(
         &ROUND.body(),
         (Point3::new(0.92, 0.92, 1.0), Vec3::new(1.0, 1.0, 0.0)),

@@ -6,7 +6,7 @@ status: closed
 opened: 2026-11-25
 priority: P0
 cost: M
-refs: [a-nurbs-face-against-a-torus-has-no-section-arm, the-chart-accounting-clears-a-thin-torus-only-in-sub-millimetre-cells, a-spline-wall-cannot-say-whether-it-holds-a-pierce-point]
+refs: [a-nurbs-face-against-a-torus-has-no-section-arm, a-spline-wall-cannot-say-whether-it-holds-a-pierce-point]
 closed: 2026-11-30
 pr: 7872
 ---

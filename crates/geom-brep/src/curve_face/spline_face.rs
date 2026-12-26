@@ -81,6 +81,13 @@
 //! - A meeting must read ON the chart, the carrier's point within the
 //!   band of the chart's at the meeting's chart point; two within the
 //!   band of each other refuse.
+//! - **A walk asked for a face leaves the rest of its surface out**
+//!   ([`isolate_on`], [`OffTheFace`]): a box whose whole chart box the
+//!   caller reads off the face, past the band, holds no meeting of the
+//!   face and settles, at any size. So a meeting the walk can't isolate
+//!   (one on the chart's edge, a graze, or a span lying along the chart)
+//!   refuses only where the face may hold it. A box the caller reads in,
+//!   in band or not at all goes on as any other.
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
 //! past the blocks it starts from.
@@ -223,6 +230,21 @@ const GROWTH: [f64; 5] = [4096.0, 512.0, 64.0, 8.0, 1.0];
 /// The crossing's stored parameter is read off the box it reached.
 // work-bound: construction — the crossing's stored parameter is read off the box reached
 const NARROWINGS: u32 = 64;
+
+/// How many boxes past its blocks a walk opens before it asks which lie off
+/// the face ([`OffTheFace`]); a box at the floor is asked about whatever the
+/// count. **Cost alone**: reading a face's trim costs more than a walk of a few
+/// boxes, which is what isolated meetings take.
+/// No answer about the face rests on it. A meeting off the face may be
+/// listed at one count and not at another, and the caller drops it.
+// work-bound: construction — past it a box is left out as off the face where it would be cut on, so a meeting off the face is listed or not, and the caller drops it either way
+const ASK_PAST: usize = 128;
+
+/// **Whether every point of a chart box, `[u, v]`, lies off the face, past
+/// the band** in metres along the surface: what the caller that asks for one
+/// face's meetings hands the walk ([`isolate_on`]). `false` wherever that is
+/// not decided.
+pub type OffTheFace<'a> = &'a dyn Fn([(f64, f64); 2]) -> bool;
 
 /// How far a box at the floor is grown, in its own sides, for the test
 /// to reach a meeting beside it: the one growth (by its sides) every box
@@ -960,6 +982,20 @@ pub struct Isolated {
     roots: Vec<[(f64, f64); 3]>,
 }
 
+/// [`isolate_on`] over the whole chart: no box is off it.
+///
+/// # Errors
+///
+/// [`isolate_on`]'s.
+pub fn isolate<T: CertifiedBounds>(
+    carrier: &SpanCarrier<'_, T>,
+    params: (T, T),
+    chart: &NurbsSurface<T>,
+    band: Band,
+) -> Result<Isolated, SplineFaceRefusal> {
+    isolate_on(carrier, params, chart, band, None)
+}
+
 /// **The walk** (module docs): every meeting of `carrier` over `params`
 /// with `chart`, each isolated by the Krawczyk test and read clear of the
 /// span's and the chart's creases, every decision taken on an enclosure.
@@ -967,16 +1003,32 @@ pub struct Isolated {
 /// [`settle`] places them; the curve × face table's lane composes the
 /// three ([`crate::NurbsLane::chart_meetings`]).
 ///
+/// With `off`, every meeting of the face it reads: one off the face may be
+/// listed or left out, so its caller places each on the face and reads
+/// nothing from their number.
+///
 /// # Errors
 ///
 /// [`SplineFaceRefusal`], as its variants say.
-// `!(a < b)` is deliberate: a NaN end refuses.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub fn isolate<T: CertifiedBounds>(
+pub fn isolate_on<T: CertifiedBounds>(
     carrier: &SpanCarrier<'_, T>,
     params: (T, T),
     chart: &NurbsSurface<T>,
     band: Band,
+    off: Option<OffTheFace<'_>>,
+) -> Result<Isolated, SplineFaceRefusal> {
+    isolate_asking(carrier, params, chart, band, off.map(|off| (off, ASK_PAST)))
+}
+
+/// [`isolate_on`], asking past the count beside `off` ([`ASK_PAST`]).
+// `!(a < b)` is deliberate: a NaN end refuses.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn isolate_asking<T: CertifiedBounds>(
+    carrier: &SpanCarrier<'_, T>,
+    params: (T, T),
+    chart: &NurbsSurface<T>,
+    band: Band,
+    off: Option<(OffTheFace<'_>, usize)>,
 ) -> Result<Isolated, SplineFaceRefusal> {
     let unread = SplineFaceRefusal::Unread;
     let path = Path::of(carrier).ok_or(unread(
@@ -1111,7 +1163,9 @@ pub fn isolate<T: CertifiedBounds>(
         Budget::past(blocks.len()).left(),
     ));
     let mut budget = Budget::new(cap.limit());
+    let mut opened = 0_usize;
     let walked = bisect_within(pieces, &mut budget, |(x, block): (Cell, Cell)| {
+        opened += 1;
         if held(&found, &ends, x) {
             return Step::Settled;
         }
@@ -1202,6 +1256,12 @@ pub fn isolate<T: CertifiedBounds>(
         wanting.note(&clear);
         for (_, want) in lacked.iter().filter(|(by, _)| x.within(*by)) {
             wanting = wanting.then(*want);
+        }
+        // A box wholly off the face holds none of its meetings.
+        if off.is_some_and(|(off, past)| {
+            (at_floor || opened > blocks.len().saturating_add(past)) && off([x.0[1], x.0[2]])
+        }) {
+            return Step::Settled;
         }
         if !at_floor {
             let [lo, hi] = x.halves(k);
@@ -1483,6 +1543,9 @@ mod review_r2_rows;
 
 #[cfg(test)]
 mod past_end_rows;
+
+#[cfg(test)]
+mod off_the_face_rows;
 
 #[cfg(test)]
 mod crossing_parameter_rows;

@@ -2,10 +2,11 @@
 id: the-operand-slot-door-cannot-write-a-read-through-a-role
 kind: issue
 title: The operand slot door cannot write a read's role (a frame's xy at a plane slot), nor change a body seat's index count
-status: open
+status: dispatched
 priority: P1
 opened: 2026-12-06
 cost: M
+branch: doctail/slot-role
 ---
 
 

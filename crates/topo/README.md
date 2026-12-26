@@ -438,10 +438,7 @@ the *one-sided cover*:
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
   and that has its own door.
-  *Not yet*: a vertex against the inside of a face, and a vertex on a
-  plane, read such an edge by measuring it and not from the glue's record
-  (`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`);
-  an edge lying in a spline, cone or spindle face is on it only by a glue
+  *Not yet*: an edge lying in a spline, cone or spindle face is on it only by a glue
   (`work/topo/a-departure-reads-no-side-of-a-spline-cone-or-spindle-face.md`);
   and the condition on its own faces is relied on and not checked
   (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
@@ -531,7 +528,7 @@ parallel axes, and a plane with a sphere or a cylinder.
 
 - **Between faces that oppose each other**, positive is clearance and
   negative is interference. It reads the same whichever is called the
-  outer.
+  outer, where it can be read from both.
 - **Between faces that look the same way** the sign says which stands
   out farther. Swapping them flips it, and it is neither clearance nor
   interference.
@@ -545,16 +542,19 @@ parallel axes, and a plane with a sphere or a cylinder.
 - **A vertex or an edge** has a gap too: how far it stands out of the
   other's material.
 
-A document measures it with `MeasurePrimitive::Gap { outer, inner }`.
-The author says which is the outer, and nothing infers it
-(`crates/editor-core/src/measure.rs`).
+A document measures it as an offset of the inner from the outer: the bare
+offset between two flat faces, and otherwise the `min` or the `max`
+(ERROR-DESIGN E3). The author says which is the outer, and nothing infers
+it. *Not yet:* all are `MeasurePrimitive::Gap { outer, inner }`
+(`crates/editor-core/src/measure.rs`,
+`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 **C6 — An interference is always reported.** Inside one body it is an
 error (`InstanceInterference`, `SameSideInterference`,
 `TouchInterference`). Between two copies at rest it is a finding, and
-only a one-sided `Gap` assertion at that place quiets it (ASSEMBLY A5).
+only a one-sided `offset` assertion at that place quiets it (ASSEMBLY A5).
 There is no switch for turning the check off. No class states a press
-fit. A `Gap` with a negative bound quiets the overlap, but a way to
+fit. An `offset` with a negative bound quiets the overlap, but a way to
 state the fit itself is still to come (`docs/LONGTERM-IDEAS.md` I3).
 
 **C7 — What a boolean makes of a tangent pair.** Where first-order
