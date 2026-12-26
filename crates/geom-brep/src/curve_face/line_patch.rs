@@ -55,21 +55,14 @@
 //!   integral of `det(∇r₁(s), ∇r₂(t))`, every integrand of the boxes' one
 //!   sign. The map is one-to-one on the region, and the sign is
 //!   `d·(S_u × S_v)` there, the crossing's incidence.
-//!   Or where the partials turn together (`LinePatchRead::Turning`). With
-//!   `J` the matrix of the two gradients and `B` any fixed one that turns
-//!   the residuals' plane onto the chart's, `J·B` is read entry by entry
-//!   over the parts, each a Bernstein form of its own, and shown definite:
-//!   `xᵀ·J·B·x` is of one sign for every `x ≠ 0`. Two points that the map
-//!   sends to one value have a chord `e = B·x` along which `∫ J·e = 0`,
-//!   yet `xᵀ·∫ J·B·x` is of that sign. So the map is one-to-one, and
-//!   `det J` has the sign of `det B`, since a definite matrix's
-//!   determinant is positive. On a chart whose two directions run nearly
-//!   along each other (a screw's wall, whose sections and helices meet at
-//!   about the angle that it climbs at), the cones of the gradients are
-//!   apart only where neither turns by that angle. A region so small may be
-//!   narrower than the band, and nothing would read a crossing in it. The
-//!   two turn together there, and this test asks only that they turn by
-//!   less than a right angle or so.
+//!   Or where the partials turn together (`LinePatchRead::Turning`): the
+//!   matrix of the two gradients, times one fixed matrix, is shown definite
+//!   over the region (`Walk::turn_together`, which holds the proof). On a
+//!   chart whose two directions run nearly along each other (a screw's
+//!   wall, whose sections and helices meet at about the angle that it
+//!   climbs at), the cones are apart only where neither gradient turns by
+//!   that angle, on regions that may be narrower than the band; there the
+//!   two turn together, and by less than a right angle or so is enough.
 //! - **Exactly one** where, one-to-one, the image of the region's
 //!   boundary under `(r₁, r₂)` winds round the origin, read by the parity
 //!   of a ray from it ([`boundary_parity`]): the boundary's rows (each
@@ -261,7 +254,7 @@ const CUTS: [(Fraction, bool); 4] = [
 // work-bound: construction — the crossing is found by another ray or in a halved cell, whose region is the one placed
 const ROW_DEPTH: usize = 48;
 
-/// **One crossing of the line with the chart** ([`read`]).
+/// **One crossing of the line with the chart** ([`read_on`]).
 #[derive(Clone, Copy, Debug)]
 pub struct PatchCrossing<T> {
     /// The line's parameters the crossing's region spans along it,
@@ -307,7 +300,7 @@ impl<T: Real> Advance<T> {
     }
 }
 
-/// **A stretch of the line the arm did not read** ([`read`]): the line's
+/// **A stretch of the line the arm did not read** ([`read_on`]): the line's
 /// parameters an unread region spans, and why.
 #[derive(Clone, Copy, Debug)]
 pub struct Unread<T> {
@@ -317,7 +310,7 @@ pub struct Unread<T> {
     pub fault: MeetFault,
 }
 
-/// **The arm's refusal** ([`read`]).
+/// **The arm's refusal** ([`read_on`]).
 #[derive(Clone, Debug)]
 pub enum PatchRefusal<T> {
     /// The crossings found and the stretches not read. A found crossing's
@@ -624,7 +617,7 @@ enum Grown<T> {
     Open,
 }
 
-/// The walk over the chart's regions ([`read`]).
+/// The walk over the chart's regions ([`read_on`]).
 struct Walk<T: Real> {
     frame: Frame<T>,
     span: (T, T),
@@ -742,13 +735,17 @@ impl<T: Decide> Walk<T> {
     /// **The region's own two planes through the line**: their unit
     /// normals, the first the way that the region's points spread least
     /// about, seen along the line. A region that the line runs along is
-    /// thin that way, and in no other, so it is read clear, or within the
-    /// band, at the size where it is flat to the band. The directions are
+    /// thin that way, and in no other, so it is read clear at the size where
+    /// it is flat to the band. The directions are
     /// places: a turn of the frame about the line, by any angle. Any unit
     /// `n` square to the line reads soundly: a point's distance from the
     /// line is at least `|n·(S − q)|`, so a hull past the band along `n` is
     /// past it from the line. The two are the frame's own turned, unit and
     /// square to the line to the rounding that those are.
+    ///
+    /// They read a region clear and never within the band: a region that
+    /// the line's own two planes do not hold may have a part, or a growth
+    /// of one, that reads the crossing.
     fn own_across(&self, region: &Region<T>) -> impl Iterator<Item = Vec3<T>> + use<T> {
         let Frame { n1, n2, .. } = self.frame;
         let seen: Vec<[f64; 2]> = self
@@ -858,14 +855,17 @@ impl<T: Decide> Walk<T> {
     }
 
     /// **The turning test** (module docs): the sign of `det B`, where `J·B`
-    /// is shown definite over every part.
+    /// is shown definite over every part: `J` the matrix of the two gradients
+    /// and `B` any fixed one that turns the residuals' plane onto the chart's.
     ///
     /// Why that is one-to-one: a region is a rectangle, so the chord `e`
     /// of two of its points lies in it. `J` is enclosed over all of it, the
     /// hulls being met over every part, and `B` is one matrix for the whole
     /// of it, with `det B` proved off zero, so `e = B·x` for some `x ≠ 0`.
     /// Along the chord `x·(J·B)·x` keeps one sign and is never zero, and it
-    /// is the rate of `x·(r₁, r₂)`, so the two ends have not one image. Only
+    /// is the rate of `x·(r₁, r₂)`, so the two ends have not one image. And
+    /// `det J` has the sign of `det B`, a definite matrix's determinant being
+    /// positive. Only
     /// the symmetric part of `J·B` is in `x·(J·B)·x`, and it is definite
     /// where its entries `a`, `b` on the diagonal are of one sign and the
     /// other's square is less than `a·b`.
@@ -1319,22 +1319,6 @@ fn row_parity<T: Decide>(
     Some(a ^ b)
 }
 
-/// **The line's crossings of `chart` over the line's parameters `span`**
-/// (module docs), in no order: the table's placement orders them.
-///
-/// # Errors
-///
-/// [`PatchRefusal`]: the stretches not read, with the crossings found, or
-/// the whole reading.
-pub fn read<T: Decide>(
-    line: &geom::Line<T>,
-    span: (T, T),
-    chart: &NurbsSurface<T>,
-    band: Band,
-) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
-    read_measured(line, span, chart, band, &mut Measure::default())
-}
-
 /// **Why a found crossing's closing stopped** (the walk's `closed`).
 #[derive(Clone, Copy, Debug)]
 pub enum Closing {
@@ -1375,11 +1359,17 @@ pub struct Measure {
     pub overlaps: usize,
 }
 
-/// [`read`], counting what it cost into `measure`.
+/// **The line's crossings of `chart` over the line's parameters `span`**
+/// (module docs), in no order, read over every cell of the chart: the
+/// table's placement orders them. What it cost is counted into `measure`.
+///
+/// It says nothing to a screw's guard; a face's line is read by
+/// [`read_on`].
 ///
 /// # Errors
 ///
-/// As [`read`]'s.
+/// [`PatchRefusal`]: the stretches not read, with the crossings found, or
+/// the whole reading.
 pub fn read_measured<T: Decide>(
     line: &geom::Line<T>,
     span: (T, T),
@@ -1405,18 +1395,20 @@ pub fn read_measured<T: Decide>(
     )
 }
 
-/// **[`read`] on `surface`'s chart, by what is known of it**: a screw's
-/// wall is read over the parts of it that its flat section leaves within
-/// the band of the line
+/// **The line's crossings of `surface`'s chart over `span`, by what is
+/// known of it**: a screw's wall is read over the parts of it that its flat
+/// section leaves within the band of the line
 /// ([`geom::surfaces::screw_fit::ScrewNet::near_line`]), each the stored
-/// net's own cell read as any other is. The rest is proved past the band
-/// from the line, which is what the walk's own first test would read of
-/// it. Any other chart is walked whole, and so is a wall whose section
+/// net's own cell read as any other is. Every other part is proved further
+/// than the band from the line over the span, so it holds no crossing. The
+/// walk of every cell ([`read_measured`]) may call a region there a stretch
+/// before it is shown clear, so the section may answer where that walk
+/// refuses. Any other chart is walked whole, and so is a wall whose section
 /// does not answer, which is reported.
 ///
 /// # Errors
 ///
-/// As [`read`]'s, and a surface with no spline chart.
+/// As [`read_measured`]'s, and a surface with no spline chart.
 pub fn read_on<T: Decide>(
     line: &geom::Line<T>,
     span: (T, T),
@@ -1441,8 +1433,9 @@ pub fn read_on_measured<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         return Err(PatchRefusal::Whole(MeetFault::Desync));
     };
-    if let Some(near) = near_parts(line, span, surface, band) {
-        let cells = Cells::about_parts(chart, about(line), &near).ok_or_else(uncut)?;
+    let near = near_parts(line, span, surface, band)
+        .and_then(|near| Cells::about_parts(chart, about(line), &near));
+    if let Some(cells) = near {
         return walk(line, span, cells, chart, band, measure);
     }
     geom::surfaces::screw::screw_took_general_route(surface, "a line across a face");
@@ -1529,7 +1522,7 @@ impl<T: Decide> Cells<T> {
     }
 }
 
-/// The walk of [`read`] over `cells` of `chart`.
+/// The walk of a line over `cells` of `chart`.
 fn walk<T: Decide>(
     line: &geom::Line<T>,
     span: (T, T),
@@ -1869,6 +1862,16 @@ mod rows {
             }
         }
         NurbsSurface::new(knots(1), knots(2), control, vec![1.0; 6]).unwrap()
+    }
+
+    /// Every cell of the chart read, its cost let go.
+    fn read<T: Decide>(
+        line: &geom::Line<T>,
+        span: (T, T),
+        chart: &NurbsSurface<T>,
+        band: Band,
+    ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
+        read_measured(line, span, chart, band, &mut Measure::default())
     }
 
     fn line(o: [f64; 3], d: [f64; 3]) -> geom::Line<f64> {

@@ -723,8 +723,7 @@ impl<T: Decide> Cell<T> {
     /// **One cell of a chart's cut ([`Cut::of`]), without the rest**: the
     /// one between the `i`-th breakpoint along `u` and the next, and the
     /// `j`-th along `v` and the next. Its control points are the polar
-    /// form's values at the cell's own knots, each step a [`blend`] at a
-    /// ratio in `[0, 1]`, as every insertion's is. `None` where the chart
+    /// form's values at the cell's own knots. `None` where the chart
     /// has no such cell, or a knot has no value.
     pub(crate) fn of_chart(
         chart: &NurbsSurface<T>,
@@ -734,7 +733,7 @@ impl<T: Decide> Cell<T> {
         let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (pu, pv) = (ku.degree(), kv.degree());
         let (_, nv) = chart.control_counts();
-        let ((fu, u), (fv, v)) = (piece_knots(ku, i)?, piece_knots(kv, j)?);
+        let (u, v) = (piece(ku, i)?, piece(kv, j)?);
         let homogeneous = |a: usize, b: usize| -> Option<Control<T>> {
             let k = a * nv + b;
             let (p, w) = (*chart.control().get(k)?, *chart.weights().get(k)?);
@@ -743,20 +742,20 @@ impl<T: Decide> Cell<T> {
         };
         let rows: Vec<Vec<Control<T>>> = (0..=pu)
             .map(|a| {
-                let row = (0..=pv).map(|b| homogeneous(fu + a, fv + b));
-                Some(piece_controls(&v, &row.collect::<Option<Vec<_>>>()?))
+                let row = (0..=pv).map(|b| homogeneous(u.0 + a, v.0 + b));
+                piece_row(kv, v, &row.collect::<Option<Vec<_>>>()?)
             })
             .collect::<Option<_>>()?;
         let mut net = vec![[T::zero(); 4]; (pu + 1) * (pv + 1)];
         for b in 0..=pv {
             let column: Vec<Control<T>> = rows.iter().map(|r| r[b]).collect();
-            for (a, h) in piece_controls(&u, &column).into_iter().enumerate() {
+            for (a, h) in piece_row(ku, u, &column)?.into_iter().enumerate() {
                 net[a * (pv + 1) + b] = h;
             }
         }
-        let ends = |knots: &[T], p: usize| (knots[p - 1].value_channel(), knots[p].value_channel());
-        let ((u0, u1), (v0, v1)) = (ends(&u, pu), ends(&v, pv));
-        let sound = u0 < u1 && v0 < v1 && net.iter().all(|h| !h[3].is_poison());
+        let ends = |(a, b): (T, T)| (a.value_channel(), b.value_channel());
+        let ((u0, u1), (v0, v1)) = (ends(u.1), ends(v.1));
+        let sound = pu > 0 && pv > 0 && u0 < u1 && v0 < v1 && net.iter().all(|h| !h[3].is_poison());
         sound.then_some(Self {
             rect: [u0, u1, v0, v1],
             net,
@@ -1017,36 +1016,34 @@ pub(crate) fn refined<T: Decide>(
     unread(row)
 }
 
-/// The knots that a spline's `i`-th nonempty piece reads, `2p` of them
-/// with the piece between the `p`-th and the next, and the index of its
-/// first pole.
-fn piece_knots<T: Decide>(knots: &Knots<T>, i: usize) -> Option<(usize, Vec<T>)> {
-    let p = knots.degree();
+/// A spline's `i`-th nonempty piece: the index of its first pole, and the
+/// two knots that it stands between.
+fn piece<T: Decide>(knots: &Knots<T>, i: usize) -> Option<(usize, (T, T))> {
     // The last knot of the breakpoint's run starts the piece.
-    let before: usize = knots.runs().take(i + 1).map(|(_, m)| m).sum();
-    let start = before.checked_sub(p + 1)?;
-    let own = knots.values().get(before.checked_sub(p)?..before + p)?;
-    (p > 0).then(|| (start, own.to_vec()))
+    let next: usize = knots.runs().take(i + 1).map(|(_, m)| m).sum();
+    let first = next.checked_sub(knots.degree() + 1)?;
+    let ends = (*knots.values().get(next - 1)?, *knots.values().get(next)?);
+    Some((first, ends))
 }
 
-/// The control points of a spline's piece as a Bézier curve: `poles` on
-/// the knots [`piece_knots`] answers.
-fn piece_controls<T: Decide>(knots: &[T], poles: &[Control<T>]) -> Vec<Control<T>> {
-    let p = poles.len() - 1;
-    let (lo, hi) = (knots[p - 1], knots[p]);
-    (0..=p)
-        .map(|k| {
-            let mut d = poles.to_vec();
-            for r in 1..=p {
-                let at = if r <= k { hi } else { lo };
-                for j in (r..=p).rev() {
-                    let (a, b) = (knots[j - 1], knots[j + p - r]);
-                    d[j] = blend(d[j - 1], d[j], (at - a) / (b - a));
-                }
-            }
-            d[p]
+/// The control points of that piece as a Bézier curve, from its own
+/// `poles` ([`geom_core::spline::pieces::span_row`], channel by channel).
+fn piece_row<T: Decide>(
+    knots: &Knots<T>,
+    (first, ends): (usize, (T, T)),
+    poles: &[Control<T>],
+) -> Option<Vec<Control<T>>> {
+    let channels: Vec<Vec<T>> = (0..4)
+        .map(|c| {
+            let row: Vec<T> = poles.iter().map(|h| h[c]).collect();
+            geom_core::spline::pieces::span_row(&row, knots.values(), first, ends)
         })
-        .collect()
+        .collect::<Option<_>>()?;
+    Some(
+        (0..poles.len())
+            .map(|k| core::array::from_fn(|c| channels[c][k]))
+            .collect(),
+    )
 }
 
 /// **The held breakpoint for a knot's `f64` value**: the first run, in

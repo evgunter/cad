@@ -188,20 +188,12 @@ fn meets_what_newton_does(
     read: &Result<Vec<PatchCrossing<f64>>, PatchRefusal<f64>>,
 ) -> Result<usize, String> {
     let chart = surface.spline_chart().unwrap();
-    let net = surface.approx().unwrap().screw_net().unwrap();
     let (crossings, unread) = match read {
         Ok(found) => (found.as_slice(), [].as_slice()),
         Err(PatchRefusal::Stretches { found, unread }) => (found.as_slice(), unread.as_slice()),
         Err(PatchRefusal::Whole(_)) => return Ok(0),
     };
-    let point = |x: f64| Interval::from_bounds(x, x);
-    let near = net
-        .near_line(
-            (line.origin.map(point), line.dir.get().map(point)),
-            span,
-            band.escalate(),
-        )
-        .unwrap();
+    let near = kept(line, span, surface, band.escalate());
     let ku = chart.knot_values_u().breakpoint_values().unwrap();
     let kv = chart.knot_values_v().breakpoint_values().unwrap();
     let across = |(a, b): (f64, f64)| [0.1, 0.5, 0.9].map(|x| a + (b - a) * x);
@@ -252,55 +244,167 @@ fn alongside(a: &[Unread<f64>], b: &[Unread<f64>], band: Band) -> bool {
     })
 }
 
-/// *Red where* the section drops a part that the line crosses or runs
-/// beside, a part's own cell is not the chart's, or a region is taken for
-/// one-to-one that is not.
-#[test]
-fn the_section_reads_what_the_walk_of_every_turn_does() {
-    let mut rng = fuzz::start("a line against a screw's wall");
-    let mut met = 0;
-    let (mut crossed, mut whole, mut near) = (0, Measure::default(), Measure::default());
-    for _ in 0..fuzz::scaled(24) {
-        let turns = rng.range(0.4, 5.0);
-        let (surface, s) = any_wall(&mut rng, turns);
-        let chart = surface.spline_chart().unwrap();
-        for _ in 0..12 {
-            let line = any_line(&mut rng, &surface, &s);
-            let eps = [1.0e-6, 1.0e-9, 1.37e-12][rng.below(3)];
-            let band = Band::linear_at(Tol::witness(), eps).unwrap();
-            let span = (rng.range(-0.03, 0.0), rng.range(0.0, 0.03));
-            let every = read_measured(&line, span, chart, band, &mut whole);
-            let (own, general) =
-                general_routes_of(|| read_on_measured(&line, span, &surface, band, &mut near));
-            assert!(general.is_empty(), "the section answers: {general:?}");
-            let what = || {
-                format!("{line:?} over {span:?} at {eps:e} against {s:?}: {every:?} for {own:?}")
-            };
-            match (&every, &own) {
-                (Ok(_), Ok(_)) => {}
-                (
-                    Err(PatchRefusal::Stretches { unread: a, .. }),
-                    Err(PatchRefusal::Stretches { unread: b, .. }),
-                ) => assert!(alongside(a, b, band) && alongside(b, a, band), "{}", what()),
-                (Err(PatchRefusal::Whole(_)), _) => continue,
-                _ => panic!("{}", what()),
+/// The parts of the chart, as places along `u` and `v`, that the section
+/// keeps for `line`.
+fn kept(
+    line: &geom::Line<f64>,
+    over: (f64, f64),
+    surface: &Surface<f64>,
+    within: f64,
+) -> Vec<(usize, usize)> {
+    let net = surface.approx().unwrap().screw_net().unwrap();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let line = (line.origin.map(point), line.dir.get().map(point));
+    net.near_line(line, over, within).expect("finite")
+}
+
+/// Whether a stretch that the section's walk does not have is one of a part
+/// that the section left out: such a part passes the stretch, and no point
+/// of one there is within the band of the line.
+fn left_out(
+    stretch: &Unread<f64>,
+    line: &geom::Line<f64>,
+    over: (f64, f64),
+    surface: &Surface<f64>,
+    band: Band,
+) -> bool {
+    let chart = surface.spline_chart().unwrap();
+    let kept = kept(line, over, surface, band.escalate());
+    let ku = chart.knot_values_u().breakpoint_values().unwrap();
+    let kv = chart.knot_values_v().breakpoint_values().unwrap();
+    let (o, d) = (line.origin, line.dir.get());
+    let mut passes = false;
+    for i in 0..ku.len() - 1 {
+        for j in 0..kv.len() - 1 {
+            if kept.binary_search(&(i, j)).is_ok() {
+                continue;
             }
-            met += meets_what_newton_does(&line, span, &surface, band, &own)
-                .unwrap_or_else(|e| panic!("{e}: {}", what()));
-            let (a, b) = (found(&every), found(&own));
-            crossed += a.len();
-            assert!(
-                a.len() == b.len()
-                    && a.iter()
-                        .zip(&b)
-                        .all(|(a, b)| a.1 == b.1 && (a.0 - b.0).abs() <= band.escalate()),
-                "{}",
-                what()
-            );
+            let at = |(a, b): (f64, f64), k: u32| a + (b - a) * f64::from(k) / 24.0;
+            let feet: Vec<(f64, f64)> = (0..=24)
+                .flat_map(|a| (0..=24).map(move |b| (a, b)))
+                .map(|(a, b)| {
+                    let p = chart.eval(at((ku[i], ku[i + 1]), a), at((kv[j], kv[j + 1]), b));
+                    let t = (p - o).dot(d);
+                    (t, (p - (o + d * t.clamp(over.0, over.1))).norm())
+                })
+                .collect();
+            let (lo, hi) = feet
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (t, _)| {
+                    (lo.min(*t), hi.max(*t))
+                });
+            passes |= lo <= stretch.window.1 && stretch.window.0 <= hi;
+            if feet.iter().any(|(_, off)| *off <= band.escalate()) {
+                return false;
+            }
         }
     }
-    assert!(crossed > 0 && met > 0, "no line crossed a wall");
-    eprintln!("{crossed} crossings; {whole:?} whole, {near:?} by the section");
+    passes
+}
+
+/// What a sweep of lines read.
+#[derive(Default, Debug)]
+struct Read {
+    met: usize,
+    crossed: usize,
+    left_out: usize,
+    whole: Measure,
+    near: Measure,
+}
+
+/// One line read by the section and over every turn. Every crossing that
+/// the walk of every turn finds, the section finds, on the same side; what
+/// the section finds Newton's method does; and a stretch that the section
+/// leaves out is one of a part that stands further than the band from the
+/// line, which the longer walk may stop on before it shows it clear.
+fn read_both(
+    line: &geom::Line<f64>,
+    span: (f64, f64),
+    eps: f64,
+    (surface, s): &(Surface<f64>, SweptByScrew<f64>),
+    read: &mut Read,
+) {
+    let chart = surface.spline_chart().unwrap();
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+    let every = read_measured(line, span, chart, band, &mut read.whole);
+    let (own, general) =
+        general_routes_of(|| read_on_measured(line, span, surface, band, &mut read.near));
+    assert!(general.is_empty(), "the section answers: {general:?}");
+    let what = || {
+        format!(
+            "{line:?} over {span:?} at {eps:e} against {s:?}: {every:?} for {own:?}; {}",
+            fuzz::replay()
+        )
+    };
+    read.met += meets_what_newton_does(line, span, surface, band, &own)
+        .unwrap_or_else(|e| panic!("{e}: {}", what()));
+    let unread = |read: &Result<_, PatchRefusal<f64>>| match read {
+        Err(PatchRefusal::Stretches { unread, .. }) => Some(unread.clone()),
+        Err(PatchRefusal::Whole(_)) => None,
+        Ok::<Vec<PatchCrossing<f64>>, _>(_) => Some(Vec::new()),
+    };
+    // A walk of every turn that runs out of cells says nothing to hold the
+    // section to.
+    let Some(every_unread) = unread(&every) else {
+        return;
+    };
+    let own_unread = unread(&own).unwrap_or_else(|| panic!("refused whole: {}", what()));
+    assert!(alongside(&own_unread, &every_unread, band), "{}", what());
+    for stretch in &every_unread {
+        if !alongside(core::slice::from_ref(stretch), &own_unread, band) {
+            let over = (
+                span.0 - 2.0 * band.escalate(),
+                span.1 + 2.0 * band.escalate(),
+            );
+            assert!(
+                left_out(stretch, line, over, surface, band),
+                "{stretch:?} is not told: {}",
+                what()
+            );
+            read.left_out += 1;
+        }
+    }
+    let (a, b) = (found(&every), found(&own));
+    read.crossed += a.len();
+    assert!(
+        a.iter().all(|a| b
+            .iter()
+            .any(|b| a.1 == b.1 && (a.0 - b.0).abs() <= band.escalate())),
+        "{}",
+        what()
+    );
+}
+
+/// The label of the sweep below, which a seed is mixed with.
+const SWEEP: &str = "a line against a screw's wall";
+
+/// `walls` walls and a dozen lines at each, all drawn, those that `asks`
+/// picks read.
+fn sweep(rng: &mut Rng, walls: usize, asks: impl Fn(usize) -> bool) -> Read {
+    let mut read = Read::default();
+    for wall in 0..walls {
+        let turns = rng.range(0.4, 5.0);
+        let wall_of = any_wall(rng, turns);
+        for k in 0..12 {
+            let line = any_line(rng, &wall_of.0, &wall_of.1);
+            let eps = [1.0e-6, 1.0e-9, 1.37e-12][rng.below(3)];
+            let span = (rng.range(-0.03, 0.0), rng.range(0.0, 0.03));
+            if asks(12 * wall + k) {
+                read_both(&line, span, eps, &wall_of, &mut read);
+            }
+        }
+    }
+    read
+}
+
+/// *Red where* the section drops a part that the line crosses, a part's own
+/// cell is not the chart's, or a region is taken for one-to-one that is
+/// not.
+#[test]
+fn the_section_reads_what_the_walk_of_every_turn_does() {
+    let read = sweep(&mut fuzz::start(SWEEP), fuzz::scaled(24), |_| true);
+    assert!(read.crossed > 0 && read.met > 0, "no line crossed a wall");
+    println!("{read:?}");
 }
 
 /// Lines from inside a rod out through its thread, at the coarsest
@@ -416,4 +520,152 @@ fn what_the_section_drops_stands_off_the_line() {
             }
         }
     }
+}
+
+/// A wall drawn wider than [`any_wall`] draws one: a climb from a hundredth
+/// of the radius to thirty times it, up to forty turns, up to a hundred
+/// metres from the origin.
+fn any_reach(rng: &mut Rng) -> Option<(Surface<f64>, SweptByScrew<f64>, f64)> {
+    let turns = [rng.range(0.05, 1.0), rng.range(1.0, 6.0), 40.0][rng.below(3)];
+    let off = [0.0, 0.05, 1.0, 100.0][rng.below(4)];
+    let axis = any_way(rng);
+    let (out, _) = axis.orthonormal_basis();
+    let frame = Frame::new(Point3::origin() + any_way(rng) * off, axis, out);
+    let hand = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+    let far = rng.log_uniform(5.0e-4, 5.0e-2);
+    let climb = hand * far * rng.log_uniform(1.0e-2, 30.0);
+    let screw = Screw { frame, climb };
+    let line = |a: (f64, f64, f64), b: (f64, f64, f64)| {
+        let (a, b) = (frame.at_local(a), frame.at_local(b));
+        let d = b - a;
+        (Curve3::line(a, UnitVec3::squared(d)), (0.0, d.norm()))
+    };
+    let size = (climb.abs() * rng.range(0.1, 0.45)).min(0.8 * far);
+    let (curve, span) = match rng.below(5) {
+        0 => line((far, 0.0, 0.0), (far - size, 0.0, size * 0.6)),
+        1 => line((far, 0.0, 0.0), (far, 0.0, size)),
+        2 => line((-0.3 * far, 0.2 * far, 0.0), (far, 0.2 * far, 0.0)),
+        3 => line((-far, 0.0, 0.0), (0.7 * far, 0.0, 0.0)),
+        _ => {
+            let from = rng.range(0.0, 3.0);
+            let across = if rng.below(2) == 0 {
+                frame.v_ref()
+            } else {
+                axis
+            };
+            let radius = geom_core::Size::fixture(size.min(0.4 * far));
+            let at = frame.at_local((far, 0.0, 0.0));
+            (
+                Curve3::circle(at, across, radius, frame.u_ref()),
+                (from, from + rng.range(0.5, 3.0)),
+            )
+        }
+    };
+    let s = SweptByScrew {
+        screw,
+        curve,
+        span,
+        rise: climb.abs() * turns,
+    };
+    // A draw that no fit is made of says nothing of a line against one.
+    let tol = Tol::witness();
+    let section = fit_section(&s, tol).ok()?;
+    let spans = turn_spans(&s.screw, s.rise, section.reach(), tol).ok()?;
+    let spec = wall(&s, &section, spans).ok()?;
+    let surface = Surface::Approx(Arc::new(geom::ApproxSurface::new(spec)));
+    Some((surface, s, off))
+}
+
+/// **A part that a line comes within reach of is listed**: a line put a
+/// millionth nearer than what is asked to a point of the wall, a corner, an
+/// edge or the inside of a part, off it along the wall's normal, the axis,
+/// out from the axis or any way, its stretch ending at the point's foot or
+/// running past it. *Red where* a part's reach leaves out how far the
+/// turned section's hull comes in or goes out past its poles, or the half
+/// of the climb over a span; or a stretch is read as ending short.
+#[test]
+fn a_part_that_a_line_comes_near_is_listed() {
+    let mut rng = fuzz::start("a line at the reach of a part");
+    let (mut walls, mut few) = (0, 0);
+    let mut asked = 0;
+    while walls < fuzz::scaled(60) {
+        let Some((surface, s, off)) = any_reach(&mut rng) else {
+            continue;
+        };
+        walls += 1;
+        let chart = surface.spline_chart().unwrap();
+        let ku = chart.knot_values_u().breakpoint_values().unwrap();
+        let kv = chart.knot_values_v().breakpoint_values().unwrap();
+        for _ in 0..400 {
+            let last = kv.len() - 2;
+            let (i, j) = (
+                rng.below(ku.len() - 1),
+                [0, last, rng.below(last + 1)][rng.below(3)],
+            );
+            let mut place = |a: f64, b: f64| match rng.below(4) {
+                0 => a,
+                1 => b,
+                _ => rng.range(a, b),
+            };
+            let (u, v) = (place(ku[i], ku[i + 1]), place(kv[j], kv[j + 1]));
+            let jet = chart.ders(u, v);
+            let (p, axis) = (jet.point, s.screw.frame.axis());
+            let out = p - s.screw.frame.origin();
+            let mixed = |rng: &mut Rng| {
+                jet.du.normalize() * rng.range(-1.0, 1.0)
+                    + jet.dv.normalize() * rng.range(-1.0, 1.0)
+            };
+            let d = match rng.below(7) {
+                0 => any_way(&mut rng),
+                1 => axis,
+                2 => axis + any_way(&mut rng) * rng.log_uniform(1.0e-9, 1.0e-2),
+                3 => jet.dv,
+                4 => jet.du,
+                5 => axis.cross(out),
+                _ => mixed(&mut rng).normalize() + any_way(&mut rng) * rng.log_uniform(1.0e-6, 1.0),
+            }
+            .normalize();
+            let n = match rng.below(4) {
+                0 => jet.du.cross(jet.dv).normalize(),
+                1 => axis,
+                2 => axis.cross(axis.cross(out)),
+                _ => any_way(&mut rng),
+            } * [1.0, -1.0][rng.below(2)];
+            let n = n - d * n.dot(d);
+            if n.norm() <= 1.0e-9 {
+                continue;
+            }
+            let n = n.normalize();
+            // About an axis far off, `f64` holds the point to less.
+            let within = rng.log_uniform(1.0e-11, 1.0e-3).max(off * 1.0e-12);
+            let hair = 1.0e-6 + off * 1.0e-14 / within;
+            let t = rng.range(-0.05, 0.05);
+            // The end of the stretch, short of the foot by a share of what
+            // is asked.
+            let short = [0.0, 0.0, 0.6][rng.below(3)];
+            let reach = within * (1.0 - hair) * (1.0_f64 - short * short).sqrt();
+            let gap = within * (1.0 - hair) * short;
+            let origin = p + n * reach - d * t;
+            let long = rng.log_uniform(1.0e-9, 0.1);
+            let over = match rng.below(3) {
+                0 => (t + gap, t + gap + long),
+                1 => (t - gap - long, t - gap),
+                _ => (t - long, t + long),
+            };
+            let line = geom::Line {
+                origin,
+                dir: UnitVec3::squared(d),
+            };
+            let near = kept(&line, over, &surface, within);
+            asked += 1;
+            few += usize::from(near.len() * 20 < (ku.len() - 1) * (kv.len() - 1));
+            assert!(
+                near.binary_search(&(i, j)).is_ok(),
+                "part ({i}, {j}) is left out at ({u}, {v}), {within:e} asked of {line:?} \
+                 over {over:?} against {s:?}; {}",
+                fuzz::replay()
+            );
+        }
+    }
+    println!("{asked} asked, under a twentieth listed of {few}");
 }

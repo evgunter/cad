@@ -37,12 +37,13 @@ use geom_core::interval::{certified_hi, max_bound, middle_of};
 use geom_core::{Bounds, Interval, Point3, Real, Vec3, bracket_mid};
 
 use super::{
-    C, DEGREE, ScrewNet, blossom, cis, greville, int, mul, point, points, scale, size, sub,
-    unit_knots, up, up_mul,
+    C, DEGREE, ScrewNet, cis, greville, int, mul, point, points, scale, size, sub, unit_knots, up,
+    up_mul,
 };
 
 /// One span of the section, as a line is read against it at any height.
-struct Part {
+#[derive(Clone, Debug)]
+pub(super) struct Part {
     /// Its place among the section's spans.
     at: usize,
     /// How far from the axis its points are, at least and at most.
@@ -69,16 +70,16 @@ fn down(x: Interval) -> f64 {
     x.ends().map_or(f64::NEG_INFINITY, |e| e.lo())
 }
 
-/// The control points of a spline's piece on the span that starts at knot
-/// `span`, `knots` and `row` as [`blossom`] takes them.
-fn bezier(knots: &[Interval], span: usize, row: &[C<Interval>]) -> Vec<C<Interval>> {
-    let (lo, hi) = (knots[span], knots[span + 1]);
-    (0..=DEGREE)
-        .map(|k| {
-            let args: [_; DEGREE] = core::array::from_fn(|i| Some(if i < k { hi } else { lo }));
-            blossom(knots, span, row, &args)
-        })
-        .collect()
+/// The control points of a spline's piece on its `first`-th span, from the
+/// `DEGREE + 1` poles `row` of that span
+/// ([`geom_core::spline::pieces::span_row`], across and across).
+fn bezier(knots: &[Interval], first: usize, row: &[C<Interval>]) -> Option<Vec<C<Interval>>> {
+    let ends = (*knots.get(first + DEGREE)?, *knots.get(first + DEGREE + 1)?);
+    let one = |of: fn(&C<Interval>) -> Interval| {
+        let row: Vec<Interval> = row.iter().map(of).collect();
+        geom_core::spline::pieces::span_row(&row, knots, first, ends)
+    };
+    Some(one(|q| q.0)?.into_iter().zip(one(|q| q.1)?).collect())
 }
 
 impl Line {
@@ -112,8 +113,13 @@ impl Line {
 }
 
 impl ScrewNet {
-    /// The section's spans ([`Part`]).
-    fn parts(&self) -> Vec<Part> {
+    /// The section's spans ([`Part`]), or `None` where one has no size.
+    fn parts(&self) -> Option<&[Part]> {
+        self.parts.get_or_init(|| self.parts_read()).as_deref()
+    }
+
+    /// What [`Self::parts`] holds.
+    fn parts_read(&self) -> Option<Vec<Part>> {
         // One span of the turn, turned back by half of what it turns.
         let even: Vec<C<Interval>> = (0..=DEGREE)
             .map(|j| {
@@ -123,7 +129,7 @@ impl ScrewNet {
                 )
             })
             .collect();
-        let turn = bezier(&unit_knots(), DEGREE, &even);
+        let turn = bezier(&unit_knots(), 0, &even)?;
         let grown = turn.iter().map(|e| size(*e)).fold(0.0, max_bound);
         // Its hull is no nearer the axis than along the middle's direction.
         let least = turn.iter().map(|e| down(e.0)).fold(f64::INFINITY, f64::min);
@@ -131,7 +137,7 @@ impl ScrewNet {
         let half = self.climb().abs() / point(2.0);
         (0..self.section.len() - DEGREE)
             .map(|at| {
-                let poles = bezier(&held, at + DEGREE, &self.section[at..=at + DEGREE]);
+                let poles = bezier(&held, at, &self.section[at..=at + DEGREE])?;
                 // Any middle will do: the control polygon's is near it.
                 let one = |f: fn(C<Interval>) -> Interval| {
                     let (a, b) = (poles[DEGREE / 2], poles[DEGREE / 2 + 1]);
@@ -155,12 +161,13 @@ impl ScrewNet {
                     0.0
                 };
                 let far = poles.iter().map(|q| size(*q)).fold(0.0, max_bound);
-                Part {
+                let part = Part {
                     at,
                     out: (near, up_mul(far, grown)),
                     middle,
                     radius: certified_hi((point(across).powi(2) + half.powi(2)).sqrt()),
-                }
+                };
+                (part.radius.is_finite() && part.out.1.is_finite()).then_some(part)
             })
             .collect()
     }
@@ -188,17 +195,14 @@ impl ScrewNet {
         };
         let skewed = (point(1.0) + point(self.skew)).sqrt();
         let off = up(certified_hi(point(within) * skewed), self.net_sup);
-        let parts = self.parts();
+        let parts = self.parts()?;
         let known = [x, y, z, rate[0], rate[1], rate[2]]
             .into_iter()
             .all(|x| x.is_certified() && x.is_bounded())
             && over.0.is_finite()
             && over.1.is_finite()
             && over.0 <= over.1
-            && off.is_finite()
-            && parts
-                .iter()
-                .all(|p| p.radius.is_finite() && p.out.1.is_finite());
+            && off.is_finite();
         if !known {
             return None;
         }
