@@ -172,7 +172,7 @@ impl Meridian<Interval> {
 #[must_use]
 pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> f64 {
     match surface {
-        Surface::Spheroid { radii, .. } => off_spheroid(*radii, rho, h),
+        Surface::Spheroid { radii, .. } => low_end(off_spheroid(*radii, rho.powi(2), h)).max(0.0),
         _ => Meridian::of(surface).map_or(0.0, |meridian| meridian.off(rho, h)),
     }
 }
@@ -194,30 +194,46 @@ pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
     }
 }
 
-/// **The distance from every point of `(rho, h)` to a spheroid of `radii`,
-/// from below**: `ρ` the distance from its axis, `h` the height along it
-/// from its centre.
+/// **A point's distance from a spheroid of `radii`, from below**, and exact
+/// to first order on both sides of it; `rho_sq` the square of its distance
+/// from the axis, `h` its height along it from the centre. The distance
+/// itself is a root of a quartic. Never certainly past zero where the point
+/// is on the spheroid.
 ///
-/// `σ = √(ρ²/a² + h²/c²)` is the length of the point in the norm whose unit
-/// ball the spheroid bounds, so `|σ − 1|` is its distance from the surface
-/// in that norm, and no vector is shorter than `min(a, c)` times its length
-/// there. Outside, the spheroid also lies behind its tangent plane at the
-/// point scaled by `1/σ`, which the point stands `(σ² − 1)/((σ + 1)·|∇|)`
-/// or more before, `∇ = (ρ/a², h/c²)`: the distance to first order.
-fn off_spheroid(radii: crate::SpheroidRadii<Interval>, rho: Interval, h: Interval) -> f64 {
-    let one = Interval::from_f64(1.0);
-    let (across, along) = (rho / radii.equatorial_radius(), h / radii.polar_radius());
-    let squared = across.powi(2) + along.powi(2);
-    let scale = squared.sqrt();
-    let either = least_magnitude(scale - one) * low_end(radii.least()).max(0.0);
-    if low_end(scale) <= 1.0 {
-        return either.next_down().max(0.0);
-    }
-    let slope = ((across / radii.equatorial_radius()).powi(2)
-        + (along / radii.polar_radius()).powi(2))
-    .sqrt();
-    let before = (squared - one) / ((scale + one) * slope);
-    either.next_down().max(low_end(before))
+/// With `σ = √(ρ²/a² + h²/c²)` and `∇ = (ρ/a², h/c²)`, the point is the
+/// surface's `s = p/σ` scaled by `σ` about the centre, and the normal at `s`
+/// is `n = ∇/|∇|`, on which `s` stands `σ/|∇|` out. `m` and `M` are the
+/// lesser and the greater radius. The greatest of three, each a bound:
+/// - Outside, the spheroid lies behind its tangent plane at `s`, and `p`
+///   stands `(σ − 1)·σ/|∇|` before it, taken without its factor `σ ≥ 1`.
+/// - Inside, the spheroid holds the hull of `s` and the ball of radius `m`
+///   about the centre, so the ball of radius `(1 − σ)·m` about `p`.
+/// - Inside, it holds the ball that touches it at `s` with its least radius
+///   of curvature `R = m²/M` (a ball of that radius rolls inside, by
+///   Blaschke), and with `w = s − p = (1 − σ)·s` the point stands
+///   `R − |R·n − w|` in from that, which is at least `n·w − w²/2R` where
+///   that is positive.
+///
+/// Two quotients have no value at the centre. `|∇|` is taken with
+/// `(1 − σ)/m` more, and `|s|²` as `|p|² + M²·(1 − σ²)`, both no less than
+/// they are, equal on the surface, and defined everywhere.
+pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) -> T {
+    let (one, two) = (T::one(), T::from_f64(2.0));
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let (least, greatest) = (radii.least(), radii.greatest());
+    // `ρ²/a²` and `h²/c²`.
+    let (across, along) = (rho_sq / a.powi(2), (h / c).powi(2));
+    let short = one - (across + along);
+    let scale = (across + along).sqrt();
+    // `1 − σ`, and what of it is inside.
+    let inward = short / (one + scale);
+    let deep = inward.max(T::zero());
+    let slope = (across / a.powi(2) + along / c.powi(2)).sqrt() + deep / least;
+    let ball = inward * least;
+    let radius = least.powi(2) / greatest;
+    let reach_sq = rho_sq + h.powi(2) + greatest.powi(2) * short.max(T::zero());
+    let rolled = inward * (scale / slope - deep * reach_sq / (two * radius));
+    (T::zero() - inward / slope).max(ball).max(rolled)
 }
 
 /// **A cone's two signed forms at `p`, with their gradients**

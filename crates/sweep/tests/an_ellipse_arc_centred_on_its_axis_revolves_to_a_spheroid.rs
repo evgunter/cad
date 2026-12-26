@@ -201,14 +201,6 @@ fn a_whole_spheroid_is_at_rest() {
     at_rest("whole", &revolved("whole", lp, 0.0, Revolution::Full));
 }
 
-/// A wedge of a bud of [`a_spheroids_revolve_is_at_rest`]: a wall of four
-/// edges between two cones.
-#[test]
-fn a_wedge_of_a_bud_is_at_rest() {
-    let lp = zone::<f64>(0.0, (1.5, 1.0), 0.8);
-    at_rest("bud", &revolved("bud", lp, 0.0, Revolution::Partial(1.0)));
-}
-
 /// **A spheroid's body turned and moved is at rest**, so no reading leans on
 /// an axis of the world's: about a slanted line, by an angle no axis is
 /// taken to another by.
@@ -226,6 +218,32 @@ fn a_spheroids_body_is_at_rest_in_any_pose() {
             at_rest(name, &topo::transform_rigid(&built, &to).unwrap());
         }
     }
+}
+
+/// **A wedge's caps stand on its section's centre**: the ellipse arc gives
+/// its point at half its sweep, as a circle's arc gives its apex. The end
+/// cap's is the start's, turned.
+///
+/// Mutant: `section_centre` leaving the ellipse arc's point out.
+#[test]
+fn a_wedges_caps_read_their_sections_centre_on_the_ellipse() {
+    let (a, c) = (1.5, 1.0);
+    let vp = Profile::new(SketchPlane::xy(), vec![dome::<f64>(0.0, (a, c))])
+        .validate(tol())
+        .unwrap();
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let wedge = sweep::revolve(&vp, axis, Revolution::Partial(1.0), tol()).unwrap();
+    let caps = sweep::revolved_caps(&wedge).unwrap();
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let (r, y) = ((a + a * half) / 4.0, (c + c * half) / 4.0);
+    let start = caps.start.origin;
+    assert!(start.distance(Point3::new(r, y, 0.0)) < 1e-14, "{start:?}");
+    let end = caps.end.origin;
+    let turned = Point3::new(r * 1.0f64.cos(), y, end.z);
+    assert!(end.distance(turned) < 1e-14 && (end.z.abs() - r * 1.0f64.sin()).abs() < 1e-14);
 }
 
 /// Whether every two faces of `body` meet only where they are joined.

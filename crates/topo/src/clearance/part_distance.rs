@@ -189,10 +189,15 @@ fn least_form(forms: impl IntoIterator<Item = Interval>) -> f64 {
 /// **The box `b`'s distance to the whole carrier, from below**: the
 /// least magnitude of its signed forms ([`signed_forms`]), and its range
 /// off a carrier at a level ([`off_level`]), the greater. A carrier with
-/// no signed forms, a spheroid, is read in its meridian half-plane
-/// ([`geom::cover::off_meridian`]). Zero for any other carrier.
+/// neither, a spheroid, is read in its meridian half-plane
+/// ([`geom::cover::off_meridian`]); a spindle sheet is not read there from
+/// a box, and [`off_round_along`] reads it from a stretch. Zero for any
+/// other carrier.
 fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
     let round = || {
+        if geom::cover::Meridian::of(surface).is_some() {
+            return None;
+        }
         let frame = surface.frame()?;
         let (w, n) = (*b - frame.origin(), frame.axis_unit().get());
         let (rho, h) = (w.cross(n).norm(), w.dot(n));

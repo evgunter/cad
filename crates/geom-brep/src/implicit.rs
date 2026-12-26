@@ -275,30 +275,15 @@ impl<T: Real> SpheroidForm<T> {
     }
 }
 
-/// **A point's distance from a spheroid, from below**, and exact to
-/// first order from outside. The distance itself is a root of a quartic.
-///
-/// With `σ = √(ρ²/a² + h²/c²)`, `p` is the surface's point `p/σ` scaled by
-/// `σ` about the centre, and `σ − 1 = 2G/(σ + 1)`.
-/// - Outside (`σ ≥ 1`) the spheroid lies behind its tangent plane at
-///   `p/σ`, which `p` stands `(σ − 1)·σ/|∇G(p)|` before.
-/// - Inside, the spheroid holds the hull of `p/σ` and the ball of radius
-///   `min(a, c)` about the centre, so the ball of radius
-///   `(1 − σ)·min(a, c)` about `p`.
-///
-/// The outer bound is taken without its factor `σ ≥ 1`, so that at the
-/// centre, where `∇G = 0`, it is the lesser.
+/// **A point's distance from a spheroid, from below**
+/// ([`geom::cover::off_spheroid`]).
 pub(crate) fn spheroid_distance_below<T: Real>(
     frame: geom::Frame<T>,
     radii: geom::SpheroidRadii<T>,
     p: Point3<T>,
 ) -> T {
-    let form = SpheroidForm::at(frame, radii, p);
-    let two = T::from_f64(2.0);
-    // σ² = 2G + 1, at least zero in ℝ.
-    let scale = (two * form.g + T::one()).max(T::zero()).sqrt();
-    let past = two * form.g / (scale + T::one());
-    (past / form.grad.norm()).max(T::zero() - past * radii.least())
+    let (h, w) = axial_radial(p, frame.origin(), frame.axis());
+    geom::cover::off_spheroid(radii, w.norm_squared(), h)
 }
 
 /// The linearized implicit residual of `p` against `s`, in meters (the
@@ -1913,11 +1898,14 @@ mod tests {
     }
 
     /// **A spheroid's distance bound is under its distance everywhere, and
-    /// meets it to first order from outside**, on radii ten to one either
-    /// way, from the centre out to five times the greater radius.
+    /// meets it to first order from both sides**, on radii ten to one either
+    /// way, from the centre out to five times the greater radius and at
+    /// depths under every latitude.
     ///
-    /// Mutants: the inner bound at the greater radius, or the outer one
-    /// with its factor `σ`, each past the distance.
+    /// Mutants: the ball about the centre at the greater radius, the outer
+    /// bound with its factor `σ`, or the rolling ball at the equatorial
+    /// radius, each past the distance; the rolling ball left out, which reads
+    /// a tenth of it inside.
     #[test]
     fn a_spheroids_distance_bound_is_under_its_distance() {
         for (a, c) in STRETCHED.into_iter().chain(SPHEROID_RADII) {
@@ -1925,29 +1913,34 @@ mod tests {
             let Surface::Spheroid { frame, radii } = s else {
                 unreachable!("the row builds a spheroid")
             };
-            let below = |rho: f64, z: f64| {
+            let under = |rho: f64, z: f64, reach: f64| {
                 let p = frame.origin() + frame.u_ref() * rho + frame.axis() * z;
-                spheroid_distance_below(frame, radii, p)
+                let got = spheroid_distance_below(frame, radii, p);
+                let truth = meridian_distance((a, c), rho, z);
+                assert!(
+                    got <= truth + 1e-9 * reach,
+                    "({a}, {c}) at ({rho}, {z}): {got} past {truth}"
+                );
             };
             for i in 0..=12 {
                 for j in -6..=6 {
                     for reach in [a.min(c), a.max(c), 5.0 * a.max(c)] {
                         let (rho, z) = (reach * f64::from(i) / 12.0, reach * f64::from(j) / 6.0);
-                        let (got, truth) = (below(rho, z), meridian_distance((a, c), rho, z));
-                        assert!(
-                            got <= truth + 1e-9 * reach,
-                            "({a}, {c}) at ({rho}, {z}): {got} past {truth}"
-                        );
+                        under(rho, z, reach);
                     }
                 }
             }
             for v in latitudes() {
-                for d in [1e-6, 1e-4] {
+                for share in [0.999, 0.99, 0.95, 0.8, 0.5] {
+                    under(share * a * v.cos(), share * c * v.sin(), a.max(c));
+                }
+                for d in [1e-6f64, 1e-5, -1e-6, -1e-5] {
                     let p = s.eval(0.7, v) + s.normal(0.7, v) * d;
                     let got = spheroid_distance_below(frame, radii, p);
-                    let bend = a.max(c) / a.min(c).powi(2);
+                    let (least, most) = (a.min(c), a.max(c));
+                    let bend = 2.0 * most.powi(3) / least.powi(4);
                     assert!(
-                        (got / d - 1.0).abs() <= 2.0 * bend * d + 1e-9,
+                        (got / d.abs() - 1.0).abs() <= 2.0 * bend * d.abs() + 1e-9,
                         "{v}, {d}: {got}"
                     );
                 }

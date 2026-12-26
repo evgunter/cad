@@ -54,7 +54,9 @@ mod gauge;
 mod readings;
 pub mod stored;
 use carrier::off_meridian_line;
-pub use carrier::{Meridian, arc_forms, cone_lines, least_magnitude, off_meridian, own_size};
+pub use carrier::{
+    Meridian, arc_forms, cone_lines, least_magnitude, off_meridian, off_spheroid, own_size,
+};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
