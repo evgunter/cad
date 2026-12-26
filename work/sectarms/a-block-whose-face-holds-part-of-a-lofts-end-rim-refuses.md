@@ -2,8 +2,9 @@
 id: a-block-whose-face-holds-part-of-a-lofts-end-rim-refuses
 kind: issue
 title: A block whose side holds part of a loft's end rim, and ends partway along it, refuses the union and the difference
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -44,7 +45,7 @@ At other eps, on `7829fde035`:
 The common part refused `ResultInvalid` where the kept piece of the rim did not
 start at the rim's first vertex:
 [a described edge's stale rows](../topo/a-description-keeps-a-described-edges-stale-rows-on-a-spline-face.md)
-(closed). What still refuses has the other cause.
+(closed). What refused after that has the other cause.
 
 **`EdgeInFace { SplineFace }`** comes from the last arm of
 `crates/topo/src/boolean/slit.rs` (`conic_or_line_on`): a line that does not
@@ -53,8 +54,9 @@ the rim lies along the wall's edge.
 [The parting's row](../parting/the-parting-reads-no-edge-lying-in-a-torus-or-spline-face.md)
 (closed) left that refusal until a point on a chart could be decided. The rim
 is a side row of the wall's chart, so its place there is known in advance and
-owes no such reading. It refuses where both ends of the piece are inside the
-rim, and builds where one is a corner of it.
+owes no such reading. It refuses where the block's side ends on the rim at both
+ends, a corner of the rim included, and builds where the block runs past a
+corner.
 
 ## Other poses
 
@@ -85,3 +87,18 @@ body and the face.
   `a-straight-edge-along-part-of-a-loft-walls-side-is-not-handed-to-the-guard`,
   so one change there likely serves both rows; this one also needs the arm to
   ask.
+
+## Closed
+
+Every refusal in the table builds, at the volume that the loft's half-width
+integrates to: `crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.rs`.
+
+- **The parting** reads a chart that meets the edge's carrier along one end of
+  the chart alone (`chart_beside`, `slit.rs`). A plane holds the carrier and has
+  every control point off that end on one side of it. A loft's section plane is
+  one for its end rims. The end is the edge of the chart's domain, so the carrier
+  lies inside no face on the chart, whatever its trim.
+- **The stale rows** are TOPO's row, linked above: the doors that describe an
+  edge drop them, and the finish completes them.
+
+A line along the wall inside its chart still refuses.
