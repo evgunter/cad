@@ -266,8 +266,12 @@ impl<T: Real> Cone<T> {
 mod tests {
     use super::*;
     use crate::Surface;
+    use crate::cover::{Meridian, ParamWindow};
+    use bvh::Axis::{X, Y, Z};
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Tol};
+
+    const AXES: [bvh::Axis; 3] = [X, Y, Z];
 
     /// Walls of radius 1 that grow by 0.25 to 1.2e-7 per meter. The slopes
     /// are powers of two, so `r/k` is exact.
@@ -376,12 +380,64 @@ mod tests {
                         let p = on + n * off;
                         let read = cone.chart_point(p, band).unwrap();
                         assert!(!read.singular, "{what}, off {off}");
-                        let miss = (read.uv.x - u).abs().max((read.uv.y - v).abs());
+                        // The azimuth, by the turn.
+                        let du = (read.uv.x - u).sin().abs();
+                        let miss = du.max((read.uv.y - v).abs());
                         assert!(miss < 1e-13, "{what}, off {off}: {:?}", read.uv);
                         let foot = cone.foot(p).unwrap();
                         assert!((foot - on).norm() < 1e-13, "{what}, off {off}: {foot:?}");
                     }
                 }
+            }
+        }
+    }
+
+    /// **Every other closed form reads the held radius**: a rectangle's
+    /// region and its derivatives' ranges hold the wall's points and
+    /// derivatives, and are as narrow as the wall is, and the meridian's
+    /// two distances are the ones off the wall and off its mirror.
+    #[test]
+    fn a_walls_region_and_its_meridian_read_the_held_radius() {
+        let iv = Interval::from_f64;
+        for k in SLOPES {
+            let (exact, _) = held_twice::<f64>(k);
+            let (cone, _) = held_twice::<Interval>(k);
+            let ((u0, u1), (v0, v1)) = ((0.2, 1.1), (-0.5, 0.75));
+            let window = |a: f64, b: f64| ParamWindow {
+                lo: iv(a),
+                hi: iv(b),
+            };
+            let region = cone.cover_over(window(u0, u1), window(v0, v1)).unwrap();
+            let whole = region.aabb(0.0);
+            let reach = AXES.map(|axis| whole.max(axis) - whole.min(axis));
+            assert!(reach.iter().all(|&r| r < 2.5), "{k:e}: {whole:?}");
+            let n = Vec3::new(iv(0.48), iv(-0.6), iv(0.64));
+            let along = cone.jet_along(n, (u0, u1), (v0, v1)).unwrap();
+            for (u, v) in [(u0, v0), (0.6, 0.1), (u1, v1)] {
+                let p = exact.eval(u, v);
+                for (axis, x) in AXES.into_iter().zip([p.x, p.y, p.z]) {
+                    let held = whole.min(axis) <= x && x <= whole.max(axis);
+                    assert!(held, "{k:e}: {p:?} in {whole:?}");
+                }
+                let jet = cone.jet(iv(u), iv(v));
+                for (range, d) in [
+                    (along.du, jet.du),
+                    (along.dv, jet.dv),
+                    (along.duu, jet.duu),
+                    (along.duv, jet.duv),
+                ] {
+                    meet("a derivative along n", range, n.dot(d));
+                }
+                // 0.03 m off the wall along its normal.
+                let q = p + exact.normal(u, v) * 0.03;
+                let frame = exact.frame().unwrap();
+                let (x, y, h) = frame.local(q);
+                let signed = Meridian::of(&exact).unwrap();
+                let (near, mirror) = signed.signed(x.hypot(y), h);
+                assert!((near - 0.03).abs() < 1e-14, "{k:e}: {near}");
+                // The mirror's line passes the held plane at −r.
+                let across = 2.0 * x.hypot(y) * ConeSlope::fixture(k).cos();
+                assert!((mirror.unwrap() + near - across).abs() < 1e-14, "{k:e}");
             }
         }
     }
