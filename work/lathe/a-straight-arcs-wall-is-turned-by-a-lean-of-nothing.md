@@ -5,7 +5,7 @@ title: A straight extrusion's arc walls are turned by a lean of nothing, which c
 status: open
 opened: 2026-12-26
 priority: P2
-cost: S
+cost: E
 ---
 
 
