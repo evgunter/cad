@@ -5,7 +5,7 @@ title: A region of spline walls under sixteen extents from its shell's point is 
 status: open
 opened: 2026-12-26
 priority: P4
-cost: S
+cost: E
 ---
 
 ## Seen (QUAD, 2026-12-26, main `1280cbc3904`)
@@ -29,9 +29,9 @@ volumes were not checked against one worked out another way.
 
 What a smaller reach does to bodies the suites hold, at 1e-9:
 
-- step-import's 450 measurements: none moves at 8. At 4 one body moves, its
-  width 1.5 times what it was, at 1e-15. At 1 that and ten others move, all
-  but it as narrow or narrower.
+- step-import's 450 measurements: none moves at 8. At 4 the four of one
+  body move, their widths 1.5 times what they were, at 1e-15. At 1 those
+  and 13 more move, and none of the 13 gets wider by more than rounding.
 - `a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: at 4 only
   `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` changes. It
   holds a region 13 extents off to being uncarried, so it would have to

@@ -6886,9 +6886,9 @@ struct References<T: Decide> {
 /// own extent, to be carried ([`References`]).
 ///
 /// It decides how much work a width costs, and never whether the bracket
-/// holds. It is this large because a region nearer than this loses little
-/// by its lever, and its carry can cost as much as it saves; a body of two
-/// lofted posts 4 to 16 extents apart would gain from a smaller one
+/// holds. A carry adds a width of its own, so a region has to lie some way
+/// off before one pays, and 16 is where that is known to hold. A smaller
+/// reach saves work on some bodies, and which one is right is open
 /// (`work/quad/a-region-under-sixteen-extents-off-is-read-at-eight-times-the-work.md`).
 const CARRY_REACH: f64 = 16.0;
 
