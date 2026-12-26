@@ -1335,11 +1335,16 @@ pub(crate) struct Bound<T: Real> {
 /// Recheck probe: the mutant this run reads as.
 pub(crate) fn rmut(n: u32) -> bool {
     static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| std::env::var("REVIEW_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
+    *M.get_or_init(|| {
+        std::env::var("REVIEW_MUT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    }) == n
 }
+mod dir;
 #[cfg(test)]
 mod review_a_rows;
-mod dir;
 pub(crate) use dir::{Dir, DirError, Drift, EdgeWay, Heading, Way};
 
 impl<T: Real> Bound<T> {
