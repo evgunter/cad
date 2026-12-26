@@ -1167,6 +1167,14 @@ The type is `EdgeDescription<T>`
   found numerically the selector is a **witness**: the branch through a
   point, which also seeds the marching. A curve no lane can yet select
   refuses typed, naming the lane.
+- **A description says where its edge is, and the two surfaces alone do
+  not.** Where two surfaces barely part, they are within ε of each other
+  over a strip that can be far wider than ε. Every curve in it lies on both,
+  so the pair and a point name no one of them. So a curve that has a closed
+  form in both charts is stated in them, at whatever angle the surfaces meet,
+  and a reader takes the edge's place from that statement. Today's form is
+  one image in each chart. *Not yet* for a line between two planes
+  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own

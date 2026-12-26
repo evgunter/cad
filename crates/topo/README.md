@@ -1251,8 +1251,9 @@ comes from structure is one record already.
   import does this to the file's faces before there is a body
   (`step_import`'s `one_record`).
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
-  record on both sides is a curve of that chart, and two records are
-  their intersection. No value is read.
+  record on both sides is a curve of that chart. Two records are an
+  intersection, whose selector says which curve on both it is. No value
+  is read.
 
 ## Related pages
 
