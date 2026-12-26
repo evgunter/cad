@@ -26,12 +26,11 @@ a named gap in the bindings (`pncad.pyi`'s module docstring), so the
 prisms here are drawn from literal quantities and declare no
 parameters. The bodies are the same; the recipes are not.
 
-A second difference is a job rather than a choice: the tour stands
-its stand on a TURNTABLE — the near post's world mate turns by a
-document parameter's swing — and sets a crate on the shelf. `stand`
-here pins the near post to the world where the turntable puts it at
-the tour's authored swing of zero, and authors no crate
-(`work/demos/the-turntable-bench-has-no-python-row.md`).
+The tour's bench is `bench` here: the stand with a crate on its shelf,
+built in a space of its own, and one copy of it in the world, spun
+about a TURNTABLE's axis by the document parameter `swing`. `stand` is
+the same two posts and shelf on their own, seated straight in the
+world, for the rows whose subject is the mates.
 
 The layout's placed family is NOT such a difference: `layout` spells
 the posts as the tour does, a row under the index `k = index(2)`
@@ -59,12 +58,14 @@ from pncad import (
     EntityKind,
     Formula,
     Frame,
+    FreeVar,
     Mate,
     MateValue,
     NamePat,
     Node,
     Placed,
     PoseDef,
+    RoleRead,
     SegPat,
     SegTag,
     Selector,
@@ -74,6 +75,7 @@ from pncad import (
     content_pin,
     evaluate,
     m,
+    rad,
 )
 
 from placing import moves, placed, assemble_world_copies
@@ -95,8 +97,21 @@ SEAT_A = (POST_SECTION / 2.0, SHELF_DEPTH / 2.0, 0.0)
 SEAT_B = (SHELF_LENGTH - POST_SECTION / 2.0, SHELF_DEPTH / 2.0, 0.0)
 POST_SEAT = (POST_SECTION / 2.0, POST_SECTION / 2.0, POST_HEIGHT)
 
+#: The crate that rests on the shelf's top, and how far along the shelf
+#: it stands from the middle.
+CRATE_WIDTH = 0.24
+CRATE_DEPTH = 0.18
+CRATE_HEIGHT = 0.14
+CRATE_SLIDE = 0.2
+
+#: The turntable's axis: the vertical through the middle of the shelf's
+#: plan. And the swings, in degrees, that the tour draws the bench at.
+PIVOT = (SHELF_LENGTH / 2.0, SHELF_DEPTH / 2.0, 0.0)
+SWINGS = (30.0, 60.0, 90.0)
+
 POST_VOLUME = POST_SECTION * POST_SECTION * POST_HEIGHT
 SHELF_VOLUME = SHELF_LENGTH * SHELF_DEPTH * SHELF_THICKNESS
+CRATE_VOLUME = CRATE_WIDTH * CRATE_DEPTH * CRATE_HEIGHT
 
 #: The flat-pack's declared PLACEMENTS, which no volume can see: the
 #: post is patterned PATTERN_COUNT ways along +y at PATTERN_SPACING,
@@ -116,6 +131,7 @@ ROOT_OFFSET_Y = (SHELF_DEPTH - POST_SECTION) / 2.0
 
 POST_SEED = "pncad-demo-post"
 SHELF_SEED = "pncad-demo-shelf"
+CRATE_SEED = "pncad-demo-crate"
 LAYOUT_SEED = "pncad-demo-layout"
 STAND_SEED = "pncad-demo-stand"
 
@@ -176,6 +192,11 @@ def post(height=POST_HEIGHT, section=POST_SECTION):
 def shelf(thickness=SHELF_THICKNESS, length=SHELF_LENGTH, depth=SHELF_DEPTH):
     """The shelf: the board the posts carry."""
     return prism(SHELF_SEED, length, depth, thickness)
+
+
+def crate():
+    """The crate: a box that rests on the shelf."""
+    return prism(CRATE_SEED, CRATE_WIDTH, CRATE_DEPTH, CRATE_HEIGHT)
 
 
 # ---- Naming and mates ----
@@ -362,24 +383,23 @@ def layout(store, post_ref, shelf_ref, posts="members"):
     return doc, post_i, family, shelf_i
 
 
-def stand(store, post_ref, shelf_ref):
-    """The assembled bench: a post at each end of the shelf, the shelf
-    SEATED on them by mates.
-
-    Only the near post is pinned to the world; each other instance's
-    bundle, written whole in place of the identity it is inserted with,
-    is the one mate that places it and its three values — the
-    shelf on the near post, the far post under the shelf. Answers the
-    document, its three instances and its two mates' addresses, each in
-    document order.
-    """
-    doc = Doc(STAND_SEED)
-    post_a = doc.insert(Node.instantiate_part(post_ref, doc.world))
+def set_down(doc, space, post_ref, shelf_ref):
+    """The stand's three instances in `space`: the near post at its spot
+    by values, the shelf and the far post where their mates (`seat`) will
+    move them from. Answers the three in document order."""
+    post_a = doc.insert(Node.instantiate_part(post_ref, space))
     doc.set_constraints(post_a, Placed.unmated(moves(doc, Frame.translation((0 * m, ROOT_OFFSET_Y * m, 0 * m)))))
-    shelf_i = doc.insert(Node.instantiate_part(shelf_ref, doc.world))
-    post_b = doc.insert(Node.instantiate_part(post_ref, doc.world))
-    # What the stand delivers: its three copies side by side.
-    assemble_world_copies(doc)
+    shelf_i = doc.insert(Node.instantiate_part(shelf_ref, space))
+    post_b = doc.insert(Node.instantiate_part(post_ref, space))
+    return post_a, shelf_i, post_b
+
+
+def seat(store, doc, instances):
+    """The shelf SEATED on the near post and the far post under the
+    shelf: each bundle, written whole in place of the identity its
+    instance is inserted with, is the one mate that places it and its
+    three values. Answers the two mates' addresses in document order."""
+    post_a, shelf_i, post_b = instances
     a_top = instance_face(store, doc, post_a, CapEnd.End)
     b_top = instance_face(store, doc, post_b, CapEnd.End)
     s_bottom = instance_face(store, doc, shelf_i, CapEnd.Start)
@@ -397,7 +417,63 @@ def stand(store, post_ref, shelf_ref):
         (shelf_i, s_bottom),
         POST_UNDER_SHELF,
     )
-    return doc, (post_a, shelf_i, post_b), (mate_1, mate_2)
+    return mate_1, mate_2
+
+
+def stand(store, post_ref, shelf_ref):
+    """The assembled stand: a post at each end of the shelf, the shelf
+    SEATED on them by mates, in the world.
+
+    Only the near post is pinned to the world by values; each other
+    instance is placed by its mate — the shelf on the near post, the far
+    post under the shelf. Answers the document, its three instances and
+    its two mates' addresses, each in document order.
+    """
+    doc = Doc(STAND_SEED)
+    instances = set_down(doc, doc.world, post_ref, shelf_ref)
+    # What the stand delivers: its three copies side by side.
+    assemble_world_copies(doc)
+    return doc, instances, seat(store, doc, instances)
+
+
+def bench(store, post_ref, shelf_ref, crate_ref):
+    """The tour's bench: the stand, a crate resting on its shelf, and the
+    four of them on a turntable.
+
+    The four are built square to the axes of a space of their own. The
+    turntable is a datum in the world at `PIVOT`, and the product is one
+    copy of the four together, spun about the datum's `z` by the
+    document's `swing`. Answers the document, its four instances in
+    document order and that copy.
+    """
+    doc = Doc(STAND_SEED)
+    space = doc.new_space()
+    post_a, shelf_i, post_b = set_down(doc, space, post_ref, shelf_ref)
+    seat(store, doc, (post_a, shelf_i, post_b))
+    crate_i = doc.insert(Node.instantiate_part(crate_ref, space))
+    rest(
+        doc,
+        crate_i,
+        (crate_i, instance_face(store, doc, crate_i, CapEnd.Start)),
+        (shelf_i, instance_face(store, doc, shelf_i, CapEnd.End)),
+        (
+            SHELF_ON_POST[0] + (SHELF_LENGTH - CRATE_WIDTH) / 2.0 + CRATE_SLIDE,
+            SHELF_ON_POST[1] + (SHELF_DEPTH - CRATE_DEPTH) / 2.0,
+        ),
+    )
+    instances = (post_a, shelf_i, post_b, crate_i)
+
+    doc.apply(DocEdit.declare_var(VarName("swing"), FreeVar.angle(0 * rad)))
+    pivot = Frame.translation((PIVOT[0] * m, PIVOT[1] * m, PIVOT[2] * m))
+    turntable = doc.insert(Node.datum(doc.world, Placed.unmated(moves(doc, pivot))))
+    axis = RoleRead(turntable, "z")
+    turned = doc.place(
+        doc.assemble(instances),
+        doc.world,
+        Placed.unmated([MateValue(Coord.spin_about(axis), doc.parse_formula("swing"))]),
+    )
+    doc.set_product(turned)
+    return doc, instances, turned
 
 
 # ---- The whole scene, on disk ----

@@ -1218,6 +1218,10 @@ class TestTheSceneEvaluatesToWhatTheTourAsserts(CorpusCase):
 #: declares. `PI` is `std::f64::consts::PI`, which the flat-pack's
 #: rotation is a quarter of.
 TOUR_NAMES = {
+    "CRATE_WIDTH": bench_scene.CRATE_WIDTH,
+    "CRATE_DEPTH": bench_scene.CRATE_DEPTH,
+    "CRATE_HEIGHT": bench_scene.CRATE_HEIGHT,
+    "CRATE_SLIDE": bench_scene.CRATE_SLIDE,
     "POST_SECTION": POST_SECTION,
     "POST_HEIGHT": POST_HEIGHT,
     "SHELF_LENGTH": SHELF_LENGTH,
@@ -1312,11 +1316,16 @@ class TestTheSceneIsTheToursOwn(unittest.TestCase):
         for name, value in (
             ("SEAT_A", SEAT_A),
             ("SEAT_B", SEAT_B),
+            ("PIVOT", bench_scene.PIVOT),
         ):
             with self.subTest(constant=name):
                 self.assertScene(
                     tour_value(self.declared(name, r"\[f64; 3\]")), value, name
                 )
+
+    def test_the_swings_still_match_the_tour(self):
+        swings = re.findall(r'bench_swing\("\w+", ([\d.]+)\)', self.source)
+        self.assertScene(tuple(map(float, swings)), bench_scene.SWINGS, "SWINGS")
 
     def test_the_flat_packs_placement_literals_still_match_the_tour(self):
         """The layout's placements are literals at their call sites,
@@ -1358,8 +1367,8 @@ class TestTheSceneIsTheToursOwn(unittest.TestCase):
         )
 
     def test_the_stands_placement_and_seats_still_match_the_tour(self):
-        """The near post's inset — the spot its world mate sets it at on
-        the turntable — and the seat each of the two mates is authored
+        """The near post's inset — the spot its values set it at in the
+        stand's space — and the seat each of the two mates is authored
         against IN DOCUMENT ORDER: a swapped pair of seats is a
         different bench that every volume in this file would still
         accept."""

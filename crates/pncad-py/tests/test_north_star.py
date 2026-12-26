@@ -12,9 +12,11 @@ prompt to move a NO row to YES.
 """
 
 import inspect
+import itertools
 import math
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -56,7 +58,12 @@ from pncad import (
     Via,
     circle,
     CapEnd,
+    CheckId,
+    DocRef,
     End,
+    Workspace,
+    content_pin,
+    run_checks,
     band,
     band_rim,
     circle_split,
@@ -68,6 +75,7 @@ from pncad import (
     rad,
 )
 
+import bench_scene
 from placing import against as joined
 from placing import axes_at, own_frame, placed, plane_on
 from measuring import pinned
@@ -3561,6 +3569,76 @@ class TestTorusvessel(unittest.TestCase):
         self.assertEqual(len(ev.all_faces(sealed)), 14)
         self.assertEqual(len(ev.all_vertices(sealed)), 12)
         self.assertEqual(len(ev.all_edges(sealed)), 18)
+
+
+class TestBench(unittest.TestCase):
+    """Tour scenes `bench`, `bench60` and `bench90` (rows 44, 53 and 54),
+    demos/tour/src/assembly.rs: a mated bench with a crate on its shelf,
+    turned about a turntable's axis by one document parameter. The
+    documents are `bench_scene.bench`'s; the flat-pack beside the first
+    is `test_assembly_author.TestBenchLayout`'s.
+
+    The oracle is the tour's: every corner is its part's own corner,
+    carried by the translation the model's dimensions state and then
+    turned about the pivot, composed here."""
+
+    def test_the_bench_turns_about_its_pivot(self):
+        scratch = tempfile.TemporaryDirectory(prefix="pncad-bench-")
+        self.addCleanup(scratch.cleanup)
+        store = Workspace(scratch.name)
+        refs = []
+        for part in (bench_scene.post(), bench_scene.shelf(), bench_scene.crate()):
+            store.create(part)
+            refs.append(DocRef(part.id, content_pin(part)))
+        doc, _, turned = bench_scene.bench(store, *refs)
+
+        section, height = bench_scene.POST_SECTION, bench_scene.POST_HEIGHT
+        length, depth = bench_scene.SHELF_LENGTH, bench_scene.SHELF_DEPTH
+        width, crate_depth = bench_scene.CRATE_WIDTH, bench_scene.CRATE_DEPTH
+        inset = (depth - section) / 2.0
+        top = height + bench_scene.SHELF_THICKNESS
+        # Each part's corner nearest the origin, and its size.
+        parts = [
+            ((0.0, inset, 0.0), (section, section, height)),
+            ((0.0, 0.0, height), (length, depth, bench_scene.SHELF_THICKNESS)),
+            ((length - section, inset, 0.0), (section, section, height)),
+            (
+                ((length - width) / 2.0 + bench_scene.CRATE_SLIDE, (depth - crate_depth) / 2.0, top),
+                (width, crate_depth, bench_scene.CRATE_HEIGHT),
+            ),
+        ]
+        square = [
+            tuple(o + c * s for o, c, s in zip(origin, corner, size, strict=True))
+            for origin, size in parts
+            for corner in itertools.product((0, 1), repeat=3)
+        ]
+        material = 2 * bench_scene.POST_VOLUME + bench_scene.SHELF_VOLUME + bench_scene.CRATE_VOLUME
+
+        prior = evaluate(doc, resolver=store)
+        for degrees in bench_scene.SWINGS:
+            with self.subTest(swing=degrees):
+                swing = math.radians(degrees)
+                doc.apply(DocEdit.set_var_value(VarName("swing"), FreeValue.angle(swing * rad)))
+                ev = evaluate(doc, resolver=store, prior=prior)
+                self.assertEqual(ev.recomputed, 1, "a swing re-runs the copy on the turntable alone")
+                self.assertAlmostEqual(pinned(ev.value(turned).body()).volume, material, delta=1e-12)
+
+                px, py, _ = bench_scene.PIVOT
+                cos, sin = math.cos(swing), math.sin(swing)
+                left = [
+                    (px + cos * (x - px) - sin * (y - py), py + sin * (x - px) + cos * (y - py), z)
+                    for x, y, z in square
+                ]
+                for name in ev.all_vertices(turned):
+                    at = [c.meters for c in ev.vertex_position(turned, name)]
+                    met = [q for q in left if math.dist(at, q) < 1e-12]
+                    self.assertEqual(len(met), 1, f"{name} at {at}")
+                    left.remove(met[0])
+                self.assertEqual(left, [], "every corner is met")
+
+                overlaps = [f for f in run_checks(doc, ev).findings if f.check == CheckId.AtRest]
+                self.assertEqual(overlaps, [], "the seats touch and nothing overlaps")
+                prior = ev
 
 
 class TestTwopeg(unittest.TestCase):
