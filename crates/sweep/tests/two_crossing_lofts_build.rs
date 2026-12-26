@@ -298,7 +298,10 @@ fn two_barrels_that_cross_build() {
 fn asked_here(name: &str, t: Tol) -> bool {
     let asked = t.eps() == 1e-9;
     if !asked {
-        test_utils::vacuity::stood_down(name, "a minute or two at each ε; the three rows before it ask every one");
+        test_utils::vacuity::stood_down(
+            name,
+            "a minute or two at each ε; the three rows before it ask every one",
+        );
     }
     asked
 }

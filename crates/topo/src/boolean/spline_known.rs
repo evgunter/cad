@@ -98,6 +98,9 @@ pub(crate) struct Known<T: Real> {
     pair: KnownPair<T>,
     /// Where each of `pair`'s rows was found, in their order.
     found: Vec<Found<T>>,
+    /// The sides of each wall's chart handed in whole ([`whole_sides`]),
+    /// once they are asked.
+    whole: Option<[Vec<ChartSide>; 2]>,
 }
 
 /// Where a shared row was found.
@@ -116,6 +119,7 @@ impl<T: Real> Default for Known<T> {
         Self {
             pair: KnownPair::default(),
             found: Vec::new(),
+            whole: None,
         }
     }
 }
@@ -155,7 +159,11 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
 /// As [`shared`], the first refusal met; every other run and corner is
 /// added all the same.
 pub(crate) fn share<T: Decide + AtRestPolicy>(
-    Known { pair: known, found }: &mut Known<T>,
+    Known {
+        pair: known,
+        found,
+        whole,
+    }: &mut Known<T>,
     (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
     (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
     coincident: &[(FaceKey, FaceKey)],
@@ -171,12 +179,26 @@ pub(crate) fn share<T: Decide + AtRestPolicy>(
         })
     };
     let (rows_f, rows_g) = (images(a, f, band), images(b, g, band));
-<<<<<<< HEAD
+    // Facts of the two walls, so asked by the first face pair on them alone.
+    let whole = whole.get_or_insert_with(|| {
+        let WholeSides { rows, sides } = whole_sides([sf, sg], band);
+        for row in rows {
+            let on = &row.images[0];
+            let end = |t| {
+                let c = on.pcurve().eval(t);
+                sf.eval(c.x, c.y)
+            };
+            let (t0, t1) = on.params();
+            found.push(Found {
+                of: Operand::A,
+                side: geom_brep::side_row(sg, row.images[1].pcurve()),
+                ends: [end(t0), end(t1)],
+            });
+            known.rows.push(row);
+        }
+        sides
+    });
     let mut refused = None;
-=======
-    let whole = whole_sides([sf, sg], band);
-    known.rows.extend(whole.rows);
->>>>>>> origin/main
     let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
         let (mine, theirs) = match x {
             Operand::A => (&rows_f, (b, rows_g.as_slice())),
@@ -185,8 +207,8 @@ pub(crate) fn share<T: Decide + AtRestPolicy>(
         for (he, image) in mine {
             let he = *he;
             let covered = match x {
-                Operand::A => &whole.sides[0],
-                Operand::B => &whole.sides[1],
+                Operand::A => &whole[0],
+                Operand::B => &whole[1],
             };
             if geom_brep::side_row(own, image.pcurve()).is_some_and(|side| covered.contains(&side))
             {
@@ -788,21 +810,22 @@ mod known_row_rows {
         assert_eq!((ab.rows.len(), ba.rows.len()), (1, 1), "the rim at z = 1");
     }
 
-<<<<<<< HEAD
     /// **The rows a pair of walls holds are the same whatever order its
     /// face pairs are asked in**: two faces on the ring over `[0, 1]`, one
-    /// below the other, against two on the ring above. The rim at `z = 1`
-    /// is an edge of the lower wall's upper face and of the upper wall's
-    /// lower face; the pairs that lack the one or the other find it from
-    /// the edge they have. One row is held, on `A`'s edge, whose carrier
-    /// starts where no carrier of `B`'s does.
+    /// below the other, against two on a ring above it that starts farther
+    /// round, so neither wall holds a whole side of the other. The faces'
+    /// rim at `z = 1` is an edge of the lower wall's upper face and of the
+    /// upper wall's lower face; the pairs that lack the one or the other
+    /// find it from the edge they have. One row is held, on `A`'s edge.
     ///
     /// Red where a run handed in by one face pair is handed in again by the
     /// next, and where the first one found is the one kept.
     #[test]
     fn a_walls_rows_are_the_same_whatever_order_its_face_pairs_are_asked_in() {
-        let below = [(0.0, 0.5), (0.5, 1.0)].map(|face| sheet_over(face, (0.0, 1.0)));
-        let above = [(1.0, 1.5), (1.5, 2.0)].map(|face| sheet_over(face, (1.0, 2.0)));
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let high = ring_over(0.3, 0.0, (1.0, 2.0));
+        let below = [(0.0, 0.5), (0.5, 1.0)].map(|vs| sheet_on(low.clone(), (0.5, 0.9), vs));
+        let above = [(1.0, 1.5), (1.5, 2.0)].map(|vs| sheet_on(high.clone(), (0.5, 0.9), vs));
         let pairs = [(0, 0), (0, 1), (1, 0), (1, 1)];
         let mut held = Vec::new();
         for turn in 0..4 {
@@ -823,6 +846,25 @@ mod known_row_rows {
             }
         }
         assert!(held.windows(2).all(|w| w[0] == w[1]), "one row, one image");
+    }
+
+    /// **A side that two walls share whole is handed in once, whichever
+    /// and however many face pairs ask**: the rings of the row above with no
+    /// turn between them, whose rim at `z = 1` is a side of both.
+    ///
+    /// Red where each face pair hands the side in again.
+    #[test]
+    fn a_whole_side_is_one_row_over_every_face_pair() {
+        let below = [(0.0, 0.5), (0.5, 1.0)].map(|face| sheet_over(face, (0.0, 1.0)));
+        let above = [(1.0, 1.5), (1.5, 2.0)].map(|face| sheet_over(face, (1.0, 2.0)));
+        let mut known = super::Known::default();
+        for (a, f, sf) in &below {
+            for (b, g, sg) in &above {
+                super::share(&mut known, (a, *f, sf), (b, *g, sg), &[], band()).expect("shared");
+            }
+        }
+        assert_eq!(known.pair().rows.len(), 1);
+        assert_eq!(known.found.len(), 1, "with where it was found");
     }
 
     /// **A row that does not certify refuses the face pair that asked for
@@ -874,7 +916,8 @@ mod known_row_rows {
                 assert!(kept(upper).is_none(), "pushed {push:e}: {:?}", kept(upper));
             }
         }
-=======
+    }
+
     /// A sheet over the azimuths `us` and the heights `vs`, on `net`.
     fn sheet_on(
         net: NurbsSurface<f64>,
@@ -1096,7 +1139,6 @@ mod known_row_rows {
                 "{what}: {refused:?}"
             );
         }
->>>>>>> origin/main
     }
 
     /// The refusal's standing is its payload's: a certificate that read
