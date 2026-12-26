@@ -143,6 +143,8 @@ mod a_cone_face_reads_no_datum_at_a_lever;
 mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
+#[path = "a_torus_face_is_measured_by_its_bit.rs"]
+mod a_torus_face_is_measured_by_its_bit;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
 mod a_torus_face_reads_no_datum_at_a_lever;
 #[path = "an_iso_image_over_a_box_answers_as_its_members.rs"]

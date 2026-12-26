@@ -9,8 +9,11 @@
 //!
 //! **Going in** ([`member_view`]): each member's table enters its fold
 //! step already wrapped in one [`RoleSeg::From`] carrying that member's
-//! read. Every operand of every step is therefore in the
-//! union's own name space, and every name the pair emitter embeds — a
+//! read. A cut of several tools is this same fold: the body that it
+//! continues enters under a key of the fold's own
+//! ([`crate::names::FOLD_KEPT`]), which [`pass_on_kept`] takes off again
+//! at the end. Every operand of every step is therefore in the
+//! node's own name space, and every name the pair emitter embeds — a
 //! seam's two sides, a merge's constituents, a fragment's walls —
 //! already says which member it came from. It has to be put there: a
 //! pass-through op mints no name (N1), so N placements of one
@@ -112,7 +115,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Margin, Sign};
 
 use crate::names::borders::Obstacles;
-use crate::names::defer::{TieRows, mint_candidates};
+use crate::names::defer::{Lineage, TieRows, mint_candidates};
 use crate::names::discriminate::{NameRead, band};
 use crate::names::emit::{
     DisagreeShape, Incidence, NamingError, SeamSidesShape, SeamVertexShape, UnionNameShape,
@@ -127,11 +130,11 @@ use crate::names::emit_topo::{
 use crate::names::groups::{GroupRecord, Parent as GroupParent, Rederived};
 use crate::names::nest::{Descent, Kept, Stopped, descend};
 use crate::names::role::{
-    Carry, EntityKind, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense, StableName,
-    edge_line, is_fold_side, never_in_a_boolean_table,
+    Carry, EntityKind, FOLD_KEPT, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense,
+    StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
-use crate::names::table::{EntityKey, EntityRef, Entry, NameTable};
+use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, Fate, NameTable};
 use crate::node::RecipeNodeId;
 use crate::node::{SectionId, StrutId};
 use crate::var::VarId;
@@ -154,15 +157,82 @@ pub(crate) fn member_view(
     // handle rather than a copy, so a member name keeps its order
     // cache through the wrapper.
     table.seal_order();
-    let mut view = NameTable::new();
+    let wrap = |name: &NameRef| keyed(union, member, name.clone(), name.kind);
+    // The mark of a placed part stands on what an operation continues, and
+    // a gather continues none of its members.
+    let mut view = NameTable::made_from(table, None, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
     for (name, entry) in table.iter_refs() {
-        put_entry(
-            &mut view,
-            keyed(union, member, name.clone(), name.kind),
-            entry,
-        )?;
+        put_entry(&mut view, wrap(name), entry)?;
     }
     Ok(view)
+}
+
+/// **One piece of a `⊔` that `cut` cut, as the cut's result names it**:
+/// `table` names what the cut made of the piece read through `piece`,
+/// from the `⊔`'s own spelling of its names. A name that the cut keeps is
+/// that spelling, and passes on. One that the cut minted is keyed by the
+/// piece, wherever a name cites it, since one wall of one tool can stand
+/// on several pieces.
+pub(crate) fn cut_piece_view(
+    cut: RecipeNodeId,
+    piece: VarId,
+    table: &NameTable,
+) -> Result<NameTable, NamingError> {
+    table.seal_order();
+    let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
+    // The cut put a placed part's mark on already.
+    let mut view = NameTable::made_from(table, None, name_of, |e| Fate::Here(*e));
+    for (name, row) in table.rows() {
+        super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
+    }
+    Ok(view)
+}
+
+/// [`cut_piece_view`]'s rewrite of one name.
+struct KeyMinted {
+    cut: RecipeNodeId,
+    piece: VarId,
+}
+
+impl KeyMinted {
+    fn keyed(&self, minted: &NameRef) -> StableName {
+        keyed(self.cut, self.piece, minted.clone(), minted.kind)
+    }
+
+    fn name(mut self, name: &NameRef) -> NameRef {
+        if name.node == self.cut {
+            return NameRef::new(self.keyed(name));
+        }
+        match name.name().clone().rewrite_path(&mut self) {
+            Ok(walked) if walked == **name => name.clone(),
+            Ok(walked) => NameRef::new(walked),
+            Err(never) => match never {},
+        }
+    }
+}
+
+impl SegRewrite for KeyMinted {
+    type Error = core::convert::Infallible;
+
+    fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if level.name.node == self.cut {
+            Carry::Replace(self.keyed(&NameRef::new(level.name.clone())))
+        } else {
+            Carry::Descend
+        })
+    }
+
+    fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
+        Ok(index)
+    }
 }
 
 /// **One piece's view in a `⊔` that reads `member` more than once**:
@@ -171,17 +241,20 @@ pub(crate) fn member_view(
 /// ([`super::emit::name_assemble`]), numbered on from `next`, which
 /// carries the count from one piece of the read to the next. The
 /// gather carries the pieces' rows one source at a time, and these
-/// candidates merge back into that tie there.
+/// candidates merge back into that tie there. `keyed_by` is the `⊔` and
+/// the read, `None` for a piece whose table is spelled as its holder's.
 pub(crate) fn repeated_member_view(
-    union: RecipeNodeId,
-    member: VarId,
+    keyed_by: Option<(RecipeNodeId, VarId)>,
     table: &NameTable,
     next: &mut BTreeMap<StableName, u32>,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
     let mut view = NameTable::new();
     for (name, row) in table.rows() {
-        let wrapped = keyed(union, member, name.clone(), name.kind);
+        let wrapped = match keyed_by {
+            Some((union, member)) => keyed(union, member, name.clone(), name.kind),
+            None => name.name().clone(),
+        };
         let k = next.entry(wrapped.clone()).or_default();
         let pairs = row
             .pairs()
@@ -196,17 +269,23 @@ pub(crate) fn repeated_member_view(
     Ok(view)
 }
 
-/// **The table of a union or an intersect of one member** (DM4): the
-/// member's rows keyed by its read, as [`member_view`] keys them, and the
-/// body named by the node itself. No boolean runs, so this is the whole
-/// naming.
+/// **The table of an operator left with one body** (DM4): a union's or
+/// an intersect's member, its rows keyed by its read as [`member_view`]
+/// keys them, or the body that a cut with no tool continues (`member`
+/// `None`), its rows passed on. The body is named by the node itself. No
+/// boolean runs, so this is the whole naming.
 pub(crate) fn name_lone_member(
     union: RecipeNodeId,
-    member: VarId,
+    member: Option<VarId>,
     table: &NameTable,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
-    let mut out = NameTable::new();
+    let wrap = |name: &NameRef| match member {
+        Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
+        None => name.clone(),
+    };
+    // As in [`member_view`], or marked before it came here.
+    let mut out = NameTable::made_from(table, None, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {
             kind: EntityKind::Body,
@@ -215,13 +294,17 @@ pub(crate) fn name_lone_member(
         },
         ent(0, EntityKey::Body),
     )?;
-    for (name, entry) in table.iter_refs() {
-        if name.kind != EntityKind::Body {
-            put_entry(
+    for (name, row) in table.rows() {
+        if name.kind == EntityKind::Body {
+            continue;
+        }
+        match member {
+            Some(member) => put_entry(
                 &mut out,
                 keyed(union, member, name.clone(), name.kind),
-                entry,
-            )?;
+                row.entry(),
+            )?,
+            None => super::defer::narrow_into(&mut out, name.clone(), row.pairs().collect())?,
         }
     }
     Ok(out)
@@ -233,6 +316,107 @@ pub(crate) fn name_lone_member(
 #[cfg(test)]
 fn member_name(union: RecipeNodeId, member: VarId, name: &StableName) -> StableName {
     keyed(union, member, NameRef::new(name.clone()), name.kind)
+}
+
+/// **What a cut of several tools publishes** (N1): `table`, the fold's
+/// published names, with the body that the cut continues passed on. Every
+/// name that the fold carried in from that seat ([`FOLD_KEPT`]) is the
+/// name it carried, wherever a row or a name inside one cites it, with
+/// the piece qualifiers that the fold put on it. The groups' bases are
+/// respelled alike. `kept` is that body's own table, and `edges` what
+/// the fold made of each of its edges.
+pub(crate) fn pass_on_kept<T: geom_core::Decide>(
+    node: RecipeNodeId,
+    body: &topo::Body<T>,
+    (table, groups): (&NameTable, Rederived),
+    (kept, edges): (&Arc<NameTable>, &EdgeDescent),
+) -> Result<(Arc<NameTable>, Rederived), NamingError> {
+    let bare = kept.bare().cloned();
+    let passed = |name: &StableName| passed_on(node, bare.as_ref(), name);
+    let mut out = NameTable::new();
+    for (name, entry) in table.iter() {
+        put_entry(&mut out, passed(name), entry)?;
+    }
+    out.keep_left(&*super::placed::continued_table(kept)?, edges);
+    let out = super::emit::finish(out, body, 0)?;
+    let groups = Rederived {
+        groups: groups.groups.rebased(passed),
+        by_fold: groups.by_fold.iter().map(passed).collect(),
+        kept: bare.clone(),
+    };
+    Ok((Arc::new(out), groups))
+}
+
+/// One name of a cut's fold with every name carried in from the body it
+/// continues passed on ([`pass_on_kept`]). A name that holds none is
+/// itself. `kept` is whose names that body holds bare.
+pub(crate) fn passed_on(
+    node: RecipeNodeId,
+    kept: Option<&super::placed::Bare>,
+    name: &StableName,
+) -> StableName {
+    let mut rewrite = PassOn { node, kept };
+    match name.clone().rewrite_path(&mut rewrite) {
+        Ok(walked) => rewrite.unseated(walked),
+        Err(never) => match never {},
+    }
+}
+
+/// [`passed_on`]'s walk: into every name the cut minted, and no deeper.
+struct PassOn<'a> {
+    node: RecipeNodeId,
+    kept: Option<&'a super::placed::Bare>,
+}
+
+impl PassOn<'_> {
+    /// `name`, its own names already passed on, off the kept seat.
+    fn unseated(&self, name: StableName) -> StableName {
+        match name.path.split_first() {
+            Some((RoleSeg::From { read, of }, tail))
+                if name.node == self.node && *read == FOLD_KEPT =>
+            {
+                let mut passed = match self.kept {
+                    Some(bare) => bare.passed(of).name().clone(),
+                    None => of.name().clone(),
+                };
+                passed.path.extend(tail.iter().cloned());
+                canonical::form(passed)
+            }
+            _ => name,
+        }
+    }
+}
+
+impl SegRewrite for PassOn<'_> {
+    type Error = core::convert::Infallible;
+
+    fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if level.name.node == self.node {
+            Carry::Descend
+        } else {
+            Carry::Keep
+        })
+    }
+
+    fn descended(
+        &mut self,
+        _: &StableName,
+        walked: StableName,
+    ) -> Result<Option<StableName>, Self::Error> {
+        Ok(Some(self.unseated(walked)))
+    }
+
+    fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
+        Ok(index)
+    }
 }
 
 /// The rule itself: one [`RoleSeg::From`] segment keyed by the member's
@@ -279,12 +463,13 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
         seam: by_parents
             .seams
             .iter()
-            .flat_map(|g| g.edges.iter().map(move |&k| (k, &g.base)))
+            .flat_map(|g| g.edges.iter().map(move |&k| (k, g.base.name())))
             .collect(),
     };
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
+        kept: None,
     };
     let mut t = cite_member_edges(
         t,
@@ -310,6 +495,12 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     }
     pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
+    // No record follows a member's edge through the fold.
+    for m in members {
+        t.offer_left(m.table, |name| {
+            NameRef::new(keyed(node, m.read, name.clone(), name.kind))
+        });
+    }
     let t = super::emit::finish(t, body, 0)?;
     Ok((Arc::new(t), groups))
 }
@@ -320,7 +511,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
 /// once the vertices are named ([`name_edge_pieces`]); a lone piece
 /// too, where a set-named edge holds the rest of its member edge.
 struct PieceGroup {
-    base: StableName,
+    base: NameRef,
     from_tie: bool,
     edges: Vec<topo::EdgeKey>,
     lone: Lone,
@@ -404,13 +595,13 @@ fn group_member_edges<T: geom_core::Decide>(
                 Along::One(_) if !(whole && edges.len() == 1) => Lone::Piece,
                 _ => Lone::Whole,
             },
-            base: match key {
+            base: NameRef::new(match key {
                 Along::One(e) => entity_name(flush.union, &e),
                 Along::Set(set) => crate::names::merged::edge_set(
                     flush.union,
                     set.iter().map(|e| entity_name(flush.union, e)),
                 ),
-            },
+            }),
             from_tie,
             edges,
         })
@@ -1242,7 +1433,8 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
     /// [`NamingError::PartnerUnread`] where no such judgement classed a
     /// side because one read no partner of the member's vertex at `v`
     /// ([`topo::UnreadPartner`]); [`NamingError::BandVerdictsDisagree`]
-    /// where two pieces of the line are classified at `v`;
+    /// where two pieces of the line are classified at `v`, or one member
+    /// is said to hold a side of `v` and not to;
     /// [`NamingError::Emission`] where no judgement classed a side
     /// otherwise.
     fn sense_against(
@@ -1296,11 +1488,20 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         };
         let mut sides: [Option<bool>; 2] = [None, None];
         let mut piece = BTreeSet::new();
+        // One member has one side of the edge there: two that differ are
+        // of two crossings nearer than the band, and neither is `v`'s.
+        let mut said: BTreeMap<(usize, bool), bool> = BTreeMap::new();
         for c in &pair_senses.classes {
             if !rows.contains_key(&c.edge) || !here(c.member, c.other, c.at)? {
                 continue;
             }
             piece.insert(c.edge);
+            if *said.entry((c.other, c.starts)).or_insert(c.inside) != c.inside {
+                return Err(NamingError::BandVerdictsDisagree {
+                    vertex: v,
+                    shape: DisagreeShape::PiecesAtOneVertex,
+                });
+            }
             let side = &mut sides[usize::from(c.starts)];
             *side = Some(side.unwrap_or(false) | c.inside);
         }
@@ -1824,8 +2025,8 @@ fn cite_member_edges<T: geom_core::Decide>(
         let cited = match (member_vertex, crossing) {
             (Some((m, v, e)), _) => {
                 let held = corners.entry(m.corners).or_insert_with(|| CornerCopies {
-                    name: m.name,
-                    tied: m.tied,
+                    name: NameRef::new(m.name),
+                    lineage: Lineage::minted(m.tied),
                     copies: Vec::new(),
                 });
                 held.copies.push((v, e));
@@ -2095,10 +2296,13 @@ impl<T: geom_core::Real> PairSenses<T> {
     ///
     /// A classified piece, and a vertex read no partner of, is placed at
     /// the result vertex its operand key settles on
-    /// ([`topo::Settler::settle`]). A key that lies at no
-    /// vertex of the result holds no piece of it: one the result never
-    /// received (a B key the graft left out, discarded material whose
-    /// vertex died with no row), or one settled inside an edge or a face.
+    /// ([`topo::Settler::settle`]), or, where the output stage took that
+    /// vertex out, at the point it had (`dissolved`): the crossing stands
+    /// though this result glues or joins over it, and the finished body
+    /// may hold the vertex, where another member keeps the glue or the
+    /// join from being made. A key the result never received holds no
+    /// piece of it: a B key the graft left out, discarded material whose
+    /// vertex died with no row.
     ///
     /// # Errors
     ///
@@ -2109,7 +2313,10 @@ impl<T: geom_core::Real> PairSenses<T> {
         a: usize,
         b: usize,
         naming: &topo::BooleanNaming,
-        body: &topo::Body<T>,
+        (body, dissolved): (
+            &topo::Body<T>,
+            &BTreeMap<topo::VertexKey, geom_core::Point3<T>>,
+        ),
     ) -> Result<(), NamingError> {
         let grafted: BTreeMap<topo::VertexKey, topo::VertexKey> =
             naming.graft_vertices.iter().copied().collect();
@@ -2127,9 +2334,15 @@ impl<T: geom_core::Real> PairSenses<T> {
                 topo::OperandKeys::Absent => None,
             };
             let Some(key) = key else { return Ok(None) };
-            let v = match settler.settle(key) {
-                Ok(topo::Cell::Vertex(v)) => v,
-                Ok(topo::Cell::Edge(_) | topo::Cell::Face(_)) => return Ok(None),
+            let at = match settler.settle(key) {
+                Ok(topo::Cell::Vertex(v)) => vertex_point(body, v),
+                Ok(topo::Cell::Edge(_) | topo::Cell::Face(_)) => {
+                    let v = naming.vertex_merges.survivor(key);
+                    let Some(&at) = dissolved.get(&v) else {
+                        return Ok(None);
+                    };
+                    at
+                }
                 // No fusion and no row moved the key: it is a vertex the
                 // result never held.
                 Err(topo::SettleError::Dead { vertex, reached })
@@ -2140,7 +2353,7 @@ impl<T: geom_core::Real> PairSenses<T> {
                 }
                 Err(e) => return Err(NamingError::from(e)),
             };
-            Ok(Some((member, other, vertex_point(body, v))))
+            Ok(Some((member, other, at)))
         };
         for row in &naming.edge_classes {
             let Some((member, other, at)) = place(row.operand, row.vertex)? else {
@@ -2189,9 +2402,15 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
         }
     }
 
+    /// Records which edges of two members share a line, as the kernel read it
+    /// of the pair.
+    pub(crate) fn share(&mut self, members: (usize, usize), rims: &[topo::SharedRim]) {
+        self.obstacles.share(members, rims);
+    }
+
     /// One fold step: its result `result`, with the kernel's record
     /// `naming` and the regions the step `lost`, and the member faces each of its faces and each of its
-    /// discards holds ([`topo::NaryStep::holdings`]).
+    /// discards holds ([`topo::NaryStep::holdings`], [`topo::NaryStep::parts`]).
     ///
     /// # Errors
     ///
@@ -2202,7 +2421,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
         naming: &topo::BooleanNaming,
         lost: &topo::LostRegions<T>,
         result: &topo::Body<T>,
-        holdings: &'l topo::Holdings,
+        (holdings, parts): (&'l topo::Holdings, &[topo::LostParts<T>]),
     ) -> Result<(), NamingError> {
         self.obstacles.record(naming, lost, result, |row| {
             let Some(fs) = read_held(holdings.lost(row), None)? else {
@@ -2211,7 +2430,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
                          reads one for every row of every step (`topo::NaryStep::holdings`)"
                 )
             };
-            Ok(fs.clone())
+            Ok((fs.clone(), parts[row].clone()))
         })?;
         self.holdings = Some(holdings);
         Ok(())
@@ -2567,7 +2786,7 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             seam_head.insert(k, base.clone());
         }
         groups.push(PieceGroup {
-            base,
+            base: NameRef::new(base),
             from_tie: tied,
             edges: keys,
             lone: Lone::Whole,
@@ -2590,8 +2809,8 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             held_faces.insert(
                 f,
                 HeldFace {
-                    base: parent.name.clone(),
-                    tied: parent.tied,
+                    base: NameRef::new(parent.name.clone()),
+                    lineage: Lineage::minted(parent.tied),
                     holds: parent.entities.clone(),
                 },
             );
@@ -3709,7 +3928,7 @@ mod tests {
         let [group] = groups.as_slice() else {
             panic!("one group, got {}", groups.len());
         };
-        assert_eq!(group.base, member_name(union, read, &edge));
+        assert_eq!(*group.base, member_name(union, read, &edge));
         assert!(group.from_tie, "the group does not descend from the tie");
         assert_eq!(group.edges, vec![k0, k1]);
     }
@@ -3919,6 +4138,98 @@ mod tests {
         assert!(matches!(
             flush.sense_against(other, &line, &others, &pair_senses),
             Err(NamingError::Emission { what }) if what == UNCLASSIFIED_SIDE
+        ));
+    }
+
+    /// **A judged crossing stands at its point where the result joins over
+    /// it**: a box stands in another of its own footprint, so each upright
+    /// edge of the upper box leaves the lower one at a corner of its top, and
+    /// the union joins the two uprights over that corner. *Breaks if* a class
+    /// goes with the vertex it was read at.
+    #[test]
+    fn a_judged_crossing_keeps_the_point_the_result_joins_over() {
+        let tol = geom_core::Tol::witness();
+        let side = (0.0, 1.0);
+        let brick = |z| {
+            let made = topo::test_support::brick::<f64>(side, side, z, tol);
+            topo::test_support::finished("a box", made, tol)
+        };
+        let (lower, upper) = (brick((0.0, 1.0)), brick((0.5, 2.0)));
+        let Ok(topo::BooleanResult::Body(out)) = topo::union(&lower, &upper, tol) else {
+            panic!("two boxes unite")
+        };
+        let body: &topo::Body<f64> = &out.body;
+        let corner = geom_core::Point3::new(0.0, 0.0, 1.0);
+        let at = |p: geom_core::Point3<f64>| (p - corner).norm() < 1e-9;
+        let held = body.vertices().any(|(v, _)| at(vertex_point(body, v)));
+        assert!(!held, "the union joins over the corner");
+        let mut senses = PairSenses::default();
+        senses
+            .judged(0, 1, &out.naming, (body, &out.dissolved))
+            .unwrap();
+        let upright = senses.classes.iter().filter(|c| c.member == 1 && at(c.at));
+        let sides: BTreeSet<bool> = upright.map(|c| c.inside).collect();
+        assert_eq!(sides, BTreeSet::from([false, true]), "read on both sides");
+    }
+
+    /// **Two crossings of one member at one point refuse**: the edge enters
+    /// the member and leaves it again within the band, so what lies beside
+    /// the one lies in it and beside the other out of it. The same crossing
+    /// read twice says one thing, and is read. *Breaks if* the two are read as
+    /// one crossing with the member on both sides.
+    #[test]
+    fn two_crossings_of_one_member_at_one_point_refuse() {
+        let g = CitedGroup::new();
+        let empty = NameTable::new();
+        let [five] = g.members();
+        let members = [
+            five,
+            Member {
+                read: crate::VarId::new(1, 2),
+                body: &g.member_body,
+                table: &empty,
+            },
+        ];
+        let bnd = geom_core::Band::new(1e-9, 1e-6).unwrap();
+        let flush = Flush::of(g.union, &g.body, &members, &Parents::empty(), bnd).unwrap();
+        let [here, _] = g.along;
+        let RoleSeg::From { of, .. } = &member_edge(g.union, 5).path[0] else {
+            unreachable!("member_edge is one From segment")
+        };
+        let line = (members[0].read, NameRef::new((**of).clone()));
+        let row = members[0].table.lookup(line.1.name()).unwrap();
+        let EntityKey::Edge(edge) = row.entities()[0].key else {
+            unreachable!("a member edge's row names an edge")
+        };
+        let class = |starts, inside| PairClass {
+            member: 0,
+            other: 1,
+            edge,
+            at: vertex_point(&g.body, here),
+            starts,
+            inside,
+        };
+        let others = BTreeSet::from([members[1].read]);
+        let read = |classes| {
+            let senses = PairSenses {
+                classes,
+                unread: Vec::new(),
+            };
+            flush
+                .sense_against(here, &line, &others, &senses)
+                .map(|(sense, _)| sense)
+        };
+        let enters = || [class(false, false), class(true, true)];
+        let leaves = || [class(false, true), class(true, false)];
+        let twice = enters().into_iter().chain(enters()).collect();
+        assert_eq!(read(twice).unwrap(), Sense::Enters);
+        let in_and_out = enters().into_iter().chain(leaves()).collect();
+        assert!(matches!(
+            read(in_and_out),
+            Err(NamingError::BandVerdictsDisagree {
+                shape: DisagreeShape::PiecesAtOneVertex,
+                ..
+            })
         ));
     }
 

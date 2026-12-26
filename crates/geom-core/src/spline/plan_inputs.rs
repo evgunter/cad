@@ -996,7 +996,8 @@ mod tests {
         add: &[f64],
         label: &str,
     ) -> bool {
-        let fresh = |v: f64| T::from_computed(v);
+        // The caller's constant: the two paths enter a value alike.
+        let fresh = |v: f64| T::from_f64(v);
         let ours = super::refine_in_place(knots, row, add, &fresh, T::homogeneous_step)
             .map(|r| r.expect("point knots run in place"));
         let theirs = refined_by_plans(knots, row, add, &fresh);
@@ -1155,7 +1156,7 @@ mod tests {
     fn one_unknown_per_entered_value<T>(label: &str)
     where
         T: Real,
-        crate::Sym<T>: SpanLocate,
+        crate::Sym<T>: SpanLocate<Value = crate::Sym<T>>,
     {
         use crate::Sym;
         let knots =

@@ -703,14 +703,16 @@ impl PlaneSeat {
         }
     }
 
-    /// The plane, unless it is a face that `eval` reads as curved.
+    /// The plane, unless it is a face that `eval` reads as curved. The panel
+    /// waits for a face that `eval` has no body for
+    /// (`ViewerBehavior::read_flat`).
     ///
     /// # Errors
     ///
     /// [`SeatError::CurvedPlane`] for one.
     fn require_flat(&self, eval: Option<&Evaluation<f64>>) -> Result<(), SeatError> {
         match (self.face(), eval) {
-            (Some(face), Some(eval)) if !crate::onface::is_flat(face, eval) => {
+            (Some(face), Some(eval)) if crate::onface::is_flat(face, eval) == Some(false) => {
                 Err(SeatError::CurvedPlane { role: self.role })
             }
             _ => Ok(()),
@@ -2026,6 +2028,14 @@ impl RepickTool {
         })
     }
 
+    /// The face held for a plane, which [`Self::op`] reads.
+    pub fn plane_face(&self) -> Option<&FaceSelection> {
+        match &self.held {
+            Repicking::Plane(plane) => plane.face(),
+            _ => None,
+        }
+    }
+
     /// What is held, as the slot is written with it ([`Self::op`]).
     fn pick(&self) -> Result<Repicked, SeatError> {
         Ok(match &self.held {
@@ -2086,8 +2096,8 @@ fn same_read(one: &Repicked, other: &Repicked) -> bool {
 }
 
 /// The one member of the family `family` that `reader` reads at the
-/// indices `at`, as the body it is drawn as: the family's node, and its
-/// place among the members. `None` where `reader` is itself read once per
+/// indices `at`, as the body it is drawn as: the family's node, and the
+/// index of the member's body there, a split's of the half read. `None` where `reader` is itself read once per
 /// member and reads a different one in each.
 pub(crate) fn drawn_member(
     doc: &Doc<ProfileProgram>,
@@ -2095,10 +2105,15 @@ pub(crate) fn drawn_member(
     family: VarId,
     at: &[VarId],
 ) -> Option<crate::nodes::DrawnBody> {
-    let (node, _) = doc.defined_by(family)?;
-    let read = crate::world::members_read(doc, reader, node, at)?;
-    let [place] = <[u32; 1]>::try_from(read).ok()?;
-    Some(crate::nodes::DrawnBody::new(node, place))
+    let shown = crate::world::shown_by(doc, reader, family, at)?;
+    let crate::world::Covers::Only(bodies) = &shown.covers else {
+        return None;
+    };
+    let mut bodies = bodies.iter();
+    let (body, None) = (*bodies.next()?, bodies.next()) else {
+        return None;
+    };
+    Some(crate::nodes::DrawnBody::new(shown.node, body))
 }
 
 /// A typed event of the re-pick tool the chrome renders: a pick it
@@ -2910,7 +2925,7 @@ pub enum PairReads {
     Unasked,
     /// The run landed is of an earlier document, so whether the two can
     /// be measured is not known yet.
-    Waits(crate::generation::Waits),
+    Waits(crate::nodes::Waits),
     /// What each measure reads.
     Read(PairRead),
 }
@@ -2938,7 +2953,7 @@ pub enum Unmeasured {
     Refused(String),
     /// Not known until the run lands: the choice stays open, and the
     /// commit waits.
-    Waits(crate::generation::Waits),
+    Waits(crate::nodes::Waits),
 }
 
 impl Unmeasured {
@@ -2956,7 +2971,7 @@ impl core::fmt::Display for Unmeasured {
         match self {
             Self::Kind(error) => error.fmt(f),
             Self::Refused(why) => f.write_str(why),
-            Self::Waits(waits) => f.write_str(waits.words()),
+            Self::Waits(waits) => waits.fmt(f),
         }
     }
 }
@@ -3563,7 +3578,7 @@ pub enum StepClearFault {
     /// measured off it could be the old width, and after a document
     /// replacement the same id may name a different node altogether
     /// (issue #1384).
-    Waits(crate::generation::Waits),
+    Waits(crate::nodes::Waits),
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
     /// rows draw it ([`crate::nodes::standing_as_drawn`]), says
@@ -3624,7 +3639,7 @@ impl StepClearFault {
         at: Option<pncad::geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
-            Self::Waits(waits) => f.write_str(waits.words()),
+            Self::Waits(waits) => core::fmt::Display::fmt(waits, f),
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
@@ -3795,6 +3810,9 @@ fn body_to_clear(
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
+            Err(_) if value.payload.is_empty() => {
+                return Err(StepClearFault::Empty { input: spoken() });
+            }
             // A port the value holds no body at is a split's empty half.
             Err(_) => match (&value.payload, SplitHalf::of_output_body(u32::from(port))) {
                 (pncad::document::ValuePayload::Split { .. }, Some(half)) => {
@@ -4030,6 +4048,19 @@ pub fn relating_words(
 /// that may write a placement and then does something): `then` alone
 /// where it writes none.
 pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: &str) -> String {
+    let named = |body: &pncad::document::BodyRead<Formula>| {
+        crate::nodes::said_in(doc, &operand_said(doc, body))
+    };
+    into_words_naming(doc, relates, then, &named)
+}
+
+/// [`into_words`], each body placed named by `named`.
+pub(crate) fn into_words_naming(
+    doc: &Doc<ProfileProgram>,
+    relates: &[Relation],
+    then: &str,
+    named: &dyn Fn(&pncad::document::BodyRead<Formula>) -> String,
+) -> String {
     let (mut moved, mut placed) = (Vec::new(), Vec::new());
     let mut home = None;
     for relation in relates {
@@ -4039,7 +4070,7 @@ pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: 
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::nodes::said_in(doc, &operand_said(doc, body)));
+                placed.push(named(body));
                 into
             }
         };

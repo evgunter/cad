@@ -5090,3 +5090,128 @@ tests and comments, read by the orchestrator).
   had a row on it, and three landings answered for it, before anyone ran a
   recorded seed with one option changed. **A red at a random seed is given to
   whoever knows the code at its second sighting.**
+
+**2026-12-25 17:08Z. Each result is drawn as it is worked out** (PR 10950, two
+full reviews and a third on the reworked head, the fixes read by the
+orchestrator: every reader of a run meets one that is not whole, so it is the
+broadest change of the track). It is the last part of what PR 10449 settled.
+
+- **How far a run got is one value, and each reader matches on it.** The first
+  version asked five booleans, and each review found a reader that had asked the
+  wrong one: a cancel that took finished bodies away, a check that waited for
+  ever, a new node that flashed a failure.
+- **A cost is measured on the window's thread, at a size where it shows.** Every
+  figure up to the third review was of a few bodies and of the evaluator. With
+  200, a frame of a drag cost half as much again. Three of the four causes were
+  not in the new code: the freeing of a replaced run, a document copied for each
+  request, and what is hidden, asked again in every frame.
+- **The bar was ten percent, and the landing passes it by more**: about 40% over
+  main on that one drag, of which main draws nothing at all. `ux/graph-kept` has
+  the cure, measured, and is reviewed as a PR of its own, since a graph that is
+  kept is where a stale picture would come from.
+- **A drag whose run takes longer than about 45 ms still draws nothing new**,
+  which the design did not foresee, though its two designers had written the rule
+  that cures it into a P3 row. That row's rule goes to `ux/a-drags-run-ends`.
+  **A parked row is searched before a unit on its ground is specified.**
+- **A merge of main is read for new readers, and not for conflicts alone.** The
+  loft tool's match row (PR 11021) came in an hour before this landed. It reads
+  a run as whole: part-way it lost the match that it had found, and said of a
+  section that was only owed that it cannot be drawn.
+
+**2026-12-25 17:08Z. Three reds of main cured on the way**, each a line or two:
+two attributes that deny nothing (PR 11136), a function that only tests call,
+which the browser clippy refused (PR 11158), and the held value that "differed"
+from its derivation (PR 11163). In the last no value differed: the check
+compared texts, and a text gave a number that is new at each derivation. **Print
+the two values before calling a differing one a wrong answer**: the row, and I,
+had it as one for three hours.
+
+**2026-12-25 19:42Z. The recipe graph is built once for each landing** (PR 11133,
+one full review, its eight points read by the orchestrator). It is most of what
+the landing before it cost a frame.
+
+- **What was timed was not what a person waits for.** The first figures timed the
+  frame and left out the edit that comes before it, and nothing in the PR said
+  so. The review timed both, and found half the gain in a drag. The body now has
+  both, and says what each counts. **A figure in a PR says what is inside it.**
+- **What is kept in a document does not go with a copy of it.** The copies' index
+  was worked out on the evaluator's thread and then again on the window's, since
+  each request took a copy of the document. The session and its request hold one
+  document now, and no frame works the index out.
+- **A quicker frame can draw a body less often.** With 200 blocks and an edit in
+  every frame, the dragged block has 11 pictures a second where it had 14: the
+  next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
+  measure that drag, since its rule should cure it.
+
+**2026-12-25 20:00Z. A mate's row keeps what it knew of a body that is
+worked out again** (PR 11216, read by the orchestrator; about thirty lines).
+
+- **Two features that merge within the hour are read together afterwards.**
+  PR 11086 (a flag and a pivot) and PR 10950 (a run lands as far as it has got)
+  passed every test together, on the merge of the two. Reading the one for reads
+  of a run found that corners of other bodies were offered for a pivot; the lane,
+  looking through the rest in the same way, found a worse one.
+- **PR 10950 had missed a reader, and three reviews with it**: a pick made while
+  a body is worked out read the whole row again, and forgot which way that body's
+  face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
+  it.
+
+**2026-12-25 20:24Z. A profile on a face keeps the trace that it is
+sized by** (PR 11218, read by the orchestrator).
+
+- **What is kept in a form and read again whole at each landing is a reader of a
+  run, though it does not look like one.** After the row of a mate (PR 11216) the
+  lane went through every use of a run in `crates/viewer/src` for that pattern,
+  and found this one: the traced points went at the first part that landed, and a
+  profile added then was 1 cm long in place of 5, with nothing said. The other
+  tools reconcile against a whole run alone.
+- **A size that hangs on a body still being worked out closes the button**, and
+  the button says what it waits for: what PR 10755 settled for Extrude holds for
+  a traced profile now.
+- **A seam that may say one thing more breaks what counts its answers.** PR 10950
+  let the last word of a run given up come before the newest run's, and its docs
+  say so, but nobody looked for who counts last words. A row of `review_gui3_r2`
+  did, and was red in this PR's CI and once in 250 runs here. `examples/r1_e2e.rs`
+  waited for two answers, and so for 120 s wherever one comes. Both are mended
+  here.
+
+**2026-12-25 23:01Z. A slow body is drawn while it is dragged** (PR 11194,
+one full review).
+
+- **What was wrong was two things, and the second was found by measuring the
+  cure of the first.** A move gave up the run before it, so no run of a drag got
+  to its last step; and a run that did end behind a newer landing was thrown away
+  whole. The oldest run of a drag now goes on beside the newest, and what an older
+  run finished stands in for what the landed one owes. With a new value in every
+  frame, a bore of 60 sides has 57 pictures in 2 s where it had none, one of 400
+  sides 5 to 7, and a union of 12 touching blocks 26 to 28.
+- **A row that says "within the spread" needs the spread on fewer cores too.** On
+  4 cores the older run costs the last picture nothing that can be told from the
+  noise; on 2 it is 16% and on 1 it is 38%
+  (`a-drags-older-run-takes-cores-from-the-newest`, P2).
+- **When an answer moves to a new place, every row that waits for it is read for
+  the old one.** The last word of a replaced run comes beside the newest state
+  now, and three helpers of the tests waited for it by itself: one was red in 1 of
+  300 loaded runs, the others only saw less than they said they did.
+- **It was asked to cure the drag among 200 blocks too, and does not**
+  (`a-drag-among-200-blocks-is-drawn-less-often`, P2): as many pictures as its
+  base within the spread, and perhaps a longer longest frame.
+
+**2026-12-25 23:01Z. The track is handed back** (`ready`).
+
+No P0 is open, and the one P1 needs a Mac to be seen at all
+(`quit-on-a-mac-may-close-the-window-without-asking`; `cost: E`). For whoever
+picks the track up:
+
+- **Three designs would do the most for a person who makes a part**:
+  `a-plane-at-an-angle-to-a-face-has-no-visible-way`,
+  `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (the axis is a
+  click since PR 10292; the half disc is what is left) and
+  `typing-over-a-variable-unbinds-it` (easy once decided).
+- **The window shows each result as it settles since PR 10950**, and four faults
+  were found after it by looking for one thing: a value that a form, a tool or a
+  test keeps, and reads again at each landing or counts by it. Read a new pane for
+  that before its tests.
+- **What a drag draws, and what its frames cost, is measured by
+  `app::drive::drag_rate`** (the command is at its first row). Take the figures of
+  a change and of its base in turn, on a machine with nothing else running.

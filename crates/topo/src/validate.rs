@@ -1739,8 +1739,9 @@ pub enum ValidationError {
     /// material side its own boundary encodes, or, for a sphere face
     /// whose own boundary encodes none, its seam region's — the
     /// [`Self::LoopRoleInverted`] sibling for the curved kinds (cylinder,
-    /// cone, sphere, torus, and a spline chart: `Nurbs`, or `Approx`
-    /// through its fit). The face's two orientation
+    /// cone, sphere, spindle sheet, and a spline chart: `Nurbs`, or `Approx`
+    /// through its fit; a ring torus's loops encode no side). The face's two
+    /// orientation
     /// encodings are the S10 `sense` bit and the stored loop traversal
     /// (interior-left), read per kind off the quantity its flux
     /// integrates (`geom_brep::props::boundary_material_sign_holding`:
@@ -1750,10 +1751,10 @@ pub enum ValidationError {
     /// the loops' winding round a point clear of every edge,
     /// `crate::spline_trim::chart_side`); a face where the two disagree
     /// is INSIDE-OUT at that face. Tier 3 refuses it here,
-    /// per face: on every kind but the sphere the flux is
+    /// per face: on each of these but the sphere the flux is
     /// traversal-derived, so a lone `sense` flip there is BIT-IDENTICAL
     /// in volume (executed truth table, M6-6 substrate — washer walls,
-    /// cone laterals, torus bands all certified green before this arm),
+    /// cone laterals certified green before this arm),
     /// and on a sphere face bounded by circles the closed form's flux
     /// refuses the same face (`PropsError::SenseContradicted`). A
     /// cylinder or sphere face trimmed by a curve no closed form parses
@@ -1810,8 +1811,16 @@ pub enum ValidationError {
     ///   where its bit is flipped it describes the complement, which
     ///   holds a pole that is no vertex of it or bounds another valid
     ///   body (check 7 reads an inside-out one);
-    /// * a face the rotational lane does not read either (a torus face
-    ///   no closed form parses, a refusal or an escalation of the lane).
+    /// * a face of a ring torus: its loops encode no side, since the rest of
+    ///   the torus is as good a face. One whose loop runs a seam is the
+    ///   exception, and is read: both sides of the seam are inside the loop,
+    ///   so the rest has no such edge. What else its bit can get wrong
+    ///   is that it overlaps its neighbours, which the cover census refuses
+    ///   ([`Self::SeamRegionOvercovered`]). Two regions of one torus that
+    ///   share no edge are not counted together
+    ///   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`);
+    /// * a face the rotational lane does not read either (a refusal or an
+    ///   escalation of the lane).
     ///   A cylinder or sphere face whose trims no closed form parses (a
     ///   section curve, an ellipse) is otherwise read through the lane;
     /// * a spline face whose loops encode no side: they wind one channel of
@@ -1843,11 +1852,16 @@ pub enum ValidationError {
         /// Why.
         why: crate::SplineSideWhy,
     },
-    /// Tier 3, check 6 — **a sphere seam region's faces overlap**: under
-    /// their sense bits its members claim the region `times` times
-    /// (`times ≥ 2`; `geom_brep::props::sphere_region_cover`, the cover
-    /// census). It reads every seam region of two faces or more, whatever
-    /// its members' own boundaries encode, and the family it refuses is
+    /// Tier 3, check 6 — **a sphere's or a torus's seam region's faces
+    /// overlap**: under their sense bits its members claim the region
+    /// `times` times (`times ≥ 2`; the cover census,
+    /// `geom_brep::props::sphere_region_cover` and
+    /// `geom_brep::props::quad::torus_region_cover`). It reads every seam
+    /// region of two faces or more, whatever its members' own boundaries
+    /// encode. On a torus it is what reads the faces' bits: no loop of one
+    /// says its side, and members that all carry the wrong bit claim the
+    /// region once for each of them, or once fewer where nothing bounds it.
+    /// On a sphere the family it refuses is
     /// `geom_brep::props::SeamCover::Over`'s: a cover of the sphere twice
     /// over, however its faces are cut; a region whose members all carry
     /// the wrong bit, `times = Σ χ_f − χ_R + 1`, among them a both-poles
@@ -1862,15 +1876,40 @@ pub enum ValidationError {
         /// How many times its members claim it (`≥ 2`).
         times: usize,
     },
-    /// Tier 3, check 6 — **a sphere seam region's cover census is
-    /// unresolved**: it lies within the band of a half-sphere threshold
-    /// (`geom_brep::props::SeamCover::Unresolved`). No region whose loops
-    /// read reaches it, by the slack `geom_brep::props::sphere_region_cover`
-    /// states; it is the census's loud end. Nothing else reads whether the
-    /// region's faces overlap, so it refuses rather than pass a cover it
+    /// Tier 3, check 6 — **a sphere's or a torus's seam region's cover
+    /// census is unresolved** (`geom_brep::props::SeamCover::Unresolved`).
+    /// On a sphere it lies within the band of a half-sphere threshold, which
+    /// no region whose loops read reaches, by the slack
+    /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
+    /// or the gap that would tell the side are too thin to have one
+    /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
+    /// is one large face beside one sliver is refused so. Nothing else reads
+    /// whether the region's faces overlap, so it refuses rather than pass a cover it
     /// cannot certify (escalate, never guess).
     SeamRegionCoverUnresolved {
         /// The member the region was first read from.
+        face: FaceKey,
+    },
+    /// Tier 3, check 6 — **a torus face is what is left outside its
+    /// loops**: each of them bounds a disc of the torus, and by its bit the
+    /// face is all of the torus less those discs
+    /// (`crate::one_region::torus_rest_finding`). A limit, refused until the
+    /// at-rest gate certifies that a face stays clear of the rest of its
+    /// body (`work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`).
+    ///
+    /// The bit is all that says such a face from the patch inside its loops,
+    /// so the finding is one of two things and does not say which: the bit is
+    /// wrong (a fillet's, whose other side runs through the solid or the
+    /// air), or the face is meant (a donut with a notch). Its measure is
+    /// right either way. A band between two rims is not one: both sides of
+    /// its loops are bands. Nor is the torus less a disc where its loop runs
+    /// round the seams as well as the disc's rim: that face is inside its
+    /// loop, and passes. With its bit turned either is
+    /// [`Self::CurvedSenseInverted`], as its loop then runs a seam that the
+    /// face has no side of. Nor is a face that the closed form does not read,
+    /// one with a plane's section for an edge among them, which passes.
+    TorusFaceOutsideItsLoops {
+        /// The face.
         face: FaceKey,
     },
     /// Tier 3, check 6's chart-singularity arm: **a chart singularity
@@ -4737,19 +4776,19 @@ pub(crate) fn classify_mass_props(
                 source.refusal(),
             ),
             P::SeamRegionOvercovered { .. } => reading(
-                "the faces of one sphere overlap, covering their region more than once",
+                "the faces of one sphere or torus overlap, covering their region more than once",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             // In band of the half-sphere threshold, as the finding of its
             // own is ([`ValidationError::SeamRegionCoverUnresolved`]).
             P::SeamRegionCoverUnresolved => reading(
-                geom_core::undecided!("whether the faces of one sphere overlap"),
+                geom_core::undecided!("whether the faces of one sphere or torus overlap"),
                 TOLERANCE.into(),
                 Ok(Refusal::InBand),
             ),
             P::SeamRegionSensesDisagree => reading(
-                "two faces of one sphere meet with their material on one side of their seam",
+                "two faces of one sphere or torus meet with their material on one side of their seam",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
@@ -5348,6 +5387,11 @@ fn classify_chart_region(
             "Recourse: turn one part a little about its axis, so the seam falls away from \
              the contact",
         ),
+        ChartRegionError::RestOfSurface { .. } => (
+            "a face on a closed surface lies outside what its outer boundary bounds, \
+             which the check cannot yet read as a region",
+            NOT_YET_ENDING,
+        ),
         ChartRegionError::LoopWinds { .. } => (
             "a face's boundary runs round its surface, so it bounds no region of the \
              unrolled chart",
@@ -5386,8 +5430,13 @@ fn classify_chart_region(
             "Recourse: simplify the faces' boundaries",
         ),
         ChartRegionError::DegenerateLoop { .. } => (
-            "a face's boundary encloses no definite area at this tolerance (a sliver)",
+            "a face's boundary on a closed surface encloses no definite area at this \
+             tolerance, so which side of it is the face cannot be told",
             "Recourse: widen the face well past the tolerance",
+        ),
+        ChartRegionError::SenseInverted { .. } => (
+            "a face is inside-out: its stored orientation disagrees with its boundary",
+            defect_ending(at),
         ),
         ChartRegionError::ShortLoop { .. } => (
             "a face's boundary images to fewer than three straight segments on its \
@@ -5966,13 +6015,21 @@ impl ValidationError {
             ),
             Self::SeamRegionOvercovered { times, .. } => write!(
                 f,
-                "the faces of one sphere overlap: together they cover their region {times} \
-                 times{defect}"
+                "the faces of one sphere or torus overlap: together they cover their region \
+                 {times} times{defect}"
             ),
             Self::SeamRegionCoverUnresolved { .. } => write!(
                 f,
-                "whether the faces of one sphere overlap cannot be decided at this tolerance. \
+                "whether the faces of one sphere or torus overlap cannot be decided at this \
+                 tolerance. \
                  Recourse: validate at a finer tolerance"
+            ),
+            Self::TorusFaceOutsideItsLoops { .. } => write!(
+                f,
+                "a torus face is everything on its torus outside its boundary, and not the \
+                 patch inside it: either its orientation is wrong, or such a face is meant and \
+                 the kernel cannot show yet that it stays clear of the rest of the body. \
+                 Recourse: reverse the face, if the patch inside its boundary is what is meant"
             ),
             Self::ChartSingularityNotAVertex { point, lies, .. } => {
                 let what = singularity_noun(*point);
@@ -6808,6 +6865,7 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::CapWithNoVertex { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
@@ -6849,6 +6907,7 @@ impl ValidationError {
             Self::ApproxLaneUnsupported { .. }
             | Self::LoopTurnUncertified { .. }
             | Self::SheetApexReached { .. }
+            | Self::TorusFaceOutsideItsLoops { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::PastRoundingReach { .. }
             | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
@@ -7704,7 +7763,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     a ring that meets its outer loop, or another ring, at a point no
 ///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
-///     NURBS faces; a torus face no closed form parses; a cylinder or
+///     NURBS faces; two seam regions of one torus that share no edge,
+///     which the cover census does not count together
+///     (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`);
+///     a cylinder or
 ///     sphere face whose trims no closed form parses where the
 ///     rotational lane refuses or escalates its side too (elsewhere the
 ///     lane reads it: `step-export`'s `m6_6_sense_gate` rows on the
@@ -8254,7 +8316,7 @@ construction_facts!(
 /// lane holds no values, the sign is its base's: the body is copied out,
 /// every edge and chart row of it certified at the base, and each solid's
 /// faces walked there through the base's lane
-/// ([`crate::AtRestPolicy::roles_at_base`]); the certificate this door
+/// ([`crate::props::roles_at_base`]); the certificate this door
 /// hands on is still the dual's own round 0. A face the closed form does
 /// not compute is refused typed at the scalar's own round 0
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
@@ -8506,6 +8568,15 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
         errors.extend(plus_v_errors(body, solid, faces, verdict.as_ref(), band));
     }
     if errors.is_empty() {
+        // A seam region whose census refused, where nothing else says so.
+        errors.extend(entered.unread().filter_map(|(face, source)| {
+            Some(ValidationError::VolumeUncomputable {
+                solid: body.solid_of_face(face)?,
+                source: crate::props::MassPropsError::Face { face, source },
+            })
+        }));
+    }
+    if errors.is_empty() {
         Ok(crate::props::SignCertificate::assembled(
             body, band, tol, quad, parts,
         ))
@@ -8517,24 +8588,16 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
 /// **Check 6's finding from a seam region's cover census**, named by the
 /// member `face` the region was read from: an over-cover
 /// ([`ValidationError::SeamRegionOvercovered`]), or a census read in the
-/// band ([`ValidationError::SeamRegionCoverUnresolved`]), which nothing
-/// else reads. Covered once, nothing; members whose bits disagree,
-/// nothing, as that is check 4's lamina; a refused derivation, nothing,
-/// as check 6's every refused derivation is exempt (the posture at the
-/// check). The census parses no loop of its own (its loops are the pole
-/// read's, `crate::props::ReadRegion`'s), so its one refusal is an
-/// untiled count, an internal error no seam region of a body reaches.
-fn census_finding(
-    face: FaceKey,
-    cover: Result<geom_brep::props::SeamCover, geom_brep::props::PropsError>,
-) -> Option<ValidationError> {
+/// band ([`ValidationError::SeamRegionCoverUnresolved`]). Covered once,
+/// nothing; members whose bits disagree, nothing, as that is check 4's
+/// lamina. A census that refuses is check 7's to report
+/// ([`crate::props::EnteredFaces::unread_census`]).
+fn census_finding(face: FaceKey, cover: geom_brep::props::SeamCover) -> Option<ValidationError> {
     use geom_brep::props::SeamCover;
     match cover {
-        Ok(SeamCover::Over { times }) => {
-            Some(ValidationError::SeamRegionOvercovered { face, times })
-        }
-        Ok(SeamCover::Unresolved) => Some(ValidationError::SeamRegionCoverUnresolved { face }),
-        Ok(SeamCover::Once | SeamCover::MixedSense) | Err(_) => None,
+        SeamCover::Over { times } => Some(ValidationError::SeamRegionOvercovered { face, times }),
+        SeamCover::Unresolved => Some(ValidationError::SeamRegionCoverUnresolved { face }),
+        SeamCover::Once | SeamCover::MixedSense => None,
     }
 }
 
@@ -9972,8 +10035,8 @@ pub(crate) fn tier3_local_checks_marked<
     // encodings must agree — but the boundary's encoding is read the
     // way the flux lanes read it:
     // `geom_brep::props::boundary_material_sign_holding` reads every
-    // loop, per kind: the chart Green form's sign on a cylinder or
-    // torus (`geom_brep::FaceRead::AreaSide`), the axial vector area's on a
+    // loop, per kind: the chart Green form's sign on a cylinder or a
+    // spindle sheet (`geom_brep::FaceRead::AreaSide`), the axial vector area's on a
     // cone (`geom_brep::ConeFaceRead::AreaSide`), and on a sphere the side of its
     // loops with positive area with holes (`geom_brep::SphereFaceRead::FaceArea`) or,
     // without, the side of the loop holding the face's own singular
@@ -9983,9 +10046,9 @@ pub(crate) fn tier3_local_checks_marked<
     // ±1s, genuinely combinatorial.
     //
     // Fires BEFORE check 7, which cannot see this defect on the
-    // traversal-derived kinds: a lone sense flip on a cylinder, cone
-    // or torus face leaves the volume BIT-IDENTICAL (M6-6 substrate
-    // truth table), and a whole-body-inverted washer/cone/donut even
+    // traversal-derived kinds: a lone sense flip on a cylinder or cone
+    // face leaves the volume BIT-IDENTICAL (M6-6 substrate
+    // truth table), and a whole-body-inverted washer or cone even
     // keeps its POSITIVE volume (this arm refuses their walls; the
     // planar arm above, their arc-bounded caps).
     //
@@ -10001,8 +10064,7 @@ pub(crate) fn tier3_local_checks_marked<
     // instead through the rotational quadrature lane's Green form
     // (`quad_lane::material_sign`): its signed chart area on the
     // cylinder, and on the sphere that area with the poles its wrap tips
-    // hold; it is exempt only where the lane refuses or escalates too,
-    // and on a torus, which the lane does not read for a side
+    // hold; it is exempt only where the lane refuses or escalates too
     // (`step-export`'s `m6_6_sense_gate` rows pin the ellipse-trimmed
     // walls). A one-loop sphere
     // face with both poles on its loop encodes no side alone
@@ -10018,9 +10080,14 @@ pub(crate) fn tier3_local_checks_marked<
     // at such a tip holds a pole under either sense, and is exempt: the
     // chart-singularity arm below refuses it.
     // ------------------------------------------------------------------
-    // Every seam region of a sphere, read once: the cover census here,
-    // the pole read below for a member whose own boundary encodes no side.
-    let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band);
+    // Every seam region of a sphere or a torus, read once: the cover
+    // census here, and on a sphere the pole read below for a member whose
+    // own boundary encodes no side. No loop of a torus's face encodes one
+    // but by a seam that it runs, so the census is what reads its bits. A
+    // torus face outside its loops is read below by itself
+    // ([`crate::one_region::torus_rest_finding`]).
+    let lane = <T as crate::props::AtRestPolicy>::quad_lane();
+    let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band, lane, None);
     // Each sphere, cone and spindle face's loops as this arm flattens
     // them, and each spline face's with a collapsed side, kept for the
     // chart-singularity arm below. A sphere or cone
@@ -10032,9 +10099,13 @@ pub(crate) fn tier3_local_checks_marked<
     // whose loops do not flatten is.
     let mut flattened: SecondaryMap<FaceKey, FlatLoops<T>> = SecondaryMap::new();
     let mut unflattened: Vec<FaceKey> = Vec::new();
-    for region in &regions {
-        if let (Some(&face), Some(cover)) = (region.members.first(), region.cover.clone()) {
-            errors.extend(census_finding(face, cover));
+    for region in &mut regions {
+        entered.keep(region.take_entered());
+        if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
+            match cover {
+                Ok(cover) => errors.extend(census_finding(face, *cover)),
+                Err(refusal) => entered.unread_census(face, refusal.clone()),
+            }
         }
     }
     for (face_key, face) in body.faces.iter() {
@@ -10113,6 +10184,9 @@ pub(crate) fn tier3_local_checks_marked<
         let loops: Vec<&[geom_brep::props::LoopEdge<T>]> =
             flat.iter().map(|(edges, _)| edges.as_slice()).collect();
         let side = geom_brep::props::boundary_material_sign_holding(surface, &loops, &held, band);
+        errors.extend(crate::one_region::torus_rest_finding(
+            body, face_key, surface, &loops, face.sense, band,
+        ));
         // A cylinder or sphere face whose trims no closed form reads is
         // read through the rotational lane, over the same chart images
         // and wrap tips (`quad_lane::material_sign`). A sphere face none
@@ -10125,7 +10199,12 @@ pub(crate) fn tier3_local_checks_marked<
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;
             }
-            let lane = <T as crate::props::AtRestPolicy>::quad_lane()?;
+            // A torus's loops encode no side: the cover census above is
+            // what reads its faces' bits.
+            if matches!(surface, Surface::Torus { .. }) {
+                return None;
+            }
+            let lane = lane?;
             let side = entered.side(face_key, |body| {
                 crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
             });
@@ -11741,24 +11820,7 @@ pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerS
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WedgeSide<T: Real> {
     dir: UnitVec3<T>,
-    length: WedgeLength<T>,
-}
-
-/// The length a [`WedgeSide`] is levered at.
-#[derive(Clone, Copy, Debug)]
-enum WedgeLength<T: Real> {
-    /// One side's length: an edge's reach, unplaced or placed at the
-    /// wedge's point, or a length alone.
-    Reach(SideLength<T>),
-    /// The middle of a corner between sides reaching `a` and `b`, its
-    /// bounds' unit difference `chord` long: `chord·ab/(a + b)`, the
-    /// length of the chord between the two bounds' points scaled to the
-    /// harmonic mean of their reaches. It leaves where `a` does.
-    Middle {
-        a: SideLength<T>,
-        b: SideLength<T>,
-        chord: T,
-    },
+    length: SideLength<T>,
 }
 
 impl<T: Real> WedgeSide<T> {
@@ -11776,10 +11838,7 @@ impl<T: Real> WedgeSide<T> {
 
     /// The unit direction `dir` levered at `side`.
     pub(crate) fn along_side(dir: UnitVec3<T>, side: SideLength<T>) -> Self {
-        Self {
-            dir,
-            length: WedgeLength::Reach(side),
-        }
+        Self { dir, length: side }
     }
 
     /// The unit direction `dir` of a ray out of another point, levered at
@@ -11789,12 +11848,14 @@ impl<T: Real> WedgeSide<T> {
         Self::along_side(dir, reach.into())
     }
 
-    /// The side's length, where it is one side's.
-    pub(crate) fn reach(self) -> Option<SideLength<T>> {
-        match self.length {
-            WedgeLength::Reach(l) => Some(l),
-            WedgeLength::Middle { .. } => None,
-        }
+    /// The direction it leaves in.
+    pub(crate) fn dir(self) -> UnitVec3<T> {
+        self.dir
+    }
+
+    /// The side's length.
+    pub(crate) fn reach(self) -> SideLength<T> {
+        self.length
     }
 
     /// **This side read against the wedge's other bound**: the two leave
@@ -11805,42 +11866,13 @@ impl<T: Real> WedgeSide<T> {
     /// corners at two vertices on one key).
     fn of_one_corner(self) -> Self {
         Self {
-            length: match self.length {
-                WedgeLength::Reach(l) => WedgeLength::Reach(l.unplaced()),
-                WedgeLength::Middle { a, b, chord } => WedgeLength::Middle {
-                    a: a.unplaced(),
-                    b: b.unplaced(),
-                    chord,
-                },
-            },
+            length: self.length.unplaced(),
             ..self
-        }
-    }
-
-    /// The length whose ray origin this side's signs are read against.
-    fn origin(self) -> SideLength<T> {
-        match self.length {
-            WedgeLength::Reach(l) | WedgeLength::Middle { a: l, .. } => l,
         }
     }
 }
 
 impl<T: Decide> WedgeSide<T> {
-    /// **A direction strictly inside the corner swept counterclockwise
-    /// about `axis` from `from` to `to`**, wherever the corner turns under
-    /// a whole turn: `axis × (from̂ − tô)`, levered at the chord between
-    /// the bounds' unit points scaled to their reaches' harmonic mean.
-    pub(crate) fn middle(from: Self, to: Self, axis: geom_core::Vec3<T>) -> Option<Self> {
-        let (WedgeLength::Reach(a), WedgeLength::Reach(b)) = (from.length, to.length) else {
-            return None;
-        };
-        let (dir, chord) = UnitVec3::chord(axis.cross(from.dir.get() - to.dir.get()));
-        Some(Self {
-            dir,
-            length: WedgeLength::Middle { a, b, chord },
-        })
-    }
-
     /// `x`, a reading between `other` and this side, levered at this
     /// side's length through the both-bounds door, the gap between the two
     /// sides' rays carried ([`geom_brep::SideLength`]).
@@ -11851,12 +11883,7 @@ impl<T: Decide> WedgeSide<T> {
         x: T,
         band: Band,
     ) -> Result<Sign, N::Escalation> {
-        match self.length {
-            WedgeLength::Reach(l) => l.decide_levered(other.origin(), names, x, band),
-            WedgeLength::Middle { a, b, chord } => {
-                SideLength::decide_middle((a, b), chord, other.origin(), names, x, band)
-            }
-        }
+        self.length.decide_levered(other.length, names, x, band)
     }
 }
 
@@ -11871,6 +11898,29 @@ fn wedge_holds<T: Decide>(
     band: Band,
 ) -> Result<bool, geom_core::Escalation<AtRestRead>> {
     wedge_holds_named(&PINCH_CORNER, n, a, b, d, band)
+}
+
+/// **Which side of `x` the side `y` leaves on** about `n`, both leaving within
+/// a right angle of each other: the sign of their angle, levered at each one's
+/// length. Zero where it is at either, for then one of the two ends before they
+/// part.
+///
+/// # Errors
+///
+/// The escalation of a sign, where neither is Zero.
+pub(crate) fn side_beside<N: geom_core::decision::Names, T: Decide>(
+    names: (N, N),
+    n: geom_core::Vec3<T>,
+    x: WedgeSide<T>,
+    y: WedgeSide<T>,
+    band: Band,
+) -> Result<Sign, N::Escalation> {
+    let off = n.dot(x.dir.get().cross(y.dir.get()));
+    match (y.decide(x, names, off, band), x.decide(y, names, off, band)) {
+        (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => Ok(Sign::Zero),
+        (Ok(sign), Ok(_)) => Ok(sign),
+        (Err(why), _) | (_, Err(why)) => Err(why),
+    }
 }
 
 /// Tier 3's pinch-corner names ([`wedge_holds_named`]).
@@ -13366,7 +13416,7 @@ fn ring_side<T: geom_brep::ScalarLanes>(
     let queries = body.loop_vertices(ring).unwrap_or_default();
     // A ring vertex lies in the face's plane (check 5), the walk's
     // in-plane precondition.
-    match crate::loop_side::inside_at_every_vertex(&queries, |rv| {
+    match crate::loop_side::inside_at_every_vertex::<T, _, _>(&queries, |rv| {
         let Some(rp) = vertex_point(body, rv) else {
             return geom_core::ladder::Rung::Passes;
         };
@@ -13629,10 +13679,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// A deciding door's gate raises the meetings tier 3 finds that its
 /// records do not state, and refuses them unrecorded: two edges leaving a
 /// vertex along one carrier, and a planar face's boundary touching itself.
-/// It searches for no other
+/// The gate of a door that reads what it made searches the cells it made
+/// too, against the operand's other pieces
+/// ([`crate::AtRestPolicy::finish_made`]), and records what it finds there.
+/// No other meeting is searched for
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
-/// so tier 3′ here is tier 3′ over what the body holds and those
-/// meetings and, at a `⊔`, between its arrivals.
+/// so tier 3′ here is tier 3′ over what the body holds, those meetings and
+/// the made cells' and, at a `⊔`, between its arrivals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// **Tier 3.** The body holds no record the census confirmed
@@ -13834,6 +13887,82 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             kept: crate::finish::KeptTier3::new(sign, facts),
             held: None,
             boxes: crate::face_boxes::HeldBoxes::default(),
+        })
+    }
+
+    /// **[`Self::validate`], then the cells the door made read against the
+    /// operand's other pieces** ([`crate::AtRestPolicy::finish_made`]):
+    /// the census of those pairs alone ([`crate::census::census_of_made`])
+    /// as the deciding operation ([`crate::census::record_at_rest`]), each
+    /// solid a group of its own. A touch it records joins the body's
+    /// records, citing its row past the door's own.
+    ///
+    /// The body's bar stays its records': tier 3′ where every one of them
+    /// was confirmed, which a touch recorded beside a pair left unread is
+    /// not known to be.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::validate`].
+    pub(crate) fn validate_made(
+        built: crate::finish::Built<T>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
+        let mut finished = Self::validate(built, tol)?;
+        let Some(cells) = &made.cells else {
+            return Ok(crate::FinishedMade {
+                body: finished,
+                read: crate::MadeRead::default(),
+            });
+        };
+        let solids: std::collections::BTreeMap<_, u32> = finished
+            .body
+            .solids()
+            .map(|(solid, _)| solid)
+            .zip(0..)
+            .collect();
+        let band = linear_band(tol)?;
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let (body, records) = (&finished.body, &finished.records);
+        let confirmed = records.rows().len();
+        let recorded = crate::census::record_at_rest(
+            body,
+            records,
+            |records| {
+                crate::census::census_of_made(body, (records, confirmed), band, tol, region, cells)
+            },
+            &|solid| solids.get(&solid).copied(),
+            band,
+        );
+        // The census numbers its rows from 0, and the door lists them past
+        // its own.
+        let minted = recorded
+            .records
+            .recited(|backing| match backing {
+                crate::Backing::Decided(k) => vec![crate::Backing::Decided(made.rows_before + k)],
+                carried @ crate::Backing::Carried { .. } => vec![carried],
+            })
+            .unwrap_or_else(|k| unreachable!("record {k} cites a row, renumbered"));
+        let mut unread = recorded.findings;
+        unread.extend(cells.undescended());
+        // A touch recorded beside a finding may be one no pass confirmed
+        // ([`crate::census::RecordedAtRest::records`]).
+        if !minted.is_empty() {
+            if !unread.is_empty() {
+                finished.bar = Bar::Tier3;
+            } else if confirmed == 0 {
+                finished.bar = Bar::Tier3Prime;
+            }
+        }
+        finished.records.extend(minted.rows().iter().cloned());
+        Ok(crate::FinishedMade {
+            body: finished,
+            read: crate::MadeRead {
+                rows: recorded.rows,
+                unread,
+                descent: cells.descent().clone(),
+            },
         })
     }
 
@@ -15225,6 +15354,15 @@ fn shell_component<T: Real>(
 
 #[cfg(test)]
 mod gap_rows;
+
+#[cfg(test)]
+mod open_ladder_rows;
+
+#[cfg(test)]
+mod ring_member_rows;
+
+#[cfg(test)]
+mod shell_member_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -17237,31 +17375,48 @@ mod tests {
 
     /// **Check 6's findings from a seam region's cover census**, arm by
     /// arm: an over-cover and a census in the band refuse, by name; a
-    /// region covered once, members whose bits disagree (check 4's
-    /// lamina) and a refused derivation add nothing. No body reaches the
-    /// band or a refused census (`geom_brep::props::sphere_region_cover`'s
-    /// slack and count), so their arms are pinned here.
+    /// region covered once and members whose bits disagree (check 4's
+    /// lamina) add nothing. No sphere reaches the band
+    /// (`geom_brep::props::sphere_region_cover`'s slack), so its arm is
+    /// pinned here.
     #[test]
     fn the_cover_census_findings_are_check_6s() {
-        use geom_brep::props::{PropsError, SeamCover};
+        use geom_brep::props::SeamCover;
         let face = FaceKey::default();
         assert_eq!(
-            census_finding(face, Ok(SeamCover::Over { times: 3 })),
+            census_finding(face, SeamCover::Over { times: 3 }),
             Some(ValidationError::SeamRegionOvercovered { face, times: 3 })
         );
         assert_eq!(
-            census_finding(face, Ok(SeamCover::Unresolved)),
+            census_finding(face, SeamCover::Unresolved),
             Some(ValidationError::SeamRegionCoverUnresolved { face })
         );
-        for quiet in [
-            Ok(SeamCover::Once),
-            Ok(SeamCover::MixedSense),
-            Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::RegionCoverUntiled.key(),
-            }),
-        ] {
+        for quiet in [SeamCover::Once, SeamCover::MixedSense] {
             assert_eq!(census_finding(face, quiet), None);
         }
+    }
+
+    /// **A seam region's refused census is check 7's to report**, as the
+    /// refusal the mass-property doors give, where nothing else is wrong. No
+    /// body is known whose lane refuses a loop that the closed form reads,
+    /// so the refusal is handed over here by the door check 6 hands it by.
+    #[test]
+    fn a_refused_census_is_reported_where_nothing_else_is() {
+        use geom_brep::props::PropsError;
+        let tol = Tol::witness();
+        let body: Body<f64> = crate::test_support_fixtures::geometric_cube(tol).body;
+        let (solid, _) = body.solids().next().unwrap();
+        let (face, _) = body.faces().next().unwrap();
+        let mut entered = crate::props::EnteredFaces::none(&body);
+        assert!(validate_geometric_certified(&entered, tol).is_ok());
+        entered.unread_census(face, PropsError::DegenerateFace);
+        let found = validate_geometric_certified(&entered, tol).map(|_| ());
+        let source = PropsError::DegenerateFace;
+        let source = crate::props::MassPropsError::Face { face, source };
+        assert_eq!(
+            found,
+            Err(vec![ValidationError::VolumeUncomputable { solid, source }])
+        );
     }
 
     #[test]
@@ -18554,12 +18709,12 @@ mod tests {
                     pair: geom_brep::SurfacePair::new(cyl, plane),
                     selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v0)),
                 },
-                carrier: geom::Curve3::circle(
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                     centre,
                     axis,
                     geom_core::Size::fixture(frame.radius),
                     seam,
-                ),
+                )),
                 param_start: t0,
                 param_end: t1,
             }
@@ -19024,7 +19179,7 @@ mod tests {
                 )
             };
             wedge_holds_named(
-                &crate::rows::OVERLAP_CORNER,
+                &PINCH_CORNER,
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 half(dir(0.0)),
                 half(dir(180.0)),
@@ -19034,24 +19189,6 @@ mod tests {
         };
         assert_eq!(read(0.4e-9), Ok(true), "g = 0.4ε");
         assert_eq!(read(0.6e-9), Ok(true), "g = 0.6ε");
-    }
-
-    /// **The middle of a corner is levered at its chord scaled to the
-    /// harmonic mean of its sides' reaches**, `chord·ab/(a + b)`, as the
-    /// merge base levered the census's middle probe: a corner of two
-    /// sides reaching 1, at `±45°` about `+x`, has its middle along `+x`
-    /// at `√2·½ ≈ 0.707`. Read against a corner whose first bound leaves
-    /// `t` below `+x`, `sin t` levered there is `0.8e-8`, in a band
-    /// escalating at `1e-8`: refused. Doubled, or at the chord times one
-    /// side's reach (`√2`), it would read `1.6e-8`, inside.
-    #[test]
-    fn a_corners_middle_is_levered_at_the_harmonic_mean_of_its_reaches() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
-        let middle = WedgeSide::middle(lv(dir(-45.0)), lv(dir(45.0)), n).expect("a middle");
-        let t = 0.8e-8 / (2.0_f64.sqrt() / 2.0);
-        let below = geom_core::Vec3::new((1.0 - t * t).sqrt(), -t, 0.0);
-        assert!(wedge_holds(n, lv(below), lv(dir(90.0)), middle, band).is_err());
     }
 
     /// **A cusp is not read**: two bounds leaving along one ray (the
@@ -19216,8 +19353,12 @@ mod tests {
             geom::Frame::new(center, axis, u_ref),
             geom_core::Size::fixture(radius),
         ));
-        let spec =
-            geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, std::f64::consts::TAU).unwrap();
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(carrier),
+            0.0,
+            std::f64::consts::TAU,
+        )
+        .unwrap();
         let curve = geom_brep::EdgeCurve::certify(
             spec,
             s,
@@ -20034,7 +20175,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(plane, cylinder),
                 selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -21021,7 +21162,7 @@ mod tests {
                         pair: SurfacePair::new(torus, plane),
                         selector: geom_brep::CurveSelector::Witness(spiric.eval(0.0)),
                     },
-                    carrier: spiric.clone(),
+                    carrier: geom_brep::StatedCurve::new(spiric.clone()),
                     param_start: -FRAC_PI_2,
                     param_end: FRAC_PI_2,
                 },
@@ -21206,7 +21347,9 @@ mod tests {
             geom::Frame::new(center, axis, u_ref),
             geom_core::Size::fixture(radius),
         ));
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), t0, t1)
+                .unwrap();
         let curve = geom_brep::EdgeCurve::certify(
             spec,
             start,
@@ -23163,7 +23306,7 @@ mod tests {
             let surface = body.get_face(face).unwrap().surface;
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(surface),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             };

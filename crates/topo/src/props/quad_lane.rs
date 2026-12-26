@@ -2405,6 +2405,65 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     }
 }
 
+/// **The cover census of a torus's seam region**
+/// ([`quad::torus_region_cover`]) over the chart images its members'
+/// fluxes are read from, and each member as it was entered to read it.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] on any other kind, and for a member
+/// whose loops do not flatten; the lane's own refusals.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    members: &[(crate::entity::FaceKey, bool)],
+    band: Band,
+) -> super::TorusCover<T> {
+    // The member across a half-edge, by its place among them.
+    let across = |he: &crate::entity::HalfEdgeKey| {
+        let beside = body.mate(*he).and_then(|m| body.face_of_half_edge(m));
+        members.iter().position(|&(key, _)| Some(key) == beside)
+    };
+    let mut entered = Vec::with_capacity(members.len());
+    let mut beside = Vec::with_capacity(members.len());
+    for &(key, _) in members {
+        let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
+            PropsError::QuadratureUnsupported {
+                what: "a torus's cover census over a face whose loops do not flatten",
+            }
+        })?;
+        let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+        let face = quad::EnteredFaceQ::enter(face)?;
+        entered.push((
+            key,
+            super::EnteredFace {
+                entered: face,
+                area,
+            },
+        ));
+        beside.push(
+            loops
+                .iter()
+                .map(|(_, run)| run.iter().map(across).collect())
+                .collect(),
+        );
+    }
+    let read: Vec<quad::TorusMemberQ<'_>> = members
+        .iter()
+        .zip(&entered)
+        .zip(beside)
+        .map(|((&(_, sense), (_, face)), across)| quad::TorusMemberQ {
+            sense,
+            face: &face.entered,
+            across,
+        })
+        .collect();
+    let cover = quad::torus_region_cover::<T>(&read, band)?;
+    Ok((cover, entered))
+}
+
 /// Which of `chart`'s poles, north first, are among `held`, the wrap
 /// tips of a face of `loops`: neither off the sphere. `None` where a
 /// loop passes a pole, or an incidence is in band.
@@ -3293,6 +3352,7 @@ mod tests {
                 faces.iter().copied(),
                 band,
                 Some(crate::props::QuadLane::certified()),
+                None,
             );
             decide_faces_serially(&faces, |&f| {
                 face_flux(

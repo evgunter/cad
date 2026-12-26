@@ -1236,6 +1236,20 @@ impl Tools {
             .is_some_and(|on| on.stage == Stage::Waiting)
     }
 
+    /// **What the open tool was opened on is not fed to it** where `lacks`
+    /// names a node whose body it is drawn in the place of, as a click on it
+    /// would not be: that node.
+    pub fn refuse_opening(
+        &mut self,
+        lacks: impl FnOnce(&Selection) -> Option<RecipeNodeId>,
+    ) -> Option<RecipeNodeId> {
+        let node = (self.opened_on.as_ref())
+            .filter(|on| on.stage == Stage::Waiting)
+            .and_then(|on| lacks(&on.selection))?;
+        self.opened_on = None;
+        Some(node)
+    }
+
     /// Whether the open tool holds only what it was opened on, or, for the
     /// re-pick tool, what its slot reads, however it came to hold that.
     fn untouched(&self) -> bool {

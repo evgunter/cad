@@ -1,7 +1,8 @@
 //! **A split edge joins back on its own carrier** (`Body::join_edges`,
-//! `topo::boolean::edge_join`): a split restates its parent's carrier
-//! verbatim on both children, so the join carries the killed child's own
-//! end parameter as the far parameter, with no inverse and no period.
+//! `topo::boolean::edge_join`): both children of a split hold their
+//! parent's one statement of its curve, so the join carries the killed
+//! child's own end parameter as the far parameter, with no inverse and no
+//! period.
 //! One row per carrier kind splits an edge of a finished body at an
 //! interior parameter and joins it back: the one join takes the split
 //! vertex, and every edge's carrier and interval come back bit for bit.
@@ -62,7 +63,14 @@ fn splits_and_joins_back(what: &str, mut body: Body<f64>, edge: EdgeKey, t: f64)
     let band = Band::linear(tol).unwrap();
     let before = curves(&body);
     let (faces, vertices) = (body.faces().count(), body.vertices().count());
+    let parent = certified(&body, edge).stored_carrier().clone();
     let split = body.split_edge(edge, t, tol).unwrap();
+    for child in [edge, split.new_edge] {
+        assert!(
+            certified(&body, child).stored_carrier().states_as(&parent),
+            "{what}: a child holds its parent's statement"
+        );
+    }
     let joins = body.join_edges(band, tol).unwrap();
     assert_eq!(joins.len(), 1, "{what}: one join");
     assert_eq!(
@@ -134,6 +142,27 @@ fn each_analytic_carrier_kind_joins_a_split_edge_back_as_found() {
     let tube = tube();
     let rim = outer_top_rim(&tube);
     splits_and_joins_back("a closed rim (Circle)", tube.clone(), rim, mid(&tube, rim));
+}
+
+/// **A moved body's pieces of one curve are pieces of its image**, so a
+/// split edge that was moved before it is joined joins by its statement
+/// still. Red where the map states each edge's curve on its own.
+#[test]
+fn a_split_edge_moved_keeps_its_two_pieces_on_one_statement() {
+    let tol = Tol::witness();
+    let mut drum = drum_lower().into_body();
+    let rim = first_of(&drum, geom::CurveKind::Ellipse);
+    let split = drum.split_edge(rim, mid(&drum, rim), tol).unwrap();
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        geom_core::Vec3::new(0.6, 0.0, 0.8),
+        0.7,
+    );
+    let turn = geom_core::test_support::rigid(&turn, tol);
+    let moved = topo::transform_rigid(&drum, &turn).unwrap();
+    let on = |body: &Body<f64>, e| certified(body, e).stored_carrier().clone();
+    assert!(on(&moved, rim).states_as(&on(&moved, split.new_edge)));
+    assert!(!on(&moved, rim).states_as(&on(&drum, rim)));
 }
 
 /// **A station on a wrap edge joins back** (DESIGN `[topology]`, the
@@ -346,7 +375,7 @@ fn spline_rimmed_disc(
                     pair,
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier: geom::Curve3::Nurbs(Arc::new(net)),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
                 param_start: a,
                 param_end: b,
             },
@@ -438,7 +467,7 @@ fn as_one_span_spline(body: &mut Body<f64>, rim: EdgeKey) {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier: geom::Curve3::Nurbs(Arc::new(net)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -652,7 +681,7 @@ fn restated(
             pair,
             selector: geom_brep::CurveSelector::Witness(witness),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: a,
         param_end: b,
     };
@@ -782,7 +811,7 @@ fn a_spline_with_a_c0_knot_joins_across_it_and_keeps_the_vertex_split_at_it() {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(net.eval(1.0)),
             },
-            carrier: geom::Curve3::Nurbs(Arc::new(net)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(Arc::new(net))),
             param_start: 0.0,
             param_end: 2.0,
         },

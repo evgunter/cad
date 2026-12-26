@@ -898,6 +898,9 @@ impl Through {
             substituted: _,
             uncut: _,
             edge_classes: _,
+            shared_rims: _,
+            rim_chords: _,
+            zipped_edges: _,
             unread_partners: _,
             null_copies: _,
             cone_splits: _,
@@ -951,6 +954,15 @@ impl Through {
             if row.operand == b {
                 row.vertex = self.vertex(row.vertex);
                 row.edge = self.edge(row.edge);
+            }
+        }
+        for row in &mut n.shared_rims {
+            row.b = self.edge(row.b);
+        }
+        for row in &mut n.rim_chords {
+            if row.operand == b {
+                row.edge = self.edge(row.edge);
+                row.chord = self.edge(row.chord);
             }
         }
         for row in &mut n.unread_partners {
