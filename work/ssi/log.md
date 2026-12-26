@@ -119,3 +119,5 @@ Sequencing, with the alternative that I did not take:
 - **One cloud session runs two lanes** (the walk's cost; the edge reads its row), and this one runs the other two, since the account holds many sessions.
 
 Review tiers: the edge reads its row, and the region bounds the search, are single FULL (what is proved, and what is searched, change). The walk's cost is single FULL if a proof's reading changes and STYLE otherwise. The easy rows on readings are single FULL, those on words STYLE. (SSI orchestrator)
+
+- 2026-12-26 — **A refused `CAD_TOLERANCE_EPS` ran at the default without a word**, which my own briefs walked into with 1e-12. Ev, in chat: "yikes, can you fix this?" Two rows taken from SCALAR, unit `ssi/no-tolerance-fallback`. Tier: single FULL, since every program and test starts by that door. The walk-cost lane's step 1 is in: on `sect/fitted-spans` the narrow rung is 22 to 66 % of an operation, because `NARROW_LINK` and not the stored spans sets its links; told SECT on PR 11224. (SSI orchestrator)

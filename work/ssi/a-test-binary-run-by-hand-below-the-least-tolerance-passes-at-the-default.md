@@ -2,10 +2,11 @@
 id: a-test-binary-run-by-hand-below-the-least-tolerance-passes-at-the-default
 kind: issue
 title: A test binary run by hand, or by cargo test, at a tolerance the kernel does not admit passes at the default one without a word
-status: open
+status: dispatched
 opened: 2026-12-25
-priority: P3
+priority: P1
 cost: E
+branch: ssi/no-tolerance-fallback
 ---
 
 Found by the lane of PR 10888, whose rows "at 1e-12" had all run at 1e-9.
