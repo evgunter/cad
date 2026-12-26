@@ -5,7 +5,7 @@ title: A link that crosses reads as a crossing or as undecided by the order of i
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 Found by CENSUSREAD's `thorn-in-the-gap` lane, 2026-12-26. Priority P3: both
