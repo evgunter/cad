@@ -256,8 +256,15 @@ pub(super) fn fold_replace_face_error<T: Real>(
         },
         R::MovedEdgesMeet { edge, other } => R::MovedEdgesMeet { edge, other },
         R::MovedEdgesUnread { edge, other, why } => R::MovedEdgesUnread { edge, other, why },
-        R::MovedCornersPass { edge } => R::MovedCornersPass { edge },
         R::CutNotLaid { face, why } => R::CutNotLaid { face, why },
+        R::MovedCornersPass { edge, used_up } => R::MovedCornersPass {
+            edge,
+            used_up: used_up.map(|topo::UsedUp { face, kind, across }| topo::UsedUp {
+                face,
+                kind,
+                across: end(across, Supremum),
+            }),
+        },
         R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
         R::FittedBoundaryUnsupported { edge, what } => R::FittedBoundaryUnsupported { edge, what },

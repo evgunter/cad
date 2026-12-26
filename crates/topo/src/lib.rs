@@ -2207,7 +2207,8 @@ pub use readback::{
 };
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, UsedUp, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

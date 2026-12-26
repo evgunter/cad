@@ -1354,7 +1354,10 @@ and a cavity that crosses itself (`CavityCrosses`).
 has no closed form follows the marched section of the moved pair, off the
 section value's one carry: the component that continues the old edge, read
 at three points of it, runs as it ran about the two surfaces. Points that
-name different components, or two equally near, refuse. A corner on that pair
+name different components, or two equally near, refuse. A corner where
+another wall crosses an edge stays at a crossing of its own sense, into that
+wall or out of it, and a loop's arc between two corners is the one that holds
+the old arc's middle and none of the loop's other arcs. A corner on that pair
 alone lands on their moved section, and at its node where the walls are
 tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a

@@ -581,6 +581,8 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             origin: self.line.line.origin + self.delta,
             ..self.line.line
         };
+        // Every edge laid is a piece of one line, stated once.
+        let carrier = geom_brep::StatedCurve::new(Curve3::Line(line));
         let faces: std::collections::BTreeSet<FaceKey> = self
             .line
             .pieces
@@ -604,7 +606,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                     body,
                     trace,
                     face,
-                    (&line, along),
+                    (&line, &carrier, along),
                     at,
                     &stretch,
                     &mut owed,
@@ -683,7 +685,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         body: &mut Body<T>,
         trace: &mut Trace,
         face: FaceKey,
-        (line, (t0, t1)): (&Line<T>, (T, T)),
+        (line, carrier, (t0, t1)): (&Line<T>, &geom_brep::StatedCurve<T>, (T, T)),
         (from, to): (VertexKey, VertexKey),
         stretch: &Stretch<T>,
         owed: &mut Vec<FaceKey>,
@@ -706,13 +708,9 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         };
         let spec = |backward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
             let (carrier, span, ends) = if backward {
-                let back = Line {
-                    origin: line.origin,
-                    dir: -line.dir,
-                };
-                (back, (-t1, -t0), [t1, t0])
+                (carrier.reversed(), (-t1, -t0), [t1, t0])
             } else {
-                (line.clone(), (t0, t1), [t0, t1])
+                (carrier.clone(), (t0, t1), [t0, t1])
             };
             Ok(EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
@@ -721,7 +719,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                     wrap: piece.wrap,
                     declared: declared(ends)?,
                 },
-                carrier: Curve3::Line(carrier),
+                carrier,
                 param_start: span.0,
                 param_end: span.1,
             })

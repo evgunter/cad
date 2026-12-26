@@ -54,7 +54,27 @@ offset door does not know that it
 is making a wall, so the advice is `shell`'s to add, as it does for a radius
 that the wall uses up (`ReplaceFaceError::Offset`).
 
+**A flat beside a chamfer** shows it at the third door, where every face is
+flat: a bar 1.2 deep with a chamfer of 1, shelled at 0.15, refuses with "this
+edge's parameter interval runs backwards by 0.0121 m".
+
+The refusal was also about the wrong face in most of these: an end cap or the
+top, and not the flat that ran out.
+
+## What `shell/round-used-up` changes
+
+All three doors read whether a moved edge's corners reach or pass each other,
+and refuse with `ReplaceFaceError::MovedCornersPass`. It carries the face that
+is left no width, found by its corners going round the other way once moved
+(`replace_face::used_up`), and `ShellError::Face` is about that face:
+
+> a face could not be offset inward: a wall this thick leaves the flat face,
+> 0.0005 m across, no width: the walls on either side of it meet across it.
+> Recourse: use a thinner wall
+
+Rows: `shell_rounded_box::*_that_the_wall_uses_up_is_named`.
+
 ## Done when
 
 Both shapes refuse with a sentence that names the face the thickness uses up
-and says to use a thinner wall, from either door.
+and says to use a thinner wall, from any door.

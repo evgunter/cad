@@ -984,7 +984,16 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 read(t1_old, end, q_end, p_end)?,
             ),
         };
-        let t1 = forward_window(&carrier, (t0_old, t1_old), t0, t1, edge, band)?;
+        let t1 =
+            forward_window(&carrier, (t0_old, t1_old), t0, t1, edge, band).map_err(|refused| {
+                match refused {
+                    ReplaceFaceError::MovedCornersPass { edge, .. } => {
+                        let used_up = crate::replace_face::used_up(body, edge, point_at, band);
+                        ReplaceFaceError::MovedCornersPass { edge, used_up }
+                    }
+                    other => other,
+                }
+            })?;
 
         // The carrier is VERIFIED onto both moved surfaces at its own
         // midpoint: a re-derived edge's claim is that it lies on the two
@@ -3833,10 +3842,9 @@ fn forward_window<T: Decide>(
     };
     match decide(OffsetAxialRead::EdgeWindow, margin, band) {
         Ok(Sign::Positive) => Ok(t1),
-        Ok(Sign::Zero | Sign::Negative) => Err(ReplaceFaceError::TogetherAxialEdge {
+        Ok(Sign::Zero | Sign::Negative) => Err(ReplaceFaceError::MovedCornersPass {
             edge,
-            what: "an edge whose moved ends read as one point of its curve, or in reverse, so it \
-                   has no forward span left",
+            used_up: None,
         }),
         Err(source) => Err(ReplaceFaceError::Escalated {
             source: source.erased(),

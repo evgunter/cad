@@ -90,6 +90,11 @@ geom_core::decisions! {
         CornerGraze,
         /// A corner found is on its surfaces.
         CornerOnSurface,
+        /// An edge crosses the third face the way it did before the move.
+        CornerSense,
+        /// Which side of the third face the old corner is on after the
+        /// move.
+        CornerSide,
         /// A carrier passes through the line it is crossed with.
         CrossingOnLine,
         /// A row is level with the plane.
@@ -1874,10 +1879,7 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
     // `g·d`: a carrier tangent to the surface there has no transversal
     // root to step toward, and a step through a vanishing or undecided
     // `g·d` would carry no number at all.
-    let sine_at = |p: Point3<T>, d: Vec3<T>| {
-        let g = geom_brep::implicit_gradient(surface, p);
-        g.dot(d) / (g.norm() * d.norm())
-    };
+    let sine_at = |p: Point3<T>, d: Vec3<T>| sine_between(surface, p, d);
     // Each point the Newton stands at is read once, the root (where it
     // stops) included: the read guards the step it divides by and, at the
     // root, is the root's own.
@@ -1913,6 +1915,118 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// **The root a moved corner keeps**: [`analytic_root`]'s, where the
+/// carrier crosses `surface` there the way the old edge crossed the old
+/// surface at the old corner, whose sine is `was`; otherwise the first
+/// crossing from `seed` that does.
+///
+/// A line crosses a round wall twice, once into it and once out. As the
+/// wall grows the two crossings part, and once the old corner stands past
+/// the middle between them the Newton from it runs to the other one. An
+/// offset turns no surface over and a moved carrier runs with its old
+/// one, so a corner that goes on at all goes on at a crossing of its own
+/// sense. The side of the surface that the seed stands on says which way
+/// that is: the first crossing met going there from the seed takes the
+/// carrier to the other side, and so has the sense. A seed that a whole
+/// chord of the wall lies ahead of meets the other crossing first, and
+/// finds none its own way: [`CornerVerdict::NoRoot`].
+///
+/// The crossings are the table's ([`geom_brep::curve_face::cross()`]),
+/// over the edge's reach from the seed, or the whole turn of a carrier
+/// that repeats: a corner past that has run through the whole edge. The
+/// one taken is read again as a root of its own. Where `was` is no
+/// definite crossing (the corner stood at a touch) the Newton's root is
+/// the answer.
+///
+/// # Errors
+///
+/// As [`analytic_root`], and a reading of the crossings in the band.
+pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (seed, was): (T, T),
+    (edge, span): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+    use geom_brep::curve_face::MeetingKind;
+    let from = |at| analytic_root(surface, carrier, at, (edge, span), band);
+    let found = match from(seed)? {
+        Ok(found) => found,
+        refused => return Ok(refused),
+    };
+    let ends = (edge.eval(span.0), edge.eval(span.1));
+    // cover-reader: two-sided — the edge's reach, from below, levers the sine that says whether the root found crosses as the corner did, and is the stretch its other crossings are read over: a looser cover reaches the samples only, so it does not reach either on an inexact kind, and on a line or circle arc the cover is exact
+    let arm_at = |at| crate::cover::piece_reach_bounds(edge, span, ends, at).below();
+    let (p, d) = carrier.ders1(found);
+    let sine = sine_between(surface, p, d);
+    let turned = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Negative));
+    let sense = geom_core::k_stats::step(
+        "the answer rests on the Newton's own readings where its root crosses as the corner did",
+        || {
+            decide(
+                OffsetDeriveRead::CornerSense,
+                Margin::levered(sine * was, arm_at(p)),
+                band,
+            )
+        },
+        |read| !turned(read),
+    );
+    if !turned(&sense) {
+        return Ok(Ok(found));
+    }
+    let start = carrier.eval(seed);
+    // Positive where the crossing kept lies back along the carrier.
+    let side = Margin::of(geom_brep::implicit_residual(surface, start) * was);
+    let back = match decide(OffsetDeriveRead::CornerSide, side, band).map_err(Escalation::erased)? {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => return Ok(Err(CornerVerdict::NoRoot)),
+    };
+    let far = carrier
+        .period()
+        .map_or_else(|| arm_at(start).length(), geom_core::period::Period::length);
+    let stretch = if back {
+        (seed - far, seed)
+    } else {
+        (seed, seed + far)
+    };
+    let stretch = geom_brep::curve_pair::Span::new(carrier, stretch);
+    let read = match geom_brep::curve_face::cross(&stretch, surface, band) {
+        Ok(read) => read,
+        Err(refusal) => {
+            let Some(window) = refusal.windows.first() else {
+                unreachable!("a refused crossing reading names the window it refused over")
+            };
+            return match (window.why.fault(), window.why.diag()) {
+                (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+                (None, Some(diag)) => Err(diag),
+                (None, None) => Ok(Err(CornerVerdict::Unread { why: window.why })),
+            };
+        }
+    };
+    let crosses = |m: &&geom_brep::curve_face::Meeting<T>| matches!(m.kind, MeetingKind::Cross);
+    let first = if back {
+        read.meetings.iter().rev().find(crosses)
+    } else {
+        read.meetings.iter().find(crosses)
+    };
+    match first.map(|m| m.place.solved()) {
+        Some(Some((t, _))) => from(t),
+        Some(None) => Ok(Err(CornerVerdict::Unsupported {
+            what: "the corner's own crossing of the moved surface is found by a search, which \
+                   this door does not place a corner by",
+        })),
+        None => Ok(Err(CornerVerdict::NoRoot)),
+    }
+}
+
+/// The sine between a curve running along `d` at `p` and `surface`: whose
+/// sign says which way the curve crosses it.
+pub(crate) fn sine_between<T: Real>(surface: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> T {
+    let g = geom_brep::implicit_gradient(surface, p);
+    g.dot(d) / (g.norm() * d.norm())
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,
@@ -3216,7 +3330,7 @@ mod rational_carriers {
 /// **A corner's graze is levered at the edge's reach from where its sine
 /// is read** ([`analytic_root`]), never at the edge's diameter.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod graze_reach {
     use super::{CornerVerdict, analytic_root};
     use geom::{Curve3, Surface};
@@ -3527,6 +3641,39 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "read at the root, a graze: got {got:?}"
         );
+    }
+
+    /// **A corner keeps its own of a wall's two crossings.** A line along
+    /// `x` crosses a cylinder of radius 1 about `y` at `x = ∓1`, into it
+    /// and out of it. Sought from either side of the axis, inside or
+    /// outside the wall, the root is the one crossed as the old edge
+    /// crossed (`was`), and where the old edge touched the wall it is
+    /// the Newton's own. Outside the wall and past the other crossing,
+    /// the corner's own is not the first met, and it has no root.
+    #[test]
+    fn a_corner_keeps_the_crossing_of_its_sense() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::squared(Vec3::unit_x()),
+        });
+        for seed in [-1.6, -0.7, -0.2, 0.2, 0.7, 1.6] {
+            for (was, want) in [(-0.4, -1.0), (0.4, 1.0), (0.0, f64::signum(seed))] {
+                let got = super::kept_root(&wall, &line, (seed, was), (&line, (-3.0, 3.0)), band);
+                if f64::abs(seed) > 1.0 && seed * want < 0.0 {
+                    assert!(matches!(got, Ok(Err(CornerVerdict::NoRoot))), "{got:?}");
+                    continue;
+                }
+                let Ok(Ok(got)) = got else {
+                    panic!("from {seed}, crossed at {was}: {got:?}")
+                };
+                assert!((got - want).abs() < 1e-9, "from {seed}, {was}: {got}");
+            }
+        }
     }
 }
 
