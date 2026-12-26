@@ -746,15 +746,27 @@ pub type Known = &'static [(&'static str, Shows)];
 pub enum Shows {
     /// These, by name ([`Difference::name`]), and each of them.
     These(&'static [&'static str]),
+    /// The first, and the second as well where the run's ε is the third or
+    /// finer: a refusal over a box begins where the box's own rounding is wide
+    /// against the band.
+    TheseAndFrom(&'static [&'static str], &'static str, f64),
     /// Any that has a ruling: the pairs are drawn afresh in each run.
     Drawn,
 }
 
-/// The names that `case` lists, `None` where it draws.
-fn listed(known: Known, case: &str) -> Option<&'static [&'static str]> {
+/// The names that `case` lists at the run's ε, `None` where it draws.
+fn listed(known: Known, case: &str) -> Option<BTreeSet<String>> {
+    let set = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
     match known.iter().find(|(name, _)| *name == case).map(|k| k.1) {
-        Some(Shows::These(names)) => Some(names),
-        None => Some(&[]),
+        Some(Shows::These(names)) => Some(set(names)),
+        Some(Shows::TheseAndFrom(names, finer, from)) => {
+            let mut all: BTreeSet<_> = set(names);
+            if Tol::witness().eps() <= from {
+                all.insert(finer.to_owned());
+            }
+            Some(all)
+        }
+        None => Some(BTreeSet::new()),
         Some(Shows::Drawn) => None,
     }
 }
@@ -797,7 +809,7 @@ pub fn hold(known: Known, judged: Result<Option<Difference>, String>) {
         let case = case.or(named).unwrap_or_default();
         if let Some(listed) = listed(known, case) {
             assert!(
-                listed.contains(&&*name),
+                listed.contains(&name),
                 "{case} does not list this difference: {name}"
             );
         }
@@ -854,7 +866,6 @@ pub fn still_there(known: Known, case: &'static str, run: fn()) {
     run();
     let (_, shown) = CASE.take();
     if let Some(listed) = listed(known, case) {
-        let listed: BTreeSet<String> = listed.iter().map(|&name| name.to_owned()).collect();
         assert_eq!(shown, listed, "{case}: shown against listed");
     }
 }

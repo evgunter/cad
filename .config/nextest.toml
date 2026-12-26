@@ -2389,6 +2389,11 @@ failure-output = "immediate-final"
 #     6.6 s  profile plane_differential::every_row_shows_the_differences_it_lists
 #     2.3 s  profile::all recorded_directions::every_row_shows_the_differences_it_lists
 #     0.6 s  profile::all a_boxed_rectangle_validates::every_row_shows_the_differences_it_lists
+# A shared corner that the plane instance excuses, or names more at, over drawn
+# corners and folds (this box, opt 0, four at a time):
+#     9.9 s  geom-brep curve_pair::in_one_plane_rows::a_crossing_inside_a_joints_stretch_is_not_the_joints
+#     2.7 s  geom-brep curve_pair::in_one_plane_rows::a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone
+#     2.4 s  profile plane_differential::a_joint_that_the_instance_excuses_has_no_crossing_but_its_own
 # Blend rows over the record a blend door writes, timed by the gate on
 # PR 8486, which edits their files (scaled / alone, hosted):
 #   0.60 / 0.74 s  sweep::all blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders
@@ -5513,7 +5518,8 @@ not (
   (binary_id(sweep::all) & test(=a_closed_conic_in_the_partners_face::a_boss_on_a_plate_at_interval)) |
   (binary_id(geom-core::all) & test(=m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes)) |
   (binary_id(sweep::all) & (test(=blend_per_shell_carry::an_outer_blend_carries_the_void_shell) | test(=blend_recourse_followability::the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds) | test(=blend_recourse_followability::the_geometry_recourse_names_a_ring_and_an_order_that_builds) | test(=blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names) | test(=closed_chain_junctions::n_arc_discs_carve_the_annulus_at_the_convex_closed_form) | test(=closed_chain_junctions::n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form) | test(=review_m6_surgery_probes::p6_reversed_pip_walls_carry_through) | test(=review_pr12_probes::probe_e_hexagon_tier3_error) | test(=review_pr12_probes::probe_f_skinny_triangle_refusal_boundary) | test(=review_pr12_probes::probe_h_door_a_closed_tool) | test(=ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially))) |
-  (binary_id(profile) & (test(=plane_differential::every_draw_of_the_reach_fuzz_agrees) | test(=plane_differential::every_rival_of_the_reach_fuzz_agrees) | test(=plane_differential::every_joint_of_the_reach_fuzz_agrees) | test(=plane_differential::every_row_shows_the_differences_it_lists))) |
+  (binary_id(profile) & (test(=plane_differential::every_draw_of_the_reach_fuzz_agrees) | test(=plane_differential::every_rival_of_the_reach_fuzz_agrees) | test(=plane_differential::every_joint_of_the_reach_fuzz_agrees) | test(=plane_differential::every_row_shows_the_differences_it_lists) | test(=plane_differential::a_joint_that_the_instance_excuses_has_no_crossing_but_its_own))) |
+  (binary_id(geom-brep) & (test(=curve_pair::in_one_plane_rows::a_crossing_inside_a_joints_stretch_is_not_the_joints) | test(=curve_pair::in_one_plane_rows::a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone))) |
   (binary_id(profile::all) & (test(=rejections::every_row_shows_the_differences_it_lists) | test(=recorded_directions::every_row_shows_the_differences_it_lists) | test(=a_boxed_rectangle_validates::every_row_shows_the_differences_it_lists))) |
   (binary_id(profile::all) & (test(=recorded_directions::each_arc_verbs_stored_arc_is_exact_over_a_box) | test(=recorded_directions::a_line_line_fillets_radials_are_its_legs_directors_turned) | test(=a_recorded_radial_points_at_its_own_vertex::a_recorded_radial_points_at_its_own_vertex_at_the_symbolic_scalar) | test(=recorded_directions::a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds))) |
   (binary_id(topo::all) & (test(=a_corrupted_row_is_never_read_as_its_carrier_off_the_face::a_corrupted_row_is_never_read_as_its_carrier_off_the_face) | test(=narrow_needle_containment::narrow_needles_read_by_point_containment) | test(=a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed) | test(=a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed))) |

@@ -376,3 +376,92 @@ fn every_row_shows_the_differences_it_lists() {
         still_there(KNOWN, row, run);
     }
 }
+
+/// **A sound cusp on two circles drawn to touch is its joint alone**, though
+/// the two are stored passing each other by a few last digits, or stopping
+/// short by them, and so with roots a long way from the joint
+/// (`Range::rootless` in `geom_brep::curve_pair::pose`).
+#[test]
+fn a_cusp_on_circles_stored_a_rounding_off_a_touch_is_its_joint_alone() {
+    // Drawn for the default band: at a coarser one the centres are a few zeros
+    // apart, and the circles are nearly one.
+    if band().zero() > 1e-9 {
+        return;
+    }
+    let arc = |c, r, start, sweep| Shape::Arc { c, r, start, sweep };
+    let cusps = [
+        [
+            arc(
+                (-0.18395140372210195, 0.8812137027747609),
+                0.4504994023548004,
+                10.159635607962759,
+                -6.276624313102233,
+            ),
+            arc(
+                (-0.1839514285303394, 0.8812136800579977),
+                0.45049936871702445,
+                -2.4001740123190625,
+                2.4353205708441013,
+            ),
+        ],
+        [
+            arc(
+                (1.4294315092611702, -1.8405672347285935),
+                1.767114895309868,
+                9.326353848449578,
+                -5.946937090040838,
+            ),
+            arc(
+                (1.4294273016095056, -1.8405682547127422),
+                1.7671105657948614,
+                -2.903768548770874,
+                1.736303370452045,
+            ),
+        ],
+        [
+            arc(
+                (-1.7500681310646784, -1.9768062570550256),
+                0.23415703607642321,
+                6.9299713370352505,
+                -2.2480632432312424,
+            ),
+            arc(
+                (-1.7500681658916521, -1.9768073992867696),
+                0.2341558933138603,
+                -1.6012772133757875,
+                2.978305553082127,
+            ),
+        ],
+        [
+            arc(
+                (-1.8930591715154663, -1.5429138054315263),
+                1.9107758611529055,
+                3.9479651867873784,
+                -1.1241602628242493,
+            ),
+            arc(
+                (-1.8930597266594402, -1.5429136228247056),
+                1.9107752767471538,
+                2.823804923963126,
+                5.976141831537575,
+            ),
+        ],
+    ];
+    for [host, leg] in cusps {
+        let (p, q) = (
+            built::<f64>(host, band()).unwrap(),
+            built::<f64>(leg, band()).unwrap(),
+        );
+        let read = PairAsRead::of(&p, &q, &[SharedEnds::EndToStart], band()).unwrap();
+        let [one, two] = [0, 1].map(|k| reads::lowered(&read.pair[k]));
+        let vertex = [(SpanEnd::Stop, SpanEnd::Start)];
+        let met = InOnePlane::in_sketch(one, two)
+            .sharing(&vertex, band())
+            .meet(band());
+        let met = met.unwrap_or_else(|why| panic!("{host:?} and {leg:?}: {why:?}"));
+        assert!(
+            met.points.len() == 1 && met.joined.is_empty(),
+            "{host:?} and {leg:?}: {met:?}"
+        );
+    }
+}

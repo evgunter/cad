@@ -27,10 +27,7 @@ use profile::{
 
 /// Where the plane instance and `profile::seg` differ on this suite's pairs
 /// today ([`plane::Difference`], which says who is right).
-const KNOWN: plane::Known = &[(
-    "a_circles_radials_are_exactly_plus_and_minus_x_over_a_box",
-    plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::OneCurve"]),
-)];
+const KNOWN: plane::Known = &[];
 
 fn tol() -> Tol {
     Tol::witness()

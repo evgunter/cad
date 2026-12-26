@@ -27,14 +27,19 @@ fn err(p: &profile::Profile<f64>) -> ProfileError {
 const KNOWN: plane::Known = &[
     (
         "a_compound_joint_escalates_only_where_its_readings_disagree",
-        plane::Shows::These(&["SegEscalates", "StretchNamesWhatItTookIn"]),
+        plane::Shows::TheseAndFrom(
+            &["SegEscalates", "StretchNamesWhatItTookIn"],
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+            1.4e-12,
+        ),
     ),
     (
         "a_cusp_on_near_concentric_carriers_refuses_its_crossing",
-        plane::Shows::These(&[
+        plane::Shows::TheseAndFrom(
+            &["InstanceRefuses geom_brep::MeetRead::Stretch"],
             "InstanceRefuses geom_brep::MeetRead::PairGap",
-            "InstanceRefuses geom_brep::MeetRead::Stretch",
-        ]),
+            1e-9,
+        ),
     ),
     (
         "a_cusp_whose_crossing_one_arc_reads_in_band_escalates",
@@ -53,11 +58,14 @@ const KNOWN: plane::Known = &[
     ),
     (
         "near_concentric_arcs_read_their_tangency_on_each_carrier",
-        plane::Shows::These(&[
+        plane::Shows::TheseAndFrom(
+            &[
+                "InstanceRefuses geom_brep::MeetRead::Stretch",
+                "InstanceRefuses geom_brep::SpanRead::EndChord",
+            ],
             "InstanceRefuses geom_brep::MeetRead::PairGap",
-            "InstanceRefuses geom_brep::MeetRead::Stretch",
-            "InstanceRefuses geom_brep::SpanRead::EndChord",
-        ]),
+            1e-9,
+        ),
     ),
 ];
 

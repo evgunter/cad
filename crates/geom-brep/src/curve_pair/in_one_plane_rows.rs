@@ -1601,6 +1601,10 @@ fn a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone() {
 /// not where it turns in: a line back along the arc's tangent, turned by `off`,
 /// crosses again `2r·off` on. A turn whose crossing is within the zero of the
 /// joint is the joint's.
+///
+/// Between the two is a turn of `1e3·Z`, which is no row: its lens is under
+/// `1e-18` deep, so at `f64` it is a touch (`Range::rootless`), and the box names
+/// its crossing, thousands of zeros from the joint.
 #[test]
 fn a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away() {
     let joint = [(SpanEnd::Stop, SpanEnd::Start)];
@@ -1617,6 +1621,7 @@ fn a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away() {
             (-1e3 * Z, true),
             (-1e5 * Z, true),
             (0.1 * Z, true),
+            (1e5 * Z, false),
             (1e6 * Z, false),
             (1e7 * Z, false),
         ] {
