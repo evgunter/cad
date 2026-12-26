@@ -1169,3 +1169,122 @@ fn a_wall_that_interlocks_with_a_near_one_and_shares_no_area_is_joined() {
     // parallel.
     assert_eq!((out.solids().count(), out.shells().count()), (1, 3));
 }
+
+/// `outline`'s corners with straight sides, as [`prism`] takes them.
+fn straight(outline: &[(f64, f64)]) -> Vec<(f64, f64, f64)> {
+    outline.iter().map(|&(x, y)| (x, y, 0.0)).collect()
+}
+
+/// A block, and a post standing on it whose foot reaches the middle of the
+/// block's rim by a corner, so that the block's top passes that point twice.
+fn block_and_post() -> [Body<f64>; 2] {
+    let foot = straight(&[(1.75, 1.8), (1.6, 2.0), (1.45, 1.8), (1.6, 1.6)]);
+    [
+        brick((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), tol()),
+        prism(&foot, 1.0, 0.5),
+    ]
+}
+
+/// A bar through the block's rim, clear of the post.
+fn bar_over_the_rim() -> Body<f64> {
+    brick((0.6, 1.1), (0.7, 3.4), (0.5, 1.5), tol())
+}
+
+/// Every order of `0..n`.
+fn orders(n: usize) -> Vec<Vec<usize>> {
+    let Some(last) = n.checked_sub(1) else {
+        return vec![Vec::new()];
+    };
+    let mut all = Vec::new();
+    for order in orders(last) {
+        for at in 0..n {
+            let mut order = order.clone();
+            order.insert(at, last);
+            all.push(order);
+        }
+    }
+    all
+}
+
+/// **Two pieces that share a stretch of rim are joined, though a third stands
+/// on that rim by a corner.** A slab lies along the block's rim from outside,
+/// its foot in the plane of the block's top, and the two share the rim's run
+/// and no area. A bar joins them. In every order the union has the volume and
+/// the surface that the pieces owe, so no seat is left inside it. Red where a
+/// face that passes a corner twice is not read there.
+#[test]
+fn two_pieces_along_a_rim_that_a_third_touches_by_a_corner_are_joined() {
+    // The slab ends at the post's corner, and runs past it.
+    for end in [1.6, 2.4] {
+        let [block, post] = block_and_post();
+        let slab = brick((0.4, end), (2.0, 3.0), (1.0, 1.2), tol());
+        let pieces = [block, post, slab, bar_over_the_rim()].map(finished);
+        let long = end - 0.4;
+        let owed = 6.0 + 0.03 + 0.2 * long + 1.35 - 0.325 - 0.1;
+        // The post hides its foot twice, and the bar what it shares with the
+        // block and with the slab.
+        let slab_area = 2.0 * (long + 0.2 * long + 0.2);
+        let surface = 22.0 + 0.62 + slab_area + 9.1 - 0.12 - 3.1 - 1.6;
+        for order in orders(pieces.len()) {
+            let what = format!("slab to {end}, order {order:?}");
+            let mut whole = pieces[order[0]].clone();
+            for &i in &order[1..] {
+                whole = built(&what, op(BooleanOp::Union, &whole, &pieces[i]));
+            }
+            let read =
+                topo::mass_properties(&whole, tol(), topo::test_support::pinned_resolution(tol()))
+                    .unwrap()
+                    .enclosure;
+            assert!((read.volume - owed).abs() < 1e-6, "{what}: {}", read.volume);
+            assert!(
+                (read.surface_area - surface).abs() < 1e-6,
+                "{what}: {} of {surface}",
+                read.surface_area
+            );
+            assert_eq!(whole.solids().count(), 1, "{what}");
+        }
+    }
+}
+
+/// **A piece that lies along such a rim and over it too still refuses.** The
+/// slab reaches in over the block beside the post, so the two rest on each
+/// other, and share the run of rim at the post's corner as well. The census
+/// records a seat with straight sides, and one that holds an arc the op reads
+/// for itself. Red where a reading at that corner parts the whole of the two.
+#[test]
+fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat() {
+    let [block, post] = block_and_post();
+    let block = built(
+        "the post on the block",
+        op(BooleanOp::Union, &finished(block), &finished(post)),
+    )
+    .into_body();
+    for (what, bulge, recorded) in [("a straight seat", 0.0, true), ("a round one", 0.3, false)] {
+        let mut slab = straight(&[
+            (0.4, 1.5),
+            (1.3, 1.5),
+            (1.3, 2.0),
+            (2.4, 2.0),
+            (2.4, 3.0),
+            (0.4, 3.0),
+        ]);
+        slab[0].2 = bulge;
+        let two = assembled([block.clone(), prism(&slab, 1.0, 0.2)]);
+        let joined = op(BooleanOp::Union, &two, &finished(bar_over_the_rim()));
+        let refused = joined.map(|_| ()).unwrap_err();
+        let BooleanError::TouchesItself {
+            operand: topo::Operand::A,
+            record,
+            faces,
+        } = refused
+        else {
+            panic!("{what}: {refused}")
+        };
+        assert_eq!(record.is_some(), recorded, "{what}");
+        let seat = at_height(&two, 1.0);
+        assert!(
+            faces[0] != faces[1] && faces.iter().all(|f| seat.contains(f)),
+            "{what}: {faces:?} of {seat:?}"
+        );
+    }
+}
