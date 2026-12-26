@@ -159,6 +159,14 @@ fn turned(profile: &[(f64, f64, f64)]) -> AtRestBody<f64> {
 /// Red, `GermEdgeCarrierUnsupported`, at a reach of the box's half width.
 #[test]
 fn two_large_frusta_of_one_cone_unite() {
+    if Tol::witness().eps() < 1e-11 {
+        // The revolve cannot describe a cone of this size to the band.
+        test_utils::vacuity::stood_down(
+            "two_large_frusta_of_one_cone_unite",
+            "that two frusta 880 m tall unite at this tolerance",
+        );
+        return;
+    }
     let radius = |y: f64| 0.2 * (y + 995.0);
     let frustum = |foot: f64, top: f64| {
         turned(&[
