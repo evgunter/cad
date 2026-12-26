@@ -2298,9 +2298,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         // circle on its torus, so no second reading of `Lies` stands here.
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
-            geom::Surface::Sphere { .. }
-            | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. },
+            geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_),
         )
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, band)
@@ -2309,7 +2307,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             &geom::Curve3::Spiric { offset, .. },
             geom::Surface::Sphere { .. }
             | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Torus { .. },
         ) => spiric_on_curved(carrier, (t0, t1), offset, surface, band),
         // A carrier the table reads by the spiric × plane door: its pose,
@@ -3167,9 +3165,7 @@ fn bend_across<T: Decide>(
 ) -> Option<geom_core::Vec3<T>> {
     let toward = match *surface {
         geom::Surface::Plane { .. } => return Some(geom_core::Vec3::zero()),
-        geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
-            surface.axis_line()?.foot(p) - p
-        }
+        geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => surface.axis_line()?.foot(p) - p,
         _ => return None,
     };
     let off = toward - t * toward.dot(t);
@@ -3588,9 +3584,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         geom::Surface::Plane { .. } => {
             Ok(side(Margin::of(left.dot(centre - p)))? == Sign::Positive)
         }
-        geom::Surface::Sphere { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
+        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
             let disc_side = side(tilt(left.dot(axis))?)?;
             let outer = body
                 .get_face(face)
@@ -5827,10 +5821,10 @@ mod curved_carrier_rows {
             ),
             (
                 "a cone",
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
-                    slope: geom::ConeSlope::fixture(0.3_f64),
-                },
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
+                    geom::ConeSlope::fixture(0.3_f64),
+                )),
             ),
             (
                 "a sphere",

@@ -507,8 +507,8 @@ fn segment_arm<T: Decide>(
 ) -> Result<KindArm, BooleanError> {
     // Two cones through one apex meet in rulings through it, the plane
     // they span their straight lane's.
-    if let (geom::Surface::Cone { frame: f1, .. }, geom::Surface::Cone { frame: f2, .. }) = (sa, sb)
-        && super::fan::cones_share_apex(FanRead::ShareApex, f1.origin(), f2.origin(), band)?
+    if let (geom::Surface::Cone(one), geom::Surface::Cone(two)) = (sa, sb)
+        && super::fan::cones_share_apex(FanRead::ShareApex, one.apex(), two.apex(), band)?
     {
         return Ok(KindArm::Apex);
     }
@@ -2612,18 +2612,8 @@ fn two_rulings<T: crate::props::AtRestPolicy>(
     let (_, sa) = keyed_surface(&red.a, germ.a_face);
     let (_, sb) = keyed_surface(&red.b, germ.b_face);
     Ok(match (sa, sb) {
-        (
-            geom::Surface::Cone {
-                frame: cone_frame_2,
-                ..
-            },
-            geom::Surface::Cone {
-                frame: cone_frame, ..
-            },
-        ) => {
-            let p1 = cone_frame_2.origin();
-            let p2 = cone_frame.origin();
-            super::fan::cones_share_apex(GermJoinRead::ShareApex, p1, p2, band)?
+        (geom::Surface::Cone(one), geom::Surface::Cone(two)) => {
+            super::fan::cones_share_apex(GermJoinRead::ShareApex, one.apex(), two.apex(), band)?
         }
         _ => false,
     })
@@ -2975,10 +2965,10 @@ fn pair_at_the_face<T: crate::props::AtRestPolicy>(
 ) -> Result<Option<geom_brep::PlaneConeSection<T>>, BooleanError> {
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
     let (plane, (plane_body, plane_face), cone, (cone_body, cone_face)) = match (sa, sb) {
-        (geom::Surface::Plane { .. }, geom::Surface::Cone { .. }) => {
+        (geom::Surface::Plane { .. }, geom::Surface::Cone(_)) => {
             (sa, (body_a, face_a), sb, (body_b, face_b))
         }
-        (geom::Surface::Cone { .. }, geom::Surface::Plane { .. }) => {
+        (geom::Surface::Cone(_), geom::Surface::Plane { .. }) => {
             (sb, (body_b, face_b), sa, (body_a, face_a))
         }
         _ => return Ok(None),
@@ -3020,7 +3010,7 @@ fn cone_window<T: geom_brep::ScalarLanes>(
     wall: &geom::Surface<T>,
     band: Band,
 ) -> Option<geom::cover::Cover<T>> {
-    if !matches!(wall, geom::Surface::Cone { .. }) {
+    if !matches!(wall, geom::Surface::Cone(_)) {
         return None;
     }
     // cover-reader: two-sided — a cone face's cover narrows the cone reach's window, and that reach levers the plane-cone pose read on either sign: a wider window lengthens the arm and decides nonzero sooner, a narrower one than the section's reads a decided tilt in band
@@ -3087,25 +3077,12 @@ fn cone_apex_plane<T: Decide>(
     band: Band,
 ) -> Result<(Point3<T>, UnitVec3<T>), BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let (
-        &geom::Surface::Cone {
-            frame: cone_frame_2,
-            slope: h1,
-            ..
-        },
-        &geom::Surface::Cone {
-            frame: cone_frame,
-            slope: h2,
-            ..
-        },
-    ) = (one, two)
-    else {
+    let (geom::Surface::Cone(c1), geom::Surface::Cone(c2)) = (one, two) else {
         return Err(desync(
             "a cone pair's apex plane asked of a pair that is not two cones",
         ));
     };
-    let (apex, a1) = (cone_frame_2.origin(), cone_frame_2.axis());
-    let a2 = cone_frame.axis();
+    let (apex, a1, a2) = (c1.apex(), c1.axis(), c2.axis());
     // The germ only picks each axis's nappe: the sign of `a·g`, read
     // on the value channel, where the germ is, as an exact `±1`. Where
     // the sign is undecided (a cone near a half-turn, a wide germ) the
@@ -3139,7 +3116,7 @@ fn cone_apex_plane<T: Decide>(
             ));
         }
     };
-    let m = geom_brep::cone_cone_apex_meeting(axes, (h1, h2));
+    let m = geom_brep::cone_cone_apex_meeting(axes, (c1.slope(), c2.slope()));
     UnitVec3::levered(
         m.base.cross(m.across),
         GermJoinUnraisedRead::ConeApexPlane,
@@ -3836,11 +3813,11 @@ pub(super) fn pair_section_straight_at<T: Decide>(
         // Two cones through one apex: both forms are homogeneous about it,
         // so they meet in rulings through it, straight
         // (`fan::cones_share_apex`).
-        (Sf::Cone { frame: f1, .. }, Sf::Cone { frame: f2, .. })
+        (Sf::Cone(one), Sf::Cone(two))
             if super::fan::cones_share_apex(
                 GermJoinRead::ConesShareApex,
-                f1.origin(),
-                f2.origin(),
+                one.apex(),
+                two.apex(),
                 band,
             )
             .map_err(StraightError::Escalated)? =>
@@ -8663,9 +8640,11 @@ mod frame_dispatch_tests {
     /// desync, or the door lists nothing for the two poses read elsewhere.
     #[test]
     fn a_cone_pair_read_elsewhere_is_held_through_its_door_so_a_straight_ask_desyncs() {
-        let cone = |apex: Point3<f64>| geom::Surface::Cone {
-            frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
+        let cone = |apex: Point3<f64>| {
+            geom::Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
+            ))
         };
         let ball = |centre: Point3<f64>, radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -8708,14 +8687,14 @@ mod frame_dispatch_tests {
                 );
             }
         }
-        let tilted = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let tilted = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(2.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 1.0).normalize(),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         for (what, other) in [
             (
                 "a sphere off the axis",
@@ -9880,10 +9859,10 @@ mod apex_plane_rows {
     use super::*;
 
     fn cone(axis: Vec3<f64>) -> geom::Surface<f64> {
-        geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ))
     }
 
     /// **The plane two cones through one apex cross in is read wherever
@@ -10180,10 +10159,10 @@ mod cone_apex_plane_interval_rows {
     }
 
     fn cone(axis: Vec3<f64>, h: f64) -> geom::Surface<Interval> {
-        geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
-            slope: geom::ConeSlope::fixture_half_angle(h),
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
+            geom::ConeSlope::fixture_half_angle(h),
+        ))
         .fixture_at(geom_core::lift::Stated(|x: f64| {
             Interval::from_bounds(x, x)
         }))

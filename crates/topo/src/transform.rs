@@ -309,13 +309,7 @@ fn map_surface<T: Real>(iso: &Isometry<T>, s: &Surface<T>) -> Result<Surface<T>,
             frame: mapped(&carrier_frame, false),
             radius,
         },
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => Surface::Cone {
-            frame: mapped(&carrier_frame, false),
-            slope,
-        },
+        Surface::Cone(cone) => Surface::Cone(cone.placed(mapped(&cone.held_frame(), false))),
         Surface::Sphere {
             frame: carrier_frame,
             radius,
@@ -644,7 +638,7 @@ impl OrientationClass {
         match s {
             Surface::Plane { .. } => Self::Plane,
             Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -1183,10 +1177,10 @@ mod tests {
             ),
             (
                 "cone",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, a, u_ref),
-                    slope: geom::ConeSlope::fixture_half_angle(0.4),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, a, u_ref),
+                    geom::ConeSlope::fixture_half_angle(0.4),
+                )),
                 -1.0,
             ),
             (

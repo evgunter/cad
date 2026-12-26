@@ -199,9 +199,11 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
         Vec3::new(f(0.0), f(0.0), f(1.0)),
         Vec3::new(f(1.0), f(0.0), f(0.0)),
     );
-    let cone = || Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        slope: geom::ConeSlope::fixture_half_angle(f(alpha)),
+    let cone = || {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
+            geom::ConeSlope::fixture_half_angle(f(alpha)),
+        ))
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
@@ -428,14 +430,14 @@ fn seamless_band_on_cone(
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Cone {
-                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                surface: Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         Point3::new(0.0, 0.0, apex),
                         geom_core::UnitVec3::along(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    slope: geom::ConeSlope::fixture(k),
-                },
+                    geom::ConeSlope::fixture(k),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )

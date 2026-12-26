@@ -41,10 +41,10 @@ fn wall(at: Placed, origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64
 
 fn cone(at: Placed, apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = at.vec(axis.normalize());
-    Surface::Cone {
-        frame: geom::Frame::new(at.point(apex), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at.point(apex), axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// The guard's reading of `f` against `g` over `region`, through the

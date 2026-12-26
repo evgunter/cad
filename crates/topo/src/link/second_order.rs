@@ -1152,7 +1152,7 @@ fn along_a_line<T: Decide>(
 fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
     matches!(
         link.faces[k].surface,
-        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
+        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_)
     )
 }
 

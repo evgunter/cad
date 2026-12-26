@@ -1373,8 +1373,8 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some(off_axis(center, axis))
         }
-        Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             Some(off_axis(apex, axis))
         }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
@@ -1661,14 +1661,6 @@ fn half_turn_off<T: Decide>(
     }
 }
 
-/// A chart's axis, as a line: the axis its azimuth turns about. `None`
-/// on a chart with no azimuth.
-fn chart_axis<T: Real>(chart: DescribedChart<'_, T>) -> Option<geom::Line<T>> {
-    geom::ChartInverse::of(chart.surface())
-        .ok()
-        .map(|inverse| inverse.frame().axis_line())
-}
-
 /// **Which nappe of a cone an edge leaves its apex on**: `true` for
 /// the positive one (`v > 0`, along the axis), read as the side of the
 /// apex's normal plane the edge lies on (`PcurveJointRead::SingularNappe`), at
@@ -1681,9 +1673,10 @@ fn apex_nappe<T: Decide>(
     edge: EdgeEnd<'_, T>,
     band: Band,
 ) -> Result<bool, PinMiss> {
-    let Some(axis) = chart_axis(chart) else {
-        unreachable!("a cone's chart has an axis")
+    let Some(cone) = chart.surface().cone() else {
+        unreachable!("only a cone's chart has an apex of two nappes")
     };
+    let axis = cone.apex_frame().axis_line();
     let far = axis.height(edge.carrier.eval(edge.far));
     let mid = axis.height(edge.carrier.mid_point(edge.at, edge.far));
     let height = (mid.abs() - far.abs()).select_le_zero(far, mid);

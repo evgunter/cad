@@ -605,7 +605,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, slope } => {
+        Surface::Cone(cone) => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -618,7 +618,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             };
             let surface = boundary
                 .and_then(Result::ok)
-                .and_then(|b| Cover::cone(frame, *slope, &apex.with(frame, b)?));
+                .and_then(|b| Cover::cone(&cone.apex_frame(), cone.slope(), &apex.with(cone, b)?));
             and_proven(hull, surface)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
@@ -983,7 +983,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
             }
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -995,7 +995,7 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         })
     };
     let conical = match surface {
-        Surface::Cone { .. } | Surface::Spindle { .. } => {
+        Surface::Cone(_) | Surface::Spindle { .. } => {
             geom_brep::chart_singularity::singular_points(surface)
         }
         Surface::Plane { .. }
@@ -1346,21 +1346,17 @@ pub(crate) fn cone_face_reach<T: geom_brep::ScalarLanes>(
     (cone, within): (&Surface<T>, Option<&Cover<T>>),
     band: Band,
 ) -> Result<geom_brep::Reach<T>, FaceUncovered> {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = cone
-    else {
+    let &Surface::Cone(cone) = cone else {
         unreachable!("the plane×cone arm's reach is asked of a cone")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let cover = face_cover(body, face, band)?;
     let region = within.map_or_else(|| cover.clone(), |w| cover.clone().meet(w.clone()));
     let (lo, hi) = region.range_along(apex, axis);
     let at_axis = (at - apex).dot(axis);
     Ok(geom_brep::Reach::of_face(
         at,
-        (carrier_frame.axis_unit(), (at_axis - lo, hi - at_axis)),
+        (cone.axis_unit(), (at_axis - lo, hi - at_axis)),
         geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever(),
     ))
 }
@@ -1398,10 +1394,10 @@ pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
     cone: &Surface<T>,
     band: Band,
 ) -> bool {
-    let Surface::Cone { frame, .. } = cone else {
+    let Surface::Cone(held_cone) = cone else {
         return true;
     };
-    let apex = frame.origin();
+    let apex = held_cone.apex();
     let Some(view) = body.face(face) else {
         return true;
     };
@@ -2533,9 +2529,11 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
             along(frame, frame.u_ref())?,
             along(frame, frame.v_ref())?,
         ])),
-        Surface::Cylinder { frame, .. }
-        | Surface::Cone { frame, .. }
-        | Surface::Sphere { frame, .. } => Some(FaceEnds::Axial(along(frame, frame.axis())?)),
+        Surface::Cylinder { frame, .. } | Surface::Sphere { frame, .. } => {
+            Some(FaceEnds::Axial(along(frame, frame.axis())?))
+        }
+        // The heights are read from the apex.
+        Surface::Cone(cone) => Some(FaceEnds::Axial(along(&cone.apex_frame(), cone.axis())?)),
         Surface::Torus { .. } => {
             let angles = |allowance| {
                 let whole = (T::zero(), T::tau());
@@ -2699,7 +2697,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
     };
     match surface {
         Surface::Plane { .. } | Surface::Cylinder { .. } => ruled(None),
-        Surface::Cone { frame, .. } => ruled(Some(frame.origin())),
+        Surface::Cone(cone) => ruled(Some(cone.apex())),
         Surface::Sphere { .. } | Surface::Torus { .. } => surface
             .cover()
             .ok()

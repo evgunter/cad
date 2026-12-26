@@ -10886,16 +10886,16 @@ fn face_run<T: geom_brep::ScalarLanes>(
             Ok(geom_brep::FaceRun::of_support(cover, at, axis))
         }
         (RunSite::Circle(core), SurfaceKind::Cone) => {
-            let Some(frame) = surface.frame() else {
+            let Some(cone) = surface.cone() else {
                 return unread(RunUnread::NoFrame);
             };
-            if !along(frame.axis(), core.axis.dir.get()) {
+            if !along(cone.axis(), core.axis.dir.get()) {
                 return unread(RunUnread::AxisOff);
             }
             Ok(geom_brep::FaceRun::of_ruling_support(
                 cover,
                 core.axis.dir.get().normalize(),
-                at - frame.origin(),
+                at - cone.apex(),
                 at,
             ))
         }

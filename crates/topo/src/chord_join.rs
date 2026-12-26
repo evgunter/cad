@@ -1341,7 +1341,7 @@ fn section_reach<T: geom_brep::ScalarLanes>(
             })
         }
         // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-        geom::Surface::Cone { .. } => SectionReach::Cone(
+        geom::Surface::Cone(_) => SectionReach::Cone(
             crate::cover::cone_face_reach(body, face, p, (wall, within), band)
                 .map_err(uncovered)?,
         ),
@@ -3166,7 +3166,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
         geom::Surface::Plane { .. } => return Ok(None),
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
-        | geom::Surface::Cone { .. }
+        | geom::Surface::Cone(_)
         | geom::Surface::Torus { .. } => {}
         _ => {
             return Err(JoinError::SectionUnarmed {
@@ -3432,7 +3432,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     let wall_slot = match wall {
         geom::Surface::Cylinder { .. }
         | geom::Surface::Sphere { .. }
-        | geom::Surface::Cone { .. }
+        | geom::Surface::Cone(_)
         | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
         geom::Surface::Plane { .. }
         | geom::Surface::Spheroid { .. }
@@ -9683,10 +9683,10 @@ mod cone_window_rows {
     #[test]
     fn a_cone_walls_window_holds_its_face() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         for (u1, (z0, z1)) in [
             (1.0, (0.5, 1.0)),
             (1.0, (0.01, 2.0)),

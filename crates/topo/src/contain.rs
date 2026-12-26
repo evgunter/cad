@@ -1297,17 +1297,8 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         // nappe), because that is the surface the face's carrier states:
         // a point on the mirror nappe is ON the carrier, and the face's
         // region puts it outside the face.
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let elevation = geom_brep::cone_elevation(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                slope,
-                None,
-                q,
-            );
+        geom::Surface::Cone(cone) => {
+            let elevation = geom_brep::cone_elevation(&cone, None, q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Sphere { frame, radius, .. } => {
@@ -1598,7 +1589,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
             .surface()
             .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
         Ok(match surface {
-            geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
+            geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
                 ruled_region::ruled_face_region_as::<AsValue, _>(body, face)?.map(Self::Ruled)
             }
             geom::Surface::Sphere { .. } => {

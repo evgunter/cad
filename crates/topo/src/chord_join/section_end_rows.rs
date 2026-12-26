@@ -461,14 +461,14 @@ fn a_carried_chords_pin_is_the_inputs_on_a_closed_form_alone() {
 /// plane's own ellipse.
 #[test]
 fn a_chord_carries_the_tables_reading_of_the_plane() {
-    let cone = geom::Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 2.0),
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::unit_x(),
         ),
-        slope: geom::ConeSlope::fixture(0.5_f64),
-    };
+        geom::ConeSlope::fixture(0.5_f64),
+    ));
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [
         (0.0, SectionEndReading::SquareToAxis),

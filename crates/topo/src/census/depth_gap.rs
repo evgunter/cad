@@ -1309,10 +1309,10 @@ mod tests {
             })
             .expect("the top face");
         let key = body.get_face(top).unwrap().surface;
-        *body.surface_mut(key).expect("its surface") = Surface::Cone {
-            frame: geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+        *body.surface_mut(key).expect("its surface") = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, v(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         (body, top)
     }
 

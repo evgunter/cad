@@ -170,7 +170,7 @@ fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
     let axis = surface.axis_line();
     let off_axis = axis.map(|axis| axis.distance(p));
     Some(match *surface {
-        Surface::Plane { .. } | Surface::Cone { .. } => geom_brep::implicit_residual(surface, p),
+        Surface::Plane { .. } | Surface::Cone(_) => geom_brep::implicit_residual(surface, p),
         Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
         Surface::Cylinder { radius, .. } => off_axis? - radius.get(),
         Surface::Torus { .. } | Surface::Spindle { .. } => {
