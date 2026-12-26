@@ -11533,6 +11533,16 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// sphere. A **cone and a torus** claim nothing, since the other line may cross
 /// the tube.
 ///
+/// **Two tori** are asked whether their axes read as one across `meet`
+/// ([`geom_brep::axis_pose`]), and nothing more. Each is a ring by its type
+/// ([`geom::RingTorus`]; a spindle is another kind), so a half plane through its
+/// axis holds one circle of it and no arc of another. A shared curve that is no
+/// parallel would sweep out one surface as both turn, and two faces on one
+/// carrier are glued as that before this, so the rim is a parallel of each. The
+/// routing holds the two normals aligned round it, so the two circles touch at
+/// the rim. Two pipe bends share a circle round their tubes with the normals
+/// aligned too, but about two axes, and may meet again.
+///
 /// All this is of a pair that touches exactly, and the readings hold it within
 /// the band. The pose's are metered over `meet`, and the routing's angle over
 /// the farther of the two faces' reaches ([`crate::rim_wedge::classify_shared_rim`]),
@@ -11540,6 +11550,18 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// faces from a pair that does touch by about the band's zero at most,
 /// anywhere on them. A second crossing that small stands within the band of the
 /// first surface the whole way from the rim.
+///
+/// **So the touch is once up to that, and what holds is a side.** At `s` from the
+/// rim along the section the two part by `g + θ·s + κ·s²/2`: `g` the rim's own
+/// misfit, `θ` the angle and `κ` the relative curvature there. The first two are
+/// each within `ε` over the faces. So neither carrier is more than about `2ε`
+/// onto the far side of the other, however near `κ` is to zero, and they may cross
+/// twice within that, as far as about `2·√(ε/κ)` from the rim: a hair for a ball
+/// on a cone, whose `1/κ` is the ball's radius, and far for a tube within one of
+/// almost its own radius. The two faces leave the rim on opposite sides, so where
+/// one runs beside the rim the other's carrier has no face. A face that runs round
+/// its tube and back to the rim's other side is not asked after here, as neither
+/// face's extent is.
 ///
 /// # Errors
 ///
@@ -11552,6 +11574,11 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
     use geom::SurfaceKind::{Cone, Sphere};
     if matches!((a.kind(), b.kind()), (Cone, Sphere) | (Sphere, Cone)) {
         return Ok(true);
+    }
+    if let (geom::Surface::Torus { frame: fa, .. }, geom::Surface::Torus { frame: fb, .. }) = (a, b)
+    {
+        let pose = geom_brep::axis_pose(fa.axis_line(), fb.axis_line(), |_| T::zero(), meet, band);
+        return Ok(matches!(pose, geom_brep::AxisPose::Coaxial { .. }));
     }
     Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
 }
@@ -12108,6 +12135,76 @@ impl From<crate::lineage::RowRefusal> for BooleanError {
             defect: refusal.defect,
             key: refusal.key,
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod two_tori_rows {
+    //! Two tori glued a junction round a rim, read over a box of where their
+    //! axes stand ([`super::meet_at_the_rim_alone`]).
+    use geom_core::{Band, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, Tol, Vec3};
+
+    type Boxed = Sym<Interval>;
+
+    /// An ogee's two tubes, radii 0.4 and 0.5, touching from outside at the
+    /// circle of radius 1 about `y`, their axes moved along `x` by what `at`
+    /// makes of one parameter known to `±half`: what is claimed of them, and how
+    /// many readings stay open.
+    fn ogee(half: f64, at: impl Fn(Boxed) -> [Boxed; 2]) -> (bool, usize) {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            let k = Boxed::from_f64;
+            let by = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("ogee_axis")),
+                Interval::from_bounds(-half, half),
+                -half,
+                half,
+            );
+            let [x, y] = at(by);
+            let tube = |x, major, minor| geom::Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(x, k(0.0), k(0.0)),
+                    Vec3::unit_y(),
+                    Vec3::unit_x(),
+                ),
+                ring: geom::RingTorus::fixture(k(major), k(minor), Tol::witness()),
+            };
+            let (barrel, bell) = (tube(x, 0.6, 0.4), tube(y, 1.5, 0.5));
+            let meet = geom_brep::ExtentBall::fixture(Point3::origin(), k(1.5));
+            let band = Band::linear(Tol::witness()).unwrap();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let alone = super::meet_at_the_rim_alone((&barrel, &bell), meet, band).unwrap();
+            (alone, bracket.finish().escalations.len())
+        })
+        .0
+    }
+
+    /// **Two axes that move together are one at every member**, however far
+    /// they move. Red where each is read by its own box.
+    #[test]
+    fn two_axes_that_move_together_are_read_as_one() {
+        for half in [0.0, 1e2 * Tol::witness().eps(), 1e-2] {
+            assert_eq!(ogee(half, |by| [by, by]), (true, 0), "within {half}");
+        }
+    }
+
+    /// **An offset between the axes is asked of every member**: one known to a
+    /// box past the band is left open, and nothing is claimed; one within the
+    /// zero throughout is claimed, and one past the band is not, with nothing
+    /// open either way. Red where the box's middle answers.
+    #[test]
+    fn an_offset_between_two_axes_is_open_over_a_box_that_parts_them() {
+        let eps = Tol::witness().eps();
+        let k = Boxed::from_f64;
+        let (alone, open) = ogee(1e2 * eps, |by| [k(0.0), by]);
+        assert!(!alone && open > 0, "a box across the band: {alone}, {open}");
+        assert_eq!(ogee(0.1 * eps, |by| [k(0.0), by]), (true, 0), "in the zero");
+        let off = ogee(eps, |by| [k(0.0), k(1e3 * eps) + by]);
+        assert_eq!(off, (false, 0), "past the band");
     }
 }
 
