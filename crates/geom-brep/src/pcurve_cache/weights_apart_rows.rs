@@ -106,7 +106,7 @@ fn one_value_is_not_charged_against_itself() {
     let (charged, _) = geom_core::sym::with_session(budget, || {
         let a = Sym::param_over(ParamSymbol::new(1), equal[0], 0.5, 0.6);
         let named = [a, a.sqrt()];
-        let at = net.map(|p| p.map(|x| Sym::<Interval>::from_f64(x)));
+        let at = net.map(|p| p.map(Sym::<Interval>::from_f64));
         [
             weight_rows_apart(&named, &named, &at),
             arc_places_apart(&named, &named),

@@ -71,7 +71,7 @@ fn over(
 }
 
 /// Along which of `u` and `v` a net's weights do not change.
-fn constant<T: geom_core::Real>(net: &NurbsSurface<T>) -> (bool, bool) {
+fn constant<T: Decide>(net: &NurbsSurface<T>) -> (bool, bool) {
     (
         net.weights_constant_along(true),
         net.weights_constant_along(false),
