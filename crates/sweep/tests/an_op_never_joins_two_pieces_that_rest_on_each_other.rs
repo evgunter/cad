@@ -1398,3 +1398,39 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
         );
     }
 }
+
+/// **A wedge that stands on a face with its corner where two edges of that face
+/// touch rests on it, and the seat answers for the touch.** Two discs that
+/// touch at the origin are made one solid by a plate, with no vertex where they
+/// touch. The wedge stands over either disc: whichever arc the point is first placed on, both bound the top
+/// there. Red where the top is read there from that arc alone: over the other
+/// disc the wedge's corner is then a finding on both arcs.
+#[test]
+fn a_wedge_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat() {
+    // Each disc's two corners are at its least and greatest `y`.
+    let discs = || [-0.5, 0.5].map(|x| prism::<f64>(&[(x, -0.5, 1.0), (x, 0.5, 1.0)], 0.0, 1.0));
+    let plate = || {
+        let corners = [(-0.6, -1.0), (0.6, -1.0), (0.6, -0.4), (-0.6, -0.4)];
+        prism::<f64>(&straight(&corners), 0.0, 1.0)
+    };
+    let union =
+        |a: &AtRestBody<f64>, b: Body<f64>| built("a union", op(BooleanOp::Union, a, &finished(b)));
+    let [left, right] = discs();
+    let plate_second = union(&union(&finished(left), plate()), right);
+    let [left, right] = discs();
+    let plate_last = union(&union(&finished(left), right), plate());
+    for (order, body) in [("second", plate_second), ("last", plate_last)] {
+        assert_eq!(body.solids().count(), 1, "the plate {order}");
+        for over in [0.0_f64, 180.0] {
+            let out = |degrees: f64| {
+                let turn = (over + degrees).to_radians();
+                (0.3 * turn.cos(), 0.3 * turn.sin())
+            };
+            let wedge = prism::<f64>(&straight(&[(0.0, 0.0), out(-20.0), out(20.0)]), 1.0, 1.0);
+            let mut two = body.clone().into_body();
+            topo::graft_disjoint_all_keyed(&mut two, &wedge).unwrap();
+            let stood = topo::finish_assembled(Assembled::of_solids(two), tol()).unwrap();
+            assert_eq!(stood.findings, [], "the plate {order}, over {over}");
+        }
+    }
+}

@@ -445,7 +445,7 @@ pub(super) fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)
 }
 
 /// [`add_two_arcs`] at any scalar, with the vertex between the two.
-fn jointed<T: geom::StoresFoot + crate::props::AtRestPolicy>(
+fn jointed<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     arcs: [(Curve3<T>, (T, T)); 2],
 ) -> (FaceKey, VertexKey) {
@@ -964,7 +964,7 @@ impl Shape {
 
 /// What the cones of two faces say of a point of both, either one first, the
 /// second read about its own normal.
-fn cones<T: geom::StoresFoot>(
+fn cones<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [x, y]: [(FaceKey, FaceContainment); 2],
     q: Point3<T>,
@@ -1462,7 +1462,7 @@ fn straight_corners_at_every_fifteen_degrees_are_read() {
 
 /// What two corners between straight rays from one point share, each ray a
 /// metre long in the direction given, about the third axis.
-fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {
+fn straight_corners<T: geom_brep::ScalarLanes>(rays: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {
     let zero = T::zero();
     let (body, origin) = (Body::<T>::new(), Point3::new(zero, zero, zero));
     let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one()));

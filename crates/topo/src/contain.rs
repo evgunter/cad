@@ -19,7 +19,9 @@ use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use crate::body::Body;
-use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
+use crate::containment::{
+    BoundaryRows, EdgeContact, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side,
+};
 use crate::entity::{EdgeKey, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing};
 use crate::read_as::AsValue;
@@ -808,6 +810,95 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
         }
     }
     Ok(PrePass::Off(read))
+}
+
+/// Every cell of a face's boundary that holds a point ([`cells_at`]).
+#[derive(Default)]
+pub(crate) struct CellsAt {
+    /// The vertices, each once, those of a lone-vertex loop among them.
+    pub(crate) vertices: Vec<VertexKey>,
+    /// The edges that hold it between their ends, each once: none with an end
+    /// among [`Self::vertices`].
+    pub(crate) edges: Vec<EdgeKey>,
+}
+
+/// **Every cell of `face`'s boundary that holds `q`**, where a placement
+/// ([`boundary_pre_pass`]) names the first that it meets. A face can hold a
+/// point in several: a corner of it on another of its own edges, two of its
+/// edges that touch, two vertices at one place.
+///
+/// Read by the pre-pass's own rows, so the cell that it names is among them.
+/// `at` is a cell that the caller holds `q` in, taken as read, and `known`
+/// says of a vertex that it stands at one that does. An edge with an end among
+/// the vertices is not asked: it bounds the face there by that end.
+///
+/// # Errors
+///
+/// As the pre-pass: a cell read in band refuses, since it may hold the point.
+/// `None` where an edge's own reading does not place the point.
+pub(crate) fn cells_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    (at, known): (FaceContainment, impl Fn(VertexKey) -> bool),
+    band: Band,
+) -> Result<Option<CellsAt>, ContainError> {
+    let q = q.map(T::without_tangent);
+    let boundary = |why: Indeterminate| ContainError::on(LoopDecision::Boundary, why);
+    let loops = face_loops(body, face)?;
+    let cycles: Vec<AreaCycle<'_, T>> = loops.cycles().map(|(lp, _)| lp).collect();
+    let mut cells = CellsAt::default();
+    let vertices = (cycles.iter())
+        .flat_map(|&lp| loop_cycle_points(lp.cycle_loop()))
+        .map(|(v, _, p)| (v, p))
+        .chain(
+            (loops.point_rings().iter())
+                .flat_map(|ring| ring.vertices.iter().map(|&v| (v, ring.point))),
+        );
+    for (v, p) in vertices {
+        if cells.vertices.contains(&v) {
+            continue;
+        }
+        // question-mark: which — every vertex that holds the point is named.
+        if known(v)
+            || one_vertex_at(ContainRead::Vertex, q, p.map(T::without_tangent), band)
+                .map_err(|why| boundary(why.erased()))?
+                .is_some()
+        {
+            cells.vertices.push(v);
+        }
+    }
+    for &cycle in &cycles {
+        let ends = loop_cycle_points(cycle.cycle_loop());
+        let n = ends.len();
+        let held = |i: usize| cells.vertices.contains(&ends[i % n].0);
+        if (0..n).all(|i| held(i) || held(i + 1)) {
+            continue;
+        }
+        let lp = carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?;
+        for (i, edge) in lp.edges.iter().enumerate() {
+            if held(i) || held(i + 1) || cells.edges.contains(&lp.keys[i]) {
+                continue;
+            }
+            // question-mark: which — every edge that holds the point is named.
+            let on = at == FaceContainment::OnEdge(lp.keys[i])
+                || match edge
+                    .contact((lp.verts[i], lp.verts[(i + 1) % n]), q, ROWS, band)
+                    .map_err(|e| ContainError::Escalated {
+                        decision: Some(LoopDecision::Boundary.into()),
+                        escalation: e.escalation,
+                        diag: e.diag,
+                    })? {
+                    EdgeContact::Off => false,
+                    EdgeContact::On(_) => true,
+                    EdgeContact::End | EdgeContact::Unread => return Ok(None),
+                };
+            if on {
+                cells.edges.push(lp.keys[i]);
+            }
+        }
+    }
+    Ok(Some(cells))
 }
 
 /// What [`boundary_pre_pass`] found: a boundary verdict, or every loop
