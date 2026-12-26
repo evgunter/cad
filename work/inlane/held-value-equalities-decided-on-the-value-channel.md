@@ -89,3 +89,12 @@ almost all of them in the contradiction checks of signs the numeric
 channel decided. No decision moves, and the digest's wall time does
 not either. A primitive that discharged the weights' equality in `T`
 would put those carriers back on the integral arm.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the listed sites still read the channel? Read one by one:
+- **Changed:** the arc-rim class (`pcurve_cache.rs`) no longer compares channels directly. It asks `one_value` of the interior weights and, where the end weights differ, decides each sub-arc's normalized weight against `cos(h/2)` by itself. `one_value` is `is_exact_zero` of a difference in `T`, which by its own doc is still the value channel at `Sym`, so the finding holds there in the uniform arm.
+- **Changed:** `nurbs_vector_area` (`props/loop_area.rs`) has no `*w != 1.0` now. It asks `is_rational`, which reads `NurbsCurve3::constant_weight`; its doc says "one plain constant", so this site likely already uses the stricter reading.
+- **Still so:** the seam class's `shared_weights` and `shared_knots` (`pcurve_cache.rs`); the net test in `pcurve_cache/projected.rs`; `translates_along` and the row reading above it (`offset_derive.rs`, `w0 != w1`; the name `holds_row` is gone); `interior_iso_u`'s `along_u_constant`, and `along_v_constant` beside it, which the row does not list; the section knots and the weight-one constant in `skin.rs`; `averaged_knots_in` (`fit.rs`).
+
+In `skin.rs` the constant arm is wider than the row says: for any row whose section weights share a channel value other than 1 it takes section 0's held weight and drops the others'.

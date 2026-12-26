@@ -28,9 +28,11 @@
 //! 2. **Patterns are structural; geometry is a second stage.**
 //!    [`Selector`] speaks role paths only. Geometry is a filter at
 //!    the materializer — [`select_where`] over a conjunction of
-//!    [`GeomPred`] atoms, split into EXACT tag reads that cannot
-//!    refuse and DECIDED comparisons that are funnel sites and
-//!    refuse in-band (`docs/SELECT-DESIGN.md` §§1-2).
+//!    [`GeomPred`] atoms: EXACT tag reads that cannot refuse, DECIDED
+//!    comparisons that are funnel sites and refuse in-band, and KEPT
+//!    readings of what the kernel decided when it accepted the body,
+//!    which refuse where it kept no answer (`docs/SELECT-DESIGN.md`
+//!    §§1-2).
 //! 3. **A name answers with values, never keys.** [`face_frame`],
 //!    [`edge_frame`], [`vertex_position`] and [`denotation`] speak
 //!    names and hand back a [`Pose`] or a count, and
@@ -96,18 +98,18 @@
 pub use editor_core::{
     At, BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
-    EdgeTurnTo, EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch,
-    LeafRole, Lean, LeanSet, LeanUnread, Level, LoftFacing, LoftRim, MeridianEnd, NameOrigin,
-    NamePat, NameRef, NameTable, NamingError, OpGroup, PartEnd, PieceRole, PieceRun,
-    ProfileEdgeRef, ProfilePieces, ProfileVertexRef, ReadIn, RimShare, RimSupport, RolePath,
-    RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf,
-    StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape, Whose, all_bodies, all_edges,
-    all_faces, all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_facing, edge_frame, edge_name, entity_measure, entity_pose,
-    entity_pose_beside, face_carrier_kind, face_frame, face_name, family_entity, leaf_role,
-    member_entity, member_table, meridian_vertex, one_body, role_leaf, select, select_member,
-    select_where, select_where_member, vertex_position,
+    EdgeTurn, EdgeTurnSet, EdgeTurnTo, EntityKind, EntityNamed, GeomPred, InterrogateError,
+    JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, Level, LoftFacing, LoftRim,
+    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PartEnd, PieceRole,
+    PieceRun, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, ReadIn, RimShare, RimSupport,
+    RolePath, RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
+    SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, TurnUnread, UnionNameShape, WayShape, Whose,
+    all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
+    carried, denotation, edge_carrier_kind, edge_facing, edge_frame, edge_name, entity_measure,
+    entity_pose, entity_pose_beside, face_carrier_kind, face_frame, face_name, family_entity,
+    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
+    select_member, select_where, select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the

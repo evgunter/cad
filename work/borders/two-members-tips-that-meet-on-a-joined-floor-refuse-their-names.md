@@ -40,3 +40,21 @@ held twice. Not traced with a print.
 
 The scene names in every order, with one table, and each of the two vertices has
 the name of its own wedge's tip. The four controls keep their names.
+
+## Read 2026-12-26 (nothing run)
+
+The code agrees with the cause given above. `Flush::vertices_at`
+(`crates/editor-core/src/names/emit_union.rs`) collects from every member whose
+face a face at the vertex holds, so a joined floor brings in both wedges. In
+`descended` the test is on two names within one member's list, and each wedge has
+one vertex there, so its list passes whole and `said` is never asked.
+
+Why it then refuses: `dividing` (`crates/editor-core/src/names/borders.rs`) gives
+a copy a wall only from an obstacle that borders two or more copies. Two tips of
+two wedges have no lost region that borders both (likely, as nothing was cut
+between them), so a copy's set is empty and `split_corner` refuses.
+
+Next step: ask `said`, the member vertices that the fold's name descends from,
+across members as well. To check first: a finished vertex where two members'
+corners truly run together must still get both, so the fold's name there has to
+cite both.

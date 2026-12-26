@@ -66,5 +66,9 @@ fn a_post_in_band_of_its_holes_wall_is_not_shown_apart() {
         &rect((1.0 + 20.0 * tol.eps(), 1.5), (1.25, 1.75)),
         (0.0, 1.0),
     );
-    assert_eq!(asked(&frame.body, &post), (vec![Sign::Positive; 2], 0));
+    // Shown apart, the pair is clear, and since PR 10503 the glue search's
+    // clear pair leaves no verdict on the record (it keeps the parted fact
+    // beside it, F71). So `([], 0)` is the gap shown apart, beside the band's
+    // `([], 2)`.
+    assert_eq!(asked(&frame.body, &post), (vec![], 0));
 }

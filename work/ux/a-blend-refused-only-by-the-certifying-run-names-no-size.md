@@ -36,3 +36,16 @@ every edit.
 **What a repair has to do**: search once per failed node and not once per job.
 Or say in the clearance's row that the blend is drawn and only its
 certification was refused, which needs no search.
+
+## Read 2026-12-26 (nothing run)
+
+Can the clearance's row tell today that the blend is drawn and only its
+certification was refused? Not from what it is given. In
+`clearances_at_nominal` (`crates/pncad/src/analysis.rs`) a requirement that
+does not evaluate becomes `ClearanceOutcome::Unanswered { sentence }`: the
+node error's words (`kind_spoken`) and nothing of which node failed. `Cleared::sentence`
+(`crates/viewer/src/nodes.rs`) clones those words.
+So the second repair needs `Unanswered` to carry the failed node. The viewer
+could then ask whether that node has a value in the landed `f64` run, and say
+so in the row. That is one field and one lookup, with no search. The first
+repair still needs a place to keep a search's answer between jobs.
