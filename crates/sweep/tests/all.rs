@@ -388,6 +388,8 @@ mod a_thin_plug_in_a_pipes_wall_is_read;
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
 mod a_torus_class_is_read_over_both_tori;
+#[path = "review_probe.rs"]
+mod review_probe;
 #[path = "a_torus_is_claimed_once.rs"]
 mod a_torus_is_claimed_once;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
