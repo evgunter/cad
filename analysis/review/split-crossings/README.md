@@ -13,3 +13,9 @@ A stage is a directory with a built `pncad.so`, made as
 - `dt.py`: the PR's document test, through Python (`STAGE=<stage>`).
 - `faults.patch`, against `2a2dd42b1`: `FAULT=1` to `11`, read by
   `cargo test -p editor-core --lib split_crossings`. 10 and 11 stay green.
+
+Two round rods that cross and refuse to unite (main, 2026-12-26), beside the PR:
+`STAGE=<stage> python3 rods.py "[v(), v(r2=.45), v(rl2=45)]"`, where `v()` is the
+refusing pose and its keywords change it; `rt.py <set>...` the sweeps; `nm.py` the
+same rods placed otherwise; `zz_rods.rs` a `sweep` test (`RODS="0.6,0.4"`) that
+builds them through the kernel alone.
