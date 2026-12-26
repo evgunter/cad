@@ -290,10 +290,6 @@ impl Door {
             Asked::Shown(at) => Some(at),
             _ => member,
         };
-        // Nothing stands twice by an add.
-        if shown.is_some_and(|at| shows.itself(body, at)) {
-            return already(node);
-        }
         if let Some(at) = shown
             && let Some(copy) = group::world_body_of_member(doc, product, (body, at))
         {

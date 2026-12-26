@@ -358,9 +358,7 @@ impl Group {
             .map(|&(list, _)| list)
             .or_else(|| outermost(doc, lists).first().copied());
         let shows = Shows::by_the_product(doc, standing, &crate::lists::of_the_product(doc));
-        let beside = list
-            .filter(|_| beside)
-            .and_then(|list| beside_in(doc, standing, list, (body, asked)));
+        let beside = stays_beside((body, asked)).filter(|_| beside);
         let mut now = AsNow {
             beside,
             ..AsNow::default()
@@ -1492,7 +1490,7 @@ pub fn lists_each_body_once(
     (body, asked): (VarId, Asked),
 ) -> bool {
     let mut now = AsNow {
-        beside: beside_in(doc, standing, list, (body, asked)),
+        beside: stays_beside((body, asked)),
         ..AsNow::default()
     };
     // A list with nothing to replace asks nothing of the click.
@@ -1501,23 +1499,10 @@ pub fn lists_each_body_once(
         && now.replaced.is_empty()
 }
 
-/// [`AsNow::beside`] of an add of `asked` of the body `body` to what the `⊔`
-/// `list` has: none for a member on which a pattern's copy stands that the
-/// list shows, since that copy is the member there.
-fn beside_in(
-    doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
-    list: RecipeNodeId,
-    (body, asked): (VarId, Asked),
-) -> Option<(VarId, Option<u32>)> {
+/// [`AsNow::beside`] of an add of `asked` of the body `body`.
+fn stays_beside((body, asked): (VarId, Asked)) -> Option<(VarId, Option<u32>)> {
     match asked {
-        Asked::Member(at) => {
-            let shows = Shows::by_a_list(doc, standing, list);
-            shows
-                .copies_on(body, at)
-                .is_none()
-                .then_some((body, Some(at)))
-        }
+        Asked::Member(at) => Some((body, Some(at))),
         Asked::Shown(_) | Asked::AsItIs => Some((body, None)),
         Asked::Whole | Asked::AsListed => None,
     }
@@ -2465,8 +2450,8 @@ pub(crate) enum How {
 }
 
 /// **What lists show of a body, member by member**: the one answer that each
-/// door, its words and its advice are read from. The lists are the product's,
-/// with each `⊔` that it has a copy of, or those of one `⊔`.
+/// door, its words and its advice are read from. The lists are the product's
+/// own and each `⊔` that it has a copy of.
 pub(crate) struct Shows<'a> {
     doc: &'a Doc<ProfileProgram>,
     standing: &'a RunStanding,
@@ -2499,30 +2484,6 @@ impl<'a> Shows<'a> {
             lists: std::iter::once((RecipeNodeId::WORLD, product.to_vec()))
                 .chain(groups)
                 .collect(),
-            known: RefCell::default(),
-        }
-    }
-
-    /// What the `⊔` `list` shows, and those that it lists.
-    fn by_a_list(
-        doc: &'a Doc<ProfileProgram>,
-        standing: &'a RunStanding,
-        list: RecipeNodeId,
-    ) -> Self {
-        let mut lists: Vec<(RecipeNodeId, Vec<crate::lists::Entry>)> = Vec::new();
-        let mut next = vec![list];
-        while let Some(at) = next.pop() {
-            let nested = matches!(doc.node(at), Some(Node::Assemble { .. }));
-            if nested && lists.iter().all(|(seen, _)| *seen != at) {
-                let entries = crate::lists::entries(doc, at);
-                next.extend(entries.iter().filter_map(|entry| source(doc, entry.var())));
-                lists.push((at, entries));
-            }
-        }
-        Self {
-            doc,
-            standing,
-            lists,
             known: RefCell::default(),
         }
     }

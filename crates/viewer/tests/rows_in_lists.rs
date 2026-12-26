@@ -1447,6 +1447,15 @@ fn each_group_of_the_product_shows_its_members() {
     let doc = after_adds(&doc, &[(shell, Some(2))]);
     holds(&landed(doc.clone()), 3.0 * SHELL, "each shell once");
     assert_eq!(said_missing(&doc, f, "each shell"), None);
+
+    // What shows a member is what is named: the pattern whose copy it is.
+    let layers = [Made::EachPattern];
+    let (session, f, made) = a_group_with(None, (false, &layers, false));
+    let doc = after_adds(session.committed_doc(), &[(made[0], None)]);
+    let act = landed(doc).tried_out(|session| session.product_act(f, Some(0)));
+    let held = act.answer.expect("the button").held.expect("it is there");
+    let says = "the pattern of the pattern of Extrude is in the product already";
+    assert_eq!(held.to_string(), says);
 }
 
 /// **Nothing stands twice by an add of a pattern, or of a member that is
