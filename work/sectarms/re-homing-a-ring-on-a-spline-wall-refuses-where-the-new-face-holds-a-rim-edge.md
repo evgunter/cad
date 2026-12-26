@@ -4,7 +4,7 @@ kind: issue
 title: Re-homing a ring on a spline wall refuses RingIslandUnread where the face a chord walls off holds one of the wall's rim edges
 status: open
 opened: 2026-11-13
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -29,6 +29,16 @@ surface (`SplineArc::of_edge`). A rim edge is neither, so the arm
 
 Pinned by `sweep`
 `a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_name`.
+
+An everyday shape meets it: a slab right through a barrel. The closed
+wall `topo::test_support::straight_barrel()`, cut into two faces at
+`u = 0.25` and `0.75` (`barrel_solid`), against the brick
+`[-3, 3] × [-3, 3] × [0.3, 0.6]` refuses in every operation and both
+orders, and so does the bulging wall `barrel(1.0, 0.0)`; cut at 0.05 and
+0.55 the same solids build.
+The refusal comes up from
+`ChordJoiner::rehome_rings` through `path_ring_side`, `side_by_paths` and
+`IslandReading::of_each_edge` to `run_loop_arcs`.
 
 ## What a fix has to settle
 

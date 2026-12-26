@@ -266,6 +266,21 @@ accounting of the whole domain shows that none was missed.
   wall.** A section along that seam is listed once, and reaches both
   sides, and the two sides of the other channel, where its ends lie. A
   wall that is not decided closed keeps two lines.
+- **A section that crosses such a seam does not end there.** The seam is
+  the chart's edge and not the wall's, so where one arc ends on the
+  channel's one side and another starts on its other, the two ends are one
+  point of the section, and the listing says so (`SectionJoint`). They are
+  joined only where that is decided: they stand at one point within the
+  band, no other arc ends there, they leave it in opposite directions, and
+  they cross the seam at an angle that the band does not hold. Anywhere
+  else the point is listed with why its ends are not joined
+  (`Unjoined`), and a Boolean that needs it refuses by that name. A
+  direction is read from the two surfaces' normals, since a fitted curve is
+  held to its place at its ends and not to its tangent. Two arcs that are
+  joined may meet inside a box round their joint, and nowhere else. The
+  Boolean puts a vertex at a joint inside both its faces, so an edge that
+  runs smoothly over a seam is left in two there
+  (`work/sectarms/an-edge-that-runs-smoothly-across-a-closed-walls-seam-is-left-in-two.md`).
 - **More samples go only where the certificate asked for them.** When
   limb 1 or 2 refuses, it names the spans it refused, and those are
   halved. If halving does not help, the certificate's refusal stands,
@@ -1122,7 +1137,9 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself.
+  regions by itself. *Not yet* counted: a region with an edge that is no
+  circle, as where a rod is drilled across the seam
+  (`work/scalar/a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,

@@ -7,12 +7,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, RigidMotion, Tol, Vec3};
 use mesh::validate::{check_mesh, check_volume};
 use topo::test_support::{
     barrel, barrel_section, barrel_solid, finished, straight_barrel, volume_at,
 };
-use topo::{Body, BooleanResult};
+use topo::{AtRestBody, Body, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -169,6 +169,313 @@ fn a_brick_cornered_on_the_seam_meets_the_wall_in_its_closed_form() {
             read.volume,
             read.volume_pad
         );
+    }
+}
+
+/// The faces, edges and vertices of a body.
+fn counts(body: &AtRestBody<f64>) -> [usize; 3] {
+    [
+        body.faces().count(),
+        body.edges().count(),
+        body.vertices().count(),
+    ]
+}
+
+/// The straight wall's solid, cut into two faces at `cuts`.
+fn straight(cuts: (f64, f64)) -> Body<f64> {
+    barrel_solid(&straight_barrel(), cuts, tol())
+}
+
+/// The brick over `x`, `y` and `z`, and its volume.
+fn over(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> (Body<f64>, f64) {
+    (
+        sweep::test_support::brick(x, y, z, tol()),
+        (x.1 - x.0) * (y.1 - y.0) * (z.1 - z.0),
+    )
+}
+
+/// Which of the wall's own edges a difference and a union keep whole.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// None: both build.
+    None,
+    /// The generator between the wall's two faces, which both refuse to
+    /// describe again
+    /// (`work/sectarms/a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses.md`).
+    ItsParting,
+}
+
+/// Holds `wall`, the straight wall's solid, with a brick of volume
+/// `of_brick` to the volume `shared` that the two share and to the faces,
+/// edges and vertices of the intersection, the difference and the union: the
+/// first and the last in either operand order, each result meshed closed.
+fn holds(
+    what: &str,
+    wall: Body<f64>,
+    (brick, of_brick): (Body<f64>, f64),
+    shared: f64,
+    kept: Kept,
+    want: [[usize; 3]; 3],
+) {
+    let wall = finished("the wall", wall, tol());
+    let brick = finished("the brick", brick, tol());
+    let whole = barrel_section();
+    let both = whole + of_brick - shared;
+    for (op, result, volume, want) in [
+        (
+            "meets",
+            topo::intersect(&wall, &brick, tol()),
+            shared,
+            want[0],
+        ),
+        (
+            "is met by",
+            topo::intersect(&brick, &wall, tol()),
+            shared,
+            want[0],
+        ),
+        (
+            "less",
+            topo::subtract(&wall, &brick, tol()),
+            whole - shared,
+            want[1],
+        ),
+        ("and", topo::union(&wall, &brick, tol()), both, want[2]),
+        (
+            "is joined by",
+            topo::union(&brick, &wall, tol()),
+            both,
+            want[2],
+        ),
+    ] {
+        let what = format!("{what}: the wall {op} the brick");
+        if kept == Kept::ItsParting && !matches!(op, "meets" | "is met by") {
+            let refused = format!("{:?}", result.err());
+            assert!(refused.contains("LeverArm(Seam)"), "{what}: {refused}");
+            continue;
+        }
+        let Ok(BooleanResult::Body(built)) = result else {
+            panic!("{what} in a body: {result:?}");
+        };
+        let read = volume_at(&what, &built.body, tol(), 1e-5);
+        assert!(
+            (read.volume - volume).abs() <= read.volume_pad + 1e-13 && read.volume_pad < 1e-4,
+            "{what} in {} to {:e}, not {volume}",
+            read.volume,
+            read.volume_pad
+        );
+        assert_eq!(counts(&built.body), want, "{what}: faces, edges, vertices");
+        let delta = 2e-2;
+        let mesh = mesh::tessellate(&built.body, delta, tol())
+            .unwrap_or_else(|e| panic!("{what} meshes: {e:?}"));
+        check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: the mesh is closed: {e:?}"));
+        check_volume(&mesh, read.volume, read.surface_area, delta)
+            .unwrap_or_else(|e| panic!("{what}: the mesh holds the body: {e:?}"));
+    }
+}
+
+/// The volume the pocket's brick shares with the wall, from `y = -low` to
+/// `y = 0.17`, `x` from 0.5, 0.3 high.
+fn in_the_pocket(low: f64) -> f64 {
+    0.3 * 0.5 * (strip(low) + strip(0.17) - (low + 0.17))
+}
+
+/// **A pocket in the wall's side across its seam** has its closed form
+/// under every operation: a brick from `y = -0.13` to `0.17`, whose level
+/// faces each cut the wall in an edge that runs over the seam inside one of
+/// its faces, on either cut of the wall.
+///
+/// Each of those edges is left in two with a vertex on the seam
+/// (`work/sectarms/an-edge-that-runs-smoothly-across-a-closed-walls-seam-is-left-in-two.md`):
+/// without them the counts are two edges and two vertices less.
+///
+/// *Breaks if* no site is minted where a section runs over the seam (the
+/// join refuses `UnpairedLooseEnds`).
+#[test]
+fn a_pocket_across_the_seam_has_its_closed_form() {
+    for cuts in [(0.05, 0.55), (0.25, 0.75)] {
+        holds(
+            "a pocket",
+            straight(cuts),
+            over((0.5, 1.5), (-0.13, 0.17), (0.3, 0.6)),
+            in_the_pocket(0.13),
+            Kept::ItsParting,
+            [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
+        );
+    }
+}
+
+/// **A pocket away from the origin and turned** is the same pocket.
+#[test]
+fn a_moved_pocket_across_the_seam_has_its_closed_form() {
+    let axis = geom_core::UnitVec3::stated(Vec3::new(1.0, 2.0, -0.5).normalize()).unwrap();
+    let motion = RigidMotion::rotation_then_translation(axis, 0.7, Vec3::new(3.0, -5.0, 2.0));
+    let motion = motion.unwrap();
+    let moved = |body: &Body<f64>| topo::transform_rigid(body, &motion).unwrap();
+    let (brick, of_brick) = over((0.5, 1.5), (-0.13, 0.17), (0.3, 0.6));
+    holds(
+        "a moved pocket",
+        moved(&straight(APART)),
+        (moved(&brick), of_brick),
+        in_the_pocket(0.13),
+        Kept::ItsParting,
+        [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
+    );
+}
+
+/// The area under a square of half-width `half`, turned by `lean` about its
+/// middle, that the straight wall and the plane `x = 0.5` hold between them,
+/// summed over thin strips of the wall's section: to `1e-9`.
+fn under_a_leaning_square(half: f64, lean: f64) -> f64 {
+    let (near, far) = (
+        half * (lean.cos() - lean.sin()).abs(),
+        half * (lean.cos() + lean.sin()),
+    );
+    // The square's height over `y`: whole up to `near`, then falling to
+    // nothing at `far`.
+    let whole = 2.0 * half / lean.cos().max(lean.sin());
+    let height = |y: f64| whole * ((far - y) / (far - near)).min(1.0);
+    let half_way = |d: f64| 0.5 * strip(d) - 0.5 * d;
+    [(0.0, near), (near, far)]
+        .iter()
+        .map(|(from, to)| {
+            let count = 2000;
+            let at = |i: i32| from + (to - from) * f64::from(i) / f64::from(count);
+            (0..count)
+                .map(|i| {
+                    let (low, high) = (at(i), at(i + 1));
+                    2.0 * height(0.5 * (low + high)) * (half_way(high) - half_way(low))
+                })
+                .sum::<f64>()
+        })
+        .sum()
+}
+
+/// **A pocket whose floor and roof lean across the seam** has its volume:
+/// the wall bends across the seam, so a leaning face cuts it in two arcs
+/// that meet there, and either half of the edge ends at the vertex the
+/// joint mints.
+///
+/// *Breaks if* two arcs of one section that meet at a joint read as arcs
+/// too close to part (`PadsMeet`).
+#[test]
+fn a_leaning_pocket_across_the_seam_has_its_volume() {
+    let lean = 0.5;
+    let (brick, of_brick) = over((0.5, 1.5), (-0.1, 0.1), (-0.1, 0.1));
+    let turn = RigidMotion::rotation(geom_core::UnitVec3::exact_x(), lean).unwrap();
+    let up = RigidMotion::translation(Vec3::new(0.0, 0.0, 0.45)).unwrap();
+    let brick = topo::transform_rigid(&brick, &turn).unwrap();
+    let brick = topo::transform_rigid(&brick, &up).unwrap();
+    holds(
+        "a leaning pocket",
+        straight(APART),
+        (brick, of_brick),
+        under_a_leaning_square(0.1, lean),
+        Kept::ItsParting,
+        [[6, 14, 10], [9, 20, 14], [9, 20, 14]],
+    );
+}
+
+/// **A pocket with a corner on the seam** has no vertex there but its own:
+/// the brick's edges stand on the seam, and half the band's zero to either
+/// side of it.
+///
+/// *Breaks if* a joint is minted where an edge already meets the wall.
+#[test]
+fn a_pocket_cornered_on_the_seam_mints_no_joint() {
+    for off in [0.0, 0.5, -0.5] {
+        let y = off * tol().eps();
+        holds(
+            &format!("a corner {off} ε off the seam"),
+            straight(APART),
+            over((0.5, 1.5), (y, 0.17), (0.3, 0.6)),
+            // The wall stands `1` from the axis there, to a square of ε.
+            in_the_pocket(0.0) - 0.3 * 0.5 * y,
+            Kept::ItsParting,
+            [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
+        );
+    }
+}
+
+/// **A notch from the pocket's floor up out of the wall's top** crosses the
+/// seam once.
+#[test]
+fn a_notch_down_from_the_top_across_the_seam_has_its_closed_form() {
+    holds(
+        "a notch",
+        straight(APART),
+        over((0.5, 1.5), (-0.13, 0.17), (0.4, 2.0)),
+        2.0 * in_the_pocket(0.13),
+        Kept::ItsParting,
+        [[6, 13, 9], [8, 19, 13], [10, 25, 17]],
+    );
+}
+
+/// **A level cut goes once round the wall** and leaves its two parts'
+/// volumes, with one vertex on the seam and two where the wall's own edges
+/// are cut.
+#[test]
+fn a_level_cut_goes_once_round_the_wall() {
+    holds(
+        "a level cut",
+        straight(APART),
+        over((-3.0, 3.0), (-3.0, 3.0), (0.4, 2.0)),
+        0.6 * barrel_section(),
+        Kept::ItsParting,
+        [[4, 7, 5], [4, 7, 5], [9, 19, 13]],
+    );
+}
+
+/// **A tilted cut goes once round the wall** and leaves half of it: a half
+/// space through the solid's middle, its face tilted about `x`, where it
+/// crosses the seam at a bend, and about `y`, where it crosses it square.
+#[test]
+fn a_tilted_cut_goes_once_round_the_wall() {
+    for (what, axis) in [
+        ("about x", geom_core::UnitVec3::exact_x()),
+        ("about y", geom_core::UnitVec3::exact_y()),
+    ] {
+        let motion =
+            RigidMotion::rotation_then_translation(axis, 0.3, Vec3::new(0.0, 0.0, 0.5)).unwrap();
+        let (half_space, of_it) = over((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0));
+        holds(
+            what,
+            straight(APART),
+            (topo::transform_rigid(&half_space, &motion).unwrap(), of_it),
+            0.5 * barrel_section(),
+            Kept::ItsParting,
+            [[4, 7, 5], [4, 7, 5], [9, 19, 13]],
+        );
+    }
+}
+
+/// **A wall parted on its own seam meets a pocket's brick there**: the edge
+/// gives the site, and the section's arc end is named by the direction it
+/// leaves in.
+///
+/// *Breaks if* a site on the seam names the first arc it stands on.
+#[test]
+fn a_brick_meets_a_wall_parted_on_its_seam() {
+    let wall = finished("the wall", straight((0.0, 0.5)), tol());
+    let brick = sweep::test_support::brick::<f64>((0.5, 1.5), (-0.13, 0.17), (0.3, 0.6), tol());
+    let brick = finished("the brick", brick, tol());
+    for (order, a, b) in [
+        ("wall first", &wall, &brick),
+        ("brick first", &brick, &wall),
+    ] {
+        let result = topo::intersect(a, b, tol());
+        let Ok(BooleanResult::Body(built)) = result else {
+            panic!("{order}: the two meet in a body: {result:?}");
+        };
+        let read = volume_at(order, &built.body, tol(), 1e-5);
+        assert!(
+            (read.volume - in_the_pocket(0.13)).abs() <= read.volume_pad + 1e-14
+                && read.volume_pad < 1e-5,
+            "{order}: {} to {:e}",
+            read.volume,
+            read.volume_pad
+        );
+        assert_eq!(counts(&built.body), [6, 14, 10], "{order}");
     }
 }
 

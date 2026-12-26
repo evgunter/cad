@@ -22,7 +22,7 @@ use geom_core::{Point3, Vec3};
 use super::carry_rows::{band, listed, pt};
 use crate::pair_section::{
     CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, PairSection,
-    SectionJoint, SiteReading, SpanEnd, SsiLane, Unjoined,
+    SectionJoint, SiteReading, SiteRefusal, SpanEnd, SsiLane, Unjoined,
 };
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
@@ -199,6 +199,124 @@ fn a_wall_closed_both_ways_lists_either_seam_once() {
     }
 }
 
+/// **A wall that closes within the band folds its seam the same**: its last
+/// column half and 0.9 of the band's zero from its first, along the plane
+/// and off it, whose two sides' rows are not one curve to the bit. Where
+/// only one of the sides is within the band of the plane there is nothing
+/// to fold, and that side's line stays listed.
+///
+/// Red against: a closure asked to the bit; a fold where a region lies on
+/// one side alone.
+#[test]
+fn a_seam_that_closes_within_the_band_is_one_line() {
+    let e = band().zero();
+    let folded = |w: &Surface<f64>, p: &Surface<f64>| {
+        let section = listed(p, w);
+        let all = |r: &Vec<ChartSide>| *r == all_sides();
+        (
+            reaches(&section).len(),
+            reaches(&section).iter().filter(|r| all(r)).count(),
+        )
+    };
+    for gap in [0.5 * e, -0.5 * e, 0.9 * e] {
+        assert_eq!(
+            folded(&tube(SIDES, gap, 1.0), &upright()),
+            (2, 1),
+            "{gap:e} along it"
+        );
+    }
+    // The ring's ends stand off the plane by these.
+    let off = |first: f64, last: f64| {
+        let Surface::Nurbs(net) = tube(SIDES, 0.0, 1.0) else {
+            unreachable!("a tube is a spline")
+        };
+        let mut control = net.control().to_vec();
+        let end = control.len();
+        for (k, by) in [(0, first), (1, first), (end - 2, last), (end - 1, last)] {
+            control[k].y += by * e;
+        }
+        let (u, v) = (net.knot_values_u().clone(), net.knot_values_v().clone());
+        Surface::Nurbs(std::sync::Arc::new(
+            NurbsSurface::new(u, v, control, net.weights().to_vec()).unwrap(),
+        ))
+    };
+    assert_eq!(
+        folded(&off(0.5, -0.4), &upright()),
+        (2, 1),
+        "either side of it"
+    );
+    let one = listed(&upright(), &off(1.5, 0.6));
+    assert!(
+        reaches(&one).contains(&vec![side(ChartAxis::U, ChartEnd::High)]),
+        "one side alone in the band: {:?}",
+        reaches(&one)
+    );
+}
+
+/// **The seam's line is read off the side whose row is certified**, the low
+/// one where both are, with one reach either way.
+///
+/// Red against: the high side's row dropped with the low side's refused.
+#[test]
+fn a_seam_with_one_certified_side_is_listed_off_it() {
+    use crate::ssi::{SsiBoundaryContact, SsiError};
+    let (p, w) = (upright(), tube(SIDES, 0.0, 1.0));
+    let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+    for (unread, off) in [
+        (None, ChartEnd::Low),
+        (Some(ChartEnd::Low), ChartEnd::High),
+        (Some(ChartEnd::High), ChartEnd::Low),
+    ] {
+        let mut rows = reading.region_rows().unwrap();
+        for r in &mut rows {
+            let SsiBoundaryContact::Side { side: s, .. } = r.region else {
+                panic!("the seam is on both sides: {r:?}")
+            };
+            assert!(matches!(r.row, Some(Ok(_))), "{s:?} is certified");
+            if Some(s.end) == unread {
+                r.row = Some(Err(SsiError::PairRowTangent));
+            }
+        }
+        let lines = super::on_the_wall(rows, pose.net(), band());
+        let [(line, reach)] = &lines[..] else {
+            panic!("{unread:?} unread: one line: {lines:?}")
+        };
+        let on = matches!(line.region, SsiBoundaryContact::Side { side: s, .. } if s.end == off);
+        assert!(
+            on && matches!(line.row, Some(Ok(_))),
+            "{unread:?} unread: {line:?}"
+        );
+        assert_eq!(reach.sides().collect::<Vec<_>>(), all_sides(), "{unread:?}");
+    }
+}
+
+/// **A seam's circle on a wall closed both ways reads all round**, inside
+/// each span of its row; and at a knot between two of them, where the row's
+/// knots allow a bend that its bound on the curvature cannot rule out, it
+/// refuses the site by name
+/// (`work/sectarms/a-site-on-a-seams-row-at-a-double-knot-refuses-its-bend.md`).
+#[test]
+fn a_seams_circle_reads_inside_each_span() {
+    let Surface::Nurbs(net) = torus() else {
+        unreachable!("a torus of splines")
+    };
+    let carried = carried(&listed(&upright(), &torus())).unwrap();
+    for k in 0..16 {
+        let v = f64::from(k) / 16.0;
+        let read = carried.site(net.eval(0.0, v), band());
+        let held = match &read {
+            Ok(SiteReading::AtJoint(_)) => k == 0,
+            Ok(SiteReading::OnArc(_)) => k % 2 == 1,
+            Err(SiteRefusal::Escalated(at)) => {
+                k % 2 == 0 && k > 0 && format!("{at:?}").contains("SiteFootBend")
+            }
+            _ => false,
+        };
+        assert!(held, "at {v}: {read:?}");
+    }
+}
+
 /// **An open wall's two sides are two lines**: half the ring, its sides the
 /// plane's two lines a diameter apart, each its own component and on its own
 /// side alone.
@@ -339,8 +457,8 @@ fn an_open_wall_has_no_joints() {
 /// **A section that leaves the seam nearly along it is not joined**, since
 /// which side it leaves on is in doubt: the plane that holds the seam,
 /// turned about its middle. The two ends are handed to the rule here, since
-/// the march refuses such a section before it lists one
-/// (`work/ssi/a-section-that-crosses-a-closed-walls-seam-at-a-small-angle-refuses-as-a-short-branch.md`).
+/// the march refuses such a section before it lists one, as a branch of no
+/// length.
 ///
 /// Red against: the seam's direction not asked.
 #[test]
@@ -397,7 +515,7 @@ fn two_arcs_side_by_side_at_the_seam_are_never_joined_to_each_other() {
         let apart = 0.25 * f64::from(k);
         let low = [pt(1.0, 0.0, 0.4), pt(1.0, 0.0, 0.4 + apart * e)];
         let high = low.map(|p| p + slip);
-        let want = if apart > band_end {
+        let want = if apart.hypot(0.3) > band_end {
             [Some(0), Some(1)]
         } else {
             [None; 2]
@@ -454,15 +572,51 @@ fn a_section_that_bends_at_the_seam_is_not_joined() {
     assert_eq!(joints(&section), [Err(Unjoined::Bend)]);
 }
 
-/// **Two arcs that leave the seam either way are joined at it**: a plane
-/// that leans far enough to run off the wall's rims before it is once round.
+/// **Two arcs that leave the seam either way are joined at it, and carried**:
+/// planes that lean far enough to run off the wall's rims before they are
+/// once round. The joint reads as itself, a site clear of it on its own arc,
+/// and one beside it, which reads on both, refuses by its distance from it.
 ///
-/// Red against: joints read off one arc's two ends alone.
+/// Red against: joints read off one arc's two ends alone; two arcs held
+/// apart at their joint (the carry refuses `PadsMeet`).
 #[test]
 fn two_arcs_that_meet_at_the_seam_are_joined() {
-    let section = listed(&across(0.4, 2.0), &tube(SIDES, 0.0, 1.0));
-    assert_eq!(
-        joints(&section),
-        [Ok([(0, SpanEnd::Start), (1, SpanEnd::Start)])]
-    );
+    let w = tube(SIDES, 0.0, 1.0);
+    for (h, lean) in [(0.4, 2.0), (0.3, 0.5), (0.45, 3.0)] {
+        let section = listed(&across(h, lean), &w);
+        assert_eq!(
+            joints(&section),
+            [Ok([(0, SpanEnd::Start), (1, SpanEnd::Start)])],
+            "leaning by {lean}"
+        );
+        let carried = carried(&section).unwrap_or_else(|e| panic!("lean {lean}: {e:?}"));
+        let along = Vec3::new(0.0, 1.0, -lean).normalize();
+        let e = band().zero();
+        assert!(matches!(
+            carried.site(pt(1.0, 0.0, h), band()),
+            Ok(SiteReading::AtJoint(_))
+        ));
+        let mut arcs = Vec::new();
+        let clear = 0.1 * e.sqrt();
+        for by in [-clear, clear] {
+            let p = pt(1.0, 0.0, h) + along * by;
+            let read = carried.site(p, band());
+            let Ok(SiteReading::OnArc(foot)) = read else {
+                panic!("lean {lean}, {by:e} from the joint: {read:?}");
+            };
+            arcs.push(foot.component);
+        }
+        assert!(arcs == [0, 1] || arcs == [1, 0], "{arcs:?}");
+        for k in [1.5, 3.0, 9.0, 11.0, 15.0, 40.0, 100.0] {
+            for (by, own) in [(-k * e, arcs[0]), (k * e, arcs[1])] {
+                let read = carried.site(pt(1.0, 0.0, h) + along * by, band());
+                let held = match &read {
+                    Ok(SiteReading::OnArc(foot)) => k > 9.0 && foot.component == own,
+                    Err(SiteRefusal::Escalated(_)) => k < 40.0,
+                    _ => false,
+                };
+                assert!(held, "lean {lean}, {by:e} from the joint: {read:?}");
+            }
+        }
+    }
 }

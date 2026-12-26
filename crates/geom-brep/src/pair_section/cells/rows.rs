@@ -12,7 +12,10 @@ use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 use super::super::spline_implicit::carry_rows::{band, pt, rod, rod_arcs, wall};
 use super::super::spline_implicit::{Bracketed, SplineImplicitPose};
 use super::super::spline_pair::carry_rows::Sheet;
-use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, clearing, stand};
+use super::{
+    Enclosure, Joint, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, apart_but_at, clearing,
+    stand,
+};
 use crate::pair_section::{
     CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
     TubeRun,
@@ -582,6 +585,40 @@ fn a_node_box_another_arc_does_not_share_does_not_stall_its_neighbour() {
             node_cells, 1,
             "escalation {escalate}: the node's box is whole"
         );
+    }
+}
+
+/// **Two arcs meet at the joint that lists the two together, and nowhere
+/// else**: on the flat wall, two lines within twice the band's escalation
+/// of each other all along carry where the box of a joint of theirs holds
+/// all they share. Where it stops short of their end, though every cell of
+/// theirs reaches it, and where the joint is another pair's, refining does
+/// not part them, and both refuse `PadsMeet` when it stops.
+///
+/// Red against: any two arcs let meet in a joint's box; two cells let meet
+/// where both reach the box, though what they share runs out of it.
+#[test]
+fn two_arcs_meet_at_their_own_joint_alone() {
+    let (r, bd) = (0.09, band_escalating(0.1));
+    let net = flat();
+    let p = flat_rod(r);
+    let form = ImplicitForm::of(&p).expect("a cylinder has a form");
+    let partner = Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    let lines = [0.5 - r, 0.5 + r].map(|y| line(y, 0.0, &[0.5, 0.9], 0.04, [None, None]));
+    let meets = |arcs: (usize, usize), end: f64| {
+        let first = |b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], bd));
+        let mut read: Vec<Listed<OneWall<'_>>> = lines.iter().map(first).collect();
+        let at = boxed([-1.0; 3], [end, 2.0, 1.0]);
+        apart_but_at(&mut read, &[Joint { arcs, at }], bd)
+    };
+    let own = meets((0, 1), 2.0);
+    assert!(own.iter().all(Option::is_none), "at their joint: {own:?}");
+    for (what, arcs, end) in [("past it", (0, 1), 0.95), ("at another's", (0, 2), 2.0)] {
+        let met = meets(arcs, end);
+        assert_eq!(stops(&met), [PadsStop::Stall; 2], "{what}");
     }
 }
 

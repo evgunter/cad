@@ -1423,16 +1423,16 @@ fn listed(
     }
     let marched = read.len();
     let mut unread = Vec::new();
-    for (RegionRow { region, row }, reach) in on_the_wall(regions, pose.net(), band) {
+    for (RegionRow { row, .. }, reach) in on_the_wall(regions, pose.net(), band) {
         match row {
             Some(Ok(b)) => read.push((b, open(reach), Ok([None, None]))),
             Some(Err(e)) => unread.push((
-                region,
+                reach,
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
                     super::CarryRefusal::SideRow(e),
                 )))),
             )),
-            None => unread.push((region, ClassCarrier::Unminted(super::NoCarrier::WallRegion))),
+            None => unread.push((reach, ClassCarrier::Unminted(super::NoCarrier::WallRegion))),
         }
     }
     for (n, ends) in at_node.iter().enumerate() {
@@ -1480,7 +1480,11 @@ fn listed(
             Err(why) => cells::Listed::Bare(*why),
         })
         .collect();
-    let meets = cells::apart(&mut arcs, band);
+    let meeting: Vec<cells::Joint> = joints
+        .iter()
+        .filter_map(|joint| cells::Joint::of(joint, band))
+        .collect();
+    let meets = cells::apart_but_at(&mut arcs, &meeting, band);
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, (pose.net(), pose.grid), partner);
@@ -1501,18 +1505,14 @@ fn listed(
             cut_ends: None,
         });
     }
-    components.extend(
-        unread
-            .into_iter()
-            .map(|(region, carrier)| SectionComponent {
-                shape: open(contact_reach(&region)),
-                winds: [false, false],
-                witness: None,
-                pad: 0.0,
-                carrier,
-                cut_ends: None,
-            }),
-    );
+    components.extend(unread.into_iter().map(|(reach, carrier)| SectionComponent {
+        shape: open(reach),
+        winds: [false, false],
+        witness: None,
+        pad: 0.0,
+        carrier,
+        cut_ends: None,
+    }));
     for (c, &witness) in decided.iter().zip(witnesses) {
         if c.kind == sweep::Kind::Touch {
             components.push(SectionComponent {
@@ -1747,8 +1747,10 @@ fn joined(
 /// **The boundary regions as lines of the wall**, each with the sides it
 /// lies along. A closed wall has one seam and its chart two sides there,
 /// so a section along the seam is a region along each: one line, listed
-/// once, off the channel's low side, and reaching both. An open wall's two
-/// sides are two lines.
+/// once, reaching both, and the other channel's two sides, where it ends: a
+/// `Side` region lies along the whole of its side. The line is the low
+/// side's row, or the high side's where that alone is certified. An open
+/// wall's two sides are two lines.
 fn on_the_wall(
     regions: Vec<RegionRow>,
     net: &NurbsSurface<f64>,
@@ -1768,6 +1770,20 @@ fn on_the_wall(
     let closed =
         (!seams.is_empty()).then(|| crate::curve_face::spline_face::ClosedIn::of(net, band));
     let one = |axis| closed.is_some_and(|c| c.holds(axis)) && seams.contains(&axis);
+    let certified = |side| {
+        regions.iter().any(|r| {
+            matches!(r.region, SsiBoundaryContact::Side { side: s, .. } if s == side)
+                && matches!(r.row, Some(Ok(_)))
+        })
+    };
+    let listed_off = [ChartAxis::U, ChartAxis::V].map(|axis| {
+        let high = certified(along(axis, ChartEnd::High));
+        if high && !certified(along(axis, ChartEnd::Low)) {
+            ChartEnd::High
+        } else {
+            ChartEnd::Low
+        }
+    });
     regions
         .into_iter()
         .filter_map(|r| {
@@ -1778,20 +1794,19 @@ fn on_the_wall(
             if !one(side.fixed) {
                 return Some((r, reach));
             }
-            // The seam runs the whole of the other channel, so its line ends
-            // on that channel's two sides.
-            let across = match side.fixed {
-                ChartAxis::U => ChartAxis::V,
-                ChartAxis::V => ChartAxis::U,
+            let (across, off) = match side.fixed {
+                ChartAxis::U => (ChartAxis::V, listed_off[0]),
+                ChartAxis::V => (ChartAxis::U, listed_off[1]),
             };
             let reach = [
+                along(side.fixed, ChartEnd::Low),
                 along(side.fixed, ChartEnd::High),
                 along(across, ChartEnd::Low),
                 along(across, ChartEnd::High),
             ]
             .into_iter()
             .fold(reach, |reach, s| reach.or(ChartReach::side(s)));
-            (side.end == ChartEnd::Low).then_some((r, reach))
+            (side.end == off).then_some((r, reach))
         })
         .collect()
 }
@@ -2010,7 +2025,7 @@ mod tests {
         let cause = |predicate| Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let escalated = |predicate| SsiError::CertificateEscalated {

@@ -5627,8 +5627,9 @@ impl<T: Decide> CarriedSection<T> {
     /// # Errors
     ///
     /// [`SiteRefusal`]: a site on no component, or on two that share no
-    /// node, is a desync; one on two arcs that share a node it is not
-    /// decided at escalates on its distance from that node, an in-band
+    /// node and no joint, is a desync; one on two arcs that share a node or
+    /// a joint it is not
+    /// decided at escalates on its distance from that point, an in-band
     /// reading near a crossing, and so does one in a node's own box
     /// ([`PadBox::node`]) that it is not decided at.
     pub fn site(&self, p: Point3<T>, band: Band) -> Result<SiteReading<T>, SiteRefusal>
@@ -5639,19 +5640,18 @@ impl<T: Decide> CarriedSection<T> {
         if let Some(n) = node {
             return Ok(SiteReading::AtNode(n));
         }
-        // A site in the band of a joint is still read on its one arc; only
-        // on both of the joint's is it refused as beside the joint.
-        let mut beside_joint = None;
         for joint in &self.joints {
             let Ok(ends) = joint.joined else {
                 continue;
             };
             let off = Margin::norm3(p - joint.point);
+            // A site in the band of a joint is read on its one arc, and
+            // refused below where it reads on both.
             // question-mark: which — the answer names the joint the site stands at.
-            match geom_core::k_stats::decide(SectionSiteRead::SiteAtJoint, off, band) {
-                Ok(Sign::Zero) => return Ok(SiteReading::AtJoint(ends)),
-                Ok(Sign::Positive | Sign::Negative) => {}
-                Err(e) => beside_joint = Some(SiteRefusal::undecided(e.erased())),
+            if let Ok(Sign::Zero) =
+                geom_core::k_stats::decide(SectionSiteRead::SiteAtJoint, off, band)
+            {
+                return Ok(SiteReading::AtJoint(ends));
             }
         }
         let mut found: Option<(usize, Reaching<T>)> = None;
@@ -5689,9 +5689,11 @@ impl<T: Decide> CarriedSection<T> {
                         )
                         .erased(),
                     ),
-                    None => beside_joint.unwrap_or(SiteRefusal::Desync(
-                        "a site lies on two components of its section",
-                    )),
+                    None => self
+                        .beside_joint((first, k), p, band)
+                        .unwrap_or(SiteRefusal::Desync(
+                            "a site lies on two components of its section",
+                        )),
                 });
             }
             found = Some((k, t));
@@ -5756,6 +5758,39 @@ impl<T: Decide> CarriedSection<T> {
         let tangent = foot.tangent.map(Real::without_tangent);
         let cos = dir.dot(tangent) / tangent.norm();
         geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
+    }
+
+    /// **The refusal of a site `p` read on both arcs of a joint and not at
+    /// it**: its distance from the nearest such joint, rejected. `None`
+    /// where the two components are joined nowhere.
+    fn beside_joint(
+        &self,
+        (i, j): (usize, usize),
+        p: Point3<T>,
+        band: Band,
+    ) -> Option<SiteRefusal> {
+        let off = |joint: &&SectionJoint<T>| (p - joint.point).norm().point_value();
+        let joins = |joint: &&SectionJoint<T>| {
+            joint.joined.as_ref().is_ok_and(|at| {
+                let [(a, _), (b, _)] = at.ends;
+                (a, b) == (i, j) || (b, a) == (i, j)
+            })
+        };
+        let nearest = self.joints.iter().filter(joins).min_by(|a, b| {
+            let d = |joint| off(joint).unwrap_or(f64::INFINITY);
+            d(a).total_cmp(&d(b))
+        })?;
+        let read = SectionSiteRead::SiteAtJoint;
+        let off = Margin::norm3(p - nearest.point);
+        Some(SiteRefusal::undecided(
+            match geom_core::k_stats::decide_reported(read, off, band) {
+                Err(in_band) => in_band.erased(),
+                Ok(off) => {
+                    geom_core::k_stats::gate_rejection(read, off, band, geom_core::SizedPass::Zero)
+                        .erased()
+                }
+            },
+        ))
     }
 
     /// The joints component `k`'s start and its end stand at, where they
@@ -6253,7 +6288,7 @@ mod wiring {
             let read = shared.site(site, band());
             assert!(
                 matches!(&read, Err(SiteRefusal::Escalated(e))
-                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.erased())),
+                    if e.predicate == super::SectionSiteRead::SiteAtNode.erased()),
                 "{order:?}: between two arcs of one node: {read:?}"
             );
             let at = shared.site(Point3::origin(), band());
@@ -6307,7 +6342,7 @@ mod wiring {
         };
         let got = component.reads(Point3::new(2000.5, 0.0, 0.0), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}"
         );
     }
@@ -6447,7 +6482,7 @@ mod wiring {
             band(),
         );
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteFootAlong.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
@@ -6603,7 +6638,7 @@ mod wiring {
         for w in [1e-3, 1e-1] {
             assert_eq!(
                 placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
+                Err(super::SectionSiteRead::SiteFootAlong.erased()),
                 "±{w:e}, a reach of zero"
             );
         }
@@ -6643,7 +6678,7 @@ mod wiring {
         component.span = (t - 0.5 * along, 1.0);
         let got = component.within_span(t, Some(geom_core::solved::Reach::metres(along)), band());
         assert!(
-            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased())),
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased()),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
