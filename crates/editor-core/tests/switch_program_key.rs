@@ -134,7 +134,8 @@ fn a_written_coordinate_keys_the_profile() {
                 dy: scl(1.0),
             },
             ProgramStep::LineTo(target),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
+            ProgramStep::Turn(ang(1.5)),
+            ProgramStep::Line(len(1.0)),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])]);
         let same = respelled(&doc, arg, len(one));
