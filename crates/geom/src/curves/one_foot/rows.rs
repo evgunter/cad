@@ -534,7 +534,7 @@ fn a_searched_place_is_final_only_where_no_part_of_its_box_decides() {
             panic!("a line has a foot: {found:?}");
         };
         let at = |s| (line.ders1(s).0, line.ders1(s).1, line.deriv2(s));
-        let (t, bound) = super::admit::<Interval>(&found, q, &at, band()).expect("admitted");
+        let (t, bound) = super::admit::<Interval>(&found, q, &at, band()).unwrap();
         let past = t - Interval::from_f64(0.5);
         let sign = decide_reaching_signed(StandIn::Reading, past, bound.along(), band())
             .map(|_| ())
