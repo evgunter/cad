@@ -388,7 +388,10 @@ impl Way<'_> {
 
     /// About how large a step of Newton's the arithmetic's error makes at a
     /// solution: by how wide the equations' enclosures at the point `x`
-    /// are, and the last digit of each unknown.
+    /// are, and the last digit of each unknown. No test goes red without
+    /// the last digit, since an equation's own rounding is about as large
+    /// wherever it is not exact. Where it is, the digit is what lets a step
+    /// too small to move the unknown end the iteration.
     fn noise(&self, tape: &Tape, y: &Matrix, x: &[f64], share: f64) -> Option<Vec<f64>> {
         let along = Along::new(0.0);
         let v = self.run(tape, &along, share, &still_at(&along, x))?;
