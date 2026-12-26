@@ -38,7 +38,9 @@
 //! Inside, the section has a loop no null edge is minted for, and the
 //! split would leave the wall uncut: it refuses
 //! ([`WallSectionFault::InnerLoop`]). One witness point of the loop,
-//! placed in the face, says which. A loop of arcs joined at nodes passes
+//! placed in the face, says which. A loop that crosses the seam of a wall
+//! closed on itself more than once is listed as arcs that end there, and
+//! each arc is placed so. A loop of arcs joined at nodes passes
 //! through its nodes, and a node inside a face refuses alike
 //! ([`WallSectionFault::Node`]).
 //!
@@ -316,21 +318,31 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
     let wall = body.proven_face(faces[0]).expect_described();
     let classified = classified(&plane.surface(), wall, band).map_err(whole)?;
     if !faces.iter().any(|&f| on_walls.contains_key(f)) {
+        let read;
         let listed = match classified.components() {
             geom_brep::Components::Counted(listed) => listed,
-            // Every component reaches the chart's sides: an open one ends
-            // there, and a ring round the wall crosses its seam, so it
-            // crosses the boundary of any face it runs into, a face being
-            // one disc of its chart.
-            geom_brep::Components::Reaching(_) => return Ok(()),
+            // Every component ends on these sides, and leaves the face
+            // through its boundary where each of them bounds it. The seam
+            // of a wall closed on itself does not: a face lies across it,
+            // and may hold a ring there whole.
+            geom_brep::Components::Reaching(reached) => {
+                if bounds(wall, reached.rims()[1], band) {
+                    return Ok(());
+                }
+                read = classified
+                    .read_whole(T::ssi_lane(), band)
+                    .map_err(|e| whole(WallSectionFault::Section(e)))?;
+                read.counted()
+                    .ok_or_else(|| whole(WallSectionFault::LoopUnplaced))?
+            }
             // Closed branches no list names yet: none is placed. No row
             // reaches this: no pose of a plane and a spline wall is known
             // to be classified so.
             geom_brep::Components::Marched => return Err(whole(WallSectionFault::LoopUnplaced)),
         };
         for &face in faces {
-            for loop_ in listed.iter().filter(|c| c.shape == ComponentShape::Loop) {
-                clear_of(body, face, loop_.witness, band).map_err(|why| refuse(face, why))?;
+            for part in listed.iter().filter(|c| may_be_inside(wall, c.shape, band)) {
+                clear_of(body, face, part.witness, band).map_err(|why| refuse(face, why))?;
             }
             nodes_clear(body, face, classified.nodes(), band).map_err(|why| refuse(face, why))?;
         }
@@ -372,7 +384,7 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
         for (k, component) in carried.components().iter().enumerate() {
             let on: Vec<&Foot<T>> = feet.iter().filter(|f| f.component == k).collect();
             if on.is_empty() {
-                if component.closed() {
+                if may_be_inside(wall, component.shape, band) {
                     // One inside the face is a loop in the chart, which the
                     // carry mints no carrier for, so it refused above.
                     clear_of(
@@ -523,6 +535,25 @@ fn pair_along<T: Decide>(
         return Err(WallSectionFault::Unpaired);
     }
     Ok(pairs)
+}
+
+/// Whether every side of `wall`'s chart that `reach` names bounds a face on
+/// it ([`crate::pcurves::chart_side_bounds`]).
+fn bounds<T: Decide>(wall: &geom::Surface<T>, reach: geom_brep::ChartReach, band: Band) -> bool {
+    reach
+        .sides()
+        .all(|side| crate::pcurves::chart_side_bounds(wall, side, band))
+}
+
+/// **Whether a component that no crossing of a face stands on may lie inside
+/// it** (module docs): one that is closed, or an arc of one, which ends
+/// where it crosses the seam of a wall closed on itself.
+fn may_be_inside<T: Decide>(wall: &geom::Surface<T>, shape: ComponentShape, band: Band) -> bool {
+    match shape {
+        ComponentShape::Loop => true,
+        ComponentShape::Open { ends } => !bounds(wall, ends.rims[1], band),
+        ComponentShape::Point => false,
+    }
 }
 
 /// **Whether `at`, a point of a loop no crossing of `face` stands on, says

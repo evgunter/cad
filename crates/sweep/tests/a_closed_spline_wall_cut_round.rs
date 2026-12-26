@@ -263,3 +263,26 @@ fn a_wall_of_one_face_loses_a_slab() {
 fn a_round_wall_of_two_faces_loses_a_slab() {
     slab(&two_round_faces());
 }
+
+/// **A ring that meets no edge is not read as no cut.** An upright plane
+/// slices the belly of a wall in two faces, across the seam that lies inside
+/// one of them: the split refuses the loop inside the face, and the Boolean
+/// builds nothing.
+#[test]
+fn a_ring_across_the_seam_that_meets_no_edge_refuses() {
+    let wall = finished(
+        "the barrel",
+        barrel_solid(&barrel(1.0, 0.0), (0.3, 0.7), tol()),
+        tol(),
+    );
+    let plane = split_plane(Point3::new(1.08, 0.0, 0.5), Vec3::unit_x(), tol());
+    let cut = topo::split(&wall, &plane, tol()).map(|_| ());
+    assert!(
+        format!("{cut:?}").contains("InnerLoop"),
+        "the split: {cut:?}"
+    );
+    let block = sweep::test_support::brick::<f64>((1.08, 3.0), (-3.0, 3.0), (-1.0, 2.0), tol());
+    let block = finished("the block", block, tol());
+    let less = topo::subtract(&wall, &block, tol());
+    assert!(less.is_err(), "the Boolean: {less:?}");
+}
