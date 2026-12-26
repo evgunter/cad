@@ -734,3 +734,7 @@ found nothing wrong; it goes to its gate. Three things start from it:
 was red on main's two source scans and a lint of main's, and on nine of its own
 rows over the 0.25 s bar, which now run in the slow set. Its row closes; what
 is left has rows of its own.
+
+**2026-12-26, a document writes a thread** (PR 10708, on main). A person
+writes a screw sweep in a document and in Python. Its author runs the reds of
+its gate down after the merge, then lands the row edits.
