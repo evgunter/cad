@@ -154,12 +154,12 @@ fn turned(profile: &[(f64, f64, f64)]) -> AtRestBody<f64> {
 }
 
 /// **Two frusta of one cone, 880 m tall, unite at the circle they share**: the
-/// circle is read on the other's cone from the apex, 1.2 km off.
+/// circle is read on the other's cone from the apex, 1,015 m from it.
 ///
 /// Red, `GermEdgeCarrierUnsupported`, at a reach of the box's half width.
 #[test]
 fn two_large_frusta_of_one_cone_unite() {
-    let radius = |y: f64| 0.2 * (y + 1200.0);
+    let radius = |y: f64| 0.2 * (y + 995.0);
     let frustum = |foot: f64, top: f64| {
         turned(&[
             (10.0, foot, 0.0),
