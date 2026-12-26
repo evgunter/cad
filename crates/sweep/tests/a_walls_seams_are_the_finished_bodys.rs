@@ -167,3 +167,71 @@ fn a_ring_groove_keeps_its_two_bands() {
         .count();
     assert_eq!(bands, 2);
 }
+
+/// **A rod cut into its four quadrants unites again in every order**, and its
+/// wall keeps the four rims where it was cut. *Breaks if* a fold step does not
+/// know that two opposite quarters of the wall, whose boxes meet on the axis,
+/// lie on one cylinder and are apart: the section walk then refuses them.
+#[test]
+fn quarters_of_a_rod_unite_alike_in_every_order() {
+    let rod =
+        sweep::test_support::cylinder_of_arcs_at(2, 1.0, Point2::new(0.0, 0.0), 0.0, 2.0, tol());
+    let rod = finished("a rod", rod, tol());
+    let (low, high) = ((-9.0, 0.0), (0.0, 9.0));
+    let quarters = [(high, high), (low, high), (low, low), (high, low)].map(|(x, y)| {
+        folded(
+            NaryOp::Intersect,
+            &[rod.clone(), block([x, y, (-1.0, 3.0)])],
+            &[0, 1],
+        )
+    });
+    for order in orders(4) {
+        let united = folded(NaryOp::Union, &quarters, &order);
+        assert_eq!(united.faces().count(), 6, "{order:?}");
+    }
+}
+
+/// Two half rods stacked, and the half that closes them, as one union at `T`:
+/// the finished body's faces.
+fn a_half_stacked_and_closed<T>() -> usize
+where
+    T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy,
+{
+    let at = |x: f64| T::from_f64(x);
+    let half = |side: f64, from: f64, height: f64| {
+        let end = |x: f64, bulge: f64| (Point2::new(at(x), at(0.0)), at(bulge));
+        let outline = vec![end(side, 1.0), end(-side, 0.0)];
+        let body = sweep::test_support::prism_at::<T>(outline, at(from), at(height), tol());
+        topo::finish(topo::Built::of(body), tol()).expect("a half rod")
+    };
+    let halves = [
+        half(1.0, 0.0, 1.0),
+        half(1.0, 1.0, 1.0),
+        half(-1.0, 0.0, 2.0),
+    ];
+    let members: Vec<NaryMember<'_, T>> = halves
+        .iter()
+        .zip(0..)
+        .map(|(body, rank)| NaryMember { body, rank })
+        .collect();
+    let run = topo::nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol());
+    let Some(built) = run.result() else {
+        panic!("{:?}", run.end)
+    };
+    built
+        .body
+        .finished()
+        .expect("the last step's")
+        .faces()
+        .count()
+}
+
+/// **A fold's cuts wait at a dual number too.** The wall is open after the
+/// first step, which leaves the rim where the two members meet. *Breaks if*
+/// a dual's gate reads that step's body as one whose cuts are settled: it then
+/// refuses the rim as two faces that should be one.
+#[test]
+fn a_cut_waits_for_the_last_step_at_a_dual_number() {
+    assert_eq!(a_half_stacked_and_closed::<f64>(), 5);
+    assert_eq!(a_half_stacked_and_closed::<geom_core::DualInterval>(), 5);
+}

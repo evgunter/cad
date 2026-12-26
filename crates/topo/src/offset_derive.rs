@@ -33,7 +33,7 @@ use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
-use geom_core::k_stats::{Answered, AttemptEnd, decide, decide_reported};
+use geom_core::k_stats::{Answered, AttemptEnd, Wanting, decide, decide_reported};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
 };
@@ -1004,6 +1004,15 @@ fn nearer<T: geom::StoresFoot>(
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     let mut within = [a.1, b.1];
     let mut unshown = Unranked::Unshown;
+    // What the walks left open: a member may stop where the box went on, and
+    // refuse, so an answer leaves it.
+    let mut open = Wanting::default();
+    let answer = |sign, open: Wanting| {
+        if open.may_settle() {
+            let _ = open.rests();
+        }
+        Ok(sign)
+    };
     for _ in 0..NEARER_READS {
         let sign = decide(
             OffsetDeriveRead::SectionBranch,
@@ -1012,14 +1021,14 @@ fn nearer<T: geom::StoresFoot>(
         )
         .map_err(|e| Unranked::Read(e.erased()))?;
         let (near, far, other) = match sign {
-            Sign::Zero => return Ok(sign),
+            Sign::Zero => return answer(sign, open),
             Sign::Negative => (0, 1, b),
             Sign::Positive => (1, 0, a),
         };
         let (carrier, span) = &other.0;
         let gap = |t: T| (mid - carrier.eval(t)).norm();
         let hold = span.map(|(t0, t1)| (t0.min(t1), t0.max(t1)));
-        let read = geom_core::k_stats::step(
+        let (read, left) = Wanting::reading(
             "the branch is shown past the distance, or the refusal says what it rests on",
             || {
                 carrier.clear_by_or(mid, *span, within[near], band, |t| {
@@ -1028,10 +1037,10 @@ fn nearer<T: geom::StoresFoot>(
                         .map_or_else(|_| gap(t), |place| place.read_by(|t, _| gap(t)))
                 })
             },
-            |_| true,
         );
+        open = open.then(left);
         unshown = match read {
-            Ok((geom::Clearance::Clear, _)) => return Ok(sign),
+            Ok((geom::Clearance::Clear, _)) => return answer(sign, open),
             Ok((geom::Clearance::Near(read), closer)) => {
                 if let Some(closer) = closer {
                     within[far] = within[far].min(closer);
@@ -3774,5 +3783,67 @@ mod branches {
             pick(arcs(), 0.0),
             Err(SectionVerdict::BranchesTied)
         ));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod nearer_rows {
+    use super::nearer;
+    use geom::Curve3;
+    use geom_core::lift::Embed;
+    use geom_core::test_support::members::{Draw, Tally, band, off, trial};
+    use geom_core::{Interval, Point3, Sign, Tol};
+
+    /// **Which branch passes nearer over a box is every member's**: the farther
+    /// one a straight spline whose length moves with the box, so that a piece's
+    /// reach straddles the zero, 10 to 11 zeros past the distance it is held
+    /// to. A member stops there and refuses. Red where [`nearer`] drops the
+    /// reach that the walk leaves open.
+    #[test]
+    fn the_nearer_branch_over_a_box_is_every_members() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let line = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                vec![Point3::origin(), Point3::new(0.0, 0.0, 1.0)],
+                vec![1.0; 2],
+            )
+            .unwrap(),
+        ));
+        let boxed: Curve3<Interval> = line.fixture_at(Embed);
+        fn read<T: geom::StoresFoot>(
+            line: &Curve3<T>,
+            p: T,
+            (pieces, c, gap, along): (f64, f64, f64, f64),
+        ) -> Option<Sign> {
+            let eps = Tol::witness().eps();
+            let f = T::from_f64;
+            let long = off(p, (eps, c, 1.0)) * f(pieces);
+            let q = Point3::new(f(0.25 + gap), T::zero(), f(along * pieces * eps));
+            let near = ((line.clone(), None), f(0.25));
+            let far = ((line.clone(), Some((T::zero(), long))), f(0.5));
+            nearer(q, (&near, &far), band(Tol::witness())).ok()
+        }
+        let mut draw = Draw(0x11_234);
+        let mut tally = Tally::default();
+        for _ in 0..85 {
+            let mut unit = || f64::from(u32::try_from(draw.word() % 1000).unwrap()) / 1000.0;
+            let (gap, along) = (eps * (9.9 + 1.2 * unit()), unit());
+            let pieces = f64::from(2u32 << draw.pick(&[0, 1, 2]));
+            let c = draw.pick(&[-0.3, -0.05, 0.0, 0.05, 0.3]) * eps;
+            let half = draw.pick(&[0.02, 0.2]) * eps;
+            let pose = (pieces, c, gap, along);
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| read(&boxed, p, pose),
+                |p| read(&line, p, pose),
+                || format!("{pose:?} ±{half:e}"),
+            );
+        }
+        tally.holds("the nearer branch", 5);
+        assert!(tally.open > 0, "{tally:?}");
     }
 }

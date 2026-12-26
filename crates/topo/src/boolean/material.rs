@@ -1,9 +1,10 @@
 //! **A cut reads its tool as material** (`crates/topo/README.md`,
 //! `[topo.cut-material]`): `t − (p ⊔ q)` is computed as
-//! `t − (p ∪ q)`. Where the tool's solids rest on each other, the cut's
-//! door unites them on the face–face records between them, each record's
-//! meaning the union's given verdict, and the ordinary cut runs against
-//! that material ([`super::nary::cut_by_material`]).
+//! `t − (p ∪ q)`. Where the tool's solids rest on each other or overlap,
+//! the cut's door unites them, each face–face record between two of them
+//! the union's given verdict and each overlap judged by its own union, and
+//! the ordinary cut runs against that material
+//! ([`super::nary::cut_by_material`]).
 //!
 //! The cut's result is then stated in the tool's own terms, as a cut by
 //! the tool would state it: every operand-B cell its naming, rows,
@@ -14,7 +15,9 @@
 //! cut's B clone before the cut's own; an edge the union split is a hop
 //! to the edge it was split from. A record of the material cites the
 //! tool's record it carried. Nothing of the tool's meetings reaches the
-//! result: the union glued them, and the cut removes their material.
+//! result: the union glued them, and the cut removes their material. What
+//! the union took of a tool's face is a region the cut lost, as its own
+//! discards are ([`Lost`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +31,10 @@ use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::props::AtRestPolicy;
 use slotmap::Key;
 
+/// A cut's tool as its material: the body, its records in its own keys, and
+/// its read-back to the tool.
+pub(super) type AsMaterial<T> = (<T as AtRestPolicy>::Finished, OperandRecords, Through<T>);
+
 /// **The material of a cut's tool, as one body**: each fused group's
 /// material and every solid that stands as it is, its records, and its
 /// read-back to the tool. One group and nothing standing is that group's
@@ -35,25 +42,26 @@ use slotmap::Key;
 /// tool with their keys and each group's material grafted in beside them.
 /// The material's records are each group's, the standing solids' own, and
 /// `riding`, the tool's records between solids that stay apart, read onto
-/// the material's keys.
+/// the material's keys. A touch whose cell a union divided or consumed is read
+/// again on the material ([`Through::read_again`]).
 ///
 /// # Errors
 ///
-/// The carve's, the graft's and the finish's refusals; as
-/// [`Through::onto_material`].
+/// The carve's, the graft's and the finish's refusals.
 pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     tool: &T::Finished,
     standing: &[crate::SolidKey],
     standing_records: &OperandRecords,
-    mut folded: Vec<(ToolMaterial<T>, Through)>,
+    mut folded: Vec<(ToolMaterial<T>, Through<T>)>,
     riding: &OperandRecords,
     tol: geom_core::Tol,
-) -> Result<(T::Finished, OperandRecords, Through), BooleanError> {
+) -> Result<AsMaterial<T>, BooleanError> {
     let unread = || BooleanError::JoinDesync { what: UNREAD };
     if standing.is_empty() && folded.len() == 1 {
-        let (material, mut through) = folded.pop().ok_or_else(unread)?;
+        let (material, through) = folded.pop().ok_or_else(unread)?;
         let fused = material.body();
-        let records = through.onto_material(riding, fused.contacts().carried(), &fused.body)?;
+        debug_assert!(riding.is_empty(), "a record rides between two solids");
+        let records = fused.contacts().carried();
         // The fold built, so its last step settled every cut.
         let body = fused.body.finished().ok_or_else(unread)?.clone();
         return Ok((body, records, through));
@@ -64,9 +72,16 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         }
     })?;
     let (mut through, mut records) = Through::standing(&body, standing_records);
+    // Each of the tool's solids → the material's it is in.
+    let mut within: BTreeMap<crate::SolidKey, crate::SolidKey> =
+        standing.iter().map(|&s| (s, s)).collect();
     for (material, th) in folded {
         let fused: &Body<T> = &material.body().body;
         let keys = crate::graft_disjoint_all_keyed(&mut body, fused)?;
+        for member in &material.members {
+            let solids = member.solids().map(|(solid, _)| solid);
+            within.extend(solids.zip(keys.solids().iter().copied().cycle()));
+        }
         through.absorb(
             th,
             &keys,
@@ -74,7 +89,15 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
             &mut records,
         )?;
     }
-    let records = through.onto_material(riding, records, &body)?;
+    let (mut records, moved) = through.onto_material(riding, records, (tool, &body));
+    if !moved.is_empty() {
+        let of = |cell| Some(*within.get(&crate::census_cell_solid(tool, cell)?)?);
+        let between = moved.iter().filter_map(|row| {
+            let [x, y] = row.contact.cells().map(of);
+            Some(([x?, y?], row.record))
+        });
+        body = through.read_again::<T>(body, between.collect(), &mut records, tol)?;
+    }
     let held = records
         .records(&body, 0)
         .map_err(|_| BooleanError::JoinDesync { what: UNREAD })?;
@@ -120,7 +143,7 @@ impl Images {
 /// A refusal's key read back to the tool's where the material's cell is
 /// exactly one cell of the tool ([`Through::images`]), and to the null
 /// key, which names nothing in any body, where it is several or none.
-impl super::site::ReadBack for Through {
+impl<T: geom_core::Real> super::site::ReadBack for Through<T> {
     fn back_face(&self, f: FaceKey) -> FaceKey {
         match self.one(Cell::Face(f)) {
             Some(Cell::Face(t)) => t,
@@ -198,7 +221,7 @@ const UNREAD: &str = "a cell or record of a cut's material reads back to no cell
 /// cell's key; each face the union minted, to the tool's face it is a
 /// piece of; each edge the union split, to the edge it was split from;
 /// each record, to the tool's records it carries.
-pub(super) struct Through {
+pub(super) struct Through<T: geom_core::Real> {
     faces: BTreeMap<FaceKey, FaceKey>,
     edges: BTreeMap<EdgeKey, EdgeKey>,
     vertices: BTreeMap<VertexKey, VertexKey>,
@@ -207,8 +230,8 @@ pub(super) struct Through {
     /// Every edge of the material that is neither one of the tool's nor a
     /// seam ([`Self::seams`]).
     made: BTreeSet<EdgeKey>,
-    /// An edge the union minted → the tool's edge it is a piece of, or,
-    /// where its lineage reaches none, the edge it was split from.
+    /// An edge the union minted → the tool's edge it is a piece of, where its
+    /// lineage reaches one.
     hops: BTreeMap<EdgeKey, Hop>,
     /// An edge the union minted → the edge its record says it was split
     /// from, one split up: a piece of a piece leads to the piece.
@@ -217,19 +240,22 @@ pub(super) struct Through {
     held: BTreeMap<FaceKey, BTreeSet<FaceKey>>,
     /// The material's edges along which the union fused two of the
     /// tool's solids: between faces holding faces of two of them, which
-    /// share no edge of the tool. With each, the tool's faces held on
-    /// either side of it, its `he_plus` side first.
+    /// share no edge of the tool. With each, the tool's faces held on either side of it, its
+    /// `he_plus` side first.
     seams: BTreeMap<EdgeKey, [BTreeSet<FaceKey>; 2]>,
     /// A seam of [`Self::seams`] the union split off one of the tool's
     /// edges → that edge: the seam lies along it.
     seam_edges: BTreeMap<EdgeKey, EdgeKey>,
-    /// Every other seam → a face of the tool on each side of it: it lies
+    /// Every other seam, and every edge a join ran a seam and an edge of the
+    /// tool together in → a face of the tool on each side of it: it lies
     /// where those two faces meet.
     seam_faces: BTreeMap<EdgeKey, [FaceKey; 2]>,
-    /// A vertex the union minted where two of the tool's edges cross →
-    /// every edge of the tool it lies on, sorted: the edges its own
-    /// edges are pieces of.
-    crossings: BTreeMap<VertexKey, Vec<EdgeKey>>,
+    /// A vertex the union minted → the tool's cells that meet there,
+    /// sorted: every edge of the tool it lies on, the edges its own edges
+    /// are pieces of. Where that is fewer than two, an edge of one solid
+    /// pierces a face of another or faces of three meet, and the tool's
+    /// faces there that those edges do not bound follow.
+    crossings: BTreeMap<VertexKey, Vec<Cell>>,
     /// Each record of the material, by place → the tool's records it
     /// carries.
     records: Vec<Vec<u32>>,
@@ -237,10 +263,204 @@ pub(super) struct Through {
     many_edges: BTreeSet<EdgeKey>,
     /// A vertex the zip fused out of vertices of two of the tool's cells.
     many_vertices: BTreeSet<VertexKey>,
+    /// The regions of the tool's faces the union lost, each inside another
+    /// of its solids or over a seat.
+    lost: Vec<Lost<T>>,
     /// The cells of the solids that stand as they are, which no union
     /// touched: the only shells, solids, loops and half-edges of the
     /// material that are each one of the tool's.
     own: OwnCells,
+}
+
+/// **A connected part of the tool's faces that its union lost**, in the
+/// regions its steps lost it in ([`super::LostRegion`]).
+///
+/// The union keeps none of it, so a cut by the material has no cell for
+/// it; but it is what lies between two pieces of a face it divides, which
+/// a naming tells apart by (`BooleanNaming::discards`).
+#[derive(Clone)]
+struct Lost<T: geom_core::Real>(Vec<LostPart<T>>);
+
+/// One region a step of the union lost.
+#[derive(Clone)]
+struct LostPart<T: geom_core::Real> {
+    /// The tool's faces whose area it held.
+    faces: BTreeSet<FaceKey>,
+    /// The region, in the step's clone.
+    region: super::LostRegion<T>,
+    /// Each of the material's edges along which it bordered what the union
+    /// kept, with the region's own edge there.
+    along: BTreeSet<(EdgeKey, EdgeKey)>,
+}
+
+/// One region a union lost, as a cut's discard row states it
+/// ([`Through::lost_in`]).
+struct LostRow<'a, T: geom_core::Real> {
+    part: &'a LostPart<T>,
+    bordered: Vec<super::LostStretch>,
+    chains: Vec<Vec<EdgeKey>>,
+}
+
+impl<T: geom_core::Real> Lost<T> {
+    fn faces(&self) -> impl Iterator<Item = FaceKey> + '_ {
+        self.0.iter().flat_map(|part| part.faces.iter().copied())
+    }
+
+    /// The material's edges round it.
+    fn along(&self) -> BTreeSet<EdgeKey> {
+        let edges = |part: &LostPart<T>| part.along.iter().map(|&(e, _)| e).collect::<Vec<_>>();
+        self.0.iter().flat_map(edges).collect()
+    }
+}
+
+/// A [`Lost`] part as one fold step reads it: with the edges that died
+/// inside or round it, by which it is one part with another.
+struct LostAt<T: geom_core::Real> {
+    lost: Lost<T>,
+    /// The edges it died with, each by the step's operand and its key in
+    /// that operand's clone.
+    died: BTreeSet<(Operand, EdgeKey)>,
+    /// The accumulation's edges those are, or were split from.
+    from: BTreeSet<EdgeKey>,
+}
+
+impl<T: geom_core::Real> LostAt<T> {
+    /// Whether the two are one part: of one face, and meeting across an
+    /// edge both died with, or across a seam of an earlier step that one
+    /// bordered and the other died with.
+    fn meets(&self, other: &Self) -> bool {
+        let faces: BTreeSet<FaceKey> = self.lost.faces().collect();
+        other.lost.faces().any(|f| faces.contains(&f))
+            && (!self.died.is_disjoint(&other.died)
+                || !self.lost.along().is_disjoint(&other.from)
+                || !other.lost.along().is_disjoint(&self.from))
+    }
+
+    fn absorb(&mut self, other: Self) {
+        self.lost.0.extend(other.lost.0);
+        self.died.extend(other.died);
+        self.from.extend(other.from);
+    }
+}
+
+/// **`lost`, what the steps before `step` lost, and what it lost**, in the
+/// keys of `step`'s result: each discard row of the step, with the edges it
+/// bordered a kept face along, read as a namer reads them
+/// ([`super::BooleanNaming::settler`]).
+///
+/// # Errors
+///
+/// [`BooleanError::JoinDesync`] where a row's stretch does not settle.
+fn lost_after<T: AtRestPolicy>(
+    lost: Vec<Lost<T>>,
+    step: &super::nary::NaryStep<T>,
+) -> Result<Vec<Lost<T>>, BooleanError> {
+    let naming = &step.body.naming;
+    let result: &Body<T> = &step.body.body;
+    // A result that is the joining member alone lies about the whole
+    // accumulation, and keeps no face that borders what it lost.
+    if naming.a_keys != OperandKeys::Direct {
+        return Ok(Vec::new());
+    }
+    let settler = naming.settler(result);
+    let settled = |v| {
+        settler
+            .settle_cones(v)
+            .map_err(|_| BooleanError::JoinDesync { what: UNREAD })
+    };
+    let seams: BTreeSet<EdgeKey> = naming
+        .seam_edges
+        .iter()
+        .map(|&e| naming.joined_edge(e))
+        .collect();
+    let mut between: BTreeMap<BTreeSet<VertexKey>, Vec<EdgeKey>> = BTreeMap::new();
+    for (e, _) in result.edges() {
+        if let Some((u, w)) = result.edge_vertices(e) {
+            between.entry(BTreeSet::from([u, w])).or_default().push(e);
+        }
+    }
+    let along = |stretch: &super::LostStretch| -> Result<Vec<EdgeKey>, BooleanError> {
+        let (us, ws) = (settled(stretch.ends.0)?, settled(stretch.ends.1)?);
+        let mut found = Vec::new();
+        for (&u, &w) in us.iter().flat_map(|u| ws.iter().map(move |w| (u, w))) {
+            match (u, w) {
+                (Cell::Vertex(x), Cell::Vertex(y)) => {
+                    found.extend(between.get(&BTreeSet::from([x, y])).into_iter().flatten());
+                }
+                ends => found.extend(naming.stretch_through_joins(result, ends)),
+            }
+        }
+        Ok(found)
+    };
+    let mut out: Vec<LostAt<T>> = lost
+        .into_iter()
+        .map(|mut lost| {
+            for part in &mut lost.0 {
+                let joined: Vec<(EdgeKey, EdgeKey)> = part
+                    .along
+                    .iter()
+                    .map(|&(e, own)| (naming.joined_edge(e), own))
+                    .collect();
+                part.along.extend(joined);
+            }
+            LostAt {
+                lost,
+                died: BTreeSet::new(),
+                from: BTreeSet::new(),
+            }
+        })
+        .collect();
+    for (row, held) in naming.discards.iter().zip(step.holdings.lost_rows()) {
+        let Held::Faces(faces) = held else {
+            continue;
+        };
+        let mut round = BTreeSet::new();
+        for stretch in &row.bordered {
+            let met = along(stretch)?.into_iter().filter(|e| seams.contains(e));
+            round.extend(met.map(|e| (e, stretch.edge)));
+        }
+        for stretch in &row.bordered_through {
+            round.extend(along(stretch)?.into_iter().map(|e| (e, stretch.edge)));
+        }
+        let mut at = LostAt {
+            lost: Lost(vec![LostPart {
+                faces: faces.iter().map(|&(_, f)| f).collect(),
+                region: step.body.lost.of(row),
+                along: round,
+            }]),
+            died: BTreeSet::new(),
+            from: BTreeSet::new(),
+        };
+        for chain in &row.boundary_chains {
+            at.died.extend(chain.first().map(|&e| (row.operand, e)));
+            if row.operand == Operand::A {
+                at.from.extend(chain);
+            }
+        }
+        let (met, mut rest): (Vec<_>, Vec<_>) = out.into_iter().partition(|o| o.meets(&at));
+        for other in met {
+            at.absorb(other);
+        }
+        rest.push(at);
+        out = rest;
+    }
+    Ok(out.into_iter().map(|at| at.lost).collect())
+}
+
+/// The first of `edge` and the edges it was split from, by `parent`, that
+/// `hit` answers for, if one does.
+///
+/// # Panics
+///
+/// Where the lineage cycles, as [`tool_edge_of`].
+fn lineage_hit(
+    edge: EdgeKey,
+    parent: impl FnMut(EdgeKey) -> Option<EdgeKey>,
+    hit: impl Fn(EdgeKey) -> bool,
+) -> Option<EdgeKey> {
+    let root = crate::split_lineage_root(edge, parent, &hit)
+        .unwrap_or_else(|cycle| unreachable!("{cycle}: see `material::tool_edge_of`'s Panics"));
+    hit(root).then_some(root)
 }
 
 /// The edge a minted edge of the material was split from, by the arena its
@@ -265,9 +485,21 @@ struct OwnCells {
     half_edges: BTreeSet<crate::entity::HalfEdgeKey>,
 }
 
-impl Through {
-    /// The read-back of `material`'s last body, through its steps.
-    pub(super) fn of<T: AtRestPolicy>(material: &ToolMaterial<T>) -> Result<Self, BooleanError> {
+impl<T: geom_core::Real> Through<T> {
+    /// The read-back of `material`'s last body, through its steps, to the
+    /// tool whose records are `tool_records`.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::ToolFuseRefused`] where a face's holdings or a touch
+    /// the material keeps is not read back to the tool.
+    pub(super) fn of(
+        material: &ToolMaterial<T>,
+        tool_records: &OperandRecords,
+    ) -> Result<Self, BooleanError>
+    where
+        T: AtRestPolicy,
+    {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let first: &Body<T> = &material.members[0];
         let mut faces: BTreeMap<FaceKey, FaceKey> = first.faces().map(|(f, _)| (f, f)).collect();
@@ -282,6 +514,8 @@ impl Through {
         // tool's edge it is a piece of, and whether the edge it was split
         // from was exactly that one.
         let mut split_of: BTreeMap<EdgeKey, (EdgeKey, bool)> = BTreeMap::new();
+        let mut lost: Vec<Lost<T>> = Vec::new();
+        let mut split_from: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
         for step in &material.steps {
             let member: &Body<T> = &material.members[step.member];
             let naming = &step.body.naming;
@@ -339,10 +573,10 @@ impl Through {
                         f2.entry(f).or_insert(t);
                     }
                 }
-                for (e, _) in result.edges() {
-                    if let Some(&t) = edges.get(&e) {
-                        e2.entry(e).or_insert(t);
-                    }
+                // An edge that died with a discarded piece of it is still
+                // what its other pieces were split from.
+                for (&e, &t) in &edges {
+                    e2.entry(e).or_insert(t);
                 }
                 for (v, _) in result.vertices() {
                     if let Some(&t) = vertices.get(&v) {
@@ -396,8 +630,6 @@ impl Through {
                 })
                 .collect();
             split_of = pieces;
-            // A vertex the zip kept for two it fused is the tool's vertex
-            // either stood for.
             // The accumulation's cells that hold several of the tool's,
             // where its clone is the result arena.
             if naming.a_keys == OperandKeys::Direct {
@@ -407,6 +639,8 @@ impl Through {
                 many_edges.clear();
                 many_vertices.clear();
             }
+            // A vertex the zip kept for two it fused is the tool's vertex
+            // either stood for.
             for &(dead, by) in naming.vertex_merges.rows() {
                 let kept = naming.vertex_merges.survivor(by);
                 let dead_is = v2.get(&dead).or_else(|| vertices.get(&dead)).copied();
@@ -447,14 +681,50 @@ impl Through {
                     }
                 }
             }
+            // An edge a stage of the step killed, the carve, the merge or
+            // the join, that a kept piece was split from: the tool's edge
+            // its own lineage reaches.
+            let [carved_a, carved_b] = &naming.carved_lineage;
+            for (&dead, _) in carved_a.iter().chain(&naming.killed_lineage) {
+                let up = |k| {
+                    carved_a
+                        .get(&k)
+                        .or_else(|| naming.killed_lineage.get(&k))
+                        .copied()
+                };
+                if let Some(t) = lineage_hit(dead, up, |k| e2.contains_key(&k)) {
+                    let t = e2[&t];
+                    e2.insert(dead, t);
+                }
+            }
+            for &(from, dead) in &naming.graft_dead_edges {
+                let up = |k| carved_b.get(&k).copied();
+                if let Some(t) = lineage_hit(from, up, |k| member.get_edge(k).is_some()) {
+                    e2.entry(dead).or_insert(t);
+                }
+            }
             (faces, edges, vertices) = (f2, e2, v2);
             // Each record of the step's result, as the tool's: input 0 is
             // the accumulation (the first member's records cite the tool's
             // own), input 1 the joining member, whose records cite the
-            // tool's.
-            let of_backing = |b: Backing| -> Result<Vec<u32>, BooleanError> {
+            // tool's. A touch the step decided is one the tool records
+            // between the cells its own two lie in.
+            let of_backing = |b: Backing, cells: [Cell; 2]| -> Result<Vec<u32>, BooleanError> {
                 let Backing::Carried { input, record } = b else {
-                    return Err(unread());
+                    let along = |e| {
+                        let piece = || split_of.get(&e).map(|&(t, _)| t);
+                        edges.get(&e).copied().or_else(piece)
+                    };
+                    let [x, y] = cells.map(|c| lies_in(result, c, &faces, along, &vertices));
+                    let found = tool_records.rows().iter().find(|r| {
+                        let [a, b] = r.contact.cells();
+                        (x.contains(&a) && y.contains(&b)) || (x.contains(&b) && y.contains(&a))
+                    });
+                    return found
+                        .map(|r| vec![r.record])
+                        .ok_or(BooleanError::ToolFuseRefused {
+                            why: Box::new(super::ToolFuseRefusal::Touch { cells }),
+                        });
                 };
                 match (Operand::of_input(input), &acc_records) {
                     (Some(Operand::B), _) | (Some(Operand::A), None) => Ok(vec![record]),
@@ -465,20 +735,24 @@ impl Through {
                 }
             };
             let mut next = Vec::with_capacity(step.body.contacts().len());
-            for cites in step.body.contacts().cites() {
+            for row in step.body.contacts().rows() {
                 let mut tool: BTreeSet<u32> = BTreeSet::new();
-                for b in cites.iter() {
-                    tool.extend(of_backing(b)?);
+                for b in row.cites.iter() {
+                    tool.extend(of_backing(b, row.record.cells())?);
                 }
                 next.push(tool.into_iter().collect());
             }
             acc_records = Some(next);
+            lost = lost_after(lost, step)?;
+            split_from.extend(&naming.killed_lineage);
         }
         let last = material.body();
         let fused: &Body<T> = &last.body;
-        // A face the union minted is a piece of the first tool face it
-        // holds, and a face that is a tool face's holds that face: a face
-        // holding several is the merge of flush faces of two pieces,
+        // A face of the union is a piece of the first tool face it holds, but
+        // where it holds the one whose key it kept. A key says which face was
+        // divided or merged last, and not whose area is left: a face that
+        // merged into a flush one can keep its key and none of its area. A
+        // face holding several is the merge of flush faces of two pieces,
         // which the holdings state whole.
         let mut pieces = BTreeMap::new();
         let mut held_by = BTreeMap::new();
@@ -495,15 +769,9 @@ impl Through {
                 }
                 None => return Err(unread()),
             };
-            // A face merged at one step and divided at the next can keep
-            // the key of a tool face it holds none of: it is a piece of
-            // what it holds, as a minted one is.
             if faces.get(&f).is_none_or(|t| !held.contains(t)) {
-                let Some(&t) = held.first() else {
-                    return Err(unread());
-                };
                 faces.remove(&f);
-                pieces.insert(f, t);
+                pieces.insert(f, *held.first().ok_or_else(unread)?);
             }
             held_by.insert(f, held);
         }
@@ -515,13 +783,54 @@ impl Through {
                 _ => BTreeSet::new(),
             }
         };
+        // A lost region borders the material's live edges.
+        let parent = |k| {
+            fused
+                .split_parent(k)
+                .or_else(|| split_from.get(&k).copied())
+        };
+        for part in lost.iter_mut().flat_map(|lost| &mut lost.0) {
+            let mut live = BTreeSet::new();
+            for (e, _) in fused.edges() {
+                for &(k, own) in &part.along {
+                    if lineage_hit(e, parent, |up| up == k).is_some() {
+                        live.insert((e, own));
+                    }
+                }
+            }
+            part.along = live;
+        }
+        // Two members' faces that met at a seam may each have merged with a
+        // flush face of a third since, so an edge between them is one also
+        // where no edge of the tool is in its lineage and none is where they
+        // meet. Where one is, a join ran that edge and a seam together
+        // (`FusedEdge::Unread`).
+        let split_edge = |e: EdgeKey| split_of.get(&e).map(|&(t, _)| t);
+        let meet_along_an_edge = |x: &BTreeSet<FaceKey>, y: &BTreeSet<FaceKey>| {
+            material.members.iter().any(|m| {
+                m.edges().any(|(e, _)| {
+                    let [f, g] = crate::wedge_reach::edge_faces(m, e);
+                    (x.contains(&f) && y.contains(&g)) || (x.contains(&g) && y.contains(&f))
+                })
+            })
+        };
         let mut seams = BTreeMap::new();
+        // The edges of no tool edge's lineage that are no seam.
+        let mut run_together = Vec::new();
         for (e, _) in fused.edges() {
             let [x, y] = crate::wedge_reach::edge_faces(fused, e);
-            if member_of(x).is_disjoint(&member_of(y)) {
-                let side = |f| held_by.get(&f).cloned().ok_or_else(unread);
-                seams.insert(e, [side(x)?, side(y)?]);
+            let between = member_of(x).is_disjoint(&member_of(y));
+            if between {
                 edges.remove(&e);
+            }
+            if between || !edges.contains_key(&e) && split_edge(e).is_none() {
+                let side = |f| held_by.get(&f).cloned().ok_or_else(unread);
+                let sides = [side(x)?, side(y)?];
+                if between || !meet_along_an_edge(&sides[0], &sides[1]) {
+                    seams.insert(e, sides);
+                } else {
+                    run_together.push(e);
+                }
             }
         }
         let (mut hops, mut parents) = (BTreeMap::new(), BTreeMap::new());
@@ -539,14 +848,12 @@ impl Through {
                 None => Hop::Material(up),
             });
             let tools = split_of.get(&e);
-            let hop = tools.map(|&(edge, alone)| Hop::Tool { edge, alone });
-            hops.extend(hop.or(parent).map(|hop| (e, hop)));
+            hops.extend(tools.map(|&(edge, alone)| (e, Hop::Tool { edge, alone })));
             parents.extend(parent.map(|up| (e, up)));
         }
         // Each seam the union split off an edge lies along it; each
         // vertex it minted lies on every edge of the tool its own edges
         // are pieces of.
-        let split_edge = |e: EdgeKey| split_of.get(&e).map(|&(t, _)| t);
         let seam_edges: BTreeMap<EdgeKey, EdgeKey> = seams
             .keys()
             .filter_map(|&e| Some((e, split_edge(e)?)))
@@ -559,29 +866,44 @@ impl Through {
         let seam_faces: BTreeMap<EdgeKey, [FaceKey; 2]> = seams
             .keys()
             .filter(|e| !seam_edges.contains_key(e))
+            .chain(&run_together)
             .filter_map(|&e| {
                 let [x, y] = crate::wedge_reach::edge_faces(fused, e);
                 Some((e, [first_held(x)?, first_held(y)?]))
             })
             .collect();
-        let mut crossings: BTreeMap<VertexKey, Vec<EdgeKey>> = BTreeMap::new();
+        // Each minted vertex's tool edges, and the tool's faces round it.
+        let mut minted: BTreeMap<VertexKey, (BTreeSet<EdgeKey>, BTreeSet<FaceKey>)> =
+            BTreeMap::new();
         for (e, edge) in fused.edges() {
-            let Some(t) = edges.get(&e).copied().or_else(|| split_edge(e)) else {
-                continue;
-            };
+            let on = edges.get(&e).copied().or_else(|| split_edge(e));
+            let round = crate::wedge_reach::edge_faces(fused, e).map(first_held);
             let he = |h| fused.get_half_edge(h).map(|d| d.start);
             for v in [he(edge.he_plus), he(edge.he_minus)].into_iter().flatten() {
                 if !vertices.contains_key(&v) {
-                    let at = crossings.entry(v).or_default();
-                    if !at.contains(&t) {
-                        at.push(t);
-                    }
+                    let (edges, faces) = minted.entry(v).or_default();
+                    edges.extend(on);
+                    faces.extend(round.into_iter().flatten());
                 }
             }
         }
-        for at in crossings.values_mut() {
-            at.sort_unstable();
-        }
+        let bounded_by = |e: EdgeKey| {
+            let member = material.members.iter().find(|m| m.get_edge(e).is_some());
+            member.map(|m| crate::wedge_reach::edge_faces(m, e))
+        };
+        let crossings = minted
+            .into_iter()
+            .map(|(v, (edges, mut faces))| {
+                if edges.len() >= 2 {
+                    faces.clear();
+                }
+                for f in edges.iter().filter_map(|&e| bounded_by(e)).flatten() {
+                    faces.remove(&f);
+                }
+                let edges = edges.into_iter().map(Cell::Edge);
+                (v, edges.chain(faces.into_iter().map(Cell::Face)).collect())
+            })
+            .collect();
         Ok(Self {
             faces,
             edges,
@@ -598,6 +920,7 @@ impl Through {
             records: acc_records.unwrap_or_default(),
             many_edges,
             many_vertices,
+            lost,
             own: OwnCells::default(),
         })
     }
@@ -605,10 +928,7 @@ impl Through {
     /// **The solids of `body` that stand as they are, read as the tool's**:
     /// each cell its own, each face holding itself, and their records
     /// `own` in the tool's keys, each in its place.
-    fn standing<T: geom_core::Real>(
-        body: &Body<T>,
-        own: &OperandRecords,
-    ) -> (Self, OperandRecords) {
+    fn standing(body: &Body<T>, own: &OperandRecords) -> (Self, OperandRecords) {
         let mut through = Self {
             faces: body.faces().map(|(f, _)| (f, f)).collect(),
             edges: body.edges().map(|(e, _)| (e, e)).collect(),
@@ -628,6 +948,7 @@ impl Through {
             records: Vec::new(),
             many_edges: BTreeSet::new(),
             many_vertices: BTreeSet::new(),
+            lost: Vec::new(),
             own: OwnCells {
                 solids: body.solids().map(|(k, _)| k).collect(),
                 shells: body.shells().map(|(k, _)| k).collect(),
@@ -662,7 +983,7 @@ impl Through {
     /// does not map, which it maps whole.
     fn absorb(
         &mut self,
-        group: Through,
+        group: Through<T>,
         keys: &crate::GraftKeys,
         carried: &OperandRecords,
         records: &mut OperandRecords,
@@ -684,6 +1005,7 @@ impl Through {
             records: tool_records,
             many_edges,
             many_vertices,
+            lost,
             own: _,
         } = group;
         self.faces.extend(
@@ -745,6 +1067,14 @@ impl Through {
             .extend(many_edges.into_iter().filter_map(|e| keys.edge(e)));
         self.many_vertices
             .extend(many_vertices.into_iter().filter_map(|v| keys.vertex(v)));
+        self.lost.extend(lost.into_iter().map(|mut lost| {
+            for part in &mut lost.0 {
+                let along = core::mem::take(&mut part.along);
+                let grafted = |(e, own)| Some((keys.edge(e)?, own));
+                part.along = along.into_iter().filter_map(grafted).collect();
+            }
+            lost
+        }));
         let base = self.records.len();
         self.records.extend(tool_records);
         let at = |r: u32| super::reduce::index(base + r as usize);
@@ -770,18 +1100,15 @@ impl Through {
     /// between two of its solids the fold keeps apart: its cells read
     /// forward to the material's keys, the record cited as the tool's.
     /// The material's records are `carried`, its own list carried in;
-    /// these follow them, and [`Self::records`] learns their places.
-    ///
-    /// # Errors
-    ///
-    /// [`BooleanError::ToolSeatUnread`] for a record a cell of which is
-    /// no one cell of the material: the fold divided or consumed it.
-    pub(super) fn onto_material<T: geom_core::Real>(
+    /// these follow them, and [`Self::records`] learns their places. Beside
+    /// them, the records a cell of which the fold did not leave whole
+    /// ([`Self::whole`]): it divided it, or took the part that the touch is on.
+    pub(super) fn onto_material(
         &mut self,
         riding: &OperandRecords,
         carried: OperandRecords,
-        fused: &Body<T>,
-    ) -> Result<OperandRecords, BooleanError> {
+        (tool, fused): (&Body<T>, &Body<T>),
+    ) -> (OperandRecords, Vec<super::CarriedRecord>) {
         fn forward<K: Copy + Ord>(
             map: &BTreeMap<K, K>,
             live: impl Fn(K) -> bool,
@@ -794,42 +1121,113 @@ impl Through {
         let faces = forward(&self.faces, |f| fused.get_face(f).is_some());
         let edges = forward(&self.edges, |e| fused.get_edge(e).is_some());
         let vertices = forward(&self.vertices, |v| fused.get_vertex(v).is_some());
-        let unread = |record, cells| BooleanError::ToolSeatUnread { record, cells };
-        let face = |f| faces.get(&f).copied();
-        let edge = |e| edges.get(&e).copied();
-        let vertex = |v| vertices.get(&v).copied();
-        let mut out = carried;
-        let mut place = |record: u32| {
-            self.records.push(vec![record]);
-            u32::try_from(self.records.len() - 1)
-                .unwrap_or_else(|_| unreachable!("a record list's place fits its index"))
-        };
         let cell = |c| match c {
-            Cell::Vertex(v) => vertex(v).map(Cell::Vertex),
-            Cell::Edge(e) => edge(e).map(Cell::Edge),
-            Cell::Face(f) => face(f).map(Cell::Face),
+            Cell::Vertex(v) => vertices.get(&v).copied().map(Cell::Vertex),
+            Cell::Edge(e) => edges.get(&e).copied().map(Cell::Edge),
+            Cell::Face(f) => faces.get(&f).copied().map(Cell::Face),
         };
-        for c in riding.lower() {
-            let [x, y] = c.contact.cells();
-            let Some(contact) = cell(x)
-                .zip(cell(y))
-                .and_then(|(a, b)| super::Contact::of(a, b).ok())
-            else {
-                return Err(unread(c.record, [x, y]));
-            };
-            out.push(super::CarriedRecord {
-                contact,
-                record: place(c.record),
+        let (mut out, mut moved) = (carried, Vec::new());
+        for &row in riding.rows() {
+            let [x, y] = row.contact.cells().map(|c| {
+                let image = cell(c)?;
+                self.whole((tool, c), (fused, image)).then_some(image)
             });
+            match x.zip(y).and_then(|(a, b)| super::Contact::of(a, b).ok()) {
+                Some(contact) => out.push(self.cited(contact, vec![row.record])),
+                None => moved.push(row),
+            }
         }
-        if let Some((c, ..)) = riding.face_face().next() {
-            unreachable!(
-                "face–face record {} rides between two solids the fold keeps apart, though a \
-                 face–face record between two solids is a verdict or refuses",
-                c.record
-            );
+        (out, moved)
+    }
+
+    /// **Whether `image`, the cell of `fused` that keeps the key of the tool's
+    /// `cell`, is all of it**: a vertex is, an edge that ends where it ended,
+    /// and a face that is bounded by the same edges, each whole. A key alone does not say so, since a division leaves it on
+    /// one of the pieces.
+    fn whole(&self, (tool, cell): (&Body<T>, Cell), (fused, image): (&Body<T>, Cell)) -> bool {
+        let edge = |of: EdgeKey, e: EdgeKey| {
+            let ends = |body: &Body<T>, e| {
+                let (u, w) = crate::query::edge_ends(body, e);
+                [u, w]
+            };
+            let now = ends(fused, e).map(|v| self.vertices.get(&v).copied());
+            let then = ends(tool, of).map(Some);
+            now == then || now == [then[1], then[0]]
+        };
+        match (cell, image) {
+            (Cell::Vertex(_), Cell::Vertex(_)) => true,
+            (Cell::Edge(of), Cell::Edge(e)) => edge(of, e),
+            (Cell::Face(of), Cell::Face(f)) => {
+                let (then, now) = (bounding(tool, of), bounding(fused, f));
+                let kept = now.iter().map(|&e| {
+                    let of = self.edges.get(&e).copied()?;
+                    edge(of, e).then_some(of)
+                });
+                kept.collect::<Option<BTreeSet<_>>>() == Some(then)
+            }
+            _ => false,
         }
-        Ok(out)
+    }
+
+    /// A record of the material that carries the tool's records `tool`.
+    fn cited(&mut self, contact: super::Contact, tool: Vec<u32>) -> super::CarriedRecord {
+        self.records.push(tool);
+        super::CarriedRecord {
+            contact,
+            record: super::reduce::index(self.records.len() - 1),
+        }
+    }
+
+    /// **The touches of `body` that no record states any more, read again**:
+    /// `moved` are the tool's records whose cell a union divided or consumed,
+    /// each by the two solids of `body` it is between. The at-rest census
+    /// reads where those two touch now, and each touch it records cites every
+    /// record that `moved` has between them. A touch between two solids that
+    /// `moved` does not name was on no record of the tool, and is on none
+    /// here.
+    ///
+    /// # Errors
+    ///
+    /// The finish's.
+    fn read_again<P: AtRestPolicy>(
+        &mut self,
+        body: Body<P>,
+        moved: Vec<([crate::SolidKey; 2], u32)>,
+        records: &mut OperandRecords,
+        tol: geom_core::Tol,
+    ) -> Result<Body<P>, BooleanError> {
+        let unread = |_| BooleanError::JoinDesync { what: UNREAD };
+        let held = records.records(&body, 0).map_err(unread)?;
+        let body = P::finish(crate::Built::of(body).recording(held), tol)
+            .map_err(BooleanError::result_refused)?;
+        let solids: BTreeMap<crate::SolidKey, u32> =
+            body.solids().map(|(solid, _)| solid).zip(0..).collect();
+        let read = crate::record_at_rest(
+            &body,
+            crate::FinishedBody::records(&body),
+            |records| P::census_at_rest(&body, records, tol),
+            &|solid| solids.get(&solid).copied(),
+            geom_core::Band::linear(tol)?,
+        );
+        for row in read.records.rows() {
+            let [x, y] = row
+                .record
+                .cells()
+                .map(|cell| crate::census_cell_solid(&body, cell));
+            let (Some(x), Some(y)) = (x, y) else {
+                continue;
+            };
+            let cites: Vec<u32> = moved
+                .iter()
+                .filter(|(pair, _)| *pair == [x, y] || *pair == [y, x])
+                .map(|&(_, record)| record)
+                .collect();
+            if !cites.is_empty() {
+                let row = self.cited(row.record, cites);
+                records.push(row);
+            }
+        }
+        Ok(crate::FinishedBody::into_body(body))
     }
 
     /// The tool's key of a B-clone face of the cut that the fold kept
@@ -893,8 +1291,9 @@ impl Through {
     /// face it is a piece of, an edge it split the edge it was split
     /// from, a seam it split off an edge that edge, and any other seam
     /// the face of the tool on one side of it, `.1` the face on the
-    /// other; a vertex it minted where two of the tool's edges cross,
-    /// the first of them, `.1` the second and `.2` the rest. `None` for a
+    /// other; a vertex it minted where cells of the tool cross, the first
+    /// of them, `.1` the second and `.2` the rest, or the one it is known
+    /// to lie in. `None` for a
     /// cell of the material none of these reads.
     ///
     /// A cell is one of the tool's only where the holdings say so: a face
@@ -939,14 +1338,11 @@ impl Through {
             }
             Cell::Vertex(v) => match self.crossings.get(&v).map(Vec::as_slice) {
                 Some([first, second, rest @ ..]) => Images {
-                    row: (
-                        Cell::Edge(*first),
-                        Some(Cell::Edge(*second)),
-                        rest.iter().map(|&e| Cell::Edge(e)).collect(),
-                    ),
+                    row: (*first, Some(*second), rest.to_vec()),
                     alone: false,
                 },
-                Some(_) => return None,
+                Some([one]) => Images::of(*one, false),
+                Some([]) => return None,
                 None => Images::of(
                     Cell::Vertex(self.vertex(v)),
                     self.vertices.contains_key(&v) && !self.many_vertices.contains(&v),
@@ -968,11 +1364,14 @@ impl Through {
     /// [`BooleanError::JoinDesync`] where a row or a holding names a cell
     /// of the material that is no cell of `tool`, or a record cites one of
     /// the material's records that carries none of the tool's.
-    pub(super) fn restate<T: AtRestPolicy>(
+    pub(super) fn restate(
         &self,
         out: &mut BooleanBody<T>,
         tool: &Body<T>,
-    ) -> Result<(), BooleanError> {
+    ) -> Result<(), BooleanError>
+    where
+        T: AtRestPolicy,
+    {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let b = Operand::B;
         // Every field of the naming, by the key space it is in: a field in
@@ -1009,6 +1408,7 @@ impl Through {
             carved_lineage: _,
             fused_tool: _,
         } = &out.naming;
+        let lost = self.lost_in(&out.body, &out.naming);
         let n = &mut out.naming;
         for (s, _) in &mut n.graft_faces {
             *s = self.face(*s);
@@ -1039,6 +1439,27 @@ impl Through {
                     }
                 }
             }
+        }
+        let mut held_lost = Vec::with_capacity(lost.len());
+        for LostRow {
+            part,
+            bordered,
+            chains: boundary_chains,
+        } in lost
+        {
+            let Some(&face) = part.faces.first() else {
+                return Err(unread());
+            };
+            n.discards.push(super::DiscardRow {
+                operand: b,
+                face,
+                region: part.region.region().cell(),
+                united: Some(out.lost.push_united(part.region.clone().turned_over())),
+                bordered: Vec::new(),
+                bordered_through: bordered,
+                boundary_chains,
+            });
+            held_lost.push(Held::Faces(part.faces.iter().map(|&f| (1, f)).collect()));
         }
         for row in &mut n.substituted {
             if row.operand == b {
@@ -1118,7 +1539,7 @@ impl Through {
         for row in &mut out.coincidences {
             self.respell(row, tool)?;
         }
-        out.holdings = self.holdings(&out.holdings);
+        out.holdings = self.holdings(&out.holdings, held_lost.into_iter());
         if out
             .holdings
             .named()
@@ -1157,18 +1578,14 @@ impl Through {
     /// **`row`, a row of the cut by the material, spelled in the tool's
     /// cells** ([`Self::read`]) through the one door a decision's cells
     /// pass to become a row's ([`super::ops::spell`]): a point decided on
-    /// a vertex the union minted where two of the tool's edges cross is
-    /// stated as the meeting of those edges.
+    /// a vertex the union minted where cells of the tool cross is stated as
+    /// the meeting of those cells.
     ///
     /// # Errors
     ///
     /// [`BooleanError::JoinDesync`] for a cell of the material no reading
     /// takes to a cell of `tool`; `spell`'s.
-    fn respell<T: geom_core::Real>(
-        &self,
-        row: &mut crate::Coincidence,
-        tool: &Body<T>,
-    ) -> Result<(), BooleanError> {
+    fn respell(&self, row: &mut crate::Coincidence, tool: &Body<T>) -> Result<(), BooleanError> {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let end = |cell: RowCell| match cell {
             RowCell::Input { input, cell } => Some((input, cell)),
@@ -1220,9 +1637,62 @@ impl Through {
         Ok(())
     }
 
+    /// **The regions the union lost, as the cut's discard rows state them**:
+    /// each region with its stretches and its boundary chains. A cut by the
+    /// tool as it stands would have lost them, and a piece of a face of the
+    /// tool borders one where the union divided the face. `body` and
+    /// `naming` are the cut's by the material, before its naming is
+    /// restated.
+    ///
+    /// A region's stretches are the result's edges that lie along it. Its
+    /// chains are the material's edges round the connected part it is of:
+    /// the regions of one part share them, and what the cut itself lost
+    /// across one died with it, so a reader that links by shared cells
+    /// links both.
+    fn lost_in(&self, body: &Body<T>, naming: &super::BooleanNaming) -> Vec<LostRow<'_, T>> {
+        let clone: BTreeMap<EdgeKey, EdgeKey> = naming
+            .graft_edges
+            .iter()
+            .chain(&naming.graft_dead_edges)
+            .map(|&(from, to)| (to, from))
+            .collect();
+        let parent = |k| {
+            body.split_parent(k)
+                .or_else(|| naming.killed_lineage.get(&k).copied())
+        };
+        let mut out = Vec::new();
+        for lost in &self.lost {
+            let chains: Vec<Vec<EdgeKey>> = lost
+                .along()
+                .into_iter()
+                .map(|e| vec![self.edge(e)])
+                .collect();
+            for part in &lost.0 {
+                let mut bordered = Vec::new();
+                for (e, _) in body.edges() {
+                    let Some(ends) = body.edge_vertices(e) else {
+                        continue;
+                    };
+                    for &(k, edge) in &part.along {
+                        if lineage_hit(e, parent, |up| clone.get(&up) == Some(&k)).is_some() {
+                            bordered.push(super::LostStretch { edge, ends });
+                        }
+                    }
+                }
+                out.push(LostRow {
+                    part,
+                    bordered,
+                    chains: chains.clone(),
+                });
+            }
+        }
+        out
+    }
+
     /// `held`, each operand-B face the tool's faces the material's face
-    /// holds.
-    fn holdings(&self, held: &Holdings) -> Holdings {
+    /// holds, and `lost`, what each of the union's lost regions held, after
+    /// the cut's own.
+    fn holdings(&self, held: &Holdings, lost: impl Iterator<Item = Held>) -> Holdings {
         let one = |h: &Held| match h {
             Held::Faces(faces) => Held::Faces(
                 faces
@@ -1237,7 +1707,7 @@ impl Through {
         };
         Holdings::from_parts(
             held.faces().map(|(f, h)| (f, one(h))).collect(),
-            held.lost_rows().iter().map(one).collect(),
+            held.lost_rows().iter().map(one).chain(lost).collect(),
             held.uncut_rows().iter().map(one).collect(),
         )
     }
@@ -1251,6 +1721,43 @@ fn last_holdings<T: AtRestPolicy>(material: &ToolMaterial<T>) -> &Holdings {
         .last()
         .unwrap_or_else(|| unreachable!("a tool of two or more solids folds at least once"))
         .holdings
+}
+
+/// The edges round `face`.
+fn bounding<T: geom_core::Real>(body: &Body<T>, face: FaceKey) -> BTreeSet<EdgeKey> {
+    let loops = body.face(face).into_iter().flat_map(|f| f.loops());
+    let cycles = loops.filter_map(|(_, l, _)| match l.boundary {
+        crate::LoopBoundary::Cycle { first } => body.loop_cycle(first),
+        crate::LoopBoundary::Empty { .. } => None,
+    });
+    let edges = cycles.flatten().filter_map(|h| body.get_half_edge(h));
+    edges.map(|h| h.edge).collect()
+}
+
+/// **The tool's cells `cell`, a cell of the fold's `result`, lies in**,
+/// by the step's read-back maps: the tool's cell it is, the tool's edge that
+/// `along` says an edge is a piece of, and for a vertex those of its edges too.
+fn lies_in<T: geom_core::Real>(
+    result: &Body<T>,
+    cell: Cell,
+    faces: &BTreeMap<FaceKey, FaceKey>,
+    along: impl Fn(EdgeKey) -> Option<EdgeKey>,
+    vertices: &BTreeMap<VertexKey, VertexKey>,
+) -> BTreeSet<Cell> {
+    let along = |e| along(e).map(Cell::Edge);
+    match cell {
+        Cell::Face(f) => faces.get(&f).copied().map(Cell::Face).into_iter().collect(),
+        Cell::Edge(e) => along(e).into_iter().collect(),
+        Cell::Vertex(v) => {
+            let start = |h| result.get_half_edge(h).map(|d| d.start);
+            result
+                .edges()
+                .filter(|(_, d)| [d.he_plus, d.he_minus].map(start).contains(&Some(v)))
+                .filter_map(|(e, _)| along(e))
+                .chain(vertices.get(&v).copied().map(Cell::Vertex))
+                .collect()
+        }
+    }
 }
 
 /// The edge `e` is a piece of: `e`'s split lineage, read through
@@ -1296,7 +1803,7 @@ mod tests {
 
     /// `boxes` as one tool, every contact between two of them recorded,
     /// and the tool read as its material.
-    fn material(boxes: &[[(f64, f64); 3]]) -> (AtRestBody<f64>, AtRestBody<f64>, Through) {
+    fn material(boxes: &[[(f64, f64); 3]]) -> (AtRestBody<f64>, AtRestBody<f64>, Through<f64>) {
         let tool = posed_boxes("a tool", boxes, &Pose::rest(), tol());
         let groups: BTreeMap<_, u32> = tool.solids().map(|(s, _)| s).zip(0..).collect();
         let records = crate::record_at_rest(
@@ -1312,6 +1819,7 @@ mod tests {
         )
         .records;
         let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(
+            &tool,
             &tool,
             &records.carried(),
             SweepStrategy::Realized,
