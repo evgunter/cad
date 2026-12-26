@@ -31,14 +31,44 @@ both orders:
 | turned | `CurvedBooleanUnsupported` | the same | see below |
 
 - `CurvedBooleanUnsupported` names the notched body's spline face, whichever
-  operand that body is. The door that raises it is not traced.
+  operand that body is. It is stop 1 below.
 - The turned loft at 1.37e-12, notched body first: `Escalated`, at
   `PierceCurvature`, with a margin of `[1.1e-22, ∞]`.
 - The turned loft at 1.37e-12, the piece first: `LineMaterialUnread`,
   `Contradicted`, which reads like stop 14 of the splice row and is not traced
   either.
 
-What stops the union behind each of these is not known. The splice row's
+## The stops
+
+Traced 2026-12-26 on a local tree at 7220beec45 that steps past each stop in
+turn, some of them unsoundly. With all four stepped past, 16 of the 18 unite to
+the loft's volume, area, 6 faces, 12 edges and 8 vertices.
+
+1. **Which way a ring winds on a spline wall, closed along an edge**, in
+   `boolean::join::choose_roles` (`RingClosure::AlongEdge`). The segment runs
+   along the rim's own edge, so there is no section to close by, and the arm for
+   a curved face is not built. A carried chord's ring on a spline wall is read
+   (`RoleLane::CarriedRing`). It is asked at each of the rim's four edges.
+   Every one of the 16 sets of answers gives the square loft at 1e-9, so these
+   poses do not pin the answer.
+2. **Which loop of the cut face is inside**, in `boolean::join::loop_roles`
+   (`SectionLoopUndecided`), on the piece. Its four plane walls are flush with
+   the notch's and read no side. Its spline patch stands in the notch's mouth,
+   off the notched body, but its corners and edges all lie on that body, and
+   no witness is taken inside a curved face
+   (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+3. **The last edge of the rim, in the merge**, in `Body::plan_strut_prune`
+   (`crates/topo/src/strut.rs`, `StrutRefusal::Curved`). Three of the four
+   edges go, and the last has both ends free, which is pruned on a plane alone.
+   The run is skipped as `PeriodClosure`, its edges stay between two faces of
+   one record, and the union refuses `OutlivesMerge`.
+4. **The bridge to the vertex that is left**, in `Body::delete_lone_ring`
+   (`SplineChart`), as in
+   `work/sectarms/a-round-spline-island-merges-or-is-skipped-by-listing-order.md`.
+
+The turned loft's two at 1.37e-12 refuse before stop 1.
+
+The splice row's
 measurement of 2026-12-24 had most of its notches unite with four more PRs
 in. PR 10907's notch, x > 0.5, −0.2 < y < 0.3, z > 0.6, runs out through the
 top cap and leaves no such rim, so what it shows is not about this one.
