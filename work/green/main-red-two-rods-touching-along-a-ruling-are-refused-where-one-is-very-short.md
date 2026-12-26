@@ -26,19 +26,25 @@ turned by 0 or a quarter turn:
   radius 0.01 m it is refused at 1e-6 m, and builds at 1e-5 m.
 
 Both fit a height of about √(2·r·ε): below that, the wall leaves its tangent
-plane by less than ε over a length as short as the rod is tall. By that reading,
-which is not measured, the height is about 1 mm for rods a metre across at ε
-1e-6.
+plane by less than ε over a length as short as the rod is tall. **At ε 1e-6
+that is a body someone could draw**: at radius 0.5 m the rod is refused at 1 mm
+and below, and builds at 3 mm. At 1e-5 m it is refused at every seam there, as
+an undecided contact, which is another answer and was not compared with main
+before the change. The 1e-6 figures are at `b2846c74bc9`, below.
 
-**Since when.** It passes at all three ε in the nightly of 2026-12-26 (run
-51902506956, `8ac85a28f1`), and at `7fea6952022` (PR 10991) that day, the
-default ε. So a merge of 2026-12-26 between `7fea6952022` and `6d6e2c69068`
-turned it.
+**Since PR 10478** (SECTARMS, "A corner is cut clear of what it is read
+against", merge `b2846c74bc9`, 2026-12-26). Bisected over main's merges at the
+default ε: the test passes at `90abbea09f6` and fails there. The merges
+between the two touch `step-import` and the demos alone. It passes at all
+three ε in that morning's nightly (run 51902506956, `8ac85a28f1`).
 
-**Before.** The same rods were refused until 2026-12-18 and cured then
-(`work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`):
-a sector's second order is read at how far both faces run beside each other,
-and not over the short rod's height. A reader that takes the short length again
-would do this. That is a guess, and no code was read for it.
+**Where to look.** By reading its diff only, and not traced: a vertex pair's
+corners are now divided by `star::place` before they are read
+(`crates/topo/src/star/place.rs`; `PairStars` in
+`crates/topo/src/boolean/sectors.rs`), so the half-walls on the shared line may
+be divided otherwise than they were, and one side's record lost. The same rods
+were refused until 2026-12-18, when a sector's second order was read over the
+short rod's height, and cured then
+(`work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
 
 `cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=union_fold_face_face_touch::two_rods_touching_along_a_ruling_build_at_every_seam_phase)'`
