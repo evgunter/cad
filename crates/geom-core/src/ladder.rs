@@ -1310,6 +1310,39 @@ pub fn read_identity<T: Decide, N: Names>(
     }
 }
 
+/// **[`read_identity`] asked as one question of the reader door**: the
+/// record holds whether the two descriptions are one, under `question`, and
+/// no datum's reading. Two circles of one nominal radius apart in their
+/// centres are two at every member of a box, and the radii that the
+/// nominal reads equal are on no record.
+///
+/// The ladder comes back whole. Which datum decided apart is on no record,
+/// and another may at a member of a box: the caller may name a refusal by
+/// it, and decides nothing on it.
+pub fn ask_identity<T: Decide, N: Names>(
+    question: impl Names,
+    data: impl IntoIterator<Item = (N, Margin<T>)>,
+    band: Band,
+) -> IdentityLadder<N::Escalation> {
+    let mut one = None;
+    let asked = yes_or_no(question, || match read_identity(data, band) {
+        IdentityLadder::Undecided(cause) => Err(cause),
+        IdentityLadder::Zero(margin) => {
+            one = Some(IdentityLadder::Zero(margin));
+            Ok(true)
+        }
+        IdentityLadder::Apart { at, decided } => {
+            one = Some(IdentityLadder::Apart { at, decided });
+            Ok(false)
+        }
+    });
+    match (asked, one) {
+        (Err(cause), _) => IdentityLadder::Undecided(cause),
+        (Ok(_), Some(read)) => read,
+        (Ok(_), None) => unreachable!("an identity that answers was read"),
+    }
+}
+
 /// **An identity's data beneath a sum that did not decide `Zero`.**
 /// Every datum decided `Zero`, and each bounds from below how far the two
 /// descriptions stand apart somewhere on the whole carriers, their

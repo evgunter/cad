@@ -420,6 +420,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether two faces end on one circle",
     ),
     (
+        crate::rim_wedge::RimWedgeRead::OneCircle.erased(),
+        "whether two edges lie on one circle",
+    ),
+    (
         crate::offset_nappe::OffsetNappeRead::GroupNappe.erased(),
         "which side of its apex a cone's faces lie on",
     ),
@@ -11694,6 +11698,7 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
     fn coincidence(self) -> Coincide {
         match self {
             Self::RimExists
+            | Self::OneCircle
             | Self::Radius
             | Self::Center
             | Self::AxisParallel

@@ -2,8 +2,8 @@
 id: the-plate-document-never-cuts-its-holes
 kind: issue
 title: the two-hole plate's document never cuts its holes, so the gallery's plate opens as a blank slab
-status: parked
-blocked_on: [a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound]
+status: open
+refs: [a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound]
 priority: P1
 cost: M
 opened: 2026-10-02
@@ -59,3 +59,7 @@ Raised from P3 at Ev's direction (in chat): the gallery's plate should
 denote the part its study is about. Its blocker
 `tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`
 is raised to P1 with it.
+
+## Its trigger fired (2026-12-26)
+
+The cut plate certifies 215 of 512 leaves over the real study, as the uncut one does, so the plate can be re-authored as the cut. Its drive takes about five times as long: 385 s against 73 s for the 512 leaves in parallel on a 4-core box at `ci-tour`. The tour's stop 1 runs that drive, so the re-authoring has to choose its leaf budget.
