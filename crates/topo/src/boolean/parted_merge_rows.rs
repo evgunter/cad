@@ -267,26 +267,30 @@ fn a_fold_over_a_parted_merge_builds_and_holds_alike_in_either_order_of_its_tool
     }
 }
 
-/// **Drawn bars, cut to z = 1**: columns at z = 1 or above it, grooves from
-/// below whose apexes reach z = 1, a box over some of the columns.
+/// **Drawn bars, cut to z = 1**: columns at z = 1 or above it, a groove from
+/// below under one that is above it, a box over some of the columns.
 #[test]
 fn drawn_grooved_bars_hold_what_they_meet() {
     let mut draws = test_utils::fuzz::start("parted_merge::grooved_bars");
-    let mut built_ones = 0;
     for _ in 0..test_utils::fuzz::scaled(24) {
         let columns = 4 + draws.below(4);
-        let mut profile = vec![(-0.5, 0.0)];
-        for i in 0..columns {
-            if draws.below(2) == 0 {
-                let apex = i as f64 + [0.25, 0.5, 0.75][draws.below(3)];
-                profile.extend([(apex - 0.2, 0.0), (apex, 1.0), (apex + 0.2, 0.0)]);
-            }
-        }
-        let end = columns as f64;
+        let grooved = draws.below(columns);
         let tops: Vec<f64> = (0..columns)
-            .map(|_| [1.0, 1.0, 1.5, 1.25][draws.below(4)])
+            .map(|i| match i == grooved {
+                true => [1.5, 1.25][draws.below(2)],
+                false => [1.0, 1.0, 1.5, 1.25][draws.below(4)],
+            })
             .collect();
-        profile.extend([(end + 0.5, 0.0), (end + 0.5, tops[columns - 1])]);
+        let apex = grooved as f64 + [0.25, 0.5, 0.75][draws.below(3)];
+        let end = columns as f64;
+        let mut profile = vec![
+            (-0.5, 0.0),
+            (apex - 0.2, 0.0),
+            (apex, 1.0),
+            (apex + 0.2, 0.0),
+            (end + 0.5, 0.0),
+            (end + 0.5, tops[columns - 1]),
+        ];
         for i in (1..columns).rev() {
             if tops[i] != tops[i - 1] {
                 profile.extend([(i as f64, tops[i]), (i as f64, tops[i - 1])]);
@@ -303,17 +307,80 @@ fn drawn_grooved_bars_hold_what_they_meet() {
             "{profile:?} less {from}..{to}, {}",
             test_utils::fuzz::replay()
         );
-        // A part whose grooves reach a neighbouring cut's corner may refuse.
-        if let Ok(BooleanResult::Body(out)) = boolean_op_with(
-            BooleanOp::Subtract,
-            &part,
-            &tool,
-            SweepStrategy::Realized,
-            tol(),
-        ) {
-            pair_holds(&what, &out, [&part, &tool]);
-            built_ones += 1;
-        }
+        let out = built(BooleanOp::Subtract, &part, &tool);
+        pair_holds(&what, &out, [&part, &tool]);
     }
-    println!("{built_ones} built");
+}
+
+/// **A lump of wedges about one line, met with a slab**: a face of the drawn
+/// family `wlong` (seed 41), whose merged face joins two wedges' sides and the
+/// slab's top across the line that parts it.
+#[test]
+fn a_lump_of_wedges_holds_what_it_meets() {
+    type Wedge = ((f64, f64), [(f64, f64); 3]);
+    let wedges: [Wedge; 6] = [
+        (
+            (0.75, 1.875),
+            [
+                (1.3066029886911523, 1.0),
+                (2.0, 0.22053836591783538),
+                (2.0, 1.0),
+            ],
+        ),
+        (
+            (0.875, 1.625),
+            [
+                (1.1767435094519065, 1.0),
+                (2.0, 1.0),
+                (2.0, 1.6991131483379869),
+            ],
+        ),
+        (
+            (0.625, 1.625),
+            [
+                (2.4379333267268297, 1.4379333267268297),
+                (2.0, 1.407280078044954),
+                (2.0, 1.0),
+            ],
+        ),
+        (
+            (1.375, 1.875),
+            [
+                (2.522253259455729, 0.4777467405442709),
+                (2.546703300313723, 1.5467033003137232),
+                (2.0, 1.0),
+            ],
+        ),
+        (
+            (1.0, 1.375),
+            [
+                (2.4227334272669228, 1.0),
+                (2.4428599159677065, 1.4428599159677065),
+                (2.0, 1.0),
+            ],
+        ),
+        (
+            (1.75, 2.75),
+            [
+                (1.6258553598644068, 0.625855359864407),
+                (2.0, 1.0),
+                (1.24419496571244, 1.0),
+            ],
+        ),
+    ];
+    let mut lump: Option<AtRestBody<f64>> = None;
+    for (x, profile) in wedges {
+        let wedge = bar(&profile, x);
+        lump = Some(match lump {
+            None => wedge,
+            Some(lump) => built(BooleanOp::Union, &lump, &wedge).body,
+        });
+    }
+    let lump = lump.unwrap();
+    let slab = bar(
+        &[(5.0, -0.5), (5.0, 1.0), (-1.0, 1.0), (-1.0, -0.5)],
+        (-1.0, 5.0),
+    );
+    let out = built(BooleanOp::Intersect, &lump, &slab);
+    pair_holds("w41", &out, [&lump, &slab]);
 }
