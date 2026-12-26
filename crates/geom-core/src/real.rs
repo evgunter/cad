@@ -137,9 +137,11 @@ pub enum SymRegistration {
     /// torus the sides are many ULPs apart), which is why the arm is
     /// keyed to the KIND of witness and not to a second threshold.
     ///
-    /// Nothing is recorded, and the refusal is counted exactly as
-    /// [`SymRegistration::Contradicted`] is
-    /// ([`crate::SymCounts::registrations_refused`]).
+    /// Nothing is recorded. The refusal is counted
+    /// ([`crate::SymCounts::registrations_refused`]) only where
+    /// [`crate::Sym`] asked for the witness with a session installed: at
+    /// bare `f64` and [`crate::Probe`] there is no receipt, and this
+    /// answer is its only trace.
     Disputed,
     /// **REFUSED, typed: the registration would close a cycle** — the
     /// right node's expression already contains the left one, so
@@ -174,7 +176,10 @@ impl SymRegistration {
     ///   configuration it was handed, or an upstream enclosure does not
     ///   contain its real. Live in release (the arm's own doc).
     /// - [`SymRegistration::Disputed`] is an inexact witness's refusal,
-    ///   counted in the session's receipt and never asserted on.
+    ///   never asserted on and dropped here. The count is
+    ///   [`crate::Sym::register_equal`]'s, taken in the installed
+    ///   session's receipt before the answer arrives, so at a bare
+    ///   scalar (`f64`, [`crate::Probe`]) a dispute leaves no trace.
     /// - Every other arm is a record, a no-op, or nothing to record, and
     ///   none of them is a defect.
     ///
@@ -1385,9 +1390,10 @@ pub trait Real:
     /// general-purpose equality and must never stand in for one.
     ///
     /// `#[must_use]`: a refusal a caller drops is a lie nobody sees.
-    /// The registrant handles the typed answer; a refusal is also
-    /// counted in the session's receipt
-    /// ([`crate::SymCounts::registrations_refused`]).
+    /// The registrant handles the typed answer. At [`crate::Sym`] with a
+    /// session installed a refusal is also counted in the session's
+    /// receipt ([`crate::SymCounts::registrations_refused`]); at a bare
+    /// scalar the answer is all there is.
     #[must_use]
     fn register_equal(self, _other: Self, _tol: Tol) -> SymRegistration {
         SymRegistration::Unwitnessed
@@ -3860,12 +3866,18 @@ impl Real for f64 {
     }
 
     fn sin_cos(self) -> (Self, Self) {
-        // Deliberately two separate libm calls, not libm::sincos: the
-        // bit-identity-with-the-projections contract is what matters, and
-        // `(libm::sin, libm::cos)` satisfies it by construction. libm has a
-        // fused `sincos`, but revisit only with evidence that a fused
-        // override is both bit-identical and worth the audit burden.
-        (libm::sin(self), libm::cos(self))
+        // The fused call reduces the argument once, where `(libm::sin,
+        // libm::cos)` reduces it twice. It must equal that pair bit for bit,
+        // since `sin` and `cos` below are the separate calls, and it does:
+        // the three share one reduction, two kernels and one quadrant table,
+        // and part in one place. From about `2⁻²⁷√2` up to `2⁻²⁶`,
+        // `libm::sin` answers `x` and `sincos` runs the kernel,
+        // `x + x³·(−1/6 + …)`. The term added is under `|x|·2⁻⁵⁴`, which is
+        // less than half the spacing of the floats beside `x`, so the sum
+        // rounds to `x`. `the_pair_is_the_two_projections` holds it there and
+        // at every other place where one of the three could part from the
+        // others.
+        libm::sincos(self)
     }
 
     fn left_out(self) -> Self {
@@ -3880,18 +3892,16 @@ impl Real for f64 {
         }
     }
 
-    /// Overrides the [`Real::sin`] projection so scalar sine does not pay for
-    /// a discarded cosine. Trivially bit-identical to the projection: f64's
-    /// [`Real::sin_cos`] *is* the two libm calls `(libm::sin, libm::cos)`, so
-    /// this is exactly its first component (under test).
+    /// Overrides the [`Real::sin`] projection so scalar sine does not pay
+    /// for a discarded cosine. The same bits as the projection, by the
+    /// argument in [`Real::sin_cos`]'s body and under test.
     fn sin(self) -> Self {
         libm::sin(self)
     }
 
     /// Overrides the [`Real::cos`] projection so scalar cosine does not pay
-    /// for a discarded sine. Trivially bit-identical to the projection: f64's
-    /// [`Real::sin_cos`] *is* the two libm calls `(libm::sin, libm::cos)`, so
-    /// this is exactly its second component (under test).
+    /// for a discarded sine. The same bits as the projection, by the
+    /// argument in [`Real::sin_cos`]'s body and under test.
     fn cos(self) -> Self {
         libm::cos(self)
     }
@@ -4769,6 +4779,76 @@ mod tests {
         );
     }
 
+    /// Asserts that `sin_cos` answers what `sin` and `cos` answer, bit for
+    /// bit; at an infinity or a NaN, that all four are NaN.
+    fn assert_the_pair_is_the_two_projections(x: f64) {
+        let (s, c) = Real::sin_cos(x);
+        let (sin, cos) = (Real::sin(x), Real::cos(x));
+        if x.is_finite() {
+            assert_eq!(s.to_bits(), sin.to_bits(), "the sine at {x:e}");
+            assert_eq!(c.to_bits(), cos.to_bits(), "the cosine at {x:e}");
+        } else {
+            assert!(s.is_nan() && c.is_nan() && sin.is_nan() && cos.is_nan());
+        }
+    }
+
+    /// `f64`'s `sin_cos` is one fused libm call and its `sin` and `cos` two
+    /// others, so their agreement is a fact about libm. It is read here, on
+    /// both signs, at every place where one of the three could part from the
+    /// others: from `2⁻³⁰` to `2⁻²⁰`, past the least arguments that each sends
+    /// to its kernel (about `2⁻²⁷√2` and `2⁻²⁶`), so that a libm that moves one
+    /// shows; where the reduction starts (`π/4`), where its quadrant turns
+    /// over, and beside the multiples of `π/4`, where it cancels most; at the
+    /// switch to the reduction of large arguments (`2²⁰·π/2`), and at large
+    /// arguments past it; and at the ends of the format.
+    #[test]
+    fn the_pair_is_the_two_projections() {
+        let both = |x: f64| {
+            assert_the_pair_is_the_two_projections(x);
+            assert_the_pair_is_the_two_projections(-x);
+        };
+        let around = |x: f64| {
+            for step in 0..500_u64 {
+                both(f64::from_bits(x.to_bits() + step));
+                both(f64::from_bits(x.to_bits() - step));
+            }
+        };
+        // The three compare the high word alone, so a branch turns over where
+        // the low word is zero.
+        for high in [
+            0x3e46_a09e_u64,
+            0x3e50_0000,
+            0x3fe9_21fc,
+            0x4002_d97d,
+            0x400f_6a7b,
+            0x4015_fdbd,
+            0x401c_463c,
+            0x4139_21fb,
+        ] {
+            around(f64::from_bits(high << 32));
+        }
+        let (least, most) = (0x3e10_0000_0000_0000_u64, 0x3eb0_0000_0000_0000_u64);
+        for i in 0..20_000_u64 {
+            both(f64::from_bits(least + i * ((most - least) / 20_000)));
+        }
+        for k in 1..=64_u32 {
+            around(f64::from(k) * core::f64::consts::FRAC_PI_4);
+        }
+        for power in [20, 21, 30, 52, 53, 100, 500, 1023] {
+            around(2.0_f64.powi(power));
+        }
+        for x in [
+            0.0,
+            f64::from_bits(1),
+            f64::MIN_POSITIVE,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ] {
+            both(x);
+        }
+    }
+
     proptest! {
         #[test]
         fn pythagorean_identity(x in -1.0e3..1.0e3f64) {
@@ -4780,15 +4860,20 @@ mod tests {
         /// f64's *overridden* `sin`/`cos` must be bit-identical to the
         /// projections of the required `sin_cos` primitive — the tested
         /// direction of the override contract. This is not tautological: f64
-        /// overrides `sin`/`cos` (separate scalar libm calls) rather than
-        /// inheriting the projection defaults, so the test genuinely verifies
-        /// those overrides match `sin_cos`'s components, guarding against an
-        /// override or an edit to `sin_cos` that breaks bit-identity.
+        /// overrides `sin`/`cos` (separate scalar libm calls beside
+        /// `sin_cos`'s fused one) rather than inheriting the projection
+        /// defaults, so the test genuinely verifies those overrides match
+        /// `sin_cos`'s components, guarding against an override or an edit to
+        /// `sin_cos` that breaks bit-identity.
         #[test]
         fn sin_cos_bit_identical_to_components(x in -1.0e6..1.0e6f64) {
-            let (s, c) = Real::sin_cos(x);
-            prop_assert_eq!(s.to_bits(), Real::sin(x).to_bits());
-            prop_assert_eq!(c.to_bits(), Real::cos(x).to_bits());
+            assert_the_pair_is_the_two_projections(x);
+        }
+
+        /// The same over every bit pattern, so at every exponent.
+        #[test]
+        fn sin_cos_is_the_two_projections_at_any_bits(bits: u64) {
+            assert_the_pair_is_the_two_projections(f64::from_bits(bits));
         }
 
         /// Quadrant correctness of atan2. Magnitudes are bounded within

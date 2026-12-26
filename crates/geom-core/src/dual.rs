@@ -95,7 +95,7 @@
 //! not that the point is somewhere else. Delegation settles Q1's
 //! "comparison/signum semantics of `Dual<Interval>`" with no new design:
 //! `Dual<f64>` inherits `f64`'s total-with-escalation semantics and
-//! `Dual<Interval>` inherits the enclosure semantics, Indeterminate ⇒
+//! `Dual<Interval>` inherits the enclosure semantics, an open sign ⇒
 //! subdivision included. Consistently with [`Real`], there is no `signum`.
 //!
 //! # [`crate::Bounds`] yes, [`crate::CertifiedEnclosure`] no
@@ -225,7 +225,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::predicate::{Against, Decide, Decided, Indeterminate};
+use crate::predicate::{Against, Decide, Decided, OpenSign};
 use crate::real::{Bounds, Real};
 use crate::tolerance::Tol;
 
@@ -1502,7 +1502,7 @@ where
 /// `Dual<Interval>` comparison semantics — `Dual<f64>` inherits `f64`'s
 /// total-with-escalation classification, `Dual<Interval>` inherits the
 /// certified enclosure classification (decoration poison, straddle ⇒
-/// [`Indeterminate`] ⇒ subdivision), with no dual-specific decision
+/// [`OpenSign`] ⇒ subdivision), with no dual-specific decision
 /// design at all. A poisoned or astronomically large derivative on a
 /// cleanly classifiable value classifies cleanly (under test): bad
 /// sensitivity is M6's stackup machinery's news to report, not a
@@ -1517,7 +1517,7 @@ where
         self.value.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
         self.value.sign_within(against)
     }
 
@@ -2373,7 +2373,7 @@ mod tests {
                 "deriv = {adversarial:?}"
             );
         }
-        // In-band value: Indeterminate carrying the VALUE part as the
+        // In-band value: an open sign carrying the VALUE part as the
         // margin diagnostic, whatever the tangent.
         let err = Dual::new(5e-9, f64::NAN)
             .sign_within(band)
