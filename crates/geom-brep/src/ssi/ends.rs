@@ -2309,9 +2309,11 @@ mod tests {
     /// of a wall a millimetre wide, ended where it comes back in and where
     /// it next leaves, which is what the match takes where the exit is
     /// missing, passing over the nearer one; and a saddle half an ε from the plane, one arm ended
-    /// at both of the other's. The first two are certified ended at their
-    /// own crossings. The saddle is refused there too, its arms being
-    /// within ε of a crossing of themselves.
+    /// at both of the other's. All three are certified ended at their
+    /// own crossings.
+    ///
+    /// Red, as a run without end, where a new sample halves every span its
+    /// gap holds and not the one it falls in: each round doubles them.
     #[test]
     fn what_passes_the_filter_is_refused_by_the_certificate() {
         use geom_core::spline::KnotVector;
@@ -2389,7 +2391,9 @@ mod tests {
         let states: Vec<_> = (0..=60)
             .map(|n| right(ys - 40.0 * h * (1.0 - f64::from(n) / 60.0)))
             .collect();
-        for other in [[0.0, ys + reach], [0.0, ys - reach], right(1.0)] {
+        let own = ended(&level, &saddle, &states, right(1.0));
+        assert!(own.is_ok(), "{:?}", own.err());
+        for other in [[0.0, ys + reach], [0.0, ys - reach]] {
             assert!(ended(&level, &saddle, &states, other).is_err(), "{other:?}");
         }
     }
@@ -2655,7 +2659,10 @@ mod tests {
 
     /// **A wrong match is the certificate's to refuse**: an arm's states
     /// ended at its own crossing certify as a branch, and the same states
-    /// ended at the other arm's do not, the arms 0.4 m and 0.01 m apart.
+    /// ended at the other arm's do not, the arms 0.4 m and 0.01 m apart: a
+    /// limb refuses the carrier across the ground between them, or its
+    /// image is off the wall, which a spline that turns so sharply at the
+    /// wall's side leaves.
     #[test]
     fn a_branch_handed_the_wrong_exit_is_refused_by_its_certificate() {
         let level = level();
@@ -2681,7 +2688,12 @@ mod tests {
                 matches!(
                     &refused,
                     Some(SsiError::RefinementExhausted { refusal, .. })
-                        if matches!(**refusal, SsiError::CertificateLimb { .. })
+                        if matches!(
+                            **refusal,
+                            SsiError::CertificateLimb { .. }
+                                | SsiError::CertificateEscalated { .. }
+                                | SsiError::WallImage(_)
+                        )
                 ),
                 "{w}: {refused:?}"
             );

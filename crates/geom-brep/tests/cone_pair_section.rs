@@ -1813,43 +1813,20 @@ fn a_narrow_cones_node_is_carried_by_climbing_its_grades() {
     }
 }
 
-/// **A narrow oblique cone against a wall exhausts its grades at the
-/// widest band** (D9, the climb's limit): the cone of half-angle `0.2`
-/// about `(1, 1, 1)` with the wall through its apex
-/// ([`narrow_oblique`]). At ε `1e-6` the first box beside the apex's
-/// cube is about as wide as its distance from the apex, the march's
-/// chord there coarser than any grade, and the cone's enclosure over it
-/// is refused at every level, so the carry refuses typed, naming the
-/// levels climbed and the finest one's refusal, every rung refused
-/// (`SsiError::NodeGradesExhausted`); at `1e-9` and `1e-12` the pose
-/// carries, two levels on. Filed at
-/// `work/sectcone/a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band.md`.
-/// A climb that runs out untyped, or a refusal at the coarsest grade
-/// alone: red.
+/// **A narrow oblique cone's node is carried against a wall at every
+/// band** (C2's node end): cones of half-angle `0.15`, `0.2` and `0.3`
+/// about `(1, 1, 1)` with the wall through their apex
+/// ([`narrow_oblique`]), two arcs each ending at the apex at both ends
+/// ([`carried_to_the_apex`]). At ε `1e-6` the march's samples stand
+/// widest, and a carrier with a span a sample has a box beside the
+/// apex's cube about as wide as its distance from the apex, whose
+/// enclosure of the cone is refused at every grade: red against one.
 #[test]
-fn a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band() {
-    let what = "the wall, 0.2 about (1, 1, 1)";
-    let (cone, _, wall) = narrow_oblique(0.2, Vec3::new(1.0, 1.0, 1.0));
-    if band().zero() > 1e-7 {
-        let got = built(&cone, &wall, region()).carry(Some(SsiLane::marched()), band());
-        let Err(CarryError::Refused(CarryRefusal::March(SsiError::NodeGradesExhausted {
-            levels,
-            refusal,
-        }))) = &got
-        else {
-            panic!("{what}: the climb exhausted, typed: {got:?}");
-        };
-        assert_eq!(
-            *levels,
-            ssi::NODE_GRADE_LEVELS,
-            "{what}: every level climbed"
-        );
-        assert!(
-            matches!(**refusal, SsiError::TubeProbeSilent { rungs, refused } if rungs > 0 && refused == rungs),
-            "{what}: at the finest level every rung's enclosure refused: {refusal:?}"
-        );
-    } else {
-        let (carried, ends) = carried_to_the_apex(what, (&cone, &wall), Point3::origin());
+fn a_narrow_oblique_cone_against_a_wall_is_carried_at_every_band() {
+    for alpha in [0.15, 0.2, 0.3] {
+        let what = format!("the wall, {alpha} about (1, 1, 1)");
+        let (cone, _, wall) = narrow_oblique(alpha, Vec3::new(1.0, 1.0, 1.0));
+        let (carried, ends) = carried_to_the_apex(&what, (&cone, &wall), Point3::origin());
         assert_eq!((carried.components().len(), ends), (2, 4), "{what}");
     }
 }

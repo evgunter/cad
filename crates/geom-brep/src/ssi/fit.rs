@@ -232,6 +232,11 @@ impl Followed {
         self.samples.iter().map(|s| s.at + self.place).collect()
     }
 
+    /// The parameters the gap after sample `i` runs between.
+    pub(super) fn gap(&self, i: usize) -> (f64, f64) {
+        (self.samples[i].t, self.samples[i + 1].t)
+    }
+
     /// The gaps between samples that are the span `[lo, hi]`'s, by the
     /// index of their first sample: those whose middle it holds, and where
     /// it holds none, the one it lies in.

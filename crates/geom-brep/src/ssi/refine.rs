@@ -458,8 +458,10 @@ struct Halved<const N: usize> {
 
 /// **The spans between `breaks` that `refused` meets, halved**,
 /// and with them the gaps between samples of a span that holds fewer than
-/// [`SPAN_GAPS`]. Such a span is halved only where one of its gaps was: a
-/// span no new sample stands in would be fitted to what refused it. A
+/// [`SPAN_GAPS`]. Such a span is halved only where a new sample stands in
+/// it: one with none would be fitted to what refused it. Of the spans that
+/// lie inside one gap that is the one, or the two, its sample falls in, and
+/// a round adds no more spans than it adds samples, twice over. A
 /// refusal at one parameter meets the spans it stands on the end of.
 ///
 /// # Errors
@@ -496,7 +498,9 @@ where
         wanted[gap] = true;
     }
     let (mut in_band, mut unsettled, mut off_domain) = (0usize, 0usize, 0usize);
-    let mut settled = vec![false; states.len()];
+    // The new samples' parameters, each gap's split as its sample splits
+    // the chord.
+    let mut placed: Vec<f64> = Vec::new();
     let mut finer = Vec::with_capacity(2 * states.len());
     for (i, pair) in states.windows(2).enumerate() {
         finer.push(pair[0]);
@@ -505,7 +509,10 @@ where
         }
         match halve(sys, &pair[0], &pair[1], ctx, band) {
             Halving::Settled(mid) => {
-                settled[i] = true;
+                let at = [&pair[0], &mid, &pair[1]].map(|s| sys.point(s));
+                let (before, after) = (at[0].distance(at[1]), at[1].distance(at[2]));
+                let (lo, hi) = followed.gap(i);
+                placed.push(lo + (hi - lo) * (before / (before + after)));
                 finer.push(mid);
             }
             Halving::InBand(_) => in_band += 1,
@@ -516,9 +523,10 @@ where
     }
     finer.extend(states.last().copied());
     let breaks = followed.halved(breaks, |i| {
+        let stands_in = |t: &f64| breaks[i] <= *t && *t <= breaks[i + 1];
         short[i]
             .clone()
-            .is_some_and(|gaps| gaps.is_empty() || settled[gaps].contains(&true))
+            .is_some_and(|gaps| gaps.is_empty() || placed.iter().any(stands_in))
     });
     let round = Halved {
         finer,

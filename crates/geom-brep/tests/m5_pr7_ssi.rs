@@ -5694,8 +5694,9 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
 ///
-/// Pinned red at 1e-6, where gap 1e-4's section refuses on its uniqueness
-/// tube since SECTARMS's PR 9418:
+/// Pinned red at 1e-6, where gap 1e-4 is answered paired across the gap,
+/// one branch along the side between the two bottom crossings and one from
+/// top to top, since SECTARMS's PR 9418:
 /// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
@@ -5703,11 +5704,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         eps(),
         &[1e-6],
         "the branch beside a close crossing",
-        &[
-            "gap 1e-4 at ε 1e-6",
-            "the uniqueness tube was a graph but at no rung proved one arc",
-            "holds 4 boundary solutions, not two",
-        ],
+        &["gap 1e-4 at ε 1e-6", "the mirror arms' samples [4, "],
         a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
     );
 }
@@ -6440,7 +6437,9 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// A step's predicted state can land anywhere in the sliver with a
 /// residual within ε, so the march can step from one branch to the
 /// other. Each refuses with the transversality decision's lever, the
-/// clearer angle, as main refused them on limb 3's tube: whether the
+/// clearer angle, as main refused them on limb 3's tube, or, where a tube
+/// is narrow enough to be a graph, with its box's count, both branches
+/// within it: whether the
 /// sample on the other branch reaches the certificate, or a midpoint
 /// across the sliver does not settle and the decision at the gap's
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
@@ -6486,8 +6485,15 @@ fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
                 "{what}: the march's step in the band over the tube refused, got {r:?}"
             );
         } else {
+            let two_in_a_box = matches!(
+                &r,
+                Err(SsiError::TubeNotOneArc {
+                    cause: geom_brep::ssi::certify::OneArcRefusal::Count { solutions: 4 },
+                    ..
+                })
+            );
             assert!(
-                near_tangent(&r),
+                near_tangent(&r) || two_in_a_box,
                 "{what}: the near-tangent lever, got {r:?}"
             );
         }
@@ -6526,7 +6532,7 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// **The uncertified door refines as far as limbs 1 and 2 locate a
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
-/// march tolerance and band of 1e-9: the triple holds 185 control
+/// march tolerance and band of 1e-9: the triple holds 183 control
 /// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
 /// zero, which escalates.
 #[test]
@@ -6538,7 +6544,7 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
             .unwrap_or_else(|e| panic!("the uncertified trace: {e}"));
     assert_eq!(
         carrier.control().len(),
-        185,
+        183,
         "refined until limbs 1 and 2 pass"
     );
     let again = ssi::certify_rung3(
