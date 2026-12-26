@@ -3687,11 +3687,10 @@ fn volume_role_of(body: &Body<f64>, tol: Tol) -> crate::ShellRole {
 /// (`geom_core::tolerance::stored_extent_bound`; at the least ε the
 /// session box, past the 5 km these rows anchor at): if so, `body` is
 /// pinned to its refusal there, at its planes' stored origins and nothing
-/// else, and the row's reading is not reached at that anchor. A plane's origin
-/// is only where it stands, so the refusal is of a representation: the
-/// anchor unit, which holds a plane's origin at its point nearest the
-/// box's centre, turns these rows back to building (the floor unit's
-/// count, class N2).
+/// else, and the row's reading is not reached at that anchor. The refusal
+/// is right: these planes are put that far out by hand, and a carrier
+/// stays where it was put (the geom-core README, "Where a carrier is
+/// held").
 fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bool {
     let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
     if far <= bound {
@@ -3705,7 +3704,7 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
                 if past.what == geom::StoredPoint::PlaneOrigin
         ))),
         "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
-         origins alone until the anchor unit lands: {got:?}"
+         origins alone: {got:?}"
     );
     true
 }

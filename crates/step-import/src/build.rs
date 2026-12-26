@@ -933,7 +933,7 @@ fn read_section(
     // along the printed direction, the anchor is the line's own point
     // nearest the origin, which the two planes alone fix, so the line's
     // construction reads no digit the file printed but its sense
-    // ([`anchored_by_its_surfaces`]).
+    // ([`at_its_stored_point`]).
     let canonical;
     let planes = plane_normals(sa, sb).is_some();
     let seed = if planes {
@@ -961,49 +961,21 @@ fn read_section(
         band,
     )?;
     Ok(section.map(|carrier| match carrier {
-        Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
+        Curve3::Line(line) if planes => Curve3::Line(at_its_stored_point(line)),
         carrier => carrier,
     }))
 }
 
-/// **A line its surfaces state, stored in the session box**: `line` as it
-/// is where the box holds its origin, and otherwise from its point nearest
-/// the world's origin, of those the box holds. The session-box door asks a
-/// line's stored point ([`geom_brep::session_box::stored_past_reach`]), and
-/// a slender cone's apex, a cylinder's stated axis point or the point
-/// nearest the origin of a line past a corner can stand outside the box
-/// while the edge is in it; a line with an edge in the box has a point
-/// there.
-///
-/// It reads the line alone, never where the edge's printed carrier or its
-/// vertices stand: the export prints the anchor, and one computed from a
-/// printed anchor or from a vertex built on the line moves by a rounding
-/// at each round trip. The box is one box at every ε, so the anchor is too.
-fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
-    const E: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
-    let (o, d) = (line.origin, line.dir.get());
-    let axes = [(o.x, d.x), (o.y, d.y), (o.z, d.z)];
-    if axes.iter().all(|(at, _)| at.abs() <= E) {
-        return line;
-    }
-    // The parameters at which every coordinate is in the box.
-    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
-    for (at, rate) in axes {
-        if rate != 0.0 {
-            let (a, b) = ((-E - at) / rate, (E - at) / rate);
-            lo = lo.max(a.min(b));
-            hi = hi.min(a.max(b));
-        } else if at.abs() > E {
-            return line;
-        }
-    }
-    // A line that misses the box has no point to store there.
-    if lo > hi {
-        return line;
-    }
-    let nearest = (Point3::origin() - o).dot(d);
+/// **A line that its surfaces state, held at the point stored for it, in the
+/// session box** ([`geom_core::stored_point::of_line`]). The session-box
+/// door asks a line's stored point
+/// ([`geom_brep::session_box::stored_past_reach`]), and a slender cone's
+/// apex, a cylinder's axis point moved out to its wall or the point nearest
+/// the origin of a line past a corner can stand outside the box while the
+/// edge is in it; a line with an edge in the box has a point there.
+fn at_its_stored_point(line: geom::Line<f64>) -> geom::Line<f64> {
     geom::Line {
-        origin: o + d * nearest.clamp(lo, hi),
+        origin: geom_core::stored_point::of_line(line.origin, line.dir.get()),
         dir: line.dir,
     }
 }
@@ -1983,7 +1955,7 @@ fn deferred_carrier(
 ///
 /// A ruling is held at the point the surface states, the cylinder's axis
 /// point moved out to the wall or the cone's apex, or in the session box
-/// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
+/// where that is outside it ([`at_its_stored_point`]): `p` gives its azimuth
 /// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<f64>>; 2] {
     let Some(frame) = surface.frame() else {
@@ -1996,7 +1968,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<
     let Ok((radial, rho)) = across.checked_direction() else {
         return [None, None];
     };
-    let ruling = |origin, dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir }));
+    let ruling = |origin, dir| Curve3::Line(at_its_stored_point(geom::Line { origin, dir }));
     // The column, and the parallel's radius and its height along the axis.
     let (column, (radius, height)) = match *surface {
         Surface::Cylinder { radius, .. } => {
@@ -3581,8 +3553,11 @@ fn root_read(
     match verdict {
         C::Fault { what } => RootRead::Fault(what),
         C::Unsupported { what } => RootRead::Unsupported(format!("{}: {what}", at()), None),
-        C::Unread { .. } | C::Unstored { .. } => {
+        C::Unread { .. } | C::Unstored { .. } | C::PathUnread { .. } => {
             RootRead::Unsupported(format!("{}: {verdict}", at()), None)
+        }
+        C::ReturnUnread { spent } => {
+            RootRead::Unsupported(format!("{}: {verdict}", at()), Some(spent))
         }
         // The spline lane's escalation (`root_along`'s three kinds: a
         // tangency's band reading, an end window beside a found root, the
@@ -5493,45 +5468,6 @@ mod tests {
             ),
             "one plane to the file over the lids' run"
         );
-    }
-
-    /// **A line is stored in the session box where the box holds a point
-    /// of it, and as stated otherwise**: bit for bit where its origin is
-    /// in the box; where it is outside, at the line's point nearest the
-    /// world's origin, or at the face of the box where that is outside too;
-    /// as stated where the line passes the box by, askew or along an axis. *Breaks if* the anchor of a line stated in the box
-    /// moves, or a far one is left outside.
-    #[test]
-    fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
-        let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
-            origin: Point3::new(o[0], o[1], o[2]),
-            dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])),
-        };
-        let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
-        let held = |l: geom::Line<f64>| {
-            let h = anchored_by_its_surfaces(l);
-            assert_eq!(carrier_sig(&Curve3::line(l.origin, h.dir)), sig(l));
-            h
-        };
-        for stated in [
-            line([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
-            line([1000.0, -1000.0, 0.0], [1.0, 1.0, 0.0]),
-            line([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-            line([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
-        ] {
-            assert_eq!(sig(held(stated)), sig(stated), "as stated: {stated:?}");
-        }
-        for (o, d, want) in [
-            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
-            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
-            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
-            // Nearest the origin at (1080, 540, 0), past the box.
-            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [1000.0, 700.0, 0.0]),
-        ] {
-            let at = held(line(o, d)).origin;
-            let want = Point3::new(want[0], want[1], want[2]);
-            assert!(at.distance(want) < 1e-12, "{o:?}: held at {at:?}");
-        }
     }
 
     /// **A wrap edge is the surface's own generator through the printed
