@@ -307,3 +307,7 @@ Its two pair groups that had no row now have one:
 - `ssi_hull_sup` against `pcurve_projected_lever` (51): ISOTAIL's
   `limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`,
   which already held it, now with M13's figure.
+
+## 2026-12-24: `cone_on_sphere` parts elsewhere
+
+Its union builds since PR 10471 (it refused when the table above was measured). At its authored point the first parting is now `topo::RimWedgeRead::Radius` (Positive) at `f64` against `geom_brep::TangentRead::DriftCoaxial` (Zero) at `Interval`. The counts were not taken again.

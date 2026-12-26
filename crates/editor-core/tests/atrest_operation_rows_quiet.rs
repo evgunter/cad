@@ -810,7 +810,11 @@ fn rod(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(cx, cy, r, 2, start).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle_split(cx, cy, r, 2, start)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -896,7 +900,7 @@ fn every_refusing_finding_has_a_holding_gap(doc: &ProfileDoc, what: &str) {
 fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(crate::fixture::len2([0.0, -r])),
+        ProgramStep::Start(crate::fixture::len2([0.0, -r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(crate::fixture::len2([0.0, r])),
             b: crate::fixture::scl(1.0),
@@ -914,7 +918,7 @@ fn revolved(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),

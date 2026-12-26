@@ -28,6 +28,17 @@ list of `GeomPred`s that must all hold:
   it, against it (an undercut wall, and the cap at the far end), parallel
   to it (a wall with no draft), or both ways in different parts. It takes
   a set of these. It too can be too close to call.
+- `EdgeTurn` asks how the two faces meet at an edge: convex, as at the
+  outside of a box, concave, as at the foot of a boss, or smooth, as at a
+  fillet's rim or a cylinder's seam. It takes a set of these, so the sharp
+  edges are convex or concave. It reads what the kernel decided when it
+  accepted the body, so it is never too close to call. It refuses where
+  the body has no answer for an edge, naming the first and counting the
+  others. That is ordinary beside a spline face: a loft that wraps one
+  outline onto another has such seams. A predicate earlier in the list
+  that tells those edges from the rest leaves them out unread, where there
+  is one. The other seams of that loft have the same role and the same
+  kinds of face, so there it takes leaving all of its seams out.
 
 The offset is measured from the plane of a planar face *of the body
 itself*, given by name, and a pull is the way such a face faces. So the
@@ -51,9 +62,6 @@ To say where a face is, use an offset, and not the origin that
 `face_frame` and `edge_frame` answer: that is a point of the plane or the
 line that the construction chose, and it need not be on the face.
 
-*Not yet:* asking for the convex edges
-(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
-
 ```
 use pncad::prelude::*;
 use pncad::document::straight;
@@ -72,7 +80,7 @@ let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() });
@@ -151,6 +159,15 @@ assert_eq!(leaning(&[Lean::Against, Lean::Both]), vec![floor.clone()]);
 // What does the pull release? The top and the four walls.
 assert_eq!(leaning(&[Lean::With, Lean::Parallel]).len(), 5);
 
+// KEPT: how the faces meet at an edge. Every edge of a box is convex, so
+// nothing on it is smooth or concave.
+let turning = |turns: &[EdgeTurn]| {
+    let rule = GeomPred::EdgeTurn(EdgeTurnSet::of(turns.iter().copied()));
+    select_where(&ev, cube, &edges, &[rule], &params, tol).expect("a box keeps every answer")
+};
+assert_eq!(turning(&[EdgeTurn::Convex]).len(), 12);
+assert!(turning(&[EdgeTurn::Smooth, EdgeTurn::Concave]).is_empty());
+
 // The comparand of an offset must BE a length.
 assert!(matches!(
     select_where(
@@ -188,7 +205,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(
@@ -255,10 +272,23 @@ assert!(Selector::of(swept).matches(&rim(CapEnd::End)));
 assert!(Selector::of(NamePat::any().node(node).seg(SegPat::any())).matches(&rim(CapEnd::End)));
 assert!(!Selector::of(NamePat::any().node(RecipeNodeId::new(0, 8))).matches(&rim(CapEnd::End)));
 
-// A constrained path matches length for length.
+// A constrained path matches segment for segment.
 assert!(!Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]))
     .matches(&rim(CapEnd::End)));
 ```
+
+The one thing a pattern may leave out is which piece of a thing a name is.
+A loft may build the wall over one drawn side in several pieces, so one side
+may answer with several names. `SegTag::LoftWall` alone matches every piece,
+and `SegTag::RimEdge` every piece of their rims. Write
+`[SegTag::LoftWall, SegTag::SubArc]` for the pieces of the cut arcs alone.
+The joint between two pieces is no piece, and is matched by
+`[SegTag::LoftWall, SegTag::SubArcJoint]`.
+
+Not yet: a rim or a seam that ends where its two faces turn from a convex
+corner to a concave one is also in pieces, and `SegTag::RimEdge` or
+`SegTag::LoftSeam` alone misses those. They end in `SegTag::Fragment`
+(`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
 
 ## Alternatives, and names inside names
 
@@ -358,7 +388,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(
@@ -431,7 +461,8 @@ let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let footprint = |x0: f64, y0: f64, x1: f64, y1: f64| ProfileProgram {
     loops: vec![
         LoopProgram::polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
     ],
     ids: Vec::new(),
     on: None,

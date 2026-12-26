@@ -29,7 +29,7 @@ use common::{annulus, coverage_corpus, profile, rect, rounded_rect, tol};
 use geom_core::{Point2, Sign, Tol};
 use profile::{
     ArcSweep, Center, ConstructedLoop, Decision, DecisionValue, Open, PathError, ReplayErrorKind,
-    ReplayStructure, StructureRefusalKind, replay, replay_guided, replay_recording,
+    ReplayStructure, StructureRefusalKind, replay, replay_guided, replay_recording, start,
 };
 
 /// √3 — the vesica tip's height.
@@ -161,60 +161,25 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
 /// **Every entry verb installs the guide** — the census that keeps the
 /// per-arm convention honest.
 ///
-/// The guide reaches a chain through its core, and only an ENTRY row
-/// mints a core, so exactly the entry rows install it. That is five
-/// hand-written `adopt(guide())` calls today, and a sixth row added
-/// later that mints a core and forgets one would not fail loudly: it
-/// would elaborate under a fresh RECORDING guide, selecting structure
-/// freely while its caller believed it was guided. The driver checks
-/// that invariant directly — a guide no row took is still `Guided` in
-/// its hand after step 0 — and this row is what runs the check across
-/// the whole entry vocabulary instead of on whichever verb a fixture
-/// happened to start with.
+/// The guide reaches a chain through its core, so each row that mints a
+/// core installs it by hand (`adopt(guide())`). A row added later that
+/// mints one and forgets would not fail loudly: it would elaborate under a
+/// fresh RECORDING guide, selecting structure freely while its caller believed
+/// it was guided. The driver checks that invariant directly — a guide no row
+/// took is still `Guided` in its hand after step 0 — and this row is what runs
+/// the check across the whole entry vocabulary instead of on whichever verb a
+/// fixture happened to start with.
 ///
 /// Every row here guides against ITS OWN recorded structure, so the
 /// expected outcome is success; a forgotten install turns that into a
 /// `GuideNotInstalled` refusal, which is the failure this census is
-/// for. `Angle` and `Toward` get authored chains because no corpus
-/// program starts with either.
+/// for.
 #[test]
 fn every_entry_verb_installs_the_guide() {
     use profile::{Step, Verb};
-    use std::f64::consts::FRAC_PI_2;
-
-    // The angle slot is written out because `line` is a method of a tip
-    // with a bound angle alone.
-    let tail_from_directed = |chain: profile::PartialPath<f64, _, profile::path::HasAng>| {
-        chain
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .turn(FRAC_PI_2, Tol::witness())
-            .expect("turn")
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .turn(FRAC_PI_2, Tol::witness())
-            .expect("turn")
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .line_to(profile::Start, Tol::witness())
-            .expect("close")
-            .program
-    };
-    let angle_first = tail_from_directed(
-        Open.angle(0.0)
-            .at(Point2::new(0.0, 0.0), Tol::witness())
-            .expect("Angle then At binds"),
-    );
-    let toward_first = tail_from_directed(
-        Open.toward(1.0, 0.0, Tol::witness())
-            .expect("Toward binds at entry")
-            .at(Point2::new(0.0, 0.0), Tol::witness())
-            .expect("then At"),
-    );
 
     let mut seen: Vec<Verb> = Vec::new();
-    let mut rows: Vec<Vec<Step<f64>>> = vec![angle_first, toward_first];
-    rows.extend(coverage_corpus().into_iter().map(|c| c.program));
+    let rows: Vec<Vec<Step<f64>>> = coverage_corpus().into_iter().map(|c| c.program).collect();
     for (i, program) in rows.iter().enumerate() {
         let entry = program
             .first()
@@ -232,9 +197,7 @@ fn every_entry_verb_installs_the_guide() {
     }
     // The census half: every verb an entry row can bind is represented.
     for want in [
-        Verb::At,
-        Verb::Angle,
-        Verb::Toward,
+        Verb::Start,
         Verb::ArcFillet,
         Verb::ArcFilletArc,
         Verb::Circle,
@@ -710,8 +673,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
     use geom_core::{Interval, Real};
     use profile::{ArcData, Step};
     let t = tol();
-    let program = Open
-        .at(Point2::new(0.0, 0.0))
+    let program = start(Point2::new(0.0, 0.0))
         .arc_to(
             Center {
                 c: Point2::new(1.0, 0.0),
@@ -953,8 +915,7 @@ fn a_record_with_an_extra_radius_emission_refuses_at_its_shape() {
 #[test]
 fn a_guided_pass_reproduces_and_checks_an_arrival_carrier_emission() {
     use profile::{ArcSide, Radius, RadiusRole, Start, Sweep};
-    let three = Open
-        .at(Point2::new(0.0, 0.0))
+    let three = start(Point2::new(0.0, 0.0))
         .angle(0.0, tol())
         .unwrap()
         .line(4.0, tol())

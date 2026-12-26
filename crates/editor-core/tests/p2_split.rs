@@ -2286,7 +2286,7 @@ fn nested_copy(p: &Parts, label: &str) -> (ProfileDoc, [RecipeNodeId; 6], VarId,
 
 /// `name` given to the anonymous pick `read` mints when the product slot
 /// reads it, the slot then set back to what it read.
-fn named_pick(
+pub(crate) fn named_pick(
     doc: ProfileDoc,
     read: editor_core::Operand,
     name: &'static str,

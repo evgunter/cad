@@ -69,7 +69,9 @@ fn part() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap(),
+                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                    .unwrap()
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -144,7 +146,7 @@ fn a_parents_held_name_follows_its_step_across_a_pin_update() {
         Some(Node::Profile(p)) => p.kept_in_place().remove(0),
         other => panic!("the part's profile: {other:?}"),
     };
-    // The new leg is step 2 of the six: `at`, `line_to(2,0)`, the new
+    // The new leg is step 2 of the six: `start`, `line_to(2,0)`, the new
     // `line_to(3,1)`, then the four old ones' remainder.
     let mut ids = kept;
     ids.insert(2, None);
@@ -154,7 +156,8 @@ fn a_parents_held_name_follows_its_step_across_a_pin_update() {
             node: profile,
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (3.0, 1.0), (2.0, 2.0), (0.0, 2.0)])
-                    .unwrap(),
+                    .unwrap()
+                    .into(),
             ],
             ids: vec![ids],
             fresh: Vec::new(),
@@ -241,7 +244,7 @@ fn with_leg(base: &ProfileDoc, profile: RecipeNodeId, at: usize, corner: (f64, f
         base,
         &DocEdit::SetProgram {
             node: profile,
-            loops: vec![LoopProgram::polygon(corners).unwrap()],
+            loops: vec![LoopProgram::polygon(corners).unwrap().into()],
             ids: vec![ids],
             fresh: Vec::new(),
         },

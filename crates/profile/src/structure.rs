@@ -438,9 +438,10 @@ impl RoleList {
     pub const fn of(verb: crate::Verb) -> Self {
         use crate::Verb as V;
         match verb {
-            V::At | V::Angle | V::Toward | V::Tangent | V::Cusp | V::Turn => Self::Bind,
+            V::Start | V::At | V::Angle | V::Toward | V::Tangent | V::Cusp | V::Turn => Self::Bind,
             V::Line
             | V::LineTo
+            | V::LineToCoordinate
             | V::ArcTo
             | V::EllipseTo
             | V::ArcOnto

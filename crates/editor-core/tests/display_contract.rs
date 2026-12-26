@@ -475,6 +475,8 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         | SelectRefusal::Unreadable { .. }
         | SelectRefusal::OffsetUnread { .. }
         | SelectRefusal::LeanUnread { .. }
+        | SelectRefusal::TurnUnread { .. }
+        | SelectRefusal::NoTurnAsked
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
         | SelectRefusal::NotALength { .. }
@@ -501,6 +503,8 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "Unreadable",
             "OffsetUnread",
             "LeanUnread",
+            "TurnUnread",
+            "NoTurnAsked",
             "NotAPlane",
             "FaceUnresolved",
             "NotALength",
@@ -575,6 +579,25 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: editor_core::LeanUnread::Kind(geom::SurfaceKind::Nurbs),
             },
             vec!["the end cap", "node 000000000007", "leans is not bounded"],
+        ),
+        (
+            SelectRefusal::TurnUnread {
+                name: Box::new(face_name()),
+                others: 2,
+                error: editor_core::TurnUnread::Unclassed,
+            },
+            vec![
+                "the end cap",
+                "node 000000000007",
+                "turns is not known",
+                "along the whole edge",
+                "2 others of the edges asked about are the same",
+                "earlier in the query, where there is one",
+            ],
+        ),
+        (
+            SelectRefusal::NoTurnAsked,
+            vec!["turn no way at all", "convex, smooth and concave"],
         ),
         (
             SelectRefusal::NotAPlane {
@@ -2931,7 +2954,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
 /// verb's: `profile`'s `ReplayError` does, for its own reader.
 #[test]
 fn a_program_fault_states_where_its_step_order_fails() {
-    let order = profile::OrderFault::FarEndAnchorWithoutFillet;
+    let order = profile::OrderFault::NoFirstLeg;
     let cases = [
         (
             ProgramRefusal::Transition {
@@ -2949,7 +2972,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
                 kind: order.kind(),
                 rendered: order.to_string(),
             },
-            vec!["loop 1 step 3", "no fillet is open here"],
+            vec!["loop 1 step 3", "nothing is drawn yet"],
         ),
         (
             ProgramRefusal::Trace(editor_core::TraceRefusal {

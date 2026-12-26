@@ -27,7 +27,7 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> (ProfileDoc, Recip
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -60,7 +60,7 @@ fn half_disc() -> (ProfileDoc, RecipeNodeId) {
         b: scl(1.0),
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -5.0])),
+        ProgramStep::Start(len2([0.0, -5.0])),
         ProgramStep::ArcTo(arc),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
