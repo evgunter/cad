@@ -4275,12 +4275,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // opaque `copysign` atom is never minted (`manifest`
             // carries the predicate, the two identities and the
             // signed-zero edge that makes the predicate STRICT).
-            if node.op == SymOp::Copysign
-                && f_sign
-                && manifest::positive(b, sess)
-                && let Some(m) = manifest::magnitude(a, sess)
-            {
-                return Some(m);
+            if node.op == SymOp::Copysign && f_sign && manifest::positive(b, sess) {
+                return Some(manifest::magnitude(a, sess));
             }
             // The same rule's NEGATIVE arm: `copysign(Y, X) = −|Y|`
             // wherever the form of `X` is manifestly NEGATIVE (the
@@ -4288,8 +4284,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             if node.op == SymOp::Copysign
                 && f_sign
                 && manifest::negative(b, sess)
-                && let Some(m) = manifest::magnitude(a, sess)
-                && let Some(m) = m.neg()
+                && let Some(m) = manifest::magnitude(a, sess).neg()
             {
                 return Some(m);
             }

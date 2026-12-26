@@ -10,9 +10,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use k_lint::EXPECTED_HEADER as HEADER;
 use std::process::{Command, Output};
-
-const HEADER: &str = "shape,predicate,margin,band_zero,band_escalate,outcome";
 
 /// Writes `text` to a uniquely named file under the test's scratch dir
 /// and returns the path.
