@@ -238,7 +238,7 @@ pub fn rectangle_chain(origin: [f64; 2], w: f64, h: f64) -> pncad::trace::Chain 
 /// elsewhere moves `origin`.
 pub fn rectangle(origin: [f64; 2], w: f64, h: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![rectangle_loop(origin, w, h)],
+        loops: vec![rectangle_loop(origin, w, h).into()],
         ids: Vec::new(),
         on: None,
     })
@@ -590,7 +590,11 @@ pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Re
         &doc,
         Node::Profile(ProfileProgram {
             loops: [OUTER, BORE]
-                .map(|r| LoopProgram::circle(0.0, 0.0, r).expect("a finite circle"))
+                .map(|r| {
+                    LoopProgram::circle(0.0, 0.0, r)
+                        .expect("a finite circle")
+                        .into()
+                })
                 .into(),
             ids: Vec::new(),
             on: None,
@@ -646,7 +650,10 @@ fn circle_loop(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
 pub fn tube_section(centre: [f64; 2]) -> AuthoredNode {
     let [bore, outer] = TUBE_RADII;
     Node::Profile(ProfileProgram {
-        loops: vec![circle_loop(centre, outer), circle_loop(centre, bore)],
+        loops: vec![
+            circle_loop(centre, outer).into(),
+            circle_loop(centre, bore).into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -725,7 +732,11 @@ pub fn boss_on_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeI
     let (doc, disc) = inserted(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, BOSS_RADIUS).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle(0.0, 0.0, BOSS_RADIUS)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

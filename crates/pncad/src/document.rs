@@ -691,7 +691,7 @@ pub use topo::coincidence;
 // `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
 // the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    CanonicalSegment, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
     TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,

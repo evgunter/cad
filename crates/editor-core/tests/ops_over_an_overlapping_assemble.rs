@@ -652,7 +652,9 @@ fn rod_and_block(name: &str) -> (ProfileDoc, RecipeNodeId) {
         doc,
         Node::Profile(editor_core::ProfileProgram {
             loops: vec![
-                editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0).expect("a circle"),
+                editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0)
+                    .expect("a circle")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -1392,7 +1394,7 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
         let (doc, circle) = insert(
             doc,
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle.expect("a circle")],
+                loops: vec![circle.expect("a circle").into()],
                 ids: Vec::new(),
                 on: None,
             }),

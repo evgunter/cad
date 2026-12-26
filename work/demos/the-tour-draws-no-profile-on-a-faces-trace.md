@@ -2,10 +2,12 @@
 id: the-tour-draws-no-profile-on-a-faces-trace
 kind: issue
 title: The tour draws no profile on a face's trace: pncad::trace is used by no demo
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-26
+pr: 11496
 ---
 
 
@@ -43,3 +45,17 @@ reason to pick a different scene.
 
 Two sentences checked. A search of `demos/` for `drawn_profile`, `onto_trace` and `pncad::trace` still finds nothing. But `crates/pncad/tests/all.rs` is no longer the only caller outside the crate: the viewer calls it too, `Chain::of_steps(..).onto_trace(..)` in `crates/viewer/src/sketch.rs`, and `chain_loops` and `sketch_trace` in `crates/viewer/src/session.rs`.
 So a worked use of the door exists to copy from, and what is missing is the scene alone.
+
+## Closed
+
+Option 1. The `clevis` (`demos/tour/src/clevis.rs`, `ear_outline`) sketches
+its ear on a plane of the foot's space, with its sides drawn down to the
+trace of the foot's top, where the ear was typed at the foot's height and
+slid there. The foot's height is a variable, and the stop thins it in one
+edit: the ears still stand on the foot, at the closed form for that
+height. The hub is drawn on the ear's outer face with `draw_on_face`.
+
+One finding: `work/refs/an-extrudes-side-wall-has-no-name-door.md`. The
+ear cannot be drawn this way in Python yet, since a Python `Chain` cannot
+close on a smooth seam
+(`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2).
