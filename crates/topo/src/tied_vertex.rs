@@ -1811,11 +1811,21 @@ mod into_corner_rows {
         face: impl Fn(fn(Vec3<f64>) -> Vec3<f64>) -> FaceBend<T>,
         bend: Vec3<f64>,
     ) -> Option<Result<Sign, IntoCornerRefused>> {
+        read_beside::<T>(pose, face, bend, 0.83)
+    }
+
+    /// As [`read`], the corner's two sides `sides` long.
+    fn read_beside<T: Decide>(
+        pose: fn(Vec3<f64>) -> Vec3<f64>,
+        face: impl Fn(fn(Vec3<f64>) -> Vec3<f64>) -> FaceBend<T>,
+        bend: Vec3<f64>,
+        sides: f64,
+    ) -> Option<Result<Sign, IntoCornerRefused>> {
         let (d, n) = frame();
         let across = n.cross(d);
         let edge = side::<T>(1, pose(d), pose(bend), 0.83);
-        let a = side::<T>(2, pose(d * 0.5 + across), Vec3::zero(), 0.83);
-        let b = side::<T>(3, pose(d * 0.5 - across), Vec3::zero(), 0.83);
+        let a = side::<T>(2, pose(d * 0.5 + across), Vec3::zero(), sides);
+        let b = side::<T>(3, pose(d * 0.5 - across), Vec3::zero(), sides);
         bend_off(
             pose(n).map(T::from_f64),
             face(pose),
@@ -1893,6 +1903,35 @@ mod into_corner_rows {
                 assert!(
                     matches!(hugging, Some(Err(IntoCornerRefused::InBand(_)))),
                     "{what}, {pose}: {hugging:?}"
+                );
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A bend is levered at the corner's shorter sides.** An arc off a
+    /// plane face whose sagitta at `0.01` is the band's midpoint reads its
+    /// side where the corner's sides are as long as the edge, `0.83`, and
+    /// refuses in band where they are `0.01`: the face is not known to
+    /// run past its corner's sides. Red if the bend is levered at the
+    /// edge's own extent alone.
+    #[test]
+    fn a_bend_is_levered_at_the_corners_shorter_sides() {
+        fn at<T: Decide>(what: &str) {
+            let mid = 0.5 * (band().zero() + band().escalate());
+            let k = 2.0 * mid / (0.01 * 0.01);
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                assert_eq!(
+                    read_beside::<T>(map, |_| FaceBend::Plane, n * k, 0.83),
+                    Some(Ok(Sign::Positive)),
+                    "{what}, {pose}: long sides"
+                );
+                let short = read_beside::<T>(map, |_| FaceBend::Plane, n * k, 0.01);
+                assert!(
+                    matches!(short, Some(Err(IntoCornerRefused::InBand(_)))),
+                    "{what}, {pose}: short sides, {short:?}"
                 );
             }
         }
