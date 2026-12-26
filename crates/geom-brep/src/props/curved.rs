@@ -2569,8 +2569,10 @@ fn cylinder_holes<T: Decide>(
 /// (`FaceRead::RingWinding`), each read as its mean width `2·A/P`: an
 /// `(area, length)` pair in m² and m, the length an upper bound on the
 /// boundary's. A hole wound the same way would be ADDED to the face's
-/// area, silently ([`PropsError::RingWoundWithFace`]); a whole or a
-/// hole of no width is a degenerate face.
+/// area, silently ([`PropsError::RingWoundWithFace`]). A whole of no
+/// width is a degenerate face. A hole of no width winds no way and takes
+/// nothing out: it runs out along an edge and back, a zero-area ring, which
+/// the face carries where its body's material parts along a line in it.
 ///
 /// The rotational lane reads its rings through this same decision at
 /// the interval scalar (`quad::rotational_cut_face_rounds`), where an
@@ -2601,7 +2603,11 @@ fn require_holes_against<T: Decide>(
 ) -> Result<(), PropsError> {
     for &hole in holes {
         let side = mean_width_side(FaceRead::RingWinding, hole, band)?;
-        if side == Sign::Zero || whole == Sign::Zero {
+        // A hole of no width bounds nothing that the band tells.
+        if side == Sign::Zero {
+            continue;
+        }
+        if whole == Sign::Zero {
             return Err(PropsError::DegenerateFace);
         }
         if side == whole {

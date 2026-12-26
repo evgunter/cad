@@ -90,12 +90,8 @@
 //! one edge: an edge one of whose faces is tangent to the face leaves a
 //! cusp per edge, whose reading on a line of coincident edges is not
 //! built ([`EdgeInFaceGap::Tangent`]). On a curved face the partings
-//! build where, all made, they divide it, each edge's two copies
-//! bounding two of its faces, or leave a slit of its outline
-//! ([`slits`]); one that leaves a zero-area ring
-//! there, which is not measured, refuses ([`EdgeInFaceGap::CurvedFace`]),
-//! as does a division into two pieces of the result that touch only
-//! along it, whose curved faces the census does not read
+//! build as on a plane, but for a division into two pieces of the result
+//! that touch only along it, whose curved faces the census does not read
 //! ([`EdgeInFaceGap::PartsTouch`]). An arc's
 //! two coincident edges, or a line's on a curved floor, are recorded, an
 //! edge–edge record citing the parting's own row of the edge lying in
@@ -245,16 +241,6 @@ pub enum EdgeInFaceGap {
     /// (D1's doubled cusp), whose reading on a line of coincident edges
     /// is not built.
     Tangent,
-    /// The face is no plane, and the partings in it, all made, leave a
-    /// zero-area ring there, or a slit of one of its holes, rather than
-    /// divide it or slit its outline ([`slits`]): the edge's
-    /// two copies bound one face. A slit of the outline is measured and
-    /// meshes (the chart lane takes a
-    /// face that passes one point at two vertices); a zero-area ring is
-    /// not measured by the curved mass-properties lane
-    /// (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
-    /// It retires when that row closes: the parting itself builds there.
-    CurvedFace,
     /// Which side of a closed edge inside the face the disc it parts off
     /// lies on is not read: a side reads zero within the band (an edge
     /// whose reach is the band's order, or an outline vertex on the
@@ -394,11 +380,6 @@ impl EdgeInFaceGap {
                 "one of the edge's faces is tangent to the face along it, so each of the two \
                  edges would bound a cusp, which the reading of a line of coincident edges does \
                  not cover"
-            }
-            Self::CurvedFace => {
-                "the parting would leave a zero-area ring in the curved face, or a slit of a hole of \
-                 it, and a zero-area ring in a curved face is not measured \
-                 (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`)"
             }
             Self::DiscSide => {
                 "which side of the closed edge lying in the face the disc it bounds lies on reads \
@@ -703,8 +684,6 @@ where
         if let Some(divided) = p.parted.divided {
             read_back.minted_face((divided, face))?;
         }
-        // Read once every parting is made: a slit one makes in a curved
-        // face, a later one ending on it may close into a division.
         if curved_floor {
             curved.push((p.parted.kept, p.parted.minted, floor));
         }
@@ -742,22 +721,6 @@ where
             divided_faces.insert(face);
         }
         parted.push(p.parted);
-    }
-    // A zero-area ring in a curved face is not measured
-    // (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`):
-    // the partings there build only where, all made, the two edges of
-    // each bound two faces of its surface, which the face is divided into,
-    // or are a slit of the one face's outline.
-    let twinned: BTreeSet<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
-    for &(kept, minted, surface) in &curved {
-        let [a, b] = floors(body, [kept, minted], surface);
-        if a == b && !slits(body, a, [kept, minted], &twinned) {
-            return Err(BooleanError::EdgeInFace {
-                edge: kept,
-                face: a,
-                gap: EdgeInFaceGap::CurvedFace,
-            });
-        }
     }
     // A crossing no parting joined leaves two vertices where the material
     // is one cone. A division's crossing is joined by the parting of a
@@ -901,26 +864,6 @@ where
     }
     read_back.debug_every_cell_reads_back(body);
     Ok((parted, kept))
-}
-
-/// Whether the two edges of a parting, both bounding `face`, are a slit of its
-/// outline: they run on one loop, the face's outer one, which bounds more than
-/// the edges partings made (`twinned`).
-fn slits<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    edges: [EdgeKey; 2],
-    twinned: &BTreeSet<EdgeKey>,
-) -> bool {
-    let outline = proven(&body.faces, face, EntityId::Face).outer;
-    let on_outline: BTreeSet<EdgeKey> = body
-        .proven_face(face)
-        .edges()
-        .into_iter()
-        .filter(|e| half(body, e.half).parent_loop == outline)
-        .map(|e| e.edge)
-        .collect();
-    edges.iter().all(|e| on_outline.contains(e)) && !on_outline.is_subset(twinned)
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds

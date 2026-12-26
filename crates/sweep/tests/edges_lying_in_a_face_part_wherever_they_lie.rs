@@ -584,15 +584,16 @@ fn turned_v(pts: &[(f64, f64)], turn: f64) -> AtRestBody<f64> {
 }
 
 /// **An arc resting in a bore's wall, or in a spherical floor, builds every
-/// op but its ring and the sphere's slit.** The slab is a 270°
+/// op but the sphere's `A ∖ B`.** The slab is a 270°
 /// revolve about `y` whose inner wall is the cylinder `r = .5` or the
 /// sphere `|p| = 2`, less a V whose tip arc lies on it. With the V inside the
 /// slab's turn (60°) `A ∖ B` leaves the arc a ring of no area in the wall, and
-/// refuses `CurvedFace`. With the V leaving through the slab's end face (−20°)
-/// it is a slit of the wall's outline: it builds on the cylinder, and on the
-/// sphere the finish refuses it, whose measure reads the slit's tip as a cusp.
+/// with the V leaving through the slab's end face (−20°) a slit of the wall's
+/// outline. Both build on the cylinder. On the sphere the finish refuses them,
+/// whose measure reads the tip as a cusp
+/// (`work/nearpoint/a-sphere-face-with-a-zero-angle-corner-refuses-its-measure.md`).
 #[test]
-fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_ring() {
+fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_the_spheres_cut() {
     let profile = |pts: Vec<(Point2<f64>, f64)>| {
         finished(
             "the slab",
@@ -636,22 +637,14 @@ fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_ring() {
             let v = turned_v(&v, turn);
             for (op, _) in OPS {
                 let cut = format!("{what}, the V turned {turn}°, {op}");
-                let slit = op == "A ∖ B" && turn < 0.0;
+                let cut_on_a_sphere = op == "A ∖ B" && what == "the spherical floor";
                 match (op, run(op, slab, &v)) {
-                    (
-                        "A ∖ B",
-                        Err(BooleanError::EdgeInFace {
-                            gap: topo::EdgeInFaceGap::CurvedFace,
-                            ..
-                        }),
-                    ) if turn > 0.0 => {}
                     (_, Err(BooleanError::ResultInvalid { findings }))
-                        if slit
-                            && what == "the spherical floor"
+                        if cut_on_a_sphere
                             && findings.as_slice().iter().all(|f| {
                                 matches!(f, topo::ValidationError::VolumeUncomputable { .. })
                             }) => {}
-                    (op, Ok(BooleanResult::Body(r))) if op != "A ∖ B" || slit => {
+                    (_, Ok(BooleanResult::Body(r))) => {
                         if let Err(e) = topo::validate_geometric(&r.body, tol()) {
                             wrong.push(format!("{cut}: tier 3: {e:?}"));
                         }

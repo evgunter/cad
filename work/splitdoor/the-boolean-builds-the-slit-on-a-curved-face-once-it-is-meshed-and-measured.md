@@ -2,11 +2,12 @@
 id: the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured
 kind: issue
 title: Build the slit form on a curved face, retiring EdgeInFaceGap::CurvedFace, once the walk meshes it and props measure its ring
-status: parked
+status: closed
 opened: 2026-10-30
+closed: 2026-12-26
+branch: splice/span-lies
 priority: P2
 cost: E
-blocked_on: [a-zero-area-ring-in-a-cylinder-face-measures-degenerate]
 ---
 
 
@@ -116,3 +117,14 @@ A slit of a **sphere's** face is refused at the finish instead:
 the slit's tip as a cusp (`edges_lying_in_a_face_part_wherever_they_lie.rs`
 `an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_ring`, the V
 turned −20°). That is owed with the ring.
+
+## 2026-12-26 — closed: the ring builds too, and the gate is gone (SPLICE)
+
+Built at their closed forms with tiers 3 and 3′, each with one edge–edge record
+for each parted edge: `a_ruling_through_a_box_corner_edge.rs`, `w ∖ b` at all twelve
+edges and with the post; `a_ruling_lying_on_a_wall.rs`, `t ∖ b` inside one
+face, at `(10, 19, 12, 1)`; `verbs_ga_r2_probes.rs`, `p ∖ b` at
+`4π − 2·√0.91·0.36`; and a V's arc inside a bore's wall
+(`edges_lying_in_a_face_part_wherever_they_lie.rs`). The sphere's slit and ring
+are left, and are
+`work/nearpoint/a-sphere-face-with-a-zero-angle-corner-refuses-its-measure.md`'s.

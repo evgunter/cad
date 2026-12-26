@@ -125,7 +125,7 @@ type Census = (usize, usize, usize, usize);
 type Want = Option<(Census, [usize; 6])>;
 
 /// **The prism's edge on the wall builds every op undeclared**, but
-/// `t ∖ b` inside one face and on a seam ruling. Two
+/// `t ∖ b` on a seam ruling. Two
 /// poses off the seam rulings (`0.3` and `0.5` rad) and the two seam
 /// rulings themselves (`0` and `π`), each with the edge inside one wall
 /// face (`z ∈ [0.5, 1.5]`) and across the top rim (`z ∈ [1, 3]`).
@@ -134,9 +134,7 @@ type Want = Option<(Census, [usize; 6])>;
 /// empty, and `t ∖ b` the tube with a prism-shaped void that touches
 /// the wall along the edge, the void's two faces leaving it into the
 /// wall's material. Off a seam ruling the edge is two, a ring of no area
-/// in the wall, which refuses `EdgeInFace` (`CurvedFace`); the census
-/// and the v-f rests it pinned are owed back with the ring
-/// (`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`).
+/// in the wall, recorded as one edge–edge pair.
 /// Across the rim, the prism's part above `z = H` is `b ∖ t`, and
 /// `t ∖ b` is a notch whose edge runs down the wall from the rim: off a
 /// seam ruling two edges, a slit of the curved wall, recorded as one
@@ -148,7 +146,7 @@ type Want = Option<(Census, [usize; 6])>;
 /// edge-edge records it pinned against the ruling, with the re-pairing
 /// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
 #[test]
-fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
+fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_the_cut_on_a_seam() {
     let tol = Tol::witness();
     let t = rod_z(0.0, H);
     let tube = PI * R * R * H;
@@ -157,8 +155,10 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
     for turn in [0.3, 0.5, 0.0, PI] {
         let on_seam = turn == 0.0 || turn == PI;
         // `[∪, t ∖ b, b ∖ t, ∩]` inside one face, then across the rim. A
-        // `t ∖ b` that refuses (below) holds nothing here.
-        let inside: [Want; 4] = [Some(((4, 6, 4, 1), nothing)), None, None, prism];
+        // `t ∖ b` that refuses (below) holds nothing here. Off a seam ruling
+        // the void's edge is two, recorded as one pair.
+        let ring = (!on_seam).then_some(((10, 19, 12, 1), [0, 0, 0, 1, 0, 0]));
+        let inside: [Want; 4] = [Some(((4, 6, 4, 1), nothing)), ring, None, prism];
         // On a seam ruling the prism's edge meets the rim at the tube's
         // own rim vertex, one vertex fewer.
         let rim = if on_seam {
@@ -190,19 +190,6 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
             ];
             for ((op, r), (want, volume)) in six(&t, &b).into_iter().zip(wants) {
                 let label = format!("turn {turn}, {extent}: {op}");
-                if !on_seam && extent == "inside" && op == "t ∖ b" {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(BooleanError::EdgeInFace {
-                                gap: topo::EdgeInFaceGap::CurvedFace,
-                                ..
-                            })
-                        ),
-                        "{label}: {r:?}, not the curved face's refusal"
-                    );
-                    continue;
-                }
                 if on_seam && op == "t ∖ b" {
                     assert!(
                         matches!(
@@ -326,15 +313,8 @@ fn a_leaned_edge_lies_on_the_wall_where_the_band_holds_it() {
                     }
                     Ok(BooleanResult::Empty) => 0.0,
                     Err(e) => {
-                        let ring = matches!(
-                            e,
-                            BooleanError::EdgeInFace {
-                                gap: topo::EdgeInFaceGap::CurvedFace,
-                                ..
-                            }
-                        );
                         let decided = k.abs() > 10.0 && z0 == 0.5;
-                        assert!(!decided || op == "t ∖ b" && ring, "{label}: {e:?}");
+                        assert!(!decided, "{label}: {e:?}");
                         continue;
                     }
                 };

@@ -602,54 +602,82 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
     }
 }
 
+/// A drum of radius 1 m and a metre tall about the `y` axis.
+fn drum(tol: Tol) -> AtRestBody<f64> {
+    let outline = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    finished(
+        "the drum",
+        revolved_about_y(outline, Revolution::Full, tol),
+        tol,
+    )
+}
+
+/// A 0.2 × 0.2 × 0.3 m block with a corner at `(1 + out, 0, 0)`, beside a
+/// drum's bottom rim. Its long edge goes `down` the `y` axis (or up it, where
+/// that is −1), off it by `slope`, and an edge of its end face leaves the
+/// corner `off` radians from the rim's tangent, one `way` along it or the
+/// other.
+fn cornered(out: f64, [off, slope]: [f64; 2], [down, way]: [f64; 2], tol: Tol) -> AtRestBody<f64> {
+    let turn = way * core::f64::consts::FRAC_PI_2 + off;
+    let d = Vec3::new(-slope, -down, 0.0).normalize();
+    let x = Vec3::new(-down, slope, 0.0).normalize();
+    let u = x * turn.cos() + d.cross(x) * turn.sin();
+    let stand = Affine3 {
+        linear: Mat3::from_cols(u, d.cross(u), d),
+        translation: Vec3::new(1.0 + out, 0.0, 0.0),
+    };
+    let section = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    let stand = geom_core::test_support::rigid(&stand, tol);
+    let block = topo::transform_rigid(&prism_at(section, 0.0, 0.3, tol), &stand);
+    finished("the block", block.unwrap(), tol)
+}
+
 /// **A block whose corner is on a drum's bottom rim builds, however near the
-/// rim's tangent its end face's edge leaves**: the corner at `(1, 0, 0)`, the
-/// block below the drum, its long edge `slope` off the drum's axis, and the end
-/// face's edge `10√ε` and `30√ε` off the rim's tangent. It leaves the bottom's
-/// plane slowly, so near the corner it is on the plane while it runs beside the
-/// rim. The two solids touch at the corner: `A ∪ B` is their sum, and `A ∖ B`
-/// the drum.
+/// rim's tangent its end face's edge leaves**: the block below the drum, its
+/// corner on the rim or `0.3·ε` in from it, and the end face's edge 6 to 30
+/// `√ε` off the rim's tangent. It leaves the bottom's plane slowly, so near the
+/// corner it is on the plane while it runs beside the rim, and from inside it
+/// crosses the rim again. The two solids touch at the corner: `A ∪ B` is their
+/// sum, and `A ∖ B` the drum.
 ///
-/// Red where the edge's stretch on the plane is read against the rim, which the
-/// pair's reading leaves unread, though the end's meeting is the corner's own.
+/// Red where what is not read of the rim past the corner refuses, though the
+/// end's meeting is the corner's own; and red where the rim is not read again
+/// as far as a corner's root, or the second crossing is taken for another
+/// meeting than the corner's.
 #[test]
 fn a_block_cornered_on_a_rim_builds_beside_the_rims_tangent() {
     let tol = Tol::witness();
-    let corners = |of: &[(f64, f64)]| -> Vec<_> {
-        of.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect()
-    };
-    let drum = corners(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
-    let drum = revolved_about_y(drum, Revolution::Full, tol);
-    let drum = finished("the drum", drum, tol);
+    let (root, zero) = (tol.eps().sqrt(), Band::linear(tol).unwrap().zero());
+    let drum = drum(tol);
     let mut lost = Vec::new();
-    for (off, slope) in [(10.0, 0.1), (30.0, 0.01)] {
-        let turn = core::f64::consts::FRAC_PI_2 + off * tol.eps().sqrt();
-        let d = Vec3::new(-slope, -1.0, 0.0).normalize();
-        let x = Vec3::new(-1.0, slope, 0.0).normalize();
-        let u = x * turn.cos() + d.cross(x) * turn.sin();
-        let stand = Affine3 {
-            linear: Mat3::from_cols(u, d.cross(u), d),
-            translation: Vec3::new(1.0, 0.0, 0.0),
-        };
-        let section = corners(&[(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]);
-        let block = topo::transform_rigid(
-            &prism_at(section, 0.0, 0.3, tol),
-            &geom_core::test_support::rigid(&stand, tol),
-        );
-        let block = finished("the block", block.unwrap(), tol);
+    for (off, slope, way, inside) in [
+        (10.0, 0.1, 1.0, 0.0),
+        (30.0, 0.01, 1.0, 0.0),
+        (5.748_754_756_470_137, 0.020_332_924_041_257_13, 1.0, 0.0),
+        (100.0, 0.1, 1.0, 0.3),
+        (100.0, 0.1, -1.0, 0.3),
+        (1000.0, 0.1, 1.0, 0.3),
+        (1000.0, 0.1, -1.0, 0.3),
+    ] {
+        let block = cornered(-inside * zero, [off * root, slope], [1.0, way], tol);
         let pi = core::f64::consts::PI;
         for (op, got, want) in [
             ("A+B", topo::union(&drum, &block, tol), pi + 0.012),
             ("B+A", topo::union(&block, &drum, tol), pi + 0.012),
             ("A-B", topo::subtract(&drum, &block, tol), pi),
         ] {
+            let at = format!("{off}√ε, {slope}, {way}, {inside}ε in, {op}");
             match got {
                 Ok(BooleanResult::Body(got)) => {
                     let got = topo::test_support::pinned_volume("the result", &got.body, tol);
                     let off_by = (got.volume - want).abs();
-                    assert!(off_by < 1e-9, "{off}, {slope}, {op}: off by {off_by}");
+                    assert!(off_by < 1e-9, "{at}: off by {off_by}");
                 }
-                other => lost.push(format!("{off}√ε, {slope}, {op}: {other:?}")),
+                other => lost.push(format!("{at}: {other:?}")),
             }
         }
     }

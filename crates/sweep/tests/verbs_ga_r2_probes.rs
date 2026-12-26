@@ -187,11 +187,9 @@ fn r2_a_spun_steinmetz_builds_with_the_partner_seam_through_the_nodes() {
 /// closed form, valid at tiers 3 and 3′. `p ∖ b` is the pipe with a
 /// box-shaped void resting on the wall along the four rulings: each
 /// ruling's material is two wedges with the wall between them, which a
-/// zero-area ring of the wall carries (`crates/topo/README.md` tier 3),
-/// and the Boolean refuses that parting on a curved face typed
-/// (`EdgeInFaceGap::CurvedFace`) rather than ship the one edge.
+/// zero-area ring of the wall carries (`crates/topo/README.md` tier 3).
 #[test]
-fn r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_typed() {
+fn r2_a_box_with_on_carrier_rulings_builds_every_op() {
     let tol = Tol::witness();
     let x = (1.0f64 - 0.09).sqrt();
     let p = finished("the pipe", cyl(0.0, 0.0, 1.0, -2.0, 2.0), tol);
@@ -203,12 +201,15 @@ fn r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_t
     let (pipe, boxed) = (PI * 4.0, 2.0 * x * 0.6 * 0.6);
     let whole = Some((pipe, (4, 6, 4, 1), [0, 0]));
     let common = Some((boxed, (6, 12, 8, 1), [0, 0]));
+    // Each ruling two edges.
+    let void = Some((pipe - boxed, (10, 22, 12, 1), [0, 0]));
     for (op, r, want) in [
         ("p ∪ b", topo::union(&p, &b, tol), whole),
         ("b ∪ p", topo::union(&b, &p, tol), whole),
         ("b ∖ p", topo::subtract(&b, &p, tol), None),
         ("p ∩ b", topo::intersect(&p, &b, tol), common),
         ("b ∩ p", topo::intersect(&b, &p, tol), common),
+        ("p ∖ b", topo::subtract(&p, &b, tol), void),
     ] {
         let bb = match (r, want) {
             (Ok(topo::BooleanResult::Empty), None) => continue,
@@ -246,17 +247,6 @@ fn r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_t
             "{op}: no edge-face or face-face records"
         );
     }
-    let void = topo::subtract(&p, &b, tol);
-    assert!(
-        matches!(
-            void,
-            Err(topo::BooleanError::EdgeInFace {
-                gap: topo::EdgeInFaceGap::CurvedFace,
-                ..
-            })
-        ),
-        "p ∖ b: the rulings' parting on the wall refuses typed: {void:?}"
-    );
 }
 
 /// **Claim 3, the transient chord's certification, re-measured.** The
