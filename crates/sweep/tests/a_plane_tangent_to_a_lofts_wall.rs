@@ -6,13 +6,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::a_touch_on_record_clears_no_more_of_its_wall::bent_tube;
 use core::f64::consts::{PI, TAU};
 use geom_core::{NonzeroSign, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::Section;
 use sweep::test_support::{finished, prism_on, sketch_from_axes, stacked_at};
 use topo::splitting::{SplitPart, split};
-use topo::{AtRestBody, BooleanError, BooleanResult, SplitError, SplitReduceError};
+use topo::{AtRestBody, Body, BooleanError, BooleanResult, SplitError, SplitReduceError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -97,39 +98,44 @@ fn filleted() -> AtRestBody<f64> {
 
 /// A bar on `y = 0` with one spline wall, from the edge at `(0.7, 0)` to
 /// `(1, height)` at `bulge` times a quarter turn's, both as they stand at the
-/// three sections, and from there a flat side to `(top, 1)`.
-fn one_wall(what: &str, height: [f64; 3], bulge: [f64; 3], top: f64) -> AtRestBody<f64> {
+/// three sections.
+fn one_wall(what: &str, height: [f64; 3], bulge: [f64; 3]) -> AtRestBody<f64> {
     lofted(what, [0.0, 1.0, 2.0], |k| {
         let k = k as usize;
         vec![
             ((-1.0, 0.0), 0.0),
             ((0.7, 0.0), bulge[k] * quarter()),
             ((1.0, height[k]), 0.0),
-            ((top, 1.0), 0.0),
+            ((1.0, 1.0), 0.0),
             ((-1.0, 1.0), 0.0),
         ]
     })
 }
 
-/// Which side of `y = 0` each spline wall of `body` with an end on the
-/// tangent edge is read to stand on, `Some(true)` above.
+/// [`sides_of`] the plane `y = 0`.
 fn sides(body: &AtRestBody<f64>) -> Vec<Option<bool>> {
+    sides_of(body, Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0))
+}
+
+/// Which side of the plane through `origin` each spline wall of `body` is
+/// read to stand on, `Some(true)` the one `up` points to.
+fn sides_of(body: &Body<f64>, origin: Point3<f64>, up: Vec3<f64>) -> Vec<Option<bool>> {
     let walls = body.faces().filter(|(_, f)| {
         let kind = body.get_surface(f.surface).map(|s| s.kind());
         kind == Ok(geom::SurfaceKind::Nurbs)
     });
-    let read = |f, y: f64| {
-        let plane = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, y, 0.0));
-        topo::test_support::stands_beside((body, f), plane, tol())
-    };
+    let read = |f, up| topo::test_support::stands_beside((body, f), (origin, up), tol());
     walls
         .map(|(f, _)| {
-            let (up, down) = (read(f, 1.0), read(f, -1.0));
-            assert_eq!(up, down.map(NonzeroSign::flip), "either way up");
-            up.map(|side| side == NonzeroSign::Positive)
+            let (side, other) = (read(f, up), read(f, -up));
+            assert_eq!(side, other.map(NonzeroSign::flip), "either way up");
+            side.map(|side| side == NonzeroSign::Positive)
         })
         .collect()
 }
+
+/// One of a tube's three walls is not shown.
+const LOW: [Option<bool>; 3] = [None, Some(true), Some(true)];
 
 /// [`rounded`] with a round hole through it from top to bottom, whose rim
 /// comes within `gap` of a corner's edge in the plane.
@@ -226,34 +232,34 @@ fn a_wall_stands_on_a_side_only_where_all_of_it_does() {
     step.sort_unstable();
     assert_eq!(step, [None, Some(true)]);
 
-    let one = |what, height, bulge, top| {
-        let bar = one_wall(what, height, bulge, top);
+    let one = |what, height, bulge| {
+        let bar = one_wall(what, height, bulge);
         (sides(&bar), halves(&bar))
     };
-    let (up, got) = one("a wall that rises", [Q, Q, Q], [1.0, 0.8, 1.0], 1.0);
+    let (up, got) = one("a wall that rises", [Q, Q, Q], [1.0, 0.8, 1.0]);
     assert_eq!(up, [Some(true)]);
     assert!(got.is_ok(), "a wall that rises: {got:?}");
 
     // A wall that turns from up to down along its edge.
-    let (turning, got) = one("a wall that turns", [Q, 0.5 * Q, -Q], [1.0, 0.5, -1.0], 1.0);
+    let (turning, got) = one("a wall that turns", [Q, 0.5 * Q, -Q], [1.0, 0.5, -1.0]);
     assert_eq!(turning, [None]);
     assert!(
         matches!(got, Err(SplitReduceError::TangencyUnsupported { .. })),
         "a wall that turns: {got:?}"
     );
 
-    // All its edges stand above the plane or in it, and its middle dips
-    // below.
-    let (dipping, got) = one("a wall that dips", [Q, Q, Q], [1.0, 1.6, 1.0], 1.5);
-    assert_eq!(dipping, [None]);
-    assert!(
-        matches!(got, Err(SplitReduceError::TangencyUnsupported { .. })),
-        "a wall that dips: {got:?}"
-    );
+    // A tube that stands on its rim and comes back down, no edge of it lower
+    // than 0.01 over the plane: its belly clear, on the plane, and below it.
+    for (belly, want) in [(0.02, [Some(true); 3]), (0.0, LOW), (-0.01, LOW)] {
+        let tube = bent_tube(1.2 + belly);
+        let mut got = sides_of(&tube, Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0));
+        got.sort_unstable();
+        assert_eq!(got, want, "a belly {belly} over the plane");
+    }
 
     // It comes back to the plane at one point past the strip, off every edge
     // that lies in it.
-    let touching = one_wall("a wall that comes back", [Q, 0.0, Q], [1.0, -0.5, 1.0], 1.0);
+    let touching = one_wall("a wall that comes back", [Q, 0.0, Q], [1.0, -0.5, 1.0]);
     assert_eq!(sides(&touching), [None]);
 }
 
@@ -357,4 +363,35 @@ fn a_flat_wall_in_the_plane_between_two_stations_splits() {
         got.below.body().expect("a piece below"),
         whole - above,
     );
+}
+
+/// **The Booleans of the filleted step that build**: its fillet rises from
+/// the plane with its material across, so its sector lies on the other side
+/// of the box's face from the step's own solid.
+#[test]
+fn a_tangent_wall_reads_its_side_with_its_material_across() {
+    let step = filleted();
+    // The step below the plane is 3 by 1 by 2, and none of it above is outside
+    // the box there.
+    let under = 6.0;
+    let (over, below) = (deep_box(1.0), deep_box(-1.0));
+    for (what, got, want) in [
+        ("step ∪ box", topo::union(&step, &over, tol()), BOX + under),
+        ("box ∪ step", topo::union(&over, &step, tol()), BOX + under),
+        (
+            "box below ∩ step",
+            topo::intersect(&below, &step, tol()),
+            under,
+        ),
+        (
+            "box below ∖ step",
+            topo::subtract(&below, &step, tol()),
+            BOX - under,
+        ),
+    ] {
+        let Ok(BooleanResult::Body(got)) = got else {
+            panic!("{what}: {got:?}")
+        };
+        holds(what, &got.body, want);
+    }
 }

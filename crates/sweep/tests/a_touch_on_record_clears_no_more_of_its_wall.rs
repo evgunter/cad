@@ -81,7 +81,7 @@ fn round((x, y): (f64, f64), r: f64, from: f64) -> Outline {
 
 /// A round tube skinned along a bent path that comes down over the plate a
 /// second time, its axis to `low` there.
-fn bent_tube(low: f64) -> Body<f64> {
+pub(crate) fn bent_tube(low: f64) -> Body<f64> {
     let path = [
         (0.0, 1.0, 0.0, 1.0),
         (0.1, 1.6, 0.4, 0.9),
