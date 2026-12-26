@@ -148,6 +148,8 @@ gates! {
     CollinearOverlap => Sized(COINCIDENCE_RECOURSE), "whether two segments on one line overlap";
     /// A contact point told apart from a loop vertex by their separation.
     ContactAtSharedVertex => Sized(COINCIDENCE_RECOURSE), "whether a contact point is a loop vertex";
+    /// How far into a segment two carriers' crossing stands from the vertex that the segment shares with its neighbour.
+    CrossingPastVertex => Sized(COINCIDENCE_RECOURSE), "whether two neighbouring segments cross away from the corner they share";
     /// The magnitude an ellipse arc's consistency difference was read at, against the one where its f64 rounding reaches the band.
     EllipseCarrierResolution => Lever(ELLIPSE_SCENE_RESOLUTION_RECOURSE), "whether the scene can read an ellipse arc's difference from its vertices at its magnitude";
     /// How far a table ellipse arc's vertices lie off its carrier ellipse, the farther of the two.

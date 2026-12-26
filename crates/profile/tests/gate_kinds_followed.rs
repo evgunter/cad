@@ -591,6 +591,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::CircleSide, NO_FIXTURE),
     (Gate::CollinearOverlap, NO_FIXTURE),
     (Gate::ContactAtSharedVertex, NO_FIXTURE),
+    (Gate::CrossingPastVertex, NO_FIXTURE),
     (Gate::EllipseCarrierResolution, NO_FIXTURE),
     (Gate::EllipseLanding, NO_FIXTURE),
     (Gate::EllipseRound, NO_FIXTURE),
