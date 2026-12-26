@@ -967,12 +967,12 @@ fn read_section(
 }
 
 /// **A line that its surfaces state, its stored point brought into the
-/// session box** ([`geom_core::stored_point::of_line`]). The session-box door asks a line's stored
-/// point ([`geom_brep::session_box::stored_past_reach`]), and a slender
-/// cone's apex, a cylinder's axis point moved out to its wall or the point
-/// nearest the origin of a line past a corner can stand outside the box
-/// while the edge is in it; a line with an edge in the box has a point
-/// there.
+/// session box** ([`geom_core::stored_point::of_line`]). The session-box
+/// door asks a line's stored point
+/// ([`geom_brep::session_box::stored_past_reach`]), and a slender cone's
+/// apex, a cylinder's axis point moved out to its wall or the point nearest
+/// the origin of a line past a corner can stand outside the box while the
+/// edge is in it; a line with an edge in the box has a point there.
 fn brought_into_the_box(line: geom::Line<f64>) -> geom::Line<f64> {
     geom::Line {
         origin: geom_core::stored_point::of_line(line.origin, line.dir.get()),
