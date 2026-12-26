@@ -298,7 +298,7 @@ fn poly_boxes() {
             if [&a, &b][sd].line && m > 1 { continue; }
             let member = |x: f64| read::<f64>(&a, &b, flip, Some((sd, m, x)));
             let mid = member(0.0);
-            if !mid.ok || mid.open > 0 { *count.entry("middle not clean".into()).or_default() += 1; continue; }
+            if !mid.ok || mid.open > 0 { *count.entry(format!("fam {fam} middle {}", if mid.ok { "answers with readings open" } else { "refuses" })).or_default() += 1; continue; }
             let mut turn = None;
             for w in (0..22).map(|k| z * 0.004 * 1.6f64.powi(k)) { for s in [1.0, -1.0] {
                 if turn.is_none() && member(s * w) != mid {
