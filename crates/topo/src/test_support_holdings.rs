@@ -66,7 +66,10 @@ pub fn union_in(
         .faces()
         .map(|(f, held)| (f, read(held, format!("face {f:?}"))))
         .collect();
-    let built = step.body.into_finished().expect("the last step's");
+    let built = step
+        .body
+        .into_finished()
+        .unwrap_or_else(|| unreachable!("a run that built settled its last step's cuts"));
     (built.body, table, lost)
 }
 

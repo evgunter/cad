@@ -654,8 +654,13 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
 /// flat face.** The half rod `y ≥ 0` on `z ∈ [0, 2]` and a coaxial rod
 /// of the same radius on `z ∈ [1, 3]`, turned `1.3` rad so its seam
 /// rulings miss the flat face's corners, their walls one carrier. Its
-/// volume is `2.5π` in both orders, and what lies across the kept wall
-/// rests in the one wall record's chart ([`across_a_wall`]):
+/// volume is `2.5π` in both orders, and so are its faces, edges and vertices
+/// in number. The two walls overlap and close on each other, so they are one
+/// wall in two faces, and which stretch of a member's outline still parts them
+/// is the order's
+/// (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
+/// What lies across the kept wall rests in the one wall record's chart
+/// ([`across_a_wall`]):
 ///
 /// - **Rod first** keeps the rod's wall whole: the rod's lower rim lies
 ///   across it over `y > 0`. The flat face `y = 0` under the rod, moved
@@ -664,9 +669,10 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
 ///   `2.5π + d·√(1 − d²) + asin d`. The move carries the rim's ends, so
 ///   a declaration stamped on the rim, which nothing stated, would have
 ///   to follow a move that is no rigid shift of it, and refuse.
-/// - **Half rod first** keeps the half rod's wall whole: its top rim and
-///   its flat face's two rulings over `z ∈ [1, 2]` lie across it, the
-///   rulings restated as derived lines. Its flat face does not move: a
+/// - **Half rod first** keeps the half rod's wall whole: a stretch of its
+///   top rim and one of its flat face's two rulings over `z ∈ [1, 2]` lie
+///   across it, the ruling restated as a derived line. The other ruling is
+///   glued across. Its flat face does not move: a
 ///   ruling of the face continues across the wall above it, so the
 ///   corner between them has no one place to go, and the door refuses
 ///   that.
@@ -692,9 +698,10 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
         .unwrap(),
         tol,
     );
+    let mut held = None;
     for (op, res, rulings, moves) in [
         ("rod ∪ half", topo::union(&rod, &half, tol), 0, true),
-        ("half ∪ rod", topo::union(&half, &rod, tol), 2, false),
+        ("half ∪ rod", topo::union(&half, &rod, tol), 1, false),
     ] {
         let Ok(BooleanResult::Body(bb)) = res else {
             panic!("{op}: builds: {res:?}");
@@ -708,6 +715,12 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
             m.enclosure.volume,
             m.enclosure.volume_pad
         );
+        let cells = [
+            bb.body.faces().count(),
+            bb.body.edges().count(),
+            bb.body.vertices().count(),
+        ];
+        assert_eq!(*held.get_or_insert(cells), cells, "{op}: alike in number");
         let kinds = across_a_wall(&bb.body, op, &[0.0, 1.3]);
         assert!(
             holds(&kinds, CurveKind::Circle),

@@ -1235,6 +1235,7 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// the operation's only coincidences, and it decides none of its own.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
+#[allow(clippy::too_many_arguments)] // the pair door's inputs, and the two a fold's step adds
 pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
