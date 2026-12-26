@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-10
 priority: P3
 cost: M
-refs: [a-rational-walls-plane-three-eps-off-its-edge-is-red-on-main, 8920]
+refs: [8920]
 ---
 
 (Filed by SSIEDGE's `ssiedge/rational-wall-three-eps` lane, from the

@@ -46,7 +46,7 @@ the band's own count or a floor per band. When it is settled, take the pin
 off the row (`test_utils::pinned_red::row` at `&[1e-6]`) in the same PR.
 
 The row's cost at 1e-6 is SSIARITH's
-(`work/ssiarith/a-near-critical-plane-torus-pose-proves-its-tube-and-then-spends-the-cell-budget-at-1e-6.md`).
+(`work/ssi/a-near-critical-plane-torus-pose-proves-its-tube-and-then-spends-the-cell-budget-at-1e-6.md`).
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p geom-brep --ignore-default-filter -E 'test(=pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height)'`
 

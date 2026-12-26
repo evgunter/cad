@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-10
 priority: P2
 cost: M
-refs: [a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero, section-pinched-mixes-decided-tangencies-with-undecided-ones]
+refs: [section-pinched-mixes-decided-tangencies-with-undecided-ones]
 ---
 
 

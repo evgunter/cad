@@ -2,10 +2,11 @@
 id: ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end
 kind: issue
 title: ssi/march: on the ℝ³ lane a step whose settled end lands in the band outside the slab escalates the open end, where a step shortened to the face would decide it
-status: open
+status: dispatched
 opened: 2026-10-05
 priority: P2
 cost: M
+branch: ssi/region-bounds-the-search
 ---
 
 

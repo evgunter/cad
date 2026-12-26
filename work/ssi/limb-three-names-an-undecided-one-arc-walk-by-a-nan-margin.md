@@ -31,8 +31,8 @@ this lane closed), a piece past `EXIT_DEPTH` or `EXIT_PIECES`, an
 unlinked pair whose linking read no sign, an end reading no sign.
 Rows that met it and guessed at the NaN's source:
 `pcert/the-tube-reads-an-invalid-margin-on-a-steinmetz-branch-clear-of-its-crossing`,
-`ssiarith/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc`,
-`ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps`.
+`ssi/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc`,
+`ssi/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps`.
 
 ## Why it was not fixed beside the 45° row
 
