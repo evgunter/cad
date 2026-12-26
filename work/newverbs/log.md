@@ -533,3 +533,7 @@ Nothing dispatched.
   2026-12-24 19:25 UTC**, and all seven are running again. Nothing of this
   track merged between. PR 10712's gate was red on a merge with main that
   did not compile, so it goes back to its lane for that merge.
+- 2026-12-26 — **The square cut goes to a dual review** (PR 10724, frozen at
+  `3d8265854c`, letter H: every tapped hole, die and bolt end is cut by
+  what it proves of a square plane and a screw's wall). The draw follows on
+  `analysis/opus-first/newverbs-1224`.
