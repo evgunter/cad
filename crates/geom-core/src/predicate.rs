@@ -4731,7 +4731,16 @@ impl Indeterminate {
     /// the band is [`Indeterminate::terminal_sliver`].
     #[must_use]
     pub fn in_band(&self) -> bool {
-        self.margin.kind() == MarginKind::Value || self.encloses_in_band()
+        self.open_sign().in_band()
+    }
+
+    /// The reading, without the decision it was read for.
+    fn open_sign(&self) -> OpenSign {
+        OpenSign {
+            margin: self.margin,
+            terminal_sliver: self.terminal_sliver,
+            band: self.band,
+        }
     }
 
     /// **Whether the reading is an enclosure that lies in the band**:
@@ -4759,9 +4768,14 @@ impl Indeterminate {
     /// and in the band where it was ([`Self::in_band`]).
     #[must_use]
     pub fn a_split_may_decide(self) -> Self {
+        let OpenSign {
+            margin,
+            terminal_sliver,
+            band: _,
+        } = self.open_sign().a_split_may_decide();
         Self {
-            margin: self.margin.with_open(self.in_band()),
-            terminal_sliver: false,
+            margin,
+            terminal_sliver,
             ..self
         }
     }
