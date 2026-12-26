@@ -627,7 +627,8 @@ fn a_pose_lands_a_directed_point_incoming_its_direction() {
 }
 
 /// `Start` with a direction is the sharp seam, classified as every seam
-/// is: a zero turn refuses `SeamTurnWithinTolerance`, whose recourse is the token.
+/// is: a zero turn refuses `SeamTurnWithinTolerance`, whose recourse is
+/// the token.
 #[test]
 fn start_with_a_direction_is_the_classified_sharp_seam() {
     let d = [

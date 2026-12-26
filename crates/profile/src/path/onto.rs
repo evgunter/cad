@@ -24,8 +24,8 @@ use super::{
 pub struct StartArrives<T: Real>(pub(super) Direction<T>);
 
 impl Start {
-    /// The entry, arrived at along `dir`: an [`arc_onto`](PartialPath::arc_onto)
-    /// target. Where `dir` is `Start`'s own direction the seam is tangent,
+    /// The entry, arrived at along `dir`: a target of
+    /// [`arc_onto`](PartialPath::arc_onto). Where `dir` is `Start`'s own direction the seam is tangent,
     /// and is spelled [`Start::arrives_tangent`].
     #[must_use]
     pub fn arrives<T: Real>(self, dir: Direction<T>) -> StartArrives<T> {

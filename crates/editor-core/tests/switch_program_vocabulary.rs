@@ -89,8 +89,8 @@
 //! `res_step`, `ProgramArcData` at `res_spec`, `ProgramTarget` at
 //! `res_target`, `ProgramDirectedTarget` at `res_directed_target`,
 //! `ProgramDirection` at `res_direction`: each matches the document form
-//! and BUILDS the kernel one. The compiler forces a new variant through every match that
-//! consumes it, so it cannot ship unnoticed; but every one of those
+//! and BUILDS the kernel one. The compiler forces a new variant through
+//! every match that consumes it, so it cannot ship unnoticed; but every one of those
 //! arms may legally resolve it into an EXISTING kernel form, and when
 //! one does, every kernel-anchored clause here stays green while the
 //! document form authors something nobody wrote. The verb side is no
