@@ -1,7 +1,7 @@
 ---
 id: a-frame-built-from-corner-reads-where-a-datum-reads-naturally
 kind: issue
-title: Tour scenes build a space's own frame from corner reads and slides (world::frame_on, corner_frame + moved_frame) where a datum is the natural spelling
+title: The die builds its cube's own frame from a corner read and slides (corner_frame + moved_frame) where a datum is the natural spelling
 status: open
 opened: 2026-12-11
 priority: P3
@@ -28,3 +28,13 @@ Also check `crates/pncad-py/tests` (`test_placements.py` uses `doc.corner_frame`
 ## What would close it
 
 Each site above is either converted or recorded as a body-relative read that stays, with the reason. A scene whose frames move re-baselines under `[render]`.
+
+## The impeller's two sites (2026-12-26, PR 11446)
+
+Converted, and to no datum: both parts are drawn about the axis that they
+share, so the blade is seated by a slide along the hub's `z` and the ring
+turns about that space's own axis (`RingAxis::Target(TargetAxis::Z)`). No
+frame is read at all. `world::frame_on` had no other caller and is gone.
+
+The die's pip poles are what is left here (`demos/tour/src/diefillet.rs`),
+with the Python mirror and `review-probes/`.

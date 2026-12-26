@@ -301,12 +301,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         evs.push((n, ev, caption));
     }
 
-    // **The name table is EXACTLY linear in the count**, which is the
-    // readable form of "one blade's names per blade". It is not
-    // proportional in general — a name the family carried once rather
-    // than once per member would be an intercept. So what is asserted
-    // is the shape that claim really has, a slope and an intercept, with
-    // the second difference exactly zero.
+    // Every blade carries its own names, and as many as every other:
+    // nothing is named once for the family.
+    let blades = COUNTS.map(|n| usize::try_from(n).expect("a count of blades"));
     let names: Vec<usize> = evs
         .iter()
         .map(|(_, ev, _)| {
@@ -315,15 +312,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 .len()
         })
         .collect();
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    let (d0, d1) = (COUNTS[1] - COUNTS[0], COUNTS[2] - COUNTS[1]);
-    let per_blade_names = (names[1] - names[0]) / usize::try_from(d0).expect("positive");
+    let names_per_blade = names[0] / blades[0];
     assert_eq!(
-        (names[2] - names[1]) / usize::try_from(d1).expect("positive"),
-        per_blade_names,
-        "the group's names are linear in the count: {names:?} over {COUNTS:?}"
+        names,
+        blades.map(|n| n * names_per_blade),
+        "each of {COUNTS:?} blades has the same names under its own index"
     );
-    let name_intercept = names[0] - per_blade_names * usize::try_from(COUNTS[0]).expect("positive");
 
     // Every count is held to its closed form.
     for (n, ev, _) in &evs {
@@ -401,10 +395,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 delta: DELTA,
                 note: Some(format!(
                     "{recompute_note}. V = {vol:.9} m^3 at {n} blades, the closed form \
-                     of a cylinder and {n} blades cut to its wall (gated 1e-9). The group's stable names are \
-                     EXACTLY linear in the count — {per_blade_names} per blade plus \
-                     {name_intercept} the family carries once rather than once per \
-                     member — so the members stay addressable across every edit"
+                     of a cylinder and {n} blades cut to its wall (gated 1e-9). The \
+                     group holds {names_per_blade} stable names for each blade, under \
+                     its own index, so the members stay addressable across every edit"
                 )),
                 view: View {
                     elev: 34.0,

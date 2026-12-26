@@ -8,7 +8,7 @@
 //! 5 → 7 → 9 by redefining the index's count. Each re-eval feeds the
 //! PRIOR evaluation as the memo, so the caption's recompute counters are
 //! the downstream-only-recompute story: the count edit re-runs the row,
-//! the union, the fillet and the count of its pieces, and everything
+//! the union, the fillet and the count of its solids, and everything
 //! upstream of the index — the base, the one fin, its draft and the
 //! measure of its lean — is reused by content key. Stable names (each
 //! fin's names under its `Member(k)`) survive the edits, counted live.
@@ -585,18 +585,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             ev.recomputed, ev.reused
         );
         // The fin family, the union that consumes it, the fillet on the
-        // union and the count of its solids with its assertion re-run; the
-        // base, the one fin, its draft and the lean read no index and
-        // reuse by content key.
+        // union and the count of its solids re-run; the base, the one fin,
+        // its draft and the lean read no index, and the assertion on the
+        // count reads the same number: they reuse by content key.
         assert_eq!(
-            ev.recomputed, 5,
+            ev.recomputed, 4,
             "a count edit re-runs exactly the fin group, the union, the fillet and the \
-             claim that it is one solid"
+             count of its solids"
         );
         assert_eq!(
             ev.reused,
-            doc.ids().len() - 5,
-            "everything upstream reuses by content key"
+            doc.ids().len() - 4,
+            "everything else reuses by content key"
         );
         evs.push((n, ev, caption));
     }

@@ -2,10 +2,13 @@
 id: the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02
 kind: issue
 title: demos' impeller digest moved one ulp in volume and in its points with one of GERM's merges of 2026-12-02 (PRs 7818, 7999, 8020, 8021, 8022)
-status: open
+status: closed
 opened: 2026-12-02
 priority: P2
 cost: E
+closed: 2026-12-26
+pr: 11446
+branch: demos/heatsink-impeller
 ---
 
 
@@ -95,3 +98,12 @@ bisect over main from `816dc7d28a3`: `(…332, 8480486460173044205, 108)` at its
 `f07bbd7c73b`, `(…333, 8480486460173044205, 108)` at the merge. The points held. PR 11180 is a
 deliberate change to how a planar face's volume term is read, and it ran no `demos` job. The pinned
 stop is main's reading again, in PR 11304.
+
+## Closed (2026-12-26, DEMOS PR 11446)
+
+The digest is gone with the model that it was of. The impeller's hub is
+now round and its ring turns about its space's own `z`, so there is no
+hand-written ring left to compare with, and `demos/tour/tests/impeller.rs`
+holds each blade's corners and the volume to their closed forms. The pin
+came out with it. Which of the five merges of 2026-12-02 moved the last
+bit was never found, and is no longer asked.
