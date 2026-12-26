@@ -1,6 +1,9 @@
 //! **The mates a draft's rows write together**: a loaded mate's pairs made
 //! one again, a new row joined to the mate it repeats an equation of, and
 //! which way round a row given no sense is read.
+//!
+//! Module kind: **vocabulary** — it names no driver type and no
+//! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use super::*;
 use crate::one_mate::{joined, joined_as_written};

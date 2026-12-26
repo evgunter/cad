@@ -317,8 +317,9 @@ fn a_pair_removed_leaves_what_the_others_say() {
     let mut scene = Scene::blocks();
     let tool = scene.mated(&pairs[..1]);
     let (rest, _) = scene.one_mate();
-    let slide = scene.values(&tool)[0].0.clone();
-    scene.write_with(rest, vec![(slide, len(4e-17))]);
+    let spin = (scene.values(&tool).into_iter()).find(|(coord, _)| *coord == Coord::SPIN);
+    let noise = viewer::test_support::ang(4e-17);
+    scene.write_with(rest, vec![(spin.expect("a spin").0, noise)]);
     let mut tool = scene.editor();
     let level = scene.faces(RIGHT_LEVEL);
     scene.give(&mut tool, level);
