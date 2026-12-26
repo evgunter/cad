@@ -388,7 +388,7 @@ fn a_rational_splines_speed_is_proved_at_f64() {
     let held = c.included::<Interval>();
     let whole = held.speed_upper_bound().get().hi();
     let c3 = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
-    let proved = ProvedSpeed::of(&c3);
+    let proved = ProvedSpeed::of(&c3).unwrap();
     assert_eq!(proved.sup().get().to_bits(), whole.to_bits());
     assert!(whole >= sampled_sup_floor(&c, 512));
     assert_ne!(

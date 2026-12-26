@@ -494,6 +494,9 @@ pub enum CuspKind {
 pub enum CarrierUnread {
     /// The carrier states no speed bound to refine against.
     NoSpeedBound,
+    /// A rational spline under a spline net's collapsed side, which is not
+    /// read against one (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`).
+    RationalUnderASide,
     /// A span at the refinement's floor stays unclear, while the interior
     /// sample nearest the point decides clear of it.
     Floor,
@@ -828,7 +831,8 @@ pub fn locate<T: Decide>(
             .map(|&(singularity, x)| Located {
                 singularity,
                 point: x,
-                lies: place_on_boundary(loops, x, band).and_then(|on| on.ok_or(Unread::SplineSide)),
+                lies: place_on_boundary(loops, (singularity, x), band)
+                    .and_then(|on| on.ok_or(Unread::SplineSide)),
             })
             .collect();
     };
@@ -851,7 +855,7 @@ fn locate_one<T: Decide>(
     band: Band,
     sides: &mut Sides<'_, T>,
 ) -> Result<Lies<T>, Unread<T>> {
-    if let Some(on) = place_on_boundary(loops, x, band)? {
+    if let Some(on) = place_on_boundary(loops, (singularity, x), band)? {
         return Ok(on);
     }
     // Inside the face.
@@ -877,7 +881,7 @@ fn locate_one<T: Decide>(
 /// on the boundary.
 pub fn place_on_boundary<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    x: Point3<T>,
+    (point, x): (Singularity, Point3<T>),
     band: Band,
 ) -> Result<Option<Lies<T>>, Unread<T>> {
     // At a vertex: one question of every corner, decided on the least of
@@ -909,7 +913,14 @@ pub fn place_on_boundary<T: Decide>(
         .enumerate()
         .flat_map(|(l, lp)| lp.edges.iter().enumerate().map(move |(k, e)| (l, k, e)));
     climb(Answering::First, edges, |(l, k, e)| {
-        match nearest_on_edge(e, x, band) {
+        let under_a_side = matches!(point, Singularity::Side(_))
+            && matches!(&e.carrier, Curve3::Nurbs(n) if crate::props::is_rational(n));
+        let near = if under_a_side {
+            Near::Unsettled(CarrierUnread::RationalUnderASide)
+        } else {
+            nearest_on_edge(e, x, band)
+        };
+        match near {
             Near::Off => Rung::Passes,
             Near::On { t } => Rung::Answers(Lies::InsideEdge {
                 r#loop: l,
@@ -1056,7 +1067,7 @@ const SAMPLED_CUTS: Cap = Cap::new(
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
-/// carrier's speed bound `L` over it ([`SpeedBound`]): every
+/// carrier's speed bound `L` over it ([`speed_bound`]): every
 /// point of a span `[a, b]` lies within `L·|b − a|/2` of the midpoint of
 /// its end samples, so the span is clear of `x` where that midpoint's
 /// distance less the reach decides past the band
@@ -1075,7 +1086,7 @@ const SAMPLED_DEPTH: u32 = 60;
 /// sample can stand on the point.
 fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: Allowed) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
-    let Some(speed) = SpeedBound::of(&e.carrier) else {
+    let Some(speed) = speed_bound(&e.carrier) else {
         return Near::Unsettled(CarrierUnread::NoSpeedBound);
     };
     let n = T::integer(SAMPLED_SPANS);
@@ -1119,7 +1130,7 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: A
                 (pa.y + pb.y) * T::from_f64(0.5),
                 (pa.z + pb.z) * T::from_f64(0.5),
             );
-            let reach = speed.between(a, b) * (b - a).abs() * T::from_f64(0.5);
+            let reach = speed.sup_between(a, b).to_meters((b - a).abs()) * T::from_f64(0.5);
             if matches!(
                 decide(
                     ChartSingularityRead::SampledClear,
@@ -1361,7 +1372,7 @@ struct WalkSample<T: Real> {
 /// `None` where a sample reads no chart point away from every singular
 /// point, fewer than three samples read, a step cannot be certified to
 /// turn by less than a sixteenth of a turn (a step the area refinement
-/// left included), an edge has no speed bound ([`SpeedBound`]), the
+/// left included), an edge has no speed bound ([`speed_bound`]), the
 /// loop winds more than once, or a walk certified
 /// again does not clear its area at winding 0.
 #[must_use]
@@ -1589,64 +1600,39 @@ impl<T: Decide> Shape<T> {
     }
 }
 
-/// **A carrier's speed bound, where it is one at every scalar**
-/// ([`ProvedSpeed`]), with its sup over the whole carrier: positive and
-/// finite. A sampled arm with no bound settles nothing
-/// ([`Unread::Carrier`], and a walk over it [`Unread::Loop`]): never
-/// decided on a bound that may not hold.
-struct SpeedBound<'a, T: Decide> {
-    read: ProvedSpeed<'a, T>,
-    whole: T,
-    /// Whether a stretch is read by its own knot spans: a spline's speed
-    /// can run over many orders along it (a hyperbola's far reach), and one
-    /// bound for all of it would cut its slow end past any cap.
-    by_span: bool,
-}
-
-impl<'a, T: Decide> SpeedBound<'a, T> {
-    fn of(carrier: &'a Curve3<T>) -> Option<Self> {
-        let read = ProvedSpeed::of(carrier);
-        let whole = read.sup().get();
-        let bounds = geom_core::is_finite_length(whole)
-            && matches!(
-                decide(
-                    ChartSingularityRead::SampledSpeed,
-                    Margin::sign_of(whole),
-                    Band::enclosure_sign()
-                ),
-                Ok(Sign::Positive)
-            );
-        bounds.then_some(Self {
-            read,
-            whole,
-            by_span: matches!(carrier, Curve3::Nurbs(_)),
-        })
-    }
-
-    /// The greatest speed between `a` and `b`.
-    fn between(&self, a: T, b: T) -> T {
-        if self.by_span {
-            self.read.sup_between(a, b).get()
-        } else {
-            self.whole
-        }
-    }
+/// **A carrier's speed bound, proved at every scalar** ([`ProvedSpeed`]),
+/// where its sup over the whole carrier is positive and finite. A sampled
+/// arm with no bound settles nothing ([`Unread::Carrier`], and a walk over
+/// it [`Unread::Loop`]).
+fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<ProvedSpeed<'_, T>> {
+    let speed = ProvedSpeed::of(carrier)?;
+    let sup = speed.sup().get();
+    (geom_core::is_finite_length(sup)
+        && matches!(
+            decide(
+                ChartSingularityRead::SampledSpeed,
+                Margin::sign_of(sup),
+                Band::enclosure_sign()
+            ),
+            Ok(Sign::Positive)
+        ))
+    .then_some(speed)
 }
 
 /// What a walk's error bound reads of one edge's carrier: its speed
-/// bound ([`SpeedBound`]), whether it is a line
+/// bound ([`speed_bound`]), whether it is a line
 /// (whose azimuth is monotone, so a step turns by its principal step),
 /// and a circle's height range about the chart axis over its whole turn,
 /// `2r·|â × n̂|` (zero for a parallel).
 struct EdgeShape<'a, T: Decide> {
-    speed: SpeedBound<'a, T>,
+    speed: ProvedSpeed<'a, T>,
     line: bool,
     height: Option<T>,
 }
 
 impl<'a, T: Decide> EdgeShape<'a, T> {
     fn of(carrier: &'a Curve3<T>, axis: Vec3<T>) -> Option<Self> {
-        let speed = SpeedBound::of(carrier)?;
+        let speed = speed_bound(carrier)?;
         Some(match *carrier {
             Curve3::Line(_) => Self {
                 speed,
@@ -1684,7 +1670,11 @@ fn step_bound<T: Decide>(
     let half = T::from_f64(0.5);
     let along = !s.last;
     let reach = if along {
-        edges[s.edge].speed.between(s.t, q.t) * (q.t - s.t).abs() * half
+        edges[s.edge]
+            .speed
+            .sup_between(s.t, q.t)
+            .to_meters((q.t - s.t).abs())
+            * half
     } else {
         (q.p - s.p).norm() * half
     };
@@ -2175,7 +2165,9 @@ mod corner_rows {
     use geom_core::k_stats::detached;
     use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{ChartSingularityRead, FaceLoop, Lies, LoopEdge, Unread, place_on_boundary};
+    use super::{
+        ChartSingularityRead, FaceLoop, Lies, LoopEdge, Singularity, Unread, place_on_boundary,
+    };
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -2205,7 +2197,9 @@ mod corner_rows {
             edges: &edges,
             corners: &[c, d, b],
         }];
-        let (read, record) = detached(|| place_on_boundary(&loops, Point3::new(o, o, o), band()));
+        let (read, record) = detached(|| {
+            place_on_boundary(&loops, (Singularity::Apex, Point3::new(o, o, o)), band())
+        });
         let record = record.recorded();
         let row = ChartSingularityRead::AtVertex.erased();
         let corner = |of: geom_core::Predicate| row == of;
@@ -2373,7 +2367,8 @@ mod axis_rows {
     use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
 
     use super::{
-        CarrierUnread, FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary, sampled_near,
+        CarrierUnread, FaceLoop, Near, Singularity, Unread, nearest_on_edge, place_on_boundary,
+        sampled_near,
     };
     use crate::props::LoopEdge;
 
@@ -2604,7 +2599,7 @@ mod axis_rows {
                 edges: &[e],
                 corners: &[corner],
             }],
-            x,
+            (Singularity::Apex, x),
             band(),
         );
         assert!(
@@ -2616,7 +2611,7 @@ mod axis_rows {
                 edges: &[ei],
                 corners: &[thin(corner)],
             }],
-            thin(x),
+            (Singularity::Apex, thin(x)),
             band(),
         );
         assert!(

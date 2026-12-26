@@ -285,7 +285,10 @@ impl Read {
                 file: self.coincidence(),
             },
             Unread::Carrier {
-                why: CarrierUnread::NoSpeedBound | CarrierUnread::Floor,
+                why:
+                    CarrierUnread::NoSpeedBound
+                    | CarrierUnread::RationalUnderASide
+                    | CarrierUnread::Floor,
                 ..
             } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
@@ -610,27 +613,28 @@ impl Ray {
     /// The parameter the ray is read out to on face `fi`: its own reach,
     /// or, unbounded (a cone's generator), past the farthest any boundary
     /// edge of the face lies from its start by twice the band's
-    /// escalation, so its far end reads definitely off every edge.
-    fn reach_on(&self, solid: &SolidSpec, edges: &[u64], read: &Read) -> f64 {
+    /// escalation, so its far end reads definitely off every edge. `None`
+    /// where an edge's carrier has no speed bound.
+    fn reach_on(&self, solid: &SolidSpec, edges: &[u64], read: &Read) -> Option<f64> {
         if self.reach.is_finite() {
-            return self.reach;
+            return Some(self.reach);
         }
         let o = self.carrier.eval(self.from);
         let far = edges
             .iter()
             .map(|e| {
                 let spec = &solid.edges[e];
-                let hi = geom::carrier_speed::speed_sup(&spec.carrier);
-                (spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0)
+                let hi = geom::carrier_speed::ProvedSpeed::of(&spec.carrier)?.sup();
+                Some((spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0))
             })
-            .fold(0.0, max_bound);
+            .try_fold(0.0, |far, edge| Some(max_bound(far, edge?)))?;
         let Some(speed) = geom::carrier_speed::speed_at(&self.carrier, self.from) else {
             unreachable!(
                 "an unbounded ray runs on a cone's generator line (`meridian_ray`), \
                  whose speed `speed_at` reads in closed form"
             )
         };
-        (far + 2.0 * read.band().escalate()) / speed
+        Some((far + 2.0 * read.band().escalate()) / speed)
     }
 }
 
@@ -679,7 +683,9 @@ fn first_hit(
 ) -> Result<(Hit, Point3<f64>), StepImportError> {
     let face = &solid.faces[fi];
     let edges = outer_edges(solid, fi);
-    let reach = ray.reach_on(solid, &edges, read);
+    let reach = ray
+        .reach_on(solid, &edges, read)
+        .ok_or(unsettled_edge(face.id))?;
     let span = ray.span(reach);
     let mut best: Option<Landing> = None;
     let offer = |landings: Vec<Landing>, best: &mut Option<Landing>| {
@@ -1007,8 +1013,9 @@ fn spoke_azimuth(
 ///
 /// The choice reads the boundary's geometry alone, not how the file
 /// splits it into edges. Each edge offers the nearest point of its own
-/// span: a line's foot, a circle's closest point, any other carrier's by
-/// [`geom::NearestOn`], or an end. An arc
+/// span: a line's foot, a circle's closest point, the one the kernel's
+/// search finds on any other carrier ([`geom::NearestOn`]; where the edge
+/// has several equally near, any of them serves), or an end. An arc
 /// every point of which lies at one distance from `x` (a rim coaxial
 /// with the surface) offers its point at the `u_ref` azimuth where its
 /// span holds one, and its ends otherwise. Offered points within the

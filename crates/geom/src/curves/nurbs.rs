@@ -253,6 +253,11 @@ fn proved_below<T: SpanLocate>(x: T, y: T) -> bool {
 // work-bound: unspendable — every piece is read, and the bound turns on how many: more can read lower and lose an answer
 const SPEED_PIECE_SPLITS: usize = 32;
 
+/// The rounding an end is read to on its spline ([`NurbsCurve3::cut_to`]),
+/// in units of `u` times the terms it is read from: a few for the end's
+/// point and a few for the last step of its foot.
+const END_ROUNDINGS: f64 = 64.0;
+
 /// **What a curve remembers of itself**: its rate meters, its rounding
 /// scale, and its two images at another scalar, each filled on its first
 /// read outside a symbolic session ([`session_memo`]).
@@ -273,6 +278,18 @@ struct Memo<T: Real> {
     projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
     /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
     brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
+    /// [`NurbsCurve3::proved_speeds`]; a 2-D curve's is never read.
+    proved_speeds: OnceLock<Option<Arc<[SpanSpeed]>>>,
+}
+
+/// One knot span's speed bound, proved
+/// ([`NurbsCurve3::proved_speeds`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SpanSpeed {
+    /// The span's parameters.
+    pub(crate) ends: (f64, f64),
+    /// What `‖C′‖` nowhere on the span exceeds: finite.
+    pub(crate) sup: f64,
 }
 
 impl<T: Real> Default for Memo<T> {
@@ -286,6 +303,7 @@ impl<T: Real> Default for Memo<T> {
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
+            proved_speeds: OnceLock::new(),
         }
     }
 }
@@ -304,6 +322,7 @@ impl<T: Real> Memo<T> {
             scale,
             projection,
             brackets,
+            proved_speeds,
         } = self;
         let mut filled = match speed_spans.get() {
             None => vec![("speed_spans", false)],
@@ -319,6 +338,7 @@ impl<T: Real> Memo<T> {
             ("scale", scale.get().is_some()),
             ("projection", projection.get().is_some()),
             ("brackets", brackets.get().is_some()),
+            ("proved_speeds", proved_speeds.get().is_some()),
         ]);
         filled
     }
@@ -2423,6 +2443,86 @@ impl<T: Real> HoldsBrackets<T> for NurbsCurve3<T> {
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The curve over `[lo, hi]`, cut from its bits**: split at each end
+    /// inside its domain ([`Self::split_at`], which keeps the parameter), so
+    /// every reader of the piece reads only that. With it, the ends it was
+    /// cut at.
+    ///
+    /// **An end a rounding off a knot is at that knot.** The two are then
+    /// one point of the curve, to the rounding of the end's own coordinates
+    /// and parameter ([`END_ROUNDINGS`]), and a cut between them would leave
+    /// a span of no length, which no reader can meter. A knot of a section
+    /// and an end meet so on an ordinary cut: an open conic's arc is halved
+    /// at its vertex where the cut is symmetric about the cone's seam, and
+    /// the seam crosses it there.
+    ///
+    /// `None` where an end is no point, or the split refuses.
+    #[must_use]
+    pub fn cut_to(&self, (lo, hi): (T, T)) -> Option<(Self, (T, T))> {
+        let (d0, d1) = self.knots.domain();
+        let (e0, e1) = (d0.point_value()?, d1.point_value()?);
+        let knots: Vec<f64> = (self.knots.breakpoints())
+            .map(|k| k.point_value())
+            .collect::<Option<_>>()?;
+        // The end, moved onto the knot it is a rounding off, its derivative
+        // kept, and its value.
+        let at = |end: T| -> Option<(T, f64)> {
+            let value = end.point_value()?;
+            let near = knots
+                .iter()
+                .copied()
+                .min_by(|x, y| (x - value).abs().total_cmp(&(y - value).abs()))?;
+            let speed = self.deriv(end).norm().point_value()?;
+            let coordinates = (self.eval(end) - Point3::origin()).norm().point_value()?;
+            // bare-rounding: re-pose — which knot an end is, read off the end's own rounding, owed
+            // the end's own statement of the knot it stands on.
+            let rounding = END_ROUNDINGS
+                * geom_core::running::UNIT_ROUNDOFF
+                * (coordinates + speed * value.abs());
+            Some(if speed * (near - value).abs() <= rounding {
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                // place: the shift onto the knot, of two f64 parameters.
+                (end + T::from_f64(near - value), near)
+            } else {
+                (end, value)
+            })
+        };
+        let ((lo, a), (hi, b)) = (at(lo)?, at(hi)?);
+        let mut piece = self.clone();
+        if a > e0 {
+            piece = piece.split_at(a).ok()?.1;
+        }
+        if b < e1 {
+            piece = piece.split_at(b).ok()?.0;
+        }
+        Some((piece, (lo, hi)))
+    }
+
+    /// **A bound from above on `‖C′‖` over each knot span, proved at every
+    /// scalar**: [`Self::span_speed_upper_bounds`] at `Interval`, on the
+    /// ends of the curve's own numbers
+    /// ([`geom_core::scalar_map::Reads::structure_brackets`]). In
+    /// round-to-nearest the same expressions bound nothing, since their
+    /// error grows with the spread of the weights. `None` where a number of
+    /// the curve does not certify, or a span has no finite bound.
+    pub(crate) fn proved_speeds(&self) -> Option<Arc<[SpanSpeed]>> {
+        session_memo(&self.memo.proved_speeds, || {
+            use geom_core::scalar_map::Reads as _;
+            self.structure_brackets()?
+                .span_speed_upper_bounds()?
+                .into_iter()
+                .map(|((a, b), sup)| {
+                    let (a, b) = (a.structure_ends()?, b.structure_ends()?);
+                    let sup = sup.structure_ends()?.hi();
+                    sup.is_finite().then_some(SpanSpeed {
+                        ends: (a.lo(), b.hi()),
+                        sup,
+                    })
+                })
+                .collect()
+        })
+    }
+
     /// **A bound from below on `‖C′‖` over `run`**
     /// ([`crate::carrier_speed::speed_inf_between`]'s on a spline): the
     /// least over the pieces of the spans the run is not proved clear of,
@@ -3184,11 +3284,45 @@ mod tests {
         }
     }
 
+    /// **An end a rounding off a knot is cut at the knot**: the parabola
+    /// on `[0, 1]` with a knot at its middle, cut at an end one float
+    /// short of that knot and one past it, from either side, ends on it
+    /// and has a speed floor; an end a thousandth off it is cut where it
+    /// is. Red where the cut is always at the end: the floor is then zero.
+    #[test]
+    fn an_arc_is_cut_at_the_knot_its_end_is_a_rounding_off() {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        let whole = NurbsCurve3::new(
+            knots.unwrap(),
+            vec![
+                Point3::new(-1.0, 1.0, 0.0),
+                Point3::new(0.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let net = whole.refine_knots(&[0.5]).unwrap();
+        let (under, over) = (0.5_f64.next_down(), 0.5_f64.next_up());
+        for (ends, cut) in [
+            ((under, 1.0), (0.5, 1.0)),
+            ((over, 1.0), (0.5, 1.0)),
+            ((0.0, under), (0.0, 0.5)),
+            ((0.0, over), (0.0, 0.5)),
+            ((0.499, 1.0), (0.499, 1.0)),
+        ] {
+            let (arc, at) = net.cut_to(ends).unwrap();
+            assert_eq!((arc.knot_values().domain(), at), (cut, cut), "{ends:?}");
+            assert!(arc.speed_lower_bound().get() > 0.5, "{ends:?}");
+        }
+    }
+
     /// Reads every cell of `c`'s memo.
     fn read_all(c: &NurbsCurve3<Sym<f64>>) {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        let _ = c.proved_speeds();
     }
 
     /// A read inside a symbolic session leaves every cell of the memo
@@ -3225,7 +3359,7 @@ mod tests {
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
-        let _ = early.held_brackets();
+        let _ = (early.held_brackets(), early.proved_speeds());
         for of in [&c, &early] {
             for (cell, filled) in of.memo.filled() {
                 assert!(filled, "{cell} is not shared");
