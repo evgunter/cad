@@ -699,15 +699,17 @@ pub(crate) fn settle<T: geom_core::Real>(
 /// leaves the vertex).
 type CornerAt = (FaceKey, HalfEdgeKey, HalfEdgeKey);
 
+/// Each vertex's leaving sides, and each vertex's faces' corners
+/// ([`at_vertices`]).
+type AtVertices<T> = (
+    SecondaryMap<VertexKey, Vec<Leaving<T>>>,
+    SecondaryMap<VertexKey, Vec<CornerAt>>,
+);
+
 /// **Every side leaving each vertex, and every face's corner there**, in
 /// half-edge arena order: what [`tied_vertex_errors`] and
 /// [`into_corner_errors`] read.
-fn at_vertices<T: Decide>(
-    body: &Body<T>,
-) -> (
-    SecondaryMap<VertexKey, Vec<Leaving<T>>>,
-    SecondaryMap<VertexKey, Vec<CornerAt>>,
-) {
+fn at_vertices<T: Decide>(body: &Body<T>) -> AtVertices<T> {
     let mut sides: SecondaryMap<VertexKey, Vec<Leaving<T>>> = SecondaryMap::new();
     let mut corners: SecondaryMap<VertexKey, Vec<CornerAt>> = SecondaryMap::new();
     for (he, h) in body.half_edges.iter() {

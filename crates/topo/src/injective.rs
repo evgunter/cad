@@ -4091,12 +4091,11 @@ fn into_corner_apart(
         {
             return None;
         }
+        // question-mark: not-a-search — the carrier is the premise of the
+        // reading that follows, and a `None` hands the pair on to the arms
+        // after this one, refusing nothing.
         let psi = Psi::Carrier(implicit_of(sep, band)?);
-        let toward = if sep.boundary.sense.same_sense() {
-            fact.side()
-        } else {
-            fact.side().flip()
-        };
+        let toward = toward_of(fact.side(), sep.boundary.sense);
         let at_v = *other.boundary.vertices.get(&v)?;
         let Ok(presented) = presented else {
             return None;
@@ -4109,11 +4108,19 @@ fn into_corner_apart(
                     None => Depth::Split,
                 },
                 Zero::Through(s, _, w) if w == v => {
+                    // question-mark: not-a-search — a piece whose face does
+                    // not leave `ψ` toward the fact's side across the
+                    // vertex's side is not this reading's; the `None` hands
+                    // the pair on to the arms after this one, refusing
+                    // nothing.
                     beside_into_corner(&psi, q, s, at_v, toward, band)?
                 }
                 Zero::Point(s, t, w) if w == v => {
                     match beside_into_corner(&psi, q, s, at_v, toward, band) {
                         Some(Depth::Within) => Depth::Within,
+                        // question-mark: not-a-search — as at a side through
+                        // the vertex: the `None` hands the pair on, refusing
+                        // nothing.
                         _ => beside_into_corner(&psi, q, t, at_v, toward, band)?,
                     }
                 }
@@ -4143,6 +4150,18 @@ fn into_corner_apart(
         });
     }
     None
+}
+
+/// **The side of `F`'s carrier `ψ` that a fact's side about `F`'s outward
+/// normal is** ([`into_corner_apart`]): the same where `F` runs along its
+/// carrier, turned where against it. Read only for a plane, a cylinder, a
+/// sphere or a torus, whose carrier's gradient is its chart normal.
+fn toward_of(side: Sign, sense: geom_brep::FaceSense) -> Sign {
+    if sense.same_sense() {
+        side
+    } else {
+        side.flip()
+    }
 }
 
 /// **A plane piece whose side `s` runs through the vertex `at_v`, signed
@@ -4184,7 +4203,7 @@ fn beside_into_corner(
     // on the chart's two axes.
     let w = at_v - corner;
     let (g11, g12, g22) = (fx.dot(fx), fx.dot(fy), fy.dot(fy));
-    let det = g11 * g22 - g12 * g12;
+    let det = g11 * g22 - g12.powi(2);
     if !positive(det) {
         return None;
     }
@@ -4403,6 +4422,28 @@ mod into_corner_rows {
                 read(&pose, R, (0.02, 0.02), Sign::Negative).is_none(),
                 "{at}: the plane does not leave the carrier to its negative side"
             );
+        }
+    }
+
+    /// **A hollow's fact reads toward its carrier's positive side.** The
+    /// cylinder about `(0, R)` as a hollow (its material outside it, so its
+    /// sense runs against its carrier): the line edge bends into its
+    /// material, `Negative` about its outward normal, which is `ψ`'s
+    /// positive side, so the plane beside it reads Within. As a ball (its
+    /// sense along its carrier) the same side is `ψ`'s negative one, and
+    /// the reading is not this one. Red if the fact's side is read about
+    /// the carrier with no sense.
+    #[test]
+    fn a_hollows_fact_reads_toward_its_carriers_positive_side() {
+        for pose in poses() {
+            let at = pose.name;
+            let hollow = toward_of(Sign::Negative, geom_brep::FaceSense::AGAINST);
+            assert!(
+                matches!(read(&pose, R, (0.02, 0.02), hollow), Some(Depth::Within)),
+                "{at}: a hollow"
+            );
+            let ball = toward_of(Sign::Negative, geom_brep::FaceSense::ALONG);
+            assert!(read(&pose, R, (0.02, 0.02), ball).is_none(), "{at}: a ball");
         }
     }
 
