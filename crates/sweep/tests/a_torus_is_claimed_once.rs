@@ -759,18 +759,31 @@ fn with_a_torus_face(turn: Revolution<f64>, tol: Tol) -> [(&'static str, Body<f6
 
 /// **An everyday torus face with its bit turned is refused**: on part of a
 /// turn its loop is four arcs round a disc of the torus, and it is refused as
-/// what is left outside them. Nothing else sees it.
+/// what is left outside them. Nothing else sees it but tier 3's edge into a
+/// corner: turned, the face's corner at a vertex is the sector a neighbour's
+/// edge leaves into tangent, and a face of that edge passes through it there
+/// (`EdgeIntoCornerUnparted`, `Cross`, at the turned face).
 #[test]
 fn a_part_turns_torus_face_with_its_bit_turned_is_refused_by_name() {
     let tol = Tol::witness();
     for (what, body, face) in with_a_torus_face(Revolution::Partial(1.5), tol) {
         assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{what}");
         let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
-        assert_eq!(
-            topo::validate_geometric(&bit, tol),
-            Err(vec![ValidationError::TorusFaceOutsideItsLoops { face }]),
-            "{what}"
-        );
+        let found = topo::validate_geometric(&bit, tol).expect_err(what);
+        let outside = ValidationError::TorusFaceOutsideItsLoops { face };
+        assert!(found.contains(&outside), "{what}: {found:?}");
+        let crossed = |e: &ValidationError| {
+            matches!(
+                e,
+                ValidationError::EdgeIntoCornerUnparted {
+                    face: f,
+                    cause: topo::IntoCornerRefused::Cross(_),
+                    ..
+                } if *f == face
+            )
+        };
+        let mut rest = found.iter().filter(|e| **e != outside);
+        assert!(rest.all(crossed), "{what}: {found:?}");
     }
 }
 
