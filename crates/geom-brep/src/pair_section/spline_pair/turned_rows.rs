@@ -93,7 +93,7 @@ fn apart(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>, past: f64) -> [Option<boo
     let whole = UvWindow::new(0.0, 1.0, 0.0, 1.0).unwrap();
     PLACED.map(|by| {
         let walls = [a, b].map(|w| turned(w, by, HOME));
-        let boxes = [&walls[0], &walls[1]].map(|w| NurbsBoxes::new(w));
+        let boxes = [&walls[0], &walls[1]].map(NurbsBoxes::new);
         OwnFrames::of(boxes).apart([whole; 2], past)
     })
 }
@@ -141,7 +141,7 @@ fn a_wall_at_its_pole_is_read_in_a_frame_that_turns_with_it() {
     let tip = UvWindow::new(0.0, 1.0, 0.0, 0.1).unwrap();
     for by in PLACED {
         let walls = [&lower, &upper].map(|w| turned(w, by, HOME));
-        let boxes = [&walls[0], &walls[1]].map(|w| NurbsBoxes::new(w));
+        let boxes = [&walls[0], &walls[1]].map(NurbsBoxes::new);
         assert_eq!(boxes[0].own_station(tip).1, 0, "the pole's station");
         let read = OwnFrames::of(boxes).apart([tip; 2], 0.0);
         assert_eq!(read, Some(true), "{by:?}");
