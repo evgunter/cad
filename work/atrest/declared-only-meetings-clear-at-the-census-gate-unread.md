@@ -219,15 +219,21 @@ where one of them decides a crossing.
 
 **Built bodies that pass still**, on readings in band taken on the records'
 word: two straight bars, one through the other, that touch at edges alone, no
-vertex inside. 1,000 pairs are drawn at each ε, under a drawn affine map, their
-half-widths from a floor of 100ε to 100,000ε up. In each pair that passes,
-every recorded touch reads `InBand` or `PieceInBand`, edge–edge and edge–face
-records alike (read at 1e-9).
+vertex inside. 1,000 pairs are drawn at each ε, under a drawn affine map, a few
+metres long, their half-widths from a floor of 100ε to 100,000ε up to a metre.
+In each pair that passes, every recorded touch reads `InBand` or `PieceInBand`
+(read at 1e-9 and 1.37e-12), edge–edge and edge–face records alike.
 
-| floor | pass at ε = 1e-6 | pass at ε = 1e-9 |
-|---|---|---|
-| 100ε | 4 of 267 | 19 of 263 |
-| 1,000ε | 0 of 260 | 2 of 218 (at 1,952ε and 2,697ε) |
-| 10,000ε and up | 0 of 473 | 0 of 519 |
+| floor | pass at ε = 1e-6 | at 1e-9 | at 1.37e-12 |
+|---|---|---|---|
+| 100ε | 4 of 267 | 19 of 263 | 7 of 136 |
+| 1,000ε | 0 of 260 | 2 of 218 | 9 of 144 |
+| 10,000ε | 0 of 242 | 0 of 239 | 8 of 165 |
+| 100,000ε | 0 of 231 | 0 of 280 | 8 of 190 |
 
-The records are supplied by hand: no operation is known to build such a body.
+At 1e-6 and 1e-9 the thickest that passes is 2,697ε in half-width. At 1.37e-12
+the thickest is 0.2 mm (1.5e8 ε), so there the band's width does not bound what
+passes: *not found out* why each piece reads in band; the fixture's points are
+rounded at metres' scale, a thousandth of ε. (365 of the pairs did not build
+there.) The records are supplied by hand: no operation is known to build such a
+body.

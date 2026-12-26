@@ -62,7 +62,6 @@ The rows are `crates/topo/src/census/edge_records.rs`: four pairs of bars, one
 sunk through the other with no vertex inside, and four resting with the same
 kinds of record.
 
-**What still passes** is a pair whose every recorded touch reads undecided,
-which happens where a bar is less than about 3,000ε in half-width: the figures
-are in `declared-only-meetings-clear-at-the-census-gate-unread`, which keeps
-that word.
+**What still passes** is a pair whose every recorded touch reads undecided: the
+bodies and figures are in
+`declared-only-meetings-clear-at-the-census-gate-unread`, which keeps that word.
