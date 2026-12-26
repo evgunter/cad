@@ -16,7 +16,7 @@ the volume's quadrature) and what is left of the brief.
   hits). The recorder's own time is taken out (2.7 s of 846 s).
 - **Build**: `cargo test --release -p sweep --test all`, which in this
   repository has `debug-assertions` on, with `-C force-frame-pointers=yes`.
-  `crates/sweep/tests/all.rs` is cut down to 34 suites so that it compiles in
+  `crates/sweep/tests/all.rs` is cut down to 33 suites so that it compiles in
   a quarter of an hour. `par_map` runs its items in turn on one thread.
 - **Machine**: 4 virtual CPUs, Xeon at 2.10 GHz, 16 GB, rustc 1.97.1.
   **Every timing was taken beside a test run of `topo`** (load about 5 on 4
@@ -76,8 +76,8 @@ second leaves out those too small for a cap to matter.
 - **The volume.** Of 44 s, 5.5 s was charged to the cap: the first reading
   (32.5 s) and the interval reading of each face again at the end (5.9 s,
   `topo/src/props.rs` `rederive`) are under none. A unit by face spans 1.2 ns
-  (a quarter cylinder of `a_small_cross_drilled_rod_…`, whose units are
-  estimated and not run one by one) to 4.3 µs
+  (a quarter cylinder of `a_small_cross_drilled_rod_…`: too fast for
+  every unit charged to have been evaluated; why was not looked into) to 4.3 µs
   (`a_round_loft_cut_at_its_walls_knot_…`) among faces of 10,000 units and
   more. The fitted walls of the twisted loft (1,274 control points) are at
   1.1 to 1.4 µs, 12 s for one shell's volumes.
