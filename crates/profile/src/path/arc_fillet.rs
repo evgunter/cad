@@ -127,9 +127,8 @@ pub(crate) enum ArrivalSide<T: Real> {
     /// corner lies behind the anchor, and no trim passes it.
     Ending(FilletSide<T>),
     /// The straight side through a pose, which ends at the fillet's own
-    /// tangent point (`Line::along`). The pose's point fixes the line, and
-    /// where the line meets the incoming carrier at two corners ahead it
-    /// picks those behind it. It refuses nothing.
+    /// tangent point (`Line::along`). The pose's point only fixes the line:
+    /// no corner and no trim is held to it.
     Through(DirectedPoint<T>),
 }
 
@@ -342,7 +341,6 @@ fn no_corner<T: Real>(reason: PathNoCornerReason<T>, radius: T) -> PathError<T> 
 
 /// An anchor-window gate's refusal: which window the corner falls
 /// outside, or a margin the band could not classify.
-#[derive(Clone, Copy)]
 enum GateRefusal {
     /// The corner is outside this window — a fact about the corner, so
     /// it becomes an envelope entry beside the corner point.
@@ -499,39 +497,26 @@ type Gated = Result<(), (CornerGate, GateRefusal)>;
 
 /// **Which of `corners` the two sides admit**, one outcome each: those
 /// ahead on the incoming side ([`advance_gate`]) and behind the arrival's
-/// anchor ([`reach_gate`]).
-///
-/// A side [`Through`](ArrivalSide::Through) a point asks the second only
-/// where two corners are ahead, and only to pick between them: where
-/// neither is behind the point, both stand.
+/// end ([`reach_gate`]), where it has one. Whether an arrival's point has a
+/// say in the choice of corner is decided here and nowhere else.
 fn gate_corners<T: Decide>(
     incoming: &FilletSide<T>,
     arrival: &ArrivalSide<T>,
     corners: &[Point2<T>],
     band: Band,
 ) -> Vec<Gated> {
-    let side = arrival.side();
-    let ahead = |&corner: &Point2<T>| -> Gated {
-        advance_gate(incoming, corner, band).map_err(|e| (CornerGate::RefusedAdvance, e))
-    };
-    let behind = |&corner: &Point2<T>| -> Gated {
-        reach_gate(&side, corner, band).map_err(|e| (CornerGate::RefusedReach, e))
-    };
-    if let ArrivalSide::Ending(_) = arrival {
-        return (corners.iter())
-            .map(|corner| ahead(corner).and_then(|()| behind(corner)))
-            .collect();
-    }
-    let ahead: Vec<Gated> = corners.iter().map(ahead).collect();
-    if ahead.iter().filter(|gated| gated.is_ok()).count() < 2 {
-        return ahead;
-    }
-    let picked: Vec<Gated> = (corners.iter().zip(&ahead))
-        .map(|(corner, ahead)| ahead.and_then(|()| behind(corner)))
-        .collect();
-    let picks_none =
-        (picked.iter()).all(|gated| matches!(gated, Err((_, GateRefusal::Outside(_)))));
-    if picks_none { ahead } else { picked }
+    corners
+        .iter()
+        .map(|&corner| {
+            advance_gate(incoming, corner, band).map_err(|e| (CornerGate::RefusedAdvance, e))?;
+            match arrival {
+                ArrivalSide::Ending(side) => {
+                    reach_gate(side, corner, band).map_err(|e| (CornerGate::RefusedReach, e))
+                }
+                ArrivalSide::Through(_) => Ok(()),
+            }
+        })
+        .collect()
 }
 
 /// The corners the two carriers admit, in each pair's fixed

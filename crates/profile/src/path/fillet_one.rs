@@ -196,9 +196,8 @@ pub struct Arc;
 impl Line {
     /// The line through a [`Pose`], the fillet ending at its tangent point
     /// on it. The pose's point only fixes the line: it need not be on the
-    /// path, and no trim is held to it. Where the incoming side is an arc,
-    /// the line can meet its circle at two corners ahead, and the point
-    /// picks the one behind it.
+    /// path, no trim is held to it, and it has no say in which corner is
+    /// rounded where the line meets an incoming arc's circle at two.
     ///
     /// `Line::along(`[`Start`]`)` is the seam fillet: it runs on along the
     /// entry's line to the entry, which is a written point, so a trim past

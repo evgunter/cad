@@ -405,10 +405,9 @@ second answers where there are any. So a corner the author did not
 bracket is never listed beside the one they did.
 
 **A line that has no end has no anchor to pass.** `Line::along`'s pose
-fixes the line and is no point of the path, so it refuses no corner and no
-trim. One thing is left for its point to say: a line can meet an incoming
-arc's circle at two corners ahead, and the point picks the one behind it.
-Where neither is, both stand, and the ladder above ranks their fillets.
+fixes the line and is no point of the path, so its point refuses no corner
+and no trim, and has no say between two corners. Every corner ahead on the
+incoming side stands, and the ladder above ranks their fillets.
 
 **Order is presentation.** Entries are sorted by distance to the two
 anchors, so the first is the corner most plausibly meant. Nothing

@@ -293,16 +293,16 @@ fn a_point_along_a_line_may_lie_anywhere_on_it() {
     }
 }
 
-/// **Where a line leaves two corners ahead on an arc, `along`'s point
-/// picks the one behind it**, and where neither is, both stand and the
-/// nearest fits.
+/// **`along`'s point has no say between two corners** ahead on an incoming
+/// arc: anywhere on the line, the fillet is the one the ladder ranks first.
+/// `ends_at` a point between the two is a vertex the corner lies behind, so
+/// it takes the first corner on the line.
 #[test]
-fn a_point_along_a_line_picks_between_two_corners() {
-    // The circle about the origin from (0, −2), counter-clockwise, and the
-    // line x = 1 heading north: corners at (1, −√3) and (1, √3).
-    let corner_y = 3.0_f64.sqrt();
-    let steps = |y| {
-        [
+fn a_point_along_a_line_does_not_pick_between_two_corners() {
+    // The circle of radius 2 about the origin from (0, −2), counter-clockwise,
+    // and the line x = 1 heading north: corners at (1, −√3) and (1, √3).
+    let fitted = |to| {
+        let steps = [
             Step::At(p(0.0, -2.0)),
             Step::FilletOne {
                 from: FilletFrom::Arc(ArcData::Bulge {
@@ -310,26 +310,21 @@ fn a_point_along_a_line_picks_between_two_corners() {
                     b: ((FRAC_PI_2 - 1.4) / 4.0).tan(),
                 }),
                 radius: 0.1,
-                to: FilletTo::Along(pose(1.0, y, NORTH)),
+                to,
             },
-        ]
+        ];
+        let (path, _) = replay_open_recording(&steps, tol()).unwrap();
+        path.legs().nth(1).unwrap().to
     };
-    let ends = |y| {
-        replay_open_recording(&steps(y), tol())
-            .unwrap_or_else(|e| panic!("y = {y}: {e}"))
-            .0
-            .end()
-    };
-    // Behind the point: the near corner alone.
-    let near = ends(0.0);
-    assert!((near.y + corner_y).abs() < 0.5, "{near:?}");
-    // Neither is behind it, and the fillet is one of the two.
-    let either = ends(-5.0);
-    assert!((either.y.abs() - corner_y).abs() < 0.5, "{either:?}");
-    // A trim past the point is no refusal.
-    let short = ends(-corner_y + 0.01);
-    assert_eq!((short.x, short.y), (near.x, near.y));
-    assert!(near.y > -corner_y + 0.01, "the trim passes the point");
+    let one = fitted(FilletTo::Along(pose(1.0, 9.0, NORTH)));
+    for y in [-9.0, -1.7, 0.0, 1.8] {
+        let to = FilletTo::Along(pose(1.0, y, NORTH));
+        let slid = fitted(to);
+        let off = (slid.x - one.x).hypot(slid.y - one.y);
+        assert!(off < 1e-12, "along y = {y}: {slid:?} is not {one:?}");
+    }
+    let first = fitted(FilletTo::EndsAt(pose(1.0, 0.0, NORTH)));
+    assert!((first.y + 3.0_f64.sqrt()).abs() < 0.5, "{first:?}");
 }
 
 /// **A trim past a written point of the path refuses**, at each of the
@@ -369,7 +364,7 @@ fn a_trim_past_a_written_point_refuses() {
         FRAC_PI_2 + 0.3,
         at(on_circle(p(0.0, 3.0), 3.0, 0.3)),
     );
-    let line = FilletTo::Along(pose(0.0, 4.0, WEST));
+    let line = FilletTo::EndsAt(pose(0.0, 4.0, WEST));
     let steps = with(false, FilletFrom::Arc(bulge), None, 0.3, line);
     assert_eq!(refused(&steps), ["One(Incoming)"]);
     // A corner behind the arrival's end is no corner of it.
