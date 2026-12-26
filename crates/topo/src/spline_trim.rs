@@ -163,6 +163,17 @@ impl Rect {
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
     }
 
+    /// This window and a [`THIN`]th of it more each way: past every point it
+    /// was moved off by rounding.
+    pub(crate) fn padded(self) -> Self {
+        let (du, dv) = self.size();
+        let (du, dv) = (du / THIN, dv / THIN);
+        Self {
+            u: (self.u.0 - du, self.u.1 + du),
+            v: (self.v.0 - dv, self.v.1 + dv),
+        }
+    }
+
     /// The part `self` that `window` takes of the cell `of`, widened inside the
     /// cell to a [`THIN`]th of the window where it is thinner. A window that
     /// ends an ulp past a knot cuts the next cell that thin, and the difference
@@ -2404,6 +2415,109 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
         });
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// **What a side of a cell is to the inside of the curve or the face.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CellSide {
+    /// The chart runs on across it with one derivative.
+    Smooth,
+    /// The chart runs on across it, or closes on it, with a crease or with no
+    /// derivative told.
+    Crease,
+    /// No inner point lies on it: the end of an edge, or a side of an open
+    /// chart.
+    End,
+}
+
+/// One Bézier cell and what its sides are: `u` low and high, `v` low and
+/// high.
+#[derive(Clone, Debug)]
+pub(crate) struct SidedCell<T: Real> {
+    pub(crate) patch: Patch<T>,
+    pub(crate) sides: [CellSide; 4],
+}
+
+/// The two sides of each Bézier cell along one channel: a crease at a knot
+/// of full multiplicity.
+pub(crate) fn sides_along<T: Decide>(
+    knots: &geom_core::spline::Knots<T>,
+    [first, last]: [CellSide; 2],
+) -> Vec<[CellSide; 2]> {
+    let runs: Vec<usize> = knots.runs().map(|(_, m)| m).collect();
+    let mut at = vec![first];
+    for &m in runs.iter().skip(1).take(runs.len().saturating_sub(2)) {
+        at.push(if m >= knots.degree() {
+            CellSide::Crease
+        } else {
+            CellSide::Smooth
+        });
+    }
+    at.push(last);
+    at.windows(2).map(|w| [w[0], w[1]]).collect()
+}
+
+/// **The Bézier cells of `curve` over `[a, b]`**, ascending: each a
+/// [`Patch`] of degree nought along `v`, cut as [`bezier_cells`] cuts a
+/// chart, about the curve's first control point, with what its two ends are
+/// to the curve's inside. `None` where the decomposition does not run.
+pub(crate) fn curve_cells<T: Decide<Value = T>>(
+    curve: &geom::NurbsCurve3<T>,
+    (a, b): (f64, f64),
+) -> Option<Vec<SidedCell<T>>> {
+    let knots = curve.knot_values();
+    let (p, origin) = (knots.degree(), *curve.control().first()?);
+    let centre = origin - Point3::origin();
+    let row = (curve.control().iter())
+        .zip(curve.weights())
+        .map(|(&c, &w)| {
+            let d = c - origin;
+            [d.x * w, d.y * w, d.z * w, w]
+        })
+        .collect();
+    let control: Vec<Control<T, 4>> = refined(knots, row, &bezier_insertions(knots)?)?;
+    let breaks = knots.breakpoint_values()?;
+    let sides = sides_along(knots, [CellSide::End; 2]);
+    if p == 0
+        || sides.len() + 1 != breaks.len()
+        || control.len() != sides.len() * p + 1
+        || !control.iter().all(|h| h[3].structure_positive())
+    {
+        return None;
+    }
+    let (a, b) = (a.min(b), a.max(b));
+    let cells: Vec<_> = (sides.into_iter().enumerate())
+        .filter_map(|(k, [first, last])| {
+            let whole = Patch {
+                rect: Rect {
+                    u: (breaks[k], breaks[k + 1]),
+                    v: (0.0, 0.0),
+                },
+                pu: p,
+                pv: 0,
+                net: control[k * p..=k * p + p].to_vec(),
+                centre,
+            };
+            let part = (whole.rect.u.0.max(a), whole.rect.u.1.min(b));
+            if part.0 >= part.1 {
+                return None;
+            }
+            // An end of the span is an end of the curve read.
+            let side = |own: f64, span: f64, side| if own == span { CellSide::End } else { side };
+            let sides = [
+                side(part.0, a, first),
+                side(part.1, b, last),
+                CellSide::End,
+                CellSide::End,
+            ];
+            let patch = whole.restricted(Rect {
+                u: part,
+                v: whole.rect.v,
+            });
+            Some(SidedCell { patch, sides })
+        })
+        .collect();
+    (!cells.is_empty()).then_some(cells)
 }
 
 /// **The chart's inf-side lever arms over `window`**: the least, over the

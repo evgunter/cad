@@ -1600,10 +1600,6 @@ fn ring_contacts() -> Vec<RingContact> {
             outer_vertex: vertex,
             ring_edge: edge,
         },
-        RingContact::Circles {
-            ring_loop: LoopKey::default(),
-            outer_loop: LoopKey::default(),
-        },
         RingContact::EdgesMeet {
             ring_edge: edge,
             outer_edge: edge,
@@ -1612,7 +1608,7 @@ fn ring_contacts() -> Vec<RingContact> {
 }
 
 fn ring_pair_contacts() -> Vec<RingPairContact> {
-    let (vertex, edge, r#loop) = (VertexKey::default(), EdgeKey::default(), LoopKey::default());
+    let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
     vec![
         RingPairContact::Vertex {
             ring_vertex: vertex,
@@ -1629,10 +1625,6 @@ fn ring_pair_contacts() -> Vec<RingPairContact> {
         RingPairContact::OtherVertexOnEdge {
             other_vertex: vertex,
             ring_edge: edge,
-        },
-        RingPairContact::Circles {
-            ring_loop: r#loop,
-            other_loop: r#loop,
         },
         RingPairContact::EdgesMeet {
             ring_edge: edge,

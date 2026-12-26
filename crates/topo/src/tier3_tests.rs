@@ -4087,7 +4087,8 @@ mod line_conic_review {
 
     /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
     /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
-    /// with the (cap, underside) patch, the round wall in reach is.
+    /// with the (cap, underside) patch, the round wall is, against the side
+    /// of the shelf that its rim crosses.
     #[test]
     fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
@@ -4103,7 +4104,8 @@ mod line_conic_review {
             )),
             "the shelf rests on the cap: {bare:?}"
         );
-        // The record answers for the seat, and not for the round wall.
+        // The record answers for the seat, and the round wall stays below the
+        // shelf's underside; the shelf's side it meets where its rim crosses.
         let recorded = validate(&body, &patch(cap, under));
         let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
         assert!(
@@ -4113,7 +4115,7 @@ mod line_conic_review {
                     a: crate::EntityId::Face(a),
                     b: crate::EntityId::Face(b),
                     ..
-                } if (round(*a) && *b == under) || (*a == under && round(*b))
+                } if round(*a) != round(*b) && ![*a, *b].contains(&under)
             )),
             "the wall against the shelf stays hard: {recorded:?}"
         );

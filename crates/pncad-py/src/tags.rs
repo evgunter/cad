@@ -2061,6 +2061,7 @@ pub fn rim_share_tag(found: &RimShare) -> &'static str {
 pub fn seam_vertex_shape_tag(shape: &SeamVertexShape) -> &'static str {
     match shape {
         SeamVertexShape::OneOperandSeam => "unsupported_seam_vertex_one_operand_seam",
+        SeamVertexShape::FusedToolPoint => "unsupported_seam_vertex_fused_tool_point",
         SeamVertexShape::LineAcrossSeveralFaces => {
             "unsupported_seam_vertex_line_across_several_faces"
         }
@@ -2086,6 +2087,7 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
         SeamSidesShape::NotTwoFaces => "unsupported_seam_sides_not_two_faces",
         SeamSidesShape::NameSpellsTwoSeams => "unsupported_seam_sides_name_spells_two_seams",
         SeamSidesShape::WithinOneOperand => "unsupported_seam_sides_within_one_operand",
+        SeamSidesShape::FusedToolEdge => "unsupported_seam_sides_fused_tool_edge",
         SeamSidesShape::InsideOneParent => "unsupported_seam_sides_inside_one_parent",
     }
 }
@@ -2223,6 +2225,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::SweptPast { .. } => "swept_past",
         DraftError::Interfere { .. } => "interfere",
         DraftError::Passes { .. } => "passes",
+        DraftError::PassEachOther { .. } => "pass_each_other",
         DraftError::InterferenceUncertified { .. } => "interference_uncertified",
         DraftError::BoundaryUnread { .. } => "boundary_unread",
         DraftError::PassUnread { .. } => "pass_unread",
@@ -3809,11 +3812,8 @@ pub fn stale_declaration_tag(declaration: &StaleDeclaration) -> &'static str {
 /// vertex on a ring edge's interior), and an `edge_along_edge`
 /// contact shares a positive-length arc — the two loops run together
 /// rather than touching, and no single vertex move separates them.
-/// The two point words name a meeting no vertex carries:
-/// `edge_edge_point` is a ring edge crossing or touching an outer
-/// edge, and `circle_circle` is a whole-circle ring crossing or
-/// touching a whole-circle outer loop — the circle itself has to move
-/// or shrink.
+/// `edge_edge_point` names a meeting no vertex carries: a ring edge
+/// crossing or touching an outer edge.
 ///
 /// The words are the census vocabulary's where the shape is the same
 /// one ([`census_contact_tag`]), because a caller reading two contact
@@ -3826,7 +3826,6 @@ pub fn ring_contact_tag(contact: &RingContact) -> &'static str {
         RingContact::Edge { .. } => "edge_along_edge",
         RingContact::OuterVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingContact::EdgesMeet { .. } => "edge_edge_point",
-        RingContact::Circles { .. } => "circle_circle",
     }
 }
 
@@ -3841,7 +3840,6 @@ pub fn ring_pair_contact_tag(contact: &RingPairContact) -> &'static str {
         RingPairContact::Edge { .. } => "edge_along_edge",
         RingPairContact::OtherVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingPairContact::EdgesMeet { .. } => "edge_edge_point",
-        RingPairContact::Circles { .. } => "circle_circle",
     }
 }
 
