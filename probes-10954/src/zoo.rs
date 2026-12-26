@@ -15,7 +15,7 @@ fn show(label: &str, op: &str, r: Result<Body<f64>, String>) {
     match r {
         Err(e) => println!("{label} | {op} | REFUSED {e}"),
         Ok(b) => {
-            let v = topo::validate_geometric(&b, tol()).is_ok();
+            let v = match quiet(|| topo::finish(topo::Built::of(b.clone()), tol()).map_err(|e| format!("{e:?}"))) { Ok(_) => "yes".into(), Err(e) => format!("{e:.200}") };
             println!("{label} | {op} | OK valid={v}");
             for r in records(&b) { println!("{label} | {op} |   {r}"); }
         }
@@ -54,7 +54,8 @@ fn main() {
         // Turned out of every coordinate plane, then through STEP.
         let turned = placed(&body, Vec3::new(0.3, 0.5, -0.8), 0.9, Vec3::new(3.0, -7.0, 11.0));
         run(&format!("{label} turned"), &turned);
-        for (how, b) in [("step", &at), ("turned step", &turned)] {
+        let about_z = placed(&body, Vec3::unit_x(), std::f64::consts::FRAC_PI_2, Vec3::new(0.0, 0.0, 0.0));
+        for (how, b) in [("step", &at), ("turned step", &turned), ("about-z step", &about_z)] {
             match quiet(|| stepped(b)) {
                 Ok(b) => run(&format!("{label} {how}"), &b),
                 Err(e) => println!("{label} {how} | IMPORT {e:.200}"),

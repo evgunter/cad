@@ -1,0 +1,84 @@
+diff --git a/crates/topo/src/offset_restate.rs b/crates/topo/src/offset_restate.rs
+index fcac700a9..2f3e09377 100644
+--- a/crates/topo/src/offset_restate.rs
++++ b/crates/topo/src/offset_restate.rs
+@@ -48,6 +48,11 @@ geom_core::decisions! {
+     }
+ }
+ 
++/// REVIEW MUTANT switch.
++fn mutant(name: &str) -> bool {
++    std::env::var("M10954").is_ok_and(|m| m == name)
++}
++
+ /// Whether a chart asked to offset by `distance` moves at all: a chart
+ /// asked to move nothing holds, and keeps its key.
+ pub(crate) fn chart_moves<T: Decide>(distance: T, band: Band) -> Result<bool, ReplaceFaceError<T>> {
+@@ -267,6 +272,7 @@ pub(crate) fn carried_record<T: Decide>(
+         (Some(delta), _) => translate_mapped(mapped, delta).ok_or(refuse(
+             "it was swept by a rotation, and its sweep does not shift with the face",
+         )),
++        (None, geom_brep::MappedSource::RevolvedPoint { .. }) if mutant("left-at-old-wall") => Ok(mapped),
+         (None, geom_brep::MappedSource::RevolvedPoint { .. }) => {
+             let ends = (carrier.eval(t0), carrier.eval(t1));
+             reauthor(mapped, carrier, ends, edge, band)
+@@ -291,6 +297,9 @@ pub(crate) fn record_between<T: Decide>(
+     edge: EdgeKey,
+     band: Band,
+ ) -> Result<MappedCurve<T>, ReplaceFaceError<T>> {
++    if mutant("ends-not-moved") {
++        return Ok(mapped);
++    }
+     match mapped.source {
+         geom_brep::MappedSource::PlacedSegment {
+             segment: geom_brep::SketchSegment::Arc { .. } | geom_brep::SketchSegment::Ellipse { .. },
+@@ -388,6 +397,7 @@ pub(crate) fn reauthor<T: Decide>(
+             ] {
+                 match decide(name, Margin::of(inv.transform_point(p).z), band) {
+                     Ok(Sign::Zero) => {}
++                    Ok(_) if mutant("plane-check-off") => {}
+                     Ok(_) => return Err(refuse(what)),
+                     Err(source) => {
+                         return Err(ReplaceFaceError::Escalated {
+@@ -527,8 +537,8 @@ pub(crate) fn reauthor<T: Decide>(
+                 (Some(start), Some(phi)) => Some(start + phi),
+             };
+             let range = range.moved(
+-                start_turn.map(|phi| phi / angle),
+-                end_turn.map(|phi| phi / angle),
++                start_turn.map(|phi| if mutant("phase") { -phi / angle } else { phi / angle }),
++                end_turn.map(|phi| if mutant("end-phase") { -phi / angle } else { phi / angle }),
+             );
+             let q = read(read_at, p_start);
+             if start_turn.is_some() {
+@@ -550,10 +560,17 @@ pub(crate) fn reauthor<T: Decide>(
+             }
+             geom_brep::MappedCurve {
+                 source: geom_brep::MappedSource::RevolvedPoint {
+-                    point: geom_core::Point2::new(q.x, q.y),
+-                    place,
++                    point: geom_core::Point2::new(
++                        if mutant("radius") { q.x * T::from_f64(1.001) } else { q.x },
++                        if mutant("height") { q.y + T::from_f64(1e-5) } else { q.y },
++                    ),
++                    place: if mutant("plane") {
++                        Affine3::rotation_about_axis(axis.origin, axis.dir.get(), T::from_f64(0.1)) * place
++                    } else {
++                        place
++                    },
+                     axis,
+-                    angle,
++                    angle: if mutant("sense") { -angle } else { angle },
+                 },
+                 range,
+             }
+@@ -582,7 +599,8 @@ fn azimuth_turn_as<N: geom_core::decision::Names, T: Decide>(
+             let radial = |p: Point3<T>| axis_line.offset(p);
+             let (from, to) = (radial(old), radial(moved));
+             // atan2: turn — the angle between two directions, atan2(cross, dot)
+-            Ok(Some(a.get().dot(from.cross(to)).atan2(from.dot(to))))
++            let turn = a.get().dot(from.cross(to)).atan2(from.dot(to));
++            Ok(Some(if mutant("wrong-branch") { turn + T::pi() } else { turn }))
+         }
+         Err(source) => Err(ReplaceFaceError::Escalated {
+             source: N::erase(source),

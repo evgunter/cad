@@ -143,6 +143,24 @@ fn main() {
             println!("elbow {turn} rest:"); for r in records(&u) { println!("    {r}") }
             report(&format!("elbow {turn}"), &u, 0.001, &[], None);
         },
+        // Two crossing pipes, natively and read back from STEP: no torus anywhere.
+        "tee" => {
+            let big = rod_body(Rod { s: [0.0, 0.0, -0.03], d: [0.0, 0.0, 1.0], r: 0.010, len: 0.06 }, 0.0);
+            let u = united(&big, &rod_body(Rod { s: [0.0; 3], d: x, r: 0.006, len: 0.03 }, 0.0)).unwrap();
+            report("tee native", &u, 0.001, &[], None);
+            let back = stepped(&u).unwrap();
+            report("tee from STEP", &back, 0.001, &[], None);
+        }
+        // One lying rod read from STEP, an end moved.
+        "cap" => for (how, b) in [("native", rod_body(base, 0.0)), ("from STEP", stepped(&rod_body(base, 0.0)).unwrap())] {
+            let f = b.faces().map(|(k, _)| k).find(|k| matches!(b.face_surface(*k), Ok(geom::Surface::Plane { .. }))).unwrap();
+            for r in records(&b) { println!("    {r}") }
+            let mut m = b.clone().into_body();
+            match topo::replace_face_offset(&mut m, f, 0.002, tol(), WorkAllowance::ONE) {
+                Ok(_) => { let m = finished("moved", m, tol()); println!("lying rod {how}: end moved, vol {:.9e} want {:.9e}", volume(&m), PI * 0.0025f64.powi(2) * 0.032) }
+                Err(e) => println!("lying rod {how}: REFUSED {}", e.render(geom_brep::recourse::Reading::Build)),
+            }
+        },
         _ => println!("which?"),
     }
 }
