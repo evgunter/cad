@@ -10,9 +10,9 @@ refs: [chart-u-period-folds-an-in-band-net-closure-into-no-period, a-tube-whose-
 ---
 
 **A STEP file torn at its seam by one weight imports as a solid**: a sound
-barrel's file, the middle weight of its wall's last column times 3
-(`step-import`'s row `a_wall_torn_by_its_weights_does_not_import`, run under
-the rule below).
+barrel's file, the middle weight of its wall's last column times 3, and times
+1.0001 (`step-import`'s row `a_wall_torn_by_its_weights_does_not_import`, run
+at ε 1e-9 under the rule below).
 
 `geom_brep::spline_net_closes` (`crates/geom-brep/src/pcurve_cache.rs`) calls
 a channel of a spline chart closed where every control point of its first
