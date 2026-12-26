@@ -32,7 +32,10 @@
 //! by another.** Every door below admits only a run (ε, K) whose headroom
 //! `(K − 1)·ε` covers the [`ADMISSION_FLOOR`] the
 //! [session box](SESSION_BOX_EXTENT) sets ([`admissible`]); it refuses any
-//! other typed, and commits nothing when it refuses.
+//! other typed, and commits nothing when it refuses. A value stated
+//! outright (`init`, or a document's ε) comes before the environment's:
+//! where one is committed first the variable it stands for is not read,
+//! so whatever that variable holds is neither checked nor refused.
 //!
 //! - [`Tolerance::init`] installs an explicit value, exactly once, with
 //!   typed errors ([`ToleranceError`]) for invalid values or double
@@ -42,14 +45,13 @@
 //!   prior `init` it commits the environment's tolerance ([`ENV_EPS`],
 //!   [`ENV_K`]): a variable that is set and admissible gives the value,
 //!   an unset one means the compiled default, and one that holds anything
-//!   else is a [`ToleranceEnvError`] naming it. A program's `main` prints
-//!   that error and exits nonzero.
+//!   else is a [`ToleranceEnvError`] naming it, which ends the program.
 //! - `Tol::witness` is a test's door, compiled for tests alone (the
 //!   `test-support` feature). It is the same call, and stops the test
 //!   with the error's text where the environment is refused.
 //! - [`Tolerance::init_document_eps`] commits a LOADED DOCUMENT's
-//!   recorded ε. It outranks the env variable by being the first
-//!   toucher of the lock — the env channel is process *bootstrap*, a
+//!   recorded ε, at the environment's K. It outranks [`ENV_EPS`] by being
+//!   the first toucher of the lock — the env channel is process *bootstrap*, a
 //!   document *states* its ε — and a disagreement with an
 //!   already-committed value is the persistence layer's
 //!   `ToleranceConflict` refusal, which commits nothing.
@@ -260,7 +262,7 @@ pub fn eps_admitting_extent(extent: f64, k: f64) -> f64 {
     (extent * ADMISSION_FLOOR / ((k - 1.0) * SESSION_BOX_EXTENT)).max(eps_min(k))
 }
 
-/// **The K a tolerance of `eps` runs at**: the committed run's K where
+/// **The K a document's `eps` runs at**: the committed run's K where
 /// one is committed; else the environment's ([`ENV_K`]), or
 /// [`DEFAULT_K`] where that is unset. Reads, never commits.
 ///
@@ -269,66 +271,40 @@ pub fn eps_admitting_extent(extent: f64, k: f64) -> f64 {
 /// The [`ToleranceEnvError`] of [`ENV_K`], where nothing is committed and
 /// the variable holds what is no K, or a K that refuses an `eps` the
 /// default K admits ([`ToleranceEnvErrorKind::NoHeadroom`]).
-pub fn k_admitted(eps: f64) -> Result<f64, ToleranceEnvError> {
+fn document_k(eps: f64) -> Result<f64, ToleranceEnvError> {
     match GLOBAL.get() {
         Some(g) => Ok(g.tolerance.k),
         None => env_k_for(&env_lookup, eps),
     }
 }
 
-/// **Whether `eps` may be a run's ε at the K it would run at**
-/// ([`admissible`] at [`k_admitted`]): for a door that records an ε,
-/// which so asks what every commitment path asks. No ε is, where the
-/// environment's K is refused.
+/// **Whether `eps` may be the run's ε, at the K it runs at**
+/// ([`admissible`]): for a door that records an ε, which so asks what
+/// every commitment path asks.
 #[must_use]
-pub fn eps_admissible(eps: f64) -> bool {
-    k_admitted(eps).is_ok_and(|k| admissible(eps, k))
+pub fn eps_admissible(eps: f64, tol: Tol) -> bool {
+    admissible(eps, tol.get().k)
 }
 
 /// **What an admissible ε is, and why** — the one sentence every refusal
-/// of an ε renders after its own head ("… is not admissible: {EpsFloor}").
-#[derive(Debug, Clone, PartialEq)]
-pub enum EpsFloor {
-    /// Asked at this K: a finite length of at least [`eps_min`] of it.
-    AtK(f64),
-    /// The run has no K to ask at, since its environment's is refused:
-    /// the sentence is that refusal's, which names the variable.
-    NoK(ToleranceEnvError),
-}
-
-impl EpsFloor {
-    /// The sentence for an ε asked at the K it would run at
-    /// ([`k_admitted`]).
-    #[must_use]
-    pub fn for_eps(eps: f64) -> Self {
-        match k_admitted(eps) {
-            Ok(k) => Self::AtK(k),
-            Err(e) => Self::NoK(e),
-        }
-    }
-
-    /// The least ε, or `None` where there is no K to set one.
-    #[must_use]
-    pub fn least(&self) -> Option<f64> {
-        match self {
-            Self::AtK(k) => Some(eps_min(*k)),
-            Self::NoK(_) => None,
-        }
-    }
+/// of an ε renders after its own head ("… is not admissible: {EpsFloor}"):
+/// a finite length of at least [`eps_min`] of the K it was asked at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EpsFloor {
+    /// The K the refused ε was asked at.
+    pub k: f64,
 }
 
 impl fmt::Display for EpsFloor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::AtK(k) => write!(
-                f,
-                "a tolerance is a finite length of at least {:.2e} m at K = {k}: the larger of \
-                 the rounding budget at the {SESSION_BOX_DIAGONAL:.0} m diagonal of the session \
-                 box over the headroom (K - 1) and a coordinate's spacing at its edge (D4 ¶4)",
-                eps_min(*k)
-            ),
-            Self::NoK(e) => write!(f, "no tolerance is, while the run's K is refused: {e}"),
-        }
+        write!(
+            f,
+            "a tolerance is a finite length of at least {:.2e} m at K = {}: the larger of the \
+             rounding budget at the {SESSION_BOX_DIAGONAL:.0} m diagonal of the session box over \
+             the headroom (K - 1) and a coordinate's spacing at its edge (D4 ¶4)",
+            eps_min(self.k),
+            self.k
+        )
     }
 }
 
@@ -425,6 +401,8 @@ pub enum ToleranceError {
     InvalidValue {
         /// The rejected value.
         value: f64,
+        /// The K it was asked at.
+        k: f64,
     },
     /// The attempted `Tolerance`'s `eps` is finite and positive but
     /// below [`eps_min`] of its `k`.
@@ -455,15 +433,15 @@ pub enum ToleranceError {
 impl fmt::Display for ToleranceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidValue { value } => write!(
+            Self::InvalidValue { value, k } => write!(
                 f,
                 "invalid tolerance: eps = {value:e} is not admissible: {}",
-                EpsFloor::AtK(DEFAULT_K)
+                EpsFloor { k: *k }
             ),
             Self::BelowFloor { value, k } => write!(
                 f,
                 "invalid tolerance: eps = {value:e} m is not admissible: {}",
-                EpsFloor::AtK(*k)
+                EpsFloor { k: *k }
             ),
             Self::InvalidK { value } => write!(
                 f,
@@ -497,8 +475,6 @@ pub enum ToleranceEnvErrorKind {
     BelowFloor {
         /// The parsed (rejected) value.
         value: f64,
-        /// The K it was asked at.
-        k: f64,
     },
     /// The value is an [admissible K](k_clears_floor) whose headroom
     /// `(K − 1)·ε` does not cover the [`ADMISSION_FLOOR`] at the run's
@@ -521,6 +497,9 @@ pub struct ToleranceEnvError {
     pub raw: String,
     /// Why it was refused.
     pub kind: ToleranceEnvErrorKind,
+    /// What ε is admitted at the K in force, or `None` where the variable
+    /// is [`ENV_K`] and holds no K.
+    pub floor: Option<EpsFloor>,
 }
 
 impl fmt::Display for ToleranceEnvError {
@@ -536,7 +515,7 @@ impl fmt::Display for ToleranceEnvError {
                 write!(f, " does not parse as a number: ")?;
             }
             ToleranceEnvErrorKind::Invalid { value }
-            | ToleranceEnvErrorKind::BelowFloor { value, .. } => {
+            | ToleranceEnvErrorKind::BelowFloor { value } => {
                 let unit = if self.var == ENV_EPS { " m" } else { "" };
                 write!(f, " (= {value:e}{unit}) is not admissible: ")?;
             }
@@ -544,11 +523,9 @@ impl fmt::Display for ToleranceEnvError {
                 write!(f, " leaves eps = {eps:e} m below its least: ")?;
             }
         }
-        match self.kind {
-            ToleranceEnvErrorKind::BelowFloor { k, .. }
-            | ToleranceEnvErrorKind::NoHeadroom { value: k, .. } => EpsFloor::AtK(k).fmt(f),
-            _ if self.var == ENV_K => write!(f, "K is a finite number above {K_FLOOR}"),
-            _ => EpsFloor::AtK(DEFAULT_K).fmt(f),
+        match self.floor {
+            Some(floor) => floor.fmt(f),
+            None => write!(f, "K is a finite number above {K_FLOOR}"),
         }
     }
 }
@@ -667,16 +644,18 @@ fn committed(_: Tol) -> &'static Global {
 /// One tolerance variable: `None` where it is unset, its value where
 /// that is admissible, else its refusal. The raw string is parsed as-is
 /// (no trimming): a value that needs cleanup is a config anomaly worth
-/// surfacing.
+/// surfacing. `floor` is what the refusal says of ε
+/// ([`ToleranceEnvError::floor`]), given the parsed value.
 fn read_var(
     lookup: &impl Fn(&str) -> Option<String>,
     var: &'static str,
     refuse: impl Fn(f64) -> Option<ToleranceEnvErrorKind>,
+    floor: impl Fn(&ToleranceEnvErrorKind) -> Option<EpsFloor>,
 ) -> Result<Option<f64>, ToleranceEnvError> {
     let Some(raw) = lookup(var) else {
         return Ok(None);
     };
-    let refused = match raw.parse::<f64>() {
+    let kind = match raw.parse::<f64>() {
         Ok(value) => match refuse(value) {
             None => return Ok(Some(value)),
             Some(kind) => kind,
@@ -686,7 +665,8 @@ fn read_var(
     Err(ToleranceEnvError {
         var,
         raw,
-        kind: refused,
+        floor: floor(&kind),
+        kind,
     })
 }
 
@@ -696,11 +676,13 @@ fn read_var(
 ///
 /// K ([`ENV_K`], [`k_clears_floor`]) and then ε ([`ENV_EPS`],
 /// [`admissible`] at that K) are read, and the first refused is the
-/// error. The pair is [`admissible`]: [`DEFAULT_EPS`] has the headroom at
+/// error: a refused K leaves no K to ask the ε at, so the ε goes unread.
+/// The pair is [`admissible`]: [`DEFAULT_EPS`] has the headroom at
 /// every admissible K.
 fn resolve_from_env(lookup: impl Fn(&str) -> Option<String>) -> Result<Global, ToleranceEnvError> {
-    let k = read_var(&lookup, ENV_K, refuse_env_k)?.unwrap_or(DEFAULT_K);
-    let (eps, eps_source) = match read_var(&lookup, ENV_EPS, |v| refuse_env_eps(v, k))? {
+    let k = read_var(&lookup, ENV_K, refuse_env_k, |_| None)?.unwrap_or(DEFAULT_K);
+    let at_k = |_: &ToleranceEnvErrorKind| Some(EpsFloor { k });
+    let (eps, eps_source) = match read_var(&lookup, ENV_EPS, |v| refuse_env_eps(v, k), at_k)? {
         Some(eps) => (eps, EpsilonSource::Env),
         None => (DEFAULT_EPS, EpsilonSource::Default),
     };
@@ -716,12 +698,17 @@ fn resolve_from_env(lookup: impl Fn(&str) -> Option<String>) -> Result<Global, T
 /// itself the refusal ([`ToleranceEnvErrorKind::NoHeadroom`]); an ε that
 /// neither admits is the ε's.
 fn env_k_for(lookup: &impl Fn(&str) -> Option<String>, eps: f64) -> Result<f64, ToleranceEnvError> {
-    let k = read_var(lookup, ENV_K, |k| {
+    let refuse = |k| {
         refuse_env_k(k).or_else(|| {
             (admissible(eps, DEFAULT_K) && !admissible(eps, k))
                 .then_some(ToleranceEnvErrorKind::NoHeadroom { value: k, eps })
         })
-    })?;
+    };
+    let floor = |kind: &ToleranceEnvErrorKind| match *kind {
+        ToleranceEnvErrorKind::NoHeadroom { value: k, .. } => Some(EpsFloor { k }),
+        _ => None,
+    };
+    let k = read_var(lookup, ENV_K, refuse, floor)?;
     Ok(k.unwrap_or(DEFAULT_K))
 }
 
@@ -730,8 +717,8 @@ fn env_k_for(lookup: &impl Fn(&str) -> Option<String>, eps: f64) -> Result<f64, 
 fn refuse_env_eps(value: f64, k: f64) -> Option<ToleranceEnvErrorKind> {
     match (Tolerance { eps: value, k }).validate() {
         Ok(()) => None,
-        Err(ToleranceError::BelowFloor { value, k }) => {
-            Some(ToleranceEnvErrorKind::BelowFloor { value, k })
+        Err(ToleranceError::BelowFloor { value, .. }) => {
+            Some(ToleranceEnvErrorKind::BelowFloor { value })
         }
         Err(_) => Some(ToleranceEnvErrorKind::Invalid { value }),
     }
@@ -760,20 +747,21 @@ impl Tolerance {
         RoundingReach(rounding_reach(self.eps, self.k))
     }
 
-    /// Validates the run's admission rule ([`admissible`]): `eps` finite
-    /// and strictly positive, else [`ToleranceError::InvalidValue`]; `k`
-    /// [`k_clears_floor`], else [`ToleranceError::InvalidK`]; and `eps`
-    /// at least [`eps_min`] of `k`, else [`ToleranceError::BelowFloor`].
+    /// Validates the run's admission rule ([`admissible`]): `k`
+    /// [`k_clears_floor`], else [`ToleranceError::InvalidK`]; and at that
+    /// `k`, `eps` finite and strictly positive, else
+    /// [`ToleranceError::InvalidValue`], and at least [`eps_min`], else
+    /// [`ToleranceError::BelowFloor`].
     fn validate(self) -> Result<(), ToleranceError> {
-        let value = self.eps;
+        let Self { eps: value, k } = self;
+        if !k_clears_floor(k) {
+            return Err(ToleranceError::InvalidK { value: k });
+        }
         if !(value.is_finite() && value > 0.0) {
-            return Err(ToleranceError::InvalidValue { value });
+            return Err(ToleranceError::InvalidValue { value, k });
         }
-        if !k_clears_floor(self.k) {
-            return Err(ToleranceError::InvalidK { value: self.k });
-        }
-        if !admissible(value, self.k) {
-            return Err(ToleranceError::BelowFloor { value, k: self.k });
+        if !admissible(value, k) {
+            return Err(ToleranceError::BelowFloor { value, k });
         }
         Ok(())
     }
@@ -828,20 +816,20 @@ impl Tolerance {
     ///
     /// - [`ToleranceError::InvalidValue`] if `eps` is not finite and
     ///   strictly positive, or [`ToleranceError::BelowFloor`] if it is
-    ///   not [`admissible`] at the K in force ([`k_admitted`]: the
+    ///   not [`admissible`] at the K in force (the
     ///   committed run's K where one is committed, so a reload into it is
     ///   asked what the snapshot check asked; checked before touching the
     ///   global).
     /// - [`ToleranceError::Env`] if nothing is committed and the
     ///   environment's K is refused, or is what refuses `eps`
-    ///   ([`k_admitted`]).
+    ///   ([`ToleranceEnvErrorKind::NoHeadroom`]).
     /// - [`ToleranceError::AlreadyInitialized`] if the run's
     ///   tolerance was already committed. The CALLER decides whether
     ///   the committed ε matches the document (bit compare) — a match
     ///   is a benign reload, a mismatch is the one-process-one-ε
     ///   refusal (the persistence layer's `ToleranceConflict`).
     pub fn init_document_eps(eps: f64) -> Result<(), ToleranceError> {
-        let k = k_admitted(eps).map_err(ToleranceError::Env)?;
+        let k = document_k(eps).map_err(ToleranceError::Env)?;
         let tolerance = Tolerance { eps, k };
         tolerance.validate()?;
         let mut installed = false;
@@ -1201,6 +1189,7 @@ mod tests {
                     var: ENV_EPS,
                     raw: raw.to_string(),
                     kind: ToleranceEnvErrorKind::Unparsable,
+                    floor: Some(EpsFloor { k: DEFAULT_K }),
                 }
             );
             let said = e.to_string();
@@ -1263,8 +1252,8 @@ mod tests {
             admissible(least, DEFAULT_K) && least <= 1.002 * EPS_MIN,
             "the rows' least ε {least:e} is admitted and within 0.2% of ε_min"
         );
-        assert!(eps_admissible(EPS_MIN) && eps_admissible(DEFAULT_EPS));
-        assert!(!eps_admissible(EPS_MIN.next_down()) && !eps_admissible(f64::NAN));
+        assert!(admissible(EPS_MIN, DEFAULT_K) && admissible(DEFAULT_EPS, DEFAULT_K));
+        assert!(!admissible(EPS_MIN.next_down(), DEFAULT_K) && !admissible(f64::NAN, DEFAULT_K));
         // A smaller K is admitted at the price of a larger least ε.
         let (k, eps) = (2.5, 1e-11);
         assert!(
@@ -1380,22 +1369,50 @@ mod tests {
         );
         let e = refused(&[(ENV_K, "2.5"), (ENV_EPS, &format!("{eps:e}"))]);
         assert_eq!(e.var, ENV_EPS);
-        assert_eq!(
-            e.kind,
-            ToleranceEnvErrorKind::BelowFloor { value: eps, k: 2.5 }
-        );
+        assert_eq!(e.kind, ToleranceEnvErrorKind::BelowFloor { value: eps });
+        assert_eq!(e.floor, Some(EpsFloor { k: 2.5 }));
     }
 
-    /// **An ε asked where the run has no K says so, naming the variable**,
-    /// and is not blamed itself.
+    /// **A refused env ε is told the least ε at the env's K, whatever was
+    /// wrong with it**, and a run at that ε and K is admitted. A refused K
+    /// is reported alone, since the ε has no K to be asked at.
     #[test]
-    fn a_refused_k_is_named_where_an_eps_is_asked() {
-        let e = env_k_for(&table(&[(ENV_K, "ten")]), DEFAULT_EPS).expect_err("no K");
-        let floor = EpsFloor::NoK(e);
-        assert_eq!(floor.least(), None);
-        let said = floor.to_string();
-        assert!(said.contains(ENV_K) && said.contains("ten"), "{said}");
-        assert_eq!(EpsFloor::AtK(DEFAULT_K).least(), Some(EPS_MIN));
+    fn a_refused_env_eps_is_told_the_least_at_the_env_k() {
+        let k = 2.1;
+        let least = format!("{:.2e}", eps_min(k));
+        for raw in ["bogus", "0", "NaN", "1.37e-12"] {
+            let said = refused(&[(ENV_K, "2.1"), (ENV_EPS, raw)]).to_string();
+            assert!(
+                said.contains(&format!("{least} m at K = {k}"))
+                    && !said.contains(&format!("{EPS_MIN:.2e} m")),
+                "{raw:?}: {said}"
+            );
+        }
+        admitted(&[(ENV_K, "2.1"), (ENV_EPS, &least)]);
+        let e = refused(&[(ENV_K, "2"), (ENV_EPS, "bogus")]);
+        assert_eq!((e.var, e.floor), (ENV_K, None));
+        assert!(e.to_string().contains("above 2"), "{e}");
+    }
+
+    /// **`init` tells an ε that is no length the least at its own K**, and
+    /// refuses the K first where both are wrong.
+    #[test]
+    fn init_tells_an_eps_that_is_no_length_the_least_at_its_k() {
+        let k = 2.5;
+        for eps in [0.0, -1.0, f64::INFINITY] {
+            let e = Tolerance::init(Tolerance { eps, k }).expect_err("no length");
+            assert_eq!(e, ToleranceError::InvalidValue { value: eps, k });
+            let said = e.to_string();
+            assert!(
+                said.contains(&format!("{:.2e} m at K = {k}", eps_min(k)))
+                    && !said.contains(&format!("{EPS_MIN:.2e} m")),
+                "{said}"
+            );
+        }
+        assert_eq!(
+            Tolerance::init(Tolerance { eps: 0.0, k: 1.5 }),
+            Err(ToleranceError::InvalidK { value: 1.5 })
+        );
     }
 
     /// **A run's ε below ε_min is refused at every door**, typed, with a
@@ -1422,10 +1439,7 @@ mod tests {
             );
             assert_eq!(
                 refused(&[(ENV_EPS, &format!("{eps:e}"))]).kind,
-                ToleranceEnvErrorKind::BelowFloor {
-                    value: eps,
-                    k: DEFAULT_K
-                }
+                ToleranceEnvErrorKind::BelowFloor { value: eps }
             );
         }
         let said = ToleranceError::BelowFloor {
@@ -1459,7 +1473,10 @@ mod tests {
         for (t, value) in cases {
             assert_eq!(
                 Tolerance::init(t),
-                Err(ToleranceError::InvalidValue { value })
+                Err(ToleranceError::InvalidValue {
+                    value,
+                    k: DEFAULT_K
+                })
             );
         }
         // NaN separately (NaN != NaN defeats assert_eq on the error).
@@ -1467,7 +1484,7 @@ mod tests {
             Tolerance::init(Tolerance::with_eps(f64::NAN)).expect_err("NaN eps must be rejected");
         assert!(matches!(
             err,
-            ToleranceError::InvalidValue { value } if value.is_nan()
+            ToleranceError::InvalidValue { value, .. } if value.is_nan()
         ));
     }
 

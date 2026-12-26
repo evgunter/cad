@@ -43,7 +43,7 @@ use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
 use crate::var::{VarId, VarKind, VarRef};
-use geom_core::tolerance::EpsFloor;
+use geom_core::Tol;
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]
@@ -296,7 +296,7 @@ impl Walk {
     /// missing from [`Walk::ORDER`] never executes — which
     /// `tests::every_snapshot_error_arm_names_the_walk_that_produces_it`
     /// reds on.
-    fn run(self, snapshot: &ProfileDoc) -> Option<super::PersistError> {
+    fn run(self, snapshot: &ProfileDoc, tol: Tol) -> Option<super::PersistError> {
         match self {
             Walk::NonFinite => {
                 first_non_finite(snapshot).map(|site| super::PersistError::NonFinite { site })
@@ -353,7 +353,7 @@ impl Walk {
                 }
             }),
             Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
-            Walk::Snapshot => validate_snapshot(snapshot)
+            Walk::Snapshot => validate_snapshot(snapshot, tol)
                 .err()
                 .map(super::PersistError::Snapshot),
         }
@@ -405,9 +405,12 @@ impl Walk {
 /// of them is a file this door refuses either way. Reordering those
 /// three changes which sentence such a file gets and breaks no stated
 /// contract.
-pub(crate) fn validate_document(snapshot: &ProfileDoc) -> Result<(), super::PersistError> {
+pub(crate) fn validate_document(
+    snapshot: &ProfileDoc,
+    tol: Tol,
+) -> Result<(), super::PersistError> {
     for walk in Walk::ORDER {
-        if let Some(refusal) = walk.run(snapshot) {
+        if let Some(refusal) = walk.run(snapshot, tol) {
             return Err(refusal);
         }
     }
@@ -1635,8 +1638,8 @@ pub enum SnapshotError {
     EpsilonInvalid {
         /// The recorded value.
         value: f64,
-        /// What is admissible, captured when refused.
-        floor: EpsFloor,
+        /// The run's K, which it was asked at.
+        k: f64,
     },
     /// A placement's constraint whose id the mint log does not hold
     /// as a constraint's, or that a second constraint of the document
@@ -2289,9 +2292,11 @@ impl crate::Say for SnapshotError {
                     Said(&fault, by)
                 )
             }
-            Self::EpsilonInvalid { value, floor } => {
-                write!(f, "the recorded ε {value:e} is not admissible: {floor}")
-            }
+            Self::EpsilonInvalid { value, k } => write!(
+                f,
+                "the recorded ε {value:e} is not admissible: {}",
+                geom_core::tolerance::EpsFloor { k: *k }
+            ),
             Self::ConstraintNotMinted { node, constraint } => say!(
                 f,
                 by.mention(node),
@@ -2420,13 +2425,13 @@ impl core::fmt::Display for SnapshotError {
 
 /// Re-checks the document invariants `apply` maintains — on a parsed
 /// snapshot (load) and on the in-memory snapshot (save) alike.
-fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
+fn validate_snapshot(doc: &ProfileDoc, tol: Tol) -> Result<(), SnapshotError> {
     // The recorded ε, by the same `doc::epsilon_admissible` the edit
     // door asks before it records one.
-    if !crate::doc::epsilon_admissible(doc.epsilon) {
+    if !crate::doc::epsilon_admissible(doc.epsilon, tol) {
         return Err(SnapshotError::EpsilonInvalid {
             value: doc.epsilon,
-            floor: EpsFloor::for_eps(doc.epsilon),
+            k: tol.get().k,
         });
     }
     // Every id in the document is one the document has minted — an
@@ -3134,7 +3139,7 @@ mod tests {
             },
             SnapshotError::EpsilonInvalid {
                 value: 0.0,
-                floor: geom_core::tolerance::EpsFloor::AtK(geom_core::tolerance::DEFAULT_K),
+                k: geom_core::tolerance::DEFAULT_K,
             },
             SnapshotError::ConstraintNotMinted {
                 node: node(),

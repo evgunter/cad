@@ -2155,7 +2155,7 @@ fn every_persist_arm_projects_the_payload_it_carries() {
     projects(
         &E::ToleranceInvalid {
             value: -1.0,
-            floor: pncad::tolerance::EpsFloor::AtK(4.0),
+            k: 4.0,
         },
         &["document"],
         PersistPayload {
@@ -3092,7 +3092,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(
         &E::InvalidTolerance {
             value: -1.0,
-            floor: pncad::tolerance::EpsFloor::AtK(pncad::tolerance::DEFAULT_K),
+            k: pncad::tolerance::DEFAULT_K,
         },
         &["value"],
     );

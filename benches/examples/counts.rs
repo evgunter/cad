@@ -42,7 +42,7 @@ use pncad::prelude::*;
 use pncad::tolerance::Tol;
 
 /// The run's tolerance; a run whose environment sets one the kernel
-/// refuses stops here, timing nothing.
+/// refuses stops here, counting nothing.
 fn run_tol() -> Tol {
     Tol::try_witness().unwrap_or_else(|e| {
         eprintln!("{e}");

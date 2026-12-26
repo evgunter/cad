@@ -4,11 +4,9 @@
 //! (parameter vector, ε), one ε per process, committed once and never
 //! loosened (D4 ¶1). The commitment is a `OnceLock` in
 //! [`geom_core::tolerance`] — deliberately, because that lock is the
-//! only thing structurally enforcing "one ε per process". Threading ε
-//! to the predicate funnels was considered and **rejected**: it
-//! deletes that enforcement in exchange for documentation, and the two
-//! crates that already thread it (`profile`, `mesh`) measured 256 call
-//! sites of which zero pass anything but the ambient value.
+//! only thing structurally enforcing "one ε per process". What is
+//! threaded to the predicate funnels is [`Tol`], the evidence that the
+//! lock is committed, and never the value.
 //!
 //! What the lock owed the caller was an answer to *where the committed
 //! value came from*. A stale `CAD_TOLERANCE_EPS` in a shell changes
@@ -30,8 +28,9 @@
 //! [`try_witness`] is the door a program's `main` takes the run's
 //! tolerance at. It answers a [`ToleranceEnvError`] where the environment
 //! holds a tolerance the kernel refuses, and commits nothing then: a run
-//! is never quietly given another. `main` prints the error and exits
-//! nonzero:
+//! is never quietly given another. (After a [`Tolerance::init`] the
+//! environment is not read, so nothing in it is refused.) `main` prints
+//! the error and exits nonzero:
 //!
 //! ```
 //! let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {

@@ -192,7 +192,7 @@ let outline: ConstructedLoop<f64> = Open
     .line_to(Start, tol)?
     .into();
 assert_eq!(outline.vertices().len(), 4);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 `line_to(Start)` closes the loop. A corner that is tangent by accident,
@@ -217,7 +217,7 @@ let rounded: ConstructedLoop<f64> = Open
 // Five vertices: two sharp corners, and the arc's two tangent points
 // where the fourth corner used to be.
 assert_eq!(rounded.vertices().len(), 5);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 **The rounded corner is never written.** You give the ray that leaves
@@ -330,7 +330,7 @@ let blended: ConstructedLoop<f64> = Open
 // The entry, the trim point on the circle, the arc's far tangent
 // point, and the straight side's end.
 assert_eq!(blended.vertices().len(), 4);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 The circle meets `y = 3` at `(±4, 3)`. The arrival passes `(0, 3)`
@@ -373,7 +373,7 @@ let swept: ConstructedLoop<f64> = Open
 // The two ends of the first edge, the fillet's two ends, and (0, 1.5).
 // (3, 1) is on the arc, and is no vertex.
 assert_eq!(swept.vertices().len(), 5);
-# Ok::<(), pncad::profile::PathError<f64>>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ```python

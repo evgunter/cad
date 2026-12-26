@@ -230,8 +230,9 @@ pub mod membership;
 /// their rows run over one (the graft's meter, the void evidence, a
 /// body's plane-chart images). Body authoring plus readers that
 /// evaluate no surface, so it routes here.
-pub mod k_rows;
 pub mod latitude_seam;
+
+pub mod k_rows;
 
 /// The keel trees in the plane: a block less V-grooves whose floors
 /// meet end to end, at any scalar. Body authoring, so it routes here.

@@ -19,7 +19,7 @@
 # WHEN AN AMBIENT CHANNEL IS NOT THAT (S22, ruled 2026-08-19).
 # The indictment above is the rule, and it is not discharged by a
 # variable being USEFUL — that argument would have saved
-# NURBS_PROBE too. A channel escapes it only when all five hold:
+# NURBS_PROBE too. A channel escapes it only when all four hold:
 #
 #  1. CONTRACT-RATIFIED. The value is a named parameter of the
 #     ratified model contract, not an implementation switch. The
@@ -36,9 +36,14 @@
 #  4. RECONCILED. A more authoritative source either wins or
 #     refuses — the ambient value is a BOOTSTRAP, never the last
 #     word.
-#  5. REFUSED, NEVER REPLACED. A value the kernel does not admit
-#     stops the run with a typed error that names it. Running at
-#     another value instead is a decision nobody made.
+#
+# A FIFTH CONDITION, NOT PART OF THAT RULING. It is DESIGN
+# [tolerance.epsilon]'s, and a channel meets it as well as the four:
+#
+#  5. REFUSED, NEVER REPLACED. Where the channel is read, a value
+#     the kernel does not admit stops the run with a typed error
+#     that names it. Running at another value instead is a decision
+#     nobody made.
 #
 # NURBS_PROBE had none of the five. It also failed a sixth thing
 # these two do not: it changed the TYPED ERROR CONTRACT, putting

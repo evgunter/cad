@@ -447,8 +447,8 @@ pub enum PersistError {
     ToleranceInvalid {
         /// The recorded value.
         value: f64,
-        /// What is admissible, captured when refused.
-        floor: EpsFloor,
+        /// The run's K, which it was asked at.
+        k: f64,
     },
 }
 
@@ -563,7 +563,8 @@ impl PersistError {
                 "document ε {document:e} conflicts with the process ε {process:e} \
                  (one process, one ε)"
             ),
-            Self::ToleranceInvalid { value, floor } => {
+            Self::ToleranceInvalid { value, k } => {
+                let floor = EpsFloor { k: *k };
                 write!(f, "recorded ε {value:e} is not admissible: {floor}")
             }
         }
@@ -583,8 +584,8 @@ impl core::error::Error for PersistError {}
 /// invariants are broken (an unloadable file, refused before it
 /// exists). Plus [`PersistError::Serialize`] if the JSON writer itself
 /// fails.
-pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
-    check::validate_document(doc)?;
+pub fn save(doc: &ProfileDoc, tol: Tol) -> Result<String, PersistError> {
+    check::validate_document(doc, tol)?;
     let body = SerBody { snapshot: doc };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
@@ -618,7 +619,7 @@ struct SerBody<'a> {
 /// Every arm of [`PersistError`] except `Serialize` (`NonFinite` is
 /// guarded by the shared validator but unreachable post-parse — JSON
 /// carries no non-finite tokens, so those bytes refuse as `Parse`).
-pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
+pub fn load(text: &str, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The header carries the document's id (ASM-1 D-6); it is parsed
     // before the body so a malformed header refuses in header terms,
     // then verified against the snapshot below.
@@ -635,8 +636,8 @@ pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The ONE shared validator — the same call the save door makes
     // (convention 2): a parsed document passes exactly the checks an
     // in-memory document must pass to be saved.
-    check::validate_document(&doc)?;
-    reconcile_epsilon(doc.epsilon())?;
+    check::validate_document(&doc, tol)?;
+    reconcile_epsilon(doc.epsilon(), tol)?;
     Ok(doc)
 }
 
@@ -672,9 +673,9 @@ pub(crate) fn snapshot_unchecked(text: &str) -> Result<ProfileDoc, PersistError>
     Ok(parse_body(body_text)?.snapshot.into_unchecked())
 }
 
-/// D4's ε wiring: commit the document's recorded ε as the process
-/// tolerance, or verify it matches the one already committed.
-fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
+/// D4's ε wiring: the document's recorded ε is the one the run has
+/// committed.
+fn reconcile_epsilon(eps: f64, tol: Tol) -> Result<(), PersistError> {
     match Tolerance::init_document_eps(eps) {
         Ok(()) => Ok(()),
         Err(ToleranceError::AlreadyInitialized { current, .. }) => {
@@ -692,7 +693,7 @@ fn reconcile_epsilon(eps: f64) -> Result<(), PersistError> {
         // inadmissible ε as `SnapshotError::EpsilonInvalid` first.
         Err(_) => Err(PersistError::ToleranceInvalid {
             value: eps,
-            floor: EpsFloor::for_eps(eps),
+            k: tol.get().k,
         }),
     }
 }

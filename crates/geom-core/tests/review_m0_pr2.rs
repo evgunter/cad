@@ -397,7 +397,10 @@ fn tolerance_child(mode: &str) {
         "bad-init-then-get" => {
             assert_eq!(
                 Tolerance::init(Tolerance::with_eps(-1.0)),
-                Err(ToleranceError::InvalidValue { value: -1.0 })
+                Err(ToleranceError::InvalidValue {
+                    value: -1.0,
+                    k: geom_core::tolerance::DEFAULT_K
+                })
             );
             assert_eq!(
                 Tol::witness().get().eps,
