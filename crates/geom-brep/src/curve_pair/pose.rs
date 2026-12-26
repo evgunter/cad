@@ -2158,8 +2158,9 @@ fn past_less<T: Decide>(
     less: T,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    shown_apart(row, DistanceFloor::of(reading).less(less), band).or_else(|open| {
-        match stands(row, Margin::of(reading), BandEdge::Far, band) {
+    let floor = DistanceFloor::of(reading);
+    shown_apart(row, floor.less(less), band).or_else(|open| {
+        match shown_apart(row, DistanceFloor::of(reading), band) {
             Ok(false) => Ok(false),
             _ => Err(open),
         }

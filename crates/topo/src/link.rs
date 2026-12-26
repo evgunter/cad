@@ -7580,7 +7580,8 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::held`);
+    ///   metric` (one `Margin::held`), and so would a `DistanceFloor` and
+    ///   the `decide_apart` that takes it;
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
@@ -7738,6 +7739,8 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             ".pairing(",
@@ -7747,7 +7750,7 @@ mod tests {
                 stray.extend(outside(child, needle, &[]));
             }
         }
-        for needle in ["Margin::", "decide("] {
+        for needle in ["Margin::", "decide(", "decide_apart(", "DistanceFloor"] {
             stray.extend(outside(module, needle, &[&metric]));
         }
         for needle in ["gradient_alignment(", "normals_alignment(", ".pairing("] {
@@ -7843,6 +7846,8 @@ mod tests {
         for needle in [
             "Margin::",
             "decide(",
+            "decide_apart(",
+            "DistanceFloor",
             "gradient_alignment(",
             "normals_alignment(",
             "sign_within",

@@ -279,8 +279,8 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
 /// each widened by `pad`, separate along the axis between their anchors
 /// or along one of `axes` ([`face_axes`]). An item's cover holds in every
 /// frame, so each side's is read once for all the directions. `Some(false)`
-/// where each direction was read and none parts the two (a margin in band
-/// leaves its escalation), and `None` where an item has no cover, so that
+/// where each direction was read and none parts the two (a gap whose box
+/// reaches the band's far edge leaves its escalation), and `None` where an item has no cover, so that
 /// nothing was read.
 ///
 /// # Panics
