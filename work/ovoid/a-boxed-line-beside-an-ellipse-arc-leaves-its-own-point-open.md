@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H
-branch: ovoid/own-point
+branch: ovoid/plane-instance
 ---
 
 Found when an ellipse arc's pair was put behind the profile's one question a pair
