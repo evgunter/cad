@@ -625,6 +625,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
         F::IndexRank { .. } => "index_rank",
         F::LeftOutRank { .. } => "left_out_rank",
         F::LeftOutTwice { .. } => "left_out_twice",
+        F::SplicedMember { .. } => "spliced_member",
+        F::LeftOutRow { .. } => "left_out_row",
     }
 }
 
@@ -1252,7 +1254,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PoseRead { fault, .. } => Some(pose_read_fault_tag(fault)),
         NodeErrorKind::PoseDegenerate { construction } => Some(match construction {
             pncad::document::pose::PoseConstruction::Through => "through",
-            pncad::document::pose::PoseConstruction::Meet => "meet",
+            pncad::document::pose::PoseConstruction::Cut { .. } => "cut",
             pncad::document::pose::PoseConstruction::Chart => "chart",
             pncad::document::pose::PoseConstruction::FaceChartBackwards { .. } => {
                 "face_chart_backwards"
@@ -1562,7 +1564,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::VertexCrossesAxis { .. } => "vertex_crosses_axis",
         RevolveError::SliverRadius { .. } => "sliver_radius",
         RevolveError::WallRadius { .. } => "wall_radius",
-        RevolveError::WallHalfAngle { .. } => "wall_half_angle",
+        RevolveError::WallSlope { .. } => "wall_slope",
         RevolveError::WallInvariant { .. } => "wall_invariant",
         RevolveError::ArcCrossesAxis { .. } => "arc_crosses_axis",
         RevolveError::SliverAxisClearance { .. } => "sliver_axis_clearance",
@@ -1701,6 +1703,11 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::ObliqueEndFace { .. } => "unbuilt_end_oblique_end_face",
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
+        UnbuiltEnd::BandsApart { .. } => "unbuilt_end_bands_apart",
+        UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
+        UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
+        UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
+        UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -1760,6 +1767,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::VertexReadTwice => "vertex_read_twice",
         BooleanErrorKind::PartnerAlongFace => "partner_along_face",
         BooleanErrorKind::TouchesItself => "touches_itself",
+        BooleanErrorKind::JoinedRestUnread => "joined_rest_unread",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
@@ -1884,6 +1892,14 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::NotParallel { .. } => "wrap_not_parallel",
+        MatchError::ParallelUndecided { .. } => "wrap_parallel_undecided",
+        MatchError::NotConvex { .. } => "wrap_not_convex",
+        MatchError::ConvexUndecided { .. } => "wrap_convex_undecided",
+        MatchError::FacingUndecided { .. } => "wrap_facing_undecided",
+        MatchError::StationUndecided { .. } => "wrap_station_undecided",
+        MatchError::HolesCross { .. } => "wrap_holes_cross",
+        MatchError::HolesUndecided { .. } => "wrap_holes_undecided",
     }
 }
 
@@ -2045,6 +2061,7 @@ pub fn rim_share_tag(found: &RimShare) -> &'static str {
 pub fn seam_vertex_shape_tag(shape: &SeamVertexShape) -> &'static str {
     match shape {
         SeamVertexShape::OneOperandSeam => "unsupported_seam_vertex_one_operand_seam",
+        SeamVertexShape::FusedToolPoint => "unsupported_seam_vertex_fused_tool_point",
         SeamVertexShape::LineAcrossSeveralFaces => {
             "unsupported_seam_vertex_line_across_several_faces"
         }
@@ -2070,6 +2087,7 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
         SeamSidesShape::NotTwoFaces => "unsupported_seam_sides_not_two_faces",
         SeamSidesShape::NameSpellsTwoSeams => "unsupported_seam_sides_name_spells_two_seams",
         SeamSidesShape::WithinOneOperand => "unsupported_seam_sides_within_one_operand",
+        SeamSidesShape::FusedToolEdge => "unsupported_seam_sides_fused_tool_edge",
         SeamSidesShape::InsideOneParent => "unsupported_seam_sides_inside_one_parent",
     }
 }
@@ -2207,6 +2225,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::SweptPast { .. } => "swept_past",
         DraftError::Interfere { .. } => "interfere",
         DraftError::Passes { .. } => "passes",
+        DraftError::PassEachOther { .. } => "pass_each_other",
         DraftError::InterferenceUncertified { .. } => "interference_uncertified",
         DraftError::BoundaryUnread { .. } => "boundary_unread",
         DraftError::PassUnread { .. } => "pass_unread",
@@ -2328,6 +2347,27 @@ pub fn mate_fault_tag(fault: &MateFault) -> &'static str {
     node_error_tag(NodeErrorClass::of_mate(fault))
 }
 
+/// The stable tag for why no one mate says what two say. A mate the
+/// bundle's door refuses alone keeps the word [`mate_fault_tag`] gives that
+/// refusal.
+pub fn no_finer_mate_tag(refusal: &pncad::document::NoFinerMate) -> &'static str {
+    use pncad::document::NoFinerMate as N;
+    match refusal {
+        N::KindsDiffer { .. } => node_error_tag(NodeErrorClass::MateKindsDiffer),
+        N::Unoriented { .. } => node_error_tag(NodeErrorClass::MateUnoriented),
+        N::Reversed { .. } => node_error_tag(NodeErrorClass::MateReversed),
+        N::Unevaluated { .. } => node_error_tag(NodeErrorClass::MateSideUnevaluated),
+        N::Unread { .. } => "mate_unread",
+        N::NoFinerPose { .. } => "no_finer_pose",
+        N::Unwritten { .. } => "one_mate_unwritten",
+        N::OneSays { .. } => "one_mate_enough",
+        N::Opposite => "mates_opposite",
+        N::NotSquare => "axis_not_square",
+        N::Misfit { .. } => "mates_misfit",
+        N::Undecided { .. } => "mates_undecided",
+    }
+}
+
 /// The stable tag for which freedom a value sets (`Coord`): a slide
 /// along, or a spin about, the chart's `x`, `y` or `z`; the slide along
 /// the mated direction; a slide along a read direction or a spin about
@@ -2354,6 +2394,7 @@ pub fn no_chart_why_tag(why: NoChartWhy) -> &'static str {
         NoChartWhy::SlideTurnsABall => "slide_turns_a_ball",
         NoChartWhy::SlidesDoNotSpan { .. } => "slides_do_not_span",
         NoChartWhy::ReadSlidesDoNotSpan => "read_slides_do_not_span",
+        NoChartWhy::NoCarriedAxis => "no_carried_axis",
     }
 }
 
@@ -3560,6 +3601,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::SplineSideUnread { .. } => "spline_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
+        ValidationError::TorusFaceOutsideItsLoops { .. } => "torus_face_outside_its_loops",
         ValidationError::ChartSingularityNotAVertex { .. } => "chart_singularity_not_a_vertex",
         ValidationError::ChartSingularityUndecided { .. } => "chart_singularity_undecided",
         ValidationError::WrapTipOffChartSingularity { .. } => "wrap_tip_off_chart_singularity",
@@ -3662,20 +3704,22 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     }
 }
 
-/// The stable tag for WHAT a census refusal is about — one entity, or
-/// the candidate face pair.
+/// The stable tag for WHAT a census refusal is about: one entity, one
+/// read to decide a pair, or the candidate face pair.
 ///
-/// Two arms and two different recourses, which is why the word is
-/// worth a caller's branch: an `entity` subject is one carrier outside
-/// the certifiable inventory, and the repair is that carrier's —
-/// simplify it, or certify it through a supported lane. A `face_pair`
-/// is a candidate CONTACT, and the repair is that pair's, not either
-/// face's: move the geometry so the two faces separate. The pair is
-/// unordered as a subject, so a caller resolving a refusal against its
-/// own records matches the pair either way round.
+/// The word says which repair a caller makes. An `entity` subject is
+/// one carrier outside the certifiable inventory, and the repair is
+/// that carrier's: simplify it, or certify it through a supported lane.
+/// A `cell_of_pair` is one carrier too, read to decide the pair that
+/// the finding also names (`pair_kinds`). A `face_pair` is a candidate
+/// CONTACT, and the repair is that pair's, not either face's: move the
+/// geometry so the two faces separate. The pair is unordered as a
+/// subject, so a caller resolving a refusal against its own records
+/// matches the pair either way round.
 pub fn census_subject_tag(subject: &CensusSubject) -> &'static str {
     match subject {
         CensusSubject::Entity(_) => "entity",
+        CensusSubject::CellOfPair { .. } => "cell_of_pair",
         CensusSubject::FacePair(_, _) => "face_pair",
     }
 }
@@ -3768,11 +3812,8 @@ pub fn stale_declaration_tag(declaration: &StaleDeclaration) -> &'static str {
 /// vertex on a ring edge's interior), and an `edge_along_edge`
 /// contact shares a positive-length arc — the two loops run together
 /// rather than touching, and no single vertex move separates them.
-/// The two point words name a meeting no vertex carries:
-/// `edge_edge_point` is a ring edge crossing or touching an outer
-/// edge, and `circle_circle` is a whole-circle ring crossing or
-/// touching a whole-circle outer loop — the circle itself has to move
-/// or shrink.
+/// `edge_edge_point` names a meeting no vertex carries: a ring edge
+/// crossing or touching an outer edge.
 ///
 /// The words are the census vocabulary's where the shape is the same
 /// one ([`census_contact_tag`]), because a caller reading two contact
@@ -3785,7 +3826,6 @@ pub fn ring_contact_tag(contact: &RingContact) -> &'static str {
         RingContact::Edge { .. } => "edge_along_edge",
         RingContact::OuterVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingContact::EdgesMeet { .. } => "edge_edge_point",
-        RingContact::Circles { .. } => "circle_circle",
     }
 }
 
@@ -3800,7 +3840,6 @@ pub fn ring_pair_contact_tag(contact: &RingPairContact) -> &'static str {
         RingPairContact::Edge { .. } => "edge_along_edge",
         RingPairContact::OtherVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingPairContact::EdgesMeet { .. } => "edge_edge_point",
-        RingPairContact::Circles { .. } => "circle_circle",
     }
 }
 
@@ -3910,6 +3949,7 @@ pub fn pose_fault_tag(fault: &pncad::document::pose::PoseFault) -> &'static str 
     use pncad::document::pose::PoseFault as F;
     match fault {
         F::ReadKind { .. } => "read_kind",
+        F::NoCut { .. } => "no_cut",
         F::DoubleFlip => "double_flip",
         F::Role { .. } => "role",
         F::Unminted { .. } => "unminted",
@@ -3928,6 +3968,10 @@ pub fn pose_read_fault_tag(fault: &pncad::document::pose::PoseReadFault) -> &'st
         F::NotPlanar { .. } => "not_planar",
         F::NoAxis { .. } => "no_axis",
         F::NoCentre { .. } => "no_centre",
+        F::NoPivot { .. } => "no_pivot",
+        F::NotStraight { .. } => "not_straight",
+        F::NotOfTheFace { .. } => "not_of_the_face",
+        F::BothSides => "both_sides",
         F::Readback { .. } => "readback",
     }
 }

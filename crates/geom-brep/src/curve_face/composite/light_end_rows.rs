@@ -153,7 +153,7 @@ fn partners(drop: f64, placed: &Placed) -> [(&'static str, Surface<f64>); 5] {
                     [half.cos(), 0.0, -half.sin()],
                     [half.sin(), 0.0, half.cos()],
                 ),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             },
         ),
         (

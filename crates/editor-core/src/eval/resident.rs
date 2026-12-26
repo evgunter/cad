@@ -61,6 +61,7 @@ enum Made<T: topo::AtRestPolicy + Decide> {
 
 type Results<T> = Versions<Place, Keys, Made<T>>;
 type Claim<T> = kept::Claim<Place, Keys, Made<T>>;
+type Stay<T> = kept::Stay<Place, Keys, Made<T>>;
 
 struct Store<T: topo::AtRestPolicy + Decide> {
     /// What its first run was of.
@@ -84,23 +85,30 @@ type Before = Arc<dyn Fn(RecipeNodeId) + Send + Sync>;
 /// It is of the document and the options of its first run; a run of another
 /// document, or at options that change what an operation makes, is served
 /// nothing, and says so ([`super::Evaluation::prior_refused`]).
-pub struct KeptResults<T: topo::AtRestPolicy + Decide>(Arc<Store<T>>);
+///
+/// What the runs of trials ([`super::RunOf::Trial`]) used stays while the
+/// handle that they ran over is held, or a clone of it, where it is one of
+/// [`Self::trying`]'s. Over any other it goes as the trial ends.
+pub struct KeptResults<T: topo::AtRestPolicy + Decide>(Arc<Store<T>>, Option<Arc<Stay<T>>>);
 
 impl<T: topo::AtRestPolicy + Decide> Clone for KeptResults<T> {
     fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0))
+        Self(Arc::clone(&self.0), self.1.clone())
     }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Default for KeptResults<T> {
     fn default() -> Self {
-        Self(Arc::new(Store {
-            seat: OnceLock::new(),
-            results: Versions::default(),
-            charges: Mutex::new(Carried::none()),
-            #[cfg(any(test, feature = "test-support"))]
-            before: None,
-        }))
+        Self(
+            Arc::new(Store {
+                seat: OnceLock::new(),
+                results: Versions::default(),
+                charges: Mutex::new(Carried::none()),
+                #[cfg(any(test, feature = "test-support"))]
+                before: None,
+            }),
+            None,
+        )
     }
 }
 
@@ -110,12 +118,15 @@ impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
     /// [`super::Rehearsal::before`] says, where a caller has no hand on
     /// their options.
     pub fn rehearsing(before: impl Fn(RecipeNodeId) + Send + Sync + 'static) -> Self {
-        Self(Arc::new(Store {
-            seat: OnceLock::new(),
-            results: Versions::default(),
-            charges: Mutex::new(Carried::none()),
-            before: Some(Arc::new(before)),
-        }))
+        Self(
+            Arc::new(Store {
+                seat: OnceLock::new(),
+                results: Versions::default(),
+                charges: Mutex::new(Carried::none()),
+                before: Some(Arc::new(before)),
+            }),
+            None,
+        )
     }
 }
 
@@ -129,6 +140,33 @@ impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for KeptResults<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
+    /// **Another store that holds what this one does by now**, for a test
+    /// that runs one request twice.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn forked(&self) -> Self {
+        let charges = self
+            .0
+            .charges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let forked = Store {
+            seat: self.0.seat.clone(),
+            results: self.0.results.forked(),
+            charges: Mutex::new(charges.clone()),
+            before: self.0.before.clone(),
+        };
+        Self(Arc::new(forked), None)
+    }
+
+    /// **The same store, holding on to what trials over this handle use**,
+    /// until it and its clones are dropped: who offers what was tried holds it
+    /// beside the offer, so the act is pressed for nothing while that stands.
+    #[must_use]
+    pub fn trying(&self) -> Self {
+        Self(Arc::clone(&self.0), Some(Arc::new(self.0.results.stay())))
+    }
+
     /// A run of `doc` at `opts` over this store.
     ///
     /// # Errors
@@ -158,7 +196,7 @@ impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
         Ok(KeptRun {
             store: self.clone(),
             charges: charges.clone(),
-            run: self.0.results.run(state),
+            run: self.0.results.run(state, self.1.as_deref()),
             allowance: opts.allowance,
             remedies: opts.remedies,
             #[cfg(any(test, feature = "test-support"))]

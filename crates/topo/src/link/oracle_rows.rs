@@ -572,6 +572,11 @@ fn through_a_tie_the_derivative_is_the_total_one() {
 /// alone, at `f64` and at `Dual` from the one reading. Red if a dual's
 /// value differs from `f64`'s in a bit, or its tangent is not between the
 /// one-sided differences of `f64`'s value.
+///
+/// The differences step past the band, `1e-6` or ten times the width at
+/// which it decides. A segment on the boundary moved by less still reads as
+/// on it, so its least does not move at all or takes either sign, and the
+/// difference is the band's and not the least's rate.
 #[test]
 fn a_least_keeps_its_values_bits_at_a_dual() {
     let b = band();
@@ -584,6 +589,7 @@ fn a_least_keeps_its_values_bits_at_a_dual() {
         ]
     };
     let d = Vec3::new(0.3, -0.2, 0.7);
+    let past_band = (10.0 * b.escalate()).max(1e-6);
     let mut zeros = 0;
     for z in [0.0, -0.0] {
         for (a, c) in cases(z) {
@@ -607,7 +613,7 @@ fn a_least_keeps_its_values_bits_at_a_dual() {
                     let next = link.lowest_on((to(a), to(c)), b).expect("reads");
                     (next - plain) / h
                 };
-                let (fore, back) = (step(1e-6), step(-1e-6));
+                let (fore, back) = (step(past_band), step(-past_band));
                 assert!(
                     fore.min(back) - 1e-6 <= moved.deriv && moved.deriv <= fore.max(back) + 1e-6,
                     "{a:?}\u{2013}{c:?}, trough {trough}: tangent {}, differences {fore} and {back}",

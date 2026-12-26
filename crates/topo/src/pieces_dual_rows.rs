@@ -1,5 +1,5 @@
 //! **A dual reads the roles its base reads**
-//! ([`crate::props::AtRestPolicy::roles_at_base`]): a shell no aimed ray
+//! ([`crate::props::roles_at_base`]): a shell no aimed ray
 //! reads takes its role off the sign of its volume, which a dual's lane
 //! does not certify, so the dual reads it at its base on the body copied
 //! out, before any round of it at the dual; where the base refuses the
@@ -463,8 +463,7 @@ fn a_scalar_with_no_lane_is_exactly_one_whose_base_answers() {
     fn agree<T: Decide + AtRestPolicy>(what: &str) {
         let body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
         let faces: Vec<crate::FaceKey> = body.faces().map(|(k, _)| k).collect();
-        let answers = T::roles_at_base(
-            crate::lane_seal::Token(()),
+        let answers = crate::props::roles_at_base(
             &body,
             &[&faces],
             band(),

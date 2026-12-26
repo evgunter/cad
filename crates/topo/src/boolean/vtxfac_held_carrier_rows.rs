@@ -114,7 +114,7 @@ fn held_at(
         piercing,
         &pierced,
         &|_, _| true,
-        &plan,
+        (0, &plan),
         Band::linear(tol).unwrap(),
     )
     .expect("the plan has a run")

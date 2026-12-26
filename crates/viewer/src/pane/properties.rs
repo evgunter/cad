@@ -19,8 +19,8 @@ use crate::drafts::{
 };
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
-use crate::generation::{Settled, Waits};
 use crate::nodes::PickedName;
+use crate::nodes::Settled;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue, VariableRow};
 use crate::session::{
     NamingEntry, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName,
@@ -375,6 +375,7 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
+                self.match_row_ui(ui, node);
                 let flip = self.axis_row_ui(ui, node);
                 self.slot_rows_ui(ui, node, &rows);
                 // After the rows, whose fields enter what was typed in
@@ -441,8 +442,11 @@ impl ViewerBehavior<'_> {
         }
         let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
         if let Some(tool) = repick.or(drawn) {
+            // A member's names are the family's, which the last run that has
+            // the reader has too.
+            let run = (self.session.picked_in(node)).or_else(|| self.session.evaluation());
             self.tools
-                .open_repick(tool.reading(self.session.committed_doc(), self.session.evaluation()));
+                .open_repick(tool.reading(self.session.committed_doc(), run));
         }
     }
 
@@ -1394,13 +1398,18 @@ impl ViewerBehavior<'_> {
                     match held.answer {
                         None => {
                             let button = egui::Button::new("Into a space of its own");
-                            let waits = held.waits.map(Waits::words);
-                            if crate::widgets::gated_button(ui, button, waits, None) {
+                            let waits = held.waits.map(|waits| waits.said(doc));
+                            if crate::widgets::gated_button(ui, button, waits.as_deref(), None) {
                                 self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
+                            crate::widgets::trial_words(
+                                ui,
+                                &steps,
+                                held.waits.map(|waits| waits.said(doc)),
+                                &self.theme,
+                            );
                         }
                     }
                 }
@@ -1432,8 +1441,13 @@ impl ViewerBehavior<'_> {
         // changes, or an offer arriving ahead, moves no button.
         let mut seen: Vec<(String, usize)> = Vec::new();
         let offers = self.session.placement_offers(node);
-        let waits = offers.waits.map(Waits::words);
+        let doc = self.session.committed_doc();
+        let waits = (offers.waits).map(|waits| waits.said(doc));
         for offer in offers.answer {
+            // A way to a node reads the document alone, and changes nothing.
+            let leads = matches!(&offer.op, SessionOp::Follow(Selection::Node(to))
+                if doc.node(*to).is_some());
+            let waits = waits.as_deref().filter(|_| !leads);
             let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
                 Some((_, count)) => {
                     *count += 1;
@@ -1518,13 +1532,13 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::world::product_read_of(doc, var).is_some()
-                || crate::group::listed_in_product(doc, var).is_some()
+            crate::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
         });
         let Settled {
             answer: act,
             waits: unread,
         } = self.session.product_act(node, body);
+        let unread = unread.map(|waits| waits.said(doc));
         // What the body's standing says and the button that changes it
         // are blocks apart (`pane::hold`): the sentence arriving moves
         // no button under the pointer.
@@ -1538,7 +1552,7 @@ impl ViewerBehavior<'_> {
         // product's own are offered it only while the door would bring
         // more in: a body mated to them since.
         let op = super::hold::block(ui, "product act", |ui| {
-            let out = held.map(|var| crate::group::take_out_label(doc, var));
+            let out = held.map(|var| crate::group::take_out_label(doc, var, body));
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {
@@ -1551,8 +1565,8 @@ impl ViewerBehavior<'_> {
             }) else {
                 return taken;
             };
-            let waits = if let Some(unread) = unread {
-                Some(unread.words())
+            let waits = if unread.is_some() {
+                unread.as_deref()
             } else if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
                 Some(PRODUCT_WAITS_FOR_A_VALUE)
             } else if held.is_none() && !crate::world::is_drawn(doc, &standing, node) {

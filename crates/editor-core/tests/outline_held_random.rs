@@ -109,7 +109,7 @@ fn arc(r: &mut Rng) -> ArcData<f64> {
 /// Any step a chain is recorded with, whether or not it can follow.
 fn any_recorded(r: &mut Rng) -> Step<f64> {
     let radius = r.range(0.1, 1.0);
-    match r.below(21) {
+    match r.below(20) {
         0 => Step::At(point(r)),
         1 => Step::Angle((r.below(8) as f64) * core::f64::consts::FRAC_PI_4),
         2 => Step::Toward {
@@ -121,21 +121,20 @@ fn any_recorded(r: &mut Rng) -> Step<f64> {
         5 => Step::Turn(r.range(-2.0, 2.0)),
         6 => Step::Line(r.range(0.5, 5.0)),
         7..=10 => Step::LineTo(target(r)),
-        11 => Step::ContinueTo(target(r)),
-        12 => Step::ArcTo(ArcData::End { target: target(r) }),
-        13 => Step::ArcOnto(target(r)),
-        14 => Step::ArcTo(arc(r)),
-        15 => Step::Fillet { radius },
-        16 => Step::FilletArc {
+        11 => Step::ArcTo(ArcData::End { target: target(r) }),
+        12 => Step::ArcOnto(target(r)),
+        13 => Step::ArcTo(arc(r)),
+        14 => Step::Fillet { radius },
+        15 => Step::FilletArc {
             radius,
             spec: arc(r),
         },
-        17 => Step::ArcFillet {
+        16 => Step::ArcFillet {
             spec: arc(r),
             radius,
         },
-        18 => Step::FarEndTo(point(r)),
-        19 => Step::ArcFilletArc {
+        17 => Step::FarEndTo(point(r)),
+        18 => Step::ArcFilletArc {
             spec: arc(r),
             radius,
             spec2: arc(r),
@@ -161,9 +160,8 @@ fn any_pen(r: &mut Rng, traces: bool) -> Written {
             crossing: TraceCrossing::first([TracePassage::Leave, TracePassage::Enter][r.below(2)]),
         },
     };
-    let step = match r.below(if traces { 4 } else { 3 }) {
+    let step = match r.below(if traces { 3 } else { 2 }) {
         0 | 1 => ProgramStep::LineTo(target),
-        2 => ProgramStep::ContinueTo(target),
         _ => ProgramStep::AlongTrace {
             sense: TraceSense::Against,
         },
@@ -594,7 +592,6 @@ fn ends(path: bool) -> Vec<Step<f64>> {
         ends.extend([
             Step::LineTo(Target::Start),
             Step::CloseTo,
-            Step::ContinueTo(Target::Start),
             Step::ArcTo(ArcData::End {
                 target: Target::Start,
             }),

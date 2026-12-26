@@ -87,8 +87,10 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
 answers for becomes a site in `Declared::vouched`, which the touch analysis
 reads; whatever else the lane decided stands. So a lane cannot drop a side
 verdict by running under the pair. The vertex, edge–face and both
-edge–edge lanes go through it, and the edge–face skips that asked the pair
-before running the lane now run it.
+edge–edge lanes go through it. The vertex–face and edge–face skips that
+asked the pair before running the lane now also ask that a seat parts the
+two (`Declared::parted_by_a_seat`): every face beside the pair's two, at
+the touch, is behind them.
 
 The I-profile through a slab, seated by four confirmed pairs, passed the
 census and is refused:

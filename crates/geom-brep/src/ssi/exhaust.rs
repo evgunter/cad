@@ -142,7 +142,7 @@ pub(crate) const REGULARITY_CELLS: usize = 200_000;
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build and not which error it is, which is what the twin is for: a
 /// typo shared by both would redden it. The code was read off `rustc`
-/// at the pinned toolchain (1.97.0).
+/// at `rustc` 1.97.0.
 ///
 /// No `PartialEq`: [`SupSpeed`] has none, by the `Real` surface's rule
 /// that a tagged rate is never compared without `get()`.

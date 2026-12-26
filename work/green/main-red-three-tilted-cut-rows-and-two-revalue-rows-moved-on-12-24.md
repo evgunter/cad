@@ -41,3 +41,7 @@ three rows of the tilted cut still read as in the table. They are what is left.
 
 Done when they are green on main, or pinned to a row that says why they are
 right.
+
+**The three were red earlier.** They already fail on main at `5240462bdac`, the
+commit before PR 10459's merge, so what moved them merged before it.
+(REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)
