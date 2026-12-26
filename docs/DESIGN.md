@@ -360,6 +360,29 @@ and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
 
+**Over the region where the answer is used** `[one-way.region]`: a fact
+about two carriers is read over the points that its answer is used for,
+taken from the covers of the cells that use it, and never from where a
+reader stands. What may then be read again depends on what the fact is.
+
+- **A claim is about points.** One about every point (each point of these
+  faces is within ε of that surface) holds over any part of its region,
+  and one about some point (somewhere these faces part) over any region
+  that holds that point. So a claim may be asked of another region, by its
+  one reading. The answers may differ, and each is right for its own
+  region: two faces that part over their whole width can lie on one
+  surface over a strip of it.
+- **A choice is what a result is built from**: which curve stands for a
+  section, how many pieces it has. Two choices do not combine, so it is
+  made once for the pair in an operation, over everywhere that the pair's
+  faces can meet, and is held. A reader that uses less of it takes its
+  part and does not choose again.
+
+So whether one surface holds some faces is read over all of those faces,
+and how two surfaces meet over where their faces can meet. *Not yet*
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
+`work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
+
 **Total**: a reading is one exhaustive match over its kind or kind pair,
 with one method fixed per arm. An unlisted arm refuses typed, naming
 what it lacks; no arm answers a default value, and a total evaluator's
@@ -791,6 +814,9 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+a bar of straight sides bent on two nearly equal rings, or with a corner or
+a slant just past the band
+(`work/importgate/a-bar-bent-on-nearly-equal-rings-or-with-a-side-or-corner-just-past-the-band-does-not-re-import.md`),
 and a ball or a sloped flare a fraction of ε off the circle it shares
 with a bend
 (`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
@@ -979,11 +1005,16 @@ tier 3 kept takes the bundle, never the bare body.
   reading the operand), and material it added that overlaps another
   piece is a new interference finding, never a refusal
   ([operations.operators]). Nor does anything a `⊔` finds between its
-  operands refuse ([assertions]). *Not yet:* a split and a shell read
-  what they made. A blend's made cells are read by nothing
-  (`work/bypiece/an-ops-made-cells-are-read-once-against-the-other-pieces.md`),
-  and a Boolean over a `⊔` decides its pieces' overlaps again
-  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`).
+  operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
+  decides its pieces' overlaps again
+  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
+  a blend refuses where another piece rests on the blended one within its
+  fill
+  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
+  a draft refuses where the material it adds overlaps another piece
+  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
+  and nothing quiets an overlap of added material
+  (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
   undecided
   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).

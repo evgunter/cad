@@ -96,8 +96,8 @@
 //! rungs is everywhere.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, and
-//! an approximating surface (`Surface::Approx`),
+//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, a
+//! spheroid, and an approximating surface (`Surface::Approx`),
 //! which refuses rather than printing its fit as though it were the
 //! described geometry (AP214 cannot carry "this B-spline stands in
 //! for an offset, to within ε", so the certificate that makes the fit
