@@ -6713,11 +6713,17 @@ mod tests {
             (-5e-8, -2e-9, false),
         ];
         for (lo, hi, want) in rows {
-            let read = Interval::from_bounds(lo, hi).sign_within(band).unwrap_err();
+            let read = Interval::from_bounds(lo, hi)
+                .sign_within(band)
+                .unwrap_err()
+                .named(PredicateAsked::SideOfPlane.erased());
             assert_eq!(read.encloses_a_zero(), want, "[{lo:e}, {hi:e}]");
         }
         for (what, x) in [("a point", 5e-9), ("poison", f64::NAN)] {
-            let read = x.sign_within(band).unwrap_err();
+            let read = x
+                .sign_within(band)
+                .unwrap_err()
+                .named(PredicateAsked::SideOfPlane.erased());
             assert!(!read.encloses_a_zero(), "{what}");
         }
     }
@@ -7227,7 +7233,6 @@ mod tests {
                     prop_assert_eq!(e_neg.band, band);
                     prop_assert_eq!(e.margin, MarginDiag::value(m));
                     prop_assert_eq!(e_neg.margin, MarginDiag::value(-m));
-                    prop_assert!(e.predicate.is_none() && e_neg.predicate.is_none());
                 }
                 (a, b) => prop_assert!(
                     false,
@@ -7314,7 +7319,6 @@ mod tests {
                     );
                     prop_assert_eq!(e.margin, MarginDiag::value(m));
                     prop_assert_eq!(e.band, band);
-                    prop_assert!(e.predicate.is_none());
                 }
             }
         }

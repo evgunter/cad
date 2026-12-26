@@ -136,7 +136,7 @@ mod tests {
     use crate::interval::Interval;
     use crate::k_stats;
     use crate::predicate::Band;
-    use crate::predicate::{Decide, Decided, MarginDiag, MarginTerms, OpenSign, Sign};
+    use crate::predicate::{Decide, Decided, Indeterminate, MarginDiag, MarginTerms, Sign};
     use crate::test_support::fixture_lever;
 
     crate::decisions! {
@@ -146,7 +146,7 @@ mod tests {
         }
     }
 
-    fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Result<Decided, OpenSign> {
+    fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Result<Decided, Indeterminate> {
         let band = Band::new(1e-9, 1e-8).unwrap();
         k_stats::decide_reported(EndsAsked::ArmEndsRows, m, band).map_err(|e| e.erased())
     }

@@ -5005,8 +5005,8 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
 /// [`Probe`] records none. The re-valuation recorder keeps every margin, each
 /// with whether this decision was answered.
 pub(crate) fn one_sample(
-    ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
-) -> Result<Decided, Indeterminate> {
+    ask: impl FnOnce() -> (usize, Result<Decided, OpenSign>),
+) -> Result<Decided, OpenSign> {
     #[cfg(feature = "probe")]
     let mark = sink_mark();
     #[cfg(feature = "sym-revalue-testing")]
