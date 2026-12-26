@@ -332,7 +332,7 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// **One step of a profile as the editor holds it**: the step as the
 /// program writes it, each argument the formula it is written as — a
 /// literal in the unit it was written in, or the expression that
-/// drives it — held as a one-step loop, so a complete-loop
+/// drives it — held as an entry of one step, so a complete-loop
 /// carrier (`circle`, `circle_split`) is a row like any other, and one
 /// written into a chain is held until the lowering refuses it
 /// ([`Self::program`]).
@@ -504,7 +504,14 @@ impl HeldStep {
             {
                 None
             }
-            _ => Some(self.shape().verb()),
+            LoopEntry::Drawn(
+                LoopProgram::Chain(_)
+                | LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => Some(self.shape().verb()),
         }
     }
 
@@ -729,7 +736,13 @@ impl HeldStep {
                 }
                 _ => unreachable!("a held step is a one-step program"),
             },
-            _ => String::new(),
+            LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => String::new(),
         };
         for (arg, formula) in self.args() {
             let label = arg.label();

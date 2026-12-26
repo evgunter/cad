@@ -1847,6 +1847,8 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let (next, profile) = insert(
     &doc,
     Node::Profile(ProfileProgram {
+        // The list holds entries: a drawn loop goes in by `.into()`, and
+        // a loop repeated over an index is a `LoopEntry::Each`.
         loops: vec![outline.into(), hole.into()],
         ids: Vec::new(),
         on: None,

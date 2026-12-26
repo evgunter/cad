@@ -3102,7 +3102,7 @@ impl Recognised {
     }
 }
 
-/// **The loop programs an `outline` argument spells** — ONE
+/// **The entries an `outline` argument spells** — ONE
 /// `ClosedLoop` or a list of them, in the order they were written
 /// (`[outer, hole, hole]`) — the one reading both doors that take a
 /// profile description share: `Node.profile`, which mints a profile

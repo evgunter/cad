@@ -562,7 +562,13 @@ fn shelled(
     let Some(Node::Profile(held)) = doc.node(outline) else {
         panic!("the outline is a profile")
     };
-    let pieces: Vec<_> = held.partition().ok()?.pieces().iter().cloned().collect();
+    let pieces: Vec<_> = held
+        .partition()
+        .ok()?
+        .possible_pieces()
+        .iter()
+        .cloned()
+        .collect();
     if pieces.is_empty() {
         return None;
     }

@@ -2561,16 +2561,16 @@ fn report_through(
         .partition()
         .unwrap_or_else(|e| panic!("{label}: the new program walks: {e}"));
     let by_value: std::collections::BTreeSet<String> = new_partition
-        .pieces()
+        .possible_pieces()
         .iter()
         .filter(|p| !drawn.contains(p))
         .map(|p| format!("{p:?}"))
         .collect();
     // Every piece either structure spells, as a name spells it.
     let known: std::collections::BTreeSet<String> = old_partition
-        .pieces()
+        .possible_pieces()
         .iter()
-        .chain(new_partition.pieces())
+        .chain(new_partition.possible_pieces())
         .map(|p| format!("{p:?}"))
         .collect();
     // A name a value took: every piece it spans is one the new

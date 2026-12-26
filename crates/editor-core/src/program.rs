@@ -3,8 +3,8 @@
 //!
 //! [`ProfileProgram`] replaces the retired opaque `ProfileDesc` as
 //! `Node::Profile`'s payload: a list of [`LoopEntry`], each a drawn
-//! [`LoopProgram`] or a block of one, in 2-D coordinates of its own. A loop-program is the constructor-call sequence as data — the
-//! chain vocabulary's steps with every CONTINUOUS argument an [`Expr`](crate::expr::Expr)
+//! [`LoopProgram`] or a block of one, in 2-D coordinates of its own. A
+//! loop-program is the constructor-call sequence as data — the chain vocabulary's steps with every CONTINUOUS argument an [`Expr`](crate::expr::Expr)
 //! (V2's dimension table) and every STRUCTURAL argument a literal tag
 //! (verb identity, winding, `Start`, the `circle_split` count).
 //!
@@ -485,7 +485,8 @@ pub enum LoopProgram<S = crate::VarId> {
 
 /// **An entry of a profile's list of loops** ([`ProfileProgram::loops`]):
 /// a loop of the vocabulary drawn once, or a block of one. A
-/// [`LoopProgram`] converts into the entry that draws it once.
+/// [`LoopProgram`] converts into the entry that draws it once. Asked
+/// about its steps, a block answers as its body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum LoopEntry<S = crate::VarId> {
@@ -1302,9 +1303,13 @@ impl ProfilePartition {
         self.straight.extend(straight.map(|d| d.piece.clone()));
     }
 
-    /// **The pieces**, a block's spelled with no member.
+    /// **Every piece the structure can draw**, a block's spelled with no
+    /// member. One may go undrawn at the program's values (a run that fits
+    /// `Zero`, a block at count 0): what the values draw is
+    /// [`ProfileProgram::pieces`]. The set's order is not the drawing
+    /// order.
     #[must_use]
-    pub fn pieces(&self) -> &std::collections::BTreeSet<crate::ProfileEdgeRef> {
+    pub fn possible_pieces(&self) -> &std::collections::BTreeSet<crate::ProfileEdgeRef> {
         &self.pieces
     }
 
@@ -2416,10 +2421,9 @@ impl LoopEntry {
 impl<S> LoopProgram<S> {
     row_readers!(pub(crate) loop_roles -> (u32, StepArg), S);
 
-    /// **Whether this loop is written as one circle**: a `circle_split` in two draws the same two arcs,
-    /// and they are its author's.
-    #[must_use]
-    pub fn draws_a_circle(&self) -> bool {
+    /// **Whether this loop is written as one circle**: a `circle_split`
+    /// in two draws the same two arcs, and they are its author's.
+    fn draws_a_circle(&self) -> bool {
         match self {
             LoopProgram::Circle { .. } => true,
             LoopProgram::Chain(_)
@@ -2471,8 +2475,7 @@ impl<S> LoopProgram<S> {
     /// lowering needs to lower. Whether it answers is also the one test
     /// of whether a loop's pieces are arcs of one carrier, which the
     /// coincidence door reads to name a swept wall's pieces as one.
-    #[must_use]
-    pub fn carrier_radius(&self) -> Option<&S> {
+    fn carrier_radius(&self) -> Option<&S> {
         match self {
             LoopProgram::Circle { radius, .. } | LoopProgram::CircleSplit { radius, .. } => {
                 Some(radius)
@@ -2539,10 +2542,9 @@ impl<S> LoopEntry<S> {
     row_readers!(pub(crate) entry_roles -> (u32, StepArg), S);
 
     /// **This entry as a block** ([`LoopEntry::Each`]): the index it
-    /// repeats over and the loop it repeats; `None` for any other. The
-    /// one reading of which entries are blocks: the map
-    /// ([`WrittenAt::block`]), the reach hook
-    /// ([`ProfilePayload::blocks`]) and the partition each ask it.
+    /// repeats over and the loop it repeats; `None` for any other. For a
+    /// reader that wants the index: one that does something else for each
+    /// kind of entry matches on the entry.
     #[must_use]
     pub fn block(&self) -> Option<(&S, &LoopProgram<S>)> {
         match self {
@@ -2551,7 +2553,7 @@ impl<S> LoopEntry<S> {
         }
     }
 
-    /// [`LoopProgram::draws_a_circle`], a block's as the loop it repeats.
+    /// **Whether the entry's loop is written as one circle**.
     #[must_use]
     pub fn draws_a_circle(&self) -> bool {
         match self {
@@ -2560,7 +2562,7 @@ impl<S> LoopEntry<S> {
         }
     }
 
-    /// [`LoopProgram::authored_steps`], a block's its body's.
+    /// **How many steps the entry writes** ([`LoopProgram::authored_steps`]).
     #[must_use]
     pub fn authored_steps(&self) -> usize {
         match self {
@@ -2569,7 +2571,8 @@ impl<S> LoopEntry<S> {
         }
     }
 
-    /// [`LoopProgram::carrier_radius`], a block's its body's.
+    /// **The one radius the whole loop is drawn at**, for a loop whose
+    /// pieces are arcs of one circle.
     #[must_use]
     pub fn carrier_radius(&self) -> Option<&S> {
         match self {
@@ -2578,7 +2581,7 @@ impl<S> LoopEntry<S> {
         }
     }
 
-    /// [`LoopProgram::step_radii`], a block's its body's.
+    /// **Every radius the entry authors** ([`LoopProgram::step_radii`]).
     #[must_use]
     pub fn step_radii(&self) -> Vec<(u32, &S)> {
         match self {
@@ -2959,8 +2962,7 @@ impl LoopProgram {
 
     /// **Whether a step of this loop reads a trace**
     /// ([`ProfileProgram::reads_a_trace`]).
-    #[must_use]
-    pub fn reads_a_trace(&self) -> bool {
+    fn reads_a_trace(&self) -> bool {
         self.any_step(crate::trace::step_reads_a_trace)
     }
 
@@ -3126,7 +3128,8 @@ impl LoopProgram {
 }
 
 impl LoopEntry {
-    /// [`LoopProgram::reads_a_trace`], a block's its body's.
+    /// **Whether a step of this entry reads a trace**
+    /// ([`ProfileProgram::reads_a_trace`]).
     #[must_use]
     pub fn reads_a_trace(&self) -> bool {
         match self {
@@ -3135,7 +3138,8 @@ impl LoopEntry {
         }
     }
 
-    /// [`LoopProgram::runs_from_the_pen`], a block's its body's.
+    /// **Whether a step of this entry lowers against the pen**
+    /// ([`ProfileProgram::runs_from_the_pen`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         match self {
@@ -3144,7 +3148,7 @@ impl LoopEntry {
         }
     }
 
-    /// [`LoopProgram::writes_a_chain`], a block's its body's.
+    /// [`LoopProgram::writes_a_chain`] of the entry's loop.
     fn writes_a_chain(&self) -> bool {
         match self {
             Self::Drawn(drawn) => drawn.writes_a_chain(),
@@ -3152,7 +3156,7 @@ impl LoopEntry {
         }
     }
 
-    /// [`LoopProgram::chain_steps`], a block's its body's.
+    /// [`LoopProgram::chain_steps`] of the entry's loop.
     fn chain_steps(&self) -> &[ProgramStep] {
         match self {
             Self::Drawn(drawn) => drawn.chain_steps(),
@@ -4562,16 +4566,16 @@ impl ProfilePayload for ProfileProgram {
     fn path_fault(&self) -> Result<(), ProgramRefusal> {
         let fault = match self.loops.as_slice() {
             _ if self.on.is_some() => PathFault::DrawnOn,
-            [LoopEntry::Drawn(LoopProgram::Chain(_))] => return Ok(()),
-            [
+            [entry] => match entry {
+                LoopEntry::Drawn(LoopProgram::Chain(_)) => return Ok(()),
                 LoopEntry::Drawn(
                     LoopProgram::Circle { .. }
                     | LoopProgram::CircleSplit { .. }
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
-                ),
-            ] => PathFault::CompleteLoop,
-            [LoopEntry::Each { .. }] => PathFault::Block,
+                ) => PathFault::CompleteLoop,
+                LoopEntry::Each { .. } => PathFault::Block,
+            },
             loops => PathFault::LoopCount { loops: loops.len() },
         };
         Err(ProgramRefusal::NotAPath(fault))

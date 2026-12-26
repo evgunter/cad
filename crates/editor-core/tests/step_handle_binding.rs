@@ -166,11 +166,11 @@ fn a_value_edit_leaves_a_handle_valid_and_a_reshape_refuses_it() {
         .program;
     let lp = lifted(&reshaped);
     assert!(
-        !small.top.is_in(&lp),
+        !small.top.is_in(&lp.clone().into()),
         "a reshaped prefix is not the handle's"
     );
     assert!(
-        AuthoredStep::of_program(&lp, 0).is_some_and(|h| h.is_in(&lifted(&small.program))),
+        AuthoredStep::of_program(&lp, 0).is_some_and(|h| h.is_in(&lifted(&small.program).into())),
         "the shared first step is"
     );
     assert_eq!(

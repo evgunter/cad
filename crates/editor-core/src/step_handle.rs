@@ -246,7 +246,7 @@ impl<S> LoopProgram<S> {
 }
 
 impl<S> LoopEntry<S> {
-    /// [`LoopProgram::shape`], a block's its body's.
+    /// **The entry's steps, values erased** ([`LoopProgram::shape`]).
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
@@ -315,16 +315,11 @@ impl AuthoredStep {
         &self.prefix
     }
 
-    /// Whether this is an address in `program`: its prefix is
-    /// `program`'s own.
+    /// Whether this is an address in `entry`: its prefix is that of
+    /// `entry`'s own steps.
     #[must_use]
-    pub fn is_in<S>(&self, program: &LoopProgram<S>) -> bool {
-        self.is_on(&program.shape())
-    }
-
-    /// Whether this is an address in a loop of shape `shape`.
-    fn is_on(&self, shape: &[StepShape]) -> bool {
-        shape.starts_with(&self.prefix)
+    pub fn is_in<S>(&self, entry: &LoopEntry<S>) -> bool {
+        entry.shape().starts_with(&self.prefix)
     }
 }
 
@@ -430,7 +425,7 @@ impl ProfileProgram {
             index: h.index(),
         };
         let lp = self.loops.get(loop_ as usize).ok_or_else(off)?;
-        if !h.is_on(&lp.shape()) {
+        if !h.is_in(lp) {
             return Err(off());
         }
         if !self.carries_step_ids() {
@@ -509,10 +504,10 @@ pub fn keep_grid<S>(
         .map(|(li, kept)| {
             let loop_ = program_index(li);
             // A loop the program does not have holds no step.
-            let shape = loops.get(li).map_or_else(Vec::new, LoopEntry::shape);
-            let mut row = vec![None; shape.len()];
+            let entry = loops.get(li);
+            let mut row = vec![None; entry.map_or(0, LoopEntry::authored_steps)];
             for (h, id) in kept {
-                if !h.is_on(&shape) {
+                if !entry.is_some_and(|entry| h.is_in(entry)) {
                     return Err(StepHandleRefusal::OffProgram {
                         loop_,
                         index: h.index(),

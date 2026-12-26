@@ -47,4 +47,4 @@ risk is a match arm that lumps two cases together.
 index and the `LoopProgram` it repeats. A drawn loop goes into a list with
 `.into()`. `LoopEntry` is one of the document's vocabularies, so the census of
 their members reads it too. `structure` had only tests as callers; they ask
-`partition`, whose pieces are now readable (`ProfilePartition::pieces`).
+`partition`, whose pieces are now readable (`ProfilePartition::possible_pieces`).

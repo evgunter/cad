@@ -1015,7 +1015,10 @@ fn unwitnessed_report(vocabulary: &str, declared: &[&str], witnessed: &[String])
 ///
 /// There are five such construct hops and this covers all five:
 /// `res_step`, `res_spec`, `res_target`, `LoopProgram::resolve`, and
-/// `resolve_loops` over the entries of a list.
+/// `resolve_loops` over the entries of a list. That last one builds no
+/// step of its own but a block's members, which want a document: this
+/// file witnesses that a block is declared and persists, and
+/// `repeat_a_loop_with_each.rs` that it draws one loop a value.
 ///
 /// # Two bijections, one per level
 ///
