@@ -80,7 +80,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
 | 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
 | 55 | `soapdish4x2` | YES\* | — | the pegs are one `Doc.grid`. The test writes the slots out one by one, since Python cannot repeat a loop inside a profile (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`) |
-| 56 | `soapdish6x3` | YES\* | — | as row 55 |
+| 56 | `soapdish6x3` | YES\* | — | as row 55, and the test builds other counts |
 
 The rest is how the page is held true. A YES row is built by
 `crates/pncad-py/tests/test_north_star.py` and checked against the

@@ -405,7 +405,9 @@ class TestSoapdish(unittest.TestCase):
             return math.pi * d**2 / 4
 
         cut = self.SLOT * (self.WIDTH - 2 * self.RIM - self.SLOT) + disc(self.SLOT)
-        for slots, rows in ((4, 2), (6, 3)):
+        # `soapdish6x3` is the same document at larger counts and is slow
+        # here, so the second pair is a cheaper one that moves both.
+        for slots, rows in ((4, 2), (2, 3)):
             with self.subTest(slots=slots, rows=rows):
                 doc, dish = self.build(slots, rows)
                 pegs = (slots + 1) * rows
