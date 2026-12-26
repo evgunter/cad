@@ -224,7 +224,7 @@ pub use node::{
     SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
     StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
-pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell, key_covers};
+pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{
@@ -243,11 +243,11 @@ pub use product::{
     product, product_named, product_recorded, product_underway,
 };
 pub use program::{
-    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat,
-    TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget,
+    RecordedNotation, RecordedProgramError, ResolvedProgram, StepIdFault, StepSegmentsError,
+    StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault,
+    WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
