@@ -86,6 +86,16 @@ A wider box or a finer ε brings it to lengths that a person draws. At `r` = 1 m
 
 An arc for the short leg refuses only up to about `2√(rε)`: 0.06 mm at 1e-9 and 1 m.
 
+A root found from the shared corner, and not from the line's stored direction, would not
+carry that direction's width. It is not built or measured.
+
+**No row holds the refusal for two ellipses, or an ellipse and a circle.** The old rule,
+which dropped such a root unsaid, turns a row red when it is put back for a line and a
+conic, or for two circles. Put back for these alone it turns none, and it barely differs
+there. An ellipse for the leg in
+`a_corner_off_its_arc_is_not_the_corner_alone_by_an_arc_with_a_boxed_centre` was tried,
+and does not show it.
+
 **First to try: the depth, and not the distance.** `seg` settles such a corner in
 `end_in_stretch` (`crates/profile/src/seg.rs`), and its doc gives the proof (PR 11655).
 Where the corner is within ε of both curves and nearer to a root than to every other,
