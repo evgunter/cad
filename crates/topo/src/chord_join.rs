@@ -181,7 +181,8 @@ geom_core::decisions! {
         Forward,
         /// A germ starts at a cone's apex.
         GermApex,
-        /// A chord's site has its component's seat for its place on it.
+        /// The place of a chord's site on its component is the component's
+        /// seat.
         CarriedAtSeat,
         /// A carried branch leaves along its germ.
         CarriedLeave,
@@ -3607,8 +3608,9 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // shorter way round, metered by the carrier's speed at the seat. It is
     // read between two places on the carrier, and not from the site's
     // point, which can stand off its own foot by up to the component's pad.
-    // Whether the point is within the band of the chord's end is the
-    // certificate's reading.
+    // A point past the band from its foot is refused at the edge's
+    // description, whose certificate checks each end
+    // (`geom_brep::CertCheck::EndpointEnd`).
     let seat_speed = carrier.deriv(lo).norm();
     let at_seat = |place: &geom_brep::ArcPlace<T>| -> Result<bool, JoinError> {
         match *place {

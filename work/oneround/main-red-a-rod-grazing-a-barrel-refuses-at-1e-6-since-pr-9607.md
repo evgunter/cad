@@ -46,7 +46,10 @@ along the rod's wall from the vertex it was settled for. The rule before PR
 then read the loop's own vertex as past the loop's start, since it compared
 the vertex and not its foot, and called the chord one that crosses the seat.
 
-**The mend.** A settle stops at its target only when the correction it would
-take next is within a hundredth of ε in metres, as its residual is, and its
-count is 64. The join reads a site at the seat by its foot. What a count
-does not cover is `work/ssi/a-settle-beside-a-touch-of-unlike-curvatures-zigzags-past-any-count.md`.
+**The mend.** At 1e-6 the count, now 64, is what builds the row: the seed's
+settle goes on to its target. At 1e-9 the target's second half is needed as
+well: a settle stops there only when the correction it would take next is
+within a hundredth of ε in metres, as its residual is. The join reads a site
+at the seat by its foot; the row does not need that, and it is held by a unit
+row of its own. What still ends a settle early is
+`work/oneround/a-settle-still-converging-beside-a-touch-is-ended-by-two-idle-corrections.md`.

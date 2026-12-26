@@ -1128,8 +1128,7 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
 /// past the band. The chord from angle 4 forward to that site ends at the
 /// span's far end `3 + τ`, and the one leaving it forward to angle 4 starts
 /// at 3. Red against a seat read by the site's point: the first then ends
-/// at 3, runs back, and refuses as a section invariant. Whether the site is
-/// the chord's end is the certificate's to refuse, and not read here.
+/// at 3, runs back, and refuses as a section invariant.
 #[test]
 fn a_site_off_the_carrier_is_at_the_seat_its_foot_is() {
     use core::f64::consts::TAU;
