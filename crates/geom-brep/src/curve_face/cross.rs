@@ -264,6 +264,11 @@ impl<T: Decide> Along<T> {
     /// and within its zero where `chord + r` is decided so. With no reach
     /// the chord is read once.
     ///
+    /// It is two decisions, and not [`Margin::within`]'s one: candidates
+    /// decided on both sides are an answer here, [`EveryCandidate::Neither`],
+    /// on which a root's place is refused for its reach, with nothing left
+    /// undecided on the record.
+    ///
     /// # Errors
     ///
     /// The band's escalation of the reading that would have answered.
@@ -709,7 +714,6 @@ mod selection {
     impl Sealed for Indeterminate {}
     impl Sealed for &'static str {}
     impl Sealed for super::CrossWhy {}
-    impl Sealed for geom_core::solved::Unreached {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
@@ -726,7 +730,6 @@ impl Selection for crate::curve_pair::Ringed {}
 impl Selection for Indeterminate {}
 impl Selection for &'static str {}
 impl Selection for CrossWhy {}
-impl Selection for geom_core::solved::Unreached {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
 impl<S: Selection, E: Selection> Selection for Result<S, E> {}
@@ -1681,21 +1684,49 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    let (pose, cull) = super::pose::posed(span, surface, band);
-    let mut touched = false;
-    let answer = pose
-        .map_err(|undecided| {
-            Unrested::over(Undecided {
-                window: undecided.window,
-                why: CrossWhy::Pose(undecided.why),
-            })
-        })
-        .and_then(|pose| met(span, surface, pose, &mut touched, band));
-    let found = match &answer {
-        Ok(found) => &found.meetings,
-        Err(unrested) => &unrested.found,
-    };
-    cull.settle(touched || !found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    use super::pose::Answers;
+    let conic = span.carrier().conic().is_some();
+    // Beside the answer, whether the walk read a point of the carrier on the
+    // surface.
+    let (answer, _) = super::pose::clear_first(
+        span,
+        surface,
+        band,
+        || {
+            let apart = Crossings {
+                pose: Pose::Apart,
+                meetings: Vec::new(),
+            };
+            (Ok(apart), false)
+        },
+        || {
+            let mut touched = false;
+            let answer = super::pose::arm(span, surface, band)
+                .map_err(|undecided| {
+                    Unrested::over(Undecided {
+                        window: undecided.window,
+                        why: CrossWhy::Pose(undecided.why),
+                    })
+                })
+                .and_then(|pose| {
+                    let answer = met(span, surface, pose, &mut touched, band);
+                    touched |= pose.meets(span);
+                    answer
+                });
+            (answer, touched)
+        },
+        |(answer, touched)| {
+            let found = match answer {
+                Ok(found) => &found.meetings,
+                Err(refusal) => &refusal.found,
+            };
+            match answer {
+                _ if *touched || !found.is_empty() => Answers::Meets,
+                Ok(found) if !conic || matches!(found.pose, Pose::Apart) => Answers::Nowhere,
+                Ok(_) | Err(_) => Answers::Unsaid,
+            }
+        },
+    );
     answer
 }
 
