@@ -964,6 +964,7 @@ mod kernel {
             TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
             TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
+            SectionArcEscalated, SectionArcWidthEscalated,
         ];
     }
 
@@ -3113,7 +3114,24 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             (
                 "SectionArcTangent",
                 J::SectionArcTangent {
-                    arc: topo::TangentArc::Moved(topo::EdgeKey::default()),
+                    face,
+                    ends: (topo::VertexKey::default(), topo::VertexKey::default()),
+                },
+            ),
+            (
+                "SectionArcEscalated",
+                J::SectionArcEscalated {
+                    face,
+                    ends: (topo::VertexKey::default(), topo::VertexKey::default()),
+                    diag: diag(),
+                },
+            ),
+            (
+                "SectionArcWidthEscalated",
+                J::SectionArcWidthEscalated {
+                    face,
+                    ends: (topo::VertexKey::default(), topo::VertexKey::default()),
+                    diag: diag(),
                 },
             ),
             (
@@ -7649,6 +7667,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         ),
         offset("NotClosedUnderOffset", O::NotClosedUnderOffset),
         offset("ApproxNesting", O::ApproxNesting),
+        offset("ScrewWall", O::ScrewWall),
         offset("Spheroid", O::Spheroid),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
