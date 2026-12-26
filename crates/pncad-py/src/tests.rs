@@ -13,9 +13,9 @@ use crate::errors::{
     ErrorClass, QuantityOpMismatch, canonical_unit, dimension_tag, reads_as_prose, var_kind_tag,
 };
 use crate::tags::{
-    expr_dimension_error_tag, normalization_kind_tag, path_error_tag, persist_error_tag,
-    promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, step_import_error_tag,
-    workspace_error_tag,
+    expr_dimension_error_tag, normalization_kind_tag, passed_over_tag, path_error_tag,
+    persist_error_tag, promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag,
+    step_import_error_tag, workspace_error_tag,
 };
 use pncad::document::Dimension;
 use pncad::tolerance::Tol;
@@ -2609,7 +2609,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
+        FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -3171,8 +3171,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["param"],
     );
     let band = pncad::geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let axis = Frame::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
-        .expect_err("a zero axis has no definite direction");
+    let refused =
+        pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band);
+    let Err(pncad::document::PlacementRefusal::Axis(axis)) = refused else {
+        panic!("a zero axis has no definite direction: {refused:?}");
+    };
     carries(&E::from(axis), &[]);
     carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the
@@ -3303,7 +3306,8 @@ fn promoted_kind_tags_are_stable() {
 #[test]
 fn import_report_row_tags_are_stable() {
     use pncad::step_import::{
-        NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+        NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+        SnapRelation,
     };
     // The snap relation's word is the kernel's own name for it, one
     // spelling in both languages.
@@ -3331,11 +3335,18 @@ fn import_report_row_tags_are_stable() {
             "face_split_at_c0_knot",
         ),
         (
-            NormalizationKind::PlacementReMinted {
+            NormalizationKind::PlacementSnappedToIdentity {
                 transform: 9002,
                 moved_by: 4.5e-9,
             },
-            "placement_re_minted",
+            "placement_snapped_to_identity",
+        ),
+        (
+            NormalizationKind::PlacementReadAsStated {
+                transform: 9002,
+                moved_by: 4.5e-9,
+            },
+            "placement_read_as_stated",
         ),
         (
             NormalizationKind::OneRecord {
@@ -3374,6 +3385,19 @@ fn import_report_row_tags_are_stable() {
         ),
     ] {
         assert_eq!(normalization_kind_tag(&kind), word);
+    }
+    for (why, word) in [
+        (PassedOverWhy::Restated, "restated"),
+        (PassedOverWhy::Linked, "linked"),
+        (PassedOverWhy::NoMaterial, "no_material"),
+        (PassedOverWhy::NotThePartsShape, "not_the_parts_shape"),
+        (PassedOverWhy::Unheld, "unheld"),
+        (PassedOverWhy::StatesNoPlace, "states_no_place"),
+        (PassedOverWhy::NoShapeRead, "no_shape_read"),
+        (PassedOverWhy::PlacedMoreOften, "placed_more_often"),
+        (PassedOverWhy::Unknown, "unknown"),
+    ] {
+        assert_eq!(passed_over_tag(why), word);
     }
     for kind in [
         PromotedKind::Plane,
