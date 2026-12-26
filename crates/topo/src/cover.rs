@@ -637,28 +637,26 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
 /// a datum that is not a finite number, and for every other carrier. A `u`
 /// not read narrower than a turn is the whole channel, which has no seam.
 fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> Option<Cover<T>> {
-    let (minor, patch): (T, Box<dyn Fn(CoverSpan<T>, ParamWindow<T>) -> Option<Cover<T>>>) =
-        match *surface {
-            Surface::Sphere { frame, radius } => (
-                radius.get(),
-                Box::new(move |u, v| Cover::patch(&frame, (T::zero(), radius.get()), u, v)),
-            ),
-            // A spheroid's window is read on the sphere of its lesser radius
-            // ([`ChartChannels::of`]), and so are its caps.
-            Surface::Spheroid { frame, radii } => (
-                radii.least(),
-                Box::new(move |u, v| Cover::spheroid_patch(&frame, radii, u, v)),
-            ),
-            Surface::Torus { frame, ring } => {
-                let radii = (ring.major_radius(), ring.minor_radius());
-                (radii.1, Box::new(move |u, v| Cover::patch(&frame, radii, u, v)))
-            }
-            Surface::Spindle { frame, sheet } => {
-                let radii = (sheet.major_radius(), sheet.minor_radius());
-                (radii.1, Box::new(move |u, v| Cover::patch(&frame, radii, u, v)))
-            }
-            _ => return None,
-        };
+    let minor = match surface {
+        Surface::Sphere { radius, .. } => radius.get(),
+        // A spheroid's window is read on the sphere of its lesser radius
+        // ([`ChartChannels::of`]), and so are its caps.
+        Surface::Spheroid { radii, .. } => radii.least(),
+        Surface::Torus { ring, .. } => ring.minor_radius(),
+        Surface::Spindle { sheet, .. } => sheet.minor_radius(),
+        _ => return None,
+    };
+    let patch = |u: CoverSpan<T>, v| match surface {
+        Surface::Sphere { frame, radius } => Cover::patch(frame, (T::zero(), radius.get()), u, v),
+        Surface::Spheroid { frame, radii } => Cover::spheroid_patch(frame, *radii, u, v),
+        Surface::Torus { frame, ring } => {
+            Cover::patch(frame, (ring.major_radius(), ring.minor_radius()), u, v)
+        }
+        Surface::Spindle { frame, sheet } => {
+            Cover::patch(frame, (sheet.major_radius(), sheet.minor_radius()), u, v)
+        }
+        _ => None,
+    };
     let v = window.v?.window();
     let (u, cap) = match window.u {
         Some(Azimuth {

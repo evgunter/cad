@@ -4614,9 +4614,6 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band).map_err(
             |refusal| match refusal {
                 crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
-                crate::pcurves::SeamUnread::Kind(kind, diag) => {
-                    DescribeRefusal::undecided(edge, unread_kind(kind, diag))
-                }
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
@@ -4772,31 +4769,19 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     )
     .map_err(|refusal| match refusal {
         crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-        crate::pcurves::SeamUnread::Kind(kind, diag) => seam_refusal(unread_kind(kind, diag)),
         crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
             unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
         }
     })
 }
 
-/// The must-carry rule's escalation at a face's kind.
-fn unread_kind(
-    kind: geom::SurfaceKind,
-    diag: geom_core::Indeterminate,
-) -> geom_brep::MustCarryEscalation {
-    geom_brep::MustCarryEscalation::at(geom_brep::MustCarryRung::Kind(kind), diag)
-}
-
 /// The boolean's refusal for an undecided seam reading: the seam's
 /// first-order arm or wedge, by rung, or its second-order bend; a span
-/// no bound carries and a kind not read yet are limits of the kernel. The
+/// no bound carries is a limit of the kernel. The
 /// boolean's decision reads the rung and the margin alone, so no
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
-    if let geom_brep::MustCarryRung::Kind(kind) = escalation.rung() {
-        return BooleanError::SeamKindUnbuilt { kind };
-    }
     AskedReading::of_seam(&escalation).map_or_else(
         |diag| BooleanError::SeamUnspanned {
             diag,

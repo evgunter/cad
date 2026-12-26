@@ -1895,21 +1895,127 @@ mod tests {
         }
     }
 
-    /// **A spheroid's metric readings answer nothing**: its curvature is
-    /// not read yet, so an arm, a bend and a second form are poison.
+    /// The distance from the point `(ρ, z)` of a meridian plane to the
+    /// ellipse of semi-axes `a` and `c`: the least over a sampled meridian,
+    /// then over a finer one about it.
+    fn meridian_distance((a, c): (f64, f64), rho: f64, z: f64) -> f64 {
+        let at = |t: f64| (rho - a * t.cos()).hypot(z - c * t.sin());
+        let (mut middle, mut half) = (0.0, core::f64::consts::PI);
+        for _ in 0..8 {
+            let step = half / 200.0;
+            middle = (-200..=200)
+                .map(|k| middle + step * f64::from(k))
+                .min_by(|s, t| at(*s).total_cmp(&at(*t)))
+                .unwrap();
+            half = step * 2.0;
+        }
+        at(middle)
+    }
+
+    /// **A spheroid's distance bound is under its distance everywhere, and
+    /// meets it to first order from outside**, on radii ten to one either
+    /// way, from the centre out to five times the greater radius.
+    ///
+    /// Mutants: the inner bound at the greater radius, or the outer one
+    /// with its factor `σ`, each past the distance.
     #[test]
-    fn a_spheroids_curvature_is_poison() {
-        for (a, c) in SPHEROID_RADII {
+    fn a_spheroids_distance_bound_is_under_its_distance() {
+        for (a, c) in STRETCHED.into_iter().chain(SPHEROID_RADII) {
             let s = spheroid::<f64>(a, c);
-            let p = s.eval(0.7, 0.4);
-            assert!(curvature_lever_arm(&s, p).length().is_nan());
-            assert!(crate::uniform_curvature_arm(&s).length().is_nan());
-            assert!(min_radius_of_curvature(&s, p).is_nan());
-            for side in [SurfaceSide::Inner, SurfaceSide::Outer] {
-                assert!(min_radius_of_curvature_toward(&s, p, side).is_nan());
+            let Surface::Spheroid { frame, radii } = s else {
+                unreachable!("the row builds a spheroid")
+            };
+            let below = |rho: f64, z: f64| {
+                let p = frame.origin() + frame.u_ref() * rho + frame.axis() * z;
+                spheroid_distance_below(frame, radii, p)
+            };
+            for i in 0..=40 {
+                for j in -20..=20 {
+                    for reach in [a.min(c), a.max(c), 5.0 * a.max(c)] {
+                        let (rho, z) = (reach * f64::from(i) / 40.0, reach * f64::from(j) / 20.0);
+                        let (got, truth) = (below(rho, z), meridian_distance((a, c), rho, z));
+                        assert!(
+                            got <= truth + 1e-9 * reach,
+                            "({a}, {c}) at ({rho}, {z}): {got} past {truth}"
+                        );
+                    }
+                }
             }
-            assert!(implicit_hessian_form(&s, p, s.deriv_u(0.7, 0.4)).is_nan());
-            assert!(implicit_max_normal_curvature(&s, p).is_nan());
+            for v in latitudes() {
+                for d in [1e-6, 1e-4] {
+                    let p = s.eval(0.7, v) + s.normal(0.7, v) * d;
+                    let got = spheroid_distance_below(frame, radii, p);
+                    let bend = a.max(c) / a.min(c).powi(2);
+                    assert!(
+                        (got / d - 1.0).abs() <= 2.0 * bend * d + 1e-9,
+                        "{v}, {d}: {got}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A spheroid's bends are its chart's**: the second form along a
+    /// meridian and along a parallel over the gradient's length is the
+    /// curvature a circle through three points of each has in the normal's
+    /// direction, the greatest of the two its greatest, and the least radius
+    /// the readers hold is under each and met at one latitude.
+    #[test]
+    fn a_spheroids_bends_are_its_charts() {
+        for (a, c) in STRETCHED.into_iter().chain(SPHEROID_RADII) {
+            let s = spheroid::<f64>(a, c);
+            let mut least = f64::INFINITY;
+            for v in [0.0, 0.3, 1.0, 1.4, 1.5707, -1.2] {
+                let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
+                let h = 1e-4;
+                // `x'' · n / |x'|²`, turned inward, off central differences.
+                let along = |step: Vec3<f64>, back: Vec3<f64>| {
+                    let speed = (step - back) / (2.0 * h);
+                    -((step + back) / (h * h)).dot(n) / speed.norm_squared()
+                };
+                let meridian = along(s.eval(0.7, v + h) - p, s.eval(0.7, v - h) - p);
+                let parallel = along(s.eval(0.7 + h, v) - p, s.eval(0.7 - h, v) - p);
+                let size = implicit_gradient(&s, p).norm();
+                let read = |d: Vec3<f64>| {
+                    let t = d.normalize();
+                    implicit_hessian_form(&s, p, t) / size
+                };
+                // Beside a pole a parallel is too short for its differences
+                // to read its bend, which is the meridian's there.
+                let parallel = if v > 1.5 { meridian } else { parallel };
+                for (way, truth, got) in [
+                    ("meridian", meridian, read(s.deriv_v(0.7, v))),
+                    ("parallel", parallel, read(s.deriv_u(0.7, v))),
+                ] {
+                    assert!(
+                        (got / truth - 1.0).abs() < 1e-4,
+                        "({a}, {c}) at {v}, {way}: {got}, not {truth}"
+                    );
+                    least = least.min(1.0 / got);
+                }
+                let most = implicit_max_normal_curvature(&s, p);
+                assert!((most / meridian.max(parallel) - 1.0).abs() < 1e-4);
+                assert!(min_radius_of_curvature(&s, p) <= (1.0 + 1e-9) / most);
+                // Near a pole the two bends are one, where the greatest is
+                // read to the root of its rounding.
+                let arm = curvature_lever_arm(&s, p).length();
+                assert!(
+                    (arm * most - 1.0).abs() < 1e-6,
+                    "({a}, {c}) at {v}: {arm} beside {}",
+                    1.0 / most
+                );
+            }
+            let p = s.eval(0.7, 0.4);
+            let held = min_radius_of_curvature(&s, p);
+            assert!(
+                (held / least - 1.0).abs() < 1e-5,
+                "({a}, {c}): {held}, {least}"
+            );
+            assert_eq!(
+                min_radius_of_curvature_toward(&s, p, SurfaceSide::Outer),
+                f64::MAX
+            );
+            assert!(crate::uniform_curvature_arm(&s).length().is_nan());
         }
     }
 

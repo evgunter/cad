@@ -2506,7 +2506,7 @@ pub(crate) fn face_locus<T: Decide>(
 /// edge.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
-        _ if crate::edge_nurbs::unbuilt_kind(surface).is_some() => None,
+        _ if crate::edge_nurbs::unprojected(surface.kind()) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
@@ -5279,9 +5279,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         why,
     };
     // ---- Check 1: the lane and the stored structure. ----
-    if !crate::edge_nurbs::is_analytic(surface)
-        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
-    {
+    if !crate::edge_nurbs::is_analytic(surface) || crate::edge_nurbs::unprojected(surface.kind()) {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });

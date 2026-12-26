@@ -3289,10 +3289,10 @@ impl PcurveCertifyError {
     /// ([`PcurveCertifyError::render`]).
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::UnsupportedChart { chart } if crate::edge_nurbs::kind_unbuilt(*chart) => write!(
+            Self::UnsupportedChart { chart } if crate::edge_nurbs::unprojected(*chart) => write!(
                 f,
-                "pcurve certification: no edge is imaged on a {} chart yet; the geometry is \
-                 valid",
+                "pcurve certification: only a parallel or a meridian is imaged on a {} chart \
+                 yet; the geometry is valid",
                 chart.name()
             ),
             Self::UnsupportedChart { chart } => write!(

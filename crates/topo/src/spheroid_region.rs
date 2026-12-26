@@ -81,7 +81,10 @@ impl<T: Decide> Shrink<T> {
         let toward_start = self.vec(conic.semi_diameters().0);
         let centre = self.point(conic.point_at(T::zero())) - toward_start;
         // A plane's normal goes by the inverse of the map.
-        let normal = self.scaled(conic.axis(), (T::one() / self.across, T::one() / self.along));
+        let normal = self.scaled(
+            conic.axis(),
+            (T::one() / self.across, T::one() / self.along),
+        );
         let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             centre,
             UnitVec3::chord(normal).0,
@@ -155,7 +158,11 @@ impl<T: Decide> SpheroidFaceRegion<T> {
     /// The region on the record `key`'s spheroid bounded by `edges`; `None`
     /// where one is no conic.
     fn on(
-        (key, frame, radii): (geom_brep::SurfaceKey, geom::Frame<T>, geom::SpheroidRadii<T>),
+        (key, frame, radii): (
+            geom_brep::SurfaceKey,
+            geom::Frame<T>,
+            geom::SpheroidRadii<T>,
+        ),
         sense: geom_brep::FaceSense,
         edges: Vec<RegionEdge<T>>,
     ) -> Option<Self> {
@@ -236,5 +243,233 @@ impl<T: geom::StoresFoot> Region<T> for SpheroidFaceRegion<T> {
             p,
             band,
         )
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::entity::{EdgeKey, LoopKey};
+    use crate::stands::Strict;
+    use core::f64::consts::{PI, TAU};
+    use slotmap::KeyData;
+
+    /// A spheroid of the radii given, on a slanted frame off the origin.
+    struct Fixture {
+        frame: geom::Frame<f64>,
+        a: f64,
+        c: f64,
+    }
+
+    const RADII: [(f64, f64); 5] = [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0), (1.0, 1.0)];
+
+    impl Fixture {
+        fn new((a, c): (f64, f64)) -> Self {
+            let axis = Vec3::new(0.3, -0.4, 0.8).normalize();
+            let frame = geom::Frame::new(
+                Point3::new(0.4, -0.7, 0.3),
+                axis,
+                axis.cross(Vec3::new(1.0, 0.2, 0.1)).normalize(),
+            );
+            Self { frame, a, c }
+        }
+
+        /// The vector of `s`'s stretch, `s` in the frame's own axes.
+        fn stretched(&self, s: Vec3<f64>) -> Vec3<f64> {
+            let f = &self.frame;
+            (f.u_ref() * s.x + f.v_ref() * s.y) * self.a + f.axis() * (s.z * self.c)
+        }
+
+        /// The spheroid's point that the unit sphere's `s` is stretched to.
+        fn at(&self, s: Vec3<f64>) -> Point3<f64> {
+            self.frame.origin() + self.stretched(s)
+        }
+
+        /// The face on one side of the section that is the stretch of the
+        /// unit sphere's circle `s·n = k`: the side `s·n > k` run
+        /// `forward`, and the other run back.
+        fn carved(&self, n: Vec3<f64>, k: f64, forward: bool) -> SpheroidFaceRegion<f64> {
+            // Of the circle's diameters the one square to the spheroid's
+            // axis and the one square to it stay square, so they are the
+            // ellipse's.
+            let across = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+            let up = n.cross(across);
+            let r = (1.0 - k * k).sqrt();
+            let (p, q) = (self.stretched(across * r), self.stretched(up * r));
+            let carrier = Curve3::ellipse(
+                self.at(n * k),
+                p.cross(q).normalize(),
+                Size::fixture(p.norm()),
+                Size::fixture(q.norm()),
+                p.normalize(),
+            )
+            .expect("an ellipse");
+            let edge = RegionEdge {
+                edge: EdgeKey::from(KeyData::from_ffi(1)),
+                r#loop: LoopKey::default(),
+                cycle: 0,
+                carrier,
+                t0: 0.0,
+                t1: TAU,
+                turn: region::fixture_turn(0.0, TAU),
+                forward,
+                slit: false,
+                covered: OnceLock::default(),
+            };
+            let radii = geom::SpheroidRadii::fixture(self.a, self.c, geom_core::Tol::witness());
+            SpheroidFaceRegion::on(
+                (Default::default(), self.frame, radii),
+                geom_brep::FaceSense::ALONG,
+                vec![edge],
+            )
+            .expect("an ellipse is a conic")
+        }
+    }
+
+    /// Points about the unit sphere, none at a pole.
+    fn directions() -> Vec<Vec3<f64>> {
+        let mut out = Vec::new();
+        for i in 0..24 {
+            for j in 0..12 {
+                let (u, v) = (
+                    TAU * (f64::from(i) + 0.3) / 24.0,
+                    PI * (f64::from(j) + 0.4) / 12.0,
+                );
+                out.push(Vec3::new(v.sin() * u.cos(), v.sin() * u.sin(), v.cos()));
+            }
+        }
+        out
+    }
+
+    /// The planes the rows cut by: slanted to the axis, near along it and
+    /// near square to it, through the centre and off it.
+    fn cuts() -> [(Vec3<f64>, f64); 4] {
+        [
+            (Vec3::new(0.6, 0.0, 0.8), 0.3),
+            (Vec3::new(0.1, 0.2, 1.0).normalize(), -0.6),
+            (Vec3::new(1.0, 0.3, 0.05).normalize(), 0.0),
+            (Vec3::new(-0.4, 0.8, -0.5).normalize(), 0.7),
+        ]
+    }
+
+    /// **A point is on the side of a slanted section its plane says**, on
+    /// spheroids up to ten to one either way: the truth is read off the
+    /// section's plane, and no point the band holds clear of the section is
+    /// refused.
+    ///
+    /// Mutants: the images' normal mapped as a vector and not by the
+    /// inverse; the query read unmapped.
+    #[test]
+    fn a_point_is_on_the_side_its_plane_says() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for radii in RADII {
+            let on = Fixture::new(radii);
+            for (n, k) in cuts() {
+                for forward in [true, false] {
+                    let region = on.carved(n, k, forward);
+                    for s in directions() {
+                        let gap = s.dot(n) - k;
+                        if gap.abs() < 1e-3 {
+                            continue;
+                        }
+                        assert_eq!(
+                            region.contains_beside(on.at(s), &[], band).ok(),
+                            Some(Some((gap > 0.0) == forward)),
+                            "{radii:?}, {n:?} at {k}, forward {forward}: {s:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Beside its section a point is read on the body, and never on the
+    /// wrong side**: on the section it is on the boundary, within the band
+    /// of it in metres it is refused or on the boundary, and past the band
+    /// it reads its own side or, where the image draws it into the band,
+    /// refuses.
+    ///
+    /// Mutant: the boundary read on the images, which calls a point of a
+    /// ten to one spheroid on an edge it stands ten bands off.
+    #[test]
+    fn beside_a_section_no_point_reads_the_wrong_side() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for radii in RADII {
+            let on = Fixture::new(radii);
+            for (n, k) in cuts() {
+                let region = on.carved(n, k, true);
+                let across = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+                let up = n.cross(across);
+                for i in 0..40 {
+                    let (sin, cos) = (TAU * f64::from(i) / 40.0 + 1e-2).sin_cos();
+                    let round = across * cos + up * sin;
+                    // The point `turned` past the section round the great
+                    // circle square to it, on the unit sphere.
+                    let past = |turned: f64| {
+                        let (sin, cos) = (k.asin() + turned).sin_cos();
+                        on.at(n * sin + round * cos)
+                    };
+                    let edge = past(0.0);
+                    assert_eq!(region.contains_beside(edge, &[], band), Ok(None));
+                    for turned in [1e-10, 3e-9, 3e-8, 3e-7, 1e-5] {
+                        for turned in [turned, -turned] {
+                            let p = past(turned);
+                            let got = region.contains_beside(p, &[], band);
+                            let what = format!("{radii:?}, {n:?} at {k}, {i}, {turned:e}: {got:?}");
+                            match got {
+                                Ok(Some(side)) => {
+                                    assert_eq!(side, turned > 0.0, "{what}");
+                                    assert!((p - edge).norm() > band.zero(), "{what}");
+                                }
+                                Ok(None) => {
+                                    // The section leans on the way to the
+                                    // point, so it may be nearer than `edge`.
+                                    let lean = 20.0 * turned.abs();
+                                    assert!((p - edge).norm() <= lean.max(band.zero()), "{what}");
+                                    assert!(turned.abs() < 1e-7, "{what}");
+                                }
+                                Err(_) => assert!(turned.abs() < 1e-6, "{what}"),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A point placed beside its query answers for it**, its image taken
+    /// with the query's: with the far side's points placed on their sides,
+    /// each other point reads as it does alone.
+    ///
+    /// Mutant: the placed points handed on unmapped.
+    #[test]
+    fn a_placed_point_is_mapped_with_its_query() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for radii in RADII {
+            let on = Fixture::new(radii);
+            let (n, k) = cuts()[0];
+            let region = on.carved(n, k, true);
+            let away: Vec<_> = directions()
+                .into_iter()
+                .filter(|s| (s.dot(n) - k).abs() > 0.05)
+                .collect();
+            for (i, &s) in away.iter().enumerate().step_by(7) {
+                let beside = away[(i + 1) % away.len()];
+                let placed = Placed {
+                    at: on.at(beside),
+                    side: if beside.dot(n) > k {
+                        Strict::In
+                    } else {
+                        Strict::Out
+                    },
+                };
+                assert_eq!(
+                    region.contains_beside(on.at(s), &[placed], band).ok(),
+                    Some(Some(s.dot(n) > k)),
+                    "{radii:?}: {s:?} beside {beside:?}"
+                );
+            }
+        }
     }
 }

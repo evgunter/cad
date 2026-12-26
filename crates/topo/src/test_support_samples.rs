@@ -220,9 +220,6 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
-        ChartRegionError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid,
-        },
         ChartRegionError::SeamBranch {
             seam: crate::SeamChannel::AboutAxis,
         },
@@ -709,9 +706,6 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::UnresolvedSurface { key },
         CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
-        CertifyError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid,
-        },
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
             read: None,
@@ -1965,10 +1959,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             other: edge,
             source: diag(),
         },
-        ValidationError::FaceRegionUnbuilt {
-            face,
-            kind: geom::SurfaceKind::Spheroid,
-        },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
             face,
@@ -2255,7 +2245,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             WedgeCheck::Normal,
             WedgeCheck::Image,
             WedgeCheck::Span,
-            WedgeCheck::Kind(geom::SurfaceKind::Spheroid),
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -4031,7 +4020,6 @@ mod tests {
                 CertifyError::UnresolvedSurface { .. }
                     | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
-                    | CertifyError::KindUnbuilt { .. }
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated

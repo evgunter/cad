@@ -251,9 +251,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     match surface {
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
-        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
-            crests_held(x, w, over, joined, band)
-        }
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => crests_held(x, w, over, joined, band),
         Surface::Cylinder { .. } | Surface::Cone { .. } => {
             crests_held(x, w, over, joined, band)?;
             ruling_between(x, w, surface, &on, band)

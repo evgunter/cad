@@ -140,7 +140,9 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
-            Surface::Spheroid { frame, radii } => finite(Cover::spheroid_patch(frame, *radii, u, v)),
+            Surface::Spheroid { frame, radii } => {
+                finite(Cover::spheroid_patch(frame, *radii, u, v))
+            }
             Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }

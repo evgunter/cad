@@ -6919,9 +6919,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 // radius, which it is a stretch of by at most the quotient
                 // of the two.
                 let outset = u.outset().map(|outset| match stored {
-                    Surface::Spheroid { radii, .. } => {
-                        outset * (radii.greatest() / radii.least())
-                    }
+                    Surface::Spheroid { radii, .. } => outset * (radii.greatest() / radii.least()),
                     _ => outset,
                 });
                 let u = within_turn(u.turn);
@@ -10988,11 +10986,11 @@ mod buried_rows {
         body
     }
 
-    /// **A face on a spheroid is refused as a kind no reader takes yet**,
-    /// by the clearance window and by the containment door, and not as
-    /// outside or as clear. Red if either answers for the kind.
+    /// **A face on a spheroid has a clearance window**, the whole chart where
+    /// its boundary bounds none of it, **and the containment door refuses it
+    /// by its kind**, since no ray is crossed with it, and not as outside.
     #[test]
-    fn a_spheroid_face_refuses_by_its_kind() {
+    fn a_spheroid_face_has_a_window_and_no_containment() {
         let mut body = cube(0.0, 2.0);
         let face = faces(&body)[0];
         let key = body.get_face(face).unwrap().surface;
@@ -11005,15 +11003,12 @@ mod buried_rows {
             radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol()),
         })
         .unwrap();
-        let window = super::window_of(&body, face, Which::First, None);
+        let window = super::window_of(&body, face, Which::First, None).unwrap();
+        let (u, v) = (window.u, window.v);
+        assert!(u.1 - u.0 >= core::f64::consts::TAU, "the turn: {u:?}");
         assert!(
-            matches!(
-                window,
-                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
-                    if named == face && carrier.contains("spheroid") && carrier.ends_with("yet")
-            ),
-            "the window: {:?}",
-            window.err()
+            v.0 <= -core::f64::consts::FRAC_PI_2 && core::f64::consts::FRAC_PI_2 <= v.1,
+            "the latitude: {v:?}"
         );
         let door = crate::solid_contain::uncrossable(&body, face);
         assert!(

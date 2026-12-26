@@ -699,12 +699,6 @@ pub enum CertifyError {
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
     /// through the same lane.
     Unimplemented,
-    /// A described surface is of an analytic kind no edge is certified on
-    /// yet ([`crate::unbuilt_kind`]). The geometry is valid.
-    KindUnbuilt {
-        /// The surface's kind.
-        kind: geom::SurfaceKind,
-    },
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
     /// image in its chart, never a pair's.
@@ -1253,12 +1247,6 @@ impl core::fmt::Display for CertifyError {
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts"
             ),
-            Self::KindUnbuilt { kind } => write!(
-                f,
-                "the edge lies on a {} surface, on which no edge is certified yet; the \
-                 geometry is valid",
-                kind.word()
-            ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
                 "a two-surface description names surface {key} twice (a locus \
@@ -1626,7 +1614,6 @@ impl CertifyError {
             | Self::UnresolvedSurface { .. }
             | Self::PendingSurface { .. }
             | Self::Unimplemented
-            | Self::KindUnbuilt { .. }
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::FitStated
@@ -7029,9 +7016,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                                 sample: i,
                                 cause: escalation.diag(),
                             });
-                        }
-                        Err(FirstOrderEscalation::Kind(kind, _)) => {
-                            return Err(CertifyError::KindUnbuilt { kind });
                         }
                         Err(FirstOrderEscalation::NoTangentPlane(cause)) => {
                             return Err(CertifyError::Escalated {

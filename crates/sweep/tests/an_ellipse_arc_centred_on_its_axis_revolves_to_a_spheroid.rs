@@ -1,108 +1,197 @@
-//! **A profile whose ellipse arc sweeps a spheroid is turned down for the
-//! kind and nothing else**: the revolve picks the wall
-//! (`sweep::revolve`'s own rows hold which), and no reading of a face at
-//! rest takes a spheroid yet
-//! (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`), so
-//! the build stops at the first of its edges or joins to ask for one. The
-//! geometry is sound, so a refusal that blamed it would be wrong.
+//! **A body that a revolve sweeps with a spheroid's wall is at rest**, at
+//! each scalar a sphere's is, at the origin and far from it, as built and
+//! turned: the revolve mints the wall (`sweep::revolve`'s own rows hold
+//! which), and every reading that tier 3 takes of a face takes it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
 
 use geom::SurfaceKind;
-use geom_brep::{CertifyError, WedgeRung};
-use geom_core::{Ellipse2, Point2, Tol, UnitVec2, Vec2};
+use geom_core::{
+    Arc2, Dual64, Ellipse2, Interval, Point2, Point3, Real, RigidMotion, Sym, Tol, UnitVec2,
+    UnitVec3, Vec2, Vec3,
+};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
-use sweep::{Revolution, RevolveAxis, RevolveError};
-use topo::EulerOpError;
+use sweep::{Revolution, RevolveAxis};
+use topo::{Body, LeafBody as _};
+
+/// What tier 3 finds, at a scalar.
+type Found = Result<(), Vec<topo::ValidationError>>;
+
+/// A scalar a body is built and read at, and the tier-3 door that takes it:
+/// a dual certifies no volume, so its door is the one that asks none.
+trait Lane: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy {
+    fn tier_3(body: &Body<Self>) -> Found;
+}
+
+macro_rules! lane {
+    ($scalar:ty, $door:path) => {
+        impl Lane for $scalar {
+            fn tier_3(body: &Body<Self>) -> Found {
+                $door(body, tol())
+            }
+        }
+    };
+}
+lane!(f64, topo::validate_geometric);
+lane!(Interval, topo::validate_geometric);
+lane!(Dual64, topo::validate_geometric_structural);
+lane!(Sym<f64>, topo::validate_geometric);
+lane!(Sym<Interval>, topo::validate_geometric);
+
+fn tol() -> Tol {
+    Tol::witness()
+}
 
 /// The arc about `(x, 0)` of the ellipse of radii `a` across y and `c`
-/// along it, by `sweep`.
-fn arc(x: f64, a: f64, c: f64, sweep: f64) -> Segment<f64> {
+/// along it, by `sweep`: a circle's where the two are equal.
+fn arc<T: Real>(x: f64, (a, c): (f64, f64), sweep: f64) -> Segment<T> {
+    let at = T::from_f64;
+    let centre = Point2::new(at(x), T::zero());
+    if a == c {
+        return Segment::Arc(Arc2 {
+            centre,
+            radius: at(a),
+            sweep: at(sweep),
+        });
+    }
     Segment::Ellipse(Ellipse2 {
-        centre: Point2::new(x, 0.0),
+        centre,
         principal: UnitVec2::exact_x(),
-        semi_u: a,
-        semi_v: c,
-        sweep,
+        semi_u: at(a),
+        semi_v: at(c),
+        sweep: at(sweep),
     })
 }
 
 /// The half ellipse, closed along the axis: a whole spheroid's meridian.
-fn half(x: f64, a: f64, c: f64) -> ProfileLoop<f64> {
+fn half<T: geom_core::Decide>(x: f64, radii: (f64, f64)) -> ProfileLoop<T> {
+    let p = |y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
     RawLoop::new([
-        (Point2::new(x, -c), arc(x, a, c, PI)),
-        (Point2::new(x, c), Segment::Line),
+        (p(-radii.1), arc(x, radii, PI)),
+        (p(radii.1), Segment::Line),
     ])
 }
 
-/// A solid of a spheroid's band between two planes, `cone` of whose
-/// height past the lower one runs down to a point: the lily's bud where it
-/// is positive.
-fn zone(x: f64, cone: f64) -> ProfileLoop<f64> {
-    let (a, c, at) = (1.0_f64, 1.5_f64, 0.6_f64);
+/// A solid of a spheroid's band between two planes, or between two cones
+/// `cone` high: the lily's bud.
+fn zone<T: geom_core::Decide>(x: f64, (a, c): (f64, f64), cone: f64) -> ProfileLoop<T> {
+    let at = 0.6_f64;
     let (r, h) = (a * at.cos(), c * at.sin());
-    let foot = Point2::new(x, -h - cone);
-    let mut chain = vec![(foot, Segment::Line)];
-    chain.extend([
-        (Point2::new(x + r, -h), arc(x, a, c, 2.0 * at)),
-        (Point2::new(x + r, h), Segment::Line),
-        (Point2::new(x, h + cone), Segment::Line),
-    ]);
-    RawLoop::new(chain)
+    let p = |r: f64, y: f64| Point2::new(T::from_f64(x + r), T::from_f64(y));
+    RawLoop::new([
+        (p(0.0, -h - cone), Segment::Line),
+        (p(r, -h), arc(x, (a, c), 2.0 * at)),
+        (p(r, h), Segment::Line),
+        (p(0.0, h + cone), Segment::Line),
+    ])
 }
 
-/// The kind a refusal of the build names, `None` where it is about
-/// anything else.
-fn unbuilt_kind(refused: &RevolveError) -> Option<SurfaceKind> {
-    match refused {
-        RevolveError::Op {
-            source:
-                EulerOpError::DescriptionUncertified {
-                    error: CertifyError::KindUnbuilt { kind },
-                    ..
-                },
-        } => Some(*kind),
-        RevolveError::SliverRim { escalation, .. } => match escalation.rung() {
-            WedgeRung::Kind(kind) => Some(kind),
-            _ => None,
-        },
-        _ => None,
+/// Each body the revolve owes, by the radii of its wall.
+fn profiles<T: geom_core::Decide>(x: f64) -> Vec<(&'static str, ProfileLoop<T>)> {
+    vec![
+        ("prolate", half(x, (1.0, 1.5))),
+        ("oblate", half(x, (1.5, 1.0))),
+        ("ten times as long", half(x, (1.0, 10.0))),
+        ("ten times as wide", half(x, (10.0, 1.0))),
+        ("prolate zone", zone(x, (1.0, 1.5), 0.0)),
+        ("oblate zone", zone(x, (1.5, 1.0), 0.0)),
+        ("prolate bud", zone(x, (1.0, 1.5), 0.8)),
+        ("oblate bud", zone(x, (1.5, 1.0), 0.8)),
+    ]
+}
+
+const TURNS: [Revolution<f64>; 3] = [
+    Revolution::Full,
+    Revolution::Partial(1.0),
+    Revolution::Partial(4.0),
+];
+
+/// `lp` revolved about the vertical line through `(x, 0)`.
+fn revolved<T: Lane>(what: &str, lp: ProfileLoop<T>, x: f64, turn: Revolution<f64>) -> Body<T> {
+    let vp = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let axis = RevolveAxis {
+        origin: Point2::new(T::from_f64(x), T::zero()),
+        dir: Vec2::new(T::zero(), T::one()),
+    };
+    let turn = match turn {
+        Revolution::Full => Revolution::Full,
+        Revolution::Partial(by) => Revolution::Partial(T::from_f64(by)),
+    };
+    sweep::revolve(&vp, axis, turn, tol())
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        .body
+        .body()
+        .clone()
+}
+
+/// Asks tier 3 of `body` itself: at a box scalar the build's own leaf is
+/// held to tier 2 alone.
+fn at_rest<T: Lane>(what: &str, body: &Body<T>) {
+    assert!(
+        body.faces()
+            .any(|(f, _)| body.face_surface(f).unwrap().kind() == SurfaceKind::Spheroid),
+        "{what}: a spheroid's wall"
+    );
+    T::tier_3(body).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+}
+
+fn at_rest_at<T: Lane>(scalar: &str) {
+    // The far one as far off as the session box holds the widest body.
+    for x in [0.0, 985.0] {
+        for (name, lp) in profiles::<T>(x) {
+            for turn in TURNS {
+                let what = format!("{name} at {x}, {turn:?}, {scalar}");
+                at_rest(&what, &revolved(&what, lp.clone(), x, turn));
+            }
+        }
     }
 }
 
-/// **Each body the revolve owes, full and as a wedge, refuses for the
-/// spheroid**: prolate and oblate, a band between two planes, and the
-/// lily's bud between two cones, at the origin and a kilometre from it.
+/// **A spheroid's revolve is at rest**, full and as two wedges: prolate and
+/// oblate, ten to one either way, a zone between two planes, and the lily's
+/// bud between two cones, at the origin and near the session box's edge.
 #[test]
-fn a_spheroids_revolve_is_refused_for_its_kind_alone() {
-    let tol = Tol::witness();
-    for x in [0.0, 1e3] {
-        for (name, lp) in [
-            ("prolate", half(x, 1.0, 1.5)),
-            ("oblate", half(x, 1.5, 1.0)),
-            ("zone", zone(x, 0.0)),
-            ("bud", zone(x, 0.8)),
-        ] {
-            let vp = Profile::new(SketchPlane::xy(), vec![lp])
-                .validate(tol)
-                .unwrap();
-            let axis = RevolveAxis {
-                origin: Point2::new(x, 0.0),
-                dir: Vec2::new(0.0, 1.0),
-            };
-            for turn in [Revolution::Full, Revolution::Partial(1.0)] {
-                sweep::revolve_admits(&vp, axis, turn, tol)
-                    .unwrap_or_else(|e| panic!("{name} at {x}, {turn:?}: {e:?}"));
-                let Err(refused) = sweep::revolve(&vp, axis, turn, tol) else {
-                    panic!("{name} at {x}, {turn:?}: no reader takes a spheroid");
-                };
-                assert_eq!(
-                    unbuilt_kind(&refused),
-                    Some(SurfaceKind::Spheroid),
-                    "{name} at {x}, {turn:?}: {refused:?}"
-                );
-            }
+fn a_spheroids_revolve_is_at_rest() {
+    at_rest_at::<f64>("f64");
+}
+
+/// [`a_spheroids_revolve_is_at_rest`] over a box of members.
+#[test]
+fn a_spheroids_revolve_is_at_rest_at_an_interval() {
+    at_rest_at::<Interval>("Interval");
+}
+
+/// [`a_spheroids_revolve_is_at_rest`] with a derivative carried.
+#[test]
+fn a_spheroids_revolve_is_at_rest_at_a_dual() {
+    at_rest_at::<Dual64>("Dual64");
+}
+
+/// [`a_spheroids_revolve_is_at_rest`] at both symbolic lanes.
+#[test]
+fn a_spheroids_revolve_is_at_rest_at_a_symbol() {
+    at_rest_at::<Sym<f64>>("Sym<f64>");
+    at_rest_at::<Sym<Interval>>("Sym<Interval>");
+}
+
+/// **A spheroid's body turned and moved is at rest**, so no reading leans on
+/// an axis of the world's: about a slanted line, by an angle no axis is
+/// taken to another by.
+#[test]
+fn a_spheroids_body_is_at_rest_in_any_pose() {
+    let to = RigidMotion::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        UnitVec3::squared(Vec3::new(1.0, 2.0, -0.7)),
+        1.1,
+    )
+    .unwrap();
+    for (name, lp) in profiles::<f64>(0.0) {
+        for turn in TURNS {
+            let built = revolved(name, lp.clone(), 0.0, turn);
+            at_rest(name, &topo::transform_rigid(&built, &to).unwrap());
         }
     }
 }

@@ -29622,9 +29622,8 @@ mod iso_circle_rows {
     /// share a chart's topology: one period, a pole at each end of the
     /// latitude, one canonical sheet between them. They part where the
     /// stretch shows: a spheroid's meridian is an ellipse, so only its
-    /// parallels trace a circle, and no kind-wide reading makes a
-    /// spheroid face injective yet. Red if a reader's wildcard answers
-    /// for the kind.
+    /// parallels trace a circle. Red if a reader's wildcard answers for the
+    /// kind.
     #[test]
     fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
         let p = |x: f64| Interval::from_bounds(x, x);
@@ -29676,10 +29675,7 @@ mod iso_circle_rows {
                     "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
                 );
             }
-            assert!(matches!(
-                super::by_kind(crate::FaceKey::default(), &spheroid),
-                Err(super::EngineRefusal::Unsupported { .. })
-            ));
+            assert_eq!(super::by_kind(crate::FaceKey::default(), &spheroid), Ok(()));
             // A vertex at either pole, half its polar radius along the
             // axis, meets that end of the latitude, and one at the
             // equatorial radius along it meets none.

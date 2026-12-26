@@ -174,9 +174,8 @@ fn a_spheroids_cover_over_a_rectangle_closes_on_it() {
                     let (mut least, mut most) = (f64::INFINITY, f64::NEG_INFINITY);
                     for i in 0..=16 {
                         for j in 0..=16 {
-                            let at = |(lo, hi): (f64, f64), k: i32| {
-                                lo + (hi - lo) * f64::from(k) / 16.0
-                            };
+                            let at =
+                                |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 16.0;
                             let h = (s.eval(at(u, i), at(v, j)) - Point3::origin()).dot(e);
                             (least, most) = (least.min(h), most.max(h));
                         }

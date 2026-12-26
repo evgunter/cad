@@ -1191,7 +1191,12 @@ impl<T: Real> Cover<T> {
         };
         let half = |lo: T, hi: T| {
             let meet = at(lo + w, T::one() / w.cos())?;
-            Some(at(lo, T::one())?.hull(at(hi, T::one())?).hull(meet).convex())
+            Some(
+                at(lo, T::one())?
+                    .hull(at(hi, T::one())?)
+                    .hull(meet)
+                    .convex(),
+            )
         };
         let middle = v.lo + w + w;
         Some(half(v.lo, middle)?.hull(half(middle, v.hi)?).meet(whole))

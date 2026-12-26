@@ -454,7 +454,6 @@ macro_rules! each_cited {
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::SeamUnspanned { .. }
-            | BooleanError::SeamKindUnbuilt { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied
