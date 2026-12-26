@@ -24,13 +24,12 @@
 //! other is left whole. A line has no inside, and its loops are its pieces.
 
 use geom_brep::curve_pair::{Hit, SpanEnd};
-use geom_core::UnitVec3;
+use geom_core::{Band, Point3, Real, Sign, UnitVec3};
 
 use super::{
     FaceContainment, HeldPart, HeldStretch, OverlapRead, RegionCell, Span, cut_order, place,
 };
 use crate::boolean::zip::Roots;
-use geom_core::{Band, Point3, Real, Sign};
 
 /// A straight way, and the places where it meets an outline, in order: how far
 /// along it each is, and the loop that it meets there.
@@ -57,6 +56,7 @@ impl<T: geom_brep::ScalarLanes> Way<T> {
         let way = Span::new(&line, ends);
         let mut met: Vec<(T, usize)> = Vec::new();
         for (stretch, of) in outline {
+            // question-mark: not-a-search — a way is read by all of its meetings.
             let found = stretch.meets(&way, band).ok()?;
             if found.shares_a_run() || found.undecided.is_some() {
                 return None;
@@ -69,6 +69,7 @@ impl<T: geom_brep::ScalarLanes> Way<T> {
                 };
                 let mut at = met.len();
                 for (i, &(there, other)) in met.iter().enumerate() {
+                    // question-mark: not-a-search — a way's meetings are needed in order.
                     match cut_order((t, there), &way, band).ok()? {
                         Sign::Negative => {
                             at = i;
