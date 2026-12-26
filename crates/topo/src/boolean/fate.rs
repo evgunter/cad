@@ -459,7 +459,7 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
     Some(if secant {
         Leaving::secant(
             &departure,
-            geom_core::UnitVec3::squared(curve.mid_point() - base),
+            geom_core::UnitVec3::along(curve.mid_point() - base),
         )
     } else {
         Leaving::of_departure(&departure)
@@ -1149,7 +1149,7 @@ fn piece_holding<T: Decide>(
         (at, &[]),
         root,
         divisions,
-        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
+        [Aim::bare(geom_core::UnitVec3::along(d)); 2],
         band,
     )? {
         Some(Place::Corner(h)) => Ok(face_of_he(body, h)?),
@@ -1226,7 +1226,7 @@ fn piece_beside<T: Decide>(
             let straight =
                 straight_corner(carrier, (at, (t0, t1)), h == plus, p, (start, end), run);
             if corner_holds(
-                Aim::bare(geom_core::UnitVec3::squared(d)),
+                Aim::bare(geom_core::UnitVec3::along(d)),
                 straight,
                 || Ok(false),
                 normal,
@@ -1642,7 +1642,7 @@ fn sector_piece<T: Decide>(
         (&copies.of(v), &[]),
         divisions.root(face),
         divisions,
-        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
+        [Aim::bare(geom_core::UnitVec3::along(d)); 2],
         band,
     );
     let piece: Result<FaceKey, BooleanError> = match placed? {
@@ -2316,7 +2316,7 @@ mod corner_bounds_rows {
         let at = |arm| {
             let bounds = (bound(bounds.0, arm), bound(bounds.1, arm));
             corner_holds(
-                Aim::bare(geom_core::UnitVec3::squared(d)),
+                Aim::bare(geom_core::UnitVec3::along(d)),
                 bounds,
                 || Ok(false),
                 n,

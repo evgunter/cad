@@ -737,7 +737,7 @@ fn a_body_in_no_representation_refuses() {
         "BLOCK('',#11,1.,1.,1.)",
         "HALF_SPACE_SOLID('',#11,.T.)",
         "OPEN_SHELL('',())",
-        "TRIANGULATED_FACE('',#11,3,(),$,(),())",
+        "TRIANGULATED_SURFACE_SET('',#11,3,(),(),())",
     ] {
         both_forms(record, |item| match refuses(item) {
             StepImportError::Structure { id: 900, what } => {
@@ -747,13 +747,20 @@ fn a_body_in_no_representation_refuses() {
         });
     }
     // One face or surface encloses nothing, whatever else names it.
-    for record in ["PLANE('',#11)", "FACE_SURFACE('',(),#11,.T.)"] {
+    for record in [
+        "PLANE('',#11)",
+        "FACE_SURFACE('',(),#11,.T.)",
+        "TRIANGULATED_FACE('',#11,3,(),$,(),())",
+    ] {
         both_forms(record, |item| {
             says(item, &[(900, None, Unheld)]);
             let coloured = item.to_owned() + "#941 = STYLED_ITEM('colour',(),#900);";
             says(&coloured, &[(900, None, Unheld)]);
         });
     }
+    // A triangulated one that is linked to a face of the part is of it.
+    let linked = format!("#900 = TRIANGULATED_FACE('',#11,3,(),#{FACE},(),());");
+    says(&linked, &[(900, None, Linked)]);
     // The part's own faces, set down once more.
     let again = format!("#900 = OPEN_SHELL('',(#{FACE}));");
     says(&again, &[(900, None, Restated)]);

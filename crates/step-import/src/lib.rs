@@ -926,7 +926,7 @@ impl WireframeCurve {
     }
 
     /// The copy of this curve that `instance` places.
-    fn placed(&self, instance: &entities::Instanced, eps_in: f64) -> Result<Self, StepImportError> {
+    fn placed(&self, instance: &entities::Instanced) -> Result<Self, StepImportError> {
         let Some(entities::Placed {
             map: Some(motion),
             transform,
@@ -935,16 +935,10 @@ impl WireframeCurve {
         else {
             return Ok(self.clone());
         };
-        let (carrier, stretch) =
-            topo::transform::carrier_at(&motion, &self.carrier).map_err(|source| {
-                StepImportError::Placement {
-                    transform,
-                    source,
-                    file: geom_core::FileCoincidence::new(eps_in),
-                }
-            })?;
-        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
-        let moved = Self { carrier, span };
+        let moved = Self {
+            carrier: topo::transform::carrier_at(&motion, &self.carrier),
+            span: self.span,
+        };
         if !moved.is_finite() {
             return Err(StepImportError::Structure {
                 id: transform,
@@ -1479,7 +1473,7 @@ fn import_bytes(
             curves: model
                 .instances
                 .iter()
-                .map(|instance| curves[instance.item].placed(instance, eps_in))
+                .map(|instance| curves[instance.item].placed(instance))
                 .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),

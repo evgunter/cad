@@ -3205,18 +3205,18 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **What an edge of `x` meets of `face` where a parent of it was glued to
 /// `face` a junction, and the two carriers meet at the rim alone**
 /// ([`super::JunctionRim::alone`]): the edge lies on its parent's carrier, so it
-/// meets `face`'s where it meets the rim's circle, and its crossings of that
-/// carrier are not asked for. How far either face runs is not asked either: a
-/// point of the circle is placed in `face`'s trim, as any end on its carrier is.
-/// An edge clear of the circle between its ends meets it there alone, and they
-/// are its whole incidence ([`covered_ends`]). `None` where no parent answers:
-/// its crossing reading then does.
+/// meets `face`'s where it meets the rim's circle, however near it runs beside.
+/// Clear of the circle between its ends, it has its ends on the rim for its whole
+/// incidence, and each is placed in `face`'s trim as any end on its carrier is
+/// ([`covered_ends`]). `None` where no parent answers: its crossing reading does.
 ///
-/// **A parent answers where the edge is read clear of its rim and the side of
-/// `face`'s carrier it is on is read** ([`super::CoverSide::Off`]). One whose
-/// side no reading gave could place no end off the carrier, so it is not asked.
-/// Both parents are ([`geom_core::ladder::climb_agreeing`]): one that answers
-/// is enough, and what the other left open beside it is superseded.
+/// **An end on either parent's rim is on the rim**, so both are asked
+/// ([`geom_core::ladder::climb_agreeing`]). Exactly they say one thing, but beside
+/// a rim the carriers part to second order, so a vertex within the zero of all
+/// three may be on one rim and `√ε` off the other: neither parent speaks for the
+/// other. *Not yet* over a box where one is left open: the crossing reading
+/// answers past it
+/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
 ///
 /// # Errors
 ///
@@ -3233,33 +3233,35 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
     frontier: impl Fn() -> BooleanError,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    use geom_brep::curve_pair::SpanEnd;
     use geom_core::ladder::{Climb, Rung, climb_agreeing};
     let curve = certified(x.proven_edge(edge_key))?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     let rims = covering_parents(x, x_is, edge, face, declared).filter_map(|(f, cover)| {
-        let super::CoverSide::Off(side) = cover else {
-            return None;
-        };
         let rim = declared.junction(x_is, f, x_is.other(), face)?.alone()?;
-        Some((rim.circle(), side))
+        Some((rim.circle(), cover))
     });
-    let clear_of = |(rim, side): (geom::Curve3<T>, Sign)| match span_on_locus(
+    let mut on_the_rim = Vec::new();
+    let clear_of = |(rim, cover): (geom::Curve3<T>, super::CoverSide)| match span_on_locus(
         &span,
         (&rim, whole_turn(&rim)),
         band,
     ) {
-        Ok(LocusMeetings::Points { inside, .. }) if inside.is_empty() => Rung::Answers(Ok(side)),
+        Ok(LocusMeetings::Points { inside, ends }) if inside.is_empty() => {
+            on_the_rim.extend(ends);
+            Rung::Answers(Ok(cover))
+        }
         Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
         Ok(LocusMeetings::Unread) => Rung::InBand(()),
         Err(fault) => Rung::Aborts(Err(fault)),
     };
-    // any-climb: pin — a_face_whose_side_is_unread_leaves_the_edge_to_the_other
-    let side = match climb_agreeing::<T, _, _, _>(
-        rims,
-        clear_of,
-        |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
-    ) {
-        Ok(Climb::Answered { answer, .. }) => answer?,
+    let unread = super::CoverSide::Unread;
+    // any-climb: pin — a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other
+    match climb_agreeing::<T, _, _, _>(rims, clear_of, |one, other| match (one, other) {
+        (Ok(one), Ok(other)) => one == other || *one == unread || *other == unread,
+        (Ok(_), Err(_)) | (Err(_), _) => false,
+    }) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(drop)?,
         Ok(Climb::Passed | Climb::Undecided(())) => return Ok(None),
         Err(_) => {
             return Err(BooleanError::ClassificationInvariant {
@@ -3267,12 +3269,16 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
                        opposite sides of it",
             });
         }
-    };
+    }
+    let [start, stop] = ends;
+    let on_it = |at, end| on_the_rim.contains(&at).then_some(end);
     covered_ends(
         x_is,
         (y, face, surface),
-        ends,
-        |sign| super::CoverSide::Off(side).admits(sign),
+        [on_it(SpanEnd::Start, start), on_it(SpanEnd::Stop, stop)],
+        // The rim is within the zero of both carriers, so an end on it stands
+        // far short of a decided side of `face`'s.
+        |_| false,
         |which| edge_face_read(x, x_is, edge, face, declared, which),
         (true, |_, _| Ok(None)),
         contacts,
@@ -3283,7 +3289,8 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **A covered arc's ends, each read by its own side** of `face`'s carrier
-/// (`VertexFaceRead::Covered`): on it, the end is placed in the trim; off it on
+/// (`VertexFaceRead::Covered`), `None` for one that is known to be off it, which
+/// is no event: on it, the end is placed in the trim; off it on
 /// a side a cover certifies (`admitted`), it is no event; off it on the other
 /// is a crossing the cover rules out, the frontier's. Between the two, once
 /// which ends are on the carrier is known and before either is placed, what the
@@ -3300,7 +3307,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
 fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
     x_is: Operand,
     (y, face, surface): (&mut Body<T>, FaceKey, &geom::Surface<T>),
-    ends: [End<T>; 2],
+    ends: [Option<End<T>>; 2],
     admitted: impl Fn(Sign) -> bool,
     read: impl Fn(Coincide) -> DeclarationRead,
     (clear, inside): (
@@ -3312,7 +3319,8 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
     frontier: impl Fn() -> BooleanError,
 ) -> Result<CurvedEvent<T>, BooleanError> {
     let mut on = [None, None];
-    for (slot, (_, p)) in on.iter_mut().zip(ends) {
+    for (slot, end) in on.iter_mut().zip(ends) {
+        let Some((_, p)) = end else { continue };
         let side = geom_core::k_stats::decide_reported(
             VertexFaceRead::Covered,
             Margin::of(geom_brep::implicit_residual(surface, p)),
@@ -3329,8 +3337,8 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
         return Ok(event);
     }
     let mut placed = [None, None];
-    for (slot, ((w, p), on)) in placed.iter_mut().zip(ends.into_iter().zip(on)) {
-        if let Some(margin) = on {
+    for (slot, (end, on)) in placed.iter_mut().zip(ends.into_iter().zip(on)) {
+        if let (Some((w, p)), Some(margin)) = (end, on) {
             *slot = Some(vertex_on_curved_face(
                 x_is, y, w, p, face, margin, contacts, band, tol,
             )?);
@@ -3435,12 +3443,12 @@ fn round_the_tube<T: Decide>(
 /// A landing's escalation ([`landing`]).
 fn first_landing<T: geom_brep::ScalarLanes>(
     (y, face): (&Body<T>, FaceKey),
-    touches: Vec<(T, Point3<T>)>,
+    touches: Vec<(T, geom_brep::curve_pair::Meeting<T>)>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     let placed = touches
         .into_iter()
-        .map(|(t, p)| landing(y, face, p, band).map(|at| (t, p, at)))
+        .map(|(t, m)| landing(y, face, m.point, band).map(|at| (t, m.point, at)))
         .collect::<Result<Vec<_>, _>>()?;
     let mut event = CurvedEvent::None;
     for (t, p, at) in placed.into_iter().rev() {
@@ -3476,7 +3484,7 @@ fn edge_covers<T: crate::props::AtRestPolicy>(
 }
 
 /// An edge's parent faces that hold a one-sided cover against `face`,
-/// each with its cover ([`super::GluedPairs::cover`]).
+/// each with its cover ([`super::GluedPairs::cover`]); a seam's one face, once.
 fn covering_parents<'a, T: crate::props::AtRestPolicy>(
     x: &'a Body<T>,
     x_is: Operand,
@@ -3484,13 +3492,14 @@ fn covering_parents<'a, T: crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &'a super::GluedPairs<T>,
 ) -> impl Iterator<Item = (FaceKey, super::CoverSide)> + 'a {
-    [
+    let (one, other) = (
         x.face_of_half_edge(edge.he_plus),
         x.face_of_half_edge(edge.he_minus),
-    ]
-    .into_iter()
-    .flatten()
-    .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
+    );
+    [one, other.filter(|_| other != one)]
+        .into_iter()
+        .flatten()
+        .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
 }
 
 /// **The window past the `end` of `edge`, at its point `p`, that lies on a
@@ -4226,6 +4235,14 @@ fn past_the_window<T: geom_core::Real>(
 /// `Tangent`-covered arc, which only touches the carrier) it still
 /// refuses, since an overlap inside this face's window with both
 /// endpoints beyond it would be an incidence this arm cannot see.
+/// Over a box the same question is what holds a landing read off the glued
+/// locus ([`first_landing`]): a member's own meeting can stand elsewhere on the
+/// edge ([`geom_brep::curve_pair::Meeting::point`]), past the face's boundary
+/// too. **The answer alone is no proof that none does**: a boundary reading
+/// left open is [`Interior::Unseen`] here and the landing is read all the same.
+/// The box does not close because that reading's escalation stays on the log.
+/// *Not yet* where the reading leaves none
+/// (`work/boxfinish/a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing.md`).
 ///
 /// UNDECLARED incidences unlock no RECORDING they did not already have
 /// — the recording door only widens what a verified declaration
@@ -4625,7 +4642,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     return covered_ends(
                         x_is,
                         (y, face, &surface),
-                        [(u, pu), (v, pv)],
+                        [Some((u, pu)), Some((v, pv))],
                         admitted,
                         read,
                         (inside.clear(), touched),
@@ -10147,7 +10164,7 @@ mod edge_span_tests {
         let crossing = |off: f64, delta: f64, (t0, t1): (f64, f64)| {
             let line = geom::Curve3::line(
                 Point3::new(1.0 + off, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(0.0, delta, 1.0)),
+                geom_core::UnitVec3::along(Vec3::new(0.0, delta, 1.0)),
             );
             wall_crossing(
                 &y,
@@ -12291,7 +12308,7 @@ mod spline_face_rows {
         let p = prism::<f64>(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0, tol);
         let pt = |k| p.body.resolve_vertex_point(k, crate::live::Proven);
         let line =
-            |a: Point3<f64>, b: Point3<f64>| Curve3::line(a, geom_core::UnitVec3::squared(b - a));
+            |a: Point3<f64>, b: Point3<f64>| Curve3::line(a, geom_core::UnitVec3::along(b - a));
         let (a, b, c) = (pt(p.bottom[0]), pt(p.bottom[1]), pt(p.bottom[2]));
         let ends = |q, r| [(p.bottom[0], q), (p.bottom[0], r)];
         let edge = line(a, b);
@@ -12927,16 +12944,29 @@ mod junction_end_rows {
     /// other face read**:
     /// a drum stands on a half ball's flat side, the wall and the ball meeting at the rim
     /// they share alone, and the wall's seam runs up from it. Its foot is
-    /// recorded against the ball, and its top is off on the cover's side and no
-    /// event. Red where the ends are not read. With the cover on the other side
-    /// the top is a crossing that it rules out, and the arm refuses. With its
-    /// side unread the reading answers nothing, and the edge is left to its
-    /// crossing reading.
+    /// recorded against the ball, and its top is off the rim and no event,
+    /// whichever side the cover is on, and where none is read. Red where the
+    /// ends are not read.
+    ///
+    /// **An end is off the ball where it is off the rim, however near**: the same
+    /// drum so low that the top of its seam is `3ε` from the ball, and far past
+    /// the band from the rim. Red where the top is read against the ball.
     #[test]
     fn an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded() {
+        // The second is `√(1 + h²) − 1` off the ball.
+        for high in [1.0, (6.0 * band().zero()).sqrt()] {
+            a_drum_on_a_ball_has_its_foot_recorded::<f64>(high);
+            a_drum_on_a_ball_has_its_foot_recorded::<geom_core::Interval>(high);
+        }
+    }
+
+    /// [`an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded`], of a drum
+    /// `high`.
+    fn a_drum_on_a_ball_has_its_foot_recorded<T: Decide + crate::props::AtRestPolicy>(high: f64) {
         let tol = geom_core::Tol::witness();
-        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
-        let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        let drum = crate::test_support_fixtures::seamed_drum::<T>(1.0, high, tol);
+        let frame = || geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let (cap, sphere) = crate::test_support_fixtures::sphere_cap_framed::<T>(0.0, frame(), tol);
         let surface = cap.proven_face(sphere).expect_described().clone();
         let (key, edge) = drum
             .edges()
@@ -12952,8 +12982,11 @@ mod junction_end_rows {
         let wall = drum.face_of_half_edge(edge.he_plus).expect("the wall");
         let (u, v) = edge_ends(&drum, key).unwrap();
         let read = |cover| {
-            let rim = rim(Point3::origin(), 1.0);
-            let mut declared = super::super::GluedPairs::<f64>::default();
+            let rim = crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+                frame(),
+                geom_core::Size::fixture(T::one()),
+            ));
+            let mut declared = super::super::GluedPairs::<T>::default();
             declared.verified.junction.insert(
                 (wall, sphere),
                 super::super::JunctionCert {
@@ -12988,33 +13021,52 @@ mod junction_end_rows {
             );
             (event, contacts)
         };
-        let (event, contacts) = read(CoverSide::Off(Sign::Positive));
-        let event = event.unwrap().expect("the two meet at the rim alone");
-        assert!(
-            !matches!(event, CurvedEvent::None),
-            "the foot is an incidence"
-        );
-        assert_eq!(contacts.seen.len(), 1, "one contact, at the foot");
-        let (event, _) = read(CoverSide::Off(Sign::Negative));
-        assert!(matches!(event, Err(BooleanError::TangencyUnsupported)));
-        let (event, contacts) = read(CoverSide::Unread);
-        assert!(matches!(event, Ok(None)), "a side unread answers nothing");
-        assert!(contacts.seen.is_empty(), "and records nothing");
+        let sides = [Sign::Positive, Sign::Negative].map(CoverSide::Off);
+        for cover in sides.into_iter().chain([CoverSide::Unread]) {
+            let (event, contacts) = read(cover);
+            let event = event.unwrap().expect("the two meet at the rim alone");
+            assert!(
+                !matches!(event, CurvedEvent::None),
+                "{high}: the foot is an incidence"
+            );
+            assert_eq!(contacts.seen.len(), 1, "{high}: one contact, at the foot");
+        }
     }
 
     /// **Either of an edge's two faces says that it meets the rim alone**: a
-    /// brick's upright that stands on a half ball's rim, one of its faces on a
-    /// side of the ball that is read and the other's unread, or with a rim in
-    /// band of the foot, either way round.
-    /// Its foot is recorded and its top is no event. Two faces on opposite
-    /// sides are a broken invariant. Red where the face that is unread refuses
-    /// the edge, and where the first face alone is asked.
+    /// brick's upright that stands on a half ball's rim, one of its faces with a
+    /// rim that reads and the other's in band of the foot, either way round, and
+    /// a side of the ball read of both, of one or of neither.
+    /// Its foot is recorded and its top is no event. Red where the face whose
+    /// rim is in band refuses the edge, and where the first face alone is asked.
+    ///
+    /// **An end on either's rim is on the rim**: the foot on one face's rim, and
+    /// far past the band off the other's, either way round. It is recorded. Red
+    /// where the first face that answers speaks for the other.
+    ///
+    /// Two faces on opposite sides are a broken invariant.
     #[test]
-    fn a_face_whose_side_is_unread_leaves_the_edge_to_the_other() {
+    fn a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other() {
         let unit = (0.0, 1.0);
         let tol = geom_core::Tol::witness();
         let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
-        either_face_answers(&brick);
+        either_face_answers(&brick, None);
+    }
+
+    /// **Over a box in which one face's rim is known to `20ε`**, a member has the
+    /// foot on it, in its band or off it: the edge is left to its crossing
+    /// reading, whatever the other face says, and what is open stays on the
+    /// record, for a smaller box to decide. So it is beside a rim in band of the
+    /// foot, which a walk over enclosures leaves more of open than its place in
+    /// band. What the two faces decide is as at a point.
+    #[test]
+    fn a_rim_left_open_over_a_box_leaves_the_edge_to_its_crossing_reading() {
+        let unit = (0.0, 1.0);
+        let tol = geom_core::Tol::witness();
+        let brick =
+            crate::test_support_fixtures::brick::<geom_core::Interval>(unit, unit, unit, tol);
+        let known = geom_core::Interval::from_bounds(0.0, 20.0 * band().zero());
+        either_face_answers(&brick, Some(known));
     }
 
     /// **A spline edge is read against the rim as a line is**: the same
@@ -13042,36 +13094,49 @@ mod junction_end_rows {
         brick
             .set_edge_curve(key, spec, tol)
             .expect("the spline attaches");
-        either_face_answers(&brick);
+        either_face_answers(&brick, None);
     }
 
     /// The brick's upright edge at `(1, 0)`, whose foot is on the unit circle.
-    fn upright(brick: &Body<f64>) -> (EdgeKey, crate::entity::Edge) {
-        let foot = Point3::new(1.0, 0.0, 0.0);
+    fn upright<T: Decide + crate::props::AtRestPolicy>(
+        brick: &Body<T>,
+    ) -> (EdgeKey, crate::entity::Edge) {
+        let near = |a: Point3<T>, b: [f64; 3]| {
+            let off = Margin::norm3(a - Point3::new(b[0], b[1], b[2]).map(T::from_f64));
+            let row = geom_core::test_support::StandIn::Reading;
+            matches!(geom_core::k_stats::decide(row, off, band()), Ok(Sign::Zero))
+        };
+        let (foot, top) = ([1.0, 0.0, 0.0], [1.0, 0.0, 1.0]);
         let at_the_foot = |&(k, _): &(EdgeKey, &crate::entity::Edge)| {
-            let (one, other) = edge_ends(brick, k).unwrap();
-            let ends = [one.1, other.1];
-            ends.iter().any(|p| (*p - foot).norm() < 1e-12)
-                && ends.iter().any(|p| p.x > 0.5 && p.y < 0.5 && p.z > 0.5)
+            let ((_, p), (_, q)) = edge_ends(brick, k).unwrap();
+            (near(p, foot) && near(q, top)) || (near(q, foot) && near(p, top))
         };
         let found = brick.edges().find(at_the_foot);
         found.map(|(k, e)| (k, e.clone())).expect("the upright")
     }
 
-    /// [`a_face_whose_side_is_unread_leaves_the_edge_to_the_other`], of
-    /// `brick`'s upright.
-    fn either_face_answers(brick: &Body<f64>) {
+    /// [`a_face_whose_rim_is_in_band_leaves_the_edge_to_the_other`], of
+    /// `brick`'s upright, `known` the box over which a rim is known to `20ε`.
+    fn either_face_answers<T: Decide + crate::props::AtRestPolicy>(
+        brick: &Body<T>,
+        known: Option<T>,
+    ) {
         let tol = geom_core::Tol::witness();
-        let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let (cap, sphere) = crate::test_support_fixtures::sphere_cap_framed::<T>(0.0, frame, tol);
         let surface = cap.proven_face(sphere).expect_described().clone();
         let (key, edge) = upright(brick);
         let faces = [edge.he_plus, edge.he_minus].map(|he| brick.face_of_half_edge(he).unwrap());
         let (u, v) = edge_ends(brick, key).unwrap();
         // Each face's side of the ball, and how far its rim is raised off the foot.
-        let read = |covers: [(CoverSide, f64); 2]| {
-            let mut declared = super::super::GluedPairs::<f64>::default();
+        let read = |covers: [(CoverSide, T); 2]| {
+            let mut declared = super::super::GluedPairs::<T>::default();
             for (face, (cover, raised)) in faces.into_iter().zip(covers) {
-                let rim = rim(Point3::new(0.0, 0.0, raised), 1.0);
+                let center = Point3::new(T::zero(), T::zero(), raised);
+                let rim = crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+                    geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+                    geom_core::Size::fixture(T::one()),
+                ));
                 let cert = super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(super::super::JunctionRim {
@@ -13088,6 +13153,7 @@ mod junction_end_rows {
                 declared.one_sided.insert(pair, cover);
             }
             let (mut cap, mut contacts) = (cap.clone(), ContactAcc::default());
+            let log = geom_core::k_stats::Bracket::open();
             let event = off_the_rim(
                 (brick, Operand::A, key, &edge),
                 (&mut cap, sphere, &surface),
@@ -13097,25 +13163,43 @@ mod junction_end_rows {
                 (band(), tol),
                 || BooleanError::TangencyUnsupported,
             );
-            (event, contacts)
+            (event, contacts, log.finish().escalations)
         };
-        let out = (CoverSide::Off(Sign::Positive), 0.0);
-        let within = (CoverSide::Off(Sign::Negative), 0.0);
-        let unread = (CoverSide::Unread, 0.0);
+        let out = (CoverSide::Off(Sign::Positive), T::zero());
+        let unread = (CoverSide::Unread, T::zero());
         // In band of the foot: neither on the rim nor off it.
-        let astride = (CoverSide::Off(Sign::Positive), 3.0 * band().zero());
-        for covers in [
-            [out, unread],
-            [unread, out],
-            [out, astride],
-            [astride, out],
-            [out, out],
-        ] {
-            let (event, contacts) = read(covers);
+        let astride = (
+            CoverSide::Off(Sign::Positive),
+            T::from_f64(3.0 * band().zero()),
+        );
+        let mut poses = vec![[out, unread], [unread, out], [out, out], [unread, unread]];
+        let mut undecided = vec![([astride, astride], false)];
+        let beside = [[out, astride], [astride, out], [unread, astride]];
+        if let Some(open) = known.map(|raised| (CoverSide::Unread, raised)) {
+            undecided.extend(beside.map(|pose| (pose, false)));
+            undecided.extend([[open, open], [out, open], [open, out]].map(|pose| (pose, true)));
+        } else {
+            poses.extend(beside);
+        }
+        // Below the foot, where the upright does not run.
+        let clear = (CoverSide::Unread, T::from_f64(-1e3 * band().zero()));
+        poses.extend([[out, clear], [clear, out]]);
+        for covers in poses {
+            let (event, contacts, _) = read(covers);
             let event = event.unwrap_or_else(|e| panic!("{covers:?}: {e:?}"));
             assert!(event.is_some(), "{covers:?}: one face answers");
             assert_eq!(contacts.seen.len(), 1, "{covers:?}: the foot");
         }
+        for (pose, a_split_may) in undecided {
+            let (event, contacts, open) = read(pose);
+            assert!(matches!(event, Ok(None)), "neither answers: {event:?}");
+            assert!(contacts.seen.is_empty(), "and nothing is recorded");
+            assert!(!open.is_empty(), "what is open stays");
+            // At a point none is said to be final: there is no box to split.
+            let live = open.iter().any(|e| !e.source.terminal_sliver);
+            assert!(live || !a_split_may, "{open:?}");
+        }
+        let within = (CoverSide::Off(Sign::Negative), T::zero());
         assert!(matches!(
             read([out, within]).0,
             Err(BooleanError::ClassificationInvariant { .. })
@@ -13845,7 +13929,7 @@ mod end_rule_rows {
         };
         let line = geom::Curve3::line(
             at - d * (along * band.zero()),
-            geom_core::UnitVec3::squared(d),
+            geom_core::UnitVec3::along(d),
         );
         wall_crossing(
             &body,
@@ -14387,7 +14471,7 @@ mod end_rule_rows {
         };
         let d = Vec3::new(toward * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
         let start = Point3::new(from * zero, 0.5, 1.0 + high * zero);
-        let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+        let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
         wall_crossing(
             &body,
             top,
@@ -14546,7 +14630,7 @@ mod end_rule_rows {
             let sin = 0.5 / run.abs();
             let d = Vec3::new(run.signum() * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
             let start = Point3::new(from * zero, 0.5, 1.0 + 0.5 * zero);
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             let knots = geom_core::spline::KnotVector::clamped(
                 vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
                 3,
@@ -14597,7 +14681,7 @@ mod end_rule_rows {
                 |y: f64, z: f64| Point3::new(slope * (y - 100.0) * zero, y * zero, 1.0 + z * zero);
             let start = at(-60.0, 0.5);
             let d = (at(140.0, 0.0) - start).normalize();
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             wall_crossing(
                 &body,
                 top,
@@ -14643,10 +14727,7 @@ mod end_rule_rows {
         let (sin, cos) = 0.3_f64.sin_cos();
         let root = Point3::new(-6.0 * zero, 0.3, 1.0);
         let start = root + Vec3::new(-50.0 * sin, -50.0 * cos, 0.5) * zero;
-        let line = geom::Curve3::line(
-            start,
-            geom_core::UnitVec3::squared((root - start).normalize()),
-        );
+        let line = geom::Curve3::line(start, geom_core::UnitVec3::along(root - start));
         let got = wall_crossing(
             &body,
             top,
@@ -14820,7 +14901,7 @@ mod end_rule_rows {
             let body = crate::test_support_fixtures::prism_z::<f64>(&wedge, 0.0, 1.0, tol).body;
             let start = Point3::new(24.0 * zero, -120.0 * zero, 1.0 + 0.5 * zero);
             let d = Vec3::new(0.0, 1.0, -0.5 / 170.0).normalize();
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             let got = against_the_top(&body, 1.0, (&line, 0.3));
             assert!(
                 matches!(got, Err(BooleanError::Escalated(..))),
@@ -14853,7 +14934,7 @@ mod end_rule_rows {
                 let far = near + Vec3::new(toward, 0.0, -0.5 / 60.0) * 0.3;
                 let (start, stop) = if back { (far, near) } else { (near, far) };
                 let along = stop - start;
-                let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(along));
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::along(along));
                 let named = super::EdgeEnds::of(
                     crate::boolean::Operand::A,
                     (top, super::VertexFaceRead::Plane),
@@ -14907,7 +14988,7 @@ mod end_rule_rows {
         for toward in [1.0, -1.0] {
             let d = Vec3::new(toward, 0.0, -slope).normalize();
             let start = Point3::new(-13.0 * zero * d.x, 0.5, over + 5.0 * slope * zero);
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             let got = against_the_top(&brick, over, (&line, 0.3));
             assert!(
                 matches!(got, Err(BooleanError::Escalated(..))),
@@ -14940,7 +15021,7 @@ mod end_rule_rows {
             let near = if toward > 0.0 { 0.0 } else { 60.0 * zero };
             let line = geom::Curve3::line(
                 Point3::new(near - toward * 180.0 * zero, 0.5, 1.0 + 0.5 * zero),
-                geom_core::UnitVec3::squared(d),
+                geom_core::UnitVec3::along(d),
             );
             let got = wall_crossing(
                 &body,

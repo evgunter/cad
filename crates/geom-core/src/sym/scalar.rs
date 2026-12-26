@@ -13,7 +13,7 @@
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`) is a
+//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`, `unit_along`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -141,11 +141,14 @@ pub(super) enum Posed {
     SlopeSin = 32,
     /// [`Real::slope_sin_cos`]'s cosine, over the slope.
     SlopeCos = 33,
+    /// [`Real::unit_along`]'s three entries over `v`: the first's payload,
+    /// the others the two after it.
+    UnitAlong = 34,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -166,6 +169,7 @@ impl Posed {
         Self::NearestRotation,
         Self::SlopeSin,
         Self::SlopeCos,
+        Self::UnitAlong,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -179,7 +183,7 @@ impl Posed {
     /// How many payloads the reading takes, one an entry.
     const fn entries(self) -> u64 {
         match self {
-            Self::NearestUnit => 3,
+            Self::NearestUnit | Self::UnitAlong => 3,
             Self::NearestRotation => 9,
             Self::DifferenceDot
             | Self::HarmonicBelly
@@ -291,6 +295,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::QuarticDepth, _) => pair(Pair::Quartic, x)[1],
             (Posed::SinOfATwelfth, _) => T::sin_of_a_twelfth(),
             (Posed::NearestUnit, r) => T::nearest_unit([x[0], x[1], x[2]])[r],
+            (Posed::UnitAlong, r) => T::unit_along([x[0], x[1], x[2]])[r],
             (Posed::NearestRotation, i) => {
                 let (a, b, c) = dot_of(x);
                 T::nearest_rotation([a, b, c])[i / 3][i % 3]
@@ -735,6 +740,17 @@ impl<T: Real> Sym<T> {
         core::array::from_fn(|r| {
             let payload = Posed::NearestUnit as u64 + r as u64;
             Self::minted(Self::reading_node(payload, v[r], &v), value[r], &v)
+        })
+    }
+
+    /// [`Real::unit_along`]: three readings over the plain quotient's
+    /// entries, all numbered by one call.
+    pub(super) fn posed_unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| {
+            let payload = Posed::UnitAlong as u64 + r as u64;
+            Self::minted(Self::reading_node(payload, plain[r], &v), value[r], &v)
         })
     }
 
@@ -1225,6 +1241,16 @@ pub(super) mod readings {
 
     pub(in crate::sym) fn plain_unit<T: Real>(x: T, y: T) -> T {
         x + y * c(4.0) + x * y * c(9.0)
+    }
+
+    /// A vector of any length for the read of a direction.
+    fn long<T: Real>(x: T, y: T) -> [T; 3] {
+        [x + c(2.0), y, x * y]
+    }
+
+    pub(in crate::sym) fn read_unit_along<T: Real>(x: T, y: T) -> T {
+        let [a, b, d] = T::unit_along(long(x, y));
+        a + b * c(4.0) + d * c(9.0)
     }
 
     /// `τ`, which a `Sym` spells `2·π`: exact, so no reading.

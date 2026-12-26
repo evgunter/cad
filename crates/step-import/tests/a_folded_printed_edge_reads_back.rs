@@ -223,7 +223,7 @@ fn a_printed_edge_that_folds_back_is_built_the_way_it_runs() {
         eps_in: Some(eps_in),
     };
     let (out, pad) = vol(&native);
-    let read = |fold: f64| match import_step(printed(fold).as_str(), &options, tol()) {
+    let read = |fold: f64| match import_step(printed(fold), &options, tol()) {
         Ok(StepImport::Solid { body, .. }) => Ok(vol(&body.into_body())),
         Ok(other) => panic!("one solid: {other:?}"),
         Err(e) => Err(e.render()),

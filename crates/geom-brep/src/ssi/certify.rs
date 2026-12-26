@@ -143,15 +143,15 @@ use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
-    Interval, Margin, Real, SettledSign, Sign, SpanLocate as _, Vec3,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, DistanceFloor, Ends,
+    Indeterminate, Interval, Margin, MarginDiag, Real, SettledSign, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::carrier_net::SpanParam;
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
-use geom_core::k_stats::{Miss, decide_miss, straddle};
+use geom_core::k_stats::{Apart, decide_apart, straddle};
 
 use super::enclose::{
     Box3, ChartMargin, ChartPhi, Clearance, NurbsBoxes, UvWindow, chart_transverse_margin,
@@ -682,20 +682,18 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         let station = span.station(i, CERT_SAMPLES).on(carrier);
         let floor = meter.floor(station).ok_or_else(unread)?;
         worst = worst.max(floor);
-        let decided =
-            crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
-        if miss_locatable(&decided) {
+        let missed = floor_read(crate::within_band::MissMeter::<T>::decide(
+            SectionLimbRead::OnLocus,
+            floor,
+            band,
+        ));
+        if miss_locatable(&missed) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
                 at.spans.extend(read.uncleared.iter().copied());
             }
         }
-        miss_verdict(
-            SsiLimb::OnLocus,
-            decided.map_err(Escalation::erased),
-            floor,
-            at,
-        )?;
+        miss_verdict(SsiLimb::OnLocus, missed, floor, at)?;
     }
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
@@ -707,14 +705,9 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
         Offset::Miss { floor, bound } => {
-            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
+            let missed = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
-            miss_verdict(
-                arm.value_limb,
-                decided.map_err(Escalation::erased),
-                floor,
-                at,
-            )?;
+            miss_verdict(arm.value_limb, floor_read(missed), floor, at)?;
             bound.map_err(offset_refusal)?
         }
     };
@@ -1072,17 +1065,31 @@ fn limb_verdict(
     }
 }
 
-/// A limb's verdict on a floor under its residual: the refusal that a shown
-/// miss is ([`RefusedResidual::Floor`]), and none where the floor shows none.
+/// What a floor under a limb's residual says of it: the margin of a shown miss,
+/// `None` where it shows none, and the escalation of one that shows none and
+/// lies past ε, which no upper bound can answer
+/// ([`geom_core::k_stats::ShortFloor::escalate_past_zero`]).
+fn floor_read<D: Decision>(
+    decided: Result<Apart, Escalation<D>>,
+) -> Result<Option<MarginDiag>, Indeterminate> {
+    match decided.map_err(Escalation::erased)? {
+        Apart::Shown(margin) => Ok(Some(margin)),
+        Apart::NotShown(short) => short.escalate_past_zero().map_or(Ok(None), Err),
+    }
+}
+
+/// A limb's verdict on a floor under its residual ([`floor_read`]): the refusal
+/// that a shown miss is ([`RefusedResidual::Floor`]), and none where the floor
+/// shows none.
 fn miss_verdict(
     limb: SsiLimb,
-    decided: Result<Miss, Indeterminate>,
+    read: Result<Option<MarginDiag>, Indeterminate>,
     floor: f64,
     at: &mut Refused,
 ) -> Result<(), SsiError> {
-    let decided = match decided {
-        Ok(Miss::NotShown) => return Ok(()),
-        Ok(Miss::Shown(margin)) => Ok(SettledSign {
+    let decided = match read {
+        Ok(None) => return Ok(()),
+        Ok(Some(margin)) => Ok(SettledSign {
             sign: Sign::Positive,
             margin,
         }),
@@ -1111,10 +1118,10 @@ fn bound_verdict(
 
 /// Whether a floor's answer is a refusal refinement can locate, as
 /// [`locatable`] says of a limb's residual.
-fn miss_locatable<D: Decision>(decided: &Result<Miss, Escalation<D>>) -> bool {
-    match decided {
-        Ok(miss) => matches!(miss, Miss::Shown(_)),
-        Err(cause) => !cause.source().margin.is_invalid(),
+fn miss_locatable(read: &Result<Option<MarginDiag>, Indeterminate>) -> bool {
+    match read {
+        Ok(miss) => miss.is_some(),
+        Err(cause) => !cause.margin.is_invalid(),
     }
 }
 
@@ -1469,7 +1476,7 @@ pub(crate) fn image_miss(miss: f64, band: Band) -> SsiError {
     match geom_core::k_stats::check_unlogged(SectionLimbRead::WallImageMiss, miss, band, "F56") {
         Ok(_) => SsiError::CertificateLimb {
             limb,
-            margin: geom_core::MarginDiag::value(miss),
+            margin: MarginDiag::value(miss),
         },
         Err(cause) => SsiError::CertificateEscalated {
             limb,
@@ -1519,7 +1526,7 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// The bounds are `f64`s, decided at the caller's scalar as bounds
-/// ([`Margin::at_most`], [`Margin::floor`]).
+/// ([`Margin::at_most`], [`DistanceFloor::bound`]).
 pub(crate) fn hull_limb<T: Decide>(
     arm: &HullArm,
     stopped: Subdivided,
@@ -1530,15 +1537,10 @@ pub(crate) fn hull_limb<T: Decide>(
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
-            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
+            let missed = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
             hull.uncleared(band, &mut at.spans);
-            miss_verdict(
-                arm.value_limb,
-                decided.map_err(Escalation::erased),
-                floor,
-                at,
-            )?;
+            miss_verdict(arm.value_limb, floor_read(missed), floor, at)?;
             hull
         }
     };
@@ -3602,9 +3604,9 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         }
     } else {
         // The midpoints of a frame's enclosures each within rounding of
-        // the frame's own axis ([`frame_direction`]): unit and square to
-        // rounding, so held as they are, the seam squared about the axis.
-        let axis = geom_core::UnitVec3::checked(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
+        // the frame's own axis ([`frame_direction`]): square to
+        // rounding, the seam squared about the axis.
+        let axis = geom_core::UnitVec3::along(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
         let u = Vec3::new(u_mid[0], u_mid[1], u_mid[2]);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(axis, u),
@@ -9761,7 +9763,10 @@ mod limb_one_rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
-    use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
+    use super::{
+        CHART_HULL, Hull, Refused, RefusedResidual, SectionLimbRead, SsiError, SsiLimb, Subdivided,
+        analytic_limbs, hull_limb,
+    };
     use crate::pcurve_cache::Limb2Locus;
     use crate::within_band::BandReading;
 
@@ -9864,6 +9869,141 @@ mod limb_one_rows {
         );
         near_passes_far_refuses!(f64, "f64");
         near_passes_far_refuses!(Interval, "Interval");
+    }
+
+    /// What a floor in the band's gap must refuse as, `at` metres off: the
+    /// escalation of `limb`'s own reading, recorded once and kept for the
+    /// refinement as one in band.
+    fn assert_refuses_in_gap<R: core::fmt::Debug>(
+        what: &str,
+        (limb, predicate): (SsiLimb, SectionLimbRead),
+        (got, at, off): (Result<R, SsiError>, &Refused, f64),
+        recorded: &geom_core::k_stats::Recorded,
+    ) {
+        let Err(SsiError::CertificateEscalated { limb: said, cause }) = got else {
+            panic!("{what}: not the floor's escalation: {got:?}");
+        };
+        assert_eq!(
+            (said, cause.predicate),
+            (limb, predicate.erased()),
+            "{what}"
+        );
+        assert!(cause.in_band() && !cause.may_be_zero(), "{what}: {cause:?}");
+        // Limb 1 holds its floor at the enclosure scalar, whatever the caller's.
+        assert_eq!(cause.terminal_sliver, limb == SsiLimb::OnLocus, "{what}");
+        let (lo, hi) = match cause.margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(at) => (at, at),
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
+            geom_core::ErrorTextReading::Invalid => (f64::NAN, f64::NAN),
+        };
+        assert!(
+            lo > 0.99 * off && hi <= 1.000_001 * off,
+            "{what}: [{lo:e}, {hi:e}] reads {off:e}"
+        );
+        assert!(
+            at.refusal
+                .is_some_and(|r| r.limb == limb && matches!(r.residual, RefusedResidual::InBand)),
+            "{what}: {:?}",
+            at.refusal
+        );
+        assert!(!at.spans.is_empty(), "{what}: located");
+        let open: Vec<_> = (recorded.escalations.iter().map(|e| e.predicate())).collect();
+        assert_eq!(open, [predicate.erased()], "{what}: recorded once");
+    }
+
+    /// **A floor past ε that shows no miss refuses on itself, at each of the
+    /// search's three floors**: a station of limb 1, a break of limb 2 against
+    /// an analytic operand, and a break of a chart's hull. The distance is past
+    /// ε there, so no nearer bound could clear it, and the refusal is the
+    /// measured value's. Red where such a floor is read as no miss alone, which
+    /// refuses on the bound over it.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, assertion: the row reads the log a reading leaves, held as a value"
+    )]
+    fn a_floor_in_the_gap_refuses_on_itself_at_each_floor() {
+        // A macro, so the row is spelled once at two scalars and names no bound.
+        macro_rules! rows {
+            ($T:ty) => {{
+                type T = $T;
+                let eps = 1e-6;
+                let band = Band::new(eps, 10.0 * eps).unwrap();
+                let off = 5.0 * eps;
+
+                let (sphere, circle) = pushed_equator::<T>(1.0, off);
+                let mut at = Refused::default();
+                let whole = (T::zero(), T::from_f64(TAU));
+                let (got, log) = geom_core::k_stats::detached(|| {
+                    analytic_limbs(&circle, whole, &sphere, band, &mut at)
+                });
+                assert_refuses_in_gap(
+                    "limb 1",
+                    (SsiLimb::OnLocus, SectionLimbRead::OnLocus),
+                    (got, &at, off),
+                    log.recorded(),
+                );
+
+                // On the plane at each of limb 1's stations, off it at one break
+                // between two of them.
+                let knots = vec![0.0, 0.0, 0.25, 0.3125, 0.375, 1.0, 1.0];
+                let bent = geom::NurbsCurve3::new(
+                    geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+                    [
+                        (0.0, 0.0),
+                        (0.25, 0.0),
+                        (0.3125, off),
+                        (0.375, 0.0),
+                        (1.0, 0.0),
+                    ]
+                    .map(|(x, z)| Point3::new(x, 0.0, z))
+                    .to_vec(),
+                    vec![1.0; 5],
+                )
+                .unwrap();
+                let bent = Curve3::Nurbs(std::sync::Arc::new(bent))
+                    .fixture_at(geom_core::lift::Stated(T::from_f64));
+                let plane = Surface::Plane {
+                    frame: frame::<T>(),
+                };
+                let mut at = Refused::default();
+                let (got, log) = geom_core::k_stats::detached(|| {
+                    analytic_limbs(&bent, (T::zero(), T::one()), &plane, band, &mut at)
+                });
+                assert_refuses_in_gap(
+                    "limb 2",
+                    (SsiLimb::HullValue, SectionLimbRead::HullValue),
+                    (got, &at, off),
+                    log.recorded(),
+                );
+
+                let hull = Hull {
+                    sup: 2.0 * off,
+                    breaks: vec![0.0, 0.5, 1.0],
+                    spans: vec![2.0 * off; 2],
+                    floors: vec![0.0, off, 0.0],
+                    work: 2,
+                    data: (),
+                };
+                let stopped = Subdivided::Value {
+                    hull,
+                    at: 0.5,
+                    floor: off,
+                };
+                let mut at = Refused::default();
+                let (got, log) = geom_core::k_stats::detached(|| {
+                    hull_limb::<T>(&CHART_HULL, stopped, 0.0, band, &mut at)
+                });
+                assert_refuses_in_gap(
+                    "a chart's break",
+                    (SsiLimb::HullValueChart, SectionLimbRead::HullValueChart),
+                    (got, &at, off),
+                    log.recorded(),
+                );
+            }};
+        }
+        rows!(f64);
+        rows!(Interval);
     }
 
     /// **Limb 1 refuses by name an operand its meter does not read**: a
