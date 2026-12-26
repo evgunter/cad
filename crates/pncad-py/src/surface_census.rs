@@ -412,6 +412,9 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.line_to",
             "PathDirected.line_to",
         ]),
+        // A chain in the document's vocabulary writes it; the typed path's
+        // `line_to` takes a point or the start alone.
+        Verb::LineToCoordinate => Bound(&["Chain.line_to", "TraceTarget.at_x", "TraceTarget.at_y"]),
         Verb::ArcTo => Bound(&[
             "PathPoint.arc_to",
             "PathDirectedPoint.arc_to",

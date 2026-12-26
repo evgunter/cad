@@ -14,7 +14,7 @@
 //!
 //! The document-authored scenes are the ones that build a `Doc` and
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
-//! impeller, plate, chain, clevis**, plus **assembly**, whose documents are a
+//! impeller, plate, chain, clevis, soapdish**, plus **assembly**, whose documents are a
 //! workspace of several files and are written by that scene's own
 //! store. `plate` is the document the tolerance and plate-density
 //! cells share, and `chain` the one the chain-density and certified
@@ -26,16 +26,21 @@
 //! to save; they join the gallery as they are re-authored, which is
 //! per-scene library work and independent of the GUI.
 //!
-//! Everything here goes through the public doors: author, then
-//! `pncad::document::save`, whose own validation is what decides
-//! whether a scene's document is writable at all.
+//! The folder is a store ([`Workspace`]), as the viewer's own Save
+//! takes it to be: its save validates each document, and refuses two
+//! that claim one identity. A run first deletes the files that it is
+//! about to write, since a store refuses to write over a document that
+//! this build, or this run's ε, cannot read. Anything else in the folder
+//! is the reader's own and stays, and a `.pncad` of theirs whose header
+//! does not read stops the run, by name.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use pncad::document::{
-    CancelToken, CheckId, ChecksConfig, EvalOptions, ProfileDoc, evaluate, run_checks, save,
+    CancelToken, CheckId, ChecksConfig, EvalOptions, ProfileDoc, evaluate, run_checks,
 };
 use pncad::geom_core::Tol;
+use pncad::workspace::{Missing, Replaces, Workspace};
 
 /// Write the gallery into `dir` (default `gallery/`).
 pub fn run(dir: Option<String>, tol: Tol) {
@@ -43,8 +48,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
     std::fs::create_dir_all(&dir).expect("create the gallery directory");
 
     println!("demo-document gallery → {}", dir.display());
-    let mut written = 0usize;
-    for (name, doc) in [
+    let documents = [
         ("bracket", crate::bracket::gallery_document(tol)),
         ("checks", crate::checks::gallery_document(tol)),
         ("ring", crate::ring::gallery_document(tol)),
@@ -55,9 +59,20 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("plate", crate::plate::gallery_document(tol)),
         ("chain", crate::chain::gallery_document(tol)),
         ("clevis", crate::clevis::gallery_document(tol)),
-    ] {
-        write_one(&dir, name, &doc, tol);
-        written += 1;
+        ("soapdish", crate::soapdish::gallery_document(tol)),
+    ];
+    for (name, _) in &documents {
+        let last = dir.join(format!("{name}.pncad"));
+        match std::fs::remove_file(&last) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => panic!("cannot clear {}: {error}", last.display()),
+        }
+    }
+    let mut store = Workspace::open(&dir)
+        .unwrap_or_else(|error| panic!("the gallery's folder does not open as a store: {error}"));
+    for (name, doc) in &documents {
+        write_one(&mut store, name, doc, tol);
     }
 
     // The assembly scene's documents are a WORKSPACE — several files
@@ -81,29 +96,35 @@ pub fn run(dir: Option<String>, tol: Tol) {
     );
     println!(
         "gallery complete: {} standalone document(s) + {assembly_files} assembly document(s)",
-        written
+        documents.len()
     );
     println!("   open one with: cargo run -p viewer --features app  (Open… in the toolbar)");
 }
 
 /// Save one document, loudly.
 ///
-/// `save` validates before it writes — a document it refuses is a
+/// The store validates before it writes. A document it refuses is a
 /// finding about that scene, not something to skip past, so this
 /// panics rather than logging and continuing.
-fn write_one(dir: &Path, name: &str, doc: &ProfileDoc, tol: Tol) {
-    // The gallery ships the STATE, and a viewer that opens it starts
-    // its own history from it.
-    let text = save(doc, tol)
-        .unwrap_or_else(|error| panic!("the {name} document does not save: {error:?}"));
-    let path = dir.join(format!("{name}.pncad"));
-    std::fs::write(&path, &text)
-        .unwrap_or_else(|error| panic!("cannot write {}: {error}", path.display()));
+fn write_one(store: &mut Workspace, name: &str, doc: &ProfileDoc, tol: Tol) {
+    let path = store
+        .save_at(
+            doc,
+            format!("{name}.pncad"),
+            Replaces::Overwrite,
+            &[],
+            Missing::Refuse,
+            tol,
+        )
+        .unwrap_or_else(|error| panic!("the {name} document does not save: {error}"));
+    let bytes = std::fs::metadata(&path)
+        .unwrap_or_else(|error| panic!("cannot read back {}: {error}", path.display()))
+        .len();
     println!(
         "   {name}.pncad — {} node(s), {} placement(s), {} byte(s){}",
         doc.len(),
         doc.placements().len(),
-        text.len(),
+        bytes,
         advisory(doc, tol)
     );
 }
