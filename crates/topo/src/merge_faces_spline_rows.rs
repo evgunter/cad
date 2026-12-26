@@ -1202,8 +1202,8 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
     let faces = side_by_side(std::slice::from_ref(&cut)).1[0];
     on_two_records(&mut cut, faces, (Copied::Alike, 0), tol);
     // The windowed wall is cut in two as well. Its other side goes on a
-    // record that the class does not list, so its cuts are no edge of the
-    // run.
+    // record of another net, which joins no run, so its cuts are no edge of
+    // the window's.
     let window = ((0.4, 0.6), (0.3, 0.7));
     let axis = geom_brep::ChartAxis::U;
     let mut pane = barrel_solid_windowed(&wall, axis, (0.7, 0.95), window, tol);
@@ -1218,7 +1218,7 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
         faces
     };
     let [host, glass, other] = parted(&pane, side_by_side(std::slice::from_ref(&pane)).1[0]);
-    on_two_records(&mut pane, [host, other], (Copied::Alike, 0), tol);
+    on_two_records(&mut pane, [host, other], (Copied::Stretched, 0), tol);
     on_two_records(&mut pane, [host, glass], (Copied::Alike, 0), tol);
     let mut ends = Vec::new();
     for at in [0, 1] {
