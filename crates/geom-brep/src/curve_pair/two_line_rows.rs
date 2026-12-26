@@ -9,7 +9,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3};
 use test_utils::fuzz;
 
-use super::{Meetings, Sense, Span, meet};
+use super::{Hit, Meetings, Sense, Span, meet};
 
 fn bands() -> [Band; 3] {
     [1e-6, 1e-9, 1.37e-12].map(|z| Band::new(z, 10.0 * z).unwrap())
@@ -42,7 +42,8 @@ enum Moves {
 
 impl Pair {
     /// Whether the two share a run, `None` where they are refused, in each
-    /// order. A run is read the way the two run, its point where they overlap.
+    /// order. A run is read the way the two run, its own point, the one inside
+    /// both, where they overlap.
     fn read<T: StoresFoot>(&self, moves: Moves, s: T, band: Band) -> [Option<bool>; 2] {
         let (k, zero) = (T::from_f64, T::zero());
         let (start, stop, both) = match moves {
@@ -87,11 +88,16 @@ impl Pair {
             if let Some(said) = met.shared.filter(|_| met.shares_a_run()) {
                 assert_eq!(said, sense, "{self:?}");
                 let over = (lo.max(zero), hi.min(k(self.long)));
-                let inside = met.points.iter().any(|m| {
-                    let t = (m.point - from).dot(along.get());
-                    t.hi() > over.0.lo() && t.lo() < over.1.hi()
-                });
-                assert!(inside, "{self:?}: {:?} off {over:?}", met.points);
+                let mut own = met
+                    .points
+                    .iter()
+                    .filter(|m| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })));
+                let (Some(m), None) = (own.next(), own.next()) else {
+                    panic!("{self:?}: a run has one point of its own, {:?}", met.points);
+                };
+                let t = (m.point - from).dot(along.get());
+                let inside = t.hi() > over.0.lo() && t.lo() < over.1.hi();
+                assert!(inside, "{self:?}: {:?} off {over:?}", m.point);
             }
             met.shares_a_run()
         };
@@ -385,9 +391,10 @@ fn two_edges_a_little_past_each_other_are_no_corner() {
 /// **No box says that two tilted lines share no run where a member says that
 /// they do**: a span `10.01 ε` long, tilted across the middle of one of `30 ε`
 /// and within the zero of it, over a box of its end. Along itself it is past
-/// the escalation at some members, and along the other at none, so the length
-/// says no run. The overlap's two ends, further apart than one meeting may hold,
-/// do not let it. Red where an end left undecided is passed over.
+/// the escalation at some members, and along the other at none. Two things keep
+/// the box from saying so: the charge on the length from above, and the
+/// overlap's two ends, further apart than one meeting may hold. Red where both
+/// are left out, and with either in place it is green.
 #[test]
 fn a_tilted_spans_two_lengths_part_no_box_from_its_members() {
     for band in bands() {

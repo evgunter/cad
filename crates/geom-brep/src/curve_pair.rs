@@ -1712,13 +1712,12 @@ impl<T: Decide> Found<T> {
     /// ([`Pose::Run`], [`runs_along`]).
     ///
     /// **On one spline the meetings are what reads a short overlap** (C5), by
-    /// that one stretch's rule. No longer
-    /// than the escalation, its two ends are one meeting. Where its middle
-    /// reads inside both spans, which takes about twice that, it is a run.
-    /// Between, it is two meetings, the point halfway in the gap of both. A
-    /// touch's point can stand up to the zero from the overlap's end, so
-    /// about each edge one order of the spans can refuse where the other
-    /// answers. And no one meeting stands for two ends apart
+    /// that one stretch's rule. No longer than the escalation, its two ends are
+    /// one meeting. Where its middle reads inside both spans, which takes about
+    /// twice that, it is a run. Between, it is two meetings, the point halfway
+    /// in the gap of both. A touch's point can stand up to the zero from the
+    /// overlap's end, so about each edge one order of the spans can refuse where
+    /// the other answers. And no one meeting stands for two ends apart
     /// (`one_meeting_holds_one_end`).
     fn finish(
         self,

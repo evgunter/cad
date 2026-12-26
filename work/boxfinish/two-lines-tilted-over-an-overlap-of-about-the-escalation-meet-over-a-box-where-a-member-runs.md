@@ -95,3 +95,8 @@ line at every member while `beside` left the first undecided. Nothing is then
 open, the pose is a crossing, and the caller reads "no run" with no doubt
 beside it. And `beside` has to leave a record where it passes over a reading
 that is open.
+
+`Laid::length` charges the length from above for how far the two lengths can
+part. No pose was found where an answer rests on that charge: without it the
+overlap's ends still refuse the box (`Found::finish`), and it costs a few
+refusals. One measure for the three should say whether it needs the charge.

@@ -134,9 +134,9 @@
 //!   the two part, a crossing, whatever the farther span's tilt reads.
 //!   Two that are one can still share a run, or only their ends. Where an
 //!   end of each has met and they run on from it opposite ways, it is that
-//!   end alone; else it is asked of the overlap's length, along both lines (`super::runs_along`),
-//!   and one that a box or the rounding leaves on either side of the
-//!   escalation refuses.
+//!   end alone; else it is asked of the overlap's length, along both lines
+//!   (`super::runs_along`), and one that a box or the rounding leaves on
+//!   either side of the escalation refuses.
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -2499,19 +2499,25 @@ impl<T: Decide> Laid<T> {
     /// line, and both are true of every member: over a box each measures from
     /// its own span's start, and a start that moves widens the one alone.
     ///
-    /// **Of two lines that tilt, one length is the longer**, by up to 0.07 of
-    /// the zero over an overlap of the escalation, and a member can run by the
-    /// longer where the shorter is short of it. No box says "no run" there: that
-    /// stands only where no end is left undecided and one meeting holds the
-    /// overlap's two ends at every member (`Found::finish`), and neither length
-    /// is more than their distance.
-    fn length(&self) -> Length<T> {
+    /// **Of two lines that tilt, one length is the longer**, and a member runs
+    /// by either. So the length from above is charged for how far the two can
+    /// part, or a box could say that no member runs by the shorter where one
+    /// does by the longer. Each end of the overlap is within the zero `ε` of
+    /// the other line ([`one_line`]). So where `s` is the sine between them, an
+    /// end put on the other line and back moves by `s·ε` at most, and a length
+    /// `x` along the one is `x·√(1 − s²)` along the other to within `2·s·ε`. The
+    /// two ends' distances differ by `s·x`, so that is `2·ε` at most, and the
+    /// lengths part by `4·s·ε` at most in all. That is a bound by argument, and
+    /// about four times what a search over random pairs reached.
+    fn length(&self, band: Band) -> Length<T> {
         let turned = self.turned();
+        let [u, v] = self.units.map(UnitVec3::get);
+        let parts = u.cross(v).norm() * T::from_f64(4.0 * band.zero());
         let [(x, m), (y, n)] = [(self.at, self.noise), (turned.at, turned.noise)]
             .map(|(at, noise)| (at.extent(), noise));
         Length {
             below: (x - m).max(y - n),
-            above: (x + m).min(y + n),
+            above: (x + m).min(y + n) + parts,
             reach: None,
         }
     }
@@ -2629,7 +2635,7 @@ fn line_line<T: Decide>(
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
             overlap: Some(Overlap {
                 middle: middle(),
-                length: laid.length(),
+                length: laid.length(band),
             }),
         })
     };
