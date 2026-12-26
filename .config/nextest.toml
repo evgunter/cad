@@ -4987,12 +4987,12 @@ failure-output = "immediate-final"
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
 # Cuts through a pipe's joint, each op with its volume and tiers, and the
 # oracle of `κ_rel`'s drift (this box, dev, three at once, ε 1e-9):
-#    55    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds
-#    58    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_notch_at_the_joint_builds
-#    63    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds_turned_and_smaller
-#    @@HS  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_half_space_through_the_joint_builds
-#    @@DR  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drill_through_the_joint_builds
-#    @@DC  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drills_core_at_the_joint_refuses_unread
+#   50    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds
+#   60    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_notch_at_the_joint_builds
+#   60    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds_turned_and_smaller
+#  191    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_half_space_through_the_joint_builds
+#   81    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drill_through_the_joint_builds
+#   64    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drills_core_at_the_joint_refuses_unread
 #    1.8  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::the_plane_of_the_joint_builds
 #    1.5  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::the_plane_of_the_joint_builds_turned_and_smaller
 #    2.4  s  geom-brep::all off_coaxial_drift_oracle::the_sampled_drift_stays_within_the_stated_bound
