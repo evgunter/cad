@@ -2,13 +2,14 @@
 id: probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes
 kind: issue
 title: Probe dispatches from two programs hold the runners, and PR gates queue for forty minutes
-status: review
+status: closed
 opened: 2026-12-15
 priority: P0
 cost: M
 refs: [9312, 9329]
 branch: ciw/probe-slots
 pr: 9834
+closed: 2026-12-26
 ---
 
 
@@ -149,3 +150,11 @@ PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
 any time. The first night to go by is one whose 24 hours all follow its merge,
 since earlier drafts carry no label. The last window is that day's, short of
 its first hours, and a quiet one: half the runs of the window above.
+
+## Closed: 2026-12-26
+
+The scheduled nightly's alarm (run 51902506956) read 16.4 minutes at the median,
+p90 32.5, over 199 runs that did work in 24 hours, every draft in them labelled
+and left out. That is under its 20. The 24 hours to 12-26 18:28Z, a busier day,
+read 19.3 (p90 53.3, 288 runs), so the margin is thin: the alarm says when it is
+gone, and the repo's own 15-minute bar is not met by this.

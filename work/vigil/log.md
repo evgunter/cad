@@ -112,3 +112,11 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - **`vigil/mesh-test-crates-at-opt-0`** closes `mesh-builds-its-two-test-crates-at-opt-2-in-every-test-job`: the build of `test (app)`'s packages goes from 763 s to 673 s on one box, and what ends it is `editor-core`'s `tests/all.rs`. Letter **E**, tier **single, FULL**: the wrapper decides what every test job builds. The day's numbers are on `analysis/speed/daily`.
 - **Merged:** PR 11374, the slow-set job's build without the tests it does not run.
 - **Filed on GREEN:** two import rows over the one-second bar (`main-red-two-bent-pipe-import-rows-are-over-the-one-second-bar`), on main since PR 10588; every run that tests `step-import` is red by them.
+
+## 2026-12-26: the daily check, 18:23Z
+
+- **Nightly 51902506956** (main `8ac85a28f1`): every eps leg reported and `full suite coverage` is green. The `all-features` suite built and ran, its first run with a log since 12-15 (43m45s of build, 23,729 tests, three red). The shared build held under `memory.max` alone, with no kill and at least 2.7 GB available.
+- **The alarm** reads 16.4 minutes at the median (p90 32.5, 199 runs), the first scheduled night whose 24 hours all follow the draft label. **The three P0 rows close.** The 24 hours to 18:28Z today read 19.3 (p90 53.3, 288 runs), so the margin under 20 is thin.
+- **The shared build took 185 minutes of the job's 200**, against 111, 122 and 152 the three nights before. The runner was slow from the start (`editor_core`'s lib took 58 samples against 35), so it is not the new cap. The limit goes to 240.
+- **Taken as the day's test improvement:** that build compiled 24 example programs at opt-level 2 that no test runs. Letter **E**, tier **single, FULL**: nothing but the nightly reads this build, and a mistake there costs a night.
+- GREEN's `main-red-fourteen-tests-no-row-holds-at-the-nightly-of-2026-12-26` and the rows it names hold the night's red tests. CIW is `active`, with nothing for this session.

@@ -171,7 +171,8 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       # The ci profile for its junit report and fail-fast = false; its default
-      # filter (the slow set) is ignored, so every viewer test runs.
+      # filter (the slow set) is ignored, so every viewer test runs. No
+      # `--tests`: this is where viewer's examples are linked.
       - name: viewer app-feature rows (chrome + gpu pipeline smoke)
         if: '!cancelled()'
         run: |
@@ -626,9 +627,10 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     # The build is CPU-bound on 4 cores, so its time moves with the runner's
-    # speed by up to 1.3x night to night (98 to 120+ min in 2026-12). The
-    # limit sits well past the slowest runner's build; a hosted job may run 360.
-    timeout-minutes: 200
+    # speed by up to 1.65x night to night: 111 min on 2026-12-25 and 185 on
+    # 12-26, with the examples still in it. The limit sits past the slowest
+    # runner's build; a hosted job may run 360.
+    timeout-minutes: 240
     outputs:
       archived: ${{ steps.upload.outcome == 'success' }}
     # opt-level 2: the suite runs three times from this one build, so it is
@@ -692,13 +694,18 @@ jobs:
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
+      #
+      # `--tests`: without it cargo also builds every package's examples,
+      # which no test runs. They were 13 to 15% of this build's rustc time
+      # (nightlies of 2026-12-23 to 12-26, by the sampler's lines). The
+      # all-features job links them, and the viewer job links viewer's.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
           rc=0
           scripts/capped-build.sh 20G 12G \
-            cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
+            cargo nextest archive --workspace --tests --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
             echo "::error::a [profile.*.package] override matched no package, so its crates built at opt-2"
@@ -730,12 +737,13 @@ jobs:
         if: '!cancelled()'
         run: cargo test --doc --workspace --no-fail-fast
       # The listing is also what full-suite-coverage expects every eps row to
-      # report: it comes from this build, not from the legs it audits.
+      # report: it comes from this build, not from the legs it audits. It
+      # takes the build's `--tests`, or it would build the examples here.
       - name: the slow set names only tests that exist (the whole workspace)
         if: '!cancelled() && steps.build.outcome == ''success'''
         run: |
           set -o pipefail
-          cargo nextest list --workspace --ignore-default-filter --message-format json \
+          cargo nextest list --workspace --tests --ignore-default-filter --message-format json \
             | tee "$RUNNER_TEMP/test-list.json" \
             | python3 scripts/check-slow-set-names.py --complete --elsewhere viewer
       - name: upload the test listing for full-suite-coverage
@@ -1040,6 +1048,8 @@ jobs:
           ')
           echo "features: $features"
           echo "list=$features" >> "$GITHUB_OUTPUT"
+      # No `--tests` here: this job and the viewer job are where the
+      # workspace's examples are linked.
       # `cargo test --no-run` is the build nextest itself asks cargo for, so
       # the suite step rebuilds nothing; `nextest run --no-run` would also
       # list every binary, and a listing that blocks would read as the build.

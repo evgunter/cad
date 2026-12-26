@@ -3,11 +3,12 @@ id: a-pr-gate-runs-twenty-minutes-before-any-queue
 kind: issue
 title: A PR's gate takes twenty minutes of running time with no queue at all, so the latency alarm cannot be reliably green
 opened: 2026-12-23
-status: review
+status: closed
 priority: P0
 cost: H
 branch: vigil/gate-long-pole
 pr: 9964
+closed: 2026-12-26
 ---
 
 The nightly's `PR CI latency (alarm)` reads the median wall-clock of a day's
@@ -155,6 +156,14 @@ PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
 any time. The first night to go by is one whose 24 hours all follow its merge,
 since earlier drafts carry no label. The last window is that day's, short of
 its first hours, and a quiet one: half the runs of the window above.
+
+## Closed: 2026-12-26
+
+The scheduled nightly's alarm (run 51902506956) read 16.4 minutes at the median,
+p90 32.5, over 199 runs that did work in 24 hours, every draft in them labelled
+and left out. That is under its 20. The 24 hours to 12-26 18:28Z, a busier day,
+read 19.3 (p90 53.3, 288 runs), so the margin is thin: the alarm says when it is
+gone, and the repo's own 15-minute bar is not met by this.
 
 ## Where a run that did work spends it (2026-12-24)
 
