@@ -2,11 +2,13 @@
 id: python-write-doors-default-missing-the-kernel-requires
 kind: issue
 title: The four Python write doors default missing="refuse" where pncad's Missing is required at every write door with no default
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: E
 branch: pydoor/missing-required
+closed: 2026-12-26
+pr: 11406
 ---
 
 
@@ -31,3 +33,7 @@ That choice is Ev's or the owner's, which is why the audit filed it rather than 
 
 - 2026-12-23 — P1, from P3: `crates/pncad-py/README.md` has to state these
   four doors as an exception to Ev's rule for the layer.
+
+## Closed
+
+2026-12-26, PR 11406: `missing` is a required keyword at the four write doors, and the guard admits no default that the kernel owns.

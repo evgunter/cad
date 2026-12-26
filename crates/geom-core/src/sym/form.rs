@@ -891,9 +891,15 @@ fn divide_out(num: &Poly, k: &Poly, cx: Cx) -> Option<Poly> {
 
 impl Form {
     /// The one place a form with a value is assembled: `den` is the
-    /// expansion of `keys`.
+    /// expansion of `keys`. Every key is a monic, non-constant
+    /// polynomial ([`Key`]) to a positive power ([`Keys`]), so a constant
+    /// `den` is the empty product, one.
     fn held(num: Poly, keys: Keys, budget: SymBudget) -> Option<Self> {
         let den = expand(&keys, budget)?;
+        debug_assert!(
+            den.as_constant().is_none_or(|c| c == Rat::one()),
+            "a constant stands below the line"
+        );
         Some(Self {
             num,
             den,

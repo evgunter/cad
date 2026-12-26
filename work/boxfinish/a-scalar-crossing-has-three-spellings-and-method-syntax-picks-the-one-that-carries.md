@@ -111,7 +111,7 @@ Production crossings by class. The compiler is the census of record: every produ
   - main's tangent locus in `vtxfac`, `bound_side::ConicArc`, `geom::Line` (merged);
   - the sixteen views above.
 - **Inclusion:** 12. These are:
-  - `offset_derive`, `mesh::chords`, `step-import` ×4, `pair_section`, `pair_section::spline_implicit::cells`, `ssi::residual`, `pcurve_cache::speed`;
+  - `offset_derive`, `mesh::chords`, `step-import` ×4, `pair_section`, `pair_section::cells`, `ssi::residual`, `pcurve_cache::speed`;
   - the tour's `edge_cover_soundness`;
   - main's `injective::one_stated_conic`.
 - **Bracket read:** the lanes' sites, listed on `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` (re-listed 2026-12-19). A loop edge and a traversed carrier are each read by one read of the record.

@@ -331,7 +331,9 @@ Done: steps 1 to 4, and 6. Left: step 5.
    `PoseRefusal`, `WedgeRefusal`, `BoundSideFault` and `ReadFault` hold
    their door's own margin or escalation; the rest keep it erased (3b).
    `AskedReading` asks all of them.
-5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
+5. *`DeclarationRead`* (item 4 of the design). Done: what to do with a pair
+   is read off its class (`GluedPairs::class_of`), and a declaration read only
+   goes into a refusal. Left: the read's own type, in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
    questions keep it, and no map is undone. The site still names the
