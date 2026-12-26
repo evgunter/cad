@@ -35,7 +35,9 @@
 //! other typed, and commits nothing when it refuses. A value stated
 //! outright (`init`, or a document's ε) comes before the environment's:
 //! where one is committed first the variable it stands for is not read,
-//! so whatever that variable holds is neither checked nor refused.
+//! so whatever that variable holds is neither checked nor refused. `init`
+//! states both numbers. A document states ε alone, so [`ENV_K`] is still
+//! read, and can refuse it.
 //!
 //! - [`Tolerance::init`] installs an explicit value, exactly once, with
 //!   typed errors ([`ToleranceError`]) for invalid values or double
@@ -1383,8 +1385,8 @@ mod tests {
         for raw in ["bogus", "0", "NaN", "1.37e-12"] {
             let said = refused(&[(ENV_K, "2.1"), (ENV_EPS, raw)]).to_string();
             assert!(
-                said.contains(&format!("{least} m at K = {k}"))
-                    && !said.contains(&format!("{EPS_MIN:.2e} m")),
+                said.contains(&format!("at least {least} m at K = {k}"))
+                    && !said.contains(&format!("at least {EPS_MIN:.2e} m")),
                 "{raw:?}: {said}"
             );
         }
@@ -1404,8 +1406,8 @@ mod tests {
             assert_eq!(e, ToleranceError::InvalidValue { value: eps, k });
             let said = e.to_string();
             assert!(
-                said.contains(&format!("{:.2e} m at K = {k}", eps_min(k)))
-                    && !said.contains(&format!("{EPS_MIN:.2e} m")),
+                said.contains(&format!("at least {:.2e} m at K = {k}", eps_min(k)))
+                    && !said.contains(&format!("at least {EPS_MIN:.2e} m")),
                 "{said}"
             );
         }

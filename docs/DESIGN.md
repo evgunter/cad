@@ -620,9 +620,12 @@ refused ε or K with a typed error and commits nothing. The error names
 the variable and what the kernel admits there, and the program ends with
 it: a binary prints it and exits nonzero, and Python raises it. A
 variable that is unset is not a refused one, and runs at the default. Nor
-is one that goes unread: a tolerance stated outright, by
-`Tolerance::init` or by a document whose ε is committed first, comes
-before the environment's, and is not checked against it.
+is one that goes unread, since a value stated outright comes before the
+environment's and is not checked against it. `Tolerance::init` states ε
+and K, so neither variable is read after it. A document whose ε is
+committed first states ε alone: the environment's ε goes unread, and its
+K is still read, and refuses the run where it is no K or leaves that ε
+too little headroom.
 
 **There is no angular tolerance.** An angle means something only through
 the displacement it causes at a length (d = r·θ), so a fixed one would

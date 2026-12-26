@@ -14,7 +14,11 @@ use std::fmt::Write as _;
 
 use pncad::authoring::{p2, polygon, validated};
 use pncad::geom_core::{Point3, Tol};
-use pncad::prelude::{End, Open, Start};
+#[cfg(feature = "older-paths")]
+use pncad::prelude::Open;
+#[cfg(not(feature = "older-paths"))]
+use pncad::prelude::start;
+use pncad::prelude::{End, Start};
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::blend::{chamfer_edges, fillet_edges};
 use pncad::sweep::{ExtrudeSide, Extrusion, extrude};
@@ -263,11 +267,25 @@ fn on_the_z_axis(p: &Point3<f64>) -> bool {
     p.x.abs() < 1e-9 && p.y.abs() < 1e-9
 }
 
+/// A chain's entry, which an older kernel spells `Open.at`.
+#[cfg(not(feature = "older-paths"))]
+macro_rules! entry {
+    ($p:expr) => {
+        start($p)
+    };
+}
+#[cfg(feature = "older-paths")]
+macro_rules! entry {
+    ($p:expr) => {
+        Open.at($p)
+    };
+}
+
 /// The lune between the circles about `(0, 1)` radius 1 and `(0, 2)`
 /// radius 2, `x > 0`: its two arcs meet tangent at the origin, a cusp.
 fn lune() -> ConstructedLoop<f64> {
     use core::f64::consts::FRAC_PI_2;
-    Open.at(p2(0.0, 4.0))
+    entry!(p2(0.0, 4.0))
         .angle(-FRAC_PI_2, tol())
         .unwrap()
         .line(2.0, tol())
@@ -309,7 +327,7 @@ fn knife(out: &mut Out, size: f64) {
 fn rounded_rect(x0: f64, y0: f64) -> ConstructedLoop<f64> {
     let (hx, hy, r) = (1.0, 0.6, 0.3);
     let p = |x: f64, y: f64| p2(x0 + x, y0 + y);
-    Open.at(p(-(hx - r), -hy))
+    entry!(p(-(hx - r), -hy))
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
