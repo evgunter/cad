@@ -1806,6 +1806,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             (curve.carrier(), curve.description(), span),
             crate::replace_face::region_reach(key, region),
             (worn(wall), worn(across), surface(wall), surface(across)),
+            [wall, across].map(|f| body.proven_face(f).expect_described()),
             (
                 geom_brep::edge_extent_inf(curve.carrier(), span.0, span.1),
                 crate::wedge_reach(body, [a, b], curve.carrier(), span, band).bounds(),
@@ -2020,7 +2021,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 crate::replace_face::MovedEdgeCause::TangentDihedral => leaves,
                 crate::replace_face::MovedEdgeCause::OffItsReading => self.unserved(
                     cell,
-                    L::Method("it moves farther than its curve was looked for"),
+                    L::Method("the curve found where it was is not found where it now is"),
                 ),
             },
             E::CornerSection { verdict, .. } => match verdict {
