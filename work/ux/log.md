@@ -5174,3 +5174,44 @@ sized by** (PR 11218, read by the orchestrator).
   did, and was red in this PR's CI and once in 250 runs here. `examples/r1_e2e.rs`
   waited for two answers, and so for 120 s wherever one comes. Both are mended
   here.
+
+**2026-12-25 23:01Z. A slow body is drawn while it is dragged** (PR 11194,
+one full review).
+
+- **What was wrong was two things, and the second was found by measuring the
+  cure of the first.** A move gave up the run before it, so no run of a drag got
+  to its last step; and a run that did end behind a newer landing was thrown away
+  whole. The oldest run of a drag now goes on beside the newest, and what an older
+  run finished stands in for what the landed one owes. With a new value in every
+  frame, a bore of 60 sides has 57 pictures in 2 s where it had none, one of 400
+  sides 5 to 7, and a union of 12 touching blocks 26 to 28.
+- **A row that says "within the spread" needs the spread on fewer cores too.** On
+  4 cores the older run costs the last picture nothing that can be told from the
+  noise; on 2 it is 16% and on 1 it is 38%
+  (`a-drags-older-run-takes-cores-from-the-newest`, P2).
+- **When an answer moves to a new place, every row that waits for it is read for
+  the old one.** The last word of a replaced run comes beside the newest state
+  now, and three helpers of the tests waited for it by itself: one was red in 1 of
+  300 loaded runs, the others only saw less than they said they did.
+- **It was asked to cure the drag among 200 blocks too, and does not**
+  (`a-drag-among-200-blocks-is-drawn-less-often`, P2): as many pictures as its
+  base within the spread, and perhaps a longer longest frame.
+
+**2026-12-25 23:01Z. The track is handed back** (`ready`).
+
+No P0 is open, and the one P1 needs a Mac to be seen at all
+(`quit-on-a-mac-may-close-the-window-without-asking`; `cost: E`). For whoever
+picks the track up:
+
+- **Three designs would do the most for a person who makes a part**:
+  `a-plane-at-an-angle-to-a-face-has-no-visible-way`,
+  `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (the axis is a
+  click since PR 10292; the half disc is what is left) and
+  `typing-over-a-variable-unbinds-it` (easy once decided).
+- **The window shows each result as it settles since PR 10950**, and four faults
+  were found after it by looking for one thing: a value that a form, a tool or a
+  test keeps, and reads again at each landing or counts by it. Read a new pane for
+  that before its tests.
+- **What a drag draws, and what its frames cost, is measured by
+  `app::drive::drag_rate`** (the command is at its first row). Take the figures of
+  a change and of its base in turn, on a machine with nothing else running.

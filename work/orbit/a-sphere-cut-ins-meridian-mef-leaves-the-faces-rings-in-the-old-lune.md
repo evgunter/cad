@@ -57,3 +57,10 @@ The ring never meets the open cut (the hit scan refuses a hit between
 s₁ and s₂). Row: the die row green with the move, red under a no-op
 mutant. Related: `a-chart-cut-kef-onto-a-ringed-piece-has-no-row` (the
 kef side; this die is a body that reaches a ringed piece).
+
+## What `path_ring_side` offers since the slot's cure (BORDERS)
+
+It reads the new face's own boundary now and asks for no point outside it, so
+the shared seam no longer leaves it without a reading: asked of the new lune
+after the mef, it can place each ring. Not tried on the die; the move itself is
+still owed here.

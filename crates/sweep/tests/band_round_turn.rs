@@ -26,16 +26,16 @@ use sweep::blend::{BlendDecision, BlendError, Blended, UnbuiltEnd, chamfer_edges
 use sweep::test_support::{assert_naming_totality, at_rest, extruded, sketch_from_axes};
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
-fn tol() -> Tol {
+pub(super) fn tol() -> Tol {
     Tol::witness()
 }
 
 /// An outline's vertices, each with the bulge of the side it starts, run
 /// counterclockwise.
-type Outline = Vec<(f64, f64, f64)>;
+pub(super) type Outline = Vec<(f64, f64, f64)>;
 
 /// The bulge of an arc turning `degrees`, positive counterclockwise.
-fn arc(degrees: f64) -> f64 {
+pub(super) fn arc(degrees: f64) -> f64 {
     (degrees.to_radians() / 4.0).tan()
 }
 
@@ -107,7 +107,7 @@ fn notched(run: Outline) -> Outline {
     o
 }
 
-fn outline(name: &str) -> Outline {
+pub(super) fn outline(name: &str) -> Outline {
     outlines()
         .into_iter()
         .find(|(n, _)| *n == name)
@@ -116,7 +116,7 @@ fn outline(name: &str) -> Outline {
 }
 
 /// The outline in a mirror, run counterclockwise again.
-fn mirrored(o: &Outline) -> Outline {
+pub(super) fn mirrored(o: &Outline) -> Outline {
     let n = o.len();
     (0..n)
         .map(|k| {
@@ -204,9 +204,15 @@ impl Side {
 }
 
 /// The area inside the outline with each side `i` that `moves` admits moved
-/// in by `g`, out where `g < 0`. Each corner is followed from the outline's own in steps, so it
-/// is the one the offsets grow into.
+/// in by `g`, out where `g < 0`.
 fn area(o: &Outline, moves: &impl Fn(usize) -> bool, g: f64) -> f64 {
+    inset(o, moves, g).0
+}
+
+/// The area inside the outline so moved, and its length. Each corner is
+/// followed from the outline's own in steps, so it is the one the offsets
+/// grow into.
+pub(super) fn inset(o: &Outline, moves: &impl Fn(usize) -> bool, g: f64) -> (f64, f64) {
     const STEPS: u32 = 16;
     let n = o.len();
     let sides: Vec<Side> = (0..n).map(|i| Side::of(o, i)).collect();
@@ -224,7 +230,7 @@ fn area(o: &Outline, moves: &impl Fn(usize) -> bool, g: f64) -> f64 {
             let (p, q) = (corners[i], corners[(i + 1) % n]);
             let chord = 0.5 * (p.0 * q.1 - q.0 * p.1);
             let Side::Arc { c, r, ccw } = moved(i, g) else {
-                return chord;
+                return (chord, (q.0 - p.0).hypot(q.1 - p.1));
             };
             let at = |p: (f64, f64)| (p.1 - c.1).atan2(p.0 - c.0);
             let turn = if ccw {
@@ -232,9 +238,9 @@ fn area(o: &Outline, moves: &impl Fn(usize) -> bool, g: f64) -> f64 {
             } else {
                 -(at(p) - at(q)).rem_euclid(TAU)
             };
-            chord + 0.5 * r * r * (turn - turn.sin())
+            (chord + 0.5 * r * r * (turn - turn.sin()), r * turn.abs())
         })
-        .sum()
+        .fold((0.0, 0.0), |(a, l), (da, dl)| (a + da, l + dl))
 }
 
 /// Simpson's rule over `[0, b]`.
@@ -248,16 +254,16 @@ fn integral(f: impl Fn(f64) -> f64, b: f64) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Verb {
+pub(super) enum Verb {
     Fillet,
     Chamfer,
 }
 use Verb::{Chamfer, Fillet};
 
-const VERBS: [Verb; 2] = [Fillet, Chamfer];
+pub(super) const VERBS: [Verb; 2] = [Fillet, Chamfer];
 
 impl Verb {
-    fn apply<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    pub(super) fn apply<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         self,
         body: &T::Finished,
         edges: &[EdgeKey],
@@ -272,13 +278,19 @@ impl Verb {
 
     /// What the verb moves along the whole of `o` at `size`, its rim's
     /// offsets running into the outline (`way = 1`) or out of it (`−1`).
-    fn moves(self, o: &Outline, size: f64, way: f64) -> f64 {
+    pub(super) fn moves(self, o: &Outline, size: f64, way: f64) -> f64 {
         self.moves_along(o, &|_| true, size, way)
     }
 
     /// [`Self::moves`] along the sides that `run` admits, the others left
     /// standing.
-    fn moves_along(self, o: &Outline, run: &impl Fn(usize) -> bool, size: f64, way: f64) -> f64 {
+    pub(super) fn moves_along(
+        self,
+        o: &Outline,
+        run: &impl Fn(usize) -> bool,
+        size: f64,
+        way: f64,
+    ) -> f64 {
         let whole = area(o, run, 0.0);
         let gap = |g: f64| (whole - area(o, run, way * g)).abs();
         // Both substitutions crowd toward the full offset, where a rim whose
@@ -300,7 +312,11 @@ impl Verb {
     }
 }
 
-fn prism<T: Decide + topo::AtRestPolicy>(o: &Outline, plane: SketchPlane<T>, h: f64) -> Body<T> {
+pub(super) fn prism<T: Decide + topo::AtRestPolicy>(
+    o: &Outline,
+    plane: SketchPlane<T>,
+    h: f64,
+) -> Body<T> {
     let verts = o
         .iter()
         .map(|&(x, y, q)| (Point2::new(x, y).map(T::from_f64), T::from_f64(q)))
@@ -308,25 +324,25 @@ fn prism<T: Decide + topo::AtRestPolicy>(o: &Outline, plane: SketchPlane<T>, h: 
     extruded(plane, vec![bulge_loop(verts)], T::from_f64(h), tol())
 }
 
-fn at_height<T: Decide>(z: f64) -> SketchPlane<T> {
+pub(super) fn at_height<T: Decide>(z: f64) -> SketchPlane<T> {
     SketchPlane::xy_at(Point3::new(0.0, 0.0, z).map(T::from_f64))
 }
 
-fn mid<T: Bounds>(x: T) -> f64 {
+pub(super) fn mid<T: Bounds>(x: T) -> f64 {
     f64::midpoint(
         geom_core::interval::certified_lo(x),
         geom_core::interval::certified_hi(x),
     )
 }
 
-fn point<T: Decide + Bounds>(body: &Body<T>, v: VertexKey) -> Point3<f64> {
+pub(super) fn point<T: Decide + Bounds>(body: &Body<T>, v: VertexKey) -> Point3<f64> {
     body.get_point(body.get_vertex(v).unwrap().point)
         .unwrap()
         .map(mid)
 }
 
 /// The edges both of whose ends `keep` admits, in key order.
-fn edges_where<T: Decide + Bounds>(
+pub(super) fn edges_where<T: Decide + Bounds>(
     body: &Body<T>,
     keep: impl Fn(Point3<f64>) -> bool,
 ) -> Vec<EdgeKey> {
@@ -340,7 +356,7 @@ fn edges_where<T: Decide + Bounds>(
 }
 
 /// The volume and the half-width of its certified enclosure.
-fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+pub(super) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     body: &T::Finished,
 ) -> (f64, f64) {
     use geom_core::test_support::RawEnds as _;
@@ -387,7 +403,7 @@ fn holds<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 }
 
 /// The volume that the blend moved is the oracle's.
-fn moves_by<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+pub(super) fn moves_by<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &T::Finished,
     out: &Blended<T>,
@@ -409,7 +425,7 @@ fn moves_by<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 
 /// The size each outline is blended at: under the smallest that any of its
 /// features leaves room for.
-fn size_for(name: &str) -> f64 {
+pub(super) fn size_for(name: &str) -> f64 {
     match name {
         "uneven lens" => 0.05,
         _ => 0.1,
@@ -477,13 +493,13 @@ fn two_arcs_meet_at_interval() {
 }
 
 /// The bulge of an arc turning `off` past a quarter.
-fn quarter(off: f64) -> f64 {
+pub(super) fn quarter(off: f64) -> f64 {
     ((FRAC_PI_2 + off) / 4.0).tan()
 }
 
 /// An L-shaped plate's outline, its first three sides a run round one
 /// corner: a line, an arc turning `off` past a quarter, and a line.
-fn ell(off: f64) -> Outline {
+pub(super) fn ell(off: f64) -> Outline {
     vec![
         (0.0, 0.0, 0.0),
         (1.6, 0.0, quarter(off)),

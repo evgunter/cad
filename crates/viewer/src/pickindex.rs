@@ -1468,12 +1468,20 @@ impl PictureKey {
     }
 }
 
+/// The newest result with a body that a run finished of each node, and the run it is of.
+pub(crate) type Finished =
+    std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, std::sync::Arc<Evaluation<f64>>)>>;
+
 /// **The last body drawn of each node of a document**, for a run that has
 /// not got to the node yet: what stands in its place meanwhile
 /// ([`PickIndex::held`]). Shared: the meshes are the picture's it is of.
 #[derive(Clone, Debug, Default)]
 pub struct LastDrawn {
     bodies: std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, Vec<NodePick>)>>,
+    /// **What a run before finished of a node and nothing has drawn yet**,
+    /// each the newest there is: an index draws it in the place of an older
+    /// body ([`Self::tessellated`]).
+    finished: Finished,
     /// Whether the run it is handed with goes on: what a run that has
     /// stopped did not get to, nothing works out.
     goes_on: bool,
@@ -1492,8 +1500,81 @@ impl LastDrawn {
         }
         Self {
             bodies: std::sync::Arc::new(last),
+            finished: Finished::default(),
             goes_on: false,
         }
+    }
+
+    /// This, and what runs before have `finished`.
+    #[must_use]
+    pub(crate) fn with_finished(self, finished: Finished) -> Self {
+        Self { finished, ..self }
+    }
+
+    /// What runs before finished that may not be drawn yet.
+    pub(crate) fn finished(&self) -> &Finished {
+        &self.finished
+    }
+
+    /// The run that finished a body of `node`, where that is newer than the
+    /// one drawn.
+    fn older(&self, node: RecipeNodeId) -> Option<(Generation, &Evaluation<f64>)> {
+        let (of, run) = self.finished.get(&node)?;
+        (self.run_of(node).is_none_or(|drawn| drawn < *of)).then_some((*of, &**run))
+    }
+
+    /// The bodies of the picture `key` of `eval` that a run before finished
+    /// and nobody has drawn: each node, the run and which of its bodies.
+    fn older_in<'a>(
+        &'a self,
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+        shown: &Shown,
+    ) -> Vec<(RecipeNodeId, Generation, &'a Evaluation<f64>, Vec<u32>)> {
+        if self.finished.is_empty() {
+            return Vec::new();
+        }
+        let picture = crate::world::Picture::showing(doc, &self.standing(doc, eval), shown);
+        (picture.nodes().into_iter())
+            .filter(|&node| crate::world::is_owed(eval, node))
+            .filter_map(|node| {
+                let (of, run) = self.older(node)?;
+                let wanted = picture.indices(doc, node);
+                let bodies = (NodePick::bodies(run, node).into_iter())
+                    .map(|(body, _)| body)
+                    .filter(|body| wanted.as_ref().is_none_or(|wanted| wanted.contains(body)))
+                    .collect();
+                Some((node, of, run, bodies))
+            })
+            .collect()
+    }
+
+    /// Only what is drawn.
+    fn drawn_alone(&self) -> Self {
+        self.clone().with_finished(Finished::default())
+    }
+
+    /// **This with the `older` runs' bodies in it** ([`Self::older_in`]). One
+    /// that does not tessellate leaves the one before it.
+    fn tessellated(
+        &self,
+        older: &[(RecipeNodeId, Generation, &Evaluation<f64>, Vec<u32>)],
+        delta: f64,
+        tol: Tol,
+        memo: &mut PickMemo,
+    ) -> Self {
+        let mut last = self.drawn_alone();
+        for (node, of, run, bodies) in older {
+            let built: Result<Vec<_>, _> = (bodies.iter())
+                .map(|&body| NodePick::build_with(run, *node, body, delta, tol, memo))
+                .collect();
+            if let Ok(built) = built
+                && !built.is_empty()
+            {
+                std::sync::Arc::make_mut(&mut last.bodies).insert(*node, (*of, built));
+            }
+        }
+        last
     }
 
     /// This, for a run that goes on.
@@ -1518,9 +1599,9 @@ impl LastDrawn {
         }
     }
 
-    /// Whether some body of `node` was drawn.
-    fn pictures(&self, node: RecipeNodeId) -> bool {
-        self.bodies.contains_key(&node)
+    /// Whether there is some body of `node` to draw.
+    pub(crate) fn pictures(&self, node: RecipeNodeId) -> bool {
+        self.bodies.contains_key(&node) || self.finished.contains_key(&node)
     }
 
     /// These, and `newer`'s of each node that has one there.
@@ -1534,6 +1615,7 @@ impl LastDrawn {
         }
         Self {
             bodies: std::sync::Arc::new(last),
+            finished: self.finished.clone(),
             goes_on: self.goes_on,
         }
     }
@@ -1708,6 +1790,9 @@ impl PickIndex {
     /// its inputs where it never had a picture. The bodies are taken from
     /// the least work to the most.
     ///
+    /// What a run before finished and nobody has drawn comes after all of
+    /// `eval`'s own: it is the older.
+    ///
     /// # Errors
     ///
     /// As [`PickIndex::build`]; [`PickIndexError::GivenUp`] where `steps`
@@ -1722,8 +1807,10 @@ impl PickIndex {
         steps: Option<&dyn crate::evalseam::IndexSteps>,
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
+        let older = last.older_in(doc, eval, key.shown());
+        let drawn = &last.drawn_alone();
         let mut waiting = match steps {
-            Some(_) => to_tessellate(doc, eval, &key, tol, memo, last),
+            Some(_) => to_tessellate(doc, eval, &key, tol, memo, drawn),
             None => Vec::new(),
         };
         // From the most work to the least, so that the least is popped.
@@ -1742,7 +1829,7 @@ impl PickIndex {
             }
             if news && long(&next) {
                 let beside = Beside {
-                    last,
+                    last: drawn,
                     waiting: (waiting.iter().map(|body| body.node))
                         .chain(refused.iter().copied())
                         .collect(),
@@ -1763,6 +1850,28 @@ impl PickIndex {
             news |=
                 !refused.contains(&next.node) && waiting.iter().all(|body| body.node != next.node);
         }
+        let work = |memo: &PickMemo| {
+            (older.iter())
+                .flat_map(|(node, _, run, _)| memo.unserved(run, *node, delta, tol))
+                .map(|(_, faces)| faces * TRIANGLES_PER_FACE)
+                .sum::<usize>()
+        };
+        if let Some(steps) = steps
+            && work(memo) >= LONG_TO_TESSELLATE
+        {
+            let beside = Beside {
+                last: drawn,
+                waiting: refused.clone(),
+            };
+            let key = key.clone().on_the_way(handed_out);
+            steps.hand_out(Self::build_beside(doc, eval, key, tol, memo, &beside)?);
+        }
+        // Nobody sees these once the run has got further, and its own bodies
+        // wait for this worker.
+        if !older.is_empty() && steps.is_some_and(|steps| steps.given_up()) {
+            return Err(PickIndexError::GivenUp);
+        }
+        let last = &last.tessellated(&older, delta, tol, memo);
         let beside = Beside {
             last,
             waiting: BTreeSet::new(),
@@ -4569,7 +4678,8 @@ fn to_tessellate(
 /// **The bodies that a picture of `eval`, a run as far as it has got,
 /// tessellates**: what the display budget prices before the first of them
 /// is. A body held from before is not among them: it was priced when it
-/// was drawn, and gives way to one that is here.
+/// was drawn, and gives way to one that is here. One that a run before
+/// finished and nobody has drawn is.
 pub(crate) fn bodies_to_draw(
     doc: &Doc<ProfileProgram>,
     eval: &Evaluation<f64>,
@@ -4587,6 +4697,13 @@ pub(crate) fn bodies_to_draw(
         drawn.extend(
             (NodePick::bodies(eval, node).into_iter())
                 .filter(|(body, _)| wanted.as_ref().is_none_or(|wanted| wanted.contains(body)))
+                .map(|(_, held)| held),
+        );
+    }
+    for (node, _, run, wanted) in last.older_in(doc, eval, shown) {
+        drawn.extend(
+            (NodePick::bodies(run, node).into_iter())
+                .filter(|(body, _)| wanted.contains(body))
                 .map(|(_, held)| held),
         );
     }
