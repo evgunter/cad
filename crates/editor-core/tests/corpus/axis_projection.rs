@@ -82,7 +82,7 @@ fn bored(name: &'static str, (foot, mouth): (Formula, Formula), mut r: Recorder)
     let bushing = revolved(
         &mut r,
         vec![
-            ProgramStep::At([foot, len(0.0)]),
+            ProgramStep::Start([foot, len(0.0)]),
             ProgramStep::LineTo(to(SPIGOT_R, 0.0)),
             ProgramStep::LineTo(to(SPIGOT_R, SPIGOT_L)),
             ProgramStep::LineTo(to(BODY_R, SPIGOT_L)),
