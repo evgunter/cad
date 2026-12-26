@@ -8,10 +8,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::f64::consts::PI;
 
+use crate::common::beside::{Said, said};
 use crate::line_contact_support::*;
 
 use geom_core::{Point3, Vec3};
-use sweep::blend::{BlendError, Meet, fillet_edges};
+use sweep::blend::{Meet, fillet_edges};
 use sweep::test_support::{corners, extruded, finished, prism_on, sketch_from_axes};
 use topo::{AtRestBody, Contact};
 
@@ -227,10 +228,10 @@ fn a_rod_in_a_channel_builds_its_contacts_in_every_order() {
 /// **Two rods in one bore**, the rods kissing and each resting on the
 /// bore's wall, their seams off every touch: either bore contact first,
 /// then the other, each builds, the second on caps the first band already
-/// ringed. The kiss, on the body as the union left it, refuses at the
-/// housing's cap at the reach's pad margin; this pins that known defect
-/// (`work/band/a-kiss-inside-a-housing-refuses-at-the-housings-cap.md`),
-/// so its fix shows here.
+/// ringed. The kiss, on the body as the union left it, builds too: the
+/// housing is a solid of its own, whose caps are in the planes the fill ends
+/// in, so nothing is said of an overlap, and the rods' touches on its bore stay
+/// recorded.
 #[test]
 fn two_rods_in_one_bore_build_their_bore_contacts_in_either_order() {
     let mut fails = Vec::new();
@@ -255,12 +256,26 @@ fn two_rods_in_one_bore_build_their_bore_contacts_in_either_order() {
         else {
             panic!("sr={sr} sb={sb}: one kiss");
         };
-        let refused = fillet_edges(&body, &[Meet::Contact(kiss)], r, tol())
-            .expect_err("the kiss in the housing");
+        let filled = fillet_edges(&body, &[Meet::Contact(kiss)], r, tol()).unwrap_or_else(|e| {
+            panic!(
+                "sr={sr} sb={sb}: the housing refuses nothing: {:?}",
+                e.error
+            )
+        });
+        assert_eq!(
+            said(&filled.made),
+            Said::Clear,
+            "sr={sr} sb={sb}: the kiss's fill ends short of the bore: {:?}",
+            filled.made
+        );
+        // The kiss is filled away. Each rod still rests on the bore, which is
+        // another solid, and those two touches stay on record.
+        let left: Vec<String> = (line_contacts(&filled.body).iter())
+            .map(|c| describe(&filled.body, *c))
+            .collect();
         assert!(
-            matches!(refused.error, BlendError::FaceClearance { .. }),
-            "sr={sr} sb={sb}: the kiss refuses at the housing: {:?}",
-            refused.error
+            left.len() == 2 && left.iter().all(|c| c.contains("r1.00")),
+            "sr={sr} sb={sb}: the two bore touches stay: {left:?}"
         );
         for (first, &bore) in bores.iter().enumerate() {
             let what = format!("two rods sr={sr:.3} sb={sb:.3} bore {first} first");

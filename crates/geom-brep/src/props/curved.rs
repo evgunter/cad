@@ -469,6 +469,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
         }
         // As `curved_face_loops`: no closed form for a spline or for an
         // offset description over one.
+        Surface::Spheroid { .. } => Err(PropsError::KindUnbuilt {
+            kind: surface.kind(),
+        }),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -677,6 +680,9 @@ pub fn iso_rectangle_sides<T: Decide>(
         }
         // As `curved_face`: no rim inventory for a spline or for an
         // offset description over one.
+        Surface::Spheroid { .. } => Err(PropsError::KindUnbuilt {
+            kind: surface.kind(),
+        }),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -862,7 +868,10 @@ impl<T: Real> IsoChart<T> {
                     minor: minor_radius,
                 }))
             }
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::Plane { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -1292,6 +1301,9 @@ pub fn require_one_chart_branch<T: Decide>(
         // A sheet's singular points end its `v` window, so no edge on
         // the sheet holds one inside its span.
         Surface::Torus { .. } | Surface::Spindle { .. } => Ok(()),
+        Surface::Spheroid { .. } => Err(PropsError::KindUnbuilt {
+            kind: surface.kind(),
+        }),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -2713,6 +2725,9 @@ fn curved_face_read<T: Decide>(
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its
         // fitted kind would.
+        Surface::Spheroid { .. } => Err(PropsError::KindUnbuilt {
+            kind: surface.kind(),
+        }),
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
@@ -2744,6 +2759,7 @@ pub fn curved_face_about<T: Decide>(
         Surface::Plane { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
     }
@@ -2861,7 +2877,8 @@ pub enum ClosedSurface<T> {
 /// # Errors
 ///
 /// [`PropsError::Unimplemented`] on a spline or offset surface, whose
-/// closure no closed form here reads.
+/// closure no closed form here reads; [`PropsError::KindUnbuilt`] on a
+/// spheroid, whose measures are not built.
 pub fn closed_surface<T: Real>(
     surface: &Surface<T>,
 ) -> Result<Option<ClosedSurface<T>>, PropsError> {
@@ -2885,9 +2902,13 @@ pub fn closed_surface<T: Real>(
             })
         }
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => None,
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            return Err(PropsError::Unimplemented);
+        // A spheroid is closed, and its measures are not built.
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::KindUnbuilt {
+                kind: surface.kind(),
+            });
         }
+        Surface::Nurbs(_) | Surface::Approx(_) => return Err(PropsError::Unimplemented),
     })
 }
 

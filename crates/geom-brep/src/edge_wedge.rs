@@ -43,7 +43,7 @@ use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_faces, decide_nonzero_reported, interior_stations, second_order_walk,
+    decide_nonzero_reported, interior_stations, read_faces, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -1522,7 +1522,7 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
 /// from the apex plane, on the side it started: the bound is
 /// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
-/// axis. `None` for a spindle and a face with no implicit form
+/// axis. `None` for a spheroid, a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1545,7 +1545,10 @@ fn implicit_turn<T: Decide>(
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -1642,16 +1645,17 @@ pub(crate) struct ClassRead<'f, T: Real> {
 /// schedule order; the first escalation is the pass's, with its
 /// station's sample. The one first-order loop of the fold and of the
 /// must-carry rule over an edge ([`crate::must_carry_over_edge`]), so
-/// the two read one class at one schedule. Its escalation is the levered
-/// reading's, the arm or the wedge, the only rungs a class raises.
+/// the two read one class at one schedule. Its escalation is the
+/// first-order reading's: a face's kind, the arm or the wedge, the only
+/// rungs a class raises.
 pub(crate) fn class_pass<'f, T: Decide>(
     stations: impl Iterator<Item = (u32, Station<T>, [FaceJet<'f, T>; 2])>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)> {
+) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::dihedral::FirstOrderEscalation)> {
     stations
         .map(|(sample, station, [f1, f2])| {
-            classify_faces(
+            read_faces(
                 f1,
                 f2,
                 station.point(),
