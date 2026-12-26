@@ -12,10 +12,11 @@ use crate::flag_and_pivot::{Scene, flipped, near, posed};
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    Constraint, Coord, Dimension, DocEdit, Formula, FreeVar, Mate, MateSense, Operand,
+    Constraint, Coord, Dimension, DocEdit, Formula, FreeVar, Mate, MateSense, MateSide, Operand,
     ProfileProgram, Sensed, VarKind, VarName,
 };
-use pncad::geom_core::linalg::{Point3, Vec3};
+use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
+use pncad::select::EntityKind;
 use viewer::one_mate::Why;
 use viewer::placement::{MatePick, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
@@ -120,7 +121,14 @@ fn reopens_alike(scene: &Scene, tool: &PlacementEditor) {
     let fresh = scene.editor();
     let said = |tool: &PlacementEditor| -> Vec<_> {
         (tool.rows().iter().enumerate())
-            .map(|(at, row)| (row.key(), row.kind(), tool.chooses_sense(at)))
+            .map(|(at, row)| {
+                (
+                    tool.numbered(at),
+                    row.loaded(),
+                    row.kind(),
+                    tool.chooses_sense(at),
+                )
+            })
             .collect()
     };
     assert_eq!(said(tool), said(&fresh));
@@ -181,24 +189,15 @@ fn each_pair_makes_the_mate_finer_in_one_step() {
 /// and in either order; and a third on a flag picked by its edges.
 #[test]
 fn edges_and_holes_make_a_mate_finer_too() {
-    let near_edge = |scene: &Scene| vec![scene.front_edge(RIGHT, 0.0), scene.front_edge(LEFT, TOP)];
-    let upright = |scene: &Scene| {
-        [RIGHT, LEFT]
-            .map(|body| {
-                let half = HALF[body];
-                scene.edge(body, scene.edge_named(body, [-half, -half, 0.0], UP))
-            })
-            .to_vec()
-    };
     for rest_first in [true, false] {
         for (what, picks, kind, left) in [
             (
                 "an edge of the face",
-                &near_edge as &dyn Fn(&Scene) -> _,
+                Scene::front_edges as fn(&Scene) -> Vec<MatePick>,
                 VarKind::Flag,
                 1,
             ),
-            ("an upright edge", &upright, VarKind::Pivot, 1),
+            ("an upright edge", Scene::upright, VarKind::Pivot, 1),
         ] {
             let mut scene = Scene::blocks();
             let mut tool = scene.editor();
@@ -313,6 +312,25 @@ fn a_pair_removed_leaves_what_the_others_say() {
     let front = scene.faces(FRONT_LEVEL);
     scene.give(&mut tool, front);
     assert_eq!(goes(&scene, &tool), ["slide along the line"]);
+
+    // Nor is what rounding left of a zero, which a document may hold.
+    let mut scene = Scene::blocks();
+    let tool = scene.mated(&pairs[..1]);
+    let (rest, _) = scene.one_mate();
+    let slide = scene.values(&tool)[0].0.clone();
+    scene.write_with(rest, vec![(slide, len(4e-17))]);
+    let mut tool = scene.editor();
+    let level = scene.faces(RIGHT_LEVEL);
+    scene.give(&mut tool, level);
+    assert_eq!(goes(&scene, &tool), Vec::<&str>::new());
+
+    // The sense that a pair's mate does not read is the pair's to choose as
+    // soon as a pair before it is struck.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&pairs);
+    assert!(!tool.chooses_sense(2));
+    tool.strike(0, true);
+    assert!(tool.chooses_sense(2), "before it lands");
 
     // The last pair's removal is the mate before it, to the read.
     let mut scene = Scene::blocks();
@@ -456,7 +474,7 @@ fn what_a_finer_mate_lets_go_of_is_listed() {
     let foot = Point3::new(MATING_AT[RIGHT] + HALF[RIGHT], 0.0, 0.0);
     let along = |at: pncad::geom_core::linalg::Affine3<f64>| at.transform_point(foot).y;
     let moved = along(scene.stands()) - along(was);
-    assert!(moved.abs() < 1e-3, "it slid {moved} along the side");
+    assert!(moved.abs() < 1e-9, "it slid {moved} along the side");
 
     // Zeros go unsaid.
     let scene = Scene::blocks();
@@ -514,6 +532,117 @@ fn leaning(by: f64) -> Scene {
 }
 
 impl Scene {
+    /// The block's `x` sides leaned by `by`, after it was mated.
+    fn lean(&mut self, by: f64) {
+        let doc = self.session.committed_doc();
+        let [profile] = doc.upstream(self.bodies[RIGHT])[..] else {
+            panic!("one profile")
+        };
+        let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else {
+            panic!("a profile")
+        };
+        let base = viewer::sketch::written_program(doc, program);
+        let (x, half) = (MATING_AT[RIGHT], HALF[RIGHT]);
+        let out = 2.0 * half * by.tan();
+        let lean = pncad::document::LoopProgram::polygon([
+            (x - half, -half),
+            (x + half, -half),
+            (x + half + out, half),
+            (x - half + out, half),
+        ])
+        .expect("finite corners");
+        let edited = self.session.perform(SessionOp::EditSteps {
+            node: profile,
+            ids: base.kept_in_place(),
+            base,
+            loops: vec![lean],
+        });
+        assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
+        self.session.pump();
+    }
+
+    /// How far the copy's corners are from where it stood at `was`.
+    fn moved_from(&self, was: Affine3<f64>) -> f64 {
+        let now = self.stands();
+        let half = HALF[RIGHT];
+        let corners = [-half, half].into_iter().flat_map(|x| {
+            [-half, half].into_iter().flat_map(move |y| {
+                [0.0, MATING_HEIGHT[RIGHT]].map(|z| Point3::new(MATING_AT[RIGHT] + x, y, z))
+            })
+        });
+        corners
+            .map(|p| (now.transform_point(p) - was.transform_point(p)).norm())
+            .fold(0.0, f64::max)
+    }
+
+    /// What `tool`'s draft lets go of, each by its name and its formula.
+    fn goes(&self, tool: &PlacementEditor) -> Vec<(String, String)> {
+        let (doc, ev) = self.session.landed_pair().expect("landed");
+        let proposal = (tool.proposal(doc, ev, self.session.tol())).expect("a bundle");
+        let said = |(name, by): (&str, &Formula)| {
+            (name.to_owned(), viewer::placement::value_text(doc, by))
+        };
+        proposal.lets_go(doc).into_iter().map(said).collect()
+    }
+
+    fn declare(&mut self, name: &str, value: f64) {
+        let declared = self.session.perform(SessionOp::DeclareVar {
+            name: VarName::new(name).expect("a name"),
+            value: FreeVar::continuous(Dimension::Length, value),
+        });
+        assert!(declared.refusal.is_none(), "{:?}", declared.refusal);
+        self.session.pump();
+    }
+
+    /// The freedoms `tool`'s draft leaves, each as its field shows it.
+    fn values(&self, tool: &PlacementEditor) -> Vec<(Coord<Operand>, String)> {
+        let (doc, ev) = self.session.landed_pair().expect("landed");
+        let proposal = (tool.proposal(doc, ev, self.session.tol())).expect("a bundle");
+        (proposal.values.iter())
+            .map(|row| {
+                (
+                    row.coord.clone(),
+                    viewer::placement::value_text(doc, &row.by),
+                )
+            })
+            .collect()
+    }
+
+    /// The upright edges at `-x`, `-y` of both bodies.
+    fn upright(&self) -> Vec<MatePick> {
+        [RIGHT, LEFT]
+            .map(|body| {
+                let at = [-HALF[body], -HALF[body], 0.0];
+                self.edge(body, self.edge_named(body, at, UP))
+            })
+            .to_vec()
+    }
+
+    /// The front edge of the block's foot, and the plate's.
+    fn front_edges(&self) -> Vec<MatePick> {
+        vec![self.front_edge(RIGHT, 0.0), self.front_edge(LEFT, TOP)]
+    }
+
+    /// `side`'s variable, of the one mate's `to`, named `name`.
+    fn name_the_target(&mut self, name: &str) {
+        let mate = (self.bundle().iter())
+            .find_map(|c| c.mate().cloned())
+            .expect("a mate");
+        let Operand::Var(side) = mate.to.read else {
+            panic!("a side is a variable")
+        };
+        let (doc, _) = viewer::test_support::edited(
+            self.session.committed_doc(),
+            DocEdit::RenameVar {
+                var: side.into(),
+                name: Some(VarName::new(name).expect("a name")),
+            },
+            self.session.tol(),
+        );
+        self.session = DocSession::inline(doc, self.session.tol());
+        self.session.pump();
+    }
+
     /// The block's leaning side, and the plate's `x` side.
     fn leaning_side(&self, by: f64) -> Vec<MatePick> {
         vec![
@@ -529,16 +658,25 @@ impl Scene {
 /// it was, and taken out again leaves nothing held.
 #[test]
 fn a_pair_that_does_not_join_says_which_of_three_it_is() {
-    for parallel in [(UP, UP), (UP, DOWN), REST] {
+    // Parallel, and where the first already puts them, or at another height.
+    for (parallel, adds_nothing) in [(REST, true), ((UP, UP), false), ((UP, DOWN), false)] {
         let mut scene = Scene::blocks();
         let mut tool = scene.mated(&[REST]);
         let picks = scene.faces(parallel);
         let (why, said) = refused(&mut scene, &mut tool, picks);
-        assert_eq!(why, Why::AddsNothing, "{parallel:?}");
-        assert!(
-            said.contains("adds nothing") && said.contains("assertion"),
-            "{said}"
-        );
+        if adds_nothing {
+            assert_eq!(why, Why::AddsNothing, "{parallel:?}");
+            assert!(
+                said.contains("adds nothing") && said.contains("assertion"),
+                "{said}"
+            );
+        } else {
+            assert_eq!(why, Why::Elsewhere, "{parallel:?}");
+            assert!(
+                said.contains("can't both hold") && said.contains("another distance"),
+                "{said}"
+            );
+        }
         tool.strike(1, true);
         assert!(!scene.offered(&mut tool) && tool.pending().is_none());
     }
@@ -547,9 +685,25 @@ fn a_pair_that_does_not_join_says_which_of_three_it_is() {
     let mut tool = scene.mated(&[REST, RIGHT_LEVEL]);
     let picks = scene.faces((BACK_X, BACK_X));
     let (why, _) = refused(&mut scene, &mut tool, picks);
-    assert_eq!(why, Why::AddsNothing);
+    assert_eq!(why, Why::Elsewhere, "the two sides are not as far apart");
 
-    for degrees in [3.0_f64, -0.5, 0.0125] {
+    // A face held already, picked again against another: neither part's
+    // angles are at fault.
+    for (again, side, whose) in [
+        ((DOWN, X), MateSide::On, "the face of the copy"),
+        ((X, UP), MateSide::To, "the face that the copy meets"),
+    ] {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.mated(&[REST]);
+        let picks = scene.faces(again);
+        let (why, said) = refused(&mut scene, &mut tool, picks);
+        assert_eq!(why, Why::HeldAlready(side, EntityKind::Face), "{again:?}");
+        assert!(said.contains(whose) && !said.contains("angle"), "{said}");
+    }
+
+    let eps = pncad::geom_core::Tol::witness().eps();
+    let small = (1e3 * eps).to_degrees();
+    for degrees in [3.0_f64, -0.5, 0.0125, small] {
         let by = degrees.to_radians();
         let mut scene = leaning(by);
         let mut tool = scene.mated(&[FRONT_LEVEL]);
@@ -560,11 +714,10 @@ fn a_pair_that_does_not_join_says_which_of_three_it_is() {
         };
         assert!((apart - by.abs()).abs() < 1e-9, "{apart}");
         let words = format!("{}° apart", degrees.abs());
-        assert!(said.contains(&words), "{said}");
+        assert!(degrees == small || said.contains(&words), "{said}");
     }
 
     // Somewhere under the angles it tells apart is one it cannot.
-    let eps = pncad::geom_core::Tol::witness().eps();
     let told = (0..40).any(|k| {
         let by = eps * 1e-4 * 1.3_f64.powi(k);
         let mut scene = leaning(by);
@@ -587,30 +740,7 @@ fn a_pair_that_parts_later_says_its_angle_and_stays_editable() {
     let by = 3.0_f64.to_radians();
     let mut scene = leaning(0.0);
     scene.mated(&[FRONT_LEVEL, RIGHT_LEVEL]);
-    let doc = scene.session.committed_doc();
-    let [profile] = doc.upstream(scene.bodies[RIGHT])[..] else {
-        panic!("one profile")
-    };
-    let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else {
-        panic!("a profile")
-    };
-    let base = viewer::sketch::written_program(doc, program);
-    let (x, half) = (MATING_AT[RIGHT], HALF[RIGHT]);
-    let lean = pncad::document::LoopProgram::polygon([
-        (x - half, -half),
-        (x + half, -half),
-        (x + half + 2.0 * half * by.tan(), half),
-        (x - half, half),
-    ])
-    .expect("finite corners");
-    let edited = scene.session.perform(SessionOp::EditSteps {
-        node: profile,
-        ids: base.kept_in_place(),
-        base,
-        loops: vec![lean],
-    });
-    assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
-    scene.session.pump();
+    scene.lean(by);
     let apart = |scene: &Scene| {
         let tool = scene.editor();
         let (doc, ev) = scene.session.landed_pair().expect("landed");
@@ -711,8 +841,8 @@ fn a_cut_written_by_hand_opens_and_is_kept() {
             assert_eq!(proposal.bundle, before, "{what}");
             assert_eq!(tool.rows().len(), 2, "{what}");
             let held = |tool: &PlacementEditor| {
-                tool.rows()[0]
-                    .whole_offset()
+                tool.whole_offset(0)
+                    .flatten()
                     .and_then(Formula::literal_value)
             };
             assert_eq!(held(&tool), Some(0.004), "{what}");
@@ -784,10 +914,10 @@ fn a_cut_written_by_hand_opens_and_is_kept() {
         scene.lands(&mut tool);
         let at = scene.at([0.0; 3]);
         assert!(near(at, stood), "{goes} removed: {at:?}, not {stood:?}");
-        let by = scene.editor().rows()[0]
-            .offset()
-            .and_then(Formula::literal_value);
+        let tool = scene.editor();
+        let by = (tool.whole_offset(0).flatten()).and_then(Formula::literal_value);
         assert_eq!(by, kept.then_some(0.004), "{goes} removed");
+        assert_eq!(tool.rows().len(), 2, "{goes} removed: a row for each pair");
     }
     for (over, rows) in [(true, 1), (false, 3)] {
         let to = cut(&scene, LEFT, !over);
@@ -833,24 +963,7 @@ fn a_mate_removed_whole_takes_every_pair() {
 fn a_named_side_is_kept_as_a_pair_joins_it() {
     let mut scene = Scene::blocks();
     scene.mated(&[REST]);
-    let to = scene
-        .bundle()
-        .iter()
-        .find_map(|c| c.mate().cloned())
-        .expect("a mate");
-    let Operand::Var(side) = to.to.read else {
-        panic!("a side is a variable")
-    };
-    let (doc, _) = viewer::test_support::edited(
-        scene.session.committed_doc(),
-        DocEdit::RenameVar {
-            var: side.into(),
-            name: Some(VarName::new("deck").expect("a name")),
-        },
-        scene.session.tol(),
-    );
-    scene.session = DocSession::inline(doc, scene.session.tol());
-    scene.session.pump();
+    scene.name_the_target("deck");
     let mut tool = scene.editor();
     let picks = scene.faces(RIGHT_LEVEL);
     scene.pick_pair(&mut tool, picks);
@@ -909,13 +1022,16 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
                     next[row].1 = flip;
                 }
                 _ => {
-                    let pair = (SIDES[rng.below(6)], SIDES[rng.below(6)]);
+                    // Beside a rest, two sides more often than not, so that
+                    // mates of three pairs come up.
+                    let of = if pairs.is_empty() { 6 } else { 4 };
+                    let pair = (SIDES[rng.below(of)], SIDES[rng.below(of)]);
                     let mut picks = scene.faces(pair);
                     if rng.below(2) == 0 {
                         picks.reverse();
                     }
                     scene.give(&mut tool, picks);
-                    next.push((pair, false, 0.0));
+                    next.push((pair, scene.opens_opposed(pair, &pairs), 0.0));
                 }
             }
             if !scene.offered(&mut tool) {
@@ -924,14 +1040,9 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
                 continue;
             }
             past.push((before, pairs));
-            // A pair picked opened its own sense, and one alone now keeps it.
-            for (row, pair) in tool.rows().iter().zip(&mut next) {
-                if row.flip() != pair.1 && scene.gap(pair.0).1.abs() > 0.5 {
-                    pair.1 = scene.gap(pair.0).1 < 0.0;
-                }
-            }
             pairs = next;
             assert_eq!(tool.rows().len(), pairs.len(), "{what}");
+            let mut turned = Vec::new();
             for (at, &(pair, opposed, by)) in pairs.iter().enumerate() {
                 let (off, facing) = scene.gap(pair);
                 assert!(
@@ -939,10 +1050,17 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
                     "{what}: {pair:?} is {off}, not {by}"
                 );
                 assert!((facing.abs() - 1.0).abs() < 1e-9, "{what}: {pair:?}");
-                if tool.chooses_sense(at) {
+                // A pair whose sense the mate does not read turns with the
+                // ones before it.
+                if !tool.chooses_sense(at) {
+                    turned.push((at, facing < 0.0));
+                } else {
                     assert_eq!(facing < 0.0, opposed, "{what}: {pair:?}");
                     assert_eq!(tool.rows()[at].flip(), opposed, "{what}: {pair:?}");
                 }
+            }
+            for (at, opposed) in turned {
+                pairs[at].1 = opposed;
             }
             reopens_alike(&scene, &tool);
             let fresh = scene.editor();
@@ -961,6 +1079,69 @@ fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
             let off = (solved.translation - scene.stands().translation).norm();
             assert!(off < 1e-12, "{what}: a fresh solve stands it {off} off");
         }
+        // The angles of what is left part, and its pairs go one by one: each
+        // that stays stands the way round it did.
+        let by = 10.0_f64.powf(-2.0 - 10.0 * rng.unit());
+        scene.lean(by);
+        let mut tool = scene.editor();
+        while !pairs.is_empty() {
+            let row = rng.below(pairs.len());
+            let what = format!("round {round}, leant {by:e}, {row} of {pairs:?} removed");
+            let stood = scene.stands();
+            tool.strike(row, true);
+            pairs.remove(row);
+            scene.lands(&mut tool);
+            let moved = scene.moved_from(stood);
+            assert!(
+                moved < 1e-9 + 4.0 * HALF[LEFT] * by,
+                "{what}: thrown {moved}"
+            );
+            for (at, &(pair, opposed, _)) in pairs.iter().enumerate() {
+                let facing = scene.gap(pair).1;
+                assert!((facing.abs() - 1.0).abs() < 1e-3, "{what}: {pair:?}");
+                assert_eq!(facing < 0.0, opposed, "{what}: {pair:?}");
+                if tool.chooses_sense(at) {
+                    assert_eq!(tool.rows()[at].flip(), opposed, "{what}: {pair:?}");
+                }
+            }
+        }
+    }
+}
+
+impl Scene {
+    /// **Whether two faces picked beside `pairs`, which the copy holds, are to
+    /// open opposed**: a first pair is; a later one stands as it does where
+    /// the pairs before it leave no turn or it looks along the one they
+    /// leave; and beside one pair, two that look the same way are level
+    /// unless the two faces reach over one height above that pair's.
+    fn opens_opposed(&self, (on, to): Faces, pairs: &[(Faces, bool, f64)]) -> bool {
+        let facing = self.gap((on, to)).1;
+        let [(first, ..)] = pairs else {
+            return pairs.is_empty() || facing < 0.0;
+        };
+        let up = Vec3::from_array(first.1);
+        if up.dot(Vec3::from_array(to)).abs() > 0.5 {
+            return facing < 1e-6;
+        }
+        let at = self.stands();
+        let reach = |body: usize, dir: Dir, stands: &dyn Fn(Point3<f64>) -> Point3<f64>| {
+            let ends = [-1.0, 1.0]
+                .map(|end: f64| [0, 1, 2].map(|k| if dir[k] == 0.0 { end } else { dir[k] }));
+            // The face's corners, its two others among them.
+            let corners = (0..8).map(|bits: u32| {
+                let p = [0, 1, 2].map(|k| ends[(bits >> k & 1) as usize][k]);
+                let z = if p[2] > 0.0 { MATING_HEIGHT[body] } else { 0.0 };
+                let (x, y) = (HALF[body] * p[0], HALF[body] * p[1]);
+                (stands(Point3::new(MATING_AT[body] + x, y, z)) - Point3::origin()).dot(up)
+            });
+            corners.fold([f64::MAX, f64::MIN], |[low, high], at| {
+                [low.min(at), high.max(at)]
+            })
+        };
+        let own = reach(RIGHT, on, &|p| at.transform_point(p));
+        let met = reach(LEFT, to, &|p| p);
+        let over = own[1].min(met[1]) - own[0].max(met[0]);
+        facing < 1e-6 || over > 1e-6
     }
 }
 
@@ -995,18 +1176,10 @@ fn a_datums_second_mate_is_held_and_says_what_to_do() {
 /// Faces across the axis are not said so.
 #[test]
 fn flats_beside_a_pivot_say_that_the_turn_is_a_number() {
-    let upright = |scene: &Scene| -> Vec<MatePick> {
-        [RIGHT, LEFT]
-            .map(|body| {
-                let at = [-HALF[body], -HALF[body], 0.0];
-                scene.edge(body, scene.edge_named(body, at, UP))
-            })
-            .to_vec()
-    };
     for flats in [(BACK_X, BACK_X), (X, X)] {
         let mut scene = Scene::blocks();
         let mut tool = scene.mated(&[REST]);
-        let edges = upright(&scene);
+        let edges = scene.upright();
         scene.pick_pair(&mut tool, edges);
         let picks = scene.faces(flats);
         let (why, said) = refused(&mut scene, &mut tool, picks);
@@ -1026,7 +1199,7 @@ fn flats_beside_a_pivot_say_that_the_turn_is_a_number() {
     }
     let mut scene = Scene::blocks();
     let mut tool = scene.mated(&[REST]);
-    let edges = upright(&scene);
+    let edges = scene.upright();
     scene.pick_pair(&mut tool, edges);
     let tops = scene.faces((UP, UP));
     scene.give(&mut tool, tops);
@@ -1039,4 +1212,459 @@ fn flats_beside_a_pivot_say_that_the_turn_is_a_number() {
             ..
         })
     ));
+}
+
+/// An L: a base, and a wall standing at its `-x` end, whose inner faces look
+/// along `+y` and `+x`; and the block.
+fn ell() -> Scene {
+    let section = |[x, y]: [f64; 2]| {
+        let half = HALF[LEFT];
+        pncad::document::Node::Profile(ProfileProgram {
+            loops: vec![
+                pncad::document::LoopProgram::polygon([
+                    (x - half, y - half),
+                    (x + half, y - half),
+                    (x + half, y - half + WALL),
+                    (x - half + WALL, y - half + WALL),
+                    (x - half + WALL, y + half),
+                    (x - half, y + half),
+                ])
+                .expect("finite corners"),
+            ],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    Scene::of([&section, &|at| block_section(at, 2.0 * HALF[RIGHT])])
+}
+
+const WALL: f64 = 0.01;
+
+impl Scene {
+    /// The L's inner face looking along `dir`.
+    fn inner(&self, dir: Dir) -> MatePick {
+        let at = Vec3::from_array(dir).dot(Vec3::new(MATING_AT[LEFT], 0.0, 0.0));
+        let at = at - HALF[LEFT] + WALL;
+        let (_, ev) = self.session.landed_pair().expect("landed");
+        let node = self.bodies[LEFT];
+        let name = pncad::select::all_faces(ev, node)
+            .into_iter()
+            .find(|name| {
+                let tol = self.session.tol();
+                let read = pncad::select::entity_pose(ev, node, name, VarKind::Plane, tol);
+                let Ok(Ok(Some(pncad::document::pose::PoseValue::Plane { offset, normal }))) = read
+                else {
+                    return false;
+                };
+                (normal.get() - Vec3::from_array(dir)).norm() < 1e-9 && (offset - at).abs() < 1e-9
+            })
+            .expect("an inner face");
+        viewer::session::FaceSelection {
+            name,
+            node: self.copies[LEFT],
+            body: 0,
+        }
+        .into()
+    }
+}
+
+/// **A second pair of faces opens clear of what it meets**, however the block
+/// stands turned on the first: set against a wall that stands beside it,
+/// whichever of its sides is picked, and level with the side of a plate that
+/// it rests on, whose sides are all below it. The row shows which, and one
+/// press turns it.
+#[test]
+fn a_second_pair_of_faces_opens_with_neither_body_in_the_other() {
+    // Turned so that the side picked looks away from the wall, stands square
+    // to it, and looks half away and half towards it.
+    for (nth, (degrees, back)) in [(0.0_f64, X), (90.0, BACK_X), (180.0, BACK_X), (120.0, X)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut scene = ell();
+        let mut tool = scene.editor();
+        let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
+        scene.pick_pair(&mut tool, foot);
+        let spin = viewer::test_support::ang(degrees.to_radians());
+        tool.type_value(Coord::SPIN, spin);
+        scene.offered(&mut tool);
+        let wall = vec![scene.face(RIGHT, back), scene.inner(X)];
+        scene.pick_pair(&mut tool, wall);
+        let off = |scene: &Scene| {
+            let middle = scene.at([0.0, 0.0, MATING_HEIGHT[RIGHT] / 2.0])[0];
+            middle - (MATING_AT[LEFT] - HALF[LEFT] + WALL)
+        };
+        let what = format!("turned {degrees}, by {back:?}");
+        assert!((off(&scene) - HALF[RIGHT]).abs() < 1e-9, "{what}");
+        assert!(tool.chooses_sense(1) && tool.rows()[1].flip(), "{what}");
+        if nth == 0 {
+            tool.set_sense(1, false);
+            scene.lands(&mut tool);
+            assert!((off(&scene) + HALF[RIGHT]).abs() < 1e-9, "{what}, turned");
+        }
+    }
+    for (pair, facing) in [
+        (RIGHT_LEVEL, 1.0),
+        ((BACK_X, BACK_X), 1.0),
+        ((REAR, FRONT), -1.0),
+        // Square to each other: as two faces alone open.
+        ((FRONT, X), -1.0),
+    ] {
+        let mut scene = Scene::blocks();
+        let tool = scene.mated(&[REST, pair]);
+        assert!(scene.holds(REST, -1.0), "{pair:?}: it rests");
+        assert!(scene.holds(pair, facing), "{pair:?}: {:?}", scene.gap(pair));
+        assert_eq!(tool.rows()[1].flip(), facing < 0.0, "{pair:?}: its row");
+    }
+}
+
+/// **The first pair of two faces opens opposed whatever it is**, so sides
+/// picked before the rest set the block beside the plate where the rest first
+/// would have set it on it: what each order gives.
+#[test]
+fn a_first_pair_opens_opposed_whichever_it_is() {
+    for (pairs, on_the_plate) in [([REST, RIGHT_LEVEL], true), ([RIGHT_LEVEL, REST], false)] {
+        let mut scene = Scene::blocks();
+        let tool = scene.mated(&pairs);
+        assert!(tool.rows()[0].flip());
+        assert!((scene.gap(pairs[0]).1 + 1.0).abs() < 1e-9);
+        let middle = scene.at([0.0, 0.0, MATING_HEIGHT[RIGHT] / 2.0]);
+        assert_eq!(middle[2] > TOP && middle[0] < HALF[LEFT], on_the_plate);
+        // Turned level, the side first gives what the rest first does.
+        if !on_the_plate {
+            let mut scene = Scene::blocks();
+            let mut tool = scene.mated(&pairs[..1]);
+            tool.set_sense(0, false);
+            scene.lands(&mut tool);
+            let rest = scene.faces(REST);
+            scene.pick_pair(&mut tool, rest);
+            assert!(scene.holds(REST, -1.0) && scene.holds(RIGHT_LEVEL, 1.0));
+        }
+    }
+}
+
+/// **A pair removed keeps the copy where it stands though the parts' angles
+/// have parted**, by less than the tolerance tells or by degrees: what is
+/// left is read the way round it stands.
+#[test]
+fn a_pair_removed_after_the_angles_part_throws_nothing() {
+    let eps = pncad::geom_core::Tol::witness().eps();
+    let (little, more) = (1e-3 * eps, 1e3 * eps);
+    for (by, goes) in [(little, 0), (little, 1), (more, 0), (more, 2), (0.02, 1)] {
+        let mut scene = Scene::blocks();
+        scene.mated(&[REST, RIGHT_LEVEL, FRONT_LEVEL]);
+        scene.lean(by);
+        let mut tool = scene.editor();
+        let stood = scene.stands();
+        tool.strike(goes, true);
+        scene.lands(&mut tool);
+        // A leaning side comes back to its face by its lean, over the plate.
+        let moved = scene.moved_from(stood);
+        assert!(
+            moved < 1e-9 + 4.0 * HALF[LEFT] * by,
+            "leant {by:e}, {goes} removed: thrown {moved}"
+        );
+    }
+}
+
+/// **A parted mate turned says the angle its parts differ by**, not the half
+/// turn it was given, and names each pair.
+#[test]
+fn a_parted_mate_turned_says_its_parts_own_angle() {
+    let mut scene = Scene::blocks();
+    scene.mated(&[REST, FRONT_LEVEL, RIGHT_LEVEL]);
+    scene.lean(3.0_f64.to_radians());
+    let mut tool = scene.editor();
+    let turned = !tool.rows()[0].flip();
+    tool.set_sense(0, turned);
+    assert!(!scene.offered(&mut tool), "it is held");
+    let why = scene.session.way_out(&tool).why.expect("said");
+    let said = why.to_string();
+    assert!(
+        said.contains("mate 1 pair 1 in place")
+            && said.contains("mate 1 pair 3 brings")
+            && said.contains("3° apart"),
+        "{said}"
+    );
+}
+
+/// **An edge of a face that a variable names joins its rest**, as an edge of
+/// one that none names does.
+#[test]
+fn an_edge_of_a_named_face_joins_the_rest() {
+    let mut scene = Scene::blocks();
+    scene.mated(&[REST]);
+    scene.name_the_target("deck");
+    let mut tool = scene.editor();
+    let edges = scene.front_edges();
+    scene.pick_pair(&mut tool, edges);
+    assert_eq!(scene.counts(), (1, 1));
+    assert!(scene.holds(REST, -1.0) && scene.holds(FRONT_LEVEL, 1.0));
+}
+
+/// **A pair of two faces made an axis takes the edges instead**, and lands as
+/// the flag they make.
+#[test]
+fn a_pair_of_faces_is_made_one_of_edges() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST, FRONT_LEVEL]);
+    let stood = scene.at([0.0; 3]);
+    tool.choose_kind(1, VarKind::Axis, scene.session.landed_pair());
+    tool.focus(1);
+    let edges = scene.front_edges();
+    scene.give(&mut tool, edges);
+    scene.lands(&mut tool);
+    assert_eq!(
+        (tool.rows().len(), tool.rows()[0].kind(), scene.counts()),
+        (1, VarKind::Flag, (1, 1))
+    );
+    assert!(near(scene.at([0.0; 3]), stood));
+}
+
+/// **What a removal or a finer mate lets go of is what is lost**: an
+/// expression in the removed pair's offset is said, a slide that goes on
+/// under another name is not, nor is a number that is read again.
+#[test]
+fn only_what_is_lost_is_listed() {
+    let mut scene = Scene::blocks();
+    scene.declare("px", 0.003);
+    let mut tool = scene.mated(&[REST, RIGHT_LEVEL]);
+    let by = viewer::placement::typed_offset(scene.session.committed_doc(), "px + 2 mm")
+        .unwrap_or_else(|refused| panic!("{refused}"));
+    tool.set_offset(1, by);
+    scene.lands(&mut tool);
+    tool.strike(1, true);
+    let goes = scene.goes(&tool);
+    assert!(
+        matches!(&goes[..], [(name, by)] if name == "offset" && by.contains("px")),
+        "{goes:?}"
+    );
+    // A number of a removed pair goes with the row that showed it.
+    tool.strike(1, false);
+    tool.set_offset(1, Some(len(0.004)));
+    scene.lands(&mut tool);
+    tool.strike(1, true);
+    assert_eq!(scene.goes(&tool), []);
+
+    // The slide along the plate's side, which a level front leaves alone.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let slides = scene.values(&tool);
+    let along = slides.iter().map(|(coord, _)| coord.clone()).nth(1);
+    tool.type_value(along.expect("a second slide"), len(0.007));
+    scene.lands(&mut tool);
+    let level = scene.faces(RIGHT_LEVEL);
+    scene.give(&mut tool, level);
+    assert_eq!(scene.goes(&tool), [], "{:?}", scene.values(&tool));
+    scene.lands(&mut tool);
+    let kept = scene.values(&tool);
+    assert!(
+        matches!(&kept[..], [(_, by)] if by == "0.007 m"),
+        "{kept:?}"
+    );
+}
+
+/// **A number typed on a freedom that a removal keeps is written as it was
+/// typed**, not as rounding reads it back.
+#[test]
+fn a_typed_number_is_kept_through_a_removal() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let edges = scene.upright();
+    scene.pick_pair(&mut tool, edges);
+    tool.type_value(Coord::SPIN, viewer::test_support::ang(0.3));
+    scene.lands(&mut tool);
+    let typed = scene.values(&tool);
+    let stood = scene.stands();
+    tool.strike(1, true);
+    scene.lands(&mut tool);
+    assert!(scene.moved_from(stood) < 1e-9);
+    let spin = |values: &[(Coord<Operand>, String)]| {
+        let spin = values.iter().find(|(coord, _)| *coord == Coord::SPIN);
+        spin.map(|(_, by)| by.clone())
+    };
+    assert_eq!(spin(&scene.values(&tool)), spin(&typed));
+}
+
+/// **A row that says two pairs beside a rest is held whole, and each row is
+/// followed to where it lands**: what is held by a row's key stays that
+/// row's, and the pair the row did not have takes one of its own.
+#[test]
+fn a_flag_row_beside_a_rest_keeps_each_rows_key() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let rest = tool.rows()[0].key();
+    tool.add_mate(VarKind::Flag);
+    let flag = tool.rows()[1].key();
+    let sides = vec![
+        scene.face(RIGHT, X),
+        scene.face(RIGHT, FRONT),
+        scene.face(LEFT, X),
+        scene.face(LEFT, FRONT),
+    ];
+    scene.give(&mut tool, sides);
+    scene.lands(&mut tool);
+    let keys: Vec<_> = tool
+        .rows()
+        .iter()
+        .map(viewer::placement::MateRow::key)
+        .collect();
+    assert_eq!(keys.len(), 3);
+    assert_eq!((keys[0], keys[2]), (flag, rest), "{keys:?}");
+    assert!(keys[1] != flag && keys[1] != rest, "{keys:?}");
+    // A pair's key is its own as the ones before it leave, and as an undo
+    // brings them back.
+    tool.strike(0, true);
+    scene.lands(&mut tool);
+    let left: Vec<_> = tool
+        .rows()
+        .iter()
+        .map(viewer::placement::MateRow::key)
+        .collect();
+    assert_eq!(left, keys[1..]);
+    scene.undo();
+    let landed = scene.session.landed_pair().expect("landed");
+    let _ = tool.reconcile(scene.session.committed_doc(), landed);
+    let back: Vec<_> = tool
+        .rows()
+        .iter()
+        .map(viewer::placement::MateRow::key)
+        .collect();
+    assert_eq!(back.len(), 3);
+    assert_eq!(back[1..], left);
+    assert!(!keys[1..].contains(&back[0]), "{back:?}");
+}
+
+/// **A pair picked again on the faces it holds writes nothing.**
+#[test]
+fn a_pair_picked_again_where_it_is_writes_no_step() {
+    let mut scene = Scene::blocks();
+    let pairs = [REST, RIGHT_LEVEL];
+    let mut tool = scene.mated(&pairs);
+    tool.set_offset(1, Some(len(0.003)));
+    scene.lands(&mut tool);
+    let (bundle, states) = (scene.bundle(), scene.session.history().len());
+    for (row, pair) in pairs.into_iter().enumerate() {
+        tool.focus(row);
+        let picks = scene.faces(pair);
+        scene.give(&mut tool, picks);
+        assert!(!scene.offered(&mut tool), "{pair:?}: nothing to land");
+        assert!(tool.pending().is_none() && tool.closing_loses().is_none());
+    }
+    assert_eq!(
+        (scene.bundle(), scene.session.history().len()),
+        (bundle, states)
+    );
+}
+
+/// **An offset of the whole mate is added to a pair's own** where a removal
+/// leaves that pair alone.
+#[test]
+fn a_whole_offset_is_added_to_the_one_a_pair_left_has() {
+    let mut scene = Scene::blocks();
+    let mate = stood_off_pivot(&scene, false, 0.004);
+    scene.write(mate);
+    let mut tool = scene.editor();
+    tool.set_offset(0, Some(len(0.003)));
+    scene.lands(&mut tool);
+    let stood = scene.stands();
+    assert!((scene.gap(REST).0 - 0.007).abs() < 1e-9);
+    tool.strike(1, true);
+    scene.lands(&mut tool);
+    assert!(scene.moved_from(stood) < 1e-9, "the copy stays");
+    let by = scene.editor().rows()[0]
+        .offset()
+        .and_then(Formula::literal_value);
+    assert!(by.is_none_or(|by| (by - 0.007).abs() < 1e-12), "{by:?}");
+}
+
+/// **A pair keeps its focus, and what its kind has no place for, as the
+/// bundle is loaded again**, and its mate's other pairs take neither.
+#[test]
+fn a_reload_gives_each_pair_back_its_own() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST, RIGHT_LEVEL]);
+    tool.set_offset(1, Some(len(0.003)));
+    scene.lands(&mut tool);
+    // The second pair's sides made upright edges, which stand off by nothing.
+    tool.focus(1);
+    tool.choose_kind(1, VarKind::Axis, scene.session.landed_pair());
+    let edges = scene.upright();
+    scene.give(&mut tool, edges);
+    scene.lands(&mut tool);
+    assert_eq!(tool.rows().len(), 2);
+    assert!(tool.unused_offset(1).is_some() && tool.unused_offset(0).is_none());
+    // Another change, and its undo.
+    tool.set_offset(0, Some(len(0.002)));
+    scene.lands(&mut tool);
+    scene.undo();
+    let landed = scene.session.landed_pair().expect("landed");
+    let _ = tool.reconcile(scene.session.committed_doc(), landed);
+    assert_eq!(tool.rows()[0].offset(), None, "premise: undone");
+    assert!(tool.unused_offset(1).is_some() && tool.unused_offset(0).is_none());
+    assert_eq!(tool.active(), Some(1));
+}
+
+impl Scene {
+    /// `body` slanted: its top moved by `by` along x.
+    fn slant(&mut self, body: usize, by: f64) {
+        let slanted = self.session.perform(SessionOp::SetSlot {
+            node: self.bodies[body],
+            slot: pncad::document::SlotId::Slide(pncad::document::SketchAxis::X),
+            value: viewer::SlotValue::Continuous(by),
+        });
+        assert!(slanted.refusal.is_none(), "{:?}", slanted.refusal);
+        self.session.pump();
+    }
+}
+
+/// **An axis that leans to the face, alike on both parts, is told so**, and
+/// one that runs along it and is no edge of it that.
+#[test]
+fn an_axis_that_makes_no_pivot_says_how_it_stands() {
+    let mut scene = Scene::blocks();
+    for body in [LEFT, RIGHT] {
+        scene.slant(body, 0.1 * MATING_HEIGHT[body]);
+    }
+    let mut tool = scene.mated(&[REST]);
+    let leaning = [RIGHT, LEFT]
+        .map(|body| {
+            let at = [-HALF[body], -HALF[body], 0.0];
+            scene.edge(body, scene.edge_named(body, at, [0.1, 0.0, 1.0]))
+        })
+        .to_vec();
+    let (why, said) = refused(&mut scene, &mut tool, leaning);
+    let Why::OffSquare(by) = why else {
+        panic!("{why:?}")
+    };
+    assert!((by - 0.1_f64.atan()).abs() < 1e-9, "{by}");
+    assert!(said.contains("off square"), "{said}");
+
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&[REST]);
+    let top = MATING_HEIGHT[RIGHT];
+    let edges = vec![scene.front_edge(RIGHT, top), scene.front_edge(LEFT, TOP)];
+    let (why, said) = refused(&mut scene, &mut tool, edges);
+    assert_eq!(why, Why::RunsAlong);
+    assert!(said.contains("no edge of it"), "{said}");
+}
+
+/// **A pivot whose axis has since leant says by how much**, on whichever
+/// part it leans.
+#[test]
+fn a_pivot_parted_on_either_part_says_its_angle() {
+    for body in [LEFT, RIGHT] {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.mated(&[REST]);
+        let edges = scene.upright();
+        scene.pick_pair(&mut tool, edges);
+        scene.slant(body, 0.1 * MATING_HEIGHT[body]);
+        let tool = scene.editor();
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let proposal = (tool.proposal(doc, ev, scene.session.tol())).expect("a bundle");
+        let [(1, by)] = proposal.apart[..] else {
+            panic!("{body}: {:?}", proposal.apart)
+        };
+        assert!((by - 0.1_f64.atan()).abs() < 1e-9, "{body}: {by}");
+    }
 }

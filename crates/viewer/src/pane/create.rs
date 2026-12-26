@@ -710,6 +710,16 @@ fn pair_swatch(
     response
 }
 
+/// What was pressed of a mate row, beside what focuses it itself.
+enum RowPress {
+    /// Nothing, or a control that focuses the row.
+    None,
+    /// Its `remove`, which focuses nothing: the caller strikes it.
+    Remove,
+    /// Its sense or its offset.
+    Touch,
+}
+
 /// **The place a removed mate row stood, held empty** while the pointer
 /// that removed it is still on it: the row under it would else come up
 /// under the pointer, and a second click take that mate too. Kept
@@ -720,9 +730,6 @@ struct RemovedPlace {
     /// The row removed: a loaded one stands struck out until its removal
     /// lands, a new one has left the draft.
     row: crate::placement::RowKey,
-    /// Whether its removal has landed and another pair of its mate goes by
-    /// its key now.
-    gone: bool,
     /// Where the row stood in the draft, and how many rows not removed
     /// stood before it.
     at: usize,
@@ -742,13 +749,8 @@ impl RemovedPlace {
     /// it, or its row is put back. A frame's later passes draw what its
     /// first one found, the layout between them being no one's to point
     /// at.
-    fn held(
-        ctx: &egui::Context,
-        tool: &PlacementEditor,
-        renamed: &[(crate::placement::RowKey, crate::placement::RowKey)],
-    ) -> Option<Self> {
-        let mut held = ctx.data(|data| data.get_temp::<Self>(Self::id()))?;
-        held.gone |= (renamed.iter()).any(|(was, now)| *now == held.row && was != now);
+    fn held(ctx: &egui::Context, tool: &PlacementEditor) -> Option<Self> {
+        let held = ctx.data(|data| data.get_temp::<Self>(Self::id()))?;
         let here = tool
             .door()
             .is_some_and(|door| door.placement == held.placement);
@@ -759,7 +761,7 @@ impl RemovedPlace {
         let back = tool
             .rows()
             .iter()
-            .any(|row| row.key() == held.row && !row.struck() && !held.gone);
+            .any(|row| row.key() == held.row && !row.struck());
         if here && under && !back {
             return Some(held);
         }
@@ -774,8 +776,7 @@ impl RemovedPlace {
     /// Where the place is among `rows`: at the struck row while it
     /// stands, else after the rows that stood before it and still do.
     fn among(&self, rows: &[crate::placement::MateRow]) -> usize {
-        if let Some(at) = (rows.iter().position(|row| row.key() == self.row)).filter(|_| !self.gone)
-        {
+        if let Some(at) = rows.iter().position(|row| row.key() == self.row) {
             return at;
         }
         (0..=self.at.min(rows.len()))
@@ -1958,10 +1959,6 @@ impl ViewerBehavior<'_> {
     pub(crate) fn place_tool_ui(&mut self, ui: &mut egui::Ui) {
         // A new row's sense follows the mates before it: kept by the draft
         // before its controls show it.
-        let mut renamed = Vec::new();
-        if let Some(tool) = self.tools.placement_mut() {
-            renamed = tool.take_landed_as();
-        }
         if let Some(tool) = self.tools.placement_mut()
             && let Some(landed) = self.session.placement_proposal(tool)
             && let Ok(proposal) = &*landed.proposed
@@ -1978,7 +1975,7 @@ impl ViewerBehavior<'_> {
         // never shown or committed on this one's rows.
         self.drafts.sync_placement_door(tool.editing());
         let doc = self.session.committed_doc();
-        let gone = self.drafts.retain_placement_offsets(&tool, &renamed, doc);
+        let gone = self.drafts.retain_placement_offsets(&tool, doc);
         self.notices
             .extend(gone.iter().map(crate::offer::TextGone::notice));
         let mut edited = tool.clone();
@@ -2063,7 +2060,7 @@ impl ViewerBehavior<'_> {
             .map(|(doc, ev)| tool.off_target(doc, ev))
             .unwrap_or_default();
         let relating = self.session.relating_shown(&tool);
-        let removed = RemovedPlace::held(ui.ctx(), &tool, &renamed);
+        let removed = RemovedPlace::held(ui.ctx(), &tool);
         let empty = removed.as_ref().map(|removed| removed.among(tool.rows()));
         // Made once every row is drawn: a new row removed leaves the draft
         // at once, and each row's change names it by its place.
@@ -2071,7 +2068,7 @@ impl ViewerBehavior<'_> {
         for (at, row) in tool.rows().iter().enumerate() {
             if let Some(removed) = removed.as_ref().filter(|_| empty == Some(at)) {
                 removed.draw(ui);
-                if row.key() == removed.row && !removed.gone {
+                if row.key() == removed.row {
                     continue;
                 }
             }
@@ -2087,14 +2084,15 @@ impl ViewerBehavior<'_> {
                     relating.as_ref(),
                 )
             });
-            // A click anywhere in the row, on a control of it or between
-            // them, focuses it.
-            if drawn.inner {
-                removing = Some((at, drawn.response.rect));
-            } else if ui.rect_contains_pointer(drawn.response.rect)
-                && ui.input(|input| input.pointer.primary_clicked())
-            {
-                edited.focus(at);
+            // A click anywhere in the row focuses it, but on its sense or
+            // its offset, which only touches it.
+            let clicked = ui.rect_contains_pointer(drawn.response.rect)
+                && ui.input(|input| input.pointer.primary_clicked());
+            match drawn.inner {
+                RowPress::Remove => removing = Some((at, drawn.response.rect)),
+                RowPress::Touch => edited.touch(at),
+                RowPress::None if clicked => edited.focus(at),
+                RowPress::None => {}
             }
         }
         if let Some(removed) = removed.filter(|_| empty == Some(tool.rows().len())) {
@@ -2105,7 +2103,6 @@ impl ViewerBehavior<'_> {
             RemovedPlace {
                 placement: door.placement,
                 row: rows[at].key(),
-                gone: false,
                 at,
                 live_before: rows[..at].iter().filter(|row| !row.struck()).count(),
                 rect,
@@ -2233,11 +2230,13 @@ impl ViewerBehavior<'_> {
                     });
                 }
                 super::hold::block(ui, "place retired", |ui| {
-                    if !proposal.retired.is_empty() {
-                        ui.weak(format!(
-                            "{} number(s) on freedoms the mates now fix go",
-                            proposal.retired.len()
-                        ));
+                    // Of a change that waits to land: one refused lets go of
+                    // nothing.
+                    let goes = (proposal.retired.iter())
+                        .filter(|row| !crate::placement::constant_zero(doc, &row.by))
+                        .count();
+                    if goes > 0 && edited.pending().is_none() {
+                        ui.weak(format!("{goes} number(s) on freedoms the mates now fix go"));
                     }
                 });
             }
@@ -2424,7 +2423,7 @@ impl ViewerBehavior<'_> {
                  says."
             ));
         });
-        let Some(role) = crate::placement::offset_role(kind).filter(|_| row.has_whole_offset())
+        let (Some(role), Some(by)) = (crate::placement::offset_role(kind), tool.whole_offset(at))
         else {
             return;
         };
@@ -2446,7 +2445,7 @@ impl ViewerBehavior<'_> {
                 ui,
                 &mut self.drafts.placement_fields,
                 reads,
-                (field, "offset of the whole mate", role, row.whole_offset()),
+                (field, "offset of the whole mate", role, by),
                 again,
                 self.notices,
             )
@@ -2464,10 +2463,9 @@ impl ViewerBehavior<'_> {
     /// reads as removed, its button putting it back and no other control
     /// drawn. Each line a hold block of its own
     /// (`pane::hold`), keyed by the row: a line that arrives or leaves
-    /// moves nothing under a resting pointer. A control that changes the
-    /// row focuses it, however it is worked, and so does the caret
-    /// entering its field. Answers whether the row's `remove` was
-    /// clicked, which focuses nothing: the caller strikes it.
+    /// moves nothing under a resting pointer. Its kind focuses it, and its
+    /// sense and its offset touch it ([`PlacementEditor::touch`]), however
+    /// they are worked. Answers what was pressed.
     fn mate_row_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -2476,8 +2474,9 @@ impl ViewerBehavior<'_> {
         (at, row): (usize, &crate::placement::MateRow),
         off_target: &[(crate::placement::Reading, pncad::document::VarId)],
         relating: Option<&(std::sync::Arc<crate::session::Relating>, bool)>,
-    ) -> bool {
+    ) -> RowPress {
         let key = row.key();
+        let mut touched = false;
         super::hold::block(ui, ("mate kind", key), |ui| {
             crate::widgets::row(ui, |ui| {
                 let name = tool.numbered(at).to_string();
@@ -2541,7 +2540,7 @@ impl ViewerBehavior<'_> {
                         let does = crate::placement::sense_does(row.kind(), flip);
                         let radio = ui.radio(row.flip() == flip, label);
                         if radio.on_hover_text(does).clicked() {
-                            edited.focus(at);
+                            touched = true;
                             edited.set_sense(at, flip);
                         }
                     }
@@ -2549,7 +2548,7 @@ impl ViewerBehavior<'_> {
             });
         });
         if row.struck() {
-            return false;
+            return RowPress::None;
         }
         if let Some(door) = tool.door() {
             let field = crate::drafts::EntryField::Placed {
@@ -2564,21 +2563,27 @@ impl ViewerBehavior<'_> {
                 notation: *self.notation,
                 theme: &self.theme,
             };
-            let (change, entered) = super::hold::block(ui, ("mate offset", key), |ui| {
-                mate_offset_row(
+            let (change, pressed) = super::hold::block(ui, ("mate offset", key), |ui| {
+                let above = ui.next_widget_position().y;
+                let (change, entered) = mate_offset_row(
                     ui,
                     &mut self.drafts.placement_fields,
                     reads,
                     row,
                     again,
                     self.notices,
-                )
+                );
+                let line = egui::Rect::from_x_y_ranges(
+                    ui.max_rect().x_range(),
+                    above..=ui.next_widget_position().y,
+                );
+                let pressed = ui.rect_contains_pointer(line)
+                    && ui.input(|input| input.pointer.primary_clicked());
+                (change, entered || pressed)
             });
-            // A commit focuses nothing: the click that made it may be on
+            // A commit touches nothing: the click that made it may be on
             // another row.
-            if entered {
-                edited.focus(at);
-            }
+            touched |= pressed;
             match change {
                 Some(Ok(by)) => edited.set_offset(at, by),
                 Some(Err(refused)) => self.typed_refused(field, refused),
@@ -2629,7 +2634,11 @@ impl ViewerBehavior<'_> {
             let what = (&*what, format!("mate {key:?}"));
             self.off_target_row(ui, tool, relating, edited, what, of);
         }
-        removing
+        match (removing, touched) {
+            (true, _) => RowPress::Remove,
+            (_, true) => RowPress::Touch,
+            _ => RowPress::None,
+        }
     }
 
     /// **What the Place tool asks before it opens** ([`crate::placement::PlaceAsk`],
@@ -4913,7 +4922,7 @@ mod tests {
                 mate_picks_row(
                     ui,
                     tool,
-                    (0, Err(0)),
+                    (0, crate::placement::RowKey::nth(1)),
                     by,
                     &shown,
                     theme,

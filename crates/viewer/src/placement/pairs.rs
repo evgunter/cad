@@ -1,0 +1,428 @@
+//! **The mates a draft's rows write together**: a loaded mate's pairs made
+//! one again, a new row joined to the mate it repeats an equation of, and
+//! which way round a row given no sense is read.
+
+use super::*;
+use crate::one_mate::{joined, joined_as_written};
+use pncad::geom_core::linalg::{Affine3, Point3};
+
+/// What a draft's rows write.
+#[derive(Default)]
+pub(super) struct Written {
+    pub(super) mates: Vec<ProposedMate>,
+    /// [`PlacementProposal::opens`].
+    pub(super) opens: Vec<(usize, bool)>,
+    /// [`PlacementProposal::offsets_gone`].
+    pub(super) offsets_gone: Vec<Formula>,
+}
+
+/// **The mates `draft`'s `live` rows write.** The pairs of a mate that says
+/// several are made one again ([`Writer::loaded_mate`]), and a row that
+/// repeats an equation of a mate before it makes that mate finer, where the
+/// kernel has one mate for the two ([`Writer::new_row`]). A row that joins
+/// none is a mate of its own, and the door says why it may not be.
+pub(super) fn written(
+    draft: &mut DraftInputs,
+    read: Landed<'_>,
+    live: &[usize],
+) -> Result<Written, PlacementError> {
+    let mut writer = Writer {
+        draft,
+        read,
+        out: Written::default(),
+    };
+    let mut rest = live;
+    while let Some(&first) = rest.first() {
+        let rows = &writer.draft.rows;
+        let pairs = (rest.iter())
+            .take_while(|&&at| at == first || rows[at].pairs_with(&rows[first]))
+            .count();
+        let (pairs, later) = rest.split_at(pairs);
+        rest = later;
+        if rows[first].pair.is_some() {
+            writer.loaded_mate(pairs)?;
+        } else {
+            writer.new_row(first)?;
+        }
+    }
+    Ok(writer.out)
+}
+
+/// The landed pair a draft is read against, and its tolerance.
+pub(super) type Landed<'a> = (&'a Doc<ProfileProgram>, &'a Evaluation<f64>, Tol);
+
+/// Whether `rows` are the whole of one mate seated as the bundle holds it:
+/// what they are stood off by aside, so a chart on it is the bundle's.
+pub(super) fn whole_as_loaded(rows: &[&MateRow]) -> bool {
+    rows.iter().all(|row| {
+        row.as_loaded() && (row.pair.as_ref()).is_none_or(|pair| pair.count == rows.len())
+    })
+}
+
+/// [`written`], under way.
+struct Writer<'d, 'a> {
+    draft: &'d mut DraftInputs,
+    read: Landed<'a>,
+    out: Written,
+}
+
+impl Writer<'_, '_> {
+    /// Row `at`'s mate.
+    fn mate(&self, at: usize) -> Result<ProposedMate, PlacementError> {
+        self.draft.row_mate(self.read, at)
+    }
+
+    /// `mate`, read ([`Asked::read`]).
+    fn asked(&self, mate: Mate<Formula>) -> Option<Asked> {
+        self.draft.asked(self.read, mate)
+    }
+
+    /// Where the copy stands now.
+    fn stands(&self) -> Option<Affine3<f64>> {
+        let (doc, ev, _) = self.read;
+        pncad::document::SolvedPoses::of(doc, ev).relative_map(self.draft.door.placement)
+    }
+
+    /// Row `at` read with its `to` not turned, where its sense is no one's
+    /// choice yet.
+    fn unturned(&self, at: usize) -> Option<Asked> {
+        let row = &self.draft.rows[at];
+        if row.flip.is_some() || senses(row.kind).is_none() {
+            return None;
+        }
+        let plain = MateRow {
+            flip: Some(false),
+            ..row.clone()
+        };
+        let mate = self.draft.mate_of(self.read, at, &plain).ok()?.mate;
+        self.asked(mate)
+    }
+
+    /// Row `at` is read `turned`.
+    fn turn(&mut self, at: usize, turned: bool) {
+        self.draft.rows[at].opens = Some(turned);
+    }
+
+    /// Row `at` opens `turned`, which its controls then show.
+    fn open(&mut self, at: usize, turned: bool) {
+        self.turn(at, turned);
+        self.out.opens.push((at, turned));
+    }
+
+    /// **What is left of a mate the bundle holds, by its rows `pairs`**: as
+    /// the bundle holds it while all of them stand as loaded, and otherwise
+    /// its pairs made one again, a pair that no longer joins a mate of its
+    /// own.
+    ///
+    /// A pair given another entity or another sense is asked whether the one
+    /// mate still holds it; one that only its offset or a removal beside it
+    /// touches is not, so that a mate whose bodies' angles have parted since
+    /// can still be edited.
+    ///
+    /// A pair whose sense the mate did not read is read the way round it
+    /// stands: where the pairs before it put the copy while the mate is
+    /// whole, and where the copy is once a pair of it has left, whose own
+    /// sense the mate may then read.
+    fn loaded_mate(&mut self, pairs: &[usize]) -> Result<(), PlacementError> {
+        let (doc, ..) = self.read;
+        let first = pairs[0];
+        let rows: Vec<&MateRow> = pairs.iter().map(|&at| &self.draft.rows[at]).collect();
+        let whole = rows[0].mate_is_whole(&self.draft.rows);
+        let id = rows[0].loaded();
+        let stood_off = self.draft.wholes.iter().find(|off| Some(off.id) == id);
+        let as_held = whole_as_loaded(&rows)
+            && stood_off.is_none_or(WholeOffset::as_written)
+            && rows.iter().all(|row| row.as_written());
+        let stood_off = stood_off.and_then(|off| off.by.clone());
+        let held = (self.draft.door.base.constraints.iter())
+            .find(|c| Some(c.id) == id)
+            .and_then(Constraint::mate);
+        if let (Some(mate), true) = (held, as_held) {
+            self.out.mates.push(ProposedMate {
+                mate: mate.clone(),
+                rows: pairs.to_vec(),
+                says: vec![1; pairs.len()],
+                on: Vec::new(),
+                to: Vec::new(),
+            });
+            return Ok(());
+        }
+        let mut one: Option<ProposedMate> = None;
+        let mut stray = Vec::new();
+        for &at in pairs {
+            if let Some(plain) = self.unturned(at) {
+                let stands = match &one {
+                    Some(one) if whole => self.asked(one.mate.clone()).map(|one| one.stands()),
+                    _ => self.stands(),
+                };
+                if let Some(turned) = stands.and_then(|at| plain.turned_at(&at)) {
+                    if whole {
+                        self.turn(at, turned);
+                    } else {
+                        self.open(at, turned);
+                    }
+                }
+            }
+            let next = self.mate(at)?;
+            let Some(held) = one else {
+                one = Some(next);
+                continue;
+            };
+            let as_loaded =
+                (held.rows.iter().chain([&at])).all(|&at| self.draft.rows[at].as_loaded());
+            let made = if as_loaded {
+                joined_as_written(doc, &held, &next)
+            } else {
+                joined(self.read, &held, &next).ok().flatten()
+            };
+            one = Some(made.unwrap_or_else(|| {
+                stray.push(next);
+                held
+            }));
+        }
+        let mut one = one.into_iter().collect::<Vec<_>>();
+        if let (Some(by), Some(one)) = (stood_off, one.first_mut()) {
+            match self.stood_off(first, one, &by) {
+                Some(to) => one.mate.to = to,
+                None => self.out.offsets_gone.push(by),
+            }
+        }
+        self.out.mates.extend(one.into_iter().chain(stray));
+        Ok(())
+    }
+
+    /// **Row `at`, which is no pair of a mate yet**: joined to the first mate
+    /// before it that it repeats an equation of, in the first of
+    /// [`Self::ways_round`] that joins, or a mate of its own.
+    fn new_row(&mut self, at: usize) -> Result<(), PlacementError> {
+        let (doc, ..) = self.read;
+        let next = self.mate(at)?;
+        let kind = |mate: &ProposedMate| editor_core::mate::pin::side_kind(doc, &mate.mate.on);
+        // A datum's near side is a role of its own frame, and no cut.
+        let beside = (self.out.mates.iter())
+            .position(|mate| {
+                let kinds: Vec<VarKind> = [mate, &next].into_iter().filter_map(kind).collect();
+                repeat_an_equation(&kinds)
+            })
+            .filter(|_| !self.draft.datum);
+        let ways = self.ways_round(at, beside, &next);
+        for way in ways
+            .iter()
+            .copied()
+            .map(Some)
+            .chain(ways.is_empty().then_some(None))
+        {
+            if let Some(turned) = way {
+                self.turn(at, turned);
+            }
+            let next = self.mate(at)?;
+            if let Some(nth) = beside
+                && let Ok(Some(one)) = joined(self.read, &self.out.mates[nth], &next)
+            {
+                self.out.mates[nth] = one;
+                self.out.opens.extend(way.map(|turned| (at, turned)));
+                return Ok(());
+            }
+        }
+        if let Some(&turned) = ways.first() {
+            self.open(at, turned);
+        }
+        let next = self.mate(at)?;
+        self.out.mates.push(next);
+        Ok(())
+    }
+
+    /// **The ways round row `at` may be read, given no sense**, the likelier
+    /// first; empty where nothing before it says, and it reads as its kind
+    /// opens.
+    ///
+    /// Where a mate before it fixes its direction, or one struck out that
+    /// stood the copy as it is, it is the way it stands with that mate in
+    /// place. Beside the mate `beside` that it makes one mate with (`next` is
+    /// the row as it reads now), whose copy may still turn to it, two faces
+    /// open level where they look one way already and
+    /// [`Self::one_inside_the_other`] says neither, and against each other
+    /// otherwise; an axis, read off an edge that runs either way, may be read
+    /// both.
+    fn ways_round(&self, at: usize, beside: Option<usize>, next: &ProposedMate) -> Vec<bool> {
+        let (doc, _, tol) = self.read;
+        let Some(plain) = self.unturned(at) else {
+            return Vec::new();
+        };
+        let leaving = (0..at).filter(|&before| {
+            let row = &self.draft.rows[before];
+            row.struck && !row.unread && !row.incomplete()
+        });
+        let leaving = leaving.filter_map(|before| self.mate(before).ok());
+        let fixed = (self.out.mates.iter().cloned().chain(leaving)).find_map(|mate| {
+            let mate = self.asked(mate.mate)?;
+            mate.agreeing(&plain, tol)?;
+            plain.turned_at(&mate.stands())
+        });
+        if let Some(turned) = fixed {
+            return vec![turned];
+        }
+        let Some(mate) = beside.map(|nth| &self.out.mates[nth]).filter(|mate| {
+            joined_as_written(doc, mate, next).is_some()
+                || joined_as_written(doc, next, mate).is_some()
+        }) else {
+            return Vec::new();
+        };
+        let stands = self.asked(mate.mate.clone()).map(|mate| mate.stands());
+        let turned = stands.and_then(|at| plain.turned_at(&at));
+        match self.draft.rows[at].kind {
+            VarKind::Axis => {
+                let turned = turned.unwrap_or(false);
+                vec![turned, !turned]
+            }
+            _ if turned == Some(false) && !self.one_inside_the_other(at, mate) => vec![false],
+            _ => vec![true],
+        }
+    }
+
+    /// **Whether the two faces of row `at`, brought level beside the plane
+    /// mate `mate`, would put one body inside the other**: both then lie
+    /// behind one plane, so where the two faces reach over one height above
+    /// the faces `mate` holds, the copy's lies in what it meets, or slides
+    /// into it. A block's side level with the side of the plate it rests on
+    /// is above it; its back level with the wall beside it is in the wall.
+    fn one_inside_the_other(&self, at: usize, mate: &ProposedMate) -> bool {
+        self.faces_overlap(at, mate) == Some(true)
+    }
+
+    fn faces_overlap(&self, at: usize, mate: &ProposedMate) -> Option<bool> {
+        let (doc, ev, _) = self.read;
+        let row = &self.draft.rows[at];
+        let level = MateRow {
+            flip: Some(false),
+            ..row.clone()
+        };
+        let level = self.draft.mate_of(self.read, at, &level).ok()?;
+        let up = self.asked(mate.mate.clone())?.heads()?.1.get();
+        let one = joined_as_written(doc, mate, &level)?;
+        // Where the copy goes from where it is drawn.
+        let to = self.asked(one.mate)?.stands();
+        let from = self.stands()?;
+        let moved = |p: Point3<f64>| {
+            let own = from.linear.transpose() * (p - Point3::origin() - from.translation);
+            to.transform_point(Point3::origin() + own)
+        };
+        let reach = |side, moved: &dyn Fn(Point3<f64>) -> Point3<f64>| {
+            let (face, on) = row.side(side).seat(MateSeat::One)?.drawn()?;
+            let on = crate::marks::named_at(ev, on)?;
+            let edges = pncad::select::boundary_corners(ev, on, &[], face).ok()?;
+            let heights = edges.iter().flat_map(|edge| {
+                let ends = edge.ends.each_ref().map(|(_, end)| *end);
+                let closed = edge.ends[0].0 == edge.ends[1].0;
+                let round = (edge.centre.zip(closed.then_some(ends[0])))
+                    .map(|(centre, end)| (centre, (end - centre).norm()));
+                let height = |p: Point3<f64>| (moved(p) - Point3::origin()).dot(up);
+                let across = round.map(|(centre, by)| [height(centre) - by, height(centre) + by]);
+                ends.map(height)
+                    .into_iter()
+                    .chain(across.into_iter().flatten())
+            });
+            heights.fold(None, |reach: Option<[f64; 2]>, at| {
+                let [low, high] = reach.unwrap_or([at, at]);
+                Some([low.min(at), high.max(at)])
+            })
+        };
+        let [own, met] = [reach(MateSide::On, &moved)?, reach(MateSide::To, &|p| p)?];
+        let over = own[1].min(met[1]) - own[0].max(met[0]);
+        Some(over > TOUCH * (own[1] - own[0]).min(met[1] - met[0]))
+    }
+
+    /// **`mate`'s `to`, what is left of the mate row `first` is a pair of,
+    /// stood off by `by`** as the whole was: along its own direction, the
+    /// way the whole's ran. `None` where no row left runs along it. `first`
+    /// is its first row.
+    fn stood_off(
+        &self,
+        first: usize,
+        mate: &ProposedMate,
+        by: &Formula,
+    ) -> Option<RoleRead<Operand>> {
+        let (doc, ..) = self.read;
+        let kind = editor_core::mate::pin::side_kind(doc, &mate.mate.on)?;
+        let role = offset_role(kind)?;
+        let signed = if self.runs_as_the_whole(first, mate, kind)? {
+            by.clone()
+        } else {
+            negated(by).ok()?
+        };
+        let (bare, own) = read_offset(&as_mating(doc, &mate.mate).to, role);
+        let by = match own {
+            Some(own) => Formula::add(own, signed).ok()?,
+            None => signed,
+        };
+        Some(offset_read(bare, role, by))
+    }
+
+    /// Whether `mate`, of `kind`, runs the way the whole mate that its first
+    /// row `first` was a pair of ran along its own direction; `None` where it
+    /// runs along another.
+    fn runs_as_the_whole(&self, first: usize, mate: &ProposedMate, kind: VarKind) -> Option<bool> {
+        let head = &self.draft.rows[first];
+        let pair = head.pair.as_ref()?;
+        if kind == pair.kind {
+            return Some(true);
+        }
+        if pair.nth == 0 {
+            // A mate that holds a sense runs as its held pose does; in one
+            // that holds none, that pose is turned over where it is opposed.
+            return Some(holds_sense(pair.kind) || !head.flip());
+        }
+        if pair.kind != VarKind::Pivot {
+            return None;
+        }
+        // The plane a pivot's axis was cut by: along the axis or against it.
+        let (at, axis) =
+            (self.draft.rows[..first].iter().enumerate()).rfind(|(_, row)| row.pairs_with(head))?;
+        let plain = MateRow {
+            flip: Some(false),
+            ..axis.clone()
+        };
+        let axis = self.draft.mate_of(self.read, at, &plain).ok()?.mate;
+        let axis = self.asked(axis)?;
+        let plane = self.asked(mate.mate.clone())?;
+        let along = axis.heads()?.1.get().dot(plane.heads()?.1.get());
+        Some((along > 0.0) != head.flip())
+    }
+}
+
+/// How much of a face's reach two may share where they only touch.
+const TOUCH: f64 = 1e-6;
+
+/// `by` the other way: a number as the number, in its unit, and any other
+/// formula negated as it is written.
+fn negated(by: &Formula) -> Result<Formula, pncad::document::DimensionError> {
+    match by
+        .as_quantity()
+        .filter(|number| number.distribution().is_none())
+    {
+        Some(number) => Formula::literal_with_unit(-number.value(), by.dim(), number.unit()),
+        None => Formula::neg(by.clone()),
+    }
+}
+
+/// [`PlacementProposal::apart`] of `mates`.
+pub(super) fn pairs_apart(
+    draft: &DraftInputs,
+    read: Landed<'_>,
+    mates: &[ProposedMate],
+) -> Vec<(usize, f64)> {
+    let mut apart = Vec::new();
+    for mate in mates.iter().filter(|mate| mate.rows.len() > 1) {
+        let Some(whole) = draft.asked(read, mate.mate.clone()) else {
+            continue;
+        };
+        for &at in &mate.rows[1..] {
+            let pair =
+                (draft.row_mate(read, at).ok()).and_then(|pair| draft.asked(read, pair.mate));
+            let either = draft.rows[at].sense_follows();
+            let angle = pair.and_then(|pair| whole.leaves_apart(&pair, either, read.2));
+            apart.extend(angle.map(|angle| (at, angle)));
+        }
+    }
+    apart
+}

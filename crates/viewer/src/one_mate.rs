@@ -11,7 +11,7 @@
 //! held whole; the second is where only that order makes one. The editor
 //! asks it as it derives a draft's bundle, so the door only sees the one
 //! mate, and a row given no sense is read the way round it stands with the
-//! first in place ([`opened_beside`]).
+//! first in place ([`Asked::turned_at`]).
 //!
 //! # Why two do not join
 //!
@@ -22,24 +22,28 @@
 //! draft then lands: the one mate of the two that says both, or the sense
 //! that agrees where the two ask the copy to face opposite ways.
 //!
-//! What a mate means, and which pose two make, is the kernel's
-//! ([`mate_holds`], [`mate_implies`], [`finer_mate`]); this module holds
-//! no account of its own.
+//! What a mate means, which pose two make, whether one holds what another
+//! asks and whether two parts' angles agree are the kernel's
+//! ([`mate_holds`], [`mate_implies`], [`finer_mate`], [`stand_alike`]). What
+//! is said here of a kind is which directions its sense turns round
+//! ([`turned_directions`]) and what the words of [`Why`] name.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use editor_core::mate::seat::{self, Seat};
 use editor_core::mate::{
-    NoFinerMate, finer_mate, finer_written, mate_holds, mate_implies, repeat_an_equation,
+    NoFinerMate, finer_mate, finer_written, mate_holds, mate_implies, one_direction,
+    repeat_an_equation, stand_alike,
 };
-use editor_core::pose::{CutOf, PoseConstruction, PoseReadFault, PoseValue};
+use editor_core::pose::{PoseReadFault, PoseValue};
 use pncad::document::{
-    Doc, EditError, Evaluation, Formula, Mate, MateFault, Mating, NodeErrorKind, Orientation,
-    ProfileProgram, RecipeNodeId, VarKind,
+    Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSide, Mating, NodeErrorKind,
+    Orientation, ProfileProgram, RecipeNodeId, VarKind,
 };
 use pncad::geom_core::linalg::{Affine3, UnitVec3, Vec3};
 use pncad::geom_core::{Band, Tol};
+use pncad::select::EntityKind;
 
 use crate::placement::{PlacementEditor, PlacementProposal, ProposedMate, RowAt, as_mating};
 use crate::session::{PlaceTarget, Refusal, SessionOp};
@@ -85,43 +89,15 @@ fn said(one: Mating, held: &ProposedMate, by: &ProposedMate) -> ProposedMate {
     ProposedMate {
         mate: one.oriented(Orientation::IDENTITY),
         rows: held.rows.iter().chain(&by.rows).copied().collect(),
+        says: held.says.iter().chain(&by.says).copied().collect(),
         on: both(&held.on, &by.on),
         to: both(&held.to, &by.to),
     }
 }
 
-/// **The ways round `next`, a mate read in no sense, may open beside
-/// `mate`**, each whether its `to` is turned: the way it stands once the
-/// copy is seated on `mate`, the least turn from there, two faces as far
-/// from either read level. An axis is read off an edge that runs either way,
-/// so its other sense is tried too. Empty where the two make no one mate,
-/// or do not read.
-pub(crate) fn opened_beside(
-    read: Read<'_>,
-    onto: (RecipeNodeId, &PlaceTarget),
-    mate: &ProposedMate,
-    next: &ProposedMate,
-) -> Vec<bool> {
-    let (doc, ev, tol) = read;
-    let makes_one = joined_as_written(doc, mate, next).is_some()
-        || joined_as_written(doc, next, mate).is_some();
-    if !makes_one {
-        return Vec::new();
-    }
-    let asked = |mate: &ProposedMate| Asked::read(doc, ev, tol, onto, mate.mate.clone());
-    let Some((held, (on, to))) = asked(mate).and_then(|held| Some((held, asked(next)?.heads()?)))
-    else {
-        return Vec::new();
-    };
-    let turned = (held.seat.stands().linear * on.get()).dot(to.get()) < -LEVEL;
-    match editor_core::mate::pin::side_kind(doc, &next.mate.on) {
-        Some(VarKind::Axis) => vec![turned, !turned],
-        _ => vec![turned],
-    }
-}
-
-/// How nearly square to each other two directions are read as neither way
-/// round: a gesture's choice, which nothing is decided by.
+/// How nearly square two directions are taken as square, for the way a row
+/// opens and for the words a refusal takes: no mate is written or refused
+/// by it.
 const LEVEL: f64 = 1e-6;
 
 /// **What one press mends of a pair refused.**
@@ -244,6 +220,9 @@ pub enum Why {
     /// What the second reads stands at another angle to what the first reads
     /// on the copy than on what it meets, by this many radians.
     AnglesDiffer(f64),
+    /// The second reads the same entity of this side as the first, which
+    /// already holds it against another.
+    HeldAlready(MateSide, EntityKind),
     /// An axis and a plane this many radians off square, at one angle on
     /// both parts.
     OffSquare(f64),
@@ -268,19 +247,33 @@ impl core::fmt::Display for Unjoined {
         match why {
             Why::AddsNothing => write!(
                 f,
-                "{} adds nothing to where mate {} already puts the copy. Remove it, or, to check \
+                "{} adds nothing to where {} already puts the copy. Remove it, or, to check \
                  that the two also meet there, add an assertion instead",
                 Other(second, first),
-                first.mate
+                Other(first, second)
             ),
             Why::AnglesDiffer(by) => write!(
                 f,
-                "{both} can't both hold: with mate {} in place, what {} brings together stands {} \
+                "{both} can't both hold: with {} in place, what {} brings together stands {} \
                  apart, because the two parts' own angles differ. Pick others, or remove one",
-                first.mate,
+                Other(first, second),
                 Other(second, first),
                 Degrees(*by)
             ),
+            Why::HeldAlready(side, entity) => {
+                let whose = match side {
+                    MateSide::On => "of the copy",
+                    MateSide::To => "that the copy meets",
+                };
+                let what = crate::placement::entity_noun(*entity);
+                write!(
+                    f,
+                    "{both} can't both hold: {} reads the {what} {whose} that {} already holds \
+                     against another. Pick another {what}, or remove one",
+                    Other(second, first),
+                    Other(first, second)
+                )
+            }
             Why::OffSquare(by) => write!(
                 f,
                 "{both} can't be made one: the edge or axis leans {} off square to the face. Pick \
@@ -632,30 +625,48 @@ fn unjoined(
         });
     }
     let (held, by) = (asked[a].as_ref()?, asked[b].as_ref()?);
-    let differ = || held.parted_by(by).filter(|by| *by > LEVEL);
     let refused = joined(read, &mates[a], &mates[b]);
+    if let Ok(Some(_)) = refused {
+        return None;
+    }
+    let holds = mate_implies(held.poses()?, by.poses()?, band);
+    // Which way the two part: what `level` says where their angles agree, and
+    // otherwise an entity held twice, or the angles.
+    let parts = |level: Why| {
+        let alike = (by.heads()).and_then(|heads| stand_alike(held.poses()?, heads, band));
+        match (alike, held.parted_by(by)) {
+            (Some(true), _) | (_, None) => level,
+            (alike, Some(apart)) => match held_twice(tool, [&mates[a], &mates[b]]) {
+                Some((side, entity)) => Why::HeldAlready(side, entity),
+                None if alike.is_none() => Why::Undecided,
+                None => Why::AnglesDiffer(apart),
+            },
+        }
+    };
     let why = match &refused {
-        Ok(Some(_)) => return None,
+        _ if holds == Some(true) => Why::AddsNothing,
         Err(NoFinerMate::Undecided { .. }) => Why::Undecided,
         Err(NoFinerMate::NotSquare) => Why::OffSquare(held.off_square(by)?),
-        Err(NoFinerMate::Misfit { .. }) => differ().map_or(Why::Elsewhere, Why::AnglesDiffer),
+        Err(NoFinerMate::Misfit { .. }) => parts(Why::Elsewhere),
         Err(NoFinerMate::NoFinerPose { error, .. }) => match &**error {
-            NodeErrorKind::PoseDegenerate {
-                construction: PoseConstruction::Cut { cut },
-            } => match (differ(), cut) {
-                (Some(by), _) => Why::AnglesDiffer(by),
-                (None, CutOf::PlaneByPlane | CutOf::FlagByPlane) => Why::AddsNothing,
-                (None, CutOf::PlaneByAxis | CutOf::AxisByPlane) => Why::RunsAlong,
-            },
+            // The two do not cross. Of two that are parallel the first holds
+            // the direction, and their distance differs; it does not hold
+            // that of an axis along its face.
+            NodeErrorKind::PoseDegenerate { .. } => {
+                let (on, to) = by.heads()?;
+                let asks = [on, to].map(|dir| PoseValue::Direction { dir });
+                match mate_implies(held.poses()?, (&asks[0], &asks[1]), band) {
+                    Some(true) if holds.is_none() => Why::Undecided,
+                    Some(true) => parts(Why::Elsewhere),
+                    _ => parts(Why::RunsAlong),
+                }
+            }
             NodeErrorKind::PoseRead {
                 fault: PoseReadFault::NotOfTheFace { .. },
                 ..
-            } => differ().map_or(Why::RunsAlong, Why::AnglesDiffer),
+            } => parts(Why::RunsAlong),
             _ => return None,
         },
-        // No one mate, or one of the two says it: the later adds nothing
-        // where the earlier holds what it asks.
-        _ if mate_implies(held.poses()?, by.poses()?, band) == Some(true) => Why::AddsNothing,
         _ => {
             let pivot = [a, b]
                 .iter()
@@ -675,6 +686,22 @@ fn unjoined(
         pair: numbered,
         why,
     })
+}
+
+/// The side on which the two mates read one entity, and on the other two:
+/// `None` where they read none on either, or the same on both.
+fn held_twice(tool: &PlacementEditor, pair: [&ProposedMate; 2]) -> Option<(MateSide, EntityKind)> {
+    let shared = |side| {
+        let [a, b] = pair.map(|mate| &mate.rows);
+        a.iter()
+            .flat_map(|&a| b.iter().map(move |&b| (a, b)))
+            .find_map(|(a, b)| tool.rows()[a].reads_the_entity_of(&tool.rows()[b], side))
+    };
+    match [MateSide::On, MateSide::To].map(shared) {
+        [Some(entity), None] => Some((MateSide::On, entity)),
+        [None, Some(entity)] => Some((MateSide::To, entity)),
+        _ => None,
+    }
 }
 
 /// Whether `refusal` is two or more mates fixing an equation twice.
@@ -741,6 +768,23 @@ impl Asked {
         self.seat.mates().first().map(|(on, to)| (on, to))
     }
 
+    /// Where the copy stands seated on the mate alone.
+    pub(crate) fn stands(&self) -> Affine3<f64> {
+        self.seat.stands()
+    }
+
+    /// **Which way round the mate, read with its `to` not turned, stands
+    /// with the copy at `at`**: whether `to` is turned for its direction to
+    /// run the way the copy's does there. What every row given no sense
+    /// opens by. `None` where the two stand square, or the mate brings no
+    /// direction together.
+    pub(crate) fn turned_at(&self, at: &Affine3<f64>) -> Option<bool> {
+        let (on, to) = self.poses()?;
+        let (on, to) = (turned_directions(on), turned_directions(to));
+        let along = (at.linear * on.first()?.get()).dot(to.first()?.get());
+        (along.abs() > LEVEL).then_some(along < 0.0)
+    }
+
     /// **Which way round `other` agrees with this mate**: whether its
     /// `to` is turned from how `other` reads it for every pose this mate
     /// allows to hold the direction `other` asks for. `None` where this
@@ -785,7 +829,7 @@ impl Asked {
     /// that fixes none, or every one.
     pub(crate) fn heads(&self) -> Option<(UnitVec3<f64>, UnitVec3<f64>)> {
         let (on, to) = self.poses()?;
-        Some((heading(on)?, heading(to)?))
+        Some((one_direction(on)?, one_direction(to)?))
     }
 
     /// **The angle the directions `by` brings together stand apart by, with
@@ -797,7 +841,9 @@ impl Asked {
         let (on, to) = by.heads()?;
         let Some((own_on, own_to)) = self.heads() else {
             let seated = self.seat.stands().linear * on.get();
-            return Some(angle(seated, to.get()));
+            // The way round `by` is read is its row's to turn, and no
+            // difference of angle.
+            return Some(undirected(angle(seated, to.get())));
         };
         Some((angle(own_on.get(), on.get()) - angle(own_to.get(), to.get())).abs())
     }
@@ -806,8 +852,7 @@ impl Asked {
     fn off_square(&self, by: &Self) -> Option<f64> {
         let (own, _) = self.heads()?;
         let (on, _) = by.heads()?;
-        let lean = angle(own.get(), on.get());
-        Some(lean.min(core::f64::consts::PI - lean))
+        Some(lean(own, on))
     }
 
     /// **The angle a pair of this mate stands apart by where the mate stands
@@ -832,29 +877,21 @@ impl Asked {
             None => self.parted_by(pair)?,
             Some((own_on, own_to)) => {
                 let (on, to) = pair.heads()?;
-                let off = |own: UnitVec3<f64>, by: UnitVec3<f64>| {
-                    let lean = angle(own.get(), by.get());
-                    lean.min(core::f64::consts::PI - lean)
-                };
-                off(own_on, on).max(off(own_to, to))
+                lean(own_on, on).max(lean(own_to, to))
             }
         };
-        Some(if either {
-            apart.min(core::f64::consts::PI - apart)
-        } else {
-            apart
-        })
+        Some(if either { undirected(apart) } else { apart })
     }
 }
 
-/// The one direction of a pose that has one.
-fn heading(pose: &PoseValue<f64>) -> Option<UnitVec3<f64>> {
-    match pose {
-        PoseValue::Plane { normal, .. } => Some(*normal),
-        PoseValue::Axis(line) => Some(line.dir()),
-        PoseValue::Direction { dir } | PoseValue::Pivot { dir, .. } => Some(*dir),
-        PoseValue::Point { .. } | PoseValue::Flag(_) | PoseValue::Frame(_) => None,
-    }
+/// The angle between the lines two directions run along, in radians.
+fn lean(a: UnitVec3<f64>, b: UnitVec3<f64>) -> f64 {
+    undirected(angle(a.get(), b.get()))
+}
+
+/// The angle between two lines whose directions stand `turned` apart.
+fn undirected(turned: f64) -> f64 {
+    turned.min(core::f64::consts::PI - turned)
 }
 
 /// The angle between two unit vectors, in radians.
