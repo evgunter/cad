@@ -1724,14 +1724,13 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
     }
 }
 
-/// **A block cut by a bolt standing on its plate refuses its names by name**,
+/// **A block cut by a bolt standing on its plate builds, at a box too**,
 /// where the block dips into the plate and its wall crosses the bolt's foot:
-/// the cut fuses the two pieces of its tool along the foot's outline, and no
-/// table names an edge of that outline. *Breaks if* the edge pass reads a
-/// fused seam that died before the graft: the vertex pass then meets it and
-/// panics.
+/// the cut fuses the two pieces of its tool along the foot's outline, and the
+/// wall crosses edges of that outline. *Breaks if* a crossing of one has no
+/// name.
 #[test]
-fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
+fn a_block_cut_by_a_bolt_on_its_plate_builds() {
     let doc = ProfileDoc::empty_derived("a_bolt_on_its_plate", Tol::witness());
     let (doc, plate) = block(doc, (-1.0, 1.0), (-1.0, 1.0), 0.2);
     let (doc, plate) = stand(doc, plate);
@@ -1744,7 +1743,10 @@ fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
     );
     let (doc, cut) = block_in(doc, plate, ((-0.07, 0.73), (-0.4, 0.4), 0.1, 0.4));
     let (doc, less) = boolean(doc, '−', cut.into(), asm);
-    assert_refused("a bolt on its plate", &doc, less, "SharedRim");
+    let built = at_f64(&doc, less, 0).expect("the cut is named");
+    assert_eq!(built.solids, 1);
+    assert!((built.volume - 0.1704).abs() < 1e-9, "{}", built.volume);
+    assert_eq!(at_interval(&doc, less, 0), Ok(1));
 }
 
 /// The kinds of the cells of each record of `node`, sorted: `FF` a rest of two

@@ -414,3 +414,62 @@ fn a_curved_pair_that_nothing_parts_keeps_its_gap_undecided() {
     let left = left_under_a_drum(&under);
     assert!(left.contains(&apart), "{left:?}");
 }
+
+/// **A pair with a touch on record that its heights leave undecided is asked
+/// one question and is one finding**: a drum on a corner of its foot's rim,
+/// tilted so little that the far side of the rim is in the gap over the block.
+/// Red where the question of what parts the two is asked beside the question
+/// of its touches.
+#[test]
+fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
+    let tol = Tol::witness();
+    let drum = crate::test_support_fixtures::seamless_drum::<f64>(0.12, 0.5, tol);
+    // Up by five of the band's zeros across the foot, about its one corner.
+    let slope = 5.0 * band().zero() / 0.24;
+    let tilt =
+        geom_core::Affine3::rotation_about_axis(Point3::new(0.12, 0.0, 0.0), Vec3::unit_y(), slope);
+    let tilt = geom_core::test_support::rigid(&tilt, tol);
+    let drum = crate::transform_rigid(&drum, &tilt).unwrap();
+    let body = beside(&block((-0.5, 0.5), (-0.5, 0.5), (-1.0, 0.0)), &drum);
+    let face = |is: &dyn Fn(&geom::Surface<f64>) -> bool| {
+        let mut of = body.faces().map(|(f, _)| f);
+        of.find(|&f| is(body.face_surface(f).unwrap())).unwrap()
+    };
+    let wall = face(&|s| matches!(s, geom::Surface::Cylinder { .. }));
+    let top = face(&|s| {
+        matches!(s, geom::Surface::Plane { frame }
+            if frame.origin().z.abs() < 1e-12 && frame.axis().x == 0.0 && frame.axis().z > 0.9)
+    });
+    let region = Some(<f64 as crate::AtRestPolicy>::RegionLane::certified());
+    let bare = super::census_and_certify(&body, &Default::default(), band(), tol, region);
+    let held = super::self_touch::recorded(&bare);
+    assert_eq!(held.vertex_face().count(), 1, "its one corner: {bare:?}");
+    let bracket = Bracket::open();
+    let found = super::census_and_certify(&body, &held, band(), tol, region);
+    let left = bracket.finish().escalations;
+    let of_pair = |e: &&crate::ValidationError| {
+        let named = format!("{e:?}");
+        named.contains(&format!("{wall:?}")) && named.contains(&format!("{top:?}"))
+    };
+    let named: Vec<_> = found.iter().filter(of_pair).collect();
+    assert_eq!(named.len(), 1, "{found:?}");
+    let count = |name: geom_core::Predicate| {
+        let asked = left.iter().filter(|e| e.source.predicate == Some(name));
+        asked.count()
+    };
+    let stands = count(super::StandsOnRead::Stands.erased());
+    assert!(stands > 0, "the premise: the heights are left undecided");
+    assert_eq!(count(SeparatingRead::Apart.erased()), 0, "{left:?}");
+    let undecided = (found.iter())
+        .filter(|e| {
+            matches!(
+                e,
+                crate::ValidationError::CensusUndecidable {
+                    a: crate::EntityId::Face(_),
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(stands, undecided, "{found:?}");
+}
