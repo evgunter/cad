@@ -3099,7 +3099,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -3278,7 +3278,7 @@ mod undecided_text {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         }
     }
@@ -4707,7 +4707,7 @@ mod at_rest_standing {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let readings = [

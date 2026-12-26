@@ -1475,7 +1475,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: Some(predicate),
+                predicate,
                 terminal_sliver: false,
             },
         };
@@ -1521,7 +1521,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let limb = || SsiError::CertificateLimb {
