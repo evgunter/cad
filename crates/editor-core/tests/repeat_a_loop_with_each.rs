@@ -517,9 +517,9 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
     let key = p.profile.0.to_string();
     let doctored = crate::wire::doctored(&text, |v| {
         let loops = &mut v["snapshot"]["nodes"][key.as_str()]["Profile"]["loops"];
-        let square = loops[0]["Rectangle"]["centre"][0].clone();
+        let square = loops[0]["Drawn"]["Rectangle"]["centre"][0].clone();
         let hole = loops[1]["Each"]["body"]["Circle"]["centre"][0].clone();
-        loops[0]["Rectangle"]["centre"][0] = hole;
+        loops[0]["Drawn"]["Rectangle"]["centre"][0] = hole;
         loops[1]["Each"]["body"]["Circle"]["centre"][0] = square;
     });
     match editor_core::load(&doctored, Tol::witness()) {

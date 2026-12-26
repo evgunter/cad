@@ -1596,6 +1596,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Drawn",
     "Each",
     "Ellipse",
     "Rectangle",

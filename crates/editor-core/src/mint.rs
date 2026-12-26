@@ -1202,10 +1202,10 @@ mod tests {
         );
     }
 
-    const PIN_NODE: &str = "1:5477de21201adbb2";
-    const PIN_FIRST: &str = "2:3e43cddf2fab65c3";
-    const PIN_LAST: &str = "6:3bf5529b4bc59ddb";
-    const PIN_CHAIN: &str = "3bf5529b4bc59ddb606975d29e455c523039e6fb80bd22d4f640ee472e351c5f";
+    const PIN_NODE: &str = "1:86735457ec01b362";
+    const PIN_FIRST: &str = "2:c04b93d4430d882e";
+    const PIN_LAST: &str = "6:a17edc3e2147d6c8";
+    const PIN_CHAIN: &str = "a17edc3e2147d6c8fb3452cc2f7bd484f78f22ec3a8e3b654471dc3d7dc2cf8a";
 
     const LEN: VarKind = VarKind::Length;
 

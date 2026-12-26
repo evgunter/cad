@@ -816,9 +816,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0xe785_4e83_9028_8efc),
-    ("1e-6", 0x525b_6f96_b13f_30f0),
-    ("least", 0xfd69_3e39_96ed_43a5),
+    ("1e-9", 0x648d_8d84_6438_24cb),
+    ("1e-6", 0xc7d9_8fa5_dcc2_df44),
+    ("least", 0x2619_e1da_c238_bce5),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -942,6 +942,11 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// that says what its mates say: the corpus's one such bundle has none,
 /// so its `Debug` gains `finer: None`. With that text struck out, the old
 /// pin holds at each of the three ε.
+///
+/// RE-PINNED when a profile's list came to hold entries (`LoopEntry`): a
+/// profile's mint preimage spells each loop as drawn, so its id moved and
+/// every later one. With an entry spelled as its bare loop, the old pin
+/// holds at each of the three ε.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).

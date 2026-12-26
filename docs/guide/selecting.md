@@ -52,7 +52,7 @@ let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() });
@@ -166,7 +166,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(
@@ -336,7 +336,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(
@@ -409,7 +409,8 @@ let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let footprint = |x0: f64, y0: f64, x1: f64, y1: f64| ProfileProgram {
     loops: vec![
         LoopProgram::polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
     ],
     ids: Vec::new(),
     on: None,

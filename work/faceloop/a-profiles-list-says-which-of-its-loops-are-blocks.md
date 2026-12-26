@@ -2,10 +2,11 @@
 id: a-profiles-list-says-which-of-its-loops-are-blocks
 kind: unit
 title: An entry of a profile's loops is a drawn loop or a block of one, and the vocabulary's loop is only ever drawn
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-26
 branch: faceloop/loop-entries
 parent: a-profile-on-a-face-holds-that-faces-outline-or-a-hole
 ---
@@ -38,3 +39,12 @@ another entry that is no loop of the vocabulary.
 
 **Single, style**, letter M: a change of types that the compiler checks, whose
 risk is a match arm that lumps two cases together.
+
+## Closed
+
+2026-12-26. `ProfileProgram::loops` holds `LoopEntry`
+(`crates/editor-core/src/program.rs`): `Drawn(LoopProgram)`, or `Each` with its
+index and the `LoopProgram` it repeats. A drawn loop goes into a list with
+`.into()`. `LoopEntry` is one of the document's vocabularies, so the census of
+their members reads it too. `structure` had only tests as callers; they ask
+`partition`, whose pieces are now readable (`ProfilePartition::pieces`).
