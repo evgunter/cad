@@ -722,3 +722,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11280 is reviewed: approve with fixes**, no MAJOR, 5 MINOR. The cure held over 108,000 members of whole questions and leaves `f64` as it was. One part of its bound does nothing and goes; four statements are mended. The orchestrator reads the delta and merges.
 - PR 11288 makes `topo`'s tests compile on main again (PR 11100 and PR 11230 crossed).
 - The debug panic's cause: `k_stats::straddle` does not mark two bounds on one number as held at a point, so at `f64` they pass for a reading over a box.
+
+2026-12-26, 00:59Z
+
+- **PR 11268, the ladders' group 3, is reviewed: approve with fixes**, no MAJOR, 2 MINOR. One refusal of a body without a point had moved and comes back. The two attempts of `face_interiors_meet` never contradicted on planes; nobody has tried them on cylinders and spheres, and the lane does so before the merge.
+- SPLICE: at least ten more slow rows of `sweep` meet the panic of PR 11053.
