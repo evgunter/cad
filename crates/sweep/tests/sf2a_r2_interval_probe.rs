@@ -6,32 +6,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::interval::p2;
 use geom::Surface;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Real, Tol};
-use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::ExtrudeSide;
-use sweep::{Extrusion, extrude};
+use sweep::test_support::corners;
 use topo::{Body, ChartMove};
 
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<Interval> {
-    let lp = bulge_loop(
-        pts.iter()
-            .map(|&(x, y)| (p2(x, y), Interval::from_f64(0.0)))
-            .collect(),
-    );
-    let profile = Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
-        .validate(Tol::witness())
-        .expect("a polygon is a valid profile");
-    extrude(
-        &profile,
-        Extrusion::straight(Interval::from_f64(h), ExtrudeSide::Along),
-        Tol::witness(),
-    )
-    .expect("a polygon extrudes")
-    .body
-    .into_body()
+    sweep::test_support::prism(corners(pts), Interval::from_f64(h), Tol::witness())
 }
 
 /// The door at `T = Interval`, on a box: every corner solve, every

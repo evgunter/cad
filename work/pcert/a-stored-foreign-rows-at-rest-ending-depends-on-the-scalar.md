@@ -66,3 +66,23 @@ fit's, or a defect), whatever check reads it first.
 
 E4's lane relabel (`minted_refusal`) reads only the mint's own fresh
 image, so a stored row never ends "not yet"; the row above pins that.
+
+## Read 2026-12-26 (nothing run)
+
+Why check 3 does not refuse first at `Interval`: it does not run there.
+`projected::run_projected_checks` runs `schedule_residuals` only where
+`T::WITNESS` is `Witness::Inexact`; its `Exact` arm takes no samples and
+goes straight to check 4.
+
+Check 4 does measure the miss. `envelope_verdict` hands `PassedEnvelope::at`
+the largest of the placement offset and `largest_sampled_miss`, and answers
+`ResidualExceeded` where a measured miss is past the band, so the refusal in
+the table rests on a measured point of the pair and not on a loose bound
+alone. But it names the refusal by the envelope's terms (`over_a_channel`,
+else `named`), and `PcurveCheck::routing` sends every `EnvelopeTerm` to
+`Unsized::Bound`, whose comment is "a loose bound contradicts nothing
+stored". So the measured evidence is dropped when the check is named.
+
+That puts the place to change in `envelope_verdict`'s decided arm: what it
+names, or an ending that reads that the miss was measured. All of the lanes
+that decide through it share it. Which ending is owed stays the question.
