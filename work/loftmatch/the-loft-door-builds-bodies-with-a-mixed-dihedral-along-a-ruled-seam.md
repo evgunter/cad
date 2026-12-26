@@ -2,11 +2,13 @@
 id: the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam
 kind: issue
 title: The loft door builds bodies with a mixed dihedral along a ruled seam, which tier 3 refuses
-status: dispatched
+status: closed
 opened: 2026-12-14
+closed: 2026-12-26
 priority: P1
 cost: H
 branch: loftmatch/turning-seam-build
+pr: 10888
 ---
 
 
@@ -24,19 +26,19 @@ them as `LoftError::NotFinished` carrying only `MixedDihedral` findings.
 seam, and that sign genuinely changes:
 
 - `crates/sweep/tests/pinned_corners_at_the_loft_door.rs:398`
-  `a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_cap`:
+  `a_tilted_d_whose_arc_rows_step_back_builds_with_its_rim_ended_where_its_wall_turns`:
   bottom arc edge, +1.0 → −0.17.
 - `crates/sweep/tests/pinned_corners_at_the_loft_door.rs:445`
-  `a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns`:
+  `a_tight_bend_tube_sweeps_from_any_start`:
   the middle section's ruled creases, −0.54 → 0 → +0.54. A
   piecewise-ruled kink is convex on the outside of the bend and concave
   on the inside.
 - `crates/sweep/tests/pinned_corners_at_the_loft_door.rs:634`
-  `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`,
+  `a_tilted_circle_elbow_just_clear_of_its_tangent_builds`,
   and `:732` `an_elbow_reads_alike_from_every_spelling`: the rim arc,
   +0.41 → −0.27 → +0.81, where the axis passes close to the circle.
 - `crates/sweep/tests/degree1_loft_slabs.rs`
-  `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`:
+  `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`:
   seams between sub-walls of one smooth arc. These are G1 at every
   section row and crease up to about 4.7° between rows, a defect of the
   loft's construction rather than of the input
@@ -74,7 +76,7 @@ deliberately folded construction.
 
 The same refusal, met by a person twice.
 
-- **Three sections** (PR 9820's lane): a circle of radius 1 in 6 arcs, a regular hexagon of circumradius 1, and a square of side 2 drawn with 2 added points, all started at -3π/4. The counts agree, the skin builds, and the body is refused at rest with `MixedStations::Sign { convex: 7, concave: 6 }`, four times. To reproduce, set the hexagon's radius to 1.0 in `three_sections_of_different_counts_come_to_one` (`crates/editor-core/tests/a_loft_refusal_asks_for_what_the_loop_can_take.rs`), whose 0.7 avoids it. A probe over radii 0.7 to 2.0, four start angles and four orders built all 16 at 0.7, and at every other radius some order was refused (perhaps not all by this arm).
+- **Three sections** (PR 9820's lane): a circle of radius 1 in 6 arcs, a regular hexagon of circumradius 1, and a square of side 2 drawn with 2 added points, all started at -3π/4. The counts agree, the skin builds, and the body is refused at rest with `MixedStations::Sign { convex: 7, concave: 6 }`, four times. To reproduce, set the hexagon's radius to 1.0 in `three_sections_of_different_counts_come_to_one` (`crates/editor-core/tests/a_loft_refusal_asks_for_what_the_loop_can_take.rs`), whose 0.7 avoids it (the file left the tree; `git show f89a44d0aeb:<that path>` has it). A probe over radii 0.7 to 2.0, four start angles and four orders built all 16 at 0.7, and at every other radius some order was refused (perhaps not all by this arm).
 - **Two sections, by following the loft's own advice** (drive, 2026-12-23, main `0561d22df`): a 40 × 30 mm rectangle and a circle of radius 8 mm, 10 mm apart, the circle written as a split circle of 4 arcs. At phase 0 it is refused; at -135° it builds. The advice could give the phase that meets the other section's first corner.
 
 The message names no edge, no phase and no twist, and "clearly creased or clearly smooth" is nothing a person can aim for by moving a section. A circle to a hexagon to a square is an ordinary duct, which weighs against the remedy that only refuses.
@@ -194,3 +196,40 @@ is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
   (`work/embedsmooth/a-creases-sign-that-jumps-at-a-knot-is-unread-or-mixed-by-the-offset-between-two-knots.md`).
   Only the second is a finding, so whatever asks for the cut has to ask on
   both.
+
+## Built (2026-12-24, `loftmatch/turning-seam-build`)
+
+- **One operation cuts**, `topo::construction::Construct::part_at_changes`,
+  after `geom_brep::WedgeWalk::changes` has told flat from fold and pinch
+  on the whole edge. The loft hands it every rim on a cap, and every seam
+  and interior rim that is not a row of both its walls. A fold and a pinch
+  refuse as `MatchError::WallsFold`.
+- **The table above holds in the kernel**, and so does the model's whole
+  range, every 15 degrees. The two places at -30 degrees are 0.15624 and
+  0.05338 of the strut from the circle, in closed form as built. A turn
+  that leaves a strut's end does so with a body on each side of it, down to
+  1e-12 of a degree, and beside the pinch flat, pinch and fold follow each
+  other within 1e-8 of a degree.
+- **The circle, hexagon and square: no seam turns.** At v-degree 1 the four
+  edges are sides of the hexagon, where the slab below meets the slab
+  above. Every order of the three builds at 0.7 and at 1.0. At v-degree 2
+  the seams turn, some of them twice.
+- **Square, circle, square at v-degree 2 does not turn.** Its seams touch
+  flat at the circle and come back convex, so no vertex belongs there:
+  `work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.
+- **The witnesses above build**: the tilted D, the tight bend and the
+  elbows. More elbows turn than were known: the sine along a rim falls
+  below zero beside the axis at every tilt, which the edge whole had left
+  undecided and unmarked. The refined arc's body builds with its creased
+  seams, so nothing refuses LATHE's defect any more
+  (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
+
+Left: `work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`,
+`work/loftmatch/tier-3-passes-a-fold-once-its-edge-is-cut-there.md` and
+`work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`.
+
+## Closed
+
+PR 10888. A flat turn ends the edge, and a fold or a pinch refuses
+(`crates/sweep/README.md`, "A seam that turns"). Other doors are
+`only-a-lofts-edges-end-where-their-faces-turn`.

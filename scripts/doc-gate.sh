@@ -331,7 +331,7 @@
 # THE SIBLING AXIS, ANSWERED AT THE SAME TIME AND BY MEASUREMENT:
 # `#[cfg(not(debug_assertions))]`. Banked as a cost question — "covering
 # it means a `--release` doc pass" — it is not one, because THAT PASS
-# WOULD READ NOTHING. Measured on the pinned toolchain (1.97.0,
+# WOULD READ NOTHING. Measured on rustc (1.97.0,
 # 2026-09-04): cargo passes no `-C debug-assertions` to rustdoc at all,
 # so `cargo doc --release` skips the `not` half exactly as dev does; and
 # rustdoc IGNORES the flag handed to it directly, where rustc under it

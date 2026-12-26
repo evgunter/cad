@@ -62,7 +62,7 @@ fn certify_pair(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5 * (t0 + t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -228,7 +228,7 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
     let alpha = 0.5f64;
     let cone = Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let (h, slant) = (0.7, g / alpha.cos());
     let rows: [(&str, Surface<f64>, Curve3<f64>, f64); 7] = [

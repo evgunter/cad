@@ -45,6 +45,9 @@ pub struct DocDiff {
     /// Nodes whose label was added, removed, or changed, in the order
     /// [`Self::nodes`] uses.
     pub labels: Vec<RecipeNodeId>,
+    /// Whether the product slot reads another variable, or one where the
+    /// other document delivers none.
+    pub product_changed: bool,
 }
 
 impl DocDiff {
@@ -57,6 +60,7 @@ impl DocDiff {
             && !self.metadata_changed
             && !self.appearance_changed
             && self.labels.is_empty()
+            && !self.product_changed
     }
 }
 
@@ -126,6 +130,7 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
             metadata_changed: self.metadata != other.metadata,
             appearance_changed: self.appearance != other.appearance,
             labels,
+            product_changed: self.product != other.product,
         }
     }
 }

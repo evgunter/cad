@@ -135,9 +135,11 @@ pub enum LineageError {
 
 /// **One op's lineage** (D1): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
-/// is held by itself. The carry lands a record on held cells unread, relying on each image being on its input
-/// cell's carrier and holding its old interior; an op that writes new
-/// geometry under kept keys hands its input's geometry over
+/// is held by itself. The carry lands a record on held cells unread,
+/// relying on each image being on its input cell's carrier and holding its
+/// old interior, except that a point touch on an edge or a face that the op
+/// grew ([`Self::grew`]) is read, since that edge's end may own it; an op
+/// that writes new geometry under kept keys hands its input's geometry over
 /// ([`Self::from_source`]), and the carry then reads every image that
 /// does not hold its cell's geometry. Where the result does not hold a
 /// cell no row names, the lineage does not cover it and the carry
@@ -148,6 +150,9 @@ pub struct Lineage {
     fusions: Fusions,
     merged: BTreeMap<Cell, Cell>,
     joins: Vec<EdgeJoin>,
+    /// Cells of the result that took others in, where the fates are stated
+    /// in the result's own cells ([`Self::with_grown`]).
+    grown: BTreeSet<Cell>,
     meeting: MintedBacking,
     glues: bool,
     source: Option<SourceGeometry>,
@@ -160,6 +165,7 @@ impl Default for Lineage {
             fusions: Fusions::new(LineageRows::Fusions),
             merged: BTreeMap::new(),
             joins: Vec::new(),
+            grown: BTreeSet::new(),
             meeting: MintedBacking::Refused,
             glues: false,
             source: None,
@@ -272,6 +278,25 @@ impl Lineage {
         self
     }
 
+    /// The lineage of an op that states its fates in the result's own cells,
+    /// past its merges and joins, `grown` the cells that those took others
+    /// into.
+    #[must_use]
+    pub(crate) fn with_grown(mut self, grown: impl IntoIterator<Item = Cell>) -> Self {
+        self.grown.extend(grown);
+        self
+    }
+
+    /// **Whether the op grew `cell` into `image`**: whether `image` holds
+    /// more than `cell` did, a cell that a join or a merge took others into,
+    /// or a larger cell than `cell` ([`larger`]).
+    pub(crate) fn grew(&self, cell: Cell, image: Cell) -> bool {
+        larger(image, cell)
+            || self.grown.contains(&image)
+            || self.merged.values().any(|&by| by == image)
+            || self.joins.iter().any(|j| Cell::Edge(j.kept) == image)
+    }
+
     /// The lineage read through `fusions`, the vertex fusions the op
     /// made before its merges and joins: each image a fusion killed is
     /// the vertex that survives every fusion after it, read on through
@@ -322,6 +347,13 @@ impl Lineage {
 
     pub(crate) fn glues(&self) -> bool {
         self.glues
+    }
+
+    /// The faces the op's merges took others into: each grew past the face
+    /// it was. An edge a join grew needs no such list, since an edge that
+    /// took in part of what the op made bounds a face the op made.
+    pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.merged.values().map(|&by| self.joined(by))
     }
 
     /// `cell`'s fate: its row, else held by itself.
@@ -397,6 +429,17 @@ impl Fate {
     pub(crate) fn removes(&self) -> bool {
         matches!(self, Self::Removed)
     }
+}
+
+/// Whether `image` is a cell of more dimensions than `cell`, so that it took
+/// `cell` in: an edge a vertex, or a face an edge or a vertex.
+pub(crate) fn larger(image: Cell, cell: Cell) -> bool {
+    let dimension = |c: Cell| match c {
+        Cell::Vertex(_) => 0,
+        Cell::Edge(_) => 1,
+        Cell::Face(_) => 2,
+    };
+    dimension(image) > dimension(cell)
 }
 
 /// One cell's geometry, as keys: what the carry compares an image
@@ -506,6 +549,33 @@ impl SourceGeometry {
         self.cells
             .get(&cell)
             .is_some_and(|s| Shape::of(result, image).as_ref() == Some(s))
+    }
+
+    /// Whether `piece`, a cell of `result`, is the same kind of cell as
+    /// input cell `cell` on the same carrier, however bounded.
+    pub(crate) fn on_carrier_of<T: geom_core::Real>(
+        &self,
+        cell: Cell,
+        piece: Cell,
+        result: &crate::Body<T>,
+    ) -> bool {
+        match (self.cells.get(&cell), Shape::of(result, piece)) {
+            (Some(Shape::Vertex(a)), Some(Shape::Vertex(b))) => *a == b,
+            (Some(Shape::Edge(a, _)), Some(Shape::Edge(b, _))) => *a == b,
+            (
+                Some(Shape::Face {
+                    surface: a,
+                    sense: of_a,
+                    ..
+                }),
+                Some(Shape::Face {
+                    surface: b,
+                    sense: of_b,
+                    ..
+                }),
+            ) => *a == b && *of_a == of_b,
+            _ => false,
+        }
     }
 }
 
@@ -1175,6 +1245,37 @@ impl Minted<FaceKey> {
         let mut list = Self::new(LineageRows::FaceDivisions);
         rows.into_iter().try_for_each(|row| list.push(row))?;
         Ok(list)
+    }
+}
+
+/// Each edge of `body` with a `SplitEdge` record → the edge it was
+/// split from: the records as they stand, taken before a kill (a merge's
+/// or a join's) drops the killed edges' ([`record_killed_lineage`]).
+pub(crate) fn split_records<T: geom_core::Real>(
+    body: &crate::body::Body<T>,
+) -> BTreeMap<EdgeKey, EdgeKey> {
+    body.edges()
+        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
+        .collect()
+}
+
+/// Writes into `lineage` each of the `killed` edges that held a record
+/// in `split_from` ([`split_records`], taken before the kills), with the
+/// edge it was split from. An edge recorded twice names one parent: a
+/// body holds one record per edge.
+pub(crate) fn record_killed_lineage(
+    lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    split_from: &BTreeMap<EdgeKey, EdgeKey>,
+    killed: impl IntoIterator<Item = EdgeKey>,
+) {
+    for gone in killed {
+        if let Some(&from) = split_from.get(&gone) {
+            let earlier = lineage.insert(gone, from);
+            debug_assert!(
+                earlier.is_none_or(|e| e == from),
+                "{gone:?} recorded with two parents ({earlier:?}, {from:?})"
+            );
+        }
     }
 }
 

@@ -30,8 +30,9 @@ fn foot(run: SurfaceProjectionRun<f64>) -> Option<SurfaceProjection<f64>> {
 
 /// **On a folded wall the door answers the sheet the point is on, and
 /// both sheets once the radius reaches the other.** A point of the upper
-/// sheet at `u = 0.8`: the one-seed projection reads the lower sheet
-/// (the row's own check). Within a hundredth of the gap the door answers
+/// sheet at `u = 0.8`: the run from the nearest place of the seed
+/// grid reads the lower sheet (the row's own check), and the projection,
+/// which asks this door, the point's own. Within a hundredth of the gap the door answers
 /// one foot, the point's own chart point. Within twice the gap it
 /// answers two, the second on the lower sheet. The same holds with the
 /// lower sheet's chart cut into 400 cells, which moves the seed grid and
@@ -55,11 +56,17 @@ fn a_folded_walls_point_is_answered_on_its_own_sheet() {
         };
         let (u, v) = (0.8, 0.3);
         let p = wall.eval(u, v);
-        let seeded = wall.project(p).best.unwrap();
+        let (su, sv) = wall.project_seed(p);
+        let seeded = wall.project_from_seed(p, su, sv).best.unwrap();
         assert!(
             seeded.distance > 0.5 * gap,
             "the fixture ({dense} cuts): the seed grid's foot is on the far sheet, {:e} m off",
             seeded.distance
+        );
+        let projected = wall.project(p).best.unwrap();
+        assert!(
+            (projected.u - u).abs() <= 1e-9 && (projected.v - v).abs() <= 1e-9,
+            "{dense} cuts: the projection is on the point's own sheet: {projected:?}"
         );
         let near = wall.invert_within(p, 0.01 * gap, foot).unwrap();
         assert!(near.unsettled.is_empty(), "every leaf settles");
@@ -374,5 +381,132 @@ fn a_wall_far_longer_than_the_radius_is_answered() {
             && (foot.v - 0.5).abs() < 1e-9
             && (foot.distance / (0.5 * r) - 1.0).abs() < 1e-6,
         "the foot is the arc's middle, half a radius away: {foot:?}"
+    );
+}
+
+/// A wall across `x ∈ [-1, 1]` and up `z ∈ [0, 1]`, its half-width and its
+/// distance from the origin one quadratic of height through 1, `middle`
+/// and 1: a barrel's.
+fn barrel_wall(middle: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let rows = [(1.0, 0.0), (middle, 0.5), (1.0, 1.0)];
+    geom::NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        [1.0, -1.0]
+            .iter()
+            .flat_map(|x| rows.map(|(w, z)| Point3::new(x * w, w, z)))
+            .collect(),
+        vec![1.0; 6],
+    )
+    .unwrap()
+}
+
+/// **A point on a wall's middle line is answered whichever way Newton
+/// rounds it.** The line is `u = 1/2`, the first edge the chart is cut at.
+/// On points a rounding or two off it the run ends an ulp across, where
+/// only the cell on the point's own side holds the foot. Every point is
+/// answered with one foot, its own, at heights inside a cell and at
+/// `v = 1/2`, where four cells meet.
+///
+/// Red against: a floor cell proved to hold one foot held to its own edges
+/// (each of these walls loses a point: its cell is reported, and no foot
+/// answered).
+#[test]
+fn a_foot_newton_rounds_across_a_cells_edge_is_answered() {
+    for (middle, v, m) in [(1.6, 0.12, 0), (1.55, 0.5, 1)] {
+        let wall = barrel_wall(middle);
+        for k in -2..=2 {
+            let on = wall.eval(0.5, v);
+            let ulp = (-55_f64).exp2();
+            let p = Point3::new(
+                on.x + f64::from(k) * ulp,
+                on.y,
+                on.z + f64::from(m) * 4.0 * ulp,
+            );
+            let read = wall.invert_within(p, 1e-8, foot).unwrap();
+            let [one] = read.feet.as_slice() else {
+                panic!("{middle}, {v}, {k}, {m}: one foot: {read:?}");
+            };
+            assert!(
+                read.unsettled.is_empty()
+                    && one.distance <= BAND
+                    && (one.u - 0.5).abs() <= 1e-12
+                    && (one.v - v).abs() <= 1e-12,
+                "{middle}, {v}, {k}, {m}: the point's own foot: {read:?}"
+            );
+        }
+    }
+}
+
+/// **How far outside its cell a run may end and still answer it.** The
+/// point's foot is `5e-13` of the chart inside the cell past `u = 1/2`,
+/// past `v = 1/2`, or past both, and the reading moves where each run
+/// ended.
+///
+/// - Moved `1e-12` back, across the edge or across the corner, the
+///   foot is the cell's, and is answered once.
+/// - Where every run ends a millionth of the chart past its end, which is
+///   more than the chart tells apart, the cell is reported.
+/// - A run that ends just outside a cell that can still be cut answers
+///   nothing of it, since the foot there may be the next cell's: with the
+///   first run put just past the end of the chart, the foot is still the
+///   point's own.
+///
+/// Red against: no slack at the floor, or slack along one direction only
+/// (the first); a slack of half the chart (the second); the floor's slack
+/// at every depth (the third).
+#[test]
+fn a_run_ends_in_its_cell_to_what_the_chart_tells_apart() {
+    let wall = barrel_wall(1.6);
+    let inside = 5e-13;
+    let moved = |[du, dv]: [f64; 2]| {
+        move |run| {
+            foot(run).map(|f| SurfaceProjection {
+                u: f.u + du,
+                v: f.v + dv,
+                ..f
+            })
+        }
+    };
+    for toward in [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]] {
+        let at = toward.map(|t| if t == 0.0 { 0.3 } else { 0.5 + t * inside });
+        let p = wall.eval(at[0], at[1]);
+        let near = wall
+            .invert_within(p, 1e-8, moved(toward.map(|t| -1e-12 * t)))
+            .unwrap();
+        assert!(
+            near.unsettled.is_empty()
+                && near.feet.len() == 1
+                && (near.feet[0].u - at[0]).abs() <= 2e-12
+                && (near.feet[0].v - at[1]).abs() <= 2e-12,
+            "{toward:?}: across the edge by less than the chart tells apart: {near:?}"
+        );
+    }
+    let p = wall.eval(0.7, 0.3);
+    let past = |run| foot(run).map(|f| SurfaceProjection { u: 1.0 + 1e-6, ..f });
+    let far = wall.invert_within(p, 1e-8, past).unwrap();
+    assert!(
+        far.feet.is_empty() && !far.unsettled.is_empty(),
+        "every run past the end of the chart: {far:?}"
+    );
+    // Flat, so the whole chart is one proved cell.
+    let wall = barrel_wall(1.0);
+    let p = wall.eval(0.3, 0.3);
+    let first = std::cell::Cell::new(true);
+    let read = wall
+        .invert_within(p, 1e-8, |run| {
+            let own = foot(run)?;
+            let u = if first.replace(false) {
+                1.0 + 1e-12
+            } else {
+                own.u
+            };
+            Some(SurfaceProjection { u, ..own })
+        })
+        .unwrap();
+    assert!(
+        read.unsettled.is_empty() && read.feet.len() == 1 && (read.feet[0].u - 0.3).abs() <= 1e-12,
+        "past a cell that can still be cut: {read:?}"
     );
 }

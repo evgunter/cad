@@ -30,9 +30,9 @@ use core::f64::consts::PI;
 use pncad::sweep::ExtrudeSide;
 
 use pncad::authoring::{p2, p3, polygon, v3, validated};
-use pncad::geom_core::{RigidMotion, Tol};
-use pncad::prelude::{Open, Start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, ValidatedProfile};
+use pncad::geom_core::Tol;
+use pncad::prelude::{Start, start};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane, ValidatedProfile};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::splitting::{SplitPart, split};
 use pncad::topo::{AtRestBody, Body, BooleanResult, EdgeDescription};
@@ -89,9 +89,9 @@ fn c_outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
         winding,
         p,
     };
-    let (start, outer_end) = (at(ro, C_GAP), at(ro, -C_GAP));
+    let (outer_start, outer_end) = (at(ro, C_GAP), at(ro, -C_GAP));
     let (inner_start, inner_end) = (at(ri, -C_GAP), at(ri, C_GAP));
-    Open.at(start)
+    start(outer_start)
         .arc_to(about(ArcSweep::Ccw, outer_end), tol)
         .expect("the C's outer arc")
         .line_to(inner_start, tol)
@@ -120,23 +120,24 @@ fn glyph_c<S: Scalar>(tol: Tol) -> Glyph<S> {
 /// and 0.1, the stems running tangent into it: 2 · 0.03 +
 /// (π/2)(0.2² − 0.1²).
 fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
-    let outline = Open
-        .at(p2::<S>(-0.2, 0.25))
+    let outline = start(p2::<S>(-0.2, 0.25))
         .line_to(p2(-0.2, -0.05), tol)
         .expect("the U's outer left flank")
         .tangent()
-        .tangent_arc_to(p2(0.2, -0.05), tol)
+        .arc_to(End { p: p2(0.2, -0.05) }, tol)
         .expect("the outer bowl")
-        .continue_to(p2(0.2, 0.25), tol)
+        .tangent()
+        .line_to(p2(0.2, 0.25), tol)
         .expect("the outer right flank")
         .line_to(p2(0.1, 0.25), tol)
         .expect("the right serif")
         .line_to(p2(0.1, -0.05), tol)
         .expect("the inner right flank")
         .tangent()
-        .tangent_arc_to(p2(-0.1, -0.05), tol)
+        .arc_to(End { p: p2(-0.1, -0.05) }, tol)
         .expect("the inner bowl")
-        .continue_to(p2(-0.1, 0.25), tol)
+        .tangent()
+        .line_to(p2(-0.1, 0.25), tol)
         .expect("the inner left flank")
         .line_to(Start, tol)
         .expect("the left serif closes the U")
@@ -178,10 +179,7 @@ fn tool<S: Scalar>(plane: SketchPlane<S>, outline: ConstructedLoop<S>, tol: Tol)
     let profile = validated(plane, vec![outline], tol).expect("a glyph validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: S::from_f64(2.0 * DEPTH),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(2.0 * DEPTH), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude a glyph")
@@ -191,7 +189,7 @@ fn tool<S: Scalar>(plane: SketchPlane<S>, outline: ConstructedLoop<S>, tol: Tol)
 
 /// The xy sketch plane at height `z`.
 fn level<S: Scalar>(z: f64) -> SketchPlane<S> {
-    SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z)))
+    SketchPlane::xy_at(p3(0.0, 0.0, z))
 }
 
 /// The scene's bodies.
@@ -222,10 +220,7 @@ fn tilted_cut<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> (Body<S>, Body<S>) {
 pub fn build<S: Scalar>(tol: Tol) -> Cut<S> {
     let cylinder = extrude(
         &disc::<S>(tol),
-        Extrusion::Distance {
-            depth: S::from_f64(H),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(H), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude cylinder")
@@ -370,7 +365,7 @@ fn walls(cut: &Cut<f64>, tol: Tol) {
     // pocket is held to the scene's own oracle: it removes the glyph's
     // area × DEPTH from its half, inside the certified bracket, at tier 3.
     // The scene still engraves the whole cylinder before it cuts
-    // (`work/cleavetail/tilted-cut-scene-can-engrave-after-the-cut.md`).
+    // (`work/demos/tilted-cut-scene-can-engrave-after-the-cut.md`).
     let engrave = |at: &str, half: &AtRestBody<f64>, plane: SketchPlane<f64>, glyph: Glyph<f64>| {
         let removed = glyph.area * DEPTH;
         let engraved = try_subtract(half, &tool(plane, glyph.outline, tol), tol)

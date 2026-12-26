@@ -23,11 +23,18 @@ An answering attempt holds no escalation (ERROR-DESIGN E6, Ev on PR 9097): each 
 
 The band reading and the one-sided test both edit `solid_contain`'s `edge_meets`: the first owns the gap, the second the span reading.
 
+### Out now, in the order they land
+
+1. `attempts/ladder-sites`, part 2 of the kept rungs (part 1 landed as PR 10501).
+2. `attempts/band-reading` (PR 10504), then `attempts/curved-edge-sign`.
+3. `attempts/pair-walk` (PR 10503), then `attempts/on-demand` (PR 10525): a ray's vertices and edge ends, read only where the count reaches them.
+4. `attempts/meet-records-its-answer`, which replaces `attempts/found-roads` (PR 10859), and `attempts/link-readings`, each on its own.
+5. `attempts/loft-prunes`: the three searches that keep every cut or united loft from certifying (`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64`), by the on-demand lane while PR 10525 waits.
+
 ### Then, in order
 
-1. `a-ray-reads-vertices-and-edge-ends-its-count-never-reaches`, stacked on the one-sided test.
-2. `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect`, on the band reading, the one-sided test and 1: the door's loud check.
-3. `a-parted-leaf-panics-once-its-known-causes-are-closed`, on the readers above and on causes that other tracks hold.
+1. `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect`, on the band reading and on-demand: the door's loud check.
+2. `a-parted-leaf-panics-once-its-known-causes-are-closed`, on the readers above and on causes that other tracks hold.
 
 ### Tail
 

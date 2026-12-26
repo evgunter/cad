@@ -1,0 +1,323 @@
+//! **Each search of a Boolean names the candidates that stand in it**
+//! ([`geom_core::k_stats::read_candidate`]): small operands, with the
+//! names their searches leave written out. A candidate that an operation
+//! builds from, and whose search answers it clear, would leave a drive's
+//! leaf nothing to tell it from a witness that builds otherwise.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use geom_core::k_stats::Bracket;
+use geom_core::{Point3, Tol, Vec3};
+use sweep::test_support::{
+    ball_poled_z, brick, corners, extruded, finished, prism_on, sketch_from_axes,
+};
+use topo::AtRestBody;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+type Range = (f64, f64);
+
+const UNIT: Range = (0.0, 1.0);
+
+fn block(x: Range, y: Range, z: Range) -> AtRestBody<f64> {
+    finished("a block", brick::<f64>(x, y, z, tol()), tol())
+}
+
+fn ball(r: f64, at: (f64, f64, f64)) -> AtRestBody<f64> {
+    let at = Vec3::new(at.0, at.1, at.2);
+    finished("a ball", ball_poled_z(r, at, tol()), tol())
+}
+
+/// A triangular prism along `y`, its ridge down at `(0.5, z)`.
+fn tent(z: f64, y: Range) -> AtRestBody<f64> {
+    let plane = sketch_from_axes(
+        Point3::new(0.0, y.1, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        tol(),
+    );
+    let sides = corners(&[(0.5, z), (0.8, z + 0.5), (0.2, z + 0.5)]);
+    finished("a tent", prism_on(plane, sides, y.1 - y.0, tol()), tol())
+}
+
+/// A rod of radius `0.5` through the origin, three long, along `x` or `z`.
+fn rod(along_x: bool) -> AtRestBody<f64> {
+    let (at, u, v) = if along_x {
+        ((-1.5, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    } else {
+        ((0.0, 0.0, -1.5), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+    };
+    let plane = sketch_from_axes(
+        Point3::new(at.0, at.1, at.2),
+        Vec3::new(u.0, u.1, u.2),
+        Vec3::new(v.0, v.1, v.2),
+        tol(),
+    );
+    let circle = crate::line_contact_support::circle((0.0, 0.0), 0.5, 0.3);
+    finished("a rod", extruded(plane, vec![circle], 3.0, tol()), tol())
+}
+
+/// Candidates by search, each search's in the order read.
+type Named = BTreeMap<&'static str, Vec<[u32; 2]>>;
+
+/// The candidates that `run` leaves standing, and the ones it leaves
+/// unread or undecided.
+fn named(run: impl FnOnce()) -> [Named; 2] {
+    let bracket = Bracket::open();
+    run();
+    let mut out = [Named::new(), Named::new()];
+    for mark in bracket.finish().marks {
+        if let Some((read, pair)) = mark.candidate() {
+            let list = &mut out[usize::from(!read.answered())];
+            list.entry(mark.site.name).or_default().push(pair);
+        }
+    }
+    out
+}
+
+/// **What stands in a union's searches**: a face resting on another, a
+/// ball touching a face, a block crossing one, a ridge resting in a face
+/// and running past it, two equal rods crossing, and two blocks apart or
+/// one inside the other, which leave no search a pair that stands. Red
+/// where a search that finds something answers it clear.
+#[test]
+fn a_unions_searches_name_the_candidates_that_stand() {
+    let unit = || block(UNIT, UNIT, UNIT);
+    let inner = (0.25, 0.75);
+    type Names = &'static [(&'static str, &'static [[u32; 2]])];
+    let rows: [(&str, _, _, Names); 8] = [
+        (
+            "resting",
+            unit(),
+            block(inner, inner, (1.0, 2.0)),
+            &[
+                ("bool_glue_pairs", &[[0, 1]]),
+                (
+                    "bool_reduce_edge_faces",
+                    &[
+                        [0, 0],
+                        [1, 0],
+                        [2, 0],
+                        [3, 0],
+                        [4, 0],
+                        [5, 0],
+                        [6, 0],
+                        [7, 0],
+                    ],
+                ),
+            ],
+        ),
+        (
+            "touching",
+            unit(),
+            ball(0.25, (0.5, 0.5, 1.25)),
+            &[
+                ("bool_point_touch_pairs", &[[0, 0]]),
+                ("bool_reduce_edge_faces", &[[0, 0]]),
+            ],
+        ),
+        (
+            "crossing",
+            unit(),
+            block((-1.0, 2.0), inner, (0.5, 2.0)),
+            &[(
+                "bool_reduce_edge_faces",
+                &[
+                    [9, 2],
+                    [11, 2],
+                    [13, 4],
+                    [14, 4],
+                    [0, 3],
+                    [2, 3],
+                    [12, 5],
+                    [15, 5],
+                ],
+            )],
+        ),
+        (
+            "a ridge in a face",
+            unit(),
+            tent(1.0, inner),
+            &[
+                (
+                    "bool_reduce_edge_faces",
+                    &[[0, 0], [2, 0], [3, 0], [6, 0], [8, 0]],
+                ),
+                ("bool_settle_in_face", &[[3, 0]]),
+            ],
+        ),
+        (
+            "a ridge past a face",
+            tent(1.0, (-0.25, 1.25)),
+            unit(),
+            &[
+                (
+                    "bool_reduce_edge_faces",
+                    &[
+                        [3, 2],
+                        [9, 4],
+                        [8, 2],
+                        [8, 4],
+                        [10, 2],
+                        [10, 4],
+                        [12, 2],
+                        [12, 4],
+                        [13, 2],
+                        [13, 4],
+                    ],
+                ),
+                ("bool_reduce_lying_in", &[[3, 0], [3, 0]]),
+                ("bool_settle_in_face", &[[3, 0]]),
+            ],
+        ),
+        (
+            "rods",
+            rod(true),
+            rod(false),
+            &[
+                ("bool_node_pairs", &[[2, 3], [3, 2]]),
+                (
+                    "bool_reduce_edge_faces",
+                    &[
+                        [2, 2],
+                        [3, 3],
+                        [6, 2],
+                        [7, 2],
+                        [8, 3],
+                        [9, 3],
+                        [10, 2],
+                        [11, 2],
+                        [12, 3],
+                        [13, 3],
+                        [2, 2],
+                        [3, 2],
+                        [6, 2],
+                        [6, 3],
+                        [7, 2],
+                        [8, 2],
+                        [8, 3],
+                        [9, 2],
+                        [10, 3],
+                        [11, 3],
+                        [12, 3],
+                        [13, 3],
+                    ],
+                ),
+                ("bool_section_pairs", &[[2, 2], [2, 3], [3, 2], [3, 3]]),
+            ],
+        ),
+        ("apart", unit(), block((5.0, 6.0), UNIT, UNIT), &[]),
+        ("inside", unit(), block(inner, inner, inner), &[]),
+    ];
+    for (label, a, b, stand) in &rows {
+        let [names, unread] = named(|| {
+            topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        });
+        let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
+        assert_eq!(names, stand, "{label}");
+        // Two cylinders whose axes cross have no reading of a tangency. The
+        // ball is narrower than the block: one as wide touches the planes of
+        // its walls, over them, and how such a touch is read ends on a margin
+        // of ε itself, in band or not as it rounds.
+        let open: Named = match *label {
+            "rods" => Named::from([("bool_glue_pairs", vec![[2, 2], [2, 3], [3, 2], [3, 3]])]),
+            _ => Named::new(),
+        };
+        assert_eq!(unread, open, "{label}: unread");
+    }
+}
+
+/// **A face resting along a wall that it is tangent to stands in the
+/// glue's search**: a rod and a block whose side touches it down a line, and
+/// one a tenth clear of it, which leaves nothing. Red where a pair found
+/// tangent, which the glue holds, is answered clear.
+#[test]
+fn a_tangency_that_the_glue_finds_stands_in_its_search() {
+    let glued = |gap: f64| {
+        let wall = (0.5 + gap, 1.5);
+        let block = block(wall, (-1.0, 1.0), (-0.5, 0.5));
+        let [mut names, _] = named(|| {
+            let _ = topo::union(&rod(false), &block, tol());
+        });
+        names.remove("bool_glue_pairs")
+    };
+    assert_eq!(glued(0.1), None, "clear of it");
+    assert_eq!(glued(0.0), Some(vec![[3, 5]]), "tangent to it");
+}
+
+/// **A touch that the band does not decide is unread in the search for
+/// point touches**: a ball over a face at a gap between the band's zero and
+/// its escalation. What was asked is superseded there, so no escalation
+/// says it: the candidate's name is all that does. Red where the pair is
+/// answered clear.
+#[test]
+fn a_point_touch_in_the_band_is_unread() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let unit = block(UNIT, UNIT, UNIT);
+    let over = ball(0.5, (0.5, 0.5, 1.5 + gap));
+    let [_, unread] = named(|| {
+        let _ = topo::union(&unit, &over, tol());
+    });
+    assert_eq!(unread.get("bool_point_touch_pairs"), Some(&vec![[0, 0]]));
+}
+
+/// **A fold names the members it judged to meet**: the first two of three
+/// blocks share a wall, and the third's hull meets both and the block
+/// neither. Red where a judgement that glues is answered clear, or where
+/// one that finds two members apart is named.
+#[test]
+fn a_fold_names_the_members_that_meet() {
+    let members = [
+        block(UNIT, UNIT, UNIT),
+        block((1.0, 2.0), UNIT, UNIT),
+        ball(0.6, (2.45, 1.45, 1.45)),
+    ];
+    let members: Vec<topo::NaryMember<'_, f64>> = members
+        .iter()
+        .map(|body| topo::NaryMember { body, rank: 0 })
+        .collect();
+    let mut judged = 0;
+    let [names, _] = named(|| {
+        let run = topo::nary_boolean(
+            topo::NaryOp::Union,
+            &members,
+            topo::SweepStrategy::Realized,
+            tol(),
+        );
+        assert!(matches!(run.end, topo::NaryEnd::Built), "the fold builds");
+        judged = run.judgements.len();
+    });
+    assert_eq!(judged, 2, "the pairs whose hulls meet are judged");
+    assert_eq!(
+        names.get("nary_judged_pairs"),
+        Some(&vec![[0, 1]]),
+        "the pair that meets, and not the one apart"
+    );
+}
+/// **Two solids that touch stand in the search for solids that may meet**,
+/// by the faces that touch; two apart leave it nothing. Red where either
+/// search answers a pair it does not certify clear.
+#[test]
+fn a_separation_names_the_solids_it_does_not_part() {
+    let solids_that_stand = |at: f64| {
+        let corner = block((at, at + 1.0), (at, at + 1.0), (at, at + 1.0));
+        let both = topo::union(&block(UNIT, UNIT, UNIT), &corner, tol()).expect("they unite");
+        let topo::BooleanResult::Body(both) = both else {
+            panic!("a union of two blocks is a body");
+        };
+        let body = both.body;
+        let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
+        assert_eq!(solids.len(), 2, "two solids");
+        let separation = topo::SolidSeparation::of(&body, tol()).expect("boxes");
+        let mut meet = false;
+        let [names, _] = named(|| meet = separation.certify(solids[0], solids[1]).is_err());
+        (meet, names.into_keys().collect::<Vec<_>>())
+    };
+    let searches = vec!["separation_solid_faces", "separation_solid_pair"];
+    assert_eq!(solids_that_stand(1.0), (true, searches), "corner to corner");
+    assert_eq!(solids_that_stand(1.5), (false, vec![]), "apart");
+}

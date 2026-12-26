@@ -459,9 +459,7 @@ fn count(tally: &mut Tally, pair: &Pair, said: &Said) {
 ///   where nothing else answers;
 /// - each class refuses no more than its share ([`Class`]), so a listed
 ///   refusal that spreads to pairs it should settle shows;
-/// - two spans clear of each other refuse on the budget alone, one pair of a
-///   run at most: a short span against a long one can spend it
-///   (`work/cpair/the-curve-pair-walk-halves-its-two-pieces-in-turn-whichever-reach-holds-the-slack.md`).
+/// - two spans clear of each other never refuse.
 ///
 /// Red where the parts beside a run go unread, where a part that comes back
 /// to its cut's point is read there as the cut alone, and where the nets are
@@ -490,7 +488,7 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
     println!("{beside} meetings beside a run; read, refused: {tally:?}");
     let (read, refused) = tally[&Class::Clear];
     assert!(
-        refused <= 2.max(read / 50),
+        refused == 0,
         "{refused} of {read} clear pairs refused ({})",
         fuzz::replay()
     );

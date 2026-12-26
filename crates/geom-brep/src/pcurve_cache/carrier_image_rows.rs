@@ -565,8 +565,8 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
 
 /// **The foot path stays on the sheet of a folded wall its carrier lies
 /// on** (C2). A carrier across the upper sheet of [`folded_wall`], from
-/// `u = 0.8` back to `u = 0.55`: the wall's nearest point by the
-/// projection's one seed lands on the lower sheet at its start and at
+/// `u = 0.8` back to `u = 0.55`: a run from the seed grid's nearest
+/// place lands on the lower sheet at its start and at
 /// others of its points (the row's own check), and the image follows the
 /// upper one, holding the carrier to the band.
 ///
@@ -581,21 +581,17 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
     let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
     let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
-    let jumps = (0..=64)
-        .filter(|i| {
-            let p = carrier.eval(f64::from(*i) / 64.0);
-            wall.project(p)
-                .best
-                .is_some_and(|foot| foot.distance > 0.5 * gap)
-        })
-        .count();
-    let start_jumps = wall
-        .project(carrier.eval(0.0))
-        .best
-        .is_some_and(|foot| foot.distance > 0.5 * gap);
+    let jumps_at = |t: f64| {
+        let p = carrier.eval(t);
+        let (u, v) = wall.project_seed(p);
+        let foot = wall.project_from_seed(p, u, v).best;
+        foot.is_some_and(|foot| foot.distance > 0.5 * gap)
+    };
+    let jumps = (0..=64).filter(|&i| jumps_at(f64::from(i) / 64.0)).count();
+    let start_jumps = jumps_at(0.0);
     assert!(
         jumps > 0 && start_jumps,
-        "the fixture folds: the projection's own seed reads the lower sheet at the carrier's \
+        "the fixture folds: the seed grid's nearest place reads the lower sheet at the carrier's \
          start and at {jumps} of its points"
     );
     let image = FittedLane::<f64>::certified()
@@ -942,7 +938,7 @@ fn a_periodic_carriers_image_is_on_its_own_knots() {
         gap <= band().zero(),
         "the image holds the carrier: {gap:e} m"
     );
-    let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()))
+    let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band())
         .unwrap_or_else(|e| panic!("rest images the carrier: {e:?}"));
     assert!(
         bits(&rest) == bits(&minted),
@@ -1730,7 +1726,9 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
         Point3::new(on.x, 0.2, on.z + lift),
         geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
     );
-    let seeded = wall.project(line.eval(0.1)).best.unwrap().distance;
+    let (u, v) = wall.project_seed(line.eval(0.1));
+    let seeded = wall.project_from_seed(line.eval(0.1), u, v);
+    let seeded = seeded.best.unwrap().distance;
     assert!(
         seeded > 5.0 * lift,
         "the fixture: the seed grid's foot is on the far sheet, {seeded:e} m off"
@@ -2036,8 +2034,7 @@ fn every_lane_carries_where_an_image_stopped() {
             panic!("case {case}, the mint: {minted:?}")
         };
         assert!(holds(stop, case), "case {case}, the mint: {stop:?}");
-        let rest =
-            crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()));
+        let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band());
         let Err(PlaneNurbsRefusal::WallImage(at_rest)) = rest else {
             panic!("case {case}, rest: {rest:?}")
         };
@@ -2142,6 +2139,7 @@ fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
     let run = |distance: f64, along: [Along<f64>; 2], stop: ProjectionStop| SurfaceProjectionRun {
         stop,
         iterations: 3,
+        nearest: false,
         best: Some(SurfaceProjection {
             u: 0.0,
             v: 0.5,
@@ -2246,6 +2244,7 @@ fn a_pressed_run_whose_fall_is_no_number_is_no_foot() {
         let run = SurfaceProjectionRun {
             stop: ProjectionStop::Zero,
             iterations: 3,
+            nearest: false,
             best: Some(SurfaceProjection {
                 u: 0.0,
                 v: 0.5,

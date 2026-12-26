@@ -29,7 +29,7 @@ PR 6449 settled `Azimuth` (a windowed read, which keeps `Sym` folding and docume
 ## `Conic::angle_of` by hand
 
 The hand-written `w.dot(axis.cross(u_ref)).atan2(w.dot(u_ref))` reads of a point on a conic appear in production at:
-- `topo/src/boolean/rim_wedge.rs` `locus_param` (waits on PR 6443 and stage 3 of the placement decision);
+- ~~`topo/src/rim_wedge.rs` `locus_param`~~ gone (`boxfinish/a-rims-cuts-have-an-order`), its `floor` with it;
 - `topo/src/ring_path.rs` (two; `CircleArc` is being repointed by `the-frame-carries-every-placement-reading`, so take what remains after it lands);
 - `sweep/src/blend/surgery.rs`;
 - `geom-brep/src/curve_face/circle_torus.rs`;

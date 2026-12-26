@@ -5,12 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Point3;
-use geom_core::{Point2, Tol};
-use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::ExtrudeSide;
-use sweep::test_support::finished;
-use sweep::{Extrusion, extrude};
+use geom_core::Tol;
+use sweep::test_support::{corners, finished};
 use topo::AtRestBody;
 
 use crate::common::differential::{Verdict, judged};
@@ -20,20 +16,11 @@ fn tol() -> Tol {
 }
 
 fn zprism(pts: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
-    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0));
-    let lp = bulge_loop(pts.iter().map(|&(a, b)| (Point2::new(a, b), 0.0)).collect());
-    let p = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
-    let prism = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+    finished(
+        "the prism",
+        sweep::test_support::prism_at(corners(pts), z.0, z.1 - z.0, tol()),
         tol(),
     )
-    .unwrap()
-    .body;
-    finished("the prism", prism, tol())
 }
 
 fn hull(mut p: Vec<(f64, f64)>) -> Vec<(f64, f64)> {

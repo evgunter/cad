@@ -266,7 +266,8 @@ impl Stop {
 /// went unmet, at the width the enclosure states.
 #[derive(Clone, Copy, Debug)]
 pub struct MassMeasurement<T: Real> {
-    /// The volume and area enclosures: midpoints and half-widths
+    /// The volume and area it reached: the closed forms' sum beside the
+    /// quadrature's enclosure, and the numbers to report
     /// ([`MassProperties`]).
     pub enclosure: MassProperties<T>,
     /// Why the measurement stopped.
@@ -276,11 +277,10 @@ pub struct MassMeasurement<T: Real> {
 impl<T: Real> MassMeasurement<T> {
     /// **The enclosure as a number**: where the measurement met its
     /// resolution ([`Stop::Met`]), the enclosure the measured surface met
-    /// it at;
-    /// otherwise the stop it reached instead. A reader taking the
-    /// midpoint as THE volume reads it through this, so a bracket that
-    /// stopped short is never read as a number met. Python's
-    /// `MassMeasurement.met()` is this.
+    /// it at; otherwise the stop it reached instead. A reader taking
+    /// [`MassProperties::volume`] as THE volume reads it through this, so
+    /// a bracket that stopped short is never read as a number met.
+    /// Python's `MassMeasurement.met()` is this.
     ///
     /// # Errors
     ///
@@ -357,20 +357,58 @@ impl Open {
     }
 }
 
+/// **One end of a volume as a claim reads it**: a reading at the scalar,
+/// which keeps its expression, and how far past it the end lies, a bound,
+/// which joins the margin's allowance.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ClaimEnd<U> {
+    at: U,
+    past: f64,
+}
+
+impl<U> ClaimEnd<U> {
+    /// The end `past` beyond `at`: `NaN` for a refused enclosure's.
+    pub(crate) const fn new(at: U, past: f64) -> Self {
+        Self { at, past }
+    }
+}
+
 /// **A volume enclosure as a claim reads it**: its ends, and what a move
 /// of the boundary's points by less than ε changes the volume by
 /// ([`super::boundary_change`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClaimReading<U> {
     /// The enclosure's lower end.
-    pub(crate) lo: U,
+    pub(crate) lo: ClaimEnd<U>,
     /// Its upper end.
-    pub(crate) hi: U,
+    pub(crate) hi: ClaimEnd<U>,
     /// What a move changes, from above, as this round measures the area.
     pub(crate) change: f64,
     /// The least that a later round could put [`Self::change`] at: the
     /// same bound at the area's lower end.
     pub(crate) least_change: f64,
+}
+
+impl<U> ClaimReading<U> {
+    /// The same reading with its two ends read by `read`.
+    pub(crate) fn read_by<V>(self, read: impl Fn(U) -> V) -> ClaimReading<V> {
+        ClaimReading {
+            lo: ClaimEnd::new(read(self.lo.at), self.lo.past),
+            hi: ClaimEnd::new(read(self.hi.at), self.hi.past),
+            change: self.change,
+            least_change: self.least_change,
+        }
+    }
+}
+
+impl ClaimReading<Interval> {
+    /// The volume's two ends, each added outward, for a report.
+    pub(crate) fn volume(&self) -> (f64, f64) {
+        use geom_core::interval::{certified_hi, certified_lo};
+        // from_f64: concrete — an f64 bound, as its point
+        let end = |end: ClaimEnd<Interval>| end.at + Interval::from_f64(end.past);
+        (certified_lo(end(self.lo)), certified_hi(end(self.hi)))
+    }
 }
 
 /// **A claim on a volume**, as [`Settle::AtMost`], [`Settle::AtLeast`]
@@ -547,7 +585,8 @@ fn reads(read: &Result<geom_core::Decided, Indeterminate>, sign: Sign) -> bool {
 }
 
 /// Whether `margin` is decided as one of `signs`, asked as a probe that
-/// steers the walk and is no question of the body: off the log, under
+/// steers the walk or finds what a refusal is told
+/// ([`Claim::holds_at`]), and is no question of the body: off the log, under
 /// ledger row F63 (`docs/predicate-dimension-audit.md`).
 #[expect(
     clippy::disallowed_methods,
@@ -560,6 +599,24 @@ fn probe_reads<U: Decide, A: geom_core::MarginTerms>(
 ) -> bool {
     let read = geom_core::k_stats::unlogged("F63", || claim_sign(name, margin));
     signs.iter().any(|sign| reads(&read, *sign))
+}
+
+/// **The margin a relation is read on**: how far the volume's `end` is on
+/// the claim's side of what it may reach, less `less`. The end's bound and
+/// `less` are one allowance, their sum rounded by `round` to the side its
+/// reader needs.
+fn room<U: Decide>(
+    op: RelOp,
+    (bound, tolerance): (U, U),
+    end: ClaimEnd<U>,
+    less: f64,
+    round: fn(f64, f64) -> f64,
+) -> (U, f64) {
+    let (measure, past) = match op {
+        RelOp::Le => ((bound + tolerance) - end.at, end.past),
+        RelOp::Ge => (end.at - (bound - tolerance), -end.past),
+    };
+    (measure, round(less, past))
 }
 
 /// **A relation read off a volume enclosure**, `δ` what a move changes:
@@ -580,13 +637,14 @@ fn relation_step<U: Decide>(
     tolerance: U,
     name: geom_core::Predicate,
 ) -> Step {
-    // How far a volume is on the claim's side of what it may reach.
-    let room = |volume: U| {
-        Margin::sign_of(match op {
-            RelOp::Le => (bound + tolerance) - volume,
-            RelOp::Ge => volume - (bound - tolerance),
-        })
+    let room = |end: ClaimEnd<U>, less: f64, round: fn(f64, f64) -> f64| {
+        let (measure, less) = room(op, (bound, tolerance), end, less, round);
+        Margin::sign_of(measure).less(less)
     };
+    // A margin shown on the claim's side is charged from above, and one
+    // shown off it from below.
+    let above = geom_core::interval::add_up;
+    let below = |a: f64, b: f64| -geom_core::interval::add_up(-a, -b);
     let (worst, best) = match op {
         RelOp::Le => (read.hi, read.lo),
         RelOp::Ge => (read.lo, read.hi),
@@ -595,14 +653,14 @@ fn relation_step<U: Decide>(
         Err(cause) if cause.margin.is_invalid() => Some(*cause),
         _ => None,
     };
-    let holds = claim_sign(name, room(worst).less(read.change));
+    let holds = claim_sign(name, room(worst, read.change, above));
     if let Some(cause) = poisoned(&holds) {
         return Step::Poisoned(cause);
     }
     if reads(&holds, Sign::Positive) || reads(&holds, Sign::Zero) {
         return Step::Settled(true);
     }
-    let fails = claim_sign(name, room(best).less(-read.change));
+    let fails = claim_sign(name, room(best, -read.change, below));
     if let Some(cause) = poisoned(&fails) {
         return Step::Poisoned(cause);
     }
@@ -611,10 +669,10 @@ fn relation_step<U: Decide>(
     }
     let least = read.least_change;
     Step::Open(Open {
-        may_hold: !probe_reads(name, room(best).less(least), &[Sign::Negative]),
+        may_hold: !probe_reads(name, room(best, least, below), &[Sign::Negative]),
         may_fail: !probe_reads(
             name,
-            room(worst).less(-least),
+            room(worst, -least, above),
             &[Sign::Positive, Sign::Zero],
         ),
     })
@@ -650,45 +708,50 @@ impl Claim<Interval> {
     /// What the claim would hold at, read off the enclosure and change it
     /// was left open at.
     ///
-    /// The number is offered to be typed back, where it is added to its
-    /// bound again and read against the same enclosure, so it is widened
-    /// until that sum, rounded against the claim, still clears.
-    pub(crate) fn holds_at(self, (lo, hi): (f64, f64), change: f64) -> HoldsAt {
-        use geom_core::interval::{certified_hi, certified_lo};
+    /// The number is offered to be typed back, so it is widened until the
+    /// margin that [`relation_step`] would read with it ([`room`]) decides
+    /// that the claim holds.
+    pub(crate) fn holds_at(self, read: ClaimReading<Interval>) -> HoldsAt {
+        use geom_core::interval::{add_up, certified_hi, certified_lo};
         // from_f64: concrete — an f64 bound, as its point
         let at = Interval::from_f64;
-        // The least `t` at or past `from`, going up, that `room(t)` clears.
-        let widened = |from: f64, room: &dyn Fn(Interval) -> Interval| {
+        let zero = Interval::zero();
+        // The least `t` at or past `from`, going up, that `op` holds with.
+        let widened = |from: f64, op: RelOp, terms: &dyn Fn(Interval) -> (Interval, Interval)| {
+            let end = match op {
+                RelOp::Le => read.hi,
+                RelOp::Ge => read.lo,
+            };
             let mut t = at(from);
             // By what it is short, and after that by twice the rounding left.
             for by in [1.0, 2.0, 2.0, 2.0, 2.0] {
-                let short = certified_lo(room(t));
-                if short >= 0.0 {
+                let (measure, less) = room(op, terms(t), end, read.change, add_up);
+                let margin = Margin::sign_of(measure).less(less);
+                if probe_reads(self.name, margin, &[Sign::Positive, Sign::Zero]) {
                     break;
                 }
-                t = at(certified_hi(t - at(short) * at(by)));
+                let room = measure - at(less);
+                let short = certified_lo(room);
+                // A margin that only touches zero is short by its rounding.
+                t = at(certified_hi(if short < 0.0 {
+                    t - at(short) * at(by)
+                } else {
+                    t + at(certified_hi(room))
+                }));
             }
             certified_hi(t)
         };
-        let (volume_lo, volume_hi, change) = (at(lo), at(hi), at(change));
         match self.kind {
-            ClaimKind::Relation {
-                op: RelOp::Le,
-                bound,
-                ..
-            } => HoldsAt::Tolerance(widened(0.0, &|t| (bound + t) - volume_hi - change)),
-            ClaimKind::Relation {
-                op: RelOp::Ge,
-                bound,
-                ..
-            } => HoldsAt::Tolerance(widened(0.0, &|t| volume_lo - (bound - t) - change)),
+            ClaimKind::Relation { op, bound, .. } => {
+                HoldsAt::Tolerance(widened(0.0, op, &|t| (bound, t)))
+            }
             // Each end moved out from the one claimed.
             ClaimKind::Range {
                 lo: least,
                 hi: most,
             } => HoldsAt::Range {
-                lo: -widened(-certified_lo(least), &|t| volume_lo + t - change),
-                hi: widened(certified_hi(most), &|t| t - volume_hi - change),
+                lo: -widened(-certified_lo(least), RelOp::Ge, &|t| (-t, zero)),
+                hi: widened(certified_hi(most), RelOp::Le, &|t| (t, zero)),
             },
         }
     }
@@ -733,14 +796,14 @@ mod tests {
     use geom_core::Real;
     use geom_core::interval::Interval;
 
-    use super::{Claim, ClaimReading, HoldsAt, Open, Settle, Step};
+    use super::{Claim, ClaimEnd, ClaimReading, HoldsAt, Open, Settle, Step};
 
     /// The enclosure `[lo, hi]` of a body whose volume a move changes by
     /// at most `change` at this round and by `least` at the finest.
     fn e(lo: f64, hi: f64, (change, least): (f64, f64)) -> ClaimReading<f64> {
         ClaimReading {
-            lo,
-            hi,
+            lo: ClaimEnd::new(lo, 0.0),
+            hi: ClaimEnd::new(hi, 0.0),
             change,
             least_change: least,
         }
@@ -781,15 +844,22 @@ mod tests {
     /// which answer alike off exact numbers.
     fn step(claim: Claim<f64>, reading: ClaimReading<f64>) -> Step {
         let at = Interval::from_f64;
-        let lifted = claim.read_by(at).step(ClaimReading {
-            lo: at(reading.lo),
-            hi: at(reading.hi),
-            change: reading.change,
-            least_change: reading.least_change,
-        });
         let plain = claim.step(reading);
+        let lifted = claim.read_by(at).step(reading.read_by(at));
         assert_eq!(plain, lifted, "f64 and Interval");
+        let held = claim.step(half_beside(reading));
+        assert_eq!(plain, held, "the end as a bound past a closed sum");
         plain
+    }
+
+    /// `reading`'s ends held as a quadrature's beside half the volume.
+    fn half_beside(reading: ClaimReading<f64>) -> ClaimReading<f64> {
+        let beside = |end: ClaimEnd<f64>| ClaimEnd::new(0.5, end.at - 0.5);
+        ClaimReading {
+            lo: beside(reading.lo),
+            hi: beside(reading.hi),
+            ..reading
+        }
     }
 
     /// **A relation holds where every moved body does, fails where every
@@ -893,29 +963,33 @@ mod tests {
     }
 
     /// **What a claim would hold at, it holds at**: typed back, the
-    /// tolerance or the range decides the claim on the enclosure it was
-    /// read from, and the tolerance 1% short of it does not.
+    /// tolerance or the range decides the claim on the reading it was told
+    /// off, whole or a quadrature beside a closed sum, and the tolerance 1%
+    /// short of it does not. The numbers are of no common grid, so each
+    /// sum rounds.
     #[test]
     fn a_claim_holds_at_what_it_is_told_it_would() {
         let at = Interval::from_f64;
-        let (lo, hi, change) = (0.1 + 1e-9, 0.1 + 3e-9, 7e-9);
-        let read = e(lo, hi, (change, change));
-        for (claim, again) in [
-            (at_most(0.1, 0.0), at_most as fn(f64, f64) -> Claim<f64>),
-            (at_least(0.1, 0.0), at_least),
-        ] {
-            let HoldsAt::Tolerance(t) = claim.read_by(at).holds_at((lo, hi), change) else {
-                panic!("a relation is told a tolerance")
-            };
-            assert_eq!(step(again(0.1, t), read), Step::Settled(true), "{t:e}");
-            assert_ne!(step(again(0.1, 0.99 * t), read), Step::Settled(true));
+        let step =
+            |claim: Claim<f64>, read: ClaimReading<f64>| claim.read_by(at).step(read.read_by(at));
+        for i in 0..2_000 {
+            let x = 0.1 + f64::from(i) * 1.7e-3;
+            let whole = e(x + 1e-9, x + 3e-9, (7e-9, 7e-9));
+            for read in [whole, half_beside(whole)] {
+                let told = |claim: Claim<f64>| claim.read_by(at).holds_at(read.read_by(at));
+                for again in [at_most as fn(f64, f64) -> Claim<f64>, at_least] {
+                    let HoldsAt::Tolerance(t) = told(again(x, 0.0)) else {
+                        panic!("a relation is told a tolerance")
+                    };
+                    assert_eq!(step(again(x, t), read), Step::Settled(true), "{x}: {t:e}");
+                    assert_ne!(step(again(x, 0.99 * t), read), Step::Settled(true));
+                }
+                let HoldsAt::Range { lo, hi } = told(contains(x, x)) else {
+                    panic!("a containment is told a range")
+                };
+                assert_eq!(step(contains(lo, hi), read), Step::Settled(true), "{x}");
+            }
         }
-        let HoldsAt::Range { lo: l, hi: h } =
-            contains(0.1, 0.1).read_by(at).holds_at((lo, hi), change)
-        else {
-            panic!("a containment is told a range")
-        };
-        assert_eq!(step(contains(l, h), read), Step::Settled(true));
     }
 
     /// **A budget under one reading, or not finite, is refused before

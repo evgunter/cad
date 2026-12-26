@@ -19,16 +19,14 @@ not traced, and no open row holds it:
 - `chart_singularity_in_span` (3 builds, `f64` clean): a holed plate
   chamfered all round; the enclosure spans to the far end of the span
   against a band whose zero is 5e-324.
-- `split_join_frame_axis` (2): a split through a reflex corner or a
-  vertex; a ±2.5e-14 tie against a band no enclosure fits.
 - `link_offset_tie` (5; 2 `f64`-clean): a `gap` measure on real bodies,
   margin `Invalid`.
 - `mate_slides_independent` (1 `f64`-clean), `path_corner_reach_arc`
   (1: an angle reduced by a `floor` whose enclosure straddles a
   branch), `kc_sphere_on_axis` (1: a gate that passes only Zero).
-- Standing that differs at `Sym` with a build at `f64`: Split 7
-  (`OrderEscalated`), Measure 3 (`MeasureUnsupported`, "gap", nothing
-  logged), Profile 2, Union 1, Datum 1.
+- Standing that differs at `Sym` with a build at `f64`: Measure 3
+  (`MeasureUnsupported`, "gap", nothing logged), Profile 2, Union 1,
+  Datum 1.
 - Read off the `Sym` path (the shape report records no decision of
   them; which door reads them is not traced):
   `chart_singularity_in_span`, `curve_pair_pose_clear`,
@@ -41,5 +39,5 @@ sense), and the band fixtures (`mate_chart_pole`, `plane_eq_offset`,
 the band on purpose. The loft's `CarrierWeightNotAPoint` is
 `inlane/an-enclosure-carrier-holds-point-weights-and-knots`.
 
-First step: trace one representative of each of the first four.
+First step: trace one representative of each of the first three.
 (BOXFINISH orchestrator)

@@ -21,7 +21,7 @@ set) fails on both sides with a `BooleanError::Escalated` whose decision
 is `PierceCurvature`. So it is red on main, independent of PR 8688.
 The reviewer reported it; this lane did not re-run it (it costs several
 hundred seconds per union in a debug build, see
-`work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`).
+`work/ssi/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`).
 The rows that name the test (that SSIEDGE row on its cost, and closed
 SPLICE and GAUGE rows) pin it at the description's `TubeStraddles`, not
 at this escalation, so no open row names this red.
@@ -81,7 +81,7 @@ here), not bisected by probe.
 
 **The hang.** Not a hang: once PR 8693 landed, the row's unions reach the
 `TubeStraddles` description again, whose cost is the SSIEDGE row's
-(`work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`:
+(`work/ssi/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`:
 about 1550 s for the two unions in a local debug build, 302–455 s
 hosted). The 608 s and 1530 s kills were local debug runs stopped short
 of that. The test terminates on the hosted runner (398 s) and is in the

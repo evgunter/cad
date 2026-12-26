@@ -71,6 +71,7 @@ impl Turns {
     /// of a twelfth has sine `1/2` exactly. The quarter turns then swap
     /// and negate the pair, which is exact.
     fn sin_cos<T: Real>(self) -> Option<(T, T)> {
+        // work-bound: construction — past it the sine and cosine are read off the radians, with other bits
         const EXACT: u64 = 1 << 51;
         if self.den > EXACT {
             return None;
@@ -193,6 +194,7 @@ impl Turns {
 /// is the sum's (outward at `Interval`).
 #[allow(clippy::cast_precision_loss)]
 fn integer<T: Real>(n: i128) -> T {
+    // work-bound: unspendable — no loop: past it the same integer is spelled in two parts
     const EXACT: i128 = 1 << 53;
     if n.abs() <= EXACT {
         return T::integer(n);

@@ -10,8 +10,9 @@
 //! predicate's margin and lever arm are documented at its definition.
 //!
 //! The pair-contact classification ([`pair_contacts`]) is the closed-form
-//! simplicity core: line/line, line/arc, arc/arc, all exact. Its outcome
-//! vocabulary: a **crossing** (transversal interior contact), a
+//! simplicity core: line/line, line/arc, arc/arc, all exact. Each is read
+//! behind a [`Screen`], the readings that may show it clear at once. Its
+//! outcome vocabulary: a **crossing** (transversal interior contact), a
 //! **touch** (isolated contact at a segment endpoint, found by reading
 //! the endpoint against the other segment), a **shared vertex** (an
 //! adjacent line pair's stored common vertex, a contact by
@@ -28,7 +29,7 @@
 //! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
-use geom_core::k_stats::{decide, decide_reported, straddle};
+use geom_core::k_stats::{Wanting, decide, decide_reported, straddle};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 use geom_core::one_line::{OnOneLine, on_one_line_2d};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRate, TurnRows};
@@ -209,13 +210,6 @@ pub(crate) enum SegIssue<T: Real> {
         /// What `Gate::EllipseCarrierResolution` classified.
         headroom: MarginDiag,
     },
-    /// The ellipse's two semi-axes are within the band of each other
-    /// (`Gate::EllipseSemiAxesApart` classified Zero): a circle, which is
-    /// another kind of carrier.
-    EllipseNearCircle {
-        /// What the gate classified.
-        margin: MarginDiag,
-    },
 }
 
 impl<T: Real> From<ShapeIssue<T>> for SegIssue<T> {
@@ -239,7 +233,6 @@ impl<T: Real> SegIssue<T> {
             Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution,
             Self::InconsistentEllipse { check } => check.gate(),
             Self::EllipseBelowSceneResolution { .. } => Gate::EllipseCarrierResolution,
-            Self::EllipseNearCircle { .. } => Gate::EllipseSemiAxesApart,
         }
     }
 }
@@ -488,7 +481,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
 /// carrier point, the vertex included, so a contact at or near the
 /// vertex is interior. Its chord frame is the finite one [`Seg`]
 /// documents (zero chord, zero length, the heading at the vertex).
-fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
+pub(crate) fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
     a: Point2<T>,
     arc: Arc2<T>,
     band: Band,
@@ -799,16 +792,11 @@ fn unresolved<T: Decide>(
     })
 }
 
-/// **A table ellipse's semi-axes: each positive (`Gate::EllipseSemiAxis`),
-/// and the two apart (`Gate::EllipseSemiAxesApart`, margin their
-/// difference, metres)**, decided ahead of every reading that divides by
-/// one or is metered by the lesser.
-///
-/// Two within the band of each other are one circle to it, and a circle
-/// is another kind of carrier, which `arc_to` writes; so they refuse and
-/// are never read as an arc. At an enclosure or a symbolic scalar whose
-/// box holds an equal pair the difference straddles zero and escalates;
-/// equal forms are the zero form and refuse.
+/// **A table ellipse's semi-axes, each positive** (`Gate::EllipseSemiAxis`),
+/// decided ahead of every reading that divides by one or is metered by
+/// the lesser. They may be as near each other as they like: which form a
+/// nearly round arc is stored as is asked once its joints are known
+/// ([`crate::round_leg`]).
 fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), SegIssue<T>> {
     let positive = |semi: T| match decide(Gate::EllipseSemiAxis, Margin::of(semi), band)
         .map_err(SegIssue::escalated)?
@@ -819,19 +807,7 @@ fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), Se
         }),
     };
     positive(ellipse.semi_u)?;
-    positive(ellipse.semi_v)?;
-    let apart = decide_reported(
-        Gate::EllipseSemiAxesApart,
-        Margin::of(ellipse.semi_u - ellipse.semi_v),
-        band,
-    )
-    .map_err(SegIssue::escalated)?;
-    match apart.sign {
-        Sign::Positive | Sign::Negative => Ok(()),
-        Sign::Zero => Err(SegIssue::EllipseNearCircle {
-            margin: apart.margin,
-        }),
-    }
+    positive(ellipse.semi_v)
 }
 
 /// **A table ellipse arc's facts**, all of them, ahead of every reading
@@ -1122,20 +1098,29 @@ pub(crate) struct AxisUnsigned<T: Real> {
     pub(crate) source: Escalation,
 }
 
-/// **`x`'s sign as a sense**, where it reads definite: a choice
-/// between sound spellings ([`geom_core::k_stats::choose`],
-/// `Gate::SegmentDirectionSign`, audit row F43), one reading per call;
-/// `None` at a tie, where the caller has no arc to spell and refuses.
+/// **The way an authored bulge turns**, its sign read exactly and on the
+/// log (`Gate::PathArcBulge`, [`geom_core::k_stats::prove`]: a bulge is a
+/// ratio, and its sign is what is asked, not its size against a length):
+/// `None` where it reads as zero, which turns neither way.
+///
 /// A sense ([`geom_core::ArcSweep`], whose sign is a literal ±1) rather
 /// than a `copysign`, so the symbolic tier reads a constant where the
 /// sign is known, not an opaque atom.
-pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
-    use geom_core::k_stats::{Pick, choose};
-    match choose(Gate::SegmentDirectionSign, Margin::of(x), "F43") {
-        Pick::Positive => Some(geom_core::ArcSweep::Ccw),
-        Pick::Negative => Some(geom_core::ArcSweep::Cw),
-        Pick::Tie => None,
-    }
+///
+/// # Errors
+///
+/// The escalation of a bulge that straddles zero, whose members turn both
+/// ways.
+pub(crate) fn turn_of_bulge<T: Decide>(
+    bulge: T,
+) -> Result<Option<geom_core::ArcSweep>, Escalation> {
+    Ok(
+        match geom_core::k_stats::prove(Gate::PathArcBulge, Margin::of(bulge))? {
+            Sign::Positive => Some(geom_core::ArcSweep::Ccw),
+            Sign::Negative => Some(geom_core::ArcSweep::Cw),
+            Sign::Zero => None,
+        },
+    )
 }
 
 /// **A validated segment's kind, with the directions it records**: the
@@ -2142,6 +2127,18 @@ fn heading_scale<T: Real>(s: &Seg<T>) -> T {
     }
 }
 
+/// **`Gate::CarrierCirclesIdentity`** of two arcs: whether their circles
+/// are one, with the margin. Any sign but Positive says so.
+pub(crate) fn one_circle<T: Decide>(
+    g1: &ArcGeom<T>,
+    g2: &ArcGeom<T>,
+    band: Band,
+) -> Result<(Decided, T), Escalation> {
+    let identity = carrier_pair(g1, g2).pair().identity();
+    let same = decide_reported(Gate::CarrierCirclesIdentity, Margin::of(identity), band)?;
+    Ok((same, identity))
+}
+
 /// Classifies the joint between two adjacent segments — `prev` arrives
 /// at the shared vertex, `next` leaves it. The single per-junction
 /// tangency question, kept separate from profile-wide validation so an
@@ -2183,8 +2180,7 @@ pub(crate) fn joint_tangency<T: Decide>(
             }
         }
         (SegKind::Arc(g1), SegKind::Arc(g2)) => {
-            let identity = carrier_pair(g1, g2).pair().identity();
-            let same = decide_reported(Gate::CarrierCirclesIdentity, Margin::of(identity), band)?;
+            let (same, identity) = one_circle(g1, g2, band)?;
             if same.sign != Sign::Positive {
                 return Ok(JointReading {
                     class: JointClass::SameCarrier,
@@ -2264,6 +2260,13 @@ pub(crate) fn carrier_line_circle_margin<T: Real>(line: Line2<T>, g: &ArcGeom<T>
 /// this is read only to SCALE a resolution, never to compare lengths.
 pub(crate) fn reach<T: Real>(p: Point2<T>) -> T {
     Vec2::from_array(p.to_array()).norm_inf()
+}
+
+/// The scale of the numbers a circle is made of, its centre's coordinates
+/// and its radius: what a reading that passes through them rounds at. A
+/// scale of rounding, and no region the circle lies in.
+fn circle_scale<T: Real>(arc: &Arc2<T>) -> T {
+    reach(arc.centre) + arc.radius
 }
 
 /// The kind of an isolated contact between two segments.
@@ -2452,18 +2455,70 @@ fn on_one_line_charged<T: Decide>(host: &Seg<T>, other: &Seg<T>) -> (OnOneLine<T
     (along, noise)
 }
 
+/// **What a pair's screen found**: whether it shows the two segments
+/// clear of each other, and what it left undecided where it does not.
+///
+/// Not shown, the pair takes its general reading, which holds whichever
+/// way the screen would have gone, so a screen leaves nothing on the
+/// record. A refusal of the pair rests on it too ([`Self::before`]): a
+/// smaller box may show the pair clear.
+struct Screen {
+    clear: bool,
+    unshown: Wanting,
+}
+
+impl Screen {
+    /// A screen of several readings, `clear` its answer.
+    fn of(clear: impl FnOnce() -> bool) -> Self {
+        let (clear, unshown) = Wanting::reading(
+            "not shown clear, the pair's general reading holds either way",
+            clear,
+        );
+        Self { clear, unshown }
+    }
+
+    /// The pair's outcome: no contact where the screen shows it clear,
+    /// `general`'s otherwise. Where `general` leaves a reading undecided,
+    /// refusing on it or answering past it, the screen's stand beside it.
+    fn before<T: Real>(
+        self,
+        general: impl FnOnce() -> Result<PairOutcome<T>, Escalation>,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        if self.clear {
+            return Ok(PairOutcome::Contacts(Vec::new()));
+        }
+        let (read, left) = Wanting::reading(
+            "the pair's readings are its question's, and what they leave open is kept below",
+            general,
+        );
+        if left.undecided().is_some() {
+            let _ = left.then(self.unshown).rests();
+        }
+        read
+    }
+}
+
 /// Whether two straight segments' projections lie apart past the band
 /// on either one's axis (the **`Gate::SegmentGap`** predicate, [`line_line`]):
 /// on `s1`'s axis first, then on `s2`'s where `s1`'s did not decide.
 /// Either axis apart holds every pair of points apart, so the reading is
 /// the pair's, whichever segment is named first, as check 9's
 /// (`topo::validate`'s `gaps_apart`) is.
-fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> bool {
+///
+/// It is a [`Screen`]. Two spans that end level read a gap of zero
+/// however far apart they lie across the axis, and one that slides past
+/// the other's end turns the gap's sign while the two stay clear.
+fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
     let apart = |a: &Seg<T>, b: &Seg<T>| {
         let (along, noise) = on_one_line_charged(a, b);
-        decide(Gate::SegmentGap, Margin::of(along.apart() - noise), band) == Ok(Sign::Positive)
+        shows(
+            Gate::SegmentGap,
+            along.apart() - noise,
+            Sign::Positive,
+            band,
+        )
     };
-    apart(s1, s2) || apart(s2, s1)
+    Screen::of(|| apart(s1, s2) || apart(s2, s1))
 }
 
 /// Whether two straight segments that share a stored vertex, an end of
@@ -2559,12 +2614,11 @@ fn collinear_overlap<T: Decide>(
     })
 }
 
-/// Line/line contacts, read as check 9 reads two straight edges
-/// (`topo::validate`'s `lines_meet`), in the same order on the same
-/// predicates. Check 9 reads points the session box bounds and decides
-/// its gap plainly; this crate bounds none, so its gap and its collinear
-/// arm are read past their rounding ([`on_one_line_charged`]), where
-/// check 9 reads them as they stand.
+/// Line/line contacts, read in the order in which check 9 reads two
+/// straight edges (`topo::validate`'s `lines_meet`). The two part in one
+/// place. Check 9 reads points the session box bounds and takes its gap
+/// and its overlap as they stand; this crate bounds none, so it reads both
+/// past their rounding ([`on_one_line_charged`]).
 ///
 /// - First the **`Gate::SegmentGap`** predicate ([`gaps_apart`]): the gap
 ///   between the two spans' projections on either one's axis, past its
@@ -2601,9 +2655,19 @@ fn line_line<T: Decide>(
     shared: Option<SharedEnds>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
-    if shared.is_none() && gaps_apart(s1, s2, band) {
-        return Ok(PairOutcome::Contacts(Vec::new()));
+    if shared.is_none() {
+        return gaps_apart(s1, s2, band).before(|| line_sides(s1, s2, None, band));
     }
+    line_sides(s1, s2, shared, band)
+}
+
+/// [`line_line`], past its gap: read by the four sides.
+fn line_sides<T: Decide>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+    shared: Option<SharedEnds>,
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
     use PairEnd::{FirstEnd, FirstStart, SecondEnd, SecondStart};
     let is_shared = |end: PairEnd| shared.is_some_and(|ends| ends.holds(end));
     let side = |end: PairEnd| {
@@ -2614,8 +2678,17 @@ fn line_line<T: Decide>(
         }
     };
     let shared_point = shared.map(|ends| ends.point(s1));
-    let on_1 = [side(SecondStart), side(SecondEnd)];
-    let on_2 = [side(FirstStart), side(FirstEnd)];
+    // One segment's two sides may settle the pair whatever the other's
+    // read, so an undecided side is on the record only past that.
+    let ((on_1, on_2), undecided) = Wanting::reading(
+        "a pair settled by one segment's two sides rests on neither of the other's",
+        || {
+            (
+                [side(SecondStart), side(SecondEnd)],
+                [side(FirstStart), side(FirstEnd)],
+            )
+        },
+    );
     let separated = |pair: &[Result<Sign, Escalation>; 2]| {
         matches!(
             pair,
@@ -2636,6 +2709,7 @@ fn line_line<T: Decide>(
     if collinear(&on_2) {
         return collinear_overlap(s2, s1, shared_point, band);
     }
+    let _ = undecided.rests();
     let sides = (|| Ok([on_1[0]?, on_1[1]?, on_2[0]?, on_2[1]?]))();
     let [o_c, o_d, o_a, o_b] = match sides {
         Ok(sides) => sides,
@@ -2711,12 +2785,12 @@ fn line_line<T: Decide>(
 /// radicand is a product of two definitely-positive factors
 /// (r − |h|)(r + |h|), so it cannot poison in this branch).
 ///
-/// An in-band clearance is a carrier question the segments need not
-/// ask: where [`arc_clear_of_carrier`] certifies the arc away from the
-/// whole line, or [`segment_clear_of_circle`] the segment away from the
-/// whole circle, there is no contact; otherwise it escalates. The
-/// latter reads **`Gate::CircleFootPastSegment`** and
-/// **`Gate::CircleEndClear`**, in that order, only on that `Err`.
+/// Before it, the [`Screen`]: where the clearance shows the carriers miss,
+/// or [`arc_clear_of_carrier`] certifies the arc away from the whole line,
+/// or [`segment_clear_of_circle`] the segment away from the whole circle,
+/// there is no contact, and where the carriers meet is not asked. The
+/// certificates read **`Gate::CircleExtremePastArc`** and the sides, then
+/// **`Gate::CircleFootPastSegment`** and **`Gate::CircleEndClear`**.
 fn line_arc<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
@@ -2727,19 +2801,27 @@ fn line_arc<T: Decide>(
     let tc = chord_line.height(g.arc.centre);
     let foot = chord_line.at(tc);
     let (clearance, _) = carrier_line_circle_margin(chord_line, g);
+    let screen = Screen::of(|| {
+        shows(Gate::CarrierLineCircle, clearance, Sign::Negative, band)
+            || arc_clear_of_carrier(line, arc, g, foot, band)
+            || segment_clear_of_circle(line, g, tc, band)
+    });
+    screen.before(|| line_arc_carriers(line, arc, g, (tc, foot, clearance), band))
+}
+
+/// [`line_arc`], past its screens: read by where the carriers meet. `tc`
+/// is the centre's height along the line, `foot` the point there.
+fn line_arc_carriers<T: Decide>(
+    line: &Seg<T>,
+    arc: &Seg<T>,
+    g: &ArcGeom<T>,
+    (tc, foot, clearance): (T, Point2<T>, T),
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
+    let chord_line = line.chord_line();
     let mut contacts = Vec::new();
-    let carriers = match decide(Gate::CarrierLineCircle, Margin::of(clearance), band) {
-        Ok(sign) => sign,
-        Err(_)
-            if arc_clear_of_carrier(line, arc, g, foot, band)
-                || segment_clear_of_circle(line, g, tc, band) =>
-        {
-            return Ok(PairOutcome::Contacts(contacts));
-        }
-        Err(source) => return Err(source),
-    };
     let spans = |q| (line_span(line, q, band), arc_span(g, q, band));
-    match carriers {
+    match decide(Gate::CarrierLineCircle, Margin::of(clearance), band)? {
         Sign::Negative => {}
         Sign::Zero => {
             candidates(
@@ -2789,9 +2871,10 @@ fn line_arc<T: Decide>(
 /// crossing points lie in the disc of radius `span_chord` about the
 /// apex, and so does `foot`, their midpoint; `arc_span` would not read
 /// it a definite miss. That carries to `Interval`, whose definite
-/// readings hold of the real points. At `f64` the clearance is in
-/// band, so |`foot` − P| < Kε, and the margin, 1-Lipschitz in the
-/// point, moves by less than the Kε a definite miss clears.
+/// readings hold of the real points. At `f64` each reading is charged for
+/// its rounding, the miss as [`span_excludes`] says, and the sides for the
+/// perp-dot at the point's distance from the line's start and for how far
+/// a stored end stands off the circle it was made on.
 fn arc_clear_of_carrier<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
@@ -2799,15 +2882,65 @@ fn arc_clear_of_carrier<T: Decide>(
     foot: Point2<T>,
     band: Band,
 ) -> bool {
-    let side = |q: Point2<T>| chord_side(line, q, band).map(|(sign, _)| sign);
-    matches!(arc_span(g, foot, band), Ok(Sign::Negative))
-        && match side(g.arc.centre) {
-            Ok(centre @ (Sign::Positive | Sign::Negative)) => {
-                matches!(side(arc.a), Ok(s) if s == centre)
-                    && matches!(side(arc.b), Ok(s) if s == centre)
-            }
-            Ok(Sign::Zero) | Err(_) => false,
-        }
+    // `foot` is made from the line's start, at the centre's height.
+    let from_start = (g.arc.centre - line.a).norm() + reach(line.a);
+    let past = |sense: T, q: Point2<T>| {
+        let made = (q - line.a).norm() + reach(line.a) + circle_scale(&g.arc);
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+        let side = line.chord_line().side(q) * sense - geom_core::rounding_charge(made);
+        shows(Gate::ChordSide, side, Sign::Positive, band)
+    };
+    span_excludes(arc, g, foot, from_start, band)
+        && [T::one(), -T::one()].into_iter().any(|sense| {
+            [g.arc.centre, arc.a, arc.b]
+                .into_iter()
+                .all(|q| past(sense, q))
+        })
+}
+
+/// Whether a margin shows `sign`: one reading of a [`Screen`], which holds
+/// it off the record and keeps it where it is undecided.
+fn shows<T: Decide>(gate: Gate, margin: T, sign: Sign, band: Band) -> bool {
+    decide(gate, Margin::of(margin), band) == Ok(sign)
+}
+
+/// **Whether an arc's span definitely excludes the carrier point `q`**
+/// (**`Gate::CircleExtremePastArc`**): `arc_span`'s margin `|a − apex| −
+/// |q − apex|`, read definitely negative with its making added, `made`
+/// what making `q` passed through beyond the arc's own numbers.
+///
+/// **The charge near a full turn.** The apex is made on the chord, `L`
+/// long, at the sagitta `(L/2)·tan(Δθ/4)`. With `L = 4r·sin(Δθ/4)·cos(Δθ/4)`,
+/// an error `u` of the sweep moves it `2r·u·tan(Δθ/4)`, and an error of an
+/// end, `u` of its own coordinates and of the radius and the centre it was
+/// made with, moves it by that over `2·cos(Δθ/4)`, by the chord's length and
+/// again by its direction. So everything at the arc's scale is charged over
+/// `cos(Δθ/4)`: at a radius of 10⁶ m, the apex of an arc that stops a
+/// centimetre short of a full turn is off by tenths of a metre.
+/// `Gate::ArcDiameterClearance` keeps an arc that far from closing that the
+/// factor alone decides only at radii past about 7·10⁷ m, at the least ε
+/// (`a_cap_beside_a_near_full_arcs_gap_is_not_certified_away`).
+fn span_excludes<T: Decide>(
+    arc: &Seg<T>,
+    g: &ArcGeom<T>,
+    q: Point2<T>,
+    made: T,
+    band: Band,
+) -> bool {
+    let ArcSpan::Chord { apex, span_chord } = g.span else {
+        // A full turn holds every carrier point.
+        return false;
+    };
+    let quarter = g.arc.sweep * T::from_f64(0.25);
+    let arcs = circle_scale(&g.arc) + reach(arc.a) + reach(arc.b) + g.arc.radius * T::from_f64(4.0);
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+    let noise = geom_core::rounding_charge(arcs / quarter.cos() + reach(q) + made);
+    shows(
+        Gate::CircleExtremePastArc,
+        span_chord - q.distance(apex) + noise,
+        Sign::Negative,
+        band,
+    )
 }
 
 /// Whether a line segment certainly keeps off an arc's whole carrier,
@@ -2819,23 +2952,16 @@ fn arc_clear_of_carrier<T: Decide>(
 /// definitely outside the circle ([`end_clear_of_circle`]) no point of
 /// it reaches the circle.
 ///
-/// **The miss, charged** (**`Gate::CircleFootPastSegment`**). The foot is
-/// read by its parameter `tc = (c − a)·û` along the segment, computed,
-/// so the miss is `line_span`'s margin `min(tc, L − tc)` with `tc`'s
-/// making added to it: it must read definitely negative with
-/// [`rounding_charge`](geom_core::rounding_charge) of `tc`'s production
-/// (the difference `c − a` at `c`'s and `a`'s coordinate magnitudes, the
-/// dot product at `|c − a|`) and of the span margin's own arithmetic
-/// (`L`). At `Interval` the readings hold of the real points and the
-/// charge only widens them.
+/// **The miss** (**`Gate::CircleFootPastSegment`**). The foot is read by
+/// its parameter `tc = (c − a)·û` along the segment, so the miss is
+/// `line_span`'s margin `min(tc, L − tc)` ([`circle_foot_miss`]), and it
+/// must read definitely negative.
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
-    let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
-    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
-    decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
+    let miss = circle_foot_miss(line, tc);
+    shows(Gate::CircleFootPastSegment, miss, Sign::Negative, band)
         && [line.a, line.b]
             .into_iter()
-            .all(|q| end_clear_of_circle(g, q, true, band))
+            .all(|q| end_clear_of_circle(g, (q, reach(q)), true, band))
 }
 
 /// **How far a circle's foot misses a segment's span**
@@ -2849,14 +2975,27 @@ pub(crate) fn circle_foot_miss<T: Real>(line: &Seg<T>, tc: T) -> T {
 
 /// Whether a segment's end lies definitely outside a circle, or with
 /// `outside` false definitely inside it (**`Gate::CircleEndClear`**,
-/// positive = outside): `circle_side`'s margin `|q − c| − r`.
-fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, band: Band) -> bool {
-    let side = if outside {
-        Sign::Positive
+/// positive = outside): `circle_side`'s margin `|q − c| − r`, past its
+/// rounding, which is at the radius and not at the margin. `own` is the
+/// scale of the segment's own carrier: an arc's stored end stands off the
+/// circle it was made on by the rounding of its centre and radius, and the
+/// arc beside the end is on that circle.
+fn end_clear_of_circle<T: Decide>(
+    g: &ArcGeom<T>,
+    (q, own): (Point2<T>, T),
+    outside: bool,
+    band: Band,
+) -> bool {
+    let made = (q - g.arc.centre).norm() + own + circle_scale(&g.arc);
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+    let noise = geom_core::rounding_charge(made);
+    let off = g.arc.off_carrier(q);
+    let gate = Gate::CircleEndClear;
+    if outside {
+        shows(gate, off - noise, Sign::Positive, band)
     } else {
-        Sign::Negative
-    };
-    decide(Gate::CircleEndClear, Margin::of(g.arc.off_carrier(q)), band) == Ok(side)
+        shows(gate, off + noise, Sign::Negative, band)
+    }
 }
 
 /// Whether an arc certainly keeps off another circle, read from the
@@ -2869,14 +3008,9 @@ fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, b
 /// reaches that circle; one excluding the farthest is farthest at an end, so with
 /// both ends definitely inside, no point of it does either.
 ///
-/// **The exclusion, charged** (**`Gate::CircleExtremePastArc`**). The two
-/// extremes `c ± r·û` are computed, so each is read as `arc_span`'s
-/// margin `|a − apex| − |q − apex|` with its making added: it must read
-/// definitely negative with [`rounding_charge`](geom_core::rounding_charge)
-/// of the point's production (the centre's coordinate magnitude, `r`
-/// through `û`, itself a quotient by the centres' distance) and of the
-/// span margin's arithmetic (the span chord and `|q − apex|`, each at
-/// most `2r`). `toward` divides by the centres' distance, so it is read
+/// The two extremes `c ± r·û` are computed, `û` a quotient by the centres'
+/// distance, so each is read through [`span_excludes`], which charges it.
+/// `toward` divides by the centres' distance, so it is read
 /// only where the identity margin was definite ([`arc_arc`]).
 fn arc_clear_of_circle<T: Decide>(
     arc: &Seg<T>,
@@ -2885,21 +3019,14 @@ fn arc_clear_of_circle<T: Decide>(
     other: &ArcGeom<T>,
     band: Band,
 ) -> bool {
-    let ArcSpan::Chord { apex, span_chord } = g.span else {
-        // A full turn holds both extremes.
-        return false;
-    };
+    let own = circle_scale(&g.arc);
     let ends = |outside: bool| {
         [arc.a, arc.b]
             .into_iter()
-            .all(|q| end_clear_of_circle(other, q, outside, band))
+            .all(|q| end_clear_of_circle(other, (q, own), outside, band))
     };
-    let excludes = |q: Point2<T>| {
-        let made = reach(g.arc.centre) + reach(q) + g.arc.radius * T::from_f64(5.0);
-        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-        let miss = span_chord - q.distance(apex) + geom_core::rounding_charge(made);
-        decide(Gate::CircleExtremePastArc, Margin::of(miss), band) == Ok(Sign::Negative)
-    };
+    let made = reach(other.arc.centre);
+    let excludes = |q: Point2<T>| span_excludes(arc, g, q, made, band);
     let arm = toward * g.arc.radius;
     (excludes(g.arc.centre + arm) && ends(true)) || (excludes(g.arc.centre - arm) && ends(false))
 }
@@ -2954,14 +3081,13 @@ fn arc_clear_of_circle<T: Decide>(
 /// The margins and the crossings read one [`Circles2`], so the factors
 /// the crossings take are the margins decided, bit for bit.
 ///
-/// An in-band external or internal reading is a carrier question
-/// the arcs need not ask: where [`arc_clear_of_circle`] certifies either
-/// arc away from the other's whole circle, there is no contact; otherwise
-/// it escalates. That certificate reads **`Gate::CircleExtremePastArc`**
-/// and **`Gate::CircleEndClear`**, in that order, only on such an `Err`.
-/// It is not asked where the identity margin is in band:
-/// arcs on nearly one circle stand within about ε of each other's circle
-/// everywhere, so no radial margin separates them.
+/// Past the identity, the [`Screen`]: where a clearance shows the circles
+/// apart or nested, or [`arc_clear_of_circle`] certifies either arc away
+/// from the other's whole circle, there is no contact, and how the circles
+/// meet is not asked. It reads **`Gate::CircleExtremePastArc`** and
+/// **`Gate::CircleEndClear`**, in that order. It is not asked where the
+/// identity margin is in band: arcs on nearly one circle stand within about
+/// ε of each other's circle everywhere, so no radial margin separates them.
 ///
 /// A tangency's candidate is the midpoint of the circles' nearest
 /// points, which lie on the line of centres |g| apart, so it stands
@@ -3030,140 +3156,144 @@ fn arc_arc<T: Decide>(
             Ok(PairOutcome::Contacts(contacts))
         }
         Sign::Positive => {
-            let mut contacts = Vec::new();
-            let spans = |q| (arc_span(g1, q, band), arc_span(g2, q, band));
-            // A tangency's candidate: the midpoint of the circles'
-            // nearest points c₁ + û·s₁ and c₂ + û·s₂, where each arm has
-            // bounded d away from zero.
-            let tangency = |s1: T, s2: T| {
-                let u = circles.direction();
-                let (p1, p2) = (g1.arc.centre + u * s1, g2.arc.centre + u * s2);
-                p1.mid(p2)
-            };
-            // Either arc certainly off the other's circle is no contact,
-            // however the carriers' clearances read; the identity margin
-            // was definite, so `d` is bounded away from zero.
-            let clear = || {
-                let u = circles.direction();
-                arc_clear_of_circle(s1, g1, u, g2, band)
+            // The identity margin was definite, so `d`, which the
+            // direction divides by, is bounded away from zero.
+            let u = circles.direction();
+            let pair = circles.pair();
+            let screen = Screen::of(|| {
+                shows(
+                    Gate::CarrierCirclesExternal,
+                    pair.external(),
+                    Sign::Positive,
+                    band,
+                ) || shows(
+                    Gate::CarrierCirclesInternal,
+                    pair.internal(),
+                    Sign::Negative,
+                    band,
+                ) || arc_clear_of_circle(s1, g1, u, g2, band)
                     || arc_clear_of_circle(s2, g2, -u, g1, band)
-            };
-            let no_contact = || Ok(PairOutcome::Contacts(Vec::new()));
-            let external = match decide(
-                Gate::CarrierCirclesExternal,
-                Margin::of(pair.external()),
+            });
+            screen.before(|| arc_arc_carriers((s1, g1), (s2, g2), &circles, band))
+        }
+    }
+}
+
+/// [`arc_arc`] on two circles decided distinct, past its screens: read
+/// by where the carriers meet.
+fn arc_arc_carriers<T: Decide>(
+    (s1, g1): (&Seg<T>, &ArcGeom<T>),
+    (s2, g2): (&Seg<T>, &ArcGeom<T>),
+    circles: &Circles2<T>,
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
+    let pair = circles.pair();
+    let mut contacts = Vec::new();
+    let spans = |q| (arc_span(g1, q, band), arc_span(g2, q, band));
+    // A tangency's candidate: the midpoint of the circles'
+    // nearest points c₁ + û·s₁ and c₂ + û·s₂, where each arm has
+    // bounded d away from zero.
+    let tangency = |s1: T, s2: T| {
+        let u = circles.direction();
+        let (p1, p2) = (g1.arc.centre + u * s1, g2.arc.centre + u * s2);
+        p1.mid(p2)
+    };
+    match decide(
+        Gate::CarrierCirclesExternal,
+        Margin::of(pair.external()),
+        band,
+    )? {
+        Sign::Positive => {}
+        Sign::Zero => {
+            // Externally tangent; d = r₁ + r₂ ≥ the definite
+            // identity margin, so the division is safe.
+            let q = tangency(g1.arc.radius, -g2.arc.radius);
+            candidates(
+                &mut contacts,
+                (s1, s2),
+                &[q],
+                CKind::Tangency,
+                spans,
+                Settle::InStretch,
                 band,
-            ) {
-                Err(_) if clear() => return no_contact(),
-                reading => reading?,
-            };
-            match external {
-                Sign::Positive => {}
+            )?;
+        }
+        Sign::Negative => {
+            match decide(
+                Gate::CarrierCirclesInternal,
+                Margin::of(pair.internal()),
+                band,
+            )? {
+                Sign::Negative => {}
                 Sign::Zero => {
-                    // Externally tangent; d = r₁ + r₂ ≥ the definite
-                    // identity margin, so the division is safe.
-                    let q = tangency(g1.arc.radius, -g2.arc.radius);
+                    // Internally tangent: d = |Δr| and the
+                    // identity margin d + |Δr| = 2d is definite,
+                    // so d is bounded away from zero. The foot
+                    // lies beyond the smaller circle's centre,
+                    // and `radical` is its signed distance
+                    // from c₁, about ±r₁.
+                    let foot = circles.foot();
+                    let depth = (g1.arc.radius - g1.arc.rim(foot) + g2.arc.radius
+                        - g2.arc.rim(foot))
+                        * T::from_f64(0.5);
+                    let read = |points: &[Point2<T>], kind, settle| {
+                        let mut found = Vec::new();
+                        candidates(&mut found, (s1, s2), points, kind, spans, settle, band)
+                            .map(|()| found)
+                    };
+                    let tangent = || {
+                        let side = |r: T| pair.radical().select_le_zero(-r, r);
+                        let q = tangency(side(g1.arc.radius), side(g2.arc.radius));
+                        read(&[q], CKind::Tangency, Settle::InStretch)
+                    };
+                    // The carriers stay within ε between the
+                    // crossings, so an end there is on both.
+                    let secant =
+                        || read(&circles.crossings(), CKind::Crossing, Settle::ApartFromEnds);
+                    // Only a chord definitely deeper than the
+                    // band changes the reading, so a foot outside
+                    // the circles reads as the tangency it is.
+                    let chord = decide(
+                        Gate::CarrierCirclesChord,
+                        Margin::of(depth.max(T::zero())),
+                        band,
+                    );
+                    contacts = match chord {
+                        Ok(Sign::Positive) => secant()?,
+                        Ok(Sign::Zero | Sign::Negative) => tangent()?,
+                        Err(undecided) => {
+                            let interior = |found: &[Contact<T>]| {
+                                found
+                                    .iter()
+                                    .any(|c| matches!(c.kind, CKind::Crossing | CKind::Tangency))
+                            };
+                            match (tangent(), secant()) {
+                                (Ok(t), Ok(x)) if interior(&t) == interior(&x) => {
+                                    t.into_iter().chain(x).collect()
+                                }
+                                _ => return Err(undecided),
+                            }
+                        }
+                    };
+                }
+                Sign::Positive => {
+                    // Proper secant: d > |Δr| definitely, so
+                    // d > 0.
+                    let crossings = circles.crossings();
                     candidates(
                         &mut contacts,
                         (s1, s2),
-                        &[q],
-                        CKind::Tangency,
+                        &crossings,
+                        CKind::Crossing,
                         spans,
                         Settle::InStretch,
                         band,
                     )?;
                 }
-                Sign::Negative => {
-                    let internal = match decide(
-                        Gate::CarrierCirclesInternal,
-                        Margin::of(pair.internal()),
-                        band,
-                    ) {
-                        Err(_) if clear() => return no_contact(),
-                        reading => reading?,
-                    };
-                    match internal {
-                        Sign::Negative => {}
-                        Sign::Zero => {
-                            // Internally tangent: d = |Δr| and the
-                            // identity margin d + |Δr| = 2d is definite,
-                            // so d is bounded away from zero. The foot
-                            // lies beyond the smaller circle's centre,
-                            // and `radical` is its signed distance
-                            // from c₁, about ±r₁.
-                            let foot = circles.foot();
-                            let depth = (g1.arc.radius - g1.arc.rim(foot) + g2.arc.radius
-                                - g2.arc.rim(foot))
-                                * T::from_f64(0.5);
-                            let read = |points: &[Point2<T>], kind, settle| {
-                                let mut found = Vec::new();
-                                candidates(&mut found, (s1, s2), points, kind, spans, settle, band)
-                                    .map(|()| found)
-                            };
-                            let tangent = || {
-                                let side = |r: T| pair.radical().select_le_zero(-r, r);
-                                let q = tangency(side(g1.arc.radius), side(g2.arc.radius));
-                                read(&[q], CKind::Tangency, Settle::InStretch)
-                            };
-                            // The carriers stay within ε between the
-                            // crossings, so an end there is on both.
-                            let secant = || {
-                                read(&circles.crossings(), CKind::Crossing, Settle::ApartFromEnds)
-                            };
-                            // Only a chord definitely deeper than the
-                            // band changes the reading, so a foot outside
-                            // the circles reads as the tangency it is.
-                            let chord = decide(
-                                Gate::CarrierCirclesChord,
-                                Margin::of(depth.max(T::zero())),
-                                band,
-                            );
-                            contacts = match chord {
-                                Ok(Sign::Positive) => secant()?,
-                                Ok(Sign::Zero | Sign::Negative) => tangent()?,
-                                Err(undecided) => {
-                                    let interior = |found: &[Contact<T>]| {
-                                        found.iter().any(|c| {
-                                            matches!(c.kind, CKind::Crossing | CKind::Tangency)
-                                        })
-                                    };
-                                    // No certificate is asked here: an arc
-                                    // clear of the other's circle keeps every
-                                    // candidate, a point on or within ε of
-                                    // that circle, definitely off its span, so
-                                    // both readings already agree on no
-                                    // contact. Two million near-concentric
-                                    // draws reached no disagreement with an
-                                    // arc clear (PR 5552's review fold).
-                                    match (tangent(), secant()) {
-                                        (Ok(t), Ok(x)) if interior(&t) == interior(&x) => {
-                                            t.into_iter().chain(x).collect()
-                                        }
-                                        _ => return Err(undecided),
-                                    }
-                                }
-                            };
-                        }
-                        Sign::Positive => {
-                            // Proper secant: d > |Δr| definitely, so
-                            // d > 0.
-                            let crossings = circles.crossings();
-                            candidates(
-                                &mut contacts,
-                                (s1, s2),
-                                &crossings,
-                                CKind::Crossing,
-                                spans,
-                                Settle::InStretch,
-                                band,
-                            )?;
-                        }
-                    }
-                }
             }
-            Ok(PairOutcome::Contacts(contacts))
         }
     }
+    Ok(PairOutcome::Contacts(contacts))
 }
 
 /// Whether the two segments of a two-vertex loop lie along each other:
@@ -3731,7 +3861,7 @@ mod pair_contact_tests {
                 continue;
             }
             let (s1, s2) = (line::<f64>(a0, a1, band), line::<f64>(b0, b1, band));
-            if !gaps_apart(&s1, &s2, band) {
+            if !gaps_apart(&s1, &s2, band).clear {
                 continue;
             }
             let gaps = real_gaps([a0, a1], [b0, b1]);
@@ -4247,7 +4377,7 @@ mod pair_contact_tests {
             ([a0, a1], [b0, b1])
         };
         let read = |([a0, a1], [b0, b1]): (Ends, Ends)| {
-            gaps_apart(&line::<f64>(a0, a1, band), &line(b0, b1, band), band)
+            gaps_apart(&line::<f64>(a0, a1, band), &line(b0, b1, band), band).clear
         };
         let (a, b) = pair(1e-7);
         assert!(read((a, b)), "a step of 1e-7 m past the charge reads apart");
@@ -5437,7 +5567,7 @@ mod clear_of_circle_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    /// The fuzz rows' band: ε `10⁻¹²`, where a computed point's rounding
+    /// The arc rows' band: ε `10⁻¹²`, where a computed point's rounding
     /// at `10⁶` m out passes the band's room.
     fn fine_band() -> Band {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
@@ -5448,6 +5578,44 @@ mod clear_of_circle_tests {
     fn least_band() -> Band {
         let eps = test_utils::least_eps();
         Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"))
+    }
+
+    /// **A cap beside a near-full arc's gap is not certified away.** The
+    /// radius is 9·10⁹ m and the gap 1.6 m; the line cuts a cap half a
+    /// millimetre deep, 4 km inside one end, so it crosses the arc twice. The
+    /// apex stands off by kilometres, and reads the line's nearest point past
+    /// the arc's end.
+    ///
+    /// Red with everything at the arc's scale charged as it is, and not over
+    /// `cos(Δθ/4)` ([`span_excludes`]).
+    #[test]
+    fn a_cap_beside_a_near_full_arcs_gap_is_not_certified_away() {
+        let band = least_band();
+        let made = |a, b, kind| {
+            build_seg(pt::<f64>(a), pt(b), kind, Consistency::ByConstruction, band)
+                .ok()
+                .unwrap_or_else(|| panic!("the segment builds"))
+        };
+        let arc = made(
+            (0.815_334_320_068_359_4, -0.933_481_216_430_664_1),
+            (-0.532_814_025_878_906_3, -1.789_663_314_819_336),
+            Segment::Arc(Arc2 {
+                centre: pt((-4_918_594_982.258_596, 7_744_836_739.878_43)),
+                radius: 9_174_697_420.043_35,
+                sweep: 6.283_185_307_005_516,
+            }),
+        );
+        let line = made(
+            (-1_564_134_026.686_406_6, -993_350_120.538_892_7),
+            (1_564_127_397.110_820_3, 993_345_907.325_136_2),
+            Segment::Line,
+        );
+        let SegKind::Arc(g) = &arc.kind else {
+            panic!("an arc")
+        };
+        let along = line.chord_line();
+        let foot = along.at(along.height(g.arc.centre));
+        assert!(!arc_clear_of_carrier(&line, &arc, g, foot, band));
     }
 
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.
@@ -5526,57 +5694,64 @@ mod clear_of_circle_tests {
 
     /// **A segment read clear of a circle is clear of it in ℝ**
     /// ([`segment_clear_of_circle`]): a counterexample sweep
-    /// ([`segment_case`]). Each circle builds inside the arcs' reach
-    /// ([`REACH`]). A segment on a line `10⁻¹²` … `10⁻⁵` m either side of
+    /// ([`segment_case`]), at the least admitted band ([`least_band`]),
+    /// each circle and both ends of each segment inside the session box:
+    /// what the admission floor covers, the foot being read uncharged. A
+    /// segment on a line `10⁻¹²` … `10⁻⁵` m either side of
     /// the circle's tangent starts a small step (either sign) past the
     /// centre's foot, or ends that step short of it, so the foot is read
     /// from either end. Two families, half the draws each:
     /// - the whole range: the circle and step of [`draw_scales`], the
-    ///   segment `10⁻²` … `10⁶` m long;
-    /// - **where the foot's charge binds**: a circle of radius `Kε` …
-    ///   `10⁻⁶` m inside the reach, a segment `10³` … `10⁹` m long whose far
-    ///   end is the one the foot is read from, and a step of `10⁻¹¹` …
-    ///   `10⁻⁷` m. There the foot's rounding, at the far end's magnitude,
-    ///   outgrows the band while the ends still clear the tiny circle.
+    ///   segment `10⁻²` … `10³` m long;
+    /// - **where the foot's rounding is greatest**: a circle of radius
+    ///   `Kε` … `10⁻⁶` m, a segment `10²` … `10^REACH` m long whose far end
+    ///   is the one the foot is read from, and a step of `10⁻¹¹` … `10⁻⁷`
+    ///   m, so the ends clear the tiny circle and the foot alone decides.
     ///
     /// Wherever the certificate fires, its premises hold in ℝ. A floor of
-    /// fires in each family keeps the row from passing empty; with the
-    /// foot's charge cut to a sixteenth, the second family reds it.
+    /// fires in each family keeps the row from passing empty. Red where
+    /// the miss is read two floors low; one floor low reddens
+    /// [`a_segment_reads_clear_from_the_bands_edge_on`] alone.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
-        for band in [fine_band(), least_band()] {
-            segment_sweep(band);
-        }
-    }
-
-    /// [`a_segment_read_clear_of_a_circle_is_clear_of_it`]'s sweep at one
-    /// band.
-    fn segment_sweep(band: Band) {
+        let band = least_band();
+        let half = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let inside = |(x, y): (f64, f64), r: f64| x.abs().max(y.abs()) + r <= half;
         let mut rng = test_utils::fuzz::start("seg-segment-clear-of-circle");
         let draws = test_utils::fuzz::scaled(20_000);
-        let mut fired = [0usize; 2];
+        let (mut drawn, mut fired) = ([0usize; 2], [0usize; 2]);
         for i in 0..draws {
-            let binding = i % 2 == 1;
-            let (far, r, step, len) = if binding {
+            let long = i % 2 == 1;
+            let (far, r, step, len) = if long {
                 (
                     decades(&mut rng, 0.0, REACH),
                     decades(&mut rng, (band.escalate()).log10(), -6.0),
                     signed(&mut rng) * decades(&mut rng, -11.0, -7.0),
-                    decades(&mut rng, 3.0, 9.0),
+                    decades(&mut rng, 2.0, REACH),
                 )
             } else {
                 let (far, r, step) = draw_scales(&mut rng);
-                (far, r, step, decades(&mut rng, -2.0, 6.0))
+                (far, r, step, decades(&mut rng, -2.0, 3.0))
             };
             let c = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let h = r + signed(&mut rng) * decades(&mut rng, -12.0, -5.0);
             // From the far end: the segment runs up to the foot, ending
             // `step` short of it (or past it), so its start is `len` back.
-            let from_far = binding || rng.range(0.0, 1.0) < 0.5;
+            let from_far = long || rng.range(0.0, 1.0) < 0.5;
             let start = if from_far { -step - len } else { step };
+            let at = |s: f64| {
+                (
+                    c.0 - th.sin() * h + th.cos() * s,
+                    c.1 + th.cos() * h + th.sin() * s,
+                )
+            };
+            if !(inside(c, r) && inside(at(start), 0.0) && inside(at(start + len), 0.0)) {
+                continue;
+            }
+            drawn[usize::from(long)] += 1;
             if let Some((true, holds)) = segment_case(c, r, th, (h, start, len), band) {
-                fired[usize::from(binding)] += 1;
+                fired[usize::from(long)] += 1;
                 assert!(
                     holds,
                     "read clear, but its premises fail in ℝ: c {c:?} r {r} th {th} h {h} \
@@ -5585,39 +5760,37 @@ mod clear_of_circle_tests {
                 );
             }
         }
-        for (family, &n) in ["the whole range", "the binding regime"].iter().zip(&fired) {
+        for (k, family) in ["the whole range", "a long segment"].iter().enumerate() {
+            let (n, of) = (fired[k], drawn[k]);
             assert!(
-                n * 20 >= draws / 2,
-                "{family}: only {n} fires in {} draws — {}",
-                draws / 2,
+                of * 20 >= draws && n * 20 >= of,
+                "{family}: only {n} fires in {of} draws in the box — {}",
                 test_utils::fuzz::replay()
             );
         }
     }
 
-    /// **A segment reads clear of a circle only past its foot's charge.**
-    /// A circle of radius `10³` m about `(1500.3, −1700.7)`, near the arcs'
-    /// reach at the fine band ([`REACH`], past which no arc builds), and a
-    /// 10 m segment on a line `10⁻⁶` m outside it, so both ends clear their
-    /// own charge. The foot's charge there is
-    /// about `1.1·10⁻¹¹` m, beside the band's `Kε = 10⁻¹¹`. At a step of
-    /// `10⁻⁸` m past the foot the certificate fires, and its premises
-    /// hold in ℝ. At `1.5·10⁻¹¹` m it does not: the step is past `Kε`, so
-    /// with the foot's charge dropped it would read as a miss.
+    /// **A segment reads clear of a circle from the band's edge on.** A
+    /// circle of radius `10²` m about `(500.3, −700.7)`, in the session
+    /// box, and a 10 m segment on a line `10⁻⁶` m outside it, so both ends
+    /// clear it, at the least admitted band. A step of `1.1·Kε` past the
+    /// foot reads clear, and its premises hold in ℝ; one of `0.9·Kε` does
+    /// not. Red where the miss is widened by a charge of its rounding,
+    /// which at this distance is past `0.1·Kε`.
     #[test]
-    fn a_segment_reads_clear_only_past_its_charge() {
-        let band = fine_band();
-        let (c, r, th) = ((1500.3, -1700.7), 1e3, 0.65);
+    fn a_segment_reads_clear_from_the_bands_edge_on() {
+        let band = least_band();
+        let (c, r, th) = ((500.3, -700.7), 1e2, 0.65);
         let read = |step: f64| segment_case(c, r, th, (r + 1e-6, step, 10.0), band);
         assert_eq!(
-            read(1e-8),
+            read(1.1 * band.escalate()),
             Some((true, true)),
-            "a step of 1e-8 m past the foot"
+            "a step past the band"
         );
         assert_eq!(
-            read(1.5e-11),
+            read(0.9 * band.escalate()),
             Some((false, true)),
-            "a step of 1.5e-11 m, inside the foot's charge, must not read clear"
+            "a step inside the band must not read clear"
         );
     }
 

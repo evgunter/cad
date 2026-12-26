@@ -31,7 +31,7 @@ pub(crate) struct Chart<S: Real> {
 /// the frame is formed, so at an enclosure scalar the axes enclose an
 /// exactly orthonormal frame about the stored axis (the stored twin is
 /// orthonormal only to its rounding) and a cone's sine and cosine
-/// enclose the stored angle's ([`crate::implicit::cone_sin_cos`]).
+/// enclose the stored slope's ([`crate::implicit::cone_sin_cos`]).
 /// `reads` says whether an axis coordinate is one the caller reads (a
 /// certified enclosure, or no poison). The walk at the scalar
 /// ([`super::walk::method`]) and the certification readers ([`super::framed_form`])
@@ -39,15 +39,18 @@ pub(crate) struct Chart<S: Real> {
 ///
 /// # Errors
 ///
-/// [`CompositeRefusal::Unread`] off an analytic chart (a spline face, a
-/// spindle sheet); [`CompositeRefusal::FaceDegenerate`] where an axis
-/// does not read.
+/// [`CompositeRefusal::Unread`] off an analytic chart (a spline face), on
+/// a spheroid and on a spindle sheet;
+/// [`CompositeRefusal::FaceDegenerate`] where an axis does not read.
 pub(crate) fn chart<U: Real, S: Real>(
     surface: &Surface<U>,
     cross: impl Fn(U) -> S,
     reads: impl Fn(S) -> bool,
 ) -> Result<Chart<S>, CompositeRefusal> {
     let unread = CompositeRefusal::Unread;
+    if let Surface::Spheroid { .. } = surface {
+        return Err(unread("a spheroid's face has no composite lane yet"));
+    }
     let (origin, frame) = crate::pcurve_cache::projected::chart_frame(surface)
         .ok_or(unread("a spline face has no canonical form"))?;
     let vector = |v: Vec3<U>| Vec3::new(cross(v.x), cross(v.y), cross(v.z));
@@ -78,4 +81,23 @@ pub(crate) fn chart<U: Real, S: Real>(
         form: meters.form(),
         meters,
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod tests {
+    use super::{CompositeRefusal, Point3, Vec3, chart};
+
+    /// **A spheroid has no composite form**, and says so by its kind.
+    #[test]
+    fn a_spheroid_has_no_composite_chart() {
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        match chart(&s, |x| x, |_: f64| true) {
+            Err(CompositeRefusal::Unread(why)) => assert!(why.contains("spheroid"), "{why}"),
+            other => panic!("not refused by its kind: {:?}", other.err()),
+        }
+    }
 }

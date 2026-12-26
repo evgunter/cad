@@ -44,7 +44,7 @@ second review's notes.
      `crates/topo/src/replace_face.rs:1325`), and so does
      `offset_axial::latitude_circle` (`crates/topo/src/offset_axial.rs:2871`),
      which defers to it.
-   - A corner gap of no number escalates (`bound_within_eps`), while one
+   - A corner gap of no number escalates (`gap_within_eps_along`, which replaced `bound_within_eps`), while one
      past the range from finite points is `VertexBeyondRange`.
 
    Each choice is argued at its site, but no rule states which of

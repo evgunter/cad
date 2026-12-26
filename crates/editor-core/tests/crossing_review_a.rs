@@ -21,7 +21,7 @@ fn arc_to(p: [f64; 2], b: f64) -> ProgramStep<Formula> {
 /// The half disc of radius 5 on `x ≥ 0`.
 fn half_disc() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, -5.0])),
+        ProgramStep::Start(len2([0.0, -5.0])),
         arc_to([0.0, 5.0], 1.0),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
@@ -35,7 +35,7 @@ fn filleted() -> Vec<ProgramStep<Formula>> {
         dy: scl(dy),
     };
     vec![
-        ProgramStep::At(len2([-5.0, -5.0])),
+        ProgramStep::Start(len2([-5.0, -5.0])),
         toward(1.0, 0.0),
         ProgramStep::Fillet(len(3.0)),
         toward(0.0, 1.0),
@@ -50,7 +50,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(outline)],
+            loops: vec![LoopProgram::Chain(outline).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -60,6 +60,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     )
 }

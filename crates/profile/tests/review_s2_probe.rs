@@ -27,7 +27,7 @@
 
 use geom_core::Point2;
 use geom_core::Tol;
-use profile::{ArcSweep, Center, Open};
+use profile::{ArcSweep, Center, Open, start};
 
 /// F3: the recorded predicate-name sequence must be data-independent
 /// within a corner class (fixed classification order). A class here
@@ -50,7 +50,7 @@ fn gate_sequence_is_data_independent_within_a_class() {
     // is derived rather than authored.
     let seq_line_arc = |cx: f64, r: f64| {
         k_stats::start_recording();
-        Open.at(pp(0.0, 0.0))
+        start(pp(0.0, 0.0))
             .toward(pr(1.0), pr(0.0), Tol::witness())
             .expect("the incoming ray runs +x")
             .fillet_arc(

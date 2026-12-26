@@ -79,18 +79,6 @@ fn run(doc: &editor_core::ProfileDoc, opts: &EvalOptions) -> Evaluation<f64> {
     evaluate::<f64>(doc, None, &CancelToken::new(), opts, Tol::witness())
 }
 
-/// An evaluation carrying a WARM prior — the incremental editing
-/// session, which is the only place a stale-serving bug can hide: a
-/// fresh evaluation enters its parts from nothing, so it cannot
-/// serve yesterday's geometry no matter how the node is keyed.
-fn run_warm(
-    doc: &editor_core::ProfileDoc,
-    prior: &Evaluation<f64>,
-    opts: &EvalOptions,
-) -> Evaluation<f64> {
-    evaluate::<f64>(doc, Some(prior), &CancelToken::new(), opts, Tol::witness())
-}
-
 // ---- Fixtures ----
 
 /// A one-solid part under `id`: a `side`-wide square extruded 1 tall,
@@ -111,6 +99,7 @@ fn part_version(id: DocumentId, side: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -653,7 +642,7 @@ fn row5c_a_warm_prior_never_serves_the_old_content_after_an_update() {
     // part work. Without this the rows below would prove nothing — a
     // prior that never serves instantiate nodes cannot serve a stale
     // one either.
-    let control = run_warm(&doc, &cold, &opts);
+    let control = fixture::run_after(&doc, Some(&cold), &opts);
     assert_eq!(
         control.part_evaluations, 0,
         "the prior really does serve instantiate nodes"
@@ -665,7 +654,7 @@ fn row5c_a_warm_prior_never_serves_the_old_content_after_an_update() {
     // moved reference is re-keyed and re-resolved, the untouched one
     // is served from the prior, and the product is one solid of each.
     let staged = repinned(doc, ids[1], r2.pin, 10.0, &opts);
-    let warm_staged = run_warm(&staged, &cold, &opts);
+    let warm_staged = fixture::run_after(&staged, Some(&cold), &opts);
     assert_eq!(
         warm_staged.part_evaluations, 1,
         "only the moved reference does part work"
@@ -677,7 +666,7 @@ fn row5c_a_warm_prior_never_serves_the_old_content_after_an_update() {
     // now named nowhere, and nothing serves it. The new one the staged
     // run evaluated, and carried.
     let done = repinned(staged, ids[0], r2.pin, 0.0, &opts);
-    let warm_done = run_warm(&done, &warm_staged, &opts);
+    let warm_done = fixture::run_after(&done, Some(&warm_staged), &opts);
     assert_eq!(
         warm_done.part_evaluations, 0,
         "the moved reference names the version the staged prior carried"
@@ -706,7 +695,7 @@ fn row5d_a_warm_prior_carries_a_nested_update_through_two_seams() {
 
     let (top, ids) = assembly("asm-upd-r5d-top", &[s1], &opts);
     let cold = run(&top, &opts);
-    let control = run_warm(&top, &cold, &opts);
+    let control = fixture::run_after(&top, Some(&cold), &opts);
     assert_eq!(
         control.part_evaluations, 0,
         "the nested prior serves the instantiate node too"
@@ -715,7 +704,7 @@ fn row5d_a_warm_prior_carries_a_nested_update_through_two_seams() {
     assert!((vol_before - 1.0).abs() < 1e-9, "one v1 solid");
 
     let updated = repinned(top, ids[0], s2.pin, 0.0, &opts);
-    let warm = run_warm(&updated, &cold, &opts);
+    let warm = fixture::run_after(&updated, Some(&cold), &opts);
     let vol_after = volume(&product(&updated, &warm, Tol::witness()).expect("gathers"));
     assert!((vol_after - 4.0).abs() < 1e-9, "one v2 solid: {vol_after}");
 }

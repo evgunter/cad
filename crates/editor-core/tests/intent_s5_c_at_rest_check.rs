@@ -35,6 +35,7 @@ fn extrude(doc: ProfileDoc, loop_: Vec<(f64, f64)>, height: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1075,7 +1076,11 @@ fn shafts_side_by_side_quiet_under_a_holding_gap_at_every_bearing() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::<Formula>::circle(cx, cy, r).expect("a circle")],
+                loops: vec![
+                    LoopProgram::<Formula>::circle(cx, cy, r)
+                        .expect("a circle")
+                        .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -1085,6 +1090,7 @@ fn shafts_side_by_side_quiet_under_a_holding_gap_at_every_bearing() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };

@@ -2,7 +2,8 @@
 id: an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt
 kind: issue
 title: A torus link at an open chain's end refuses, though its cut-off in a plane through its axis is a circle
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-10
 priority: P3
 cost: M
@@ -22,3 +23,12 @@ Building the meridian cut-off takes:
 - the end face's carve with a circular trim on the curved mate.
 
 No consumer has needed it yet: the bracket's chains (`a-boss-on-a-plate-meets-it-at-a-mixed-convexity-corner-no-run-out-rounds`) carry their torus links between junctions.
+
+**2026-12-24, closed** by LOFTMATCH's
+`open-rim-end-corner-of-a-partial-revolve-does-not-classify`. The half-disc's
+arc builds, fillet and chamfer
+(`blend_partial_revolve_rims::a_half_discs_arc_blends_cut_off_in_its_diameters_wall`).
+The witness named above was a D whose two walls meet below its centre, so
+neither holds the axis: it refuses `UnbuiltEnd::ObliqueEndFace`. What stays
+unbuilt, the mitre and the corner patch, is
+`a-round-rim-ends-at-no-mitre-and-no-patch`.

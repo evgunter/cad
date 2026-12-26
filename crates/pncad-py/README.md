@@ -52,10 +52,10 @@ An outline with rounds or arcs is written as a path. Each state of the
 path is a class that has only the steps allowed next:
 
 ```python
-from pncad import Doc, Formula, Node, Open, Start, evaluate, mm
+from pncad import Doc, Formula, Node, start, Start, evaluate, mm
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))   # sharp corner here, arriving east
     .toward(0.0, 1.0)             # departure ray: north
     .fillet(6 * mm)               # round where that ray meets the next
@@ -83,10 +83,9 @@ say what to build, `evaluate` the document, and read the results. So a
 script's model can be saved, reopened, edited and undone like any other.
 The rule for this layer is Ev's (PR 5742, 2026-10-26): "the python
 facade should never have code that's not just calling the rust facade".
-So a Python door writes no default value that the kernel owns. A test,
-`signature_defaults::no_door_defaults_a_value_the_kernel_owns`, checks
-that. *Not yet*: four doors of the store still write one
-(`work/pydoor/python-write-doors-default-missing-the-kernel-requires.md`).
+So a Python door writes no default value that the kernel owns, which the
+test `signature_defaults::no_door_defaults_a_value_the_kernel_owns`
+checks.
 
 The guide says more of each of these:
 
@@ -96,7 +95,8 @@ The guide says more of each of these:
   `ev.succeeded(node)`. Reading a node that failed raises
   `EvaluationError`, and `through` names the earlier node that caused
   it. A node that ran out of allowed work says so on `capped`, and
-  `evaluate(doc, work_factor=...)` allows more.
+  `evaluate(doc, work_factor=...)` allows more. What the answers
+  needed of it is `ev.needed_work_factor()`.
 - **A refusal is an exception with attributes**, so you never parse its
   message. Each is a `PncadError`. Most name the refusal in one word on
   one attribute, usually `variant`, `reason` or `kind`. `Body.validate`

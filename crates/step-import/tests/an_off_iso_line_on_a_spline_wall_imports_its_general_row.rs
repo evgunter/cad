@@ -309,7 +309,7 @@ fn general_lines(body: &topo::Body<f64>) -> Vec<geom_core::UnitVec3<f64>> {
             let curve = body
                 .get_curve_geom(body.get_edge(h.edge)?.curve)
                 .and_then(topo::CurveGeom::certified)?;
-            match curve.stored_carrier() {
+            match **curve.stored_carrier() {
                 geom::Curve3::Line(line) => Some(line.dir),
                 _ => None,
             }

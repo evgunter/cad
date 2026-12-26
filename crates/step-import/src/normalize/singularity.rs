@@ -41,7 +41,7 @@
 //! it, and one the file cannot place is not placed finer.
 
 use geom::{ChartInverse, Curve3, Surface};
-use geom_brep::chart_singularity::{self as home, Lies, Unread};
+use geom_brep::chart_singularity::{self as home, CarrierUnread, Lies, Unread};
 use geom_brep::curve_pair::{self, Span, SpanEnd};
 use geom_brep::props::LoopEdge;
 use geom_core::interval::max_bound;
@@ -52,9 +52,10 @@ use super::surgery::{
 };
 use super::valences;
 use crate::entities::{EdgeSpec, EdgeUse, SolidSpec};
-use crate::error::StepImportError;
+use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::FileBand;
 use crate::interpret::Reading;
+use crate::origin::{MadeAt, MadeEdge, SingularPoint};
 use crate::{FaceCensus, NormalizationKind, SingularityFound, StructureNormalization};
 
 /// The surface data the pass reads: the axis through the singular
@@ -76,7 +77,7 @@ enum Chart {
         frame: geom::Frame<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
-        half_angle: geom::HalfAngle<f64>,
+        slope: geom::ConeSlope<f64>,
         u_ref: Vec3<f64>,
     },
 }
@@ -94,13 +95,13 @@ impl Chart {
                     u_ref,
                 })
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
                 Some(Self::Cone {
                     frame,
                     apex,
                     axis,
-                    half_angle,
+                    slope,
                     u_ref,
                 })
             }
@@ -140,9 +141,7 @@ impl Chart {
     fn surface(self) -> Surface<f64> {
         match self {
             Self::Sphere { frame, radius, .. } => Surface::Sphere { frame, radius },
-            Self::Cone {
-                frame, half_angle, ..
-            } => Surface::Cone { frame, half_angle },
+            Self::Cone { frame, slope, .. } => Surface::Cone { frame, slope },
         }
     }
 
@@ -155,15 +154,26 @@ impl Chart {
             .map(|(_, p)| crate::signed_zero::plus_zero_point(p))
             .collect()
     }
+
+    /// Which point of the surface `singular()[k]` is.
+    fn name(self, k: usize) -> SingularPoint {
+        match home::singular_points(&self.surface())[k].0 {
+            home::Singularity::North => SingularPoint::North,
+            home::Singularity::South => SingularPoint::South,
+            home::Singularity::Apex => SingularPoint::Apex,
+            other => unreachable!("a sphere has two poles and a cone one apex, not {other:?}"),
+        }
+    }
 }
 
 /// What the scan found at one face: the disposition to apply.
 enum Action {
     /// The singular point `k` lies inside the face.
     Interior { fi: usize, k: usize },
-    /// The singular point lies inside `edge`, at carrier parameter `t`.
+    /// The singular point `k` lies inside `edge`, at carrier parameter `t`.
     InsideEdge {
         fi: usize,
+        k: usize,
         edge: u64,
         t: f64,
         point: Point3<f64>,
@@ -264,7 +274,20 @@ impl Read {
                 side: why,
                 file: self.coincidence(),
             },
-            Unread::Carrier { .. } => foreign_carrier(id),
+            Unread::Carrier {
+                why: CarrierUnread::Spent(out),
+                ..
+            } => StepImportError::BuildSpent {
+                entity: BuiltEntity::Face,
+                id,
+                what: "how near the face's edges pass to its pole or apex".to_string(),
+                out,
+                file: self.coincidence(),
+            },
+            Unread::Carrier {
+                why: CarrierUnread::NoSpeedBound | CarrierUnread::Floor,
+                ..
+            } => foreign_carrier(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
@@ -371,6 +394,7 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
                 }
                 return Ok(Some(Action::InsideEdge {
                     fi,
+                    k,
                     edge: face.loops[r#loop].uses[edge].edge,
                     t,
                     point: crate::signed_zero::plus_zero_point(located.point),
@@ -525,8 +549,17 @@ fn apply(
     let face_id = solid.faces[fi].id;
     let (entry_edges, entry_vertices) = boundary_census(solid, &[fi]);
     let found = match action {
-        Action::InsideEdge { edge, t, point, .. } => {
-            split_at_point(solid, edge, t, point, mint)?;
+        Action::InsideEdge {
+            k, edge, t, point, ..
+        } => {
+            let Some(chart) = Chart::of(solid.surface(fi)) else {
+                unreachable!("the scan reads only sphere and cone faces")
+            };
+            let why = MadeAt::Singular {
+                face: face_id,
+                point: chart.name(k),
+            };
+            split_at_point(solid, edge, (t, point, why), mint)?;
             SingularityFound::InsideEdge
         }
         Action::Interior { k, .. } => {
@@ -822,16 +855,13 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             reach: core::f64::consts::PI,
         },
         Chart::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            apex, axis, slope, ..
         } => Ray {
             // The azimuth is squared about the axis, so the generator
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
                 geom_core::RigidMotion::squared_about_stated(apex, axis, d),
-                half_angle.get(),
+                slope,
             )),
             from: 0.0,
             sign: nappe,
@@ -855,16 +885,17 @@ fn require_read_carriers(solid: &SolidSpec, fi: usize) -> Result<(), StepImportE
 }
 
 /// Resolves a hit to a vertex of the boundary, splitting the edge it
-/// lies inside.
+/// lies inside for `why`.
 fn land(
     solid: &mut SolidSpec,
     hit: Hit,
     p: Point3<f64>,
+    why: MadeAt,
     mint: &mut dyn FnMut() -> u64,
 ) -> Result<u64, StepImportError> {
     match hit {
         Hit::Vertex(v) => Ok(v),
-        Hit::Edge { edge, t } => split_at_point(solid, edge, t, p, mint),
+        Hit::Edge { edge, t } => split_at_point(solid, edge, (t, p, why), mint),
     }
 }
 
@@ -928,10 +959,13 @@ fn interior(
     let d = spoke_azimuth(solid, fi, chart, x, nappe, read)?;
     let pole = mint();
     solid.vertices.insert(pole, x);
+    let (face, to) = (solid.faces[fi].id, chart.name(k));
+    solid.made.singular(pole, face, to);
     let ray = meridian_ray(chart, k, d, nappe);
     let (hit, p) = first_hit(solid, fi, &ray, read)?;
-    let far = land(solid, hit, p, mint)?;
+    let far = land(solid, hit, p, MadeAt::Wrap { face, to }, mint)?;
     let spoke = mint_spoke(solid, ray.carrier, ray.sign, pole, far, mint)?;
+    solid.made.edge(spoke.0, MadeEdge::Wrap { face, to });
     splice(solid, fi, spoke)
 }
 
@@ -1226,7 +1260,7 @@ mod side_through_a_pole {
                 edges: edges(),
                 vertices: vertices.clone(),
                 surfaces: crate::entities::records_of([(900, surface.clone())]),
-                band_seams: Default::default(),
+                made: crate::origin::Made::default(),
             };
             assert_eq!(
                 holds(&solid, 0, chart, 1, &read).unwrap(),
@@ -1345,7 +1379,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -1430,7 +1464,7 @@ mod meetings_are_the_kernels {
             edges: edges.into_iter().collect(),
             vertices: vertices.into_iter().collect(),
             surfaces: crate::entities::records_of([(900, surface)]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -1542,7 +1576,7 @@ mod meetings_are_the_kernels {
         let half_angle = core::f64::consts::FRAC_PI_4;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1681,7 +1715,7 @@ mod meetings_are_the_kernels {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1839,7 +1873,7 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         };
         let file = crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap();
         let mut next = 1000;
@@ -1859,10 +1893,49 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod every_point_of_an_edge {
-    use geom_brep::chart_singularity::Unread;
+    use geom_brep::chart_singularity::{CarrierUnread, Unread};
 
     use super::Read;
     use crate::error::StepImportError;
+
+    /// **An edge whose reading ran out of a cap is the kernel's limit, and
+    /// holds the cap**; at the reading's floor, or with no speed bound, it is
+    /// a carrier the normalization cannot cut. Mutant: the spent arm taken
+    /// out of `unread`.
+    #[test]
+    fn an_edge_whose_reading_spent_its_cap_says_the_cap() {
+        let out = geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+            &geom_core::work::Counted {
+                name: "sampled_carrier_cuts",
+                unit: "bisections of a carrier",
+            },
+            4,
+        ))
+        .ran_out(4);
+        let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
+        let said = |why| {
+            read.unread(
+                Unread::<f64>::Carrier {
+                    r#loop: 0,
+                    edge: 0,
+                    why,
+                },
+                7,
+            )
+        };
+        let spent = said(CarrierUnread::Spent(out));
+        assert!(
+            matches!(&spent, StepImportError::BuildSpent { id: 7, out: held, .. } if *held == out),
+            "{spent:?}"
+        );
+        for why in [CarrierUnread::Floor, CarrierUnread::NoSpeedBound] {
+            let other = said(why);
+            assert!(
+                matches!(&other, StepImportError::Topology { id: 7, .. }),
+                "{other:?}"
+            );
+        }
+    }
 
     /// **A point within the band of every point of a circle edge is
     /// refused as its own reading**: the edge's vertices off its circle,

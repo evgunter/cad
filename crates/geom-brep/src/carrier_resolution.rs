@@ -20,7 +20,7 @@
 //! radial, and carries that distance along the arc scaled by the axes'
 //! ratio, which the semi-axes' term holds only within `64·speed_lo` of
 //! the origin
-//! (`work/conic/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
+//! (`work/curve/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
 
 use geom::Curve3;
 use geom_core::SpanLocate;
@@ -124,14 +124,12 @@ mod tests {
                 let r = Q::of(radius.get());
                 (dd.sub(&r.mul(&r)), (p - center).norm() + radius.get())
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 // ρ⊥²·cos²α − h²·sin²α = (ρ⊥ cos α − h sin α)(ρ⊥ cos α + h sin α),
                 // its first factor the distance to the nappe.
                 let (dd, hh) = split(p, apex, axis);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 let (cc, ss) = (Q::of(c).mul(&Q::of(c)), Q::of(s).mul(&Q::of(s)));
                 let perp = (p - apex).cross(axis).norm() / axis.norm();
                 let h = (p - apex).dot(axis) / axis.norm();
@@ -246,7 +244,7 @@ mod tests {
     /// **The resolution bounds every carrier the section tables mint**,
     /// against the exact miss of its evaluated points off both surfaces
     /// it is cut from (exact rationals on the stored data; a cone's
-    /// `cos α`, `sin α` as `libm` rounds them). The poses lie about the
+    /// `cos α`, `sin α` as they are read off its slope). The poses lie about the
     /// origin, so the coordinates' rounding at the model's extent, which
     /// the bound leaves to the band (module docs), is no larger than the
     /// carrier's own. Planes from square to `1e-6` off a cylinder's axis
@@ -304,7 +302,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         };
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
@@ -489,7 +487,7 @@ mod tests {
         let apex = Point3::new(0.2, 0.1, 2.0);
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         };
         let parabolic = core::f64::consts::FRAC_PI_2 - half;
         for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {

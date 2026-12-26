@@ -53,7 +53,7 @@ The glued-pair index reads each glued tangency's run off the locus the
 door kept, at rest, over the span both faces' extents share along it
 (`boolean::tangent_extent`, through `touch_reach_of`, the reader the glue
 door and the at-rest table call), and hands it to the sector readings as
-`sectors::SecondArm` (`GluedPairs::shared_run`, `GluedPairs::touch`).
+`sectors::SecondArm` (`GluedPairs::shared_run`, `GluedPairs::beside`).
 How `sectors::tangent_relative_side` levers it is the next section's: the
 first pass of this branch levered every bound at the pair's run, the
 greater side, and read a Zero run at the bound's own reach, which the

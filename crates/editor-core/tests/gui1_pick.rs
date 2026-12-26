@@ -47,6 +47,7 @@ fn cube_doc_node(doc: ProfileDoc, dx: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -242,6 +243,7 @@ fn unusable_nodes_surface_typed_errors() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.0), // degenerate: the extrude fails,
+            slide: editor_core::straight(),
         },
     );
     // The good cube joins the bad extrude's space, as an operator's
@@ -421,6 +423,7 @@ fn node_pick_door_is_prepaired_and_typed() {
         Node::Extrude {
             profile: lone_profile.into(),
             distance: len(0.0), // degenerate: fails,
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -496,6 +499,7 @@ fn a_pattern_members_pick_is_hit_on_its_own_body() {
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, tall);

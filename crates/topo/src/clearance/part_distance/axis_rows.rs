@@ -98,7 +98,7 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
     for alpha in [0.01, 0.4, core::f64::consts::FRAC_PI_4, 1.2, 1.55_f64] {
         let cone = Surface::Cone {
             frame: about_z(),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let (sin, cos) = alpha.sin_cos();
         for x in [0.0, 0.5 * eps, eps, 1e-3] {
@@ -199,7 +199,7 @@ fn a_segment_beside_a_round_surfaces_axis_reads_its_distance_whole() {
 fn a_segment_on_a_cones_apex_stands_at_no_floor() {
     let cone = Surface::Cone {
         frame: about_z(),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     for (what, from) in [("from the apex", 0.0), ("through the apex", -0.3)] {
         for (pose, motion) in &poses() {
@@ -221,7 +221,7 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
     let half = core::f64::consts::FRAC_1_SQRT_2;
     let cone = Surface::Cone {
         frame: about_z(),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let arc = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
@@ -278,7 +278,7 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
     };
     let cone = Surface::Cone {
         frame: about_z(),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let cylinder = Surface::Cylinder {
         frame: about_z(),
@@ -405,7 +405,7 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
             "cone",
             Surface::Cone {
                 frame: about_z(),
-                half_angle: geom::HalfAngle::fixture(0.4),
+                slope: geom::ConeSlope::fixture_half_angle(0.4),
             },
         ),
     ];

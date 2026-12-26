@@ -105,7 +105,7 @@ fn n2r2_class6_certify_lanes_on_masquerade() {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -128,7 +128,7 @@ fn n2r2_class6_certify_lanes_on_masquerade() {
         // The chart (iso) lane: the carrier is the wall's u=0 boundary row.
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(s2),
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -150,7 +150,7 @@ fn n2r2_class6_certify_lanes_on_masquerade() {
         );
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(s2),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };

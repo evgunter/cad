@@ -30,18 +30,20 @@ fn tori(body: &AtRestBody<f64>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// **A short torus face under `2ε` off is ruled out definitely.** Pins
+/// **A short torus face within `ε` is refused on a bound past the band.** Pins
 /// today's behaviour, a defect filed as
 /// `work/honeone/a-torus-class-is-bounded-over-both-whole-tori-not-the-moving-faces-region.md`.
 /// The candidate is a quarter turn of the donut profile (`R = 2`, `r =
-/// 0.5`) about the sketch `y` axis; the moving face's tube is a tenth of a
-/// radian of it turned `10ε` rad about the world `x` axis, so a point of
-/// the ring at angle `φ` moves `10ε · R · sin φ`: under `2ε` over the
-/// moving face, `20ε` at the quarter turn. The class reading refuses the
-/// candidate definitely at the whole tori's `2e-8`. Moves when that row
-/// is fixed: read over the moving face, the candidate is in band or holds.
+/// 0.5`) about the sketch `y` axis; the moving face's tube is three
+/// hundredths of a radian of it turned `10ε` rad about the world `x` axis,
+/// so a point of the ring at angle `φ` moves `10ε · R · sin φ`: under `ε`
+/// over the moving face, whose measured cells all hold, and `20ε` at the
+/// quarter turn. The class reading refuses the
+/// candidate at the whole tori's `2e-8`, undecided, since a bound shows no
+/// face off. Moves when that row is fixed: read over the moving face, the
+/// candidate holds.
 #[test]
-fn a_short_torus_face_under_two_eps_off_is_ruled_out_definitely() {
+fn a_short_torus_face_within_eps_is_refused_past_the_band() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let candidate = tube(std::f64::consts::FRAC_PI_2);
@@ -55,7 +57,7 @@ fn a_short_torus_face_under_two_eps_off_is_ruled_out_definitely() {
     );
     let moving = finished(
         "the tilted short tube",
-        topo::transform_rigid(&tube(0.1), &tilt).expect("the tilt moves the tube"),
+        topo::transform_rigid(&tube(0.03), &tilt).expect("the tilt moves the tube"),
         tol,
     );
     let on = tori(&candidate)[0];
@@ -64,8 +66,8 @@ fn a_short_torus_face_under_two_eps_off_is_ruled_out_definitely() {
     for face in faces {
         match topo::test_support::class_reading((&candidate, on), (&moving, face), band) {
             Err(unheld) => match unheld.reading {
-                ClassReading::Definite(margin) => {
-                    let m = geom_core::test_support::upper(margin);
+                ClassReading::Bounded(diag) => {
+                    let m = geom_core::test_support::upper(diag.margin);
                     assert!(
                         m > 10.0 * tol.eps(),
                         "{face:?}: today the whole tori's bound, past the band \
@@ -73,7 +75,7 @@ fn a_short_torus_face_under_two_eps_off_is_ruled_out_definitely() {
                     );
                 }
                 other => panic!(
-                    "{face:?}: today Definite on the whole tori's bound \
+                    "{face:?}: today undecided on the whole tori's bound \
                      (work/honeone/a-torus-class-is-bounded-over-both-whole-tori-not-the-moving-faces-region.md): {other:?}"
                 ),
             },

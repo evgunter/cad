@@ -54,7 +54,7 @@ fn marginal_witness_slack_vs_remint_freshness() {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(marginal),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -91,7 +91,7 @@ fn marginal_witness_slack_vs_remint_freshness() {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(ec.carrier().eval(ec.sample_param(mid_i))),
         },
-        carrier: ec.carrier().clone(),
+        carrier: geom_brep::StatedCurve::new(ec.carrier().clone()),
         param_start: t0,
         param_end: t1,
     };

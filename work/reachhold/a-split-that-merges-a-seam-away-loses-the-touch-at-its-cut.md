@@ -63,7 +63,7 @@ merges and joins (`Descendants::live`). That is by reading: a subtract of
 these discs by a slanted block refuses before it reaches a join.
 
 Left: `work/reachhold/a-split-of-a-cap-on-a-walls-seam-refuses-once-the-seam-merges-away.md`,
-which refuses.
+which refused then, and is closed since.
 
 Row: `sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`
 `a_split_across_a_seams_touch_records_the_new_end_on_each_side`.

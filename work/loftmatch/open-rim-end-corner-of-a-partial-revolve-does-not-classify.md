@@ -2,7 +2,8 @@
 id: open-rim-end-corner-of-a-partial-revolve-does-not-classify
 kind: issue
 title: blend: a partial revolve's open neck-flare rim ends in a corner battery::corner_at reads as Indeterminate
-status: dispatched
+status: closed
+closed: 2026-12-24
 opened: 2026-10-06
 priority: P0
 cost: M
@@ -46,3 +47,13 @@ does and wall 2 retires, or name the refusal the corner actually owes.
 - 2026-12-23 — Banded P0 on request in chat: every wall the demos pin as broken is P0, and this is Klein wall 2's row.
 
 Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+**2026-12-24, closed.** The corner classifies as a cut-off. The neighbour
+that did not resolve was the meridian edge between a cut face and the cone
+or the cylinder, which no arm blends, and it was never needed: the end
+face alone decides the end, as it does for a plane–plane or ruled link
+(`battery::revolved_section`). A plane square to the rim holds the rim's
+axis, so it cuts the torus in the ball's circle and the chamfer's frustum
+in a generator. Wall 2 rolls, with the authored bulb's volume by its share
+of the turn. The rows are `crates/sweep/tests/blend_partial_revolve_rims.rs`.
+An end face off the axis refuses `UnbuiltEnd::ObliqueEndFace`.

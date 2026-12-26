@@ -34,7 +34,7 @@ fn cone_at(at: Placed, apex: [f64; 3], axis: Vec3<f64>) -> Surface<f64> {
             axis,
             axis.orthonormal_basis().0,
         ),
-        half_angle: geom::HalfAngle::fixture(ALPHA),
+        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
     }
 }
 

@@ -109,7 +109,7 @@ fn a_face_with_no_outline_is_refused_by_every_area_reader() {
     );
     assert!(
         matches!(
-            crate::region::boundary(&body, seed.face, &[]),
+            crate::region::boundary::<crate::read_as::AsStored, _>(&body, seed.face, &[]),
             Err(e) if e == lone
         ),
         "the region reading"

@@ -36,3 +36,18 @@ can state differently about the shapes cures it.
 
 **Done when** the ring's path is read at a place that the body gives and not
 ε, and the two poles build at three ε with the volume the other two give.
+
+## Read 2026-12-26 (nothing run)
+
+Where the path starts is not placed by ε. `read_paths`
+(`crates/topo/src/chord_join.rs`) runs paths to the island's point from each of
+`outer_references`: the vertices of the face's outer loop, then the midpoints
+of its edges. The margin of `CarrierPath::lean` (`ring_path.rs`) is the cosine
+between the path's arrival and the chord's left normal, times a lever; the band
+enters only as what it is held against. So a margin that follows ε has it from
+the stored points, the chord's `travel` or the path's own pieces.
+An in-band lean refuses only where no other reference decides
+(`climb_agreeing`), and a lean read as zero says nothing (`read`). So here
+every other reference's paths were also in band, zero or silent.
+Next step: print, for each reference, its point, its paths' leans and the
+chord's travel; that says which of the three carries the ε.

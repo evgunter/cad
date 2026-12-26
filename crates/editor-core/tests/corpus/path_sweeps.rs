@@ -17,8 +17,8 @@
 //! No mass pin: an arc leg's volume is `π`-valued.
 
 use editor_core::{
-    DocEdit, Formula, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    SlotId,
+    DocEdit, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId,
 };
 
 use crate::fixture::{ang, len, len2};
@@ -35,7 +35,8 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
                 (0.5, y + 0.5),
                 (-0.5, y + 0.5),
             ])
-            .unwrap(),
+            .unwrap()
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -45,12 +46,12 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
 /// A path from the origin along `x`, its legs `steps`.
 fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
     let mut chain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);
     r.insert(Node::Path(ProfileProgram {
-        loops: vec![LoopProgram::Chain(chain)],
+        loops: vec![LoopProgram::Chain(chain).into()],
         ids: Vec::new(),
         on: None,
     }))
@@ -60,7 +61,9 @@ fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
 fn arc_onto(x: f64, y: f64) -> [ProgramStep<Formula>; 2] {
     [
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([x, y]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([x, y])),
+        }),
     ]
 }
 

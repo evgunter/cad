@@ -1,7 +1,7 @@
 ---
 id: overlap-on-two-cone-faces-meeting-at-the-apex-is-unwitnessed
 kind: issue
-title: topo::overlap on two cone faces meeting at the apex refused Unread in every pose; the witness rework no longer places the apex, but no row reads a cone
+title: topo::region_meeting on two cone faces meeting at the apex refused Unread in every pose; the witness rework no longer places the apex, but no row reads a cone
 status: open
 opened: 2026-11-02
 priority: P3
@@ -12,7 +12,7 @@ cost: E
 
 ## Finding
 
-The dual review of PR 6387 measured `topo::overlap`
+The dual review of PR 6387 measured `topo::region_meeting`, then `topo::overlap`
 (`crates/topo/src/boolean/overlap.rs`) at its frozen head
 `e1ee89dea`. Two cone faces meeting at the apex refused
 `OverlapRefusal::Unread` in every pose, not only in band. The cause is

@@ -2,7 +2,7 @@
 //! (PATHS-DESIGN §2a item 6; §2 Closure; §6 PQ4).
 //!
 //! Every cell of item 6's two tables, the ruling's `B` and `D`, the
-//! round trip against `tangent_arc_to`, and the four token cells with
+//! round trip against `arc_to(End)`, and the four token cells with
 //! their refusal twins. Each program is replayed at `f64` and at
 //! `Interval` through the one driver, which calls the typed binders, so
 //! a row is a claim about both surfaces at both scalars.
@@ -13,8 +13,8 @@ use crate::common;
 use common::{tol, try_replay_at};
 use geom_core::{Interval, Point2, Real};
 use profile::{
-    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, Open, PathErrorKind, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, TipState, Verb,
+    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, End, PathErrorKind, ReplayError,
+    ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, TipState, Verb, start,
 };
 
 fn pt(x: f64, y: f64) -> Point2<f64> {
@@ -39,7 +39,7 @@ fn onto(x: f64, y: f64) -> Step<f64> {
 
 /// A leg end at `(2, 0)` heading `+x`.
 fn leg_end() -> Vec<Step<f64>> {
-    vec![Step::At(pt(0.0, 0.0)), to(2.0, 0.0)]
+    vec![Step::Start(pt(0.0, 0.0)), to(2.0, 0.0)]
 }
 
 fn with(mut lead: Vec<Step<f64>>, tail: &[Step<f64>]) -> Vec<Step<f64>> {
@@ -152,7 +152,7 @@ fn travel(arc: geom_core::Arc2<f64>, w: Point2<f64>) -> (f64, f64) {
 #[test]
 fn from_the_entry_the_derived_departure_is_starts_direction() {
     let lead = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         onto(2.0, 0.0),
         toward(0.0, -1.0),
         to(3.0, -2.0),
@@ -165,7 +165,7 @@ fn from_the_entry_the_derived_departure_is_starts_direction() {
         "an undeclared north arrival at an entry that leaves north",
     );
     assert!(
-        msg.contains("Start.arrives_tangent()"),
+        msg.contains("Start, arriving tangent (`arrives_tangent`)"),
         "the recourse names the token: {msg}"
     );
     let lp = closes(
@@ -187,7 +187,7 @@ fn from_the_entry_the_derived_departure_is_starts_direction() {
 
 /// From a leg end the derived departure is junction-checked: sharp
 /// proceeds, tangent refuses `JunctionTurnWithinTolerance` naming
-/// `.tangent().tangent_arc_to(p)`, reversed refuses `JunctionCusp`.
+/// `.tangent().arc_to(End { p })`, reversed refuses `JunctionCusp`.
 #[test]
 fn from_a_leg_end_the_derived_departure_is_junction_checked() {
     // (1, -1)/√2 out of a +x leg end: a 45° corner.
@@ -210,16 +210,15 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
         "a derived departure along the incoming leg",
     );
     assert!(
-        msg.contains(".tangent().tangent_arc_to(p)"),
+        msg.contains("or arc by its end (`End`)"),
         "the recourse names the tangent-departing spelling: {msg}"
     );
     // The recourse builds that very arc: it arrives along (0, 1).
-    let recourse = Open
-        .at(pt(0.0, 0.0))
+    let recourse = start(pt(0.0, 0.0))
         .line_to(pt(2.0, 0.0), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(pt(3.0, 1.0), tol())
+        .arc_to(End { p: pt(3.0, 1.0) }, tol())
         .unwrap()
         .tangent()
         .line(1.0, tol())
@@ -245,7 +244,7 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
 #[test]
 fn a_fillet_arrivals_bare_anchor_refuses_arc_leg_on_open_fillet() {
     let lead = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Fillet { radius: 0.5 },
         Step::At(pt(3.0, 1.0)),
@@ -289,12 +288,18 @@ fn arc_onto_is_ill_typed_off_a_point_and_its_pending_states_take_one_director() 
     let o = onto(3.0, 1.0);
     ill_typed(&[o], TipState::Entry, "at the entry");
     ill_typed(
-        &[Step::Angle(0.0), o],
+        &[
+            Step::Start(pt(0.0, 0.0)),
+            Step::Angle(0.0),
+            Step::Fillet { radius: 0.5 },
+            Step::Angle(1.0),
+            o,
+        ],
         TipState::Angle,
-        "on an angle-first entry",
+        "on a fillet arrival with its heading bound",
     );
     ill_typed(
-        &[Step::At(pt(0.0, 0.0)), Step::Angle(0.0), o],
+        &[Step::Start(pt(0.0, 0.0)), Step::Angle(0.0), o],
         TipState::DirectedPlain,
         "on a directed entry",
     );
@@ -305,7 +310,7 @@ fn arc_onto_is_ill_typed_off_a_point_and_its_pending_states_take_one_director() 
     );
     ill_typed(
         &[
-            Step::At(pt(0.0, 0.0)),
+            Step::Start(pt(0.0, 0.0)),
             Step::Angle(0.0),
             Step::Fillet { radius: 0.5 },
             o,
@@ -386,7 +391,7 @@ fn an_interior_target_lands_a_directed_point_incoming_the_director() {
 #[test]
 fn start_with_a_director_is_the_classified_sharp_seam() {
     let d = [
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(0.0, 1.0),
         Step::Line(2.0),
         to(1.0, 2.0),
@@ -399,7 +404,7 @@ fn start_with_a_director_is_the_classified_sharp_seam() {
         "a director along Start's own direction",
     );
     assert!(
-        msg.contains("Start.arrives_tangent()"),
+        msg.contains("Start, arriving tangent (`arrives_tangent`)"),
         "the recourse is the token: {msg}"
     );
     let lp = closes(&with(d.to_vec(), &[toward(-1.0, 1.0)]), "a sharp seam");
@@ -414,15 +419,14 @@ fn start_with_a_director_is_the_classified_sharp_seam() {
 /// and the loop validates (neither bump touches the spine).
 #[test]
 fn the_b_closes_at_the_sharp_seam_and_validates() {
-    let b = Open
-        .at(pt(0.0, 0.0))
+    let b = start(pt(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())
         .unwrap()
         .toward(1.0, 0.0, tol())
         .unwrap()
-        .tangent_arc_to(pt(0.25, 1.0), tol())
+        .arc_to(End { p: pt(0.25, 1.0) }, tol())
         .unwrap()
         .arc_onto(Start, tol())
         .unwrap()
@@ -461,8 +465,7 @@ fn the_b_closes_at_the_sharp_seam_and_validates() {
 /// tip is a checked corner.
 #[test]
 fn the_d_closes_with_the_token_supplied_and_validates() {
-    let d = Open
-        .at(pt(0.0, 0.0))
+    let d = start(pt(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())
@@ -493,15 +496,17 @@ fn the_d_closes_with_the_token_supplied_and_validates() {
 /// Both ends tangent refuses at the DEPARTURE: on the stadium the cap
 /// the token supplies would leave tangent to the incoming straight, so
 /// it refuses `JunctionTurnWithinTolerance` and the stadium stays
-/// `.tangent().tangent_arc_to(Start.arrives_tangent())`.
+/// `.tangent().arc_to(End { p: Start.arrives_tangent() })`.
 #[test]
 fn the_token_on_the_stadium_refuses_at_the_departure() {
     let stadium = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Line(2.0),
         Step::Tangent,
-        Step::TangentArcTo(Target::Point(pt(2.0, 2.0))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(pt(2.0, 2.0)),
+        }),
         Step::Tangent,
         Step::Line(2.0),
     ];
@@ -511,21 +516,26 @@ fn the_token_on_the_stadium_refuses_at_the_departure() {
         PathErrorKind::JunctionTurnWithinTolerance,
         "arc_onto's tangent closer on the stadium",
     );
-    assert!(msg.contains(".tangent().tangent_arc_to(p)"), "{msg}");
+    assert!(msg.contains("or arc by its end (`End`)"), "{msg}");
     closes(
         &with(
             stadium,
-            &[Step::Tangent, Step::TangentArcTo(Target::StartArriving)],
+            &[
+                Step::Tangent,
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
+            ],
         ),
         "the stadium's own closer",
     );
 }
 
-/// The degeneracies are `tangent_arc_to`'s: a target at the tip and an
+/// The degeneracies are `arc_to(End)`'s: a target at the tip and an
 /// arrival along the chord BEHIND are degenerate chords; along the
 /// chord AHEAD is a straight segment.
 #[test]
-fn the_degeneracies_mirror_tangent_arc_to() {
+fn the_degeneracies_mirror_arc_to_end() {
     refuses(
         &with(leg_end(), &[onto(2.0, 0.0), toward(0.0, 1.0)]),
         3,
@@ -534,7 +544,7 @@ fn the_degeneracies_mirror_tangent_arc_to() {
     );
     refuses(
         &[
-            Step::At(pt(0.0, 0.0)),
+            Step::Start(pt(0.0, 0.0)),
             Step::ArcOnto(Target::Start),
             toward(1.0, 0.0),
         ],
@@ -543,7 +553,10 @@ fn the_degeneracies_mirror_tangent_arc_to() {
         "Start targeted from the entry itself",
     );
     refuses(
-        &[Step::At(pt(0.0, 0.0)), Step::ArcOnto(Target::StartArriving)],
+        &[
+            Step::Start(pt(0.0, 0.0)),
+            Step::ArcOnto(Target::StartArriving),
+        ],
         1,
         PathErrorKind::DegenerateArcChord,
         "the token targeted from the entry itself",
@@ -619,7 +632,7 @@ fn the_token_closer_along_its_own_chord_is_a_line_at_both_scalars() {
         let back = pt(start.x - dx, start.y - dy);
         let lp = on_the_ray_is_a_line(
             &[
-                Step::At(start),
+                Step::Start(start),
                 toward(dx, dy),
                 Step::Line(2.0),
                 to(-1.0, 3.0),
@@ -638,7 +651,7 @@ fn the_token_closer_along_its_own_chord_is_a_line_at_both_scalars() {
 }
 
 /// The same reading through a `.tangent()` follower, which reads no
-/// junction at the landed point: through `tangent_arc_to` and through
+/// junction at the landed point: through `arc_to(End)` and through
 /// `arc_onto`.
 #[test]
 fn a_tangent_follower_after_a_leg_along_its_chord_reads_a_line() {
@@ -654,13 +667,15 @@ fn a_tangent_follower_after_a_leg_along_its_chord_reads_a_line() {
                 leg_end(),
                 &[
                     toward(1.0, 1.0),
-                    Step::TangentArcTo(Target::Point(pt(3.0, 1.0))),
+                    Step::ArcTo(ArcData::End {
+                        target: Target::Point(pt(3.0, 1.0)),
+                    }),
                 ],
             ),
             &ahead,
         ),
         1,
-        "tangent_arc_to along the departure, then .tangent()",
+        "arc_to(End) along the departure, then .tangent()",
     );
     on_the_ray_is_a_line(
         &with(with(leg_end(), &[onto(3.0, 1.0), toward(1.0, 1.0)]), &ahead),
@@ -670,27 +685,29 @@ fn a_tangent_follower_after_a_leg_along_its_chord_reads_a_line() {
 }
 
 // ------------------------------------------------------------------
-// The round trip against tangent_arc_to
+// The round trip against arc_to(End)
 // ------------------------------------------------------------------
 
-/// `arc_onto` is `tangent_arc_to` run backwards, through its kernel, so
+/// `arc_onto` is `arc_to(End)` run backwards, through its kernel, so
 /// the arc from `A` to `P` arriving along `t₁` is, bit for bit, the arc
-/// `tangent_arc_to` builds from `P` leaving along `−t₁` to `A`,
+/// `arc_to(End)` builds from `P` leaving along `−t₁` to `A`,
 /// reversed: the same carrier and the sweep negated. That holds wherever
 /// the two directors are exact negations — `.toward` components, as
 /// here; an `.angle(θ)` against `.angle(θ + π)` agrees only to rounding,
 /// since `θ + π` rounds before `sin_cos` sees it.
 #[test]
-fn arc_onto_is_tangent_arc_to_reversed_bit_for_bit() {
+fn arc_onto_is_arc_to_end_reversed_bit_for_bit() {
     let (a, p) = (pt(0.0, 0.0), pt(3.0, 1.0));
     let forward = vec![
-        Step::At(p),
+        Step::Start(p),
         toward(-3.0, -4.0),
-        Step::TangentArcTo(Target::Point(a)),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(a),
+        }),
         Step::LineTo(Target::Start),
     ];
     let mirrored = vec![
-        Step::At(a),
+        Step::Start(a),
         Step::ArcOnto(Target::Point(p)),
         toward(3.0, 4.0),
         Step::LineTo(Target::Start),
@@ -722,7 +739,7 @@ fn arc_onto_is_tangent_arc_to_reversed_bit_for_bit() {
 /// arrives along `+x` at the entry.
 fn up_the_side() -> Vec<Step<f64>> {
     vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Line(2.0),
         to(2.0, 1.0),
@@ -782,7 +799,7 @@ fn the_via_and_center_legs_check_the_token() {
 /// circle about `(0, 2)` tangent to `+x` at the entry.
 fn into_the_arrival(spec: ArcData<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Line(2.0),
         toward(-1.0, 1.0),

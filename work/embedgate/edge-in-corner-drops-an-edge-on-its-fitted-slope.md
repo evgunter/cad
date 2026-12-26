@@ -42,3 +42,7 @@ reader already has. A conic, an ellipse, a spiric and a line keep their own.
 
 A row: an edge in a face's corner, a fit whose slope is off the face by
 `2.7ε/h`, which must be found in the corner or refused.
+
+## Read 2026-12-26 (nothing run)
+
+Is the code on main yet? No: `crates/topo/src/edge_in_corner.rs` does not exist on main, and no file under `crates/` names `edge_in_corner`. So this row still describes `embedgate/gate` alone, and nothing on main has the defect by this route.

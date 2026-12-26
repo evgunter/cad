@@ -9,6 +9,7 @@
 
 use editor_core::PoseValue;
 use editor_core::mate::{mate_holds, mate_implies};
+use editor_core::pose::FlagLine;
 use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
 use geom_core::running::{SHORT_CHAIN_ULPS, UNIT_ROUNDOFF};
 use geom_core::tolerance::session_box_reach_from;
@@ -37,6 +38,11 @@ fn slide(v: Vec3<f64>) -> RigidMotion<f64> {
     RigidMotion::translation(v).expect("a slide")
 }
 
+/// The flag of the frame `at`.
+fn flagged(at: RigidMotion<f64>) -> Pose {
+    PoseValue::Flag(FlagLine::through(at).expect("a flag"))
+}
+
 /// `pose` carried by `x`.
 fn carried(x: RigidMotion<f64>, pose: &Pose) -> Pose {
     match *pose {
@@ -55,6 +61,11 @@ fn carried(x: RigidMotion<f64>, pose: &Pose) -> Pose {
                 offset: normal.get().dot(foot - Point3::origin()),
             }
         }
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point: x.transform_point(point),
+            dir: x.turn(dir),
+        },
+        PoseValue::Flag(f) => flagged(x.compose(f.frame()).expect("a frame")),
         PoseValue::Frame(frame) => PoseValue::Frame(x.compose(frame).expect("a frame")),
     }
 }
@@ -82,6 +93,14 @@ fn same(a: &Pose, b: &Pose) -> bool {
                 offset: d,
             },
         ) => near((a.get() - b.get()).norm()) && near(c - d),
+        (PoseValue::Pivot { point: a, dir: d }, PoseValue::Pivot { point: b, dir: e }) => {
+            near((*a - *b).norm()) && near((d.get() - e.get()).norm())
+        }
+        (PoseValue::Flag(a), PoseValue::Flag(b)) => {
+            near((a.line().dir().get() - b.line().dir().get()).norm())
+                && near((a.normal().get() - b.normal().get()).norm())
+                && near((a.line().foot() - b.line().foot()).norm())
+        }
         (PoseValue::Frame(a), PoseValue::Frame(b)) => {
             near((a.u().get() - b.u().get()).norm())
                 && near((a.w().get() - b.w().get()).norm())
@@ -109,6 +128,8 @@ fn keeping(to: &Pose) -> Vec<RigidMotion<f64>> {
             let across = axes.map(|a| a.get() - n * n.dot(a.get())).to_vec();
             (vec![(o, normal)], across)
         }
+        PoseValue::Pivot { point, dir } => (vec![(point, dir)], Vec::new()),
+        PoseValue::Flag(f) => (Vec::new(), vec![f.line().dir().get()]),
         PoseValue::Frame(_) => (Vec::new(), Vec::new()),
     };
     let mut out = vec![RigidMotion::identity()];
@@ -147,6 +168,13 @@ fn poses() -> Vec<Pose> {
         },
         PoseValue::Point { position: on },
         PoseValue::Point { position: off },
+        PoseValue::Pivot { point: on, dir: z },
+        PoseValue::Pivot {
+            point: off,
+            dir: tilted,
+        },
+        flagged(RigidMotion::aimed(on, z).expect("a frame")),
+        flagged(RigidMotion::aimed(off, tilted).expect("a frame")),
         PoseValue::Frame(RigidMotion::aimed(on, z).expect("a frame")),
         PoseValue::Frame(RigidMotion::aimed(off, tilted).expect("a frame")),
     ]
@@ -208,7 +236,7 @@ fn a_mate_implies_another_exactly_where_all_its_poses_hold_it() {
 }
 
 /// **A sense against the copy's is held by nothing that keeps it**: a
-/// direction, an axis and a plane, each turned round.
+/// direction, an axis, a pivot and a plane, each turned round.
 #[test]
 fn a_mate_turned_round_is_not_implied() {
     let at = stands();
@@ -221,7 +249,11 @@ fn a_mate_turned_round_is_not_implied() {
             normal: normal.reversed(),
             offset: -offset,
         }),
-        PoseValue::Point { .. } | PoseValue::Frame(_) => None,
+        PoseValue::Pivot { point, dir } => Some(PoseValue::Pivot {
+            point,
+            dir: dir.reversed(),
+        }),
+        PoseValue::Point { .. } | PoseValue::Flag(_) | PoseValue::Frame(_) => None,
     };
     for on in poses() {
         let to = carried(at, &on);
@@ -262,6 +294,12 @@ fn apart(a: &Pose, b: &Pose) -> f64 {
                 offset: d,
             },
         ) => turned(*a, *b).max((c - d).abs()),
+        (PoseValue::Pivot { point: a, dir: d }, PoseValue::Pivot { point: b, dir: e }) => {
+            turned(*d, *e).max((*a - *b).norm())
+        }
+        (PoseValue::Flag(a), PoseValue::Flag(b)) => turned(a.line().dir(), b.line().dir())
+            .max(turned(a.normal(), b.normal()))
+            .max((a.line().foot() - b.line().foot()).norm()),
         (PoseValue::Frame(a), PoseValue::Frame(b)) => turned(a.u(), b.u())
             .max(turned(a.w(), b.w()))
             .max((a.origin() - b.origin()).norm()),
@@ -310,6 +348,8 @@ fn wander(to: &Pose, dice: &mut Dice) -> RigidMotion<f64> {
             let across = any.get() - n * n.dot(any.get());
             slide(across * far).compose(turn(o, normal, by)).unwrap()
         }
+        PoseValue::Pivot { point, dir } => turn(point, dir, by),
+        PoseValue::Flag(f) => slide(f.line().dir().get() * far),
         PoseValue::Frame(_) => RigidMotion::identity(),
     }
 }
@@ -331,6 +371,18 @@ fn moved(to: &Pose, by: f64) -> Vec<Pose> {
         PoseValue::Plane { normal, offset } => {
             let foot = PoseValue::plane_foot(normal, offset);
             vec![turned(foot, square(normal)), slid(normal)]
+        }
+        PoseValue::Pivot { point, dir } => {
+            vec![turned(point, square(dir)), slid(unit(1.0, 2.0, -1.0))]
+        }
+        PoseValue::Flag(f) => {
+            let foot = f.line().foot();
+            vec![
+                turned(foot, f.normal()),
+                turned(foot, f.line().dir()),
+                slid(f.side()),
+                slid(f.normal()),
+            ]
         }
         PoseValue::Frame(f) => vec![
             turned(f.origin(), f.u()),
@@ -412,9 +464,11 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         1 => PoseValue::axis_through(p, d),
         2 => PoseValue::plane_through(p, d),
         3 => PoseValue::Point { position: p },
+        4 => PoseValue::Pivot { point: p, dir: d },
+        5 => flagged(RigidMotion::aimed(p, d).unwrap()),
         _ => PoseValue::Frame(RigidMotion::aimed(p, d).unwrap()),
     };
-    for round in 0..1500 {
+    for round in 0..3000 {
         let far = [0.05, 1.0, 50.0][dice.of(3)];
         let p = Point3::new(far * dice.roll(), far * dice.roll(), far * dice.roll());
         let d = dice.unit();
@@ -425,7 +479,7 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         let at = slide(Vec3::new(dice.roll(), dice.roll(), dice.roll()))
             .compose(turn(p, dice.unit(), 3.0 * dice.roll()))
             .unwrap();
-        let (k, j) = (dice.of(5), dice.of(5));
+        let (k, j) = (dice.of(7), dice.of(7));
         let on = kind(k, p, d);
         let q = [p, p + d.get() * 0.04, p + across.get() * 0.03][dice.of(3)];
         let e = [d, d, d.reversed(), across, dice.unit()][dice.of(5)];
@@ -477,7 +531,7 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         wrong.len(),
         &wrong[..wrong.len().min(8)]
     );
-    assert_eq!(said.len(), 25, "every pair of kinds met");
+    assert_eq!(said.len(), 49, "every pair of kinds met");
 }
 
 /// **What the kept mate leaves free is read, and not its one pose alone**:

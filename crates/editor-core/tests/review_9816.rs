@@ -41,6 +41,7 @@ impl W {
         let e = self.ins(Node::Extrude {
             profile: p.into(),
             distance: len(z1 - z0),
+            slide: editor_core::straight(),
         });
         match self.root {
             None => {
