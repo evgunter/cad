@@ -62,9 +62,11 @@ the normal that points out of the material, against the pull:
   the pull is named by, a boss's wall that narrows the boss toward the
   pull, a pocket's wall that widens the pocket toward it, and the
   pocket's floor. These come free as the part is pulled.
-- **Against** it where they make more: the cap at the other end, which
-  is no undercut, and a wall that is one: a boss's that widens toward
-  the pull, or a pocket's that narrows.
+- **Against** it where they make more: the cap at the other end, a boss's
+  wall that widens the boss toward the pull, and a pocket's that narrows
+  the pocket. Such a wall is not freed by the half that is drawn along the
+  pull. Whether the part leaves its mould is a question of the whole body
+  (DRAFT-DESIGN DR6).
 - **Parallel**, a wall that runs along the pull. An undrafted wall is a
   definite answer and never a refusal.
 - **Both**, a face that leans each way in different parts, as a rod lying
