@@ -2,11 +2,12 @@
 id: a-split-that-joins-its-chord-to-a-piece-of-an-edge-refuses-the-name
 kind: issue
 title: A split whose section chord joins a piece of an operand edge refuses UnsupportedJoin (ChordWithPiece), so a slanted cut of one L-shaped part does not build in the document
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 branch: reads/chord-and-piece
+closed: 2026-12-26
 ---
 
 ## Finding

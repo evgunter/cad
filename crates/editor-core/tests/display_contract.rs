@@ -2673,9 +2673,9 @@ fn naming_error_display_names_its_content_not_its_struct() {
         (
             NamingError::UnsupportedJoin {
                 edge,
-                shape: editor_core::JoinShape::ChordWithPiece,
+                shape: editor_core::JoinShape::ChordBesideMergedFace,
             },
-            vec!["joined edge", "a piece of an operand edge"],
+            vec!["joined edge", "beside a merged operand face"],
         ),
         (
             NamingError::UnsupportedUnionName {

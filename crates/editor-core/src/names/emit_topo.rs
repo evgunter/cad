@@ -841,8 +841,9 @@ enum Joined {
         tied: bool,
         roots: Vec<EdgeKey>,
     },
-    /// The cover lies along section chords and whole operand edges,
-    /// across a merged face: named from its two faces, as a seam is.
+    /// The cover lies along section chords and operand edges, both faces
+    /// of one of which the half still holds, one merged with the section:
+    /// named from its two faces, as a seam is.
     Seam {
         name: StableName,
         tied: bool,
@@ -911,18 +912,20 @@ impl Joined {
     }
 }
 
-/// The joined edges of both sides whose covers lie along whole operand
-/// edges, with their names ([`Joined`]). An edge left out takes the
-/// pass it would take unjoined:
-/// - its cover lies along section chords alone, so it is a chord of
-///   the operand face it crosses, as every chord is (`SectionEdge`);
+/// The joined edges of both sides that lie along operand edges, with
+/// their names ([`Joined`]). An edge left out takes the pass it would take
+/// unjoined:
+/// - its cover lies along section chords, and along no operand edge both
+///   of whose faces the half holds ([`lies_as_operand_edge`]), so it is a
+///   chord of the operand face it crosses, as every chord is
+///   (`SectionEdge`);
 /// - its cover lies along part of ONE operand edge whose other pieces
 ///   live on, so it is a piece of that edge (`SplitFragment`).
 ///
 /// # Errors
 ///
-/// [`NamingError::UnsupportedJoin`] where a cover has no input-cell reading: a
-/// section chord joined to a piece of an operand edge.
+/// [`NamingError::UnsupportedJoin`] where a section chord joined to operand
+/// edges lies beside a merged face that holds no section.
 #[allow(clippy::too_many_arguments)]
 fn split_joined_readings<T: Decide>(
     node: RecipeNodeId,
@@ -980,28 +983,23 @@ fn split_joined_readings<T: Decide>(
         if chords > 0 {
             let seam =
                 split_join_seam(node, sides, naming, merged, kept, target_node, target_table)?;
-            let body = sides.iter().map(|s| s.body).find(|b| b.get_edge(kept).is_some()).unwrap();
-            let along: Vec<_> = roots.iter().map(|&r| (whole(r), lies_as_operand_edge(body, kept, r, naming, merged, target_table, target_body))).collect();
-            let old = seam.is_some() && roots.iter().all(|&r| whole(r));
-            let new = seam.is_some() && along.iter().any(|a| a.1);
-            if std::env::var("PROBE").is_ok() { eprintln!("PROBE seam {} chords {chords} (whole,as_edge) {along:?} old {} new {}", seam.is_some(), if old {"seam"} else {"refuse"}, if new {"seam"} else {"chord"}); }
-            if std::env::var("PROBE_OLD").is_ok() && !old {
-                    return Err(NamingError::UnsupportedJoin {
-                        edge: kept,
-                        shape: JoinShape::ChordWithPiece,
-                    });
-            }
-            let as_seam = if std::env::var("PROBE_OLD").is_ok() { old } else { new };
-            if let Some((name, tied, parents)) = seam && as_seam {
-                out.insert(kept, Joined::Seam { name, tied, parents });
+            let body = half_holding(sides, kept);
+            let lies = |&r: &EdgeKey| {
+                lies_as_operand_edge(body, kept, r, naming, merged, target_table, target_body)
+            };
+            // Where the half holds both faces of none of the edges, the cut
+            // drew it all, and the chord pass names it.
+            if let Some((name, tied, parents)) = seam
+                && roots.iter().any(lies)
+            {
+                let seam = Joined::Seam {
+                    name,
+                    tied,
+                    parents,
+                };
+                out.insert(kept, seam);
             }
             continue;
-        } else if std::env::var("PROBE").is_ok() {
-            let (sb, body) = sides.iter().map(|s| (s, s.body)).find(|b| b.1.get_edge(kept).is_some()).unwrap();
-            let _ = sb;
-            let (f0,f1) = live_edge_sides(body, kept, "p");
-            let along: Vec<_> = roots.iter().map(|&r| (whole(r), lies_as_operand_edge(body, kept, r, naming, merged, target_table, target_body))).collect();
-            if along.iter().any(|a| !a.1) && (naming.holds_section(f0) || naming.holds_section(f1)) { eprintln!("PROBE nochord {along:?}"); }
         }
         match roots.into_iter().collect::<Vec<_>>().as_slice() {
             [r] if whole(*r) => {
@@ -1032,6 +1030,24 @@ fn split_joined_readings<T: Decide>(
     Ok(out)
 }
 
+/// The half that holds `kept`, an edge a split's join left.
+///
+/// # Panics
+///
+/// Where neither does: [`split_joined_readings`] finds each live before it
+/// reads it.
+fn half_holding<'a, T: Decide>(sides: &[Side<'a, T>], kept: EdgeKey) -> &'a Body<T> {
+    let mut halves = sides.iter().map(|s| s.body);
+    halves
+        .find(|b| b.get_edge(kept).is_some())
+        .unwrap_or_else(|| {
+            unreachable!(
+                "a split join's cover {kept:?} is live in neither half: `split_joined_readings` \
+                 found it live before reading it"
+            )
+        })
+}
+
 /// The seam name of `kept`, a split's joined edge, where one of its two
 /// faces is a face the merge kept: `Seam` of its two faces' parents in
 /// name order (N3: a seam cites the merged face's `Merged` set and the
@@ -1046,16 +1062,7 @@ fn split_join_seam<T: Decide>(
     target_node: RecipeNodeId,
     target_table: &NameTable,
 ) -> Result<Option<(StableName, bool, ParentEntities<EntityKey>)>, NamingError> {
-    let Some(body) = sides
-        .iter()
-        .map(|s| s.body)
-        .find(|b| b.get_edge(kept).is_some())
-    else {
-        unreachable!(
-            "a split join's cover {kept:?} is live in neither half: `split_joined_readings` \
-             found it live before reading its seam"
-        );
-    };
+    let body = half_holding(sides, kept);
     let (f0, f1) = live_edge_sides(body, kept, "the half it was found in holds it");
     let (m, m_face, other) = match (merged.kept.get(&f0), merged.kept.get(&f1)) {
         (Some(m), None) => (m, f0, f1),
