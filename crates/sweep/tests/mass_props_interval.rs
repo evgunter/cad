@@ -53,8 +53,16 @@ fn check(body: &Body<Interval>, what: &str, volume: f64, area: f64) {
         topo::test_support::pinned_resolution(Tol::witness()),
     )
     .expect("interval mass properties must compute");
-    assert_encloses(&format!("{what} volume"), props.enclosure.volume, volume);
-    assert_encloses(&format!("{what} area"), props.enclosure.surface_area, area);
+    assert_encloses(
+        &format!("{what} volume"),
+        props.enclosure.volume_bracket(),
+        volume,
+    );
+    assert_encloses(
+        &format!("{what} area"),
+        props.enclosure.area_bracket(),
+        area,
+    );
 }
 
 #[test]
@@ -160,7 +168,7 @@ fn f64_value_within_interval_enclosure() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
 
     let lp_f = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),

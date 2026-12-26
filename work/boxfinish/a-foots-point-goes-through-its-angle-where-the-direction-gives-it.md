@@ -13,7 +13,7 @@ cost: E
 reads the angle of the point's direction and evaluates the circle there. The
 nearest point is `c + r·w/|w|` for the direction `w`, with no angle between. The
 round trip costs an ulp at `f64`, and over a box it leaves the remainder of
-`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`
+`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`
 (measured in a scratch build: with the gap in closed form, a vertex on a turned
 disc's rim reads on it at ±1e-4 where the foot's own gap refuses).
 

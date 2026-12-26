@@ -127,16 +127,18 @@ use crate::piece::{Side, Taylor, sign_change};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The halvings of the turn the first cut makes: 32 cells.
+// work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
 const GAP_START: u32 = 5;
-/// The halvings of the turn past which a cell's middle is not a place of
-/// its own at `f64`: a floor, and no cap, since no halving past it reads a
-/// new place. A core so large that this many halvings leave its cells wider
-/// than the band comes here first.
+/// The halvings of the turn past which the sweep cuts no cell: its middle is
+/// then a few ulps of the angle from its ends. A core so large that this
+/// many halvings leave its cells wider than the band comes here first.
+// work-bound: construction — of two tori the other order is swept in its place, and its margin is the one told; everywhere else it refuses
 const GAP_FINEST: u32 = 50;
 /// The most cells one sweep reads before it refuses an open cell it could
-/// still halve: a cap to a sweep. Of two tori the other order is swept where
-/// one stops, at this or at its floor (`torus_gap`), so a tangency that both
+/// still halve. Of two tori the other order is swept where one stops, at
+/// this or at its floor (`torus_gap`), so a tangency that both
 /// orders can read is told at the margin of the first that does.
+// work-bound: construction — of two tori the other order is swept in its place, and its margin is the one told; everywhere else it refuses
 const GAP_CELLS: Cap = Cap::new(
     &Counted {
         name: "gap_cells",
@@ -820,16 +822,19 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
         rows,
         band,
     };
-    let (answer, recorded) = geom_core::k_stats::detached(|| sweep.run(Allowed::fixed(GAP_CELLS)));
-    match answer {
-        Ok(gap) => geom_core::k_stats::answered(
+    let answer = geom_core::k_stats::sealed(|| sweep.run(Allowed::fixed(GAP_CELLS)));
+    if answer.look().is_err() {
+        return answer.splice();
+    }
+    let answer = answer.dropped_under("F85");
+    if let Ok(gap) = &answer {
+        geom_core::k_stats::answered(
             rows.gap(),
             match gap {
                 Gap::Tangent { .. } => Sign::Zero,
                 Gap::Transverse => Sign::Positive,
             },
-        ),
-        Err(_) => geom_core::k_stats::splice(recorded),
+        );
     }
     answer
 }

@@ -72,7 +72,7 @@ fn a_free_circle_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
 #[test]
 fn a_free_paths_arc_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
     use pncad::geom_core::Point2;
-    use pncad::profile::{Step, Target};
+    use pncad::profile::{ArcData, Step, Target};
     let tol = Tol::witness();
     let mut session = DocSession::inline(Doc::empty_derived("free-move-path", tol), tol);
     let path = common::session_insert(
@@ -82,7 +82,9 @@ fn a_free_paths_arc_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
                 Step::At(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
                 Step::Tangent,
-                Step::TangentArcTo(Target::Point(Point2::new(1.0, 2.0 * RADIUS))),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(Point2::new(1.0, 2.0 * RADIUS)),
+                }),
             ]),
         },
     );

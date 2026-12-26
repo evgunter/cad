@@ -624,6 +624,12 @@ pub enum Refusal {
         /// The family, as the document held it at the refusal.
         node: SpokenNode,
     },
+    /// A family, one body for each of its members, where one body is
+    /// placed.
+    SeveralBodies {
+        /// The node named, as the document held it at the refusal.
+        node: SpokenNode,
+    },
     /// The step that clears a body could not be measured — its input's
     /// landed value is not one body with a width
     /// ([`combine::StepClearFault`]).
@@ -823,7 +829,7 @@ pub enum Refusal {
         operand: SpokenNode,
         /// The space it stands in.
         space: Box<Stands>,
-        /// The first operand's space.
+        /// The space the combine would stand in.
         into: Box<Stands>,
     },
     /// A combine was asked of a body that a list shows, and the list
@@ -1008,6 +1014,7 @@ impl Refusal {
                 each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
+            Self::SeveralBodies { node } => Self::SeveralBodies { node: again(node) },
             Self::NoSteps { node } => Self::NoSteps { node: again(node) },
             Self::StepsEditStale { node } => Self::StepsEditStale { node: again(node) },
             Self::BundleStale { node } => Self::BundleStale { node: again(node) },
@@ -1221,6 +1228,7 @@ impl Refusal {
             | Self::WrongNodeKind { .. }
             | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
             | Self::Frame(_)
@@ -1297,6 +1305,7 @@ impl Refusal {
             | Self::WrongNodeKind { .. }
             | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
             | Self::Frame(_)
@@ -1758,6 +1767,12 @@ impl Refusal {
                 " is a family, and a selection reads one body: pick on one drawn member \
                  of it, once the document has landed"
             ),
+            Self::SeveralBodies { node: held } => say!(
+                out,
+                node(held),
+                " is several bodies, one for each copy, and this takes one body: unite \
+                 them into one body first"
+            ),
             Self::NotABodyRead { read } => match &**read {
                 Operand::Name(name) => say!(
                     out,
@@ -2093,7 +2108,9 @@ impl Refusal {
                     "deleting ",
                     node(held),
                     " would hand the product one member of a family, and the product reads a \
-                     whole body; set the product first"
+                     whole body: press “",
+                    crate::group::TAKE_OUT_OF_THE_PRODUCT,
+                    "” first"
                 ),
                 editor_core::continuation::SpliceFault::MemberOfAMember { .. } => say!(
                     out,

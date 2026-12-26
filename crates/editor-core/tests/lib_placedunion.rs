@@ -66,7 +66,7 @@ fn unions_and_places(doc: &ProfileDoc) -> (usize, usize) {
 /// The union of `members`, inserted.
 fn union_of(
     doc: ProfileDoc,
-    members: editor_core::Bodies<editor_core::BodyRead<editor_core::Formula>>,
+    members: editor_core::Bodies<editor_core::Formula>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let applied = apply(
         &doc,

@@ -18,7 +18,9 @@
 //!    the pair section for the pairs it serves,
 //!    [`geom_brep::crossing_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
-//!    [`geom_brep::shared_section_circle`]),
+//!    [`geom_brep::shared_section_circle`], and
+//!    [`geom_brep::section_circle_at`] for two walls that do not place
+//!    their circle themselves),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim, certified by locus for every pair of kinds
@@ -1231,11 +1233,12 @@ fn analytic_pair(
 
 /// **The section circle a taper or a ball and a bend cross along**
 /// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
-/// arc of one. **The edge is read on the circle before the circle is asked
-/// of**: each is one component of the pair's section, so a printed edge
-/// clear of them is another's, and the section readings answer it, as they
-/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
-/// distance from the circle is not settled, which is no evidence either way.
+/// arc of one ([`joint_circle`]). **The edge is read on the circle before the
+/// circle is asked of**: each is one component of the pair's section, so a
+/// printed edge clear of them is another's, and the section readings answer
+/// it, as they do an edge on a circle that the walls clearly do not share.
+/// They answer an edge too whose distance from the circle is not settled,
+/// which is no evidence either way.
 fn section_circle(
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
@@ -1243,9 +1246,10 @@ fn section_circle(
     unread: &mut Unread,
 ) -> Result<Option<Curve3<f64>>, StepImportError> {
     let (id, file) = (unread.id, unread.file);
+    let printed = joint_circle(spec);
     let nearest = geom_brep::crossing_section_circles(sa, sb)
         .into_iter()
-        .map(|crossing| (printed_on(spec, crossing.circle(), file), crossing))
+        .map(|crossing| (printed_on(&printed, crossing.circle(), file), crossing))
         .min_by(|(a, _), (b, _)| a.sup.total_cmp(&b.sup));
     let Some((off, crossing)) = nearest else {
         return Ok(None);
@@ -1276,6 +1280,20 @@ fn section_circle(
             Err(_) => on_description(id, spec, &circle, file).map(|_| circle),
         })
         .transpose()
+}
+
+/// **What a joint is read by: the whole printed circle that `spec` is an
+/// arc of**, and the edge itself where it is printed on none. The arcs of one
+/// joint are one circle's, so they answer alike, as two built on two circles
+/// would part; an arc alone may stand nearer to a circle than its neighbour.
+fn joint_circle(spec: &EdgeSpec) -> std::borrow::Cow<'_, EdgeSpec> {
+    match spec.carrier.period() {
+        Some(turn) => std::borrow::Cow::Owned(EdgeSpec {
+            t1: spec.t0 + turn.length(),
+            ..spec.clone()
+        }),
+        None => std::borrow::Cow::Borrowed(spec),
+    }
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -1370,9 +1388,12 @@ fn served_pair(
             .as_ref()
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
-                Ok(geom_brep::SiteReading::OnArc(foot)) => {
-                    Some(carried.components()[foot.component].carrier().clone())
-                }
+                Ok(geom_brep::SiteReading::OnArc(foot)) => Some(
+                    carried.components()[foot.component]
+                        .carrier()
+                        .curve()
+                        .clone(),
+                ),
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
     let Some(component) = on_crossing else {
@@ -1416,7 +1437,7 @@ fn served_pair(
                 let read = carried
                     .components()
                     .iter()
-                    .map(|c| (c.carrier(), distance_to(c.carrier(), mid, file)));
+                    .map(|c| (c.carrier().curve(), distance_to(c.carrier(), mid, file)));
                 let read: Vec<_> = read.collect();
                 let proved = read
                     .iter()
@@ -1545,7 +1566,7 @@ fn tangent(
         let circle_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
         {
             Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
-            Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
+            Ok(None) => pipe_joint(id, spec, (sa, sb), (file, band))
                 .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
                 .map_err(Err),
             Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
@@ -1602,6 +1623,37 @@ fn tangent(
     let carrier = running_with(id, locus, spec, file)?;
     let off = on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(description, carrier).standing(off))
+}
+
+/// **The section circle two legs of a pipe share, at the joint the file
+/// states** ([`joint_circle`]): the one the surfaces alone place
+/// ([`geom_brep::shared_section_circle`]) where the file is read to state it
+/// there, so that a joint they place does not follow the printed one; else
+/// the one at the printed place ([`geom_brep::section_circle_at`]), where
+/// rings too nearly equal to place it, or a lean that moves the place, hold
+/// one. A pair with none there answers as the surfaces alone do.
+fn pipe_joint(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    (file, band): (FileBand, geom_core::Band),
+) -> Result<Option<Curve3<f64>>, geom_core::Indeterminate> {
+    let own = geom_brep::shared_section_circle(sa, sb, band);
+    let printed = joint_circle(spec);
+    if let Ok(Some(circle)) = &own
+        && standing_on(id, printed_on(&printed, circle, file), file).is_ok()
+    {
+        return own;
+    }
+    // Halfway across the circle from the arc's start, its centre.
+    let start = printed.carrier.eval(printed.t0);
+    let place = start + (printed.carrier.mid_point(printed.t0, printed.t1) - start) * 0.5;
+    match geom_brep::section_circle_at(sa, sb, place) {
+        Some(stated) => stated
+            .shared(band)
+            .and_then(|circle| circle.map_or(own, |circle| Ok(Some(circle)))),
+        None => own,
+    }
 }
 
 /// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
@@ -1796,14 +1848,12 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 .into_iter()
                 .collect()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let origin = frame.origin();
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
-            let (s, c) = half_angle.sin_cos();
+            let (s, c) = slope.sin_cos();
             let c = if along < 0.0 { -c } else { c };
             geom_core::UnitVec3::stated(axis * c + radial * s)
                 .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
@@ -5063,7 +5113,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(1e-5),
+            slope: geom::ConeSlope::fixture_half_angle(1e-5),
         };
         let p = Point3::new(0.0, 10.0, 0.0);
         let rulings = generators_through(&cone, p);

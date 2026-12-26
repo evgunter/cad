@@ -2,10 +2,11 @@
 id: a-pinch-carried-through-a-later-fold-step-refuses-naming
 kind: issue
 title: A union whose pinch an earlier fold step made and a later step carries refuses naming: a copy of a corner held as several meets no recorded discard between them
-status: open
+status: dispatched
 opened: 2026-10-18
-priority: P2
+priority: P1
 cost: M
+branch: reads/carried-pinch
 ---
 
 
@@ -113,3 +114,35 @@ diamond moat round the pin `[1.5, 2.5]²`, from `y = 1` and
 `Emission("a copy of a corner held as several meets no recorded discard between them")`
 at the second subtract, as on main. So the candidate keying fixes the
 fold cases only, and this row stays open for the pair subtract.
+
+## After a split, the pinched half unites with nothing (2026-12-25)
+
+A block x and y from -2 to 2, z from 0 to 1, bored through by a radius of 0.5 about
+the z axis, and split by the plane that holds the bottom rim's tangent at azimuth
+0.4 and leans 0.3 into the bore. The half that holds the rim is pinched at the
+touch. A `Union` of it with any of these refuses with this message, in both member
+orders:
+
+- a block sunk in the far side;
+- a peg in a far corner of the bottom;
+- a block that stands apart;
+- a plate on the top.
+
+With the plane 0.1 further in, all four build. So where the other member is does
+not matter: the pinch is the half's own, no step of the union made it, and any
+later union meets it. A user is told to report a kernel bug at the next step they
+take. Found in PR 11226's lane and by its review. Where the plane touches at the
+rim's own vertex, a union with the plate builds and is named.
+
+## Cured on a BORDERS branch, so please do not build it twice (2026-12-26)
+
+The lane of PR 11324 has this cured locally, met from another side. On the
+scene of the section above, main refuses all eight unions and its build makes
+all eight. The cause is not in `Obstacles::split_corner`: the union's end pass
+looked up a member's vertex by position alone, so each of the pinch's two
+vertices was read as both. A finished vertex is now the one that the fold's own
+name descends from (`Flush::member_vertices`, `names/emit_union.rs`). Its PR
+opens when PR 11324 lands and closes this row. A pocket and a moat as the two
+tools of one Subtract is another cause, and has its own PR after it. A scene or
+a cause that `reads/carried-pinch` has found beyond this belongs here, and
+BORDERS runs it. (BORDERS orchestrator)
