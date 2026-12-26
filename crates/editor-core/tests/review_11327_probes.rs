@@ -999,7 +999,7 @@ fn review_the_resting_piece_is_blended_too_round_a_foot() {
 /// much: the fill ends at `x + y = 2.5` and the block starts at `x + y = 2.8`.
 /// Nothing overlaps, and `blend(p) ⊔ blend(q)` says nothing.
 #[test]
-#[ignore = "red at c9febfc92a: one overlap is said for certain"]
+#[ignore = "red at c9febfc92a: one overlap is said for certain; green at the base"]
 fn review_red_a_rest_that_its_own_chamfer_takes_out_of_the_fill() {
     let own = Pick::E([1.0, 1.3, 0.2], [1.0, 1.3, 0.8]);
     let q = slab((1.0, 1.9), (1.3, 2.0), (0.2, 0.8));
@@ -1011,7 +1011,7 @@ fn review_red_a_rest_that_its_own_chamfer_takes_out_of_the_fill() {
 /// to 0.8 from its axis, and a rod standing on the plate beside it, its lower
 /// rim chamfered back to 1.0. Neither order overlaps.
 #[test]
-#[ignore = "red at c9febfc92a: one overlap where the post is first, none where the rod is"]
+#[ignore = "red at c9febfc92a: one overlap where the post is first, none where the rod is; green at the base"]
 fn review_red_the_order_of_the_pieces_decides_no_overlap() {
     let post = Piece::Joined(vec![
         slab((-2.0, 4.0), (-2.0, 2.0), (0.0, 1.0)),
@@ -1035,7 +1035,7 @@ fn review_red_the_order_of_the_pieces_decides_no_overlap() {
 /// the trimline on; and a block that rests on a bar's top from the trimline
 /// on, over the strip that the chamfer takes.
 #[test]
-#[ignore = "red at c9febfc92a: Stale, Stale and Unread"]
+#[ignore = "red at c9febfc92a: Stale, Stale and Unread; the same at the base"]
 fn review_red_a_touch_that_ends_on_the_trimline_builds() {
     let up = Piece::Prism(vec![vec![(1.0, 1.5), (1.3, 1.4), (1.3, 1.7)]], (0.0, 1.0));
     let kiss = slab((1.0, 1.2), (1.5, 1.8), (1.0, 1.5));
@@ -1109,7 +1109,7 @@ fn over_the_fills_end(also: Pick, another: bool) -> (Said, Said) {
 /// where the cap, named as a divided face for the corner cut off it, passes
 /// for a face the blend left alone.
 #[test]
-#[ignore = "red at c9febfc92a: with a record elsewhere, no record here and nothing said"]
+#[ignore = "red at c9febfc92a: with a record elsewhere, no record here and nothing said; green at the base"]
 fn review_red_a_rest_on_a_cap_that_one_band_cuts_and_another_fills() {
     let upright = Pick::E([2.0, 1.0, 0.0], [2.0, 1.0, 1.0]);
     for (another, records) in [(false, 1), (true, 2)] {
@@ -1126,7 +1126,7 @@ fn review_red_a_rest_on_a_cap_that_one_band_cuts_and_another_fills() {
 /// The same with an edge of the top itself in the request, so that the top is
 /// a support of one band and the cap of the other.
 #[test]
-#[ignore = "red at c9febfc92a: no record, and nothing said"]
+#[ignore = "red at c9febfc92a: no record, and nothing said; the same at the base"]
 fn review_red_a_rest_on_a_support_that_another_band_fills() {
     let (l, r) = over_the_fills_end(Pick::E([0.0, 0.0, 1.0], [2.0, 0.0, 1.0]), false);
     assert_eq!(r.records.len(), 1, "{r:?}");
