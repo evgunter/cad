@@ -817,3 +817,11 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11344 is frozen at f83347450d3**: the three ladders whose answer is a side (group 3's second half). Its one full review is asked for, with the callers' premise first.
 - PR 10991's slow set found one red of its own: `star/run.rs` reads a face's cycles unchecked. It goes with the slow-set entries.
+
+2026-12-26, 07:59Z
+
+- **PR 11344's review: approve with fixes**, 0 MAJOR. One reading of a shell stands on the record beside "on a shell", which costs a split; and a second premise (a held vertex is on its face) is to be stated.
+- **PR 11328's fix pass** is at 8c255b3aff6, its delta read; its reviewer reruns on it. The sweep of `Wanting::reading`'s callers has its row, with five sites to settle first.
+- PR 11361 (the boxed disc's aims) read; it merges on green. The gain came from PR 11138, and is every member's side.
+- PR 11018's M1 is rewritten to settle by the distance; not yet a head. PR 11050's fixes began at 07:17Z only: its lane had not looked at its queue.
+- PR 10991: three of its slow document rows refuse with today's main, which now refuses operands that may overlap within the band; the lane halves the leans.
