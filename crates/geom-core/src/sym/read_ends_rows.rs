@@ -320,6 +320,35 @@ fn a_value_the_door_is_shut_for_reads_as_its_own_number() {
 /// own; a definite sign inside the ends is the sign the decision reads;
 /// and a session that first asks every sub-value's sign and ends answers
 /// the same bits as one that asks the root alone.
+/// **A selector that a member's rounding leaves open shows no member
+/// undefined**: `(b − a) − (b − a)` is 0 and picks the arm that is
+/// defined, where a point's enclosure of it straddles 0 and is hulled with
+/// the root of a negative. A root of a negative that is reached is shown.
+/// Red where every point enclosure that holds no real is.
+#[test]
+fn an_open_selector_shows_no_member_undefined() {
+    use super::Node;
+    let (a, b, neg) = (Node::P(0), Node::P(1), Node::P(2));
+    let open = [
+        a,
+        b,
+        neg,
+        Node::Sub(1, 0),
+        Node::Sub(3, 3),
+        Node::Sqrt(2),
+        Node::Select(4, 4, 5),
+    ];
+    // from_f64: concrete — a member's coordinates
+    let at = [2.0, -3.3486389412419864, -499.5].map(Interval::from_f64);
+    let shown = |prog: &[Node]| {
+        let read = eval(prog, &at, &|a, b| a.enclosure_hull(b));
+        assert!(!read.is_certified(), "{read:?}");
+        (read.lo() <= read.hi(), super::undefined_at(prog, &at, read))
+    };
+    assert_eq!(shown(&open), (false, false));
+    assert_eq!(shown(&open[..6]), (false, true));
+}
+
 #[test]
 fn random_programs_ends_hold_every_member() {
     let band = Band::linear(Tol::witness()).expect("a linear band");
@@ -396,7 +425,7 @@ fn random_programs_ends_hold_every_member() {
             let p = eval(&prog, &at, &|a, b| a.enclosure_hull(b));
             k.members += 1;
             assert!(
-                p.lo() <= p.hi(),
+                !super::undefined_at(&prog, &at, p),
                 "{} at {m:?}: undefined under ends [{lo:e}, {hi:e}]",
                 what()
             );

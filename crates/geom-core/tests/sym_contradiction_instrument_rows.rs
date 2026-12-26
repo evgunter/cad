@@ -398,9 +398,9 @@ fn a_free_identitys_bound_registers_no_equality_of_its_node() {
 
 /// **A free identity's margin has its own number's ends**, and so has a
 /// value computed from it: `[0, 1e-4]` beside `h` over `[−1e-4, 0]` met is
-/// `[0, 0]`, a bracket of neither real, and one past the root of a bound
-/// that dips below zero is refused, though the root of `h + 1` beside it
-/// is defined at every member. Neither is one number with another margin
+/// `[0, 0]`, a bracket of neither real, and the root of a bound that dips
+/// below zero does not certify, though the root of `h + 1` beside it is
+/// defined at every member. Neither is one number with another margin
 /// of the same bracket and identity, which can bound another real. Red
 /// where either is met with the expression's enclosure, and where one node
 /// is one number.
@@ -428,7 +428,10 @@ fn a_free_identitys_margin_has_its_own_numbers_ends() {
         let (lo, hi) = own(m + one).expect("a number is held");
         assert!(lo <= 1.0 && 1.0 + 1.0e-4 <= hi, "computed: [{lo}, {hi}]");
         let root = (margin((-2.0, 1.0)) + one).sqrt();
-        assert!(root.is_poison() && root.certified_bracket().is_none());
+        let number = Interval::from_bounds(-1.0, 2.0).sqrt();
+        assert_eq!(root.is_poison(), number.is_poison());
+        assert!(number.certified_bracket().is_none(), "past the root");
+        assert!(root.certified_bracket().is_none() && root.ends().is_none());
         let other = margin((0.0, 1.0e-4));
         assert_eq!(m.node(), other.node(), "one identity, two bounds");
         for (a, b) in [(m, other), (m, m), (m, h), (h, m), (m + one, other + one)] {

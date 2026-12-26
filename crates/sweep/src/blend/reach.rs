@@ -5151,7 +5151,8 @@ fn uncertified<T: Bounds>(
 
 /// Whether two reaches are read in one and the same meridian sheet, so
 /// that the bounds of one are functions of the other's sheet.
-fn same_sheet<T: Real>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
+// sole-bounds: selection — `same_frame` over two reaches' frames; the same disposition
+fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
     matches!((a.sheet, b.sheet), (Some(x), Some(y)) if same_frame(x, y))
 }
 
@@ -5166,14 +5167,16 @@ fn same_sheet<T: Real>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
 /// question, and a sheet bound does not read the axis, so it would not
 /// refuse with it. A no only drops a clearing term, and the cell is read in
 /// space.
-fn same_frame<T: Real>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
+// sole-bounds: selection — whether each coordinate of two sheet frames has ends at all, no end
+// compared; a no only drops a clearing term, so it moves cost, never what a margin encloses
+fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
     let data = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
     };
     data(x)
         .into_iter()
         .zip(data(y))
-        .all(|(a, b)| !a.is_poison() && a.same_number(b))
+        .all(|(a, b)| a.ends().is_some() && a.same_number(b))
 }
 
 /// Two readings of one clearance, either of which certifies it: the better
@@ -6893,19 +6896,24 @@ mod same_frame_rows {
     }
 
     /// **Two refused frames are not one**, nor is one its own copy, at
-    /// `f64` and over a box: the bound read in a sheet does not read the
-    /// frame's axis, so it would state a number for a frame that names
-    /// nothing. Red where two refusals make a frame.
+    /// `f64`, at `Interval` and over a box, whether the coordinate is NaN
+    /// or an enclosure that does not certify: the bound read in a sheet
+    /// does not read the frame's axis, so it would state a number for a
+    /// frame that names nothing. Red where two refusals make a frame, and
+    /// where poison alone is a refusal.
     #[test]
     fn two_refused_frames_are_not_one() {
         assert!(!same_frame(frame(f64::NAN), frame(f64::NAN)));
+        let past = || Interval::from_bounds(-1.0, 2.0).sqrt();
+        assert!(!past().is_poison() && !same_frame(frame(past()), frame(past())));
         let same = over_a_box(|| {
-            let none = || Sym::<Interval>::from_f64(-1.0).sqrt();
-            let frames = [none(), none() + param(0x5a_e3)].map(frame);
-            assert!(frames[1].origin.x.is_poison(), "the frame is refused");
-            [(0, 0), (0, 1), (1, 1)].map(|(a, b)| same_frame(frames[a], frames[b]))
+            let nan = Sym::<Interval>::from_f64(-1.0).sqrt();
+            let straddling = param(0x5a_e3).sqrt();
+            [nan, straddling].map(|none| {
+                [none, none + param(0x5a_e4)].map(|x| same_frame(frame(none), frame(x)))
+            })
         });
-        assert_eq!(same, [false; 3]);
+        assert_eq!(same, [[false; 2]; 2]);
     }
 
     /// **Two axes that move apart over one bracket are two frames.** Read

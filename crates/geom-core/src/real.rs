@@ -848,7 +848,8 @@ pub trait Real:
     /// one answer, and a refusal beside a number is two. Neither refusal has
     /// a real, so a yes there claims nothing: a caller whose result does not
     /// read the value, and so would not refuse with it, asks for a reading
-    /// itself ([`Real::is_poison`]).
+    /// itself: its ends ([`crate::Bounds::ends`]), since an enclosure that
+    /// does not certify is no poison ([`Real::is_poison`]).
     ///
     /// A no is no proof that the two differ: one real computed two ways is
     /// two here, so a caller's no has to be a sound path as well.
