@@ -2,10 +2,13 @@
 id: no-row-re-points-a-name-from-one-pick-to-another-over-a-prior
 kind: issue
 title: No test re-points a name from one pick to another over a prior evaluation, the case where a pick's path was left out of the reader's key
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+branch: doctail/re-pointed-pick
+closed: 2026-12-26
+pr: 11432
 ---
 
 A pick's path decides which piece of a copy its reader gets, and no
@@ -48,3 +51,12 @@ Each should be red with the two functions above reverted.
 it was written. That the edit door takes a source re-pointed from one
 named pick to another was read off `lower_source_decl` and
 `check_source_readers` (`crates/editor-core/src/edit.rs`), not tried.
+
+## Closed
+
+By PR 11432. Three tests in
+`crates/editor-core/tests/a_pick_of_a_pick_reaches_the_copy_it_reads.rs`
+hold the edit: the gap over a selection, the placement of a pick of a
+pick, and a clearance claim, which no earlier test held. The path was
+keyed twice, and is now keyed in `key_words` alone, which reaches every
+body seat because `Node::operand_rows` starts from `Node::body_reads`.

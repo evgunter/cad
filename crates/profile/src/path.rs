@@ -594,8 +594,8 @@ pub struct Open;
 
 /// The closure token: a first-class directed-point VALUE — the bound
 /// entry (both bits by the time the loop returns), legal wherever a
-/// directed-point/position argument goes. **Using it is closing,
-/// structurally**: the endpoint IS the start point by reference,
+/// target goes, and not as a centre or a [`Via`]'s `q`. **Using it is
+/// closing, structurally**: the endpoint IS the start point by reference,
 /// authored once; closure never depends on re-typed coordinates
 /// value-matching.
 #[derive(Clone, Copy, Debug)]
@@ -7304,9 +7304,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
 /// what is accepted here as smooth is smooth to validation, and what is
 /// refused draws as a corner with the declaration left out. A direction
 /// that the author wrote is no leg's, and the angle to it is read over the
-/// leg's own arm. *Not yet*: PATHS-DESIGN section 4 item 1 gives the
-/// leaving leg's arm at every joint
-/// (`work/repeat/the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two.md`).
+/// leg's own arm.
 fn departure_check<T: Decide>(
     bound: BoundDeparture<T>,
     leaves: UnitVec2<T>,

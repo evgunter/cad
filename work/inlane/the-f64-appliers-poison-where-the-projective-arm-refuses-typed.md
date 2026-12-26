@@ -37,3 +37,11 @@ The type split, or the typed fallback, by S5z. Rows: a stand-in plan cannot reac
 ## Merged from `a-stand-in-plan-refusal-is-unreachable`
 
 `KnotAlgebraError::StandInPlan`, refused by `PlanChain::projective` (`crates/geom/src/curves/nurbs.rs`), is unreachable: a carrier at a projective scalar holds point knots and weights, so its plans are all reference plans. With the type split above, the guard and the variant go. With the typed fallback they stay, and the variant gains its first reachable case.
+
+## Read 2026-12-26 (nothing run)
+
+Which production code calls the two `f64` appliers? By search over `crates/*/src`:
+- `CurvePlan::apply_points`: none. Every call is in a test module (`algebra.rs`, `plan_inputs.rs`), beside a doc example in `projective.rs`.
+- `CurvePlan::apply_certified`: one, `RingRefinement::refine` (`algebra.rs`). Its plans come from `refine_plan_homogeneous`, and `CurvePlan::without_reference` is called only in `plan_inputs.rs`, so a `RingRefinement` holds reference plans only.
+
+So no production path reaches the poison or the NaI answer with a stand-in plan. What is left is a guard on a public function, as at `PlanChain::projective`, and the type split has one production holder to retype, `RingRefinement`. `plan_inputs.rs`'s own tests do pass stand-in plans to both appliers, and those rows would become the compile-fail ones.
