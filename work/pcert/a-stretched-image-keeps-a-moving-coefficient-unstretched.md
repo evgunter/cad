@@ -4,7 +4,7 @@ kind: issue
 title: A chart image stretched to a longer parameter drops how a zero coefficient or a unit stretch moves, so its derivative is wrong at a dual
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -18,6 +18,10 @@ Found by the sweep of CURVE's `a-duals-plain-constant-reads-every-slot-and-its-r
 ## Measured
 
 `u(t) = 2 + a·cos t + t` with `a = 0` moving at rate 1, stretched by `k = 2` and read at `s = 2`, at `Dual64`: `(3.0, −0.4161)`, where the image it restates reads `(3.0, 0.5403)` at `t = 1`. So the value is right and the derivative has the wrong sign.
+
+## What reaches it
+
+Production passes `k` from `topo::transform` alone, where it is the length that `UnitVec3::through_isometry` divides by: one, up to rounding, for every member. Over 50,000 chains of 12 rotations at unit rate the largest `|k̇|` was 1.2e-14, and no `k` equal to one moved, since where the bits are kept the length is the constant one (measured in PR 11485's review). So the first site's error in production is of the size of `|k − 1|`, the second site has not been seen, and only a test passes `k = 2`.
 
 ## What the fix has to settle
 

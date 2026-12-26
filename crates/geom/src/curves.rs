@@ -1402,7 +1402,7 @@ impl<T: Decide> Curve3<T> {
     /// `reference`** on a closed carrier ([`Period::near`]), `t` itself
     /// on an open one.
     #[must_use]
-    pub fn branch_near(&self, t: T, reference: T) -> T {
+    pub fn turn_near(&self, t: T, reference: T) -> T {
         self.period().map_or(t, |p| p.near(t, reference))
     }
 

@@ -54,3 +54,19 @@ ends that miss by the door's culprit (`CertifyError::StatedImageMissed`,
 defect at a build, and leaves this side's build arm to this row. The
 side's doc is the one place a reader learns the stale story from, so a
 new decision is still drawn to it.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. `RefusedSide::StoredContradiction`'s doc and `SizedDecision::words`
+(`geom-brep/src/recourse.rs`) both still say that at a build it is the user's
+geometry, and `Culprit::Kernel` maps to the lever there.
+
+The users outside tests are the row's list and one more:
+`CertCheck::ImageSpan`, `Transversality`, `TangentSecondOrder`,
+`PcurveCheck::AzimuthPeriod` and `TubePeriod`, and `PcurveCheck::ParamSpan`,
+which takes `ImageSpan`'s side through `CertCheck::span`.
+
+`RefusedSide::Unminted` shares the same match arm in `words`, so flipping the
+arm would also move `ParamSpan` and `ParamWinding` of `CertCheck`. `CertCheck::span`'s
+doc says the kernel derives the image of `ImageSpan` itself, which puts it
+on the kernel's side of the split the row draws.

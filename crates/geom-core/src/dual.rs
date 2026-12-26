@@ -3668,6 +3668,13 @@ mod tests {
                 f64::moving_as([1.0], &[5.0], || panic!("no tangent")),
                 [1.0]
             );
+            use crate::test_support::RawEnds as _;
+            let one = Interval::one();
+            let moving_as = Interval::moving_as([one], &[one], || panic!("no tangent"));
+            let read_exactly = Interval::read_exactly([one], || panic!("no tangent"));
+            for [x] in [moving_as, read_exactly] {
+                assert_eq!((x.lo(), x.hi()), (1.0, 1.0));
+            }
 
             let sym = |x: Dual64| Sym::opaque(x);
             let (a, b) = (sym(Dual64::constant(1.0)), sym(Dual64::new(1.0, 3.0)));

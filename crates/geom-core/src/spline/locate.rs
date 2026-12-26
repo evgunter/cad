@@ -327,6 +327,10 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// each slot where a member of `by` moves and `exact`'s own in every
     /// other, so a slot of a K-slot build is the one-slot build's bit for
     /// bit, and where none moves `read` is not run.
+    ///
+    /// Nothing checks that `by` is whole. What `exact` leaves out and `by`
+    /// does not name has its tangent dropped, silently: name everything
+    /// that the case read as still, whether or not `read` needs it.
     fn moving_as<const N: usize>(
         exact: [Self; N],
         by: &[Self],

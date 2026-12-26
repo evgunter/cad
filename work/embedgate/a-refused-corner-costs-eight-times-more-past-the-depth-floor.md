@@ -63,3 +63,9 @@ A body refused for a gap within the band costs about what it did at
 `99f141d99`, with no certificate of PR 10274's lost, or the trade is kept
 for this case on purpose and this row says so. Either way the two tongue
 rows are timed again, and come off the slow list if they are under its bar.
+
+## Read 2026-12-26 (nothing run)
+
+Does the walk stop early for a gap that the band already decides? Not in the rule for splits past the floor. `Walk::split` and `DepthLimit::of` (`crates/topo/src/clearance.rs`) go on by two things alone: `fine.left > 0`, and the cell's enclosure being wider than `Fine::wider_than` (16 ε). Neither reads a distance.
+The first split past the floor already records the refusal it would give (`depth_refusal.get_or_insert_with`, on `Taken::Past`). `FINE_SPLITS` is one count for the whole question and not per pair.
+Next step: find which pairs take the 1,070 splits, at `Taken::Past`, and whether a distance read there is within the band. Still not traced here.

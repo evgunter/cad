@@ -38,3 +38,23 @@ still refuses what it refuses now; and when the two other callers that tell
 `argmin_decided` their order is free (`link.rs`, `FreeOf::Ties`; `shell.rs`,
 `FreeOf::Band`) have each a verdict on whether they record an order that their
 own argument calls free.
+
+## Read 2026-12-26 (nothing run)
+
+**Why the order stays on the record though it is free.** `argmin_decided` (`crates/geom-core/src/ladder.rs`)
+splices every *decided* comparison live, whatever `free_of` says. `FreeOf::Band` reaches the record only through
+the undecided pairs, which it supersedes. So in an all-mutual round of `first_pair` a turned `Negative` /
+`Positive` is live, though that function's doc argues that the matching does not rest on it.
+
+**The two other callers:**
+
+- `link.rs` (`FreeOf::Ties`, the nearest incoming ray by turn): the argument frees a tie alone. Which ray is the
+  nearest does decide the sector's end, so the order as a whole is not free. But every pair is compared, so with
+  three or more passes the order of two that are both farther than the least is live too, and the pick does not
+  rest on it.
+- `shell.rs` (`FreeOf::Band`, `ShellRead::MovedWallOrder`): the argument frees the pairs in band alone. The sorted
+  heights are then paired by `chunks_exact(2)`, so a decided order does decide the intervals. It is not free.
+
+**Next step:** a cure in `argmin_decided` for every `FreeOf::Band` caller would take a needed order off the
+shell's record. The join's case (free of the whole order) is a different claim from the shell's (free in band),
+and no `FreeOf` variant says it today. Whether the L's rounds are all mutual is still not checked.

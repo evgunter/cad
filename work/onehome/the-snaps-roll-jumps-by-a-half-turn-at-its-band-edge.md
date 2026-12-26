@@ -54,3 +54,18 @@ narrower edge), or a fallback whose roll joins the least turn's at the
 edge, so no jump remains at any lever. The second is a design question:
 which roll the snap writes for a copy standing nearly backwards.
 
+
+## Read 2026-12-26 (nothing run)
+
+The jump is still there and `turn_onto`'s doc states it
+(`crates/editor-core/src/mate/turn.rs`). Two things that the row does not say:
+- The seat holds two answers for one turn. `seat_after`
+  (`mate/seat.rs`) takes `Seat::at` from `turn_onto`, but `Seat::orient`
+  from `seated`, which asks `least_turn_onto` and, in the band, does not use
+  the half-turn fallback: it takes `Orientation::nearest(at).toward(copy_dir, d)`.
+  So the roll in `at` and the orientation written come from different rules
+  inside the band. Not traced: whether the value read back absorbs the
+  difference.
+- `copy_reach` (`eval/wire.rs`) is still private to the fold, and takes a
+  `Stand` and a band. `seat_after` is handed the `Evaluation`, so the
+  values are likely within reach; what is missing is a door, not the data.

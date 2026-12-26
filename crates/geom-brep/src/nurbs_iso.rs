@@ -96,39 +96,42 @@ pub fn boundary_iso_v<T: SpanLocate>(
     NurbsCurve3::new(s.knot_values_u().clone(), control, weights).map_err(Built::new)
 }
 
-/// **The collapse of [`interior_iso_u`] over every weight**: per `j`, the
-/// point `Σᵢ Nᵢ·wᵢⱼ·P_ij / W_j` and its weight, `W_j = Σᵢ Nᵢ·wᵢⱼ` where
-/// `along_u` and `W_j / Σᵢ Nᵢ·wᵢ₀` elsewhere, whose value is the row's `1`.
-/// It is the same curve for every weight net, in weights that need be no
-/// structure, so it is read for how the row moves. `u` locates a span.
-fn whole_collapse<T: SpanLocate>(s: &NurbsSurface<T>, u: T, along_u: bool) -> Vec<[T; 4]> {
+/// **The rows of the collapse at `u`, hulled over `spans`**
+/// ([`interior_iso_u`]): on each span the sums
+/// `[Σᵢ λᵢ·P_ij.x, Σᵢ λᵢ·P_ij.y, Σᵢ λᵢ·P_ij.z, Σᵢ λᵢ]` with
+/// `λᵢ = Nᵢ(u)·ωᵢⱼ` at every `j`, `ω` read by its index in the net, and
+/// `over` them the row's entry at `j`. Empty only where no span of `spans`
+/// is nonempty.
+fn collapse<T: SpanLocate, const N: usize>(
+    s: &NurbsSurface<T>,
+    u: T,
+    spans: core::ops::RangeInclusive<usize>,
+    omega: impl Fn(usize) -> T,
+    over: impl Fn(&[[T; 4]], usize) -> [T; N],
+) -> Vec<[T; N]> {
     let nv = s.control_counts().1;
     let ku = s.knot_values_u();
-    let spans = ku
-        .locate(u)
-        .into_iter()
-        .flat_map(|(first, last)| first.span().index()..=last.span().index())
-        .filter_map(|index| ku.span(index));
-    let rows = spans.map(|span| {
-        let base = span.span().first_control();
+    // The locator's range may cross an EMPTY span (interior knot
+    // multiplicity); the evaluators skip those the same way.
+    let rows = spans.filter_map(|index| ku.span(index)).map(|span| {
         let n = basis_funs_in(span, u);
-        let sum = |of: &dyn Fn(usize) -> T| {
-            (n.iter().enumerate()).fold(T::zero(), |acc, (r, nr)| acc + *nr * of((base + r) * nv))
-        };
-        let (control, w) = (s.control(), s.weights());
-        let scale = if along_u { T::one() } else { sum(&|i| w[i]) };
-        (0..nv)
+        let base = span.span().first_control();
+        let sums: Vec<[T; 4]> = (0..nv)
             .map(|j| {
-                let of = |c: fn(Point3<T>) -> T| sum(&|i| w[i + j] * c(control[i + j]));
-                let on = sum(&|i| w[i + j]);
-                [
-                    of(|p| p.x) / on,
-                    of(|p| p.y) / on,
-                    of(|p| p.z) / on,
-                    on / scale,
-                ]
+                n.iter().enumerate().fold([T::zero(); 4], |acc, (r, nr)| {
+                    let at = (base + r) * nv + j;
+                    let l = *nr * omega(at);
+                    let p = s.control()[at];
+                    [
+                        acc[0] + l * p.x,
+                        acc[1] + l * p.y,
+                        acc[2] + l * p.z,
+                        acc[3] + l,
+                    ]
+                })
             })
-            .collect::<Vec<[T; 4]>>()
+            .collect();
+        (0..nv).map(|j| over(&sums, j)).collect::<Vec<_>>()
     });
     rows.reduce(|a, b| {
         a.iter()
@@ -164,7 +167,7 @@ fn whole_collapse<T: SpanLocate>(s: &NurbsSurface<T>, u: T, along_u: bool) -> Ve
 /// - **constant along `v`** (`wᵢⱼ == wᵢ₀` for every `j`, bitwise):
 ///   `W_j` is the same number at every `j` and cancels, so the curve
 ///   is the polynomial `Σⱼ Nⱼ(v)·Q_j` with
-///   `λᵢ = Nᵢ(u*)·wᵢ₀ / Σₖ Nₖ(u*)·wₖ₀`; the row carries weights `1.0`
+///   `λᵢ = Nᵢ(u*)·wᵢ₀ / Σₖ Nₖ(u*)·wₖ₀`; the row's weights are `1.0`
 ///   (every sweep wall, a loft whose sections share one arc, and every
 ///   imported cylinder wall is this case; a loft whose arc sweep differs
 ///   per section is neither).
@@ -174,7 +177,10 @@ fn whole_collapse<T: SpanLocate>(s: &NurbsSurface<T>, u: T, along_u: bool) -> Ve
 /// stored structure, never a banded compare. They read the weights'
 /// values, and at a dual a weight may move out of its case: the row's
 /// points and weights then move as the collapse over every weight does
-/// ([`SpanLocate::moving_as`]).
+/// ([`SpanLocate::moving_as`]). In the case constant along `u` that
+/// tangent is divided by an enclosure of `W_j` where the value is not, so
+/// over a box of `u` it is wider than the value, and unbounded where the
+/// enclosure of `W_j` reaches zero.
 ///
 /// **At the interval scalar** `u*` may straddle a knot: every span it
 /// overlaps is collapsed on its own polynomial and the rows are hulled
@@ -224,73 +230,59 @@ pub fn interior_iso_u<T: SpanLocate>(
             }
         });
     };
-    let mut hulled: Option<Vec<Point3<T>>> = None;
-    for index in first.span().index()..=last.span().index() {
-        // The locator's range may cross an EMPTY span (interior knot
-        // multiplicity); the evaluators skip those the same way.
-        let Some(span) = ku.span(index) else {
-            continue;
-        };
-        let n = basis_funs_in(span, u);
-        let base = span.span().first_control();
-        // `λᵢ = Nᵢ·ωᵢ / Σₖ Nₖ·ωₖ`, the denominator once per span (it
-        // does not depend on `j`). In case (a) `ωᵢ = 1` and the
-        // denominator is the partition of unity, identically 1 in ℝ:
-        // dividing by its enclosure would only widen the row, so the
-        // row is the bare sum there — which still encloses the exact
-        // point, because the exact `Σ Nᵢ` IS 1.
-        let lam: Vec<T> = n
-            .iter()
-            .enumerate()
-            .map(|(r, nr)| *nr * omega[base + r])
-            .collect();
-        let den = lam.iter().fold(T::zero(), |acc, l| acc + *l);
-        let row: Vec<Point3<T>> = (0..nv)
-            .map(|j| {
-                let (mut x, mut y, mut z) = (T::zero(), T::zero(), T::zero());
-                for (r, l) in lam.iter().enumerate() {
-                    let p = s.control()[(base + r) * nv + j];
-                    x = x + *l * p.x;
-                    y = y + *l * p.y;
-                    z = z + *l * p.z;
-                }
-                if along_u_constant {
-                    Point3::new(x, y, z)
-                } else {
-                    Point3::new(x / den, y / den, z / den)
-                }
-            })
-            .collect();
-        hulled = Some(match hulled {
-            None => row,
-            Some(acc) => acc
-                .iter()
-                .zip(&row)
-                .map(|(a, b)| {
-                    Point3::new(
-                        a.x.enclosure_hull(b.x),
-                        a.y.enclosure_hull(b.y),
-                        a.z.enclosure_hull(b.z),
-                    )
-                })
-                .collect(),
-        });
-    }
+    let spans = || first.span().index()..=last.span().index();
+    // `λᵢ = Nᵢ·ωᵢ / Σₖ Nₖ·ωₖ`. In the case constant along `u` `ωᵢ = 1` and
+    // the denominator is the partition of unity, identically 1 in ℝ:
+    // dividing by its enclosure would only widen the row, so the row is
+    // the bare sum there — which still encloses the exact point, because
+    // the exact `Σ Nᵢ` IS 1.
+    let exact = collapse(
+        s,
+        u,
+        spans(),
+        |at| omega[at / nv],
+        |sums, j| {
+            let [x, y, z, den] = sums[j];
+            if along_u_constant {
+                [x, y, z]
+            } else {
+                [x / den, y / den, z / den]
+            }
+        },
+    );
     // The locator's range is inclusive and its ends are validated
-    // spans, so at least one iteration produced a row.
-    let Some(mut control) = hulled else {
-        unreachable!("locate_spans returned no nonempty span")
-    };
+    // spans, so at least one of them produced a row.
+    assert_eq!(exact.len(), nv, "locate_spans returned no nonempty span");
     // The two cases hold of the weights' values. Where a weight moves out
-    // of its case, the row moves as the collapse over every weight does.
-    let mut weights = weights;
+    // of its case, the row moves as the collapse over every weight does:
+    // the point `Σᵢ Nᵢ·wᵢⱼ·P_ij / W_j` with the weight `W_j`, over the
+    // first column's `W` in the case constant along `v`, where the row's
+    // is `1`.
     let whole = std::cell::OnceCell::new();
-    for (j, (q, wj)) in control.iter_mut().zip(&mut weights).enumerate() {
-        let [x, y, z, on] = T::moving_as([q.x, q.y, q.z, *wj], w, || {
-            whole.get_or_init(|| whole_collapse(s, u, along_u_constant))[j]
-        });
-        (*q, *wj) = (Point3::new(x, y, z), on);
-    }
+    let (control, weights) = (exact.iter().zip(&weights).enumerate())
+        .map(|(j, (&[x, y, z], &on))| {
+            let [x, y, z, on] = T::moving_as([x, y, z, on], w, || {
+                whole.get_or_init(|| {
+                    collapse(
+                        s,
+                        u,
+                        spans(),
+                        |at| w[at],
+                        |sums, j| {
+                            let [x, y, z, on] = sums[j];
+                            let scale = if along_u_constant {
+                                T::one()
+                            } else {
+                                sums[0][3]
+                            };
+                            [x / on, y / on, z / on, on / scale]
+                        },
+                    )
+                })[j]
+            });
+            (Point3::new(x, y, z), on)
+        })
+        .unzip();
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
         IsoRowError::Structure {
             source: Built::new(e),
@@ -647,6 +639,76 @@ mod tests {
                 }
             }
             assert!(moved, "{net:?}: no weight moved the row");
+        }
+    }
+
+    /// **A boxed row holds the row of every member**, value and tangent: on
+    /// the nets of [`interior_iso_u`]'s cases, one weight's tangent a box,
+    /// and `u` a box astride the knot `0.5`, where the net's two spans have
+    /// two tangents, and its tangent a box. Red where the row is one
+    /// span's.
+    #[test]
+    fn a_boxed_row_holds_every_members_row_across_a_knot() {
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Dual64, DualInterval, Interval};
+        let s = surface();
+        let row = |w: &[Dual64], u: Dual64| {
+            let c = Dual64::constant;
+            let net = NurbsSurface::new(
+                s.knot_values_u().fixture_at(c),
+                s.knot_values_v().fixture_at(c),
+                s.control().iter().map(|p| p.map(c)).collect(),
+                w.to_vec(),
+            );
+            interior_iso_u(&net.unwrap(), u).unwrap()
+        };
+        let (values, rates, turns) = ([0.45, 0.55], [0.5, 1.0], [-0.25, 0.5]);
+        let iv = |[a, b]: [f64; 2]| Interval::from_bounds(a, b);
+        let c = |x: f64| DualInterval::constant(Interval::from_f64(x));
+        for net in [
+            [1.0; 6],
+            [0.6, 1.7, 0.6, 1.7, 0.6, 1.7],
+            [0.6, 0.6, 1.7, 1.7, 0.9, 0.9],
+        ] {
+            for k in 0..net.len() {
+                let mut w = net.map(c);
+                w[k] = DualInterval::new(iv([net[k]; 2]), iv(rates));
+                let boxed = NurbsSurface::new(
+                    s.knot_values_u().fixture_at(c),
+                    s.knot_values_v().fixture_at(c),
+                    s.control()
+                        .iter()
+                        .map(|p| p.map(Interval::from_f64))
+                        .map(|p| p.map(DualInterval::constant))
+                        .collect(),
+                    w.to_vec(),
+                );
+                let boxed =
+                    interior_iso_u(&boxed.unwrap(), DualInterval::new(iv(values), iv(turns)))
+                        .unwrap();
+                let flat = |row: &NurbsCurve3<DualInterval>| -> Vec<DualInterval> {
+                    let points = row.control().iter().flat_map(|p| p.to_array());
+                    points.chain(row.weights().iter().copied()).collect()
+                };
+                let boxed = flat(&boxed);
+                for member in 0..20_u32 {
+                    let (a, b, t) = (member / 4, member as usize % 2, member as usize / 2 % 2);
+                    let u = values[0] + (values[1] - values[0]) * f64::from(a) / 4.0;
+                    let mut w = net.map(Dual64::constant);
+                    w[k] = Dual64::new(net[k], rates[b]);
+                    let member = row(&w, Dual64::new(u, turns[t]));
+                    let points = member.control().iter().flat_map(|p| p.to_array());
+                    for (m, held) in points.chain(member.weights().iter().copied()).zip(&boxed) {
+                        let within = |x: f64, held: Interval| {
+                            held.lo() - 1e-12 <= x && x <= held.hi() + 1e-12
+                        };
+                        assert!(
+                            within(m.value, held.value) && within(m.deriv, held.deriv),
+                            "{net:?}, weight {k}, u={u}: {m:?} in {held:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 
