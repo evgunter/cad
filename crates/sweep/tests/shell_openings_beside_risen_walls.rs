@@ -185,6 +185,27 @@ fn an_l_opens_at_its_inner_sides() {
             assert_eq!(rim.crossings.len(), 2, "{what}: the crossings");
             let enters = rim.crossings.iter().filter(|at| at.enters).count();
             assert_eq!(enters, 1, "{what}: one in and one out");
+            // Nothing leaves the L, and the wall beside the opening is `t`
+            // thick where it ends.
+            let corners: Vec<_> = made
+                .body
+                .vertex_points()
+                .map(|(_, p)| (p.x * 1e3, p.y * 1e3))
+                .collect();
+            let within = |c: f64| -1e-9 <= c && c <= 40. + 1e-9;
+            for &(x, y) in &corners {
+                let inside = within(x) && within(y) && x.min(y) <= 15. + 1e-9;
+                assert!(inside, "{what} at {t} mm: ({x}, {y}) is off the L");
+            }
+            let end = if side == low {
+                (15. - t, 15.)
+            } else {
+                (15., 15. - t)
+            };
+            let ends = corners
+                .iter()
+                .filter(|c| (c.0 - end.0).hypot(c.1 - end.1) < 1e-9);
+            assert_eq!(ends.count(), 2, "{what} at {t} mm: the wall's end");
         }
     }
 }
