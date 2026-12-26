@@ -243,3 +243,18 @@ fn reuse() {
         }
     } }
 }
+
+/// Two halves united again: an ellipse cut beside the open ones.
+#[test]
+fn rejoin() {
+    for (name, b) in [("wide", wide()), ("whole", rev(&[(1.0, 0.0), (0.0, 1.0)]))] {
+        for (pn, n, at) in [("ellipse", [0.2f64, 0.98, 0.], [0., 0.5, 0.]), ("ellipse2", [0.4, 0.92, 0.], [0., 0.5, 0.]), ("circle", [0., 1., 0.], [0., 0.5, 0.]), ("rulings", [1., 0., 0.], [0., 0.5, 0.]),
+            ("hyp", [1., 0., 0.], [0.2, 0., 0.]), ("hyp3", [1., 0.1, 0.], [0.2, 0.5, 0.])] {
+            let l = (n[0] * n[0] + n[1] * n[1]).sqrt(); let n = [n[0] / l, n[1] / l, 0.];
+            let (r, h) = judge(&b, n, at, Opt { pts: 4, ..PLAIN });
+            let Some(h) = h else { say(&format!("{name}/{pn}"), &r); continue };
+            let u = topo::union(&h[0], &h[1], tol());
+            say(&format!("{name}/{pn} rejoin"), &match u { Ok(topo::BooleanResult::Body(b2)) => format!("OK {:?} of {:?}", mass(&b2.body), mass(&fin(b.0.clone()))), Ok(_) => "BAD empty".into(), Err(e) => format!("REFUSE {} || {}", short(&format!("{e:?}")), e.render(geom_brep::recourse::Reading::Build)) });
+        }
+    }
+}
