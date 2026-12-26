@@ -123,32 +123,20 @@ enum Placed {
 /// the wall reads its carrier. A
 /// reading off a face is a desync.
 ///
-/// A neutral point ([`NodePair::Meridian`]) is asked of the whole door at
-/// once: its question is the boundary itself, since one on two rims is the
-/// glue door's, and the interior walk has no reading of a point that
-/// stands on the boundary (from a rim's vertex every ray grazes).
-///
 /// What holds a cone node near an edge is the pierce before this pass,
 /// not this reading: a crossing on a rim, or `10⁻⁶` from one, refuses at
 /// the rim's pierce, and none measured reaches `UntaggedBoundary` here
 /// (module docs).
 fn placed<T: geom_brep::ScalarLanes>(
-    pair: NodePair,
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
     node: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
     let held = crate::held::Held::in_band(node);
-    let at = match pair {
-        NodePair::Walls | NodePair::Cone => {
-            crate::contain::interior_placement_on_carrier(body, face, held, band)
-        }
-        NodePair::Meridian => {
-            crate::contain::placement_on_carrier(body, face, held, band).map(|(at, ..)| at)
-        }
-    };
-    match at.map_err(|e| super::reduce::esc(e, operand, face))? {
+    match crate::contain::interior_placement_on_carrier(body, face, held, band)
+        .map_err(|e| super::reduce::esc(e, operand, face))?
+    {
         CurvedPlacement::Trim(Some(FaceContainment::Out)) => Ok(Placed::Out),
         CurvedPlacement::Trim(Some(FaceContainment::In)) => Ok(Placed::In),
         CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
@@ -178,6 +166,33 @@ fn placed<T: geom_brep::ScalarLanes>(
             what: "a node of a pair's section reads off a face it lies on",
         }),
     }
+}
+
+/// [`placed`] of a neutral point `node`, the body's edges read first: a
+/// neutral point of two rims is the glue door's, and there the boundary is
+/// where the point stands. A point on an edge of any face of the body is
+/// inside none of its faces, `face` among them, so this reads every face's
+/// boundary and not `face`'s alone. A wall in two halves has the point on
+/// the rim of one of them, and as near the corner of the other as the seam
+/// is to the point, where no ray of that half's region settles it.
+fn placed_neutral<T: geom_brep::ScalarLanes>(
+    (operand, body): (Operand, &Body<T>),
+    face: crate::entity::FaceKey,
+    node: geom_core::Point3<T>,
+    band: Band,
+) -> Result<Placed, BooleanError> {
+    let others = body.faces().map(|(key, _)| key).filter(|&key| key != face);
+    for key in core::iter::once(face).chain(others) {
+        // question-mark: not-a-search — the first edge at the point answers, and a boundary that
+        // cannot be read near it is the pass's refusal.
+        if crate::contain::curved_boundary_containment(body, key, node, band)
+            .map_err(|e| super::reduce::esc(e, operand, key))?
+            .is_some()
+        {
+            return Ok(Placed::Unbuilt(super::NodeWhy::UntaggedBoundary(operand)));
+        }
+    }
+    placed((operand, body), face, node, band)
 }
 
 /// Whether a face's surface is a cylinder wall: the faces whose pairs
@@ -590,10 +605,14 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                         continue;
                     }
                 }
+                let place = match pair {
+                    NodePair::Meridian => placed_neutral,
+                    NodePair::Walls | NodePair::Cone => placed,
+                };
                 // question-mark: not-a-search — every node of the pair is minted or passed over by its own reading.
                 let here = (
-                    placed(pair, (Operand::A, a_operand), fa, node.point, band)?,
-                    placed(pair, (Operand::B, b_operand), fb, node.point, band)?,
+                    place((Operand::A, a_operand), fa, node.point, band)?,
+                    place((Operand::B, b_operand), fb, node.point, band)?,
                 );
                 match here {
                     (Placed::Out, _) | (_, Placed::Out) => continue,
