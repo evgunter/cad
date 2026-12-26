@@ -4627,7 +4627,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         // is certified by incidence alone, and nothing rests on its class.
         let row = || {
             existing.as_ref()?;
-            (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
+            (s1 != s2).then_some(())?;
             let pair = geom_brep::SurfacePair::new(s1, s2);
             let walls = [(s1, surf1), (s2, surf2)];
             let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;

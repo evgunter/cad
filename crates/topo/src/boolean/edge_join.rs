@@ -1098,7 +1098,7 @@ fn joinable<T: crate::props::AtRestPolicy>(
             })
             .splice_where(one_curve);
             if !one_curve(&read) {
-                return carried();
+                return Ok(None);
             }
             true
         }

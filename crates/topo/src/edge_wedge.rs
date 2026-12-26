@@ -290,9 +290,8 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
     let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
-    let open = verdict.look().is_undecided()
-        && sealed(|| read.walk.runs_on(reach, band) && !read.walk.stations_differ(reach, band))
-            .superseded();
+    let open =
+        verdict.look().is_undecided() && sealed(|| read.walk.runs_on(reach, band)).superseded();
     let verdict = verdict.splice_where(|_| !open);
     Some(if open {
         EdgeAtRest::Open
