@@ -395,9 +395,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// digest its failure prints, with the volume bits and the solid count
 /// unmoved.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 6_559_172_679_743_588_865),
-    ("1e-6", 11_700_841_093_564_145_797),
-    ("least", 12_087_939_641_794_748_285),
+    ("1e-9", 16_410_103_030_123_051_751),
+    ("1e-6", 18_227_707_735_949_621_187),
+    ("least", 1_028_811_008_484_906_823),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

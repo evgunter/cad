@@ -809,9 +809,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// digest its failure prints. Where ids alone should have moved, the
 /// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x91d8_539f_8d73_5985),
-    ("1e-6", 0x3d7f_6a24_e804_d367),
-    ("least", 0x37d1_0fed_877d_c489),
+    ("1e-9", 0x8d76_f37e_e8a5_83f4),
+    ("1e-6", 0x3aac_789d_1618_f320),
+    ("least", 0xbf1d_5d0a_a4bc_9b64),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -862,6 +862,11 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 
 /// **A3, the `f64` fence**: the corpus's solved poses, spaces, faults and
 /// evaluations hash to the pinned digest ([`PINNED_CORPUS_DIGEST`]).
+///
+/// RE-PINNED when a chain's first step came to be stored as `Start`, whose
+/// bytes a profile's ids are minted from. All that the digest feeds was
+/// dumped on both sides at 1e-9: with the ids struck out, every line is
+/// the same, listed in another order.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).

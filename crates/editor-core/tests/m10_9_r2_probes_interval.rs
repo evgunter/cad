@@ -125,7 +125,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     // leg out authored as a LENGTH since it rides the inherited
     // direction (the corpus bracket's form, `m4_pr6_golden`).
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-HALF_L), neg_w.clone()]),
+        ProgramStep::Start([len(-HALF_L), neg_w.clone()]),
         ProgramStep::LineTo(ProgramTarget::Point([len(HALF_L), neg_w])),
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
