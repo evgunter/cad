@@ -5910,7 +5910,8 @@ pub(crate) mod rest {
         }
         // A link with lenses or lunes reads its horns against its remainder,
         // which their doubled sheets do not cloud, or against the gap that
-        // they stand in. Where it does not read, a crossing decided elsewhere in the link is one still.
+        // they stand in. Where it does not read, a crossing decided elsewhere
+        // in the link is one still.
         let or_crossing = |unread: TouchVerdict| match sectors_material(link, rd) {
             TouchVerdict::Crossing => TouchVerdict::Crossing,
             _ => unread,
