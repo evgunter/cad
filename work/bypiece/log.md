@@ -166,3 +166,21 @@
   refusal away and lets a touch go off the record, and a record wrongly
   dropped is silent. Frozen head c9febfc92a, read against its base
   fbecaccb7a.
+
+## 2026-12-26, 06:50Z: PR 11074 is on main, and PR 11327 goes back
+
+- **PR 11074** (the P0: a cut by overlapping pieces built a wrong body in
+  silence) merged as 91c4bf7844. 4,200 drawn scenes against the oracle ran at
+  its last code head, none wrong. PR 11130 is next: it answers where this one
+  refuses `SolidsOverlap`.
+- **PR 11327**: both reviews are in, and it is not mergeable as it was. One
+  overlap is said that is not there, by the order of the pieces, and one touch
+  goes off the record in silence; the base answers both right. A touch that
+  ends exactly on the trimline still refuses, which is the unit's own claim.
+  All go to the lane, and a fresh reader looks at the result.
+- **PR 11308** (BAND) has its last code. PR 11151's scenes run on it again
+  before PR 11151 lands.
+- **Two traps in the timing gate**, both met by PR 11074: a slow row that
+  stands only in the list that orders the longest tests still runs in the fast
+  set; and an added module named `tests` makes every `…::tests::…` row of its
+  package count as new.
