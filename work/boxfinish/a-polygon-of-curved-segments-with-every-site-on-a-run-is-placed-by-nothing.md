@@ -18,7 +18,18 @@ of arcs only refuses `RingHomingAmbiguous` at the division.
 
 **What reaches it** (review of PR 11263, `ring_hunt arcplug 48` on
 `review/ring-goes-with-its-partner`): a plug of three arcs in a frame, each of
-its corners on a side of the frame's hole, flush with a plate. MEASURE
+its corners on a side of the frame's hole, flush with a plate. Of the
+generator's documents 0 to 300, 26 operations of 12 documents refuse so, each
+on main as well. Whether one does follows the order of the join's segments
+(the review built some of them in drawn orders).
+
+    // Prisms along z: (corner, bulge of the side after it), z.
+    let hole = ([(0.680, 1.337), (-1.498, -0.079), (0.818, -1.258)], [0., 0., -0.06], (0., 3.));
+    let frame = ([(0.870, 2.237), (-2.372, -0.365), (1.502, -1.872)], [0.; 3], (1., 1.5));
+    let plug = ([(-0.670, 0.459), (-0.340, -0.668), (0.671, 0.035)], [0.15, -0.1, -0.1], (1., 1.5));
+    // frame - hole, united with plug, then with a plate over all of it, z 0.5 to 1.5.
+
+(Rounded here: `REVIEW_SHOW=1` prints the numbers whole.)
 
 **Done when** a segment on a conic hands in a point inside its own arc. The
 arc is read when the segment is joined (`SegmentPair`, `Leave`), so the
