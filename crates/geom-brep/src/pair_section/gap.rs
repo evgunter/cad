@@ -540,6 +540,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
             Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => Some(Gap::Tangent { margin }),
             _ => None,
         }
