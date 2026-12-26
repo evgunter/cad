@@ -1138,6 +1138,10 @@ mod tests {
             joined(&[&open[2], &open[1]]),
             one(piece(10, &at_knot(10, 1), &at_knot(10, 3)))
         );
+        assert_eq!(
+            joined(&[&open[3], &open[1], &open[2]]),
+            one(piece(10, &at_knot(10, 1), &last))
+        );
         // Its two outer pieces do not meet, though each ends the edge.
         assert_eq!(
             joined(&[&open[0], &open[3], &other]),
@@ -1186,6 +1190,16 @@ mod tests {
         );
         let some = [pieces[0].clone(), pieces[1].clone()];
         assert_eq!(merged(&some), FaceOrigin::Merged(some.into()));
+        // And so in a body whose merges are all followed.
+        cube(|cells| {
+            let first = *cells.faces.keys().next().unwrap();
+            cells
+                .faces
+                .insert(first, FaceOrigin::Merged(pieces.clone().into()));
+            cells.settle(&of).unwrap();
+            assert_eq!(cells.faces[&first], FaceOrigin::Of(FaceSource::Stated(3)));
+        })
+        .unwrap();
     }
 
     /// The table of a cube's body, one instance, as `change` leaves the

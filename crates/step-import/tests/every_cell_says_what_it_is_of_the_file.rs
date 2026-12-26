@@ -747,6 +747,8 @@ fn a_seamed_a_wrapped_and_a_merged_body_are_answered() {
     sweep(
         &fixtures([
             "band/band_a.stp",
+            // Its seams are given to faces far down its shell's list.
+            "band/ftc11_uref_off.stp",
             "freecad/sphere.step",
             "seam-region/side_cut_equator_split.step",
         ]),
