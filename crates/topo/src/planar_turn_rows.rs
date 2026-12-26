@@ -791,3 +791,69 @@ fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     assert!(covered(&leaning(0.5, 0.9), 0, &[3]));
     assert!(!covered(&leaning(0.5, 1.4), 0, &[3]));
 }
+
+#[test]
+fn zz_planar_mutants() {
+    for m in 0..=13 {
+        crate::census::curved::MUT.with(|c| c.set(m));
+        crate::census::curved::OLD_WAY.with(|c| c.set(m == 1));
+        if std::panic::catch_unwind(|| a_slit_on_a_spline_bent_back_is_the_gates::<f64>()).is_err()
+        {
+            println!("mutant {m}: RED a_slit_on_a_spline_bent_back_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_face_thinner_than_a_movement_refuses::<f64>()).is_err() {
+            println!("mutant {m}: RED a_face_thinner_than_a_movement_refuses");
+        }
+        if std::panic::catch_unwind(|| a_face_wider_than_a_movement_is_read::<f64>()).is_err() {
+            println!("mutant {m}: RED a_face_wider_than_a_movement_is_read");
+        }
+        if std::panic::catch_unwind(|| a_figure_of_eight_crosses_itself::<f64>()).is_err() {
+            println!("mutant {m}: RED a_figure_of_eight_crosses_itself");
+        }
+        if std::panic::catch_unwind(|| a_touch_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_touch_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_an_arc_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_on_an_arc_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_loop_along_itself_in_part_is_no_slit::<f64>()).is_err() {
+            println!("mutant {m}: RED a_loop_along_itself_in_part_is_no_slit");
+        }
+        if std::panic::catch_unwind(|| an_enclosed_edge_is_read::<f64>()).is_err() {
+            println!("mutant {m}: RED an_enclosed_edge_is_read");
+        }
+        if std::panic::catch_unwind(|| a_slit_may_run_along_several_edges::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_may_run_along_several_edges");
+        }
+        if std::panic::catch_unwind(|| a_slit_parts_from_itself_by_less_than_a_movement::<f64>())
+            .is_err()
+        {
+            println!("mutant {m}: RED a_slit_parts_from_itself_by_less_than_a_movement");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_an_ellipse_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_on_an_ellipse_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| a_slit_on_a_spline_is_refused_at_its_tips_too::<f64>())
+            .is_err()
+        {
+            println!("mutant {m}: RED a_slit_on_a_spline_is_refused_at_its_tips_too");
+        }
+        if std::panic::catch_unwind(|| a_slit_with_a_strut_is_the_gates::<f64>()).is_err() {
+            println!("mutant {m}: RED a_slit_with_a_strut_is_the_gates");
+        }
+        if std::panic::catch_unwind(|| two_edges_that_run_one_way_are_no_slit::<f64>()).is_err() {
+            println!("mutant {m}: RED two_edges_that_run_one_way_are_no_slit");
+        }
+        if std::panic::catch_unwind(|| a_run_covers_an_edge_in_every_place::<f64>()).is_err() {
+            println!("mutant {m}: RED a_run_covers_an_edge_in_every_place");
+        }
+        if std::panic::catch_unwind(|| a_loop_that_encloses_nothing_refuses::<f64>()).is_err() {
+            println!("mutant {m}: RED a_loop_that_encloses_nothing_refuses");
+        }
+        println!("mutant {m} done");
+    }
+    panic!("the table is above");
+}

@@ -12311,7 +12311,7 @@ enum Recorded {
 // that it decides nothing of its own.
 
 mod confirm_only;
-mod curved;
+pub(crate) mod curved;
 pub(crate) use curved::{
     EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past,
     meeting_unread,
