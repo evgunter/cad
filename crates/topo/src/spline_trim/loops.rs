@@ -91,6 +91,8 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
         .spline_chart()
         .ok_or(unread(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread)?;
+    // A screw's wall has no other way here: a ring in one is read by its cells.
+    geom::surfaces::screw::screw_took_general_route(surface, "the region of a face with a ring");
     let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
     let (mut chains, mut edges) = (Vec::new(), Vec::new());
     let mut take = |of| -> Result<(), LoopsUnread> {

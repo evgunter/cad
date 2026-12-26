@@ -880,7 +880,7 @@ impl FaceLattice {
         // The spline row borrows the face's cell table, which this pass is
         // the one to assemble (`face_bound`).
         if let Some(payload) = surface.spline_chart() {
-            face_bound(bounds, payload, fk)?;
+            face_bound(bounds, (surface, payload), fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             row @ ChartRow::Spline { .. } => {
@@ -1567,7 +1567,7 @@ pub(crate) mod tests {
                     }
                     (Reads::SplineRows, _) => {
                         let payload = surface.spline_chart().unwrap();
-                        face_bound(&mut bounds, payload, s.face)
+                        face_bound(&mut bounds, (surface, payload), s.face)
                             .unwrap()
                             .grid_steps(crate::nurbs_cert::lattice_budget(delta))
                     }

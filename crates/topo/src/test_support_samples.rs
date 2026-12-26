@@ -1278,7 +1278,10 @@ pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
             .into_iter()
             .map(|error| C::Approx { surface, error }),
     );
-    v.push(C::ApproxUnfitted { surface });
+    v.extend(
+        [geom::DescribedKind::Offset, geom::DescribedKind::Screw]
+            .map(|of| C::ApproxUnfitted { surface, of }),
+    );
     v.extend(band_errors().into_iter().map(C::Band));
     v.push(C::OrphanCurve {
         curve: crate::geometry::CurveKey::default(),
@@ -1319,6 +1322,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::BaseUncopied {
             source: Box::new(crate::copy_out::CopyOutError::ApproxUnfitted {
                 surface: crate::geometry::SurfaceKey::default(),
+                of: geom::DescribedKind::Offset,
             }),
         },
         MassPropsError::NoCarrierEdge {
@@ -1422,6 +1426,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             d: 0.0,
             tolerance: 0.0,
         },
+        OffsetFitError::NotAnOffset,
         OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
         OffsetFitError::IdleAtWall {
             out: cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out(),
@@ -1834,9 +1839,23 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         // Tier 3 arms that carry nothing nested.
         ValidationError::UncertifiableSurface { face },
         ValidationError::PoisonedSurfaceDescription { face },
+        ValidationError::ScrewCertification {
+            face,
+            error: geom_brep::ScrewFitError::Strays {
+                bound: 2.0e-9,
+                tolerance: 1.0e-9,
+                cause: geom::surfaces::screw_fit::StrayCause::Fit,
+            },
+        },
         ValidationError::ApproxLaneUnsupported {
             face,
+            of: geom::DescribedKind::Offset,
             scalar: "interval",
+        },
+        ValidationError::ApproxLaneUnsupported {
+            face,
+            of: geom::DescribedKind::Screw,
+            scalar: "dual",
         },
         ValidationError::SheetApexReached {
             face,

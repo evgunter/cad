@@ -688,6 +688,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::ScrewCrossing => {
+                "whether a screw's wall crosses its neighbour one way along an edge"
+            }
             R::ChangeNormal => {
                 "whether a face leaves its edge where the edge turns from convex to concave"
             }
@@ -702,7 +705,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RowPairings => {
                 "whether an edge's faces are read where many of their spline pieces end together"
             }
-            R::RowWay | R::RowSpan | R::RowSpanKept => return None,
+            R::RowWay | R::RowSpan | R::RowSpanKept | R::ScrewWay => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

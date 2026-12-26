@@ -425,6 +425,36 @@ impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
     }
 }
 
+/// **Each number's certified ends as an `Interval`**
+/// ([`crate::SpanLocate::structure_ends`]), noting where one has none
+/// ([`crate::scalar_map::Reads::structure_brackets`]): [`Brackets`] at a
+/// scalar that decides and may not certify, where it reads the value part.
+pub struct StructureBrackets<'a>(&'a core::cell::Cell<bool>);
+
+impl<'a> StructureBrackets<'a> {
+    pub(crate) fn new(missing: &'a core::cell::Cell<bool>) -> Self {
+        Self(missing)
+    }
+}
+
+impl sealed::Sealed for StructureBrackets<'_> {}
+
+impl<T: crate::SpanLocate> Lift<T, Interval> for StructureBrackets<'_> {
+    fn of(&self, x: T) -> Interval {
+        x.structure_ends().map_or_else(
+            || {
+                self.0.set(true);
+                Interval::from_f64(f64::NAN)
+            },
+            Interval::from,
+        )
+    }
+}
+
+impl<T: crate::SpanLocate> Walk<T> for StructureBrackets<'_> {
+    type To = Interval;
+}
+
 /// **A record's numbers, listed in its walk's order**
 /// ([`crate::scalar_map::numbers`]): each number kept, at its scalar.
 pub(crate) struct Listing<'a, T>(pub(crate) &'a core::cell::RefCell<Vec<T>>);

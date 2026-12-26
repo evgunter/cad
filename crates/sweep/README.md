@@ -21,6 +21,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
@@ -377,7 +378,25 @@ direction would read the world's axes.
 
 ## The screw, and threads `[sweep.screw]`
 
-*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+The door is `screw_sweep`, and its steps, stances and refusals are
+`src/screw.rs`'s docs. *Not yet*, each a unit of
+`work/newverbs/a-thread-cannot-be-authored.md`:
+
+- cutting a screw's wall by another body, so a thread cannot yet be
+  subtracted from a part
+  (`work/newverbs/a-screw-wall-cut-square-keeps-its-screw.md`,
+  `work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
+- writing a screw in a document or in Python
+  (`work/newverbs/a-document-and-python-sweep-along-a-screw.md`);
+- a thread by its standard size
+  (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
+- a screw at a dual scalar
+  (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
+- a line, and so a ray, meeting the wall in its section: it still visits
+  every turn, which is most of a long rod's time at a coarse tolerance
+  (`work/newverbs/a-line-meets-a-screw-wall-in-its-flat-section.md`);
+- the self-crossing check reading the section
+  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`).
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,

@@ -146,7 +146,7 @@
 //! [`decide`](crate::swept::decide) funnel, which delegates to the
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
-mod axis;
+pub(crate) mod axis;
 mod full;
 pub(crate) mod leg;
 mod partial;

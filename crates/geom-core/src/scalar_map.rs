@@ -366,6 +366,20 @@ pub trait Reads<T: Real>: MapScalar<T> {
         (!uncertified.get()).then_some(read)
     }
 
+    /// **Each number's certified ends, read as an `Interval`**
+    /// ([`crate::SpanLocate::structure_ends`]), and `None` where one has
+    /// none: [`Reads::read_brackets_whole`] for a body that decides. At a
+    /// dual it is the value part's, so what is read of it is a bound on the
+    /// value and never a quantity that a caller differentiates.
+    fn structure_brackets(&self) -> Option<Self::At<crate::Interval>>
+    where
+        T: crate::SpanLocate,
+    {
+        let missing = core::cell::Cell::new(false);
+        let read = self.walked(&crate::lift::StructureBrackets::new(&missing));
+        (!missing.get()).then_some(read)
+    }
+
     /// **[`Reads::read_brackets`], noting in `uncertified` any bracket
     /// that does not certify** (it is set, never cleared): one walk, for
     /// a reader that takes the read either way and records the refusal.

@@ -10,7 +10,7 @@ use geom_core::{Band, CertifiedBounds, CertifiedEnclosure};
 
 use super::{
     ChartLine, FittedChart, Pcurve, PcurveCache, fitted_lane, held_net, iso_arc_envelope,
-    iso_arc_span_slack, iso_envelope,
+    iso_arc_span_slack, iso_envelope, stretched_chart,
 };
 
 impl<T: CertifiedBounds> PcurveCache<T> {
@@ -36,7 +36,7 @@ impl<T: CertifiedBounds> PcurveCache<T> {
     #[must_use]
     pub fn trim_error(&self, carrier: &Curve3<T>, surface: &Surface<T>, band: Band) -> Option<f64> {
         let surface = surface.read_brackets();
-        let chart = surface.spline_chart()?;
+        let chart = stretched_chart(&surface)?;
         let carrier = carrier.read_brackets();
         let span = (self.param_start, self.param_end).read_brackets();
         // The premise the certificate's check 2 gives `fitted_lane`, which

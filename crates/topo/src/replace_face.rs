@@ -2929,7 +2929,7 @@ fn mint_offset<T: Decide>(
 
 /// The plain slot of `face`'s exact offset `surface`. An approximating
 /// surface is no exact offset: it is refused as the offset door refuses
-/// one (`OffsetError::ApproxNesting`).
+/// one ([`geom_brep::no_offset_of`]).
 ///
 /// # Errors
 ///
@@ -2938,11 +2938,14 @@ pub(crate) fn exact_offset<T: Real>(
     face: FaceKey,
     surface: Surface<T>,
 ) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
-    crate::geometry::Described::plain(surface).map_err(|crate::UncertifiedApprox| {
-        ReplaceFaceError::Offset {
+    if let Surface::Approx(a) = &surface {
+        return Err(ReplaceFaceError::Offset {
             face,
-            error: geom_brep::OffsetError::ApproxNesting,
-        }
+            error: geom_brep::no_offset_of(a),
+        });
+    }
+    crate::geometry::Described::plain(surface).map_err(|crate::UncertifiedApprox| {
+        unreachable!("an approximating surface is refused above")
     })
 }
 

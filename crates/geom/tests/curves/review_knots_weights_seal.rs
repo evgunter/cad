@@ -231,7 +231,9 @@ fn the_plane_periodic_surface_and_approximated_walks_read_each_held_number() {
     let Surface::Approx(a) = &ai else {
         panic!("the inclusion keeps the family")
     };
-    let SurfaceDescription::Offset { d, .. } = a.description();
+    let SurfaceDescription::Offset { d, .. } = a.description() else {
+        panic!("the fixture describes an offset")
+    };
     assert!(point(0.375, *d), "the offset distance: {d:?}");
 }
 

@@ -63,6 +63,8 @@ pub mod nurbs;
 pub mod projection;
 pub mod radius;
 pub mod ring;
+pub mod screw;
+pub mod screw_fit;
 pub mod sheet;
 pub mod spheroid;
 
@@ -80,8 +82,8 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use along::JetAlong;
 pub use approx::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
-    SurfaceSpec,
+    ApproxSurface, ApproxWindow, DescribedKind, OffsetCertificate, OffsetClassification,
+    ScrewCertificate, SurfaceDescription, SurfaceSpec,
 };
 pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal};
 pub use inversion::{
@@ -92,6 +94,7 @@ pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, Surf
 pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
+pub use screw::{Screw, SweptByScrew};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
 pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 
@@ -443,6 +446,14 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+
+    /// The curve and the screw that this surface is a fit of, or `None`
+    /// for every other surface ([`ApproxSurface::screw`]).
+    #[must_use]
+    pub fn screw(&self) -> Option<&SweptByScrew<T>> {
+        self.approx().and_then(|a| a.screw())
+    }
+
     /// The approximating surface this is, or `None` for every other
     /// kind.
     #[must_use]
@@ -2067,7 +2078,9 @@ mod tests {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        let SurfaceDescription::Offset { d, .. } = lifted.description();
+        let SurfaceDescription::Offset { d, .. } = lifted.description() else {
+            panic!("the fixture describes an offset")
+        };
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
             let p = sd.eval(Dual::constant(u), Dual::constant(v));

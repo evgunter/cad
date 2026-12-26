@@ -1940,6 +1940,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "sections_swept_along_a_screw.rs"]
+mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
 #[path = "shell_drafted_cup.rs"]

@@ -2832,6 +2832,7 @@ impl ValidationError {
             | Self::TransverseNotIntrinsic { .. }
             | Self::TangentNotIntrinsic { .. } => F::Description,
             Self::ApproxCertification { .. }
+            | Self::ScrewCertification { .. }
             | Self::ApproxLaneUnsupported { .. }
             | Self::EdgeCertification { .. }
             | Self::Pcurve { .. }

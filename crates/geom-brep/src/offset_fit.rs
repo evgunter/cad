@@ -517,6 +517,9 @@ pub enum OffsetFitError {
         /// The tolerance as supplied.
         tolerance: f64,
     },
+    /// The surface asked about describes no offset. The doors read the
+    /// description first, so a kernel caller never sees it.
+    NotAnOffset,
     /// A sampled offset point is non-finite: the base evaluated to
     /// poison at a sample the whole-patch meters admitted in bound, so
     /// the base's own description is what to repair, not the request.
@@ -853,6 +856,7 @@ impl OffsetFitError {
             | Self::InvalidRequest { .. }
             | Self::NonFiniteSample { .. }
             | Self::BoundNotFinite { .. }
+            | Self::NotAnOffset
             | Self::RefinementStalled { .. }
             | Self::WindowUnsupported { .. }
             | Self::Limb { .. }
@@ -935,6 +939,11 @@ impl OffsetFitError {
                 "the offset cannot be fitted with an offset distance of {d} m and a \
                  tolerance of {tolerance} m. Recourse: supply a finite, non-zero offset \
                  distance and a finite, positive tolerance"
+            ),
+            Self::NotAnOffset => write!(
+                f,
+                "the offset fit was asked to certify a surface that is not an offset. \
+                 {KERNEL_LIMIT_RECOURSE}"
             ),
             Self::NonFiniteSample { uv } => write!(
                 f,
@@ -1524,7 +1533,9 @@ pub fn certify_offset_over_at(
     tolerance: f64,
     band: Band,
 ) -> Result<OffsetCertificate, OffsetFitError> {
-    let geom::SurfaceDescription::Offset { base, d } = description;
+    let geom::SurfaceDescription::Offset { base, d } = description else {
+        return Err(OffsetFitError::NotAnOffset);
+    };
     if window != geom::ApproxWindow::of(&**base) {
         return Err(OffsetFitError::WindowUnsupported { window });
     }
@@ -3849,6 +3860,7 @@ mod recourse_tests {
                 d: 0.0,
                 tolerance: 0.0,
             },
+            OffsetFitError::NotAnOffset,
             OffsetFitError::NonFiniteSample { uv: (0.5, 0.5) },
             OffsetFitError::SeedOverCap {
                 capped: capped(dry("samples", 64, 0)),
@@ -3960,7 +3972,7 @@ mod recourse_tests {
             OffsetFitError::Band(bands[0]),
             OffsetFitError::Band(bands[1]),
         ];
-        // Sixteen variants; `Fit` at its two narrow-span arms and an
+        // Seventeen variants; `Fit` at its two narrow-span arms and an
         // unproven one, `WallReached` at both caps, which the
         // message names in two different words, `BoundNotFinite` at
         // both of its `best` cases, which are two different messages sending the caller
@@ -3969,7 +3981,7 @@ mod recourse_tests {
         // which it names as no number, `MintLimb` at its limb's NaN and
         // finite bounds, and `Band` at both arms `Band::linear` can
         // return.
-        assert_eq!(arms.len(), 24, "an arm was added without a row here");
+        assert_eq!(arms.len(), 25, "an arm was added without a row here");
         for arm in &arms {
             let msg = arm.render(crate::recourse::Reading::Build);
             let delegated = match arm {

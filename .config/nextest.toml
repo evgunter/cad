@@ -4492,6 +4492,28 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
+# Sections swept along a screw (this box, opt 1, alone; the long ones take up to
+# 35 s at ε 1e-12 and 140 s at 1e-6, a ray reading every turn):
+#    4.5 s  sweep::all sections_swept_along_a_screw::a_long_rod_stands_through_every_stage
+#   12.9 s  sweep::all sections_swept_along_a_screw::a_long_spring_stands_through_every_stage
+#    6.3 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third
+#    5.1 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third
+#    3.8 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third
+#    1.1 s  sweep::all sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis
+#    0.6 s  sweep::all sections_swept_along_a_screw::a_section_of_arcs_is_swept
+#    0.6 s  sweep::all sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies
+#    0.5 s  sweep::all sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage
+#    0.5 s  sweep::all sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread
+#    0.4 s  sweep::all sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it
+#    0.3 s  sweep::all sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions
+#    0.9 s  sweep::all sections_swept_along_a_screw::a_screw_body_moves_and_mirrors
+#    0.7 s  sweep::all sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused
+#    0.5 s  sweep::all sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet
+#    0.4 s  sweep::all sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served
+#    4.7 s  geom surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed
+#    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
+#    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
+#    0.4 s  geom surfaces::screw_fit::tests::one_span_bounds_every_span
 # A ball, a cylinder, a cone and a torus cut by a rod, and a torus cut by a
 # plane, each cut body taken with its tool again (this box, opt-level 1):
 #    8.6 s  sweep::all a_cut_body_answers_its_own_tool_again::a_ball_cut_by_a_rod
@@ -4883,6 +4905,8 @@ failure-output = "immediate-final"
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
 default-filter = """
 not (
+  (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed) | test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
+  (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions) | test(=sections_swept_along_a_screw::a_screw_body_moves_and_mirrors) | test(=sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused) | test(=sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet) | test(=sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served))) |
   (binary_id(editor-core::all) & (test(=refusal_concision::a_block_across_a_cones_wall_unions_through_the_document))) |
   (binary_id(sweep::all) & (test(=cone_operand_rows::the_bite_builds_its_union) | test(=cone_operand_rows::the_bite_builds_its_intersection) | test(=cone_operand_rows::the_cone_less_the_bite_builds) | test(=cone_operand_rows::the_bite_less_the_cone_builds) | test(=cone_operand_rows::a_bite_of_two_lumps_builds_its_intersection) | test(=cone_join_lane::a_cut_near_a_cones_axis_builds_as_one_far_from_it_does) | test(=cone_join_lane::a_parabola_near_the_apex_builds) | test(=cone_join_lane::an_open_conics_cut_builds_moved_and_turned) | test(=cone_operand_rows::the_apex_pin_builds_its_true_bodies) | test(=a_cone_apex_meets_a_vertex::a_box_whose_side_holds_the_80_degree_wrap_seam_builds_every_op) | test(=verbs_germarms::a_cone_wall_cut_along_its_axis_builds_on_its_hyperbolas) | test(=cone_join_lane::a_cut_along_the_axis_builds_across_the_whole_wall) | test(=cone_join_lane::a_cut_along_the_axis_builds_over_the_hyperbolas_vertex) | test(=cone_join_lane::a_brick_through_the_wall_builds_on_hyperbolas_and_circles) | test(=cone_join_lane::a_cut_parallel_to_a_generator_builds_on_its_parabola) | test(=cone_join_lane::a_hex_nuts_chamfer_builds_on_six_hyperbolas) | test(=operand_gate_pose::a_bar_through_the_cone_wall_builds_at_every_pose))) |
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
