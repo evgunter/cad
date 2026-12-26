@@ -13,7 +13,8 @@ cost: H
 its closed form, and takes about five minutes over it: 310 s for the whole
 of `draft_curved_neighbours::a_spline_walled_hole_matches_its_closed_form`
 (`crates/sweep/tests/draft_curved_neighbours.rs`) at opt 2, beside other
-work, and 1855 s unoptimised. A ring-shaped groove takes 20 s so, and a round hole about one.
+work, and 1855 s unoptimised. At opt 2 a ring-shaped groove takes 20 s and
+a round hole about one.
 
 Stacks taken during the run stand in `faces_stand_apart`
 (`crates/topo/src/draft.rs`), which asks `clearance::embedded` of every
