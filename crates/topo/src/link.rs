@@ -1668,28 +1668,41 @@ pub(crate) enum Faces {
     /// the way out.
     Pieces,
     /// The whole sector at `p` ([`cleared_fan`]), which places nothing but
-    /// the edges that hold `p`.
+    /// the edges that hold `p`, read no farther than those edges run.
+    Reached,
+    /// The whole sector at `p`, an edge that holds `p` inside it read both
+    /// ways for its whole length.
     Sectors,
 }
 
 impl Faces {
     /// **What `read` says of a touch**: over the faces' pieces, and where
-    /// that is left in band, over their sectors. The one ladder of the two,
-    /// for a touch of one solid and of two.
+    /// that is left in band, over their sectors as far as they reach, and
+    /// then farther. The one ladder of the three, for a touch of one solid
+    /// and of two; where none decides, the pieces' cause stands.
     ///
-    /// A sector is its face about the point, and its cone's verdict is the
-    /// faces' there, so either rung's decided verdict stands. Where neither
-    /// decides, the pieces' cause does.
+    /// Any rung's decided verdict stands, each for its own reason.
+    ///
+    /// - *A crossing* is read again on the faces themselves, inside the ball
+    ///   they fill ([`Link::ball`]), and is one only where it is decided
+    ///   there. Read only farther out it is in band: the faces may have
+    ///   stopped, and the overlap they do have be within the band.
+    /// - *A rest* needs no second reading. Every reading is of planes and rays
+    ///   through `p`, so it scales: a sign decided far out is the sign near by,
+    ///   and a zero there a zero, and what the cone of the sectors keeps
+    ///   apart the faces keep apart in the ball, where they are those sectors.
+    ///   What they do beyond it is another site's.
     pub(crate) fn in_turn(read: impl Fn(Self) -> TouchVerdict) -> TouchVerdict {
-        match read(Self::Pieces) {
-            TouchVerdict::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
-                match read(Self::Sectors) {
-                    TouchVerdict::Unread(_) => why.into(),
-                    decided => decided,
-                }
-            }
-            verdict => verdict,
-        }
+        let in_band = |why| matches!(why, TouchUnread::InBand | TouchUnread::PieceInBand);
+        let why = match read(Self::Pieces) {
+            TouchVerdict::Unread(why) if in_band(why) => why,
+            verdict => return verdict,
+        };
+        [Self::Reached, Self::Sectors]
+            .into_iter()
+            .map(read)
+            .find(|verdict| !matches!(verdict, TouchVerdict::Unread(_)))
+            .unwrap_or(why.into())
     }
 }
 
@@ -2021,20 +2034,31 @@ fn sector_end<T: Decide>(
 /// Inside that radius the face's boundary is the edges the passes hold
 /// alone, so the sector from the pass's outgoing ray to the first incoming
 /// one ([`sector_end`]) is the face's there: the argument of
-/// [`FaceSector::cleared`]. Each ray runs as far as what fixes it: a
-/// corner's two bounds to their edges' other ends, and those of an edge that
-/// holds `p` inside it, however near one of its ends, along it for its whole
-/// length; the rays between them as far as the longer; and inside the face,
-/// past its farthest vertex. So a coincidence read on the fan holds at least
-/// as far out as the radius. A face bends nowhere, so where two planes that
-/// read as one there part past the band further out, they do so at a vertex
-/// of one or where two edges cross, a site of its own.
+/// [`FaceSector::cleared`]. A corner's two bounds run to their edges' other
+/// ends. How far the rest run is `faces`':
+///
+/// - [`Faces::Reached`]: an edge that holds `p` inside it runs each way to its
+///   own end, and the rays between two bounds as far as the nearer; inside the
+///   face, to the radius. An edge says where it lies against another face only
+///   as far as it goes, and a ray fixed by one a few ε long is known no farther.
+/// - [`Faces::Sectors`]: such an edge runs both ways for its whole length,
+///   however near one of its ends `p` is, and the rays between two bounds as
+///   far as the longer; inside the face, past its farthest vertex. A ray
+///   shorter than the band reads nothing, and the edge's line says more.
+///
+/// So a ray can run on past the radius, where the face may have stopped:
+/// what is read there of the cone is a rest of the faces, and no crossing of
+/// them ([`Faces::in_turn`]). A coincidence read on the fan holds at least as
+/// far out as the radius, or the edge that fixes it. A face bends nowhere, so
+/// where two planes that read as one there part past the band further out,
+/// they do so at a vertex of one or where two edges cross, a site of its own.
 ///
 /// [`TouchUnread::PieceInBand`] where one of those edges does not read past
-/// the band from `p`: the sector is then the face's nowhere that a reading reaches.
+/// the band from `p`: the sector is then the face's nowhere that a reading
+/// reaches.
 fn cleared_fan<T: Decide>(
-    p: Point3<T>,
-    m: Vec3<T>,
+    faces: Faces,
+    (p, m): (Point3<T>, Vec3<T>),
     rings: &[Vec<Point3<T>>],
     at: PieceAt,
     also: &[PieceAt],
@@ -2056,6 +2080,7 @@ fn cleared_fan<T: Decide>(
         .iter()
         .map(|&edge| to_segment(p, edge))
         .fold(near, T::min);
+    let reached = faces == Faces::Reached;
     // The two rays of a pass, out along the loop and back.
     let rays = |pass: PieceAt| match pass {
         PieceAt::Corner(r, k) => {
@@ -2063,19 +2088,31 @@ fn cleared_fan<T: Decide>(
             Some((rings[r][(k + 1) % n], rings[r][(k + n - 1) % n]))
         }
         PieceAt::Edge(r, k) => {
-            let run = rings[r][(k + 1) % rings[r].len()] - rings[r][k];
-            let run = run - m * m.dot(run);
-            Some((p + run, p - run))
+            let (from, to) = (rings[r][k], rings[r][(k + 1) % rings[r].len()]);
+            let flat = |v: Vec3<T>| v - m * m.dot(v);
+            Some(if reached {
+                (p + flat(to - p), p + flat(from - p))
+            } else {
+                (p + flat(to - from), p - flat(to - from))
+            })
         }
         PieceAt::Inside => None,
     };
     let Some((start, _)) = rays(at) else {
-        return Ok((fan(p, m, in_the_plane(points[0] - p, m), far, false), clear));
+        let rim = if reached { clear } else { far };
+        return Ok((fan(p, m, in_the_plane(points[0] - p, m), rim, false), clear));
     };
     let into = core::iter::once(at).chain(also.iter().copied());
     let end = sector_end((p, m), start, into.filter_map(|q| Some(rays(q)?.1)), rd)?;
     let long = (start - p).norm();
-    let long = end.map_or(long, |(_, end)| long.max((end - p).norm()));
+    let long = end.map_or(long, |(_, end)| {
+        let back = (end - p).norm();
+        if reached {
+            long.min(back)
+        } else {
+            long.max(back)
+        }
+    });
     let along = in_the_plane(start - p, m);
     let fan = |half| octagon(m, along, half, |t| p + t * long);
     let mut wedges = match end {
@@ -2418,7 +2455,7 @@ impl<T: Decide> FaceSector<T> {
     ) -> Result<Vec<Self>, TouchUnread> {
         match faces {
             Faces::Pieces => Self::of_face(face, p, holds, band),
-            Faces::Sectors => Self::of_whole_sectors(face, p, holds, band),
+            Faces::Reached | Faces::Sectors => Self::of_whole_sectors(faces, face, p, holds, band),
         }
     }
 
@@ -2438,13 +2475,14 @@ impl<T: Decide> FaceSector<T> {
 
     /// [`Self::of_face`]'s passes, each as its whole sector ([`cleared_fan`]).
     fn of_whole_sectors(
+        faces: Faces,
         face: &Planar<'_, T>,
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
     ) -> Result<Vec<Self>, TouchUnread> {
         Self::of_passes(face, p, holds, |at, place, also| {
-            cleared_fan(at, face.outward, &face.rings, place, also, band)
+            cleared_fan(faces, (at, face.outward), &face.rings, place, also, band)
                 .map(|(wedges, clear)| (wedges, Some(clear)))
         })
     }
@@ -5954,7 +5992,8 @@ pub(crate) mod rest {
     ///    the piece's own sector), confirmed inside the ball.
     /// 2. Otherwise **Crossing** if a ray of the link — any ray a wedge of
     ///    any sector ends on, cuts included — lies strictly inside two
-    ///    sectors, confirmed inside the ball: two sheets run on across it.
+    ///    sectors, one passing through the other's plane across it, all
+    ///    confirmed inside the ball ([`passes_in_ball`]).
     /// 3. Otherwise **Crossing** if two pieces read different windings
     ///    just in front of them ([`Cone::winds`], probed along the
     ///    [`ladder`]), the same difference read again with both probes
@@ -6125,32 +6164,26 @@ pub(crate) mod rest {
             .iter()
             .flat_map(|s| s.wedges.iter().flat_map(|&(a, b)| [a, b]))
         {
-            let mut through = 0usize;
-            let mut confirmed = 0usize;
-            for t in &link.cone.sectors {
+            let mut through = Vec::new();
+            for (k, t) in link.cone.sectors.iter().enumerate() {
                 if link.cone.side(t, r, rd.into()) != Some(Sign::Zero) {
                     continue;
                 }
-                match (
-                    t.place(link.cone.p, r, rd.into()).ok(),
-                    near(r).map_or(t.place(link.cone.p, r, rd.into()).ok(), |n| {
-                        t.place(link.cone.p, n, rd.into()).ok()
-                    }),
-                ) {
-                    (Some(Place::Inside), near_place) => {
-                        through += 1;
-                        if near_place == Some(Place::Inside) {
-                            confirmed += 1;
-                        }
-                    }
-                    (None, _) => notes.in_band = true,
+                match t.place(link.cone.p, r, rd.into()).ok() {
+                    Some(Place::Inside) => through.push(k),
+                    None => notes.in_band = true,
                     _ => {}
                 }
             }
-            if confirmed >= 2 {
+            let pairs = || {
+                through
+                    .iter()
+                    .flat_map(|&k| through.iter().map(move |&j| (k, j)))
+            };
+            if pairs().any(|pair| pair.0 != pair.1 && passes_in_ball(link, pair, r, rd)) {
                 return TouchVerdict::Crossing;
             }
-            if through >= 2 {
+            if through.len() >= 2 {
                 notes.in_band = true;
             }
         }
@@ -6285,6 +6318,51 @@ pub(crate) mod rest {
         }
         notes.in_band = true;
         false
+    }
+
+    /// **Whether sector `k` passes through sector `j` along the ray `r`,
+    /// confirmed in the link's ball**: `r` drawn in lies strictly inside
+    /// both, and the two ends of the wedge of `k` about `r`, drawn in, stand
+    /// decidedly on opposite sides of `j`'s plane. `r` lies on both planes
+    /// at every distance, so its place alone says nothing of the ball: two
+    /// sheets that part only past it lie on each other in the ball, to
+    /// within the band. A picture with no ball read `r` at its arm.
+    fn passes_in_ball<T: Decide, R: Picture<T>>(
+        link: &Link<T, R>,
+        (k, j): (usize, usize),
+        r: R,
+        rd: Reading<T>,
+    ) -> bool {
+        use Sign::{Negative, Positive, Zero};
+        let p = link.cone.p;
+        let near = |q| R::near(link.ball, p, q);
+        let Some(at) = near(r) else {
+            return true;
+        };
+        let (s, t) = (&link.cone.sectors[k], &link.cone.sectors[j]);
+        if [s, t]
+            .iter()
+            .any(|s| s.place(p, at, rd.into()).ok() != Some(Place::Inside))
+        {
+            return false;
+        }
+        let turn = |a: R, b: R| a.turn(p, s.outward, b, rd.into()).ok();
+        let side = |q| link.cone.side(t, near(q)?, rd.into());
+        // The sides of `j` that the wedges' ends past `r` stand on, and those
+        // of the ends short of it: a ray two wedges share has one in each.
+        let (mut past, mut short) = (Vec::new(), Vec::new());
+        for &(a, b) in &s.wedges {
+            let turns = (turn(a, r), turn(r, b));
+            if matches!(turns, (Some(Positive | Zero), Some(Positive))) {
+                past.extend(side(b));
+            }
+            if matches!(turns, (Some(Positive), Some(Positive | Zero))) {
+                short.extend(side(a));
+            }
+        }
+        [(Positive, Negative), (Negative, Positive)]
+            .iter()
+            .any(|(x, y)| past.contains(x) && short.contains(y))
     }
 
     /// **Whether two planar sectors of a tangent link lie on each other**

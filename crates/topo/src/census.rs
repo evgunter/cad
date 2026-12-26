@@ -7077,8 +7077,9 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
 /// needs no sheet to be long or short beside the edge. So it answers too
 /// where a sheet runs as far as the edge within the band, and where a wedge
 /// reads in band: the comparison says only which of the two readings is
-/// asked, and either's verdict stands for the sheets that it reads. How two planes part near tangency over the sheets'
-/// own runs is open (`work/lever/unsourced-levers-await-a-source.md`).
+/// asked, and either's verdict stands for the sheets that it reads. How two
+/// planes part near tangency over the sheets' own runs is open
+/// (`work/lever/unsourced-levers-await-a-source.md`).
 /// A ruled wall is read by its tangent, levered at the edge's length,
 /// which says nothing of where its arc bends back: the touch analysis
 /// reads it by its chord against a planar face, and two coincident edges
@@ -7097,55 +7098,50 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
     let Some(lever) = edges.iter().map(|e| e.len).reduce(T::max) else {
         return Ok(false);
     };
-    // How far `face` runs from the line through `at` along `sheet`, a
-    // unit direction square to it: from below, over its boundary's
-    // vertices, exact on a polygon.
-    let run = |face: &FaceGeo<T>, sheet: Vec3<T>| {
-        face.boundary
-            .iter()
-            .filter_map(|v| geo.vmap.get(v))
-            .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)))
+    // Every sheet with its direction away from the line, a unit one square to
+    // it; `None` where a wedge's side does not read, so its sheets have none.
+    let sheets = || -> Result<Option<Vec<(Option<&FaceGeo<T>>, Vec3<T>)>>, TouchUnread> {
+        let mut sheets = Vec::new();
+        for e in edges {
+            match wedge(body, &EdgeAt::line(e), at, band) {
+                Ok(w) => sheets.extend([
+                    (planar_face(geo, e.f_plus), w.own),
+                    (planar_face(geo, e.f_minus), w.next),
+                ]),
+                Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => return Ok(None),
+                Err(WedgeRefusal::Unread(_, why)) => return Err(why),
+            }
+        }
+        if let Some(face) = face {
+            let ray = face.normal.cross(edges[0].dir.get()).normalize();
+            sheets.extend([(Some(face), ray), (Some(face), -ray)]);
+        }
+        Ok(Some(sheets))
     };
-    let reaches = |face: Option<&FaceGeo<T>>, sheet: Vec3<T>| {
+    // Whether a sheet runs as far as the edge: read from below, over its
+    // face's vertices, exact on a polygon.
+    let reaches = |&(face, sheet): &(Option<&FaceGeo<T>>, Vec3<T>)| {
         let Some(face) = face else {
             return Ok(false);
         };
-        let margin = Margin::of(run(face, sheet) - lever);
+        let run = face
+            .boundary
+            .iter()
+            .filter_map(|v| geo.vmap.get(v))
+            .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)));
+        let margin = Margin::of(run - lever);
         Ok::<_, AttemptEnd>(decide(CensusRead::SheetRun, margin, band)? != Sign::Negative)
-    };
-    let every_sheet_reaches = || -> Result<Result<bool, AttemptEnd>, TouchUnread> {
-        for e in edges {
-            let w = match wedge(body, &EdgeAt::line(e), at, band) {
-                Ok(w) => w,
-                Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => {
-                    return Ok(Err(AttemptEnd::Unread));
-                }
-                Err(WedgeRefusal::Unread(_, why)) => return Err(why),
-            };
-            for (f, sheet) in [(e.f_plus, w.own), (e.f_minus, w.next)] {
-                match reaches(planar_face(geo, f), sheet) {
-                    Ok(true) => {}
-                    short => return Ok(short),
-                }
-            }
-        }
-        let Some(face) = face else {
-            return Ok(Ok(true));
-        };
-        let ray = face.normal.cross(edges[0].dir.get()).normalize();
-        for sheet in [ray, -ray] {
-            match reaches(Some(face), sheet) {
-                Ok(true) => {}
-                short => return Ok(short),
-            }
-        }
-        Ok(Ok(true))
     };
     // The touch analysis can be asked at any member of a box, so it is what
     // an undecided comparison leaves.
     let read = k_stats::read_in_turn(CensusRead::WedgesAlone, [true, false], |compare| {
         let alone = if compare {
-            every_sheet_reaches()?
+            match sheets()? {
+                Some(sheets) => sheets
+                    .iter()
+                    .try_fold(true, |all, sheet| Ok(all && reaches(sheet)?)),
+                None => Err(AttemptEnd::Unread),
+            }
         } else {
             Ok(false)
         };
