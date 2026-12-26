@@ -10,3 +10,4 @@ PR 11573, unit `equations-are-solved-along-a-path-from-a-witness-with-a-proof` (
 - As the harness reports them: implementation 206,929 tokens, 145 min; R1 267,815 tokens, 83 min; R2 309,007 tokens, 53 min; blind coder 101,780 tokens, 1.4 min. Both reviewers shared the build slot with two other lanes.
 - Versions served: implementer Opus 5.6, R1 Opus 5.6, R2 Fable 5.2, orchestrator Opus 5.6.
 - Fix pass, 2026-12-26: head f9e0c430f0e; 288,292 tokens, 230 min (as the harness reports them, builds and waits included). Confirming read dispatched on it: a fresh agent with both reports.
+- Confirming read on f9e0c430f0e: APPROVE-WITH-FIXES, three MINORs and a NOTE (`confirming.md`). A second, short fix pass is out.
