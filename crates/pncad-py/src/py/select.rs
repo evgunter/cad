@@ -172,6 +172,7 @@ pub(crate) enum SegTag {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
+    Copy,
 }
 
 impl SegTag {
@@ -234,6 +235,7 @@ impl SegTag {
             Self::HoleRim => s::SegTag::HoleRim,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
+            Self::Copy => s::SegTag::Copy,
         }
     }
 }
@@ -1066,6 +1068,7 @@ mod growth_tripwire {
             s::SegTag::HoleRim => SegTag::HoleRim,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
+            s::SegTag::Copy => SegTag::Copy,
         }
     }
 
@@ -1182,17 +1185,16 @@ pub(crate) fn meridian_vertex(
     )
 }
 
-/// **The name a survivor of `node` takes**: the name `inner` it had
-/// in the table of `read` — the target read `node` takes its body in
-/// through, `Doc.output(target, 0)` — wrapped: the single-operand
-/// pass-through a blend's shrunk support or a shell's outer wall wears
-/// one op later.
+/// **The name an entity takes at `node`, an operation that gathers
+/// bodies** (a union, an intersection, an assemble, or a cut for its
+/// tools): the name `inner` it had in the table of `read`, the read that
+/// `node` takes its body in through, wrapped. What a cut, a blend or a
+/// shell keeps of the body it changes keeps its name, unwrapped.
 ///
-/// `inner` is a name TEXT like any other, and the kind is its own: a
-/// survivor is the same entity carried through one op, so the wrapper
-/// renames it without re-kinding it. Text that is not a name at all
-/// refuses here, the boundary `ValueError` every door reading a name
-/// raises.
+/// `inner` is a name TEXT like any other, and the kind is its own: it is
+/// the same entity, so the wrapper renames it without re-kinding it. Text
+/// that is not a name at all refuses here, the boundary `ValueError` every
+/// door reading a name raises.
 #[pyfunction]
 pub(crate) fn carried(py: Python<'_>, node: &NodeId, read: &Var, inner: &str) -> PyResult<String> {
     name_text(py, &s::carried(node.0, read.0, name_from_text(inner)?))

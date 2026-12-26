@@ -1382,18 +1382,31 @@ pub fn classify_seam<T: Decide>(
         return Ok(class);
     }
     let sin_theta = n_a.cross(n_b).norm() / (n_a.norm() * n_b.norm());
-    // A gate that passes only a definite sign, at the bound from below
-    // of the reach folded with each face's bracketed lower arm.
-    decide_positive(
-        WedgeRead::Arm,
-        Margin::held_levered(
-            Held::read(sin_theta),
-            reach.below().held_read().min(a.lo).min(b.lo),
-        ),
+    // At the bound from below of the reach folded with each face's
+    // bracketed lower arm.
+    transverse_from_below(
+        sin_theta,
+        reach.below().held_read().min(a.lo).min(b.lo),
         band,
     )
     .map(|()| DihedralClass::Transverse)
-    .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag.erased())))
+    .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag)))
+}
+
+/// Whether `sine` stands past the band at `arm`, its lever's bound from
+/// below: a short bound shows nothing of the lever above it, so any other
+/// reading of one is open.
+fn transverse_from_below<T: Decide>(
+    sine: T,
+    arm: geom_core::Lever<Held<T>>,
+    band: Band,
+) -> Result<(), Indeterminate> {
+    decide_positive(
+        WedgeRead::Arm,
+        Margin::held_levered(Held::read(sine), arm).lower_bound(),
+        band,
+    )
+    .map_err(Escalation::erased)
 }
 
 /// The symmetric-pad mutant reads a smooth verdict at a fit as it reads
@@ -4896,6 +4909,26 @@ mod seam_rows {
         (b.zero() * b.escalate()).sqrt()
     }
 
+    /// **A seam's lower arm shows a transverse edge and never a smooth
+    /// one**: at a length within the zero band a read arm rejects, and one
+    /// that is a bound leaves the edge open, its lever being no shorter.
+    /// Red where the gate reads the side the bound does not show.
+    #[test]
+    fn a_seams_lower_arm_rejects_only_where_it_is_read() {
+        let short = fixture_lever(0.5 * band().zero());
+        let read = transverse_from_below(1.0, short.held_read(), band()).unwrap_err();
+        assert_eq!(read.margin.rejected_sign(), Some(Sign::Zero), "{read:?}");
+        let open = transverse_from_below(1.0, short.held_bound(), band()).unwrap_err();
+        assert_eq!(open.margin.rejected_sign(), None, "{open:?}");
+        assert!(!open.terminal_sliver, "{open:?}");
+        for arm in [
+            fixture_lever(1.0).held_read(),
+            fixture_lever(1.0).held_bound(),
+        ] {
+            assert_eq!(transverse_from_below(1.0, arm, band()), Ok(()));
+        }
+    }
+
     fn chart_arm(chart: &NurbsSurface<f64>, p: Point3<f64>, reach: f64) -> Option<f64> {
         NurbsLane::certified().chart_arm(chart, p, reach).ok()
     }
@@ -5497,7 +5530,8 @@ mod seam_rows {
     /// enclosures one rounding wide: a cylinder of radius 0.05 against a
     /// plane has its arm at the point, so the angle in band there is the
     /// wedge's own and no smaller box decides it. A spline wall whose arm is
-    /// a bound of about that length may have a longer one, and stays open.
+    /// a bound of about that length may have a longer one, and stays open: its
+    /// reading runs up without end, so it does not lie in the band either.
     /// Red where the bound is taken for a reading, and where a reading is
     /// taken for a bound.
     #[test]
@@ -5551,7 +5585,7 @@ mod seam_rows {
         };
         assert_eq!(
             refused([at(&wall), at(&floor)]),
-            (crate::LeverRung::Arm, true, false),
+            (crate::LeverRung::Arm, false, false),
             "an arm that is a bound: open"
         );
     }

@@ -894,9 +894,8 @@ fn a_subtract_names_a_touched_face_for_both_faces_it_holds() {
             };
             assert_eq!(set.len(), 2, "{what}, {dir}: two faces held: {face:?}");
             assert!(
-                set.iter()
-                    .any(|c| c.path == carried(&doc, &ev, from, plane)),
-                "{what}, {dir}: from's face is among them: {face:?}"
+                set.contains(&face_in(&ev, from, plane)),
+                "{what}, {dir}: from's own face is among them: {face:?}"
             );
         }
     }

@@ -1509,9 +1509,7 @@ placement's alone.
   open. Today's means is the cut, by a plane or an axis that crosses what
   it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
   axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross. *Not yet:* the pivot and the
-  frame are not built so
-  (`work/msolve/a-pivot-and-a-frame-are-built-by-a-cut.md`).
+  cut refuses where the two do not cross.
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is

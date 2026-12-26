@@ -634,9 +634,9 @@ The fourth has one question and one answer, for every reader:
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- two readers that still place such roots by a rule of their own
-  (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
-  `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
+- a reader that still places a root that a run joins to an end by a rule
+  of its own
+  (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
 
 ### Fitted-cache structure
 

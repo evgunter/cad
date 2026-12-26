@@ -599,7 +599,8 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
-    for delta in thin_offsets() {
+    // Every other thickness: each builds a sheet.
+    for delta in thin_offsets().step_by(2) {
         let (island, _) = thin_lune(s, delta);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);

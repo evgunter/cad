@@ -203,11 +203,38 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     face it had not decided, since the faces of a chart agree. A member may
     read that face across the apex and refuse, so a leaf certified past
     it (460 of 1,994 boxes that answered). PR 10913 cured it by itself:
-    every face decides, or none answers. The other readers of `climb_agreeing` and `climb_differing`
-    owe the same question, whether a member can disagree but by a fault:
-    `unanimous_rim_side`, `loop_side`, `stands::ladder_agreeing`,
-    `seam_germ_side`, `tangent_lump`, `chord_join`'s, `second_order`'s and
-    `rim_wedge`'s.
+    every face decides, or none answers. The other readers of `climb_agreeing` had the
+    same hole, and the ladder now closes it for them all
+    (`attempts/agreeing-door`): over a box it answers past a kept rung only
+    where every reading that rung left is a terminal sliver, so that each
+    member leaves it undecided too. Before, a box passed over a rung that some
+    member decides against the rest: 53 of 4,446 boxes of two rims, 15 of 188
+    of a ring's corners, 37 of 184 of a cycle in a cylinder's face
+    (`one_region`), 1,107 of 4,419 of a complex's witnesses. The record does
+    not catch it: all of the ring's and the cycle's wrong boxes, and 93 of the
+    witnesses', leave the verdicts of their middle member. **The at-rest gate
+    certified falsely by it**:
+    `validate_geometric` answered Ok over a box where a cavity crosses its
+    block's wall at a member that it refuses. No document drive was seen to
+    reach it. A caller states
+    no reason, since the reasons did not hold: a ring that crosses its loop is
+    check 9's to refuse, which has no contact arm off a plane or on a spline's
+    edge. `climb_differing` keeps no rung past an agreement. A rung kept on no
+    margin leaves the ladder open over a box, and is answered past at a
+    point.
+  - **An open ladder leaves nothing final** (the review of PR 11053): the
+    driver refuses a leaf outright at a terminal sliver and at a parting, so
+    the kept readings are left as ones a split may decide, and a rung open on
+    no margin is named as an unread candidate of the search `agreeing_rungs`.
+  - **No row of their own**, so main's rule put back turns nothing red there:
+    `climb_agreeing`'s callers in `boolean/join.rs`, `boolean/sectors.rs`,
+    `chord_join.rs`, `link/second_order.rs` and, new on main,
+    `boolean/reduce.rs` (`off_the_rim`).
+  - **Two readings the ladder never sees**: `one_region::door_side` maps
+    `RegionRayExhausted` to a pass, and check 10 goes on past
+    `EveryInside::Unread` with no trace (a documented residue).
+  - A box beside a spline top's trim stays open at every width
+    (`a-spline-carriers-walk-ends-on-a-reading-of-a-cell-it-quartered`).
   - **A row has to pose the kept rung.** Five of them were green under a
     broken door until their poses held a reading in band ahead of one that
     answers, so run each new row against such a door.

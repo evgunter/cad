@@ -625,6 +625,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
         F::IndexRank { .. } => "index_rank",
         F::LeftOutRank { .. } => "left_out_rank",
         F::LeftOutTwice { .. } => "left_out_twice",
+        F::SplicedMember { .. } => "spliced_member",
+        F::LeftOutRow { .. } => "left_out_row",
     }
 }
 
@@ -1252,8 +1254,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PoseRead { fault, .. } => Some(pose_read_fault_tag(fault)),
         NodeErrorKind::PoseDegenerate { construction } => Some(match construction {
             pncad::document::pose::PoseConstruction::Through => "through",
-            pncad::document::pose::PoseConstruction::Meet => "meet",
-            pncad::document::pose::PoseConstruction::Cut => "cut",
+            pncad::document::pose::PoseConstruction::Cut { .. } => "cut",
             pncad::document::pose::PoseConstruction::Chart => "chart",
             pncad::document::pose::PoseConstruction::FaceChartBackwards { .. } => {
                 "face_chart_backwards"
@@ -1765,6 +1766,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::VertexReadTwice => "vertex_read_twice",
         BooleanErrorKind::PartnerAlongFace => "partner_along_face",
         BooleanErrorKind::TouchesItself => "touches_itself",
+        BooleanErrorKind::JoinedRestUnread => "joined_rest_unread",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
@@ -2341,6 +2343,27 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
 /// mate refusals and `EvaluationError.kind` speak one word per fault.
 pub fn mate_fault_tag(fault: &MateFault) -> &'static str {
     node_error_tag(NodeErrorClass::of_mate(fault))
+}
+
+/// The stable tag for why no one mate says what two say. A mate the
+/// bundle's door refuses alone keeps the word [`mate_fault_tag`] gives that
+/// refusal.
+pub fn no_finer_mate_tag(refusal: &pncad::document::NoFinerMate) -> &'static str {
+    use pncad::document::NoFinerMate as N;
+    match refusal {
+        N::KindsDiffer { .. } => node_error_tag(NodeErrorClass::MateKindsDiffer),
+        N::Unoriented { .. } => node_error_tag(NodeErrorClass::MateUnoriented),
+        N::Reversed { .. } => node_error_tag(NodeErrorClass::MateReversed),
+        N::Unevaluated { .. } => node_error_tag(NodeErrorClass::MateSideUnevaluated),
+        N::Unread { .. } => "mate_unread",
+        N::NoFinerPose { .. } => "no_finer_pose",
+        N::Unwritten { .. } => "one_mate_unwritten",
+        N::OneSays { .. } => "one_mate_enough",
+        N::Opposite => "mates_opposite",
+        N::NotSquare => "axis_not_square",
+        N::Misfit { .. } => "mates_misfit",
+        N::Undecided { .. } => "mates_undecided",
+    }
 }
 
 /// The stable tag for which freedom a value sets (`Coord`): a slide
@@ -3928,6 +3951,7 @@ pub fn pose_fault_tag(fault: &pncad::document::pose::PoseFault) -> &'static str 
     use pncad::document::pose::PoseFault as F;
     match fault {
         F::ReadKind { .. } => "read_kind",
+        F::NoCut { .. } => "no_cut",
         F::DoubleFlip => "double_flip",
         F::Role { .. } => "role",
         F::Unminted { .. } => "unminted",
