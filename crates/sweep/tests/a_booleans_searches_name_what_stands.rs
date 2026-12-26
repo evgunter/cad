@@ -232,9 +232,10 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
         // Two cylinders whose axes cross are decided to touch along no curve,
-        // so none is left unread. The ball is narrower than the block: one as wide touches the planes of
-        // its walls, over them, and how such a touch is read ends on a margin
-        // of ε itself, in band or not as it rounds.
+        // so none is left unread. The ball is narrower than the block: one as
+        // wide touches the planes of its walls, over them, and how such a
+        // touch is read ends on a margin of ε itself, in band or not as it
+        // rounds.
         assert_eq!(unread, Named::new(), "{label}: unread");
     }
 }
