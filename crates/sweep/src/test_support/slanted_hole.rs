@@ -56,8 +56,9 @@ pub fn drilled_at_a_slant_volume(degrees: f64, hole: f64, inset: f64) -> f64 {
     let square: f64 = (0..n)
         .map(|k| {
             let (s, c) = ((f64::from(k) + 0.5) * step).sin_cos();
-            4.0 * (r * s).powi(2) * (big * big - (r * c).powi(2)).sqrt() * step
+            4.0 * (r * s).powi(2) * (big.powi(2) - (r * c).powi(2)).sqrt() * step
         })
         .sum();
-    2.0 * PI * big * big * half - square / degrees.to_radians().sin()
+    // period: fixture — the volume of a disc over a length.
+    2.0 * PI * big.powi(2) * half - square / degrees.to_radians().sin()
 }

@@ -2807,7 +2807,10 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
-            end_derived(plan, on_loop.as_ref(), &moved, band, tol, T::spline_foot())?;
+            read_ends(plan, &moved, None, band, tol, T::spline_foot())?;
+            if let Some(on_loop) = on_loop {
+                on_its_turn(plan, on_loop, band)?;
+            }
         } else if rooted(plan.start) || rooted(plan.end) {
             // A transported edge whose corner a root placed ends there.
             let seeds = (plan.spec.param_start, plan.spec.param_end);
@@ -2821,6 +2824,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             |v| moved.get(&v).copied(),
             band,
         )?;
+    }
+    // The corners of every edge are asked for their order first: where two
+    // passed each other, an edge beside them can also have left its reading,
+    // and the refusal is about the corners.
+    for plan in &mut plans {
+        read_over_its_span(plan, band)?;
     }
     // ---- Decide: the apex window again, on the boundary as derived. ----
     // The window above shifts the face's old rims by the action's own
@@ -6450,24 +6459,14 @@ fn is_used_up<T: Decide>(
     matches!(gone, Ok(true))
 }
 
-/// **A derived edge's ends, and what is read again over the edge it
-/// became**: [`read_ends`] puts its ends at its corners, and
-/// [`on_its_turn`] names them on one turn of a loop; then, over the
-/// edge's own span, a line pair through a cone's apex is read again
-/// ([`pair_over_its_span`]) and the edge is held inside the ball its
+/// **What a derived edge has read again over the edge it became**, its ends
+/// at its corners: a line pair through a cone's apex
+/// ([`pair_over_its_span`]), and the edge is held inside the ball its
 /// section was read across ([`inside_its_reading`]).
-fn end_derived<T: geom::StoresFoot>(
+fn read_over_its_span<T: Decide>(
     plan: &mut EdgePlan<T>,
-    on_loop: Option<&OnLoop<T>>,
-    moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
-    tol: Tol,
-    spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<(), ReplaceFaceError<T>> {
-    read_ends(plan, moved, None, band, tol, spline_foot)?;
-    if let Some(on_loop) = on_loop {
-        on_its_turn(plan, on_loop, band)?;
-    }
     if plan.apex_pair.is_none() && plan.read_over.is_none() {
         return Ok(());
     }
@@ -7894,13 +7893,13 @@ mod pose_reach_rows {
         }
     }
 
-    /// **The staged loop's ends hold the edge inside its reading**
-    /// ([`super::end_derived`]): the ruling row's derived plan, its
+    /// **An edge ended at its corners is held inside its reading**
+    /// ([`super::read_over_its_span`]): the ruling row's derived plan, its
     /// corner moved onto the moved ruling, ends there and stands inside
     /// the ball it was read over; the same plan read over a ball of
     /// radius `0.01` about the old edge's middle, which the moved corner
-    /// stands `≈ 0.1` from, refuses off its reading. An `end_derived` that
-    /// does not ask containment: red.
+    /// stands `≈ 0.1` from, refuses off its reading. Red where the
+    /// containment is not asked.
     #[test]
     fn a_derived_edge_ended_off_its_reading_refuses_typed() {
         let phi: f64 = 0.1;
@@ -7911,14 +7910,15 @@ mod pose_reach_rows {
         let corners =
             std::collections::BTreeMap::from([(crate::entity::VertexKey::default(), corner)]);
         let end = |plan: &mut super::EdgePlan<f64>| {
-            super::end_derived(
+            super::read_ends(
                 plan,
-                None,
                 &corners,
+                None,
                 band(),
                 geom_core::Tol::witness(),
                 None::<geom_core::NoLane>,
-            )
+            )?;
+            super::read_over_its_span(plan, band())
         };
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
         end(&mut plan).unwrap_or_else(|e| panic!("inside its reading, got {e:?}"));
