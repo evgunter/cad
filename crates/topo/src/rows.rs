@@ -563,7 +563,8 @@ geom_core::decisions! {
         /// Whether a point on a kept edge lies short of the edge's end, or of
         /// another point on it.
         RunEnd,
-        /// Whether an end of one kept edge lies on another.
+        /// Whether a point lies on a kept edge's line: another's end, or a
+        /// vertex that its face's boundary turns back at.
         RunOn,
     }
 }

@@ -25,9 +25,17 @@
 //! partner of the dropped operand's own resting on the face
 //! unimprinted), a lone vertex minted there as the ring door mints one.
 //! No null edge is paired with the chord: it lies in a face the
-//! selection drops, so no section runs along it. Where
-//! the dropped face already holds an edge along the kept edge (a
-//! section's chord), it is divided there already and nothing is cut.
+//! selection drops, so no section runs along it.
+//!
+//! **A kept edge is laid along the dropped face as stretches** ([`lay`]).
+//! Where the face's division already has an edge along it (a section's
+//! chord), the face is divided there and nothing is cut, and the chord
+//! covers what is left. The division need not turn where the kept edge
+//! ends: two lumps that touch along a line share no vertex on it, so one's
+//! corner may rest inside an edge that the other drew. That edge is broken
+//! there ([`broken_at`]), on the side whose piece the chord divides and on
+//! no other; and where two lumps' edges overlap along one line, each is
+//! parted at the other's ends first ([`part`]).
 //!
 //! A site whose dropped sector lies wholly on the kept copy
 //! ([`FateCorner`]) needs no cut: its corner's fragment is substituted.
@@ -1719,10 +1727,7 @@ fn lay<T: Decide>(
                 here.arriving(body)
             };
             let ended = |v| run.owed.ends[toward].contains(&v);
-            // The face may hold several edges along one line here. One that runs to
-            // the kept edge's end is the kept edge's own.
-            let own = next.iter().copied().find(|&(_, v)| ended(v));
-            let next = own.or_else(|| next.first().copied());
+            let next = next.first().copied();
             let Some((h, v)) = next.filter(|&(_, v)| run.is_line() || ended(v)) else {
                 found[from] = Some(Leaves::Read(here));
                 break;
@@ -2211,7 +2216,7 @@ fn face_of_he<T: geom_core::Real>(
 /// # Errors
 ///
 /// The Euler operators' refusals; a cut that cannot be placed (an end in
-/// no one piece or corner of the dropped face) or would leave a slit;
+/// no one piece or corner of the dropped face) or that divides nothing;
 /// [`BooleanError::Escalated`] where a placement reads in band (a ring
 /// of a divided face that no vertex and no edge at one places, one of them
 /// left open); and any
