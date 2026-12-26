@@ -1325,6 +1325,28 @@ fn two_drafted_pieces_each_say_their_overlap_with_a_third() {
     assert_eq!(told_at_both(&doc, d), [(2, 0); 2], "both walls");
 }
 
+/// **Two pieces that one draft leans into each other are one finding**: at the
+/// top each wall is 0.45 out of the 0.6 between them, so they share only what
+/// the draft added to both, and neither wall alone reaches the other. Drafted
+/// one after the other, the second says it.
+#[test]
+fn two_pieces_drafted_into_each_other_are_one_finding() {
+    let ring = vec![(2.6, 0.25), (4.0, 0.25), (4.0, 0.75), (2.6, 0.75)];
+    let (doc, _, asm) = ell_and("leaning-into-each-other", ring, (0.0, 1.0));
+    let (to_it, back) = ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
+    let mine = faces_on(&doc, asm, to_it, [2.0, 0.0, 0.0]).remove(0);
+    let theirs = faces_on(&doc, asm, back, [2.6, 0.0, 0.0]).remove(0);
+    let walls = vec![mine.clone(), theirs];
+    let (both, d) = drafted(doc.clone(), asm, walls, 0.0, -0.45);
+    assert_eq!(told_at_both(&both, d), [(1, 0); 2], "in one request");
+    assert_eq!(interference(&both, d, 0), 1);
+    let (doc, first) = drafted(doc, asm, vec![mine], 0.0, -0.45);
+    assert_eq!(told_at_both(&doc, first), [(0, 0); 2], "one wall");
+    let theirs = faces_on(&doc, first, back, [2.6, 0.0, 0.0]).remove(0);
+    let (doc, second) = drafted(doc, first, vec![theirs], 0.0, -0.45);
+    assert_eq!(told_at_both(&doc, second), [(1, 0); 2], "then the other");
+}
+
 /// The L with its concave edge at `(1, 1)`, a second piece on `ring`, and a
 /// third on `bar`, assembled.
 fn ell_and_two(
@@ -1683,12 +1705,12 @@ fn a_flat_piece_beside_a_flat_fill_is_read_exactly() {
     }
 }
 
-/// **Two pieces' fills that meet are never silent.** Two Ls facing each other
+/// **Two pieces' fills that meet are said once.** Two Ls facing each other
 /// across their inner corners at `(1, 1)` and `(1.3, 1.3)`, both corners filled
 /// at 0.5 by one request. Each fill runs into the other piece only where the
 /// other's own fill replaces its wall, so no wall of either meets a fill, and
 /// only one band read against the other tells of it. Red where that reading is
-/// dropped.
+/// dropped, and where each fill says it for itself.
 #[test]
 fn two_pieces_whose_fills_meet_are_told() {
     let facing = vec![
@@ -1704,7 +1726,7 @@ fn two_pieces_whose_fills_meet_are_told() {
     for round in [true, false] {
         let (doc, f) = blended(doc.clone(), asm, edges.to_vec(), 0.5, round);
         for (overlaps, undecided) in told_at_both(&doc, f) {
-            assert_eq!(overlaps + undecided, 2, "one for each fill, round {round}");
+            assert_eq!(overlaps + undecided, 1, "one for the two, round {round}");
         }
     }
 }

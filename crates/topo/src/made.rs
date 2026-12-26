@@ -587,6 +587,33 @@ mod rows {
         }
     }
 
+    /// **Two solids are said once**, whichever of them the material was added
+    /// to: an overlap in place of what was not decided, and the first of
+    /// either.
+    #[test]
+    fn two_solids_are_one_pair_of_the_added_material() {
+        let (body, solids) = bricks(3);
+        let face = |s: usize, k: usize| body.faces_of_solid(solids[s]).unwrap()[k];
+        let pair = |a: usize, b: usize, k: usize| crate::AddedPair {
+            added: face(a, k),
+            reached: face(b, k),
+        };
+        let found = [
+            (pair(0, 1, 0), false),
+            (pair(1, 0, 0), true),
+            (pair(0, 1, 1), true),
+            (pair(0, 2, 0), false),
+            (pair(2, 0, 1), false),
+        ];
+        assert_eq!(
+            crate::AddedMaterial::reaching(&body, found),
+            crate::AddedMaterial::Reaching {
+                overlaps: vec![pair(1, 0, 0)],
+                undecided: vec![pair(0, 2, 0)],
+            }
+        );
+    }
+
     /// What the gate reads of `body`, every cell of it made.
     fn read(body: Body<f64>, made: &crate::Made) -> crate::MadeRead {
         crate::AtRestBody::validate_made(crate::finish::Built::of(body), made, Tol::witness())
