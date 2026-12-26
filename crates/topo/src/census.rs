@@ -6573,17 +6573,9 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
     let foot = c + (past - c).normalize() * (p - c).norm();
     let along = |at: Point3<T>| e.p0 + (at - p);
-    // The first reading left undecided that parts a box's members, one past the
-    // band where another is in it. A point scalar has one member, and a box
-    // wholly in the band has none that the search reads through.
+    // The first reading left undecided that parts a box's members.
     let parted = core::cell::Cell::new(None);
-    let note = |e: Indeterminate| {
-        let loose = e.in_band() && !e.terminal_sliver;
-        let parts = e.margin.over_a_box() && (!e.edge_reach().inside() || loose);
-        if parts && parted.get().is_none() {
-            parted.set(Some(e));
-        }
-    };
+    let note = |e: Indeterminate| parted.set(parted.get().or(parts_members(&e).then_some(e)));
     let positive = |name: CensusRead, m| match decide(name, Margin::of(m), band) {
         Ok(sign) => sign == Sign::Positive,
         Err(e) => {
@@ -6654,6 +6646,14 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
         });
     }
     through
+}
+
+/// Whether an undecided reading may part a box's members, one past the band
+/// where another is in it ([`wall_comes_back`]). A point scalar has one member,
+/// and a box wholly in the band has none that the search reads through.
+fn parts_members(e: &Indeterminate) -> bool {
+    let loose = e.in_band() && !e.terminal_sliver;
+    e.margin.over_a_box() && (!e.edge_reach().inside() || loose)
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:
