@@ -253,7 +253,7 @@ fn a_fold_over_a_parted_merge_builds_and_holds_alike_in_either_order_of_its_tool
             );
             for members in [[&part, &wide, &small], [&part, &small, &wide]] {
                 let what = format!("a box over {y:?} and a tool over {inner:?}");
-                let ranked: Vec<_> = (0..)
+                let ranked: Vec<NaryMember<'_, f64>> = (0..)
                     .zip(members)
                     .map(|(rank, body)| NaryMember { body, rank })
                     .collect();
