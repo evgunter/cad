@@ -326,6 +326,10 @@ impl sealed::Sealed for HeldTerms {
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
         self.settle(sealed::Sealed::sign_of((), reading, against))
     }
+
+    fn holds_members(self) -> bool {
+        !self.0
+    }
 }
 
 impl MarginTerms for HeldTerms {}
@@ -338,6 +342,10 @@ pub struct HeldHullBound(HeldTerms, HullBound);
 impl sealed::Sealed for HeldHullBound {
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
         self.0.settle(self.1.sign_of(reading, against))
+    }
+
+    fn holds_members(self) -> bool {
+        self.0.holds_members()
     }
 }
 

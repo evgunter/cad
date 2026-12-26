@@ -1767,6 +1767,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::VertexReadTwice => "vertex_read_twice",
         BooleanErrorKind::PartnerAlongFace => "partner_along_face",
         BooleanErrorKind::TouchesItself => "touches_itself",
+        BooleanErrorKind::SolidsOverlap => "solids_overlap",
         BooleanErrorKind::JoinedRestUnread => "joined_rest_unread",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
@@ -1958,10 +1959,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::Band(_) => "band",
         LoftError::Skin(_) => "skin",
         LoftError::Euler(_) => "euler",
-        LoftError::SeamStructure { .. } => "seam_structure",
-        LoftError::SectionStructure => "section_structure",
         LoftError::SectionRim { .. } => "section_rim",
-        LoftError::PlacementNotFinite { .. } => "placement_not_finite",
         LoftError::SectionNotFinite { .. } => "section_not_finite",
         LoftError::ReversedStacking { .. } => "reversed_stacking",
         LoftError::DegenerateStacking { .. } => "degenerate_stacking",
@@ -2166,7 +2164,6 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         // The PRECISION-LIMIT arms: a lever the model holds, neither a
         // kernel bug nor a missing rule.
         NamingError::WayInZeroBand { shape, .. } => way_shape_tag(shape),
-        NamingError::JoinedPieceOffRoot { .. } => "joined_piece_off_root",
         NamingError::BandVerdictsDisagree { shape, .. } => disagree_shape_tag(shape),
         NamingError::Band(e) => band_error_tag(e),
         NamingError::Escalated { .. } => "escalated",
@@ -2971,6 +2968,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 /// The stable tag for an STL writer refusal.
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
+        StlError::NoTriangles => "no_triangles",
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",

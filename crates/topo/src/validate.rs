@@ -13021,7 +13021,7 @@ enum Window {
 /// and the other circle's meeting are posed about it.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the circle's stored centre, read by arm 4's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "the circle's stored centre, read by arm 4's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
     circle.frame().origin()
@@ -13167,9 +13167,10 @@ fn gaps_apart<T: Decide>(
             AtRestRead::RingMeetGap,
             Margin::of(on_one_line(unit, first, second).apart()),
             band,
-            "a gap shown on one axis holds the two apart, and one shown on neither leaves the pair to the sides and spans",
+            "a proof: a gap shown on one axis holds the two apart, whatever their sides read, and one \
+             shown on neither leaves the pair to the sides and spans, and a refusal to rest on it",
         );
-        if gap.shows_positive() {
+        if gap.prunes(geom_core::SizedPass::Positive).is_some() {
             return (true, Wanting::default());
         }
         left.note(&gap);
@@ -17464,7 +17465,7 @@ mod tests {
     /// composing the const passes it; that copy goes unseen until the
     /// clause changes. The SSI march's question is
     /// worded apart, held below until
-    /// `work/ssiarith/ssi-march-reports-a-collapsed-arm-as-too-close-to-call.md`
+    /// `work/ssi/ssi-march-reports-a-collapsed-arm-as-too-close-to-call.md`
     /// lands it.
     #[test]
     fn the_dihedral_arm_is_told_in_one_shape() {

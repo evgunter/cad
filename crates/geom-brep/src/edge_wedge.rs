@@ -1170,6 +1170,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// station's sign, halving does not help, and the span is undecided
     /// at its margin whichever cap it stopped at.
     ///
+    /// **The record holds one verdict for each span carried**, whole or in
+    /// pieces: a box halves a span that its member carries whole, and the two
+    /// answer the same question alike.
+    ///
     /// # Errors
     ///
     /// [`WedgeRung::Span`] at the station of the first span not carried:
@@ -1177,6 +1181,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// ([`WedgeEscalation::spent`]), or unread where a face has no bound
     /// over it, which no cut is known to give; a middle station's own
     /// escalation where its faces are not read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F95): how a span is cut turns on how wide the box is, and the span's one verdict is logged once it is carried"
+    )]
     fn covers(
         &self,
         stations: &[StationRead<'_, T>],
@@ -1199,8 +1207,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     crate::dihedral_side::unread(WedgeChartRead::Span, band),
                 ));
             };
-            self.carry(span.ends, reads, 0, &mut budget, reach, band)
-                .map_err(|e| e.at_station(sample))?;
+            // How the span is cut is no decision, and the one verdict that it
+            // is carried is logged below. What a carried piece leaves open
+            // stands (`carry`).
+            let carried = geom_core::k_stats::unlogged_but_escalations(
+                "F95",
+                || self.carry(span.ends, reads, 0, &mut budget, reach, band),
+                |_| true,
+            );
+            carried.map_err(|e| e.at_station(sample))?;
+            geom_core::k_stats::answered(WedgeChartRead::Span, geom_core::Sign::Positive);
         }
         Ok(())
     }
@@ -1217,6 +1233,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<(), WedgeEscalation> {
+        use geom_core::k_stats::Wanting;
         use geom_core::ladder::{Answering, Climb, Rung, climb};
         let unread = || crate::dihedral_side::unread(WedgeChartRead::Span, band);
         let [a, b] = ends;
@@ -1240,35 +1257,49 @@ impl<T: Decide> WedgeWalk<'_, T> {
         // refused there (a normal not bounded from zero) is not cut
         // again for nothing.
         let mut bounded_before = true;
-        // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
-        let climbed = climb(
-            Answering::Any,
-            crate::CellResolution::LADDER.into_iter().enumerate(),
-            |(rung, resolution)| {
-                if rung >= 2 && !bounded_before {
-                    return Rung::kept(unread());
-                }
-                let turn = self.span_turn(&span, (resolution, length), band);
-                bounded_before = turn.is_some();
-                let Some(turn) = turn else {
-                    return Rung::kept(unread());
-                };
-                // The turn is a bound from above on what the sine may lose
-                // inside the span, so a length not past the band, below zero
-                // too, is open: the sine may lose less.
-                match crate::dihedral::decide_positive(
-                    WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read())
-                        .lower_bound(),
-                    band,
-                ) {
-                    Ok(()) => Rung::Answers(()),
-                    Err(cause) => Rung::kept(cause.erased()),
-                }
+        let (climbed, went_without) = Wanting::reading(
+            "a span its ladder does not carry is halved, and each half carried on its own",
+            || {
+                // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
+                climb(
+                    Answering::Any,
+                    crate::CellResolution::LADDER.into_iter().enumerate(),
+                    |(rung, resolution)| {
+                        if rung >= 2 && !bounded_before {
+                            return Rung::kept(unread());
+                        }
+                        let turn = self.span_turn(&span, (resolution, length), band);
+                        bounded_before = turn.is_some();
+                        let Some(turn) = turn else {
+                            return Rung::kept(unread());
+                        };
+                        // The turn is a bound from above on what the sine may
+                        // lose inside the span, so a length not past the band,
+                        // below zero too, is open: the sine may lose less.
+                        match crate::dihedral::decide_positive(
+                            WedgeChartRead::Span,
+                            Margin::held_levered(
+                                Held::read(carried) - turn,
+                                arm.below().held_read(),
+                            )
+                            .lower_bound(),
+                            band,
+                        ) {
+                            Ok(()) => Rung::Answers(()),
+                            Err(cause) => Rung::kept(cause.erased()),
+                        }
+                    },
+                )
             },
         );
         let cause = match climbed {
-            Climb::Answered { .. } => return Ok(()),
+            Climb::Answered { .. } => {
+                // The size that carries the span may read past something it
+                // left undecided, as whether a wall closes at a seam that
+                // the span may reach. Its bound holds only where that is so.
+                let _ = went_without.rests();
+                return Ok(());
+            }
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
@@ -1278,6 +1309,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             (!budget.admits(1)).then_some(SpanCap::Stations)
         };
         if let Some(out) = ran_out {
+            let _ = went_without.rests();
             // A turn never bounded is no margin that a cut narrows, and no
             // cut carries a span whose ends would not with nothing turned.
             let still = |r: SineReading<T>| kept_across(r.x, r.off, T::zero());
@@ -1286,9 +1318,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     WedgeChartRead::Span,
                     Margin::levered(still(held[0]).max(still(held[1])), arm.below()),
                     band,
-                    "the span is refused either way: this picks which end is said",
+                    "a proof: the span is refused either way, and this picks which end is said",
                 )
-                .shows_positive();
+                .prunes(geom_core::SizedPass::Positive)
+                .is_some();
             return Err(if carriable {
                 WedgeEscalation::spent(cause, out)
             } else {
@@ -1296,6 +1329,39 @@ impl<T: Decide> WedgeWalk<'_, T> {
             });
         }
         budget.spend(1);
+        #[cfg(test)]
+        HALVED.with(|halved| halved.set(halved.get() + 1));
+        let (carried, left) = Wanting::reading(
+            "what the halves leave undecided is said after what the span whole did",
+            || self.carry_halves(ends, reads, held[0].about, depth, budget, reach, band),
+        );
+        // Halves that carry the span and leave nothing open say what its own
+        // ladder did not. Otherwise the span's reading leads: a narrower box
+        // may carry it whole, and then reads no middle.
+        if carried.is_err() || left.undecided().is_some() {
+            let _ = went_without.then(left).rests();
+        }
+        carried
+    }
+
+    /// [`Self::carry`] over each half of a span, its ends read `reads`, about
+    /// a station read at its middle, which must read the sign of `reference`,
+    /// its ends'.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "`carry`'s own, and the sign that the middle is held against"
+    )]
+    fn carry_halves(
+        &self,
+        [a, b]: [Station<T>; 2],
+        reads: [Option<SineReading<T>>; 2],
+        reference: T,
+        depth: usize,
+        budget: &mut Counter,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeEscalation> {
+        let (ta, tb) = (a.param(), b.param());
         let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
         let faces = self
             .faces_at(&middle, reach.below().length(), band)
@@ -1305,8 +1371,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .map(|faces| sine_reading(&middle, faces, reach))
             .reduce(SineReading::least)
             .unwrap_or_else(|| unreachable!("a station's faces are read in one pair at least"));
-        // The middle must read the crease's sign, the sign its ends read.
-        let reference = held[0].about;
         crate::dihedral::decide_positive(
             WedgeChartRead::Span,
             Margin::levered(read.about * reference / reference.abs(), read.arm.below()),
@@ -1330,6 +1394,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         )
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How many spans the walks of this thread have halved.
+    static HALVED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
@@ -1801,6 +1871,9 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    #[cfg(test)]
+    mod carry_rows;
+
     use super::*;
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
