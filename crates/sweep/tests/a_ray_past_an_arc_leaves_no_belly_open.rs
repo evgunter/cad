@@ -1,4 +1,4 @@
-//! **A rod and a quarter ball on its cap leave no belly open over a box.**
+//! **A rod and a quarter ball on its cap leave nothing open over a box.**
 //!
 //! The ball's flat side stands in the plane of the rod's axis, and the union
 //! places the middle of an edge of the rod against it by a test ray along the
@@ -19,8 +19,8 @@ use topo::test_support::finished;
 type Boxed = Sym<Interval>;
 
 /// The rod about `y` from the cap at `0` down to `deep`, united with a quarter
-/// of the unit ball on the cap: the bellies left open.
-fn bellies_open(deep: Boxed) -> usize {
+/// of the unit ball on the cap: the questions left open.
+fn left_open(deep: Boxed) -> Vec<Option<geom_core::Predicate>> {
     let tol = Tol::witness();
     let k = Boxed::from_f64;
     let turned = |what: &str, outline: Vec<(Boxed, Boxed, f64)>, turn| {
@@ -52,28 +52,25 @@ fn bellies_open(deep: Boxed) -> usize {
     );
     let bracket = geom_core::k_stats::Bracket::open();
     topo::union(&rod, &ball, tol).unwrap_or_else(|e| panic!("the union builds: {e:?}"));
-    bracket
-        .finish()
-        .escalations
-        .iter()
-        .filter(|e| e.source.predicate == Some(geom_brep::EdgeFacePose::BellyGraze.erased()))
-        .count()
+    let open = bracket.finish().escalations;
+    open.iter().map(|e| e.source.predicate).collect()
 }
 
-/// Two long, where the ray grazes. Red where the whole circle's belly is asked
-/// ahead of the arc's own heights: one is left open.
+/// Two long within a tenth of a millimetre, where the ray grazes at a member of
+/// the box and at no other. Red where the whole circle's belly is asked ahead of
+/// the arc's own heights: that one is left open.
 #[test]
-fn a_rod_two_long_and_a_quarter_ball_leave_no_belly_open() {
+fn a_rod_two_long_and_a_quarter_ball_leave_nothing_open() {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
-    let half = 1e-6;
+    let half = 1e-4;
     let (lo, hi) = (-2.0 - half, -2.0 + half);
     let (open, _) = with_session(budget, || {
         let deep = ParamSymbol::new(test_utils::symbol_id("deep"));
         let over = Interval::from_bounds(lo, hi);
-        bellies_open(Sym::param_over(deep, over, lo, hi))
+        left_open(Sym::param_over(deep, over, lo, hi))
     });
-    assert_eq!(open, 0, "a rod two long, within {half}");
+    assert!(open.is_empty(), "a rod two long, within {half}: {open:?}");
 }

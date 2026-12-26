@@ -160,18 +160,16 @@ pub enum Pose<T: Real> {
 }
 
 impl<T: Decide> Pose<T> {
-    /// **Whether the pose itself refutes the clearance of `span`**
-    /// ([`Answers::Meets`]). `Tangent`'s touch is the carrier's, which speaks
-    /// for a conic against a curved surface, whose bound is its whole turn's,
-    /// and not where the bound is the run's, for a line or against a plane: the
-    /// touch may lie past the run. `Isolated` says no: its roots are not found
-    /// yet, and there may be none.
+    /// **Whether no member can be read clear where the pose is this**
+    /// ([`Answers::Meets`]): it has a point on the surface of what the clearance
+    /// bounds. A `Tangent` has one where its touch is on the run
+    /// ([`Touch::on_run`]), or where the bound is the whole turn's
+    /// ([`bounds_the_turn`]). `Isolated` says no: its roots are not found yet,
+    /// and there may be none.
     pub(super) fn meets(&self, span: &Span<'_, T>, surface: &geom::Surface<T>) -> bool {
         match self {
             Self::Lies(_) | Self::Through(_) => true,
-            Self::Tangent(_) => {
-                span.carrier().conic().is_some() && !matches!(surface, geom::Surface::Plane { .. })
-            }
+            Self::Tangent(touch) => touch.on_run || bounds_the_turn(span, surface),
             Self::Apart | Self::Isolated(_) => false,
         }
     }
@@ -196,6 +194,11 @@ pub struct Touch<T: Real> {
     /// is not `Apart` only where this reach covers part of the span, and
     /// that part is all it says anything of.
     pub reach: (T, T),
+    /// Whether the touch is on the span, inside it or at an end of it, by the
+    /// span's end rule. One past the span can stand here beside a run no point
+    /// of which is within `Kε` of the surface: `reach` is read from the touch's
+    /// own depth, so it runs that much farther out.
+    pub on_run: bool,
 }
 
 /// **A singular point of the surface on the span** ([`Pose::Through`]).
@@ -469,10 +472,8 @@ pub(super) enum Answers {
     /// a conic's empty answer, whose roots are searched: another member's
     /// search may refuse where this one found none.
     Nowhere,
-    /// The clearance is refuted: every member has a point of what it bounds
-    /// within the band's zero of the surface. So of a conic read on a curved
-    /// surface past the run, and not of a touch past the run where the run is
-    /// what it bounds.
+    /// No member can be read clear: each has a point on the surface of what the
+    /// clearance bounds ([`Pose::meets`]).
     Meets,
     /// Neither.
     Unsaid,
@@ -543,6 +544,13 @@ pub(super) fn past_a_clearance<R>(
         let _ = clearance.rests();
     }
     read
+}
+
+/// **Whether the clearance bounds the carrier's whole turn and not the run**
+/// ([`off_the_surface`]): a conic's by its ball ([`culled`]), and not its run's
+/// own over a plane ([`arc_off_the_plane`]).
+fn bounds_the_turn<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>) -> bool {
+    span.carrier().conic().is_some() && !matches!(surface, geom::Surface::Plane { .. })
 }
 
 /// **Whether the run stands clear of the surface, by a bound that holds
@@ -1095,18 +1103,18 @@ struct Graze<T: Real> {
 }
 
 /// A [`Graze`] whose reach covers part of the span ([`reaches`]): the
-/// only way to its confirmation.
-struct Reaching<T: Real>(Graze<T>, (T, T));
+/// only way to its confirmation. Its last part is whether the root is on the span.
+struct Reaching<T: Real>(Graze<T>, (T, T), bool);
 
 /// A [`Reaching`] graze the arm confirmed the residual's: the only thing
 /// the curvature is read on ([`curvature`]).
-struct Confirmed<T: Real>(Graze<T>, (T, T));
+struct Confirmed<T: Real>(Graze<T>, (T, T), bool);
 
 impl<T: Real> Reaching<T> {
     /// The arm's confirmation, read now that the root reaches the span.
     fn confirmed(self) -> Result<Confirmed<T>, PoseRefusal> {
         self.0.confirm?;
-        Ok(Confirmed(self.0, self.1))
+        Ok(Confirmed(self.0, self.1, self.2))
     }
 }
 
@@ -1255,7 +1263,7 @@ fn reaches<T: Decide>(
             Margin::metered(overlap, span.speed_inf()),
             band,
         ) {
-            Ok(read) if read.sign == Sign::Positive => Ok(Ok(Reaching(g, reach))),
+            Ok(read) if read.sign == Sign::Positive => Ok(Ok(Reaching(g, reach, false))),
             Ok(read) if read.sign == Sign::Zero => Err(zero_band(
                 PoseRung::Kappa,
                 EdgeFacePose::GrazeReach,
@@ -1266,7 +1274,7 @@ fn reaches<T: Decide>(
             Err(diag) => Err(in_band(diag.erased())),
         };
     }
-    Ok(Ok(Reaching(g, reach)))
+    Ok(Ok(Reaching(g, reach, true)))
 }
 
 /// **`κ = bend/speed²`** levered by the carrier's own scale at the touch
@@ -1281,7 +1289,7 @@ fn reaches<T: Decide>(
 /// higher-order contact).
 fn curvature<T: Decide>(
     span: &Span<'_, T>,
-    Confirmed(g, reach): Confirmed<T>,
+    Confirmed(g, reach, on_run): Confirmed<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     let decided = geom_core::k_stats::decide_reported(
@@ -1309,6 +1317,7 @@ fn curvature<T: Decide>(
         point: span.carrier().eval(g.at),
         arc: (g.at - half, g.at + half),
         reach,
+        on_run,
     }))
 }
 
@@ -1865,10 +1874,13 @@ fn span_in_plane<T: Decide>(
 /// that its cover holds: on a conic's arc, the arc's own. `None` where the span
 /// has no cover.
 ///
-/// The cover is read from the span's start, whose offset from the plane is
-/// posed to its own digits ([`geom::plane_offset`]), so a plane stored about a
-/// far origin rounds nothing at that distance. An enclosure's start is counted
-/// twice so, and there the range read from the plane's origin is met with it.
+/// **Read from the span's start, and why.** A cover's range from a point is
+/// rounded by the distance from it to the cover's stored one, which is far where
+/// a plane is stored about a far origin. The start is near the run. Its own offset
+/// from the plane is posed to its digits ([`geom::plane_offset`]), and it is a
+/// rounded point, but the cover is read from that same point, so what it was
+/// rounded by cancels. An enclosure's start is counted twice so, and there the
+/// range read from the plane's origin is met with it.
 fn span_over<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1881,9 +1893,11 @@ fn span_over<T: Decide>(
     let start = span.carrier().eval(t0);
     let height = geom::plane_offset(origin, n, start);
     let (low, high) = cover.range_along(start, n);
+    let whole = core::cell::OnceCell::new();
+    let whole = || *whole.get_or_init(|| cover.range_along(origin, n));
     Some((
-        T::meet_readings(height + low, || cover.range_along(origin, n).0),
-        T::meet_readings(height + high, || cover.range_along(origin, n).1),
+        T::meet_readings(height + low, || whole().0),
+        T::meet_readings(height + high, || whole().1),
     ))
 }
 
