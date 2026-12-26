@@ -1357,6 +1357,9 @@ failure-output = "immediate-final"
 #    0.40 s  geom-brep curve_pair::parallel_margin_rows::the_parallel_argument_starts_at_the_offsets_own_threshold (run 51697289113)
 #    0.30 s  geom-brep curve_pair::joint_rows::a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings (run 51697289113)
 #    0.25 s  geom-brep curve_pair::arc_held_rows::a_circle_through_a_point_of_an_arc_held_ellipse_meets_it (run 51697289113)
+# Two edges of one plane at the finest band (this box, release, alone):
+#    0.6 s   geom-brep curve_pair::fine_band_rows::the_instance_decides_what_the_reader_in_space_does
+#    0.5 s   geom-brep curve_pair::fine_band_rows::a_shallow_crossing_is_placed_to_the_zero
 # Two conics read either way (this box, dev, opt 1, alone):
 #    5.8 s   geom-brep curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way
 #    1.7 s   geom-brep curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way
@@ -5310,6 +5313,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap)) |
   (binary_id(geom-brep) & test(=curve_pair::parallel_margin_rows::the_parallel_argument_starts_at_the_offsets_own_threshold)) |
   (binary_id(geom-brep) & test(=curve_pair::joint_rows::a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings)) |
+  (binary_id(geom-brep) & (test(=curve_pair::fine_band_rows::the_instance_decides_what_the_reader_in_space_does) | test(=curve_pair::fine_band_rows::a_shallow_crossing_is_placed_to_the_zero))) |
   (binary_id(geom-brep) & (test(=curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way) | test(=curve_pair::either_way_rows::a_turned_rim_and_its_meridian_leave_one_record_by_either_way))) |
   (binary_id(geom-brep) & test(=curve_pair::arc_held_rows::a_circle_through_a_point_of_an_arc_held_ellipse_meets_it)) |
   (binary_id(geom::all) & test(=r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval)) |

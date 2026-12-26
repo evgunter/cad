@@ -136,8 +136,9 @@ fn an_edges_image_moves_by_no_more_than_two_zeros() {
 /// **Charting an edge widens a box by a few roundings at its own size**: the
 /// middle of each kind's image, on the tilted plane, against the widest that
 /// the size's own rounding is. Red where the offset from an image's stored
-/// point to its middle is a difference of two turned vectors, and where a
-/// direction is divided by its length.
+/// point to its middle is a difference of two turned vectors, where a direction
+/// is divided by its length, and where a chart reads its second axis as a cross
+/// product.
 #[test]
 fn charting_an_edge_widens_it_by_a_few_roundings() {
     let i = <Interval as Real>::from_f64;
@@ -174,7 +175,7 @@ fn charting_an_edge_widens_it_by_a_few_roundings() {
         }
     }
     println!("{most:?} roundings");
-    assert!(most.iter().all(|&most| most <= 40.0), "{most:?} roundings");
+    assert!(most.iter().all(|&most| most <= 26.0), "{most:?} roundings");
 }
 
 /// **A line's image does not move with where the line's origin stands**: a

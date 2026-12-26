@@ -410,7 +410,7 @@ const HOWS: [Meets; 5] = [
     Meets::Past,
 ];
 
-/// **The instance decides what the reader in space decides, and rightly**:
+/// **The instance decides what the reader in space decides, and both rightly**:
 /// every kind of pair, in every pose of [`Meets`], on both planes and in both
 /// orders. It prints how many each refuses, a line for each kind and pose.
 ///
@@ -440,6 +440,12 @@ fn the_instance_decides_what_the_reader_in_space_does() {
                 for pair in [[&a, &b], [&b, &a]] {
                     read += 1;
                     let [held, space] = answers(pair, &frame, at);
+                    let at_odds = |got| {
+                        drawn_meetings(pair[0], pair[1])
+                            .and_then(|want| wrong(got, &want, &frame, at))
+                    };
+                    let unlike = space.as_ref().ok().and_then(at_odds);
+                    let unlike = unlike.map(|f| format!("the reader in space: {f}"));
                     let fault = match (&held, &space) {
                         (Err(r), Ok(_)) => {
                             refused[0] += 1;
@@ -451,12 +457,11 @@ fn the_instance_decides_what_the_reader_in_space_does() {
                         }
                         (Ok(got), other) => {
                             refused[1] += usize::from(other.is_err());
-                            drawn_meetings(pair[0], pair[1])
-                                .and_then(|want| wrong(got, &want, &frame, at))
+                            at_odds(got)
                         }
                     };
                     faults.extend(
-                        fault.map(|f| {
+                        [fault, unlike].into_iter().flatten().map(|f| {
                             format!("{how:?}, tilted {tilted}, at {at:?}: {f}\n  {pair:?}")
                         }),
                     );
@@ -472,6 +477,69 @@ fn the_instance_decides_what_the_reader_in_space_does() {
         fuzz::replay(),
         faults.join("\n")
     );
+}
+
+/// **Two pairs that one of the readings alone decides**: a circle and an
+/// ellipse at their joint, whose root reads zero on the ellipse at one value
+/// of its box and not over it; and a circle that ends on another, whose gap is
+/// within the zero at the middles of its places and not between their boxes.
+#[test]
+fn a_root_is_read_at_one_value_of_its_box() {
+    let circle = |r, turn, t, span| Drawn {
+        kind: Kind::Circle,
+        turn,
+        axes: (r, r),
+        t,
+        span,
+    };
+    let oval = Drawn {
+        kind: Kind::Ellipse,
+        turn: -0.229_418_230_343_792_38,
+        axes: (38.913_072_706_355_166, 31.825_813_885_339_173),
+        t: 1.940_132_718_942_802_4,
+        span: (-0.728_125_669_826_058_3, 0.0),
+    };
+    let joined = circle(
+        14.281_412_141_517_8,
+        -0.862_809_445_407_186_6,
+        -1.641_778_778_981_876_7,
+        (-0.984_393_643_735_013_6, 0.0),
+    );
+    let through = circle(
+        20.504_398_999_851_844,
+        0.976_682_216_762_601_9,
+        -1.396_247_647_875_306_3,
+        (-1.667_864_984_709_632_7, 1.177_213_290_223_535_5),
+    );
+    let ends = circle(
+        22.456_875_380_048_064,
+        -2.433_779_110_842_146_5,
+        -0.634_771_319_911_054_7,
+        (-2.129_544_798_136_799, 0.0),
+    );
+    let pairs = [
+        (
+            joined,
+            oval,
+            false,
+            [-1.158_834_342_742_599_3, -3.115_582_976_739_489],
+        ),
+        (
+            through,
+            ends,
+            true,
+            [-1.882_440_717_123_924_6, -2.073_592_938_777_083_3],
+        ),
+    ];
+    for (a, b, tilted, at) in pairs {
+        let frame = frame(tilted);
+        for pair in [[&a, &b], [&b, &a]] {
+            let [held, _] = answers(pair, &frame, at);
+            let got = held.unwrap_or_else(|r| panic!("refused on {}: {pair:?}", why(&r)));
+            let want = drawn_meetings(pair[0], pair[1]).unwrap();
+            assert_eq!(wrong(&got, &want, &frame, at), None, "{pair:?}");
+        }
+    }
 }
 
 /// **A box wider than the zero is no meeting at one of its values**: a line
