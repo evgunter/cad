@@ -192,7 +192,7 @@ fn an_l_opens_at_its_inner_sides() {
                 .vertex_points()
                 .map(|(_, p)| (p.x * 1e3, p.y * 1e3))
                 .collect();
-            let within = |c: f64| -1e-9 <= c && c <= 40. + 1e-9;
+            let within = |c: f64| (-1e-9..=40. + 1e-9).contains(&c);
             for &(x, y) in &corners {
                 let inside = within(x) && within(y) && x.min(y) <= 15. + 1e-9;
                 assert!(inside, "{what} at {t} mm: ({x}, {y}) is off the L");

@@ -4872,6 +4872,8 @@ fn rim_is_inside<T: Decide + crate::props::AtRestPolicy>(
     };
     let start = proven(&out.half_edges, first, EntityId::HalfEdge).start;
     let at = out.linked_vertex_point(start, EntityId::HalfEdge(first), "start");
+    // cover-reader: two-sided — a place that is not read leaves the usual side,
+    // and the verb's closing checks read the body either way.
     match crate::cover::placement_in_face(body, designated, at, band) {
         Some(FaceContainment::In) => RimOutline::Opened,
         Some(FaceContainment::Out) => RimOutline::Hollow,
