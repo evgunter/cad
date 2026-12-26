@@ -1443,7 +1443,17 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
         } else {
             Revolution::Partial(lit(1.0))
         };
-        revolve(&profile, y_axis(), r, tol()).is_ok()
+        let (ok, d) =
+            geom_core::sym::revalue::record(|| revolve(&profile, y_axis(), r, tol()).is_ok());
+        let mut h: std::collections::BTreeMap<String, usize> = Default::default();
+        for x in &d {
+            *h.entry(format!("{:?} proven={}", x.predicate, x.proven))
+                .or_default() += 1;
+        }
+        for (k, n) in h {
+            println!("HIST washer{full} {k} = {n}");
+        }
+        ok
     });
     (ok, counts.symbolic, counts.numeric)
 }
@@ -2085,4 +2095,10 @@ fn a_turned_slabs_planes_keep_their_unit_relations_as_identities() {
 /// A parameter boxed to `centre ± half`.
 fn about_by(id: u64, centre: f64, half: f64) -> S {
     boxed(id, centre - half, centre + half)
+}
+
+#[test]
+fn zz_hist() {
+    let _ = (washer_counts(true), washer_counts(false));
+    panic!("done");
 }
