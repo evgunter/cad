@@ -21,9 +21,7 @@
 //!
 //! The lean sorts the faces and position decides: a level slot in a box
 //! has no normal that the box lacks. A body where neither argument below
-//! answers is [`Release::NotDecided`]. *Not yet:* the outline of the
-//! shadows, which decides the rest
-//! (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`).
+//! answers is [`Release::NotDecided`].
 //!
 //! # What proves it
 //!
@@ -101,6 +99,9 @@
 //! Two shadows that none of the three parts are left undecided. Neither is
 //! convex then, or one is of a round face that turns over: a boss in the
 //! shape of an L in a hole of that shape.
+//! *Not yet:* that, and a torus that leans by more than ε, though a line
+//! along its axis enters it once
+//! (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`).
 //!
 //! # What refutes it
 //!
@@ -118,8 +119,9 @@
 //!   two shadows' edges cross, the ones a little to each side of both.
 //!   Where the shadows of two plane faces with straight edges overlap, that
 //!   place is bounded by a crossing or holds the whole of an edge of one,
-//!   so what is missed is what the steps are too coarse for, and shadows
-//!   whose edges run together.
+//!   so what is missed is what the steps are too coarse for, shadows whose
+//!   edges run together, and crossings past the number that a body is
+//!   tried at.
 //!
 //! The two points are decided to be inside their faces, the normals there
 //! have the two signs, and no face meets the line between them, so the
@@ -188,7 +190,16 @@ const PARTINGS: usize = 64;
 
 /// How many pairs of edges of two shadows are read for where they cross.
 // work-bound: construction — where a line is sought: with fewer, more is left undecided
+const PAIRS: usize = 4096;
+
+/// How many crossings lines are tried beside, shared out among the faces
+/// that lines leave by.
+// work-bound: construction — where a line is sought: with fewer, more is left undecided
 const CROSSINGS: usize = 4096;
+
+/// How many of them a face has however many share.
+// work-bound: construction — where a line is sought: with fewer, more is left undecided
+const CROSSINGS_EACH: usize = 8;
 
 /// How many chords a curved edge's shadow is read as where a crossing is
 /// sought.
@@ -354,13 +365,18 @@ where
 {
     let faces = leanings(body, pull, band);
     let scene = Scene::of(&faces, pull, (band, tol));
+    // No order changes an answer, since a body that is refuted by more than
+    // ε has no proof. What is cheap is asked first.
+    if let Some(found) = undercut(body, &scene, Sought::Near) {
+        return Release::Refuted(found);
+    }
     let Err(against) = proven(&scene, |lean| lean.against) else {
         return Release::Proven;
     };
     let Err(with) = proven(&scene, |lean| lean.with) else {
         return Release::Proven;
     };
-    match undercut(body, &scene) {
+    match undercut(body, &scene, Sought::UnderShadows) {
         Some(found) => Release::Refuted(found),
         None => Release::NotDecided { against, with },
     }
@@ -506,7 +522,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
             }
             scene.make_ready([i, j]);
             let both = read_candidate(SHADOWS, [i, j], || {
-                let both = scene.overlap(i, j, share);
+                let both = scene.overlap(i, j, (share, true));
                 let clear = both.is_some_and(|both| within(reach + both, band));
                 let read = if clear {
                     CandidateRead::Clear
@@ -535,14 +551,23 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
     }
 }
 
-/// **A line that leaves the body and enters it again**, sought beside its
-/// folds, across its hollows and where its shadows overlap (module docs,
-/// "What refutes it"), either way along the pull, so that the answer does
+/// Where an undercut is sought.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sought {
+    /// Beside the folds and across the hollows.
+    Near,
+    /// Where two shadows overlap.
+    UnderShadows,
+}
+
+/// **A line that leaves the body and enters it again**, sought in one of the
+/// places that the module docs name ("What refutes it"), either way along the pull, so that the answer does
 /// not turn on which is asked.
 // bounds: at-rest — 2026-12-26, as `proven`
 fn undercut<T: CertifiedPolicy + CertifiedBounds>(
     body: &Body<T>,
     scene: &Scene<'_, T>,
+    sought: Sought,
 ) -> Option<Undercut<T>> {
     let (faces, band, pull) = (scene.faces, scene.band, scene.pull);
     let leans = |at: &Leaning<'_, T>, way: fn(&FaceLean<T>) -> LeanRun<T>| {
@@ -566,7 +591,10 @@ fn undercut<T: CertifiedPolicy + CertifiedBounds>(
         leaves: &against,
         enters: &with,
     };
-    let near = |way: &Search<'_, '_, T>| way.beside_folds(body).or_else(|| way.across_hollows());
+    let one_way = |way: &Search<'_, '_, T>| match sought {
+        Sought::Near => way.beside_folds(body).or_else(|| way.across_hollows()),
+        Sought::UnderShadows => way.under_shadows(),
+    };
     // Read back along the pull, it leaves where it entered.
     let back = |found: Undercut<T>| Undercut {
         leaves: found.enters,
@@ -575,10 +603,7 @@ fn undercut<T: CertifiedPolicy + CertifiedBounds>(
         to: found.from,
         ..found
     };
-    let found = near(&up)
-        .or_else(|| near(&down).map(back))
-        .or_else(|| up.under_shadows())
-        .or_else(|| down.under_shadows().map(back))?;
+    let found = one_way(&up).or_else(|| one_way(&down).map(back))?;
     let least = found.gap.min(found.reach);
     matches!(
         decide(ReleaseRead::Undercut, Margin::of(least), band),
@@ -604,13 +629,21 @@ struct Scene<'a, T: Real> {
     tol: Tol,
 }
 
+/// Where an edge of a face is.
+struct Rim<T: Real> {
+    cover: Cover<T>,
+    /// The cover's box in the scene's axes.
+    boxed: Aabb,
+    /// From one end to the other.
+    along: Vec3<T>,
+}
+
 /// A face's edges, for where its shadow's edges are.
 struct Outline<T: Real> {
     /// Straight, or the chords of a curved one.
     chords: Vec<[Point3<T>; 2]>,
-    /// Each edge's region with its box in the scene's axes, and the direction
-    /// from end to end; or `None` where one of them could be anywhere.
-    rim: Option<Vec<(Cover<T>, Aabb, Vec3<T>)>>,
+    /// Its edges, or `None` where one of them could be anywhere.
+    rim: Option<Vec<Rim<T>>>,
     /// Its edges' own directions, and its surface's axis.
     ways: Vec<(Option<EdgeKey>, Vec3<T>)>,
     /// The middles that something of it is round about.
@@ -730,8 +763,10 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     Curve3::Line(_) => 1,
                     _ => CHORDS,
                 };
-                if let Curve3::Circle(circle) = carrier {
-                    outline.middles.push(circle.frame().origin());
+                if let Curve3::Circle(_) = carrier {
+                    // Half way between two points half a turn apart.
+                    let [a, b] = [t0, t0 + T::pi()].map(|t| carrier.eval(t));
+                    outline.middles.push(a + (b - a) * T::from_f64(0.5));
                 }
                 let station = |k| carrier.eval(T::station(t0, t1, k, pieces));
                 let ends = [station(0), station(pieces)];
@@ -742,7 +777,11 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     .zip(edge_cover(at.body, edge).ok())
                     .map(|(mut rim, cover)| {
                         let boxed = padded_box(cover.box_in(&self.axes), self.band.escalate());
-                        rim.push((cover, boxed, ends[1] - ends[0]));
+                        rim.push(Rim {
+                            cover,
+                            boxed,
+                            along: ends[1] - ends[0],
+                        });
                         rim
                     });
                 outline
@@ -756,8 +795,10 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
     /// **How far from a line that is not in both a line in the shadows of
     /// `i` and `j` can be**, from above, by the best strip or ring that
     /// parts them (module docs, "What proves it"), or by the first that is
-    /// within `enough`. `None` where nothing bounds one of them.
-    fn overlap(&self, i: usize, j: usize, enough: T) -> Option<T> {
+    /// within `enough`. `None` where nothing bounds one of them. Only the
+    /// strips across the scene's axes and the edges that the two share are
+    /// tried where not `every` way is.
+    fn overlap(&self, i: usize, j: usize, (enough, every): (T, bool)) -> Option<T> {
         let covers = [i, j].map(|k| self.cover(k));
         let [Some(a), Some(b)] = covers else {
             return None;
@@ -805,10 +846,9 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             .into_iter()
             .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
         let mut best = None::<T>;
+        let others = every.then(|| rims.chain(own).chain(rings));
         for reach in first
-            .chain(rims)
-            .chain(own)
-            .chain(rings)
+            .chain(others.into_iter().flatten())
             .filter(|x| is_finite_length(*x))
         {
             best = Some(best.map_or(reach, |best| best.min(reach)));
@@ -844,18 +884,18 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             .collect();
         let mut most = T::zero();
         let column = self.column(j);
-        for (edge, boxed, along) in self.outline(i).rim.as_ref()? {
+        for edge in self.outline(i).rim.as_ref()? {
             // Apart along one of the axes, it comes in by nothing.
-            if !boxed.overlaps(&column) {
+            if !edge.boxed.overlaps(&column) {
                 continue;
             }
             let mut least = None::<T>;
             let own =
-                || direction(pull.cross(*along)).map(|way| (way, hull.range_along(from, way)));
+                || direction(pull.cross(edge.along)).map(|way| (way, hull.range_along(from, way)));
             let ways = ways.iter().copied().map(Some);
             for (way, (low, high)) in ways.chain(core::iter::once_with(own)).flatten() {
                 // Not by how wide the edge is, which is not at all.
-                let (lo, hi) = edge.range_along(from, way);
+                let (lo, hi) = edge.cover.range_along(from, way);
                 let over = (hi - low).min(high - lo).max(T::zero());
                 if !is_finite_length(over) {
                     continue;
@@ -1064,43 +1104,53 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
     /// farther on that they enter by.
     fn under_shadows(&self) -> Option<Undercut<T>> {
         let (scene, faces) = (self.scene, self.scene.faces);
-        (0..faces.len())
-            .filter(|&from| self.leaves[from])
-            .find_map(|from| {
-                let over: Vec<usize> = scene
-                    .beyond(from, self.up)
-                    .into_iter()
-                    .filter(|&to| self.enters[to] && to != from)
-                    .filter(|&to| {
-                        scene.make_ready([from, to]);
-                        read_candidate(SHADOWS, [from, to], || {
-                            let enough = scene.band.zero_width().at::<T>();
-                            let clear = (scene.overlap(from, to, enough))
-                                .is_some_and(|both| within(both, scene.band));
-                            let read = if clear {
-                                CandidateRead::Clear
-                            } else {
-                                CandidateRead::Unread
-                            };
-                            (read, !clear)
-                        })
-                    })
-                    .collect();
-                if over.is_empty() {
-                    return None;
-                }
-                let e = self.pull.get() * faces[from].outward;
-                let inside = scene.inside(from)?;
-                inside
-                    .sought(e)
-                    .find_map(|y| self.up_from(from, y, &over))
-                    .or_else(|| {
-                        // Either way along the pull a crossing is the same.
-                        over.iter()
-                            .filter(|_| self.up)
-                            .find_map(|&to| self.at_crossings(from, to))
-                    })
+        let mut below: Vec<(usize, Vec<usize>)> = Vec::new();
+        let inside = (0..faces.len()).find_map(|from| {
+            let over = self.leaves[from].then(|| self.over(from))?;
+            if over.is_empty() {
+                return None;
+            }
+            let e = self.pull.get() * faces[from].outward;
+            let mut sought = scene.inside(from)?.sought(e);
+            let found = sought.find_map(|y| self.up_from(from, y, &over));
+            below.push((from, over));
+            found
+        });
+        // Either way along the pull a crossing is the same.
+        if inside.is_some() || !self.up {
+            return inside;
+        }
+        let each = (CROSSINGS / below.len().max(1)).max(CROSSINGS_EACH);
+        below.iter().find_map(|(from, over)| {
+            let mut left = each;
+            (over.iter()).find_map(|&to| self.at_crossings((*from, to), &mut left))
+        })
+    }
+
+    /// The faces that lines enter by whose shadows may overlap that of
+    /// `from` farther on: all but those that the first strips part, since a
+    /// line tried for nothing costs less than the other ways of parting two.
+    fn over(&self, from: usize) -> Vec<usize> {
+        let scene = self.scene;
+        let enough = scene.band.zero_width().at::<T>();
+        let mut over = scene.beyond(from, self.up);
+        over.retain(|&to| {
+            if !self.enters[to] || to == from {
+                return false;
+            }
+            scene.make_ready([from, to]);
+            read_candidate(SHADOWS, [from, to], || {
+                let both = scene.overlap(from, to, (enough, false));
+                let clear = both.is_some_and(|both| within(both, scene.band));
+                let read = if clear {
+                    CandidateRead::Clear
+                } else {
+                    CandidateRead::Unread
+                };
+                (read, !clear)
             })
+        });
+        over
     }
 
     /// The undercut on the line through the point of `from` under `y`, by
@@ -1127,14 +1177,18 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         self.line_near(from, start, &on)?.2
     }
 
-    /// Beside where the edges of two faces' shadows cross.
-    fn at_crossings(&self, from: usize, to: usize) -> Option<Undercut<T>> {
+    /// Beside where the edges of two faces' shadows cross, at no more
+    /// crossings than are `left`.
+    fn at_crossings(&self, (from, to): (usize, usize), left: &mut usize) -> Option<Undercut<T>> {
+        if *left == 0 {
+            return None;
+        }
         let half = T::from_f64(0.5);
         let pull = self.pull.get();
         let shape = self.scene.faces[from].shape.as_ref()?;
         let [own, other] = [from, to].map(|i| &self.scene.outline(i).chords);
         let pairs = own.iter().flat_map(|a| other.iter().map(move |b| (a, b)));
-        pairs.take(CROSSINGS).find_map(|(&[a, a1], &[b, b1])| {
+        pairs.take(PAIRS).find_map(|(&[a, a1], &[b, b1])| {
             let [u, v] = [a1 - a, b1 - b].map(|way| off_axis(pull, way));
             let turn = u.cross(v).dot(pull);
             let by = quotient(T::one(), turn.abs())?;
@@ -1145,6 +1199,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
             if off.into_iter().any(|x| (-x).structure_positive()) {
                 return None;
             }
+            *left = left.checked_sub(1)?;
             let x = a + (a1 - a) * gone;
             let mut step = u.norm().min(v.norm()) * half;
             let [u, v] = [direction(u)?, direction(v)?];

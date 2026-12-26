@@ -9,32 +9,44 @@ cost: H
 parent: a-body-is-certified-to-release-along-a-pull-direction
 ---
 
-`topo::releases_along` (`crates/topo/src/release.rs`) answers by two
-arguments: all that leans one way is on one convex surface, or a line
-beside a fold or across a hollow leaves the material and enters it again.
-Every other body is `Release::NotDecided`: a box drafted both ways from a
-parting plane, a mushroom across its stem, a level slot, two towers of
-which one overhangs the other, a ramp of over one turn, a ring
-(`a_body_releases_along_a_pull.rs`, in `crates/sweep/tests/`).
+`topo::releases_along` (`crates/topo/src/release.rs`) proves a release by
+parting the shadows of each two faces that lean one way (a strip between
+them, a ring round one, or the rim of the convex hull of one), and refutes
+one by any two faces that a line leaves and enters by. What is left is
+`Release::NotDecided`. In `a_body_releases_along_a_pull.rs`
+(`crates/sweep/tests/`) those are:
 
-What decides them is position. The shadow of a face is its projection
-along the pull. A body releases exactly when the shadows of the faces that
-lean with the pull do not overlap, and none of them doubles on itself.
+- **A round part with both its ends rounded, along its axis**: a knob, a
+  washer or a handle with a fillet at each end. Each fillet is a torus
+  about the pull, one leaning each way, and a torus that leans by more than
+  ε proves nothing. With one end rounded the other end proves it. A ring
+  along its axis is the same.
+- **A step whose outline is not convex, on both sides of a plate**: a boss
+  or a rib in the shape of an L. No strip, ring or rim parts the end of
+  the boss from the face round it.
+- **A round face that turns over beside another**: curved walls that run
+  into each other, pulled across. The outline of its shadow is no edge.
+- **A groove filled by another solid.** The two shadows overlap, and no
+  line is doubled.
+- **Many walls that lean within ε**, whose bounds add up past it though no
+  line is that far off: ten slots, or four round holes.
+
+It is P1 by its first two: both are ordinary moulded parts, and of the
+drawn parts that release about one in six is left undecided.
 
 ## Owed
 
-1. **Refute by any pair.** The search (`Search::undercut_at`) proves its
-   line wherever it was found, so a face that leans with the pull can be
-   read against every face that leans against it, and not only the ones it
-   folds with. That refutes the slot, the towers and the ramp.
-2. **Prove by parting pairs.** Two shadows whose ranges along one direction
-   square to the pull overlap by `d` share no disc wider than `d`, and the
-   widths of all pairs add up (a disc that strips cover is no wider than
-   the strips together). `Cover::range_along` bounds the ranges for every
-   kind, and the directions to try are square to the projected edges. That
-   proves the box drafted both ways and the mushroom across.
-3. **Shadows with holes and notches**, which no direction parts: the two
-   outlines are read against each other in the plane square to the pull.
-   A step's two outlines run along one line there by construction, so
-   touching has to read as apart.
-4. **A torus's shadow on itself**, along its axis and off it.
+1. **A torus about the pull, parted like any convex surface.** A line along
+   the torus's own axis meets it at `±√(r² − (ρ − R)²)`, so it enters at
+   most once. Where the axis is off the pull by a small angle `τ`, a line
+   can enter twice only near the two circles where the tube is upright,
+   within a few `r·τ` of them, which two rings bound. So the face is
+   parted, for a charge of that order. This is the cheap part, and decides
+   the first of the five.
+2. **The winding of the outline.** The edges of two shadows are read
+   against each other in the plane square to the pull. The two outlines of
+   a step run along one line there by construction, so touching has to
+   read as apart.
+3. **The outline of a face that turns over**: its silhouette, as an edge of
+   its shadow. A ruled face's is a line, and a sphere's a circle.
+4. A torus off its axis, whose shadow can lie on itself.

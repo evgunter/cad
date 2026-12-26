@@ -594,6 +594,43 @@ fn nearly_upright<T: Lane>() {
         Says::Open,
     );
 
+    let askew = |by: f64| [by * eps(), 0.0, 1.0];
+    // A shelf that starts so far in over the block below it, along a line and
+    // round an axis: a strip `d` wide is `(2/π)·d` of what may pass, and a
+    // ring `2d`.
+    let shelf = |over: f64| {
+        let over = over * eps();
+        let left = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (-0.3, -1.0)];
+        let mut outline = left.to_vec();
+        outline.extend([(0.0, 0.0), (-over, 0.5), (1.0, 0.5)]);
+        prism::<T>(outline, vec![])
+    };
+    let collar = |over: f64| {
+        let inner = 0.5 - over * eps();
+        beside(
+            lathed::<T>(vec![(0.0, -1.0), (0.5, -1.0), (0.5, 0.0), (0.0, 0.0)]),
+            lathed::<T>(vec![(inner, 0.5), (1.0, 0.5), (1.0, 1.0), (inner, 1.0)]),
+        )
+    };
+    for (over, says) in [(1.5, Says::Proven), (2.2, Says::Open)] {
+        let name = format!("a shelf {over} of ε over its block");
+        row(&name, &shelf(over), Y, true, says);
+    }
+    for (over, says) in [(0.45, Says::Proven), (0.55, Says::Open)] {
+        let name = format!("a collar {over} of ε over its rod");
+        row(&name, &collar(over), Y, true, says);
+    }
+
+    // Leaning by a part of ε, the one end of a square boss comes as much of
+    // that over the step round it as it is long, and its walls count too.
+    let plate = [(-1.0, 1.0), (-1.0, 1.0), (1.0, 2.0)];
+    let boss = [(-0.4, 0.5), (-0.3, 0.6), (0.4, 2.6)];
+    let through = united::<T>(vec![plate, boss]);
+    for (by, says) in [(0.17, Says::Proven), (0.19, Says::Open)] {
+        let name = format!("a square boss on both sides, off by {by} of ε");
+        row(&name, &through, askew(by), true, says);
+    }
+
     // Four round holes, each wall leaning the same way inside the face that
     // it opens, so no direction and no middle parts them.
     let holes = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
@@ -601,7 +638,6 @@ fn nearly_upright<T: Lane>() {
         rect((-1.0, 1.0), (-1.0, 1.0)),
         holes.map(|(x, y)| (x, y, 0.2)).to_vec(),
     );
-    let askew = |by: f64| [by * eps(), 0.0, 1.0];
     row(
         "holes within ε together",
         &plate,
@@ -734,6 +770,29 @@ fn round<T: Lane>() {
         true,
         Says::Proven,
     );
+    // Rounded at both ends, it has a torus each way: one way none would do.
+    let eighth = (core::f64::consts::PI / 8.0).tan();
+    let corners = [
+        (0.0, -1.0, 0.0),
+        (0.7, -1.0, eighth),
+        (1.0, -0.7, 0.0),
+        (1.0, 0.8, eighth),
+        (0.8, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ];
+    let corners = corners.map(|(x, y, b)| (Point2::new(x, y).map(T::from_f64), T::from_f64(b)));
+    let holds = |[x, y, z]: P| {
+        let r = x.hypot(z);
+        let round = |by: f64, up: f64| {
+            let (out, up) = (r - (1.0 - by), up - (1.0 - by));
+            up < by && (out < 0.0 || up < 0.0 || out.hypot(up) < by)
+        };
+        r < 1.0 && round(0.3, -y) && round(0.2, y)
+    };
+    let body = turned(bulge_loop(corners.to_vec())).expect("it turns");
+    let rounded = Part::new(body, ([0.0; 3], 1.6), holds);
+    row("a rod rounded at both ends", &rounded, Y, true, Says::Open);
+
     let pulley = lathed::<T>(vec![
         (0.0, -0.5),
         (1.0, -0.5),
@@ -789,6 +848,37 @@ fn stacked<T: Lane>() {
         Y,
         true,
         Says::Proven,
+    );
+
+    row(
+        "a wide box over a small one",
+        &beside(
+            block(-1.0, 0.0),
+            prism::<T>(rect((-1.0, 2.0), (0.5, 1.0)), vec![]),
+        ),
+        Y,
+        false,
+        Says::Refuted,
+    );
+    // Over a corner alone, where the edges of the two shadows cross.
+    let low = united::<T>(vec![[(-1.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)]]);
+    let high = united::<T>(vec![[(0.88, 2.0), (0.88, 2.0), (0.5, 1.0)]]);
+    row(
+        "a box over another's corner",
+        &beside(low, high),
+        Z,
+        false,
+        Says::Refuted,
+    );
+    // The rod's shadow ends where it turns over, and no edge is there.
+    let rod = lathed::<T>(vec![(0.0, -3.0), (1.0, -3.0), (1.0, 3.0), (0.0, 3.0)]);
+    let under = united::<T>(vec![[(-3.0, -2.0), (-1.0, 1.0), (0.4, 2.6)]]);
+    row(
+        "a rod over a part of a box",
+        &beside(rod, under),
+        X,
+        false,
+        Says::Refuted,
     );
 
     let plate = [(-1.0, 1.0), (-1.0, 1.0), (1.0, 2.0)];
