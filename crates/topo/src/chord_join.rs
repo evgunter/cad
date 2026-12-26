@@ -7931,7 +7931,7 @@ mod tests {
             (seed.face, seed.vertex)
         };
         let faces = [face(1.0, 0.0, 0.125), face(2.0, 1.0, 4.0)];
-        let normal = UnitVec3::squared(Vec3::new(T::one(), T::zero(), lean));
+        let normal = UnitVec3::along(Vec3::new(T::one(), T::zero(), lean));
         let origin = Point3::origin() + lift(0.5, 0.0, 0.0);
         let least = faces[0].1.min(faces[1].1);
         let wall = CutWall::of(&body, &surface, (&faces.map(|(f, _)| f), least), band);
@@ -8024,10 +8024,7 @@ mod tests {
         let faces = [face(1.0), face(-1.0)];
         let least = faces[0].1.min(faces[1].1);
         let wall = CutWall::of(&body, &surface, (&faces.map(|(f, _)| f), least), band);
-        let plane = (
-            Point3::new(0.3, 0.0, 0.0),
-            UnitVec3::squared(Vec3::unit_x()),
-        );
+        let plane = (Point3::new(0.3, 0.0, 0.0), UnitVec3::along(Vec3::unit_x()));
         for ((face, _), side) in faces.into_iter().zip([1.0, -1.0]) {
             let WallSection { case, .. } = wall.section(plane, face, band).unwrap();
             let SectionCase::Open(section) = case else {
