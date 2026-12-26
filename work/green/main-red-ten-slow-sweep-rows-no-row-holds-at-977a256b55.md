@@ -2,10 +2,11 @@
 id: main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55
 kind: issue
 title: main red: six slow sweep rows of the 12-25 nightly are on no row
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 The nightly of 2026-12-25 (run 51731502766, head `977a256b551`), all ten
@@ -34,3 +35,13 @@ SCALAR's orchestrator read this far and no further than each panic.
   hole's apex, whose row was out of date (PR 11082), and the barrel bossed at
   its rim and shaved, which the kernel refused
   (`main-red-a-barrel-bossed-at-its-rim-refuses-its-spline-join`, PR 11095).
+
+## Closed (GREEN, lane B, round 9)
+
+The six in the table, each run on main `a3c1da3fa4f` at the ε it was red:
+
+- `a_section_seam_is_chosen_without_refusing_at_interval` and `a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds`: green at 1e-12 and red at 1.37e-12, so PR 9580's move of the least ε turned them. Pinned at the least ε on EMBEDCHART's `a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps`, the same loop as that row's.
+- `a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor`: the same, pinned at the least ε on EMBEDGATE's `a-flat-and-a-tiny-corner-ball-refuse-at-the-departure-at-the-least-eps`.
+- `shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit`: the same, pinned at the least ε on SECTARMS's `the-curved-lofts-shell-fit-stops-short-at-the-least-eps`.
+- `a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded`: settled on main by SECTARMS's PR 10953 (`34885c4619a`, bisected: red at `fa75ddb2cb6` just before it, locally and hosted).
+- `a_random_loft_that_builds_holds_its_slices_volume`: red or green by its random draw at every ε, so not pinned. Held on LOFTMATCH's `the-random-corner-walls-loft-row-is-red-on-some-draws-at-any-eps`.
