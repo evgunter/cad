@@ -383,6 +383,109 @@ fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
     assert!(aside >= 10 && boxed >= 10, "{aside} and {boxed} set aside");
 }
 
+/// What the ray along y through `q` reads of the first `share` of a straight
+/// spline along z, `long` in length.
+fn past_a_straight_spline<T: geom::StoresFoot>(
+    long: T,
+    share: f64,
+    [x, y, z]: [f64; 3],
+    band: Band,
+) -> &'static str {
+    let f = T::from_f64;
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let ends = vec![Point3::origin(), Point3::new(0.0, 0.0, 1.0)];
+    let spline = geom::NurbsCurve3::new(knots, ends, vec![1.0; 2]).unwrap();
+    let spline = spline
+        .fixture_at(f)
+        .map_points(|q| Point3::new(q.x, q.y, q.z * long));
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(spline));
+    let span = EdgeSpan::of(carrier, (f(0.0), f(share)));
+    let along = geom::stated_direction(Vec3::unit_y()).fixture_at(f);
+    let ray = geom::Ray::new(Point3::new(f(x), f(y - 1.0), f(z)), along);
+    match passes(&span, &ray, Point3::new(f(x), f(y), f(z)), band) {
+        Passes::Clear => "clear",
+        Passes::Inside(_, Ok(_)) => "met",
+        Passes::Inside(_, Err(_)) => "unplaced",
+        Passes::End(_) => "end",
+        Passes::Unwalked => "unwalked",
+    }
+}
+
+/// **A ray past an edge's end is not met on its distance from the edge's
+/// carrier**, and a box of such rays holds its members: a spline edge that is
+/// the first half of its carrier, and rays within the band of the rest of it,
+/// 10.05 ε to 11.55 ε from the edge's end. Some members' walks along the edge
+/// clear it and some stop short, as in the row below.
+///
+/// Red where the distance is measured at the place the search found, past the
+/// end, and where a box read off the edge drops what its walk leaves open.
+#[test]
+fn a_ray_past_an_edges_end_is_not_met_on_its_carrier() {
+    use geom_core::test_support::members::{Tally, trial};
+    let tol = geom_core::Tol::witness();
+    let (eps, band) = (tol.eps(), Band::linear(tol).unwrap());
+    let halvings = (1.0 / eps).log2().round() as i32;
+    let mut draw = Draw(0xa990_0008);
+    let mut tally = Tally::default();
+    for _ in 0..test_utils::fuzz::scaled(600) {
+        let half = draw.pick(&[0.01, 0.1, 0.5]) * eps;
+        let long = 2f64.powi(halvings) * eps + (2.0 * share(&mut draw) - 1.0) * half;
+        let far = (10.05 + 1.5 * share(&mut draw)) * eps;
+        let off = 10.0 * share(&mut draw) * eps;
+        let past = (far * far - off * off).max(0.0).sqrt();
+        let q = [off, 0.0, 0.5 * long + past];
+        let one = |p: f64| past_a_straight_spline(long + p, 0.5, q, band);
+        assert_ne!(
+            one(0.0),
+            "met",
+            "{} ε off, {} ε past",
+            off / eps,
+            past / eps
+        );
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let long = Interval::from_f64(long) + p;
+                Some(past_a_straight_spline(long, 0.5, q, band))
+            },
+            |p| Some(one(p)),
+            || format!("long {long}, {} ε off, {} ε past", off / eps, past / eps),
+        );
+    }
+    tally.answers_alike("a ray past an edge's end", 100);
+    assert!(tally.open >= 10, "{} left open", tally.open);
+}
+
+/// **A search stays with the passage it starts at**, but for rays all but
+/// tangent there: rays through two places of a flat ellipse, seeded within the
+/// band of the first. Under six in a thousand end at the second. A step may
+/// not go farther from the ray to shorten the way left; where it may, seven and
+/// a half in a thousand do.
+#[test]
+fn a_search_stays_with_the_passage_it_starts_at() {
+    let mut draw = Draw(0xa990_00f1);
+    let at = edge::<f64>(5);
+    let carrier = at.carrier();
+    let (t0, t1) = span_of(5);
+    let (draws, mut other) = (60_000, 0);
+    for _ in 0..draws {
+        let half = 10f64.powf(-3.5 * share(&mut draw)) * 0.4 * (t1 - t0);
+        let mid = t0 + half + (t1 - t0 - 2.0 * half) * share(&mut draw);
+        let (a, b) = (carrier.eval(mid - half), carrier.eval(mid + half));
+        let way = [(); 3].map(|()| share(&mut draw) - 0.5);
+        let off = Vec3::new(way[0], way[1], way[2]).normalize() * (8.0 * share(&mut draw) * ZERO);
+        let d = (b - a).normalize();
+        let line = geom::Ray::new(a + off, geom::stated_direction(d)).line();
+        let sine = carrier.deriv(mid - half).normalize().cross(d).norm();
+        let start = (2.0 * share(&mut draw) - 1.0) * 9.0 * ZERO / sine;
+        let found = approach(&at, &line, a + off + d * start, band());
+        other +=
+            usize::from(found.is_ok_and(|f| (f.measured.0 - (mid - half)).abs() >= 0.5 * half));
+    }
+    assert!(1000 * other < 6 * draws, "{other} of {draws} end elsewhere");
+}
+
 /// **A box read clear of a spline edge at its seed has every member read
 /// clear**: a straight spline whose length moves with the box, about a power of
 /// two times ε, and a seed 10.2 to 10.95 ε off it. The walk along it halves a
@@ -393,25 +496,6 @@ fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
 #[test]
 fn a_splines_walk_past_its_members_stop_is_left_open() {
     use geom_core::test_support::members::{Tally, trial};
-    fn said<T: geom::StoresFoot>(long: T, gap: f64, at: f64, band: Band) -> &'static str {
-        let f = T::from_f64;
-        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-        let ends = vec![Point3::origin(), Point3::new(0.0, 0.0, 1.0)];
-        let spline = geom::NurbsCurve3::new(knots, ends, vec![1.0; 2]).unwrap();
-        let spline = spline
-            .fixture_at(f)
-            .map_points(|q| Point3::new(q.x, q.y, q.z * long));
-        let span = EdgeSpan::of(Curve3::Nurbs(std::sync::Arc::new(spline)), (f(0.0), f(1.0)));
-        let along = geom::stated_direction(Vec3::unit_y()).fixture_at(f);
-        let ray = geom::Ray::new(Point3::new(f(gap), f(-1.0), f(at)), along);
-        match passes(&span, &ray, Point3::new(f(gap), f(0.0), f(at)), band) {
-            Passes::Clear => "clear",
-            Passes::Inside(_, Ok(_)) => "met",
-            Passes::Inside(_, Err(_)) => "unplaced",
-            Passes::End(_) => "end",
-            Passes::Unwalked => "unwalked",
-        }
-    }
     let tol = geom_core::Tol::witness();
     let (eps, band) = (tol.eps(), Band::linear(tol).unwrap());
     let halvings = (1.0 / eps).log2().round() as i32;
@@ -422,12 +506,19 @@ fn a_splines_walk_past_its_members_stop_is_left_open() {
         let long = 2f64.powi(halvings) * eps + draw.pick(&[-0.6, -0.3, 0.3, 0.6]) * half;
         let gap = draw.pick(&[10.2, 10.5, 10.8, 10.95]) * eps;
         let at = draw.pick(&[0.31, 0.5, 0.77]);
-        let one = |p: f64| said(long + p, gap, at, band);
+        let one = |p: f64| past_a_straight_spline(long + p, 1.0, [gap, 0.0, at], band);
         parted += usize::from(one(-half) != one(half));
         trial(
             &mut tally,
             (half, tol),
-            |p| Some(said(Interval::from_f64(long) + p, gap, at, band)),
+            |p| {
+                Some(past_a_straight_spline(
+                    Interval::from_f64(long) + p,
+                    1.0,
+                    [gap, 0.0, at],
+                    band,
+                ))
+            },
             |p| Some(one(p)),
             || format!("long {long} gap {} at {at} ±{half:e}", gap / eps),
         );
