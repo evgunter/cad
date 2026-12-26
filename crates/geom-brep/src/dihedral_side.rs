@@ -711,51 +711,57 @@ pub fn interior_crease_at<T: Decide>(
     runs.iter().find(|r| r.is_ok()).or(runs.first()).copied()
 }
 
-/// **Whether an edge with these `images`, one from each of its sides, over
-/// its interval `(t0, t1)`, lies inside the one surface of `chart`**: along one
-/// line of it, across the whole of which the surface has a tangent plane that
-/// turns continuously, shown by a certified bound on its normal's turn there.
+/// **Whether an edge with these `images`, one from each of its sides, along
+/// `carrier` over its interval `(t0, t1)`, lies inside the one spline
+/// `surface`**: along one line of its chart, across the whole of which the
+/// surface has a tangent plane that turns continuously.
 ///
 /// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
 ///   numbers, read as structure. A curve of space that a chart carries at two
 ///   places has two images, and an image of another form is not compared.
-/// - *Across it*: the line is decided off both ends of the domain of the
-///   channel it holds, where a closed chart's seam is, so the chart goes on at
-///   either side; and its stretch stays in the other channel's domain, so the
-///   bound speaks for all of it.
-/// - *The bound* ([`crate::NurbsLane::window_normal_turn`], `turn`): it reads
-///   every cell of the chart that the line touches, so those at both sides
-///   where the line is a knot line, and there is none where one of them may
-///   have no normal or where a knot line of full multiplicity meets the line,
-///   its ends included. Any bound will do: that there is one is the claim, and
-///   its size is not read.
+/// - *In the chart*: its stretch stays in the domain of the channel it runs
+///   along, so what is read of the line speaks for all of it.
+/// - *The turn* ([`crate::NurbsLane::window_normal_turn`], `turn`): a certified
+///   bound on the normal's turn reads every cell of the chart that the line
+///   touches, so those at both sides where the line is a knot line, and there
+///   is none where one of them may have no normal or where a knot line of full
+///   multiplicity meets the line, its ends included. Any bound will do: that
+///   there is one is the claim, and its size is not read.
+///
+/// **A line decided off both ends of the domain of the channel it holds** has
+/// the chart going on at either side of it, and the bound reads both. **One
+/// that is an end of a closed chart** is the chart's seam, whose two sides are
+/// the chart's two ends, and is read as such ([`smooth_across_seam`]): there
+/// the two ends' tangent planes are one to the band over `reach`, as two faces
+/// that touch along an edge have one. Between the two, a line near an end and
+/// not on it, nothing is read.
 ///
 /// `false` says only that this does not show it, and so does a scalar with no
 /// reader.
 pub fn one_smooth_line<T: Decide>(
-    chart: &NurbsSurface<T>,
+    surface: &geom::Surface<T>,
     images: [&crate::Pcurve<T>; 2],
-    (t0, t1): (T, T),
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+    reach: crate::ReachBounds<'_, T>,
     turn: Option<crate::WindowReader<T>>,
     band: Band,
 ) -> bool {
-    let [
-        crate::Pcurve::IsoLine { line, at0, rate },
-        crate::Pcurve::IsoLine {
-            line: other,
-            at0: other_at0,
-            rate: other_rate,
-        },
-    ] = images
+    let (
+        Some(chart),
+        [
+            crate::Pcurve::IsoLine { line, at0, rate },
+            crate::Pcurve::IsoLine {
+                line: other,
+                at0: other_at0,
+                rate: other_rate,
+            },
+        ],
+    ) = (surface.spline_chart(), images)
     else {
         return false;
     };
     let same = |a: T, b: T| is_exact_zero(a - b);
-    if line.axis != other.axis
-        || !same(line.value, other.value)
-        || !same(*at0, *other_at0)
-        || !same(*rate, *other_rate)
-    {
+    if line.axis != other.axis || !same(*at0, *other_at0) || !same(*rate, *other_rate) {
         return false;
     }
     let (arm_u, arm_v) = chart.stretch_sup();
@@ -765,10 +771,6 @@ pub fn one_smooth_line<T: Decide>(
         crate::ssi::ChartAxis::U => (u, v),
         crate::ssi::ChartAxis::V => (v, u),
     };
-    let off = |end: T| {
-        let gap = held_arm.to_meters((line.value - end).abs());
-        near_as(WedgeChartRead::Line, gap, band).is_none()
-    };
     let (a, b) = (*at0 + *rate * t0, *at0 + *rate * t1);
     let (low, high) = (a.min(b), a.max(b));
     // How far the stretch runs past the domain.
@@ -777,24 +779,110 @@ pub fn one_smooth_line<T: Decide>(
         near_as(WedgeChartRead::Line, run_arm.to_meters(past), band),
         Some(Ok(_))
     );
-    let ((u_min, u_max), (v_min, v_max)) = match line.axis {
-        crate::ssi::ChartAxis::U => ((line.value, line.value), (low, high)),
-        crate::ssi::ChartAxis::V => ((low, high), (line.value, line.value)),
-    };
-    let window = [crate::pcurve_cache::ChartWindow {
-        u_min,
-        u_max,
-        v_min,
-        v_max,
-    }];
-    crate::chart_cover::inside(line.value, held)
-        && off(held.0)
-        && off(held.1)
-        && stays
-        && turn.is_some_and(|turn| {
+    if !stays {
+        return false;
+    }
+    // Whether the normal's turn is bounded on the cells that touch the
+    // stretch at `value` of the channel the line holds.
+    let turns = |value: T| {
+        let ((u_min, u_max), (v_min, v_max)) = match line.axis {
+            crate::ssi::ChartAxis::U => ((value, value), (low, high)),
+            crate::ssi::ChartAxis::V => ((low, high), (value, value)),
+        };
+        let window = [crate::pcurve_cache::ChartWindow {
+            u_min,
+            u_max,
+            v_min,
+            v_max,
+        }];
+        turn.is_some_and(|turn| {
             crate::CellResolution::LADDER
                 .into_iter()
                 .any(|cut| turn(chart, &window, cut).is_some())
+        })
+    };
+    let ends = [held.0, held.1];
+    let on_an_end = |value: T| ends.iter().any(|&end| same(value, end));
+    if on_an_end(line.value) && on_an_end(other.value) {
+        let row = |value: T| crate::Pcurve::IsoLine {
+            line: crate::ChartLine {
+                axis: line.axis,
+                value,
+            },
+            at0: *at0,
+            rate: *rate,
+        };
+        return ends.into_iter().all(turns)
+            && smooth_across_seam(
+                (surface, chart, line.axis),
+                ends.map(row),
+                (carrier, (t0, t1)),
+                reach,
+                band,
+            );
+    }
+    let off = |end: T| {
+        let gap = held_arm.to_meters((line.value - end).abs());
+        near_as(WedgeChartRead::Line, gap, band).is_none()
+    };
+    same(line.value, other.value)
+        && crate::chart_cover::inside(line.value, held)
+        && ends.into_iter().all(off)
+        && turns(line.value)
+}
+
+/// **Whether a spline `surface` has one tangent plane across the seam of its
+/// closed channel, all along an edge there**: `rows` are the edge's images on
+/// the channel's two ends.
+///
+/// - The chart closes in the channel ([`crate::spline_net_closes`]), as its
+///   period is read.
+/// - Its outward normals at the two ends agree in the middle of the edge
+///   ([`chart_normal_at`]), so the chart does not fold back on itself there: a
+///   fold's two sides touch as a smooth wall's do.
+/// - The two ends touch along the whole edge, read as two faces that share it
+///   as a row of their charts ([`crate::contact`]), over `reach`. Where they
+///   touch the sine between their normals is within the band, so normals that
+///   agree at one point, and turn continuously at each end, agree at all.
+///
+/// **Which end each side of the edge names is not asked.** A chart line on the
+/// seam may be stated at either, and both faces may state it at one. Two faces
+/// of one sense that meet at an edge are at its two sides, the edge running
+/// one way about the one and the other way about the other.
+fn smooth_across_seam<T: Decide>(
+    (surface, chart, axis): (&geom::Surface<T>, &NurbsSurface<T>, crate::ssi::ChartAxis),
+    rows: [crate::Pcurve<T>; 2],
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> bool {
+    if !crate::spline_net_closes(chart, axis, band) {
+        return false;
+    }
+    let lever = reach.below();
+    let middle = rows[0].eval(geom::mid_param(t0, t1));
+    let at = (middle.x, middle.y);
+    let one_way = regular_jet(chart, at, lever.length(), band)
+        .and_then(|jet| chart_normal_at(chart, crate::FaceSense::ALONG, &jet, at, lever, band))
+        .is_ok();
+    let held = |row| crate::PcurveCache::certify(row, t0, t1, carrier, surface, band).ok();
+    let [first, last] = rows;
+    one_way
+        && held(first).zip(held(last)).is_some_and(|(first, last)| {
+            let arms = crate::contact::ContactArms {
+                crossing: crate::contact::LazyArm::known(lever),
+                touching: reach,
+            };
+            matches!(
+                crate::contact::contact_over(
+                    [(surface, Some(&first)), (surface, Some(&last))],
+                    carrier,
+                    (t0, t1),
+                    arms,
+                    band,
+                ),
+                Some(Ok(crate::contact::Contact::Touching))
+            )
         })
 }
 

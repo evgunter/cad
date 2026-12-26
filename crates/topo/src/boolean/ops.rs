@@ -4687,7 +4687,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // An edge inside one surface record has no second order to
                 // read (`inside_one_record`).
                 let curve = existing.as_ref().ok_or_else(corrupt)?;
-                let reading = if inside_one_record(body, sides, surf1, curve, band) {
+                let reading = if inside_one_record(body, sides, surf1, curve, reach, band) {
                     SeamReading::Conventional
                 } else {
                     let (t0, t1) = curve.params();
@@ -4799,7 +4799,8 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// An edge lies inside one spline surface where the surface has a tangent
 /// plane that turns continuously across the whole line, shown by a bound on
 /// the normal's turn there ([`geom_brep::one_smooth_line`]), and the two faces
-/// have one sense. No station is read for it. An edge it does not hold of is
+/// have one sense. On a closed chart's seam the two sides are the chart's two
+/// ends, whose tangent planes are read as one to the band over `reach`. No station is read for it. An edge it does not hold of is
 /// read as any other smooth seam ([`must_carry_reading`]), which refuses a
 /// spline.
 fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
@@ -4807,15 +4808,16 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     sides: crate::readback::EdgeSides,
     surface: &geom::Surface<T>,
     curve: &geom_brep::EdgeCurve<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> bool {
     let (plus, minus) = (sides.plus, sides.minus);
     if plus.surface != minus.surface {
         return false;
     }
-    let Some(chart) = surface.spline_chart() else {
+    if surface.spline_chart().is_none() {
         return true;
-    };
+    }
     let sense = |face| body.proven_face(face).sense();
     let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
     let turn = T::nurbs_lane().map(geom_brep::NurbsLaneOf::window_reader);
@@ -4823,7 +4825,8 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
         && image(plus.half_edge)
             .zip(image(minus.half_edge))
             .is_some_and(|(a, b)| {
-                geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), turn, band)
+                let along = (curve.carrier(), curve.params());
+                geom_brep::one_smooth_line(surface, [&a, &b], along, reach, turn, band)
             })
 }
 

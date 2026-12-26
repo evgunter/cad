@@ -164,28 +164,279 @@ fn closing_at_a_corner(turned: core::ops::RangeInclusive<usize>, out: f64) -> Nu
     .unwrap()
 }
 
-/// **A generator on the closed chart's seam refuses**, where the wall closes
-/// smoothly all along it and where it turns a corner over a stretch between
-/// two of the must-carry rule's stations: the chart allows a corner there, and
-/// points that read smooth do not show that there is none.
+/// **A generator on the closed chart's seam rests in the chart where the wall
+/// closes smoothly all along it**, and refuses where it turns a corner over a
+/// stretch between two of the must-carry rule's stations: the chart allows a
+/// corner there, and points that read smooth do not show that there is none.
 #[test]
-fn a_generator_on_the_charts_seam_refuses() {
+fn a_generator_on_the_charts_seam_rests_where_the_wall_is_smooth_all_along_it() {
     for (name, out) in [("smooth", 0.0), ("a corner between two stations", 0.15)] {
         let wall = closing_at_a_corner(3..=6, out);
-        let normal = |u: f64, v: f64| {
-            let jet = wall.ders(u, v);
-            jet.du.cross(jet.dv).normalize()
-        };
-        let turn = |v: f64| normal(0.0, v).cross(normal(1.0, v)).norm();
         for i in 1..geom_brep::CERT_SAMPLES - 1 {
             let v = f64::from(i) / f64::from(geom_brep::CERT_SAMPLES - 1);
-            assert!(turn(v) < 1e-12, "{name}: station {i} turns by {}", turn(v));
+            let turn = turn_at_seam(&wall, v);
+            assert!(turn < 1e-12, "{name}: station {i} turns by {turn}");
         }
-        assert_eq!(turn(0.56) > 0.4, out > 0.0, "{name}: {}", turn(0.56));
-        let (mut body, edge, _) = cut_at(&wall, 0.0);
+        let turn = turn_at_seam(&wall, 0.56);
+        assert_eq!(turn > 0.4, out > 0.0, "{name}: {turn}");
+        let (mut body, edge, key) = cut_at(&wall, 0.0);
         let got = describe(&mut body, edge);
-        assert!(refused_unread(&got), "{name}: {got:?}");
+        if out > 0.0 {
+            assert!(refused_unread(&got), "{name}: {got:?}");
+        } else {
+            assert!(got.is_ok(), "{name}: {got:?}");
+            assert!(in_chart(&body, edge, key), "{name}");
+        }
     }
+}
+
+/// How far `wall`'s normal turns across its seam at `v`.
+fn turn_at_seam(wall: &NurbsSurface<f64>, v: f64) -> f64 {
+    let normal = |u: f64| {
+        let jet = wall.ders(u, v);
+        jet.du.cross(jet.dv).normalize()
+    };
+    normal(0.0).cross(normal(1.0)).norm()
+}
+
+/// Whether a line of `wall` with these images on its two sides, `carrier`
+/// over `[0, 1]`, is shown to lie inside it, its faces reaching a metre.
+fn shown(wall: &NurbsSurface<f64>, images: [&Pcurve<f64>; 2], carrier: &Curve3<f64>) -> bool {
+    let turn = <f64 as crate::props::AtRestPolicy>::nurbs_lane()
+        .map(geom_brep::NurbsLaneOf::window_reader);
+    geom_brep::one_smooth_line(
+        &Surface::Nurbs(Arc::new(wall.clone())),
+        images,
+        (carrier, (0.0, 1.0)),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        turn,
+        band(),
+    )
+}
+
+/// The first line of `wall` along `v`, at `u = 0`: its first column of control.
+fn first_line(wall: &NurbsSurface<f64>) -> Curve3<f64> {
+    let count = wall.control_counts().1;
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            wall.knot_values_v().clone(),
+            wall.control()[..count].to_vec(),
+            wall.weights()[..count].to_vec(),
+        )
+        .unwrap(),
+    ))
+}
+
+/// The image of the line at `u` of the closed channel.
+fn line_at(u: f64) -> Pcurve<f64> {
+    Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0))
+}
+
+/// **The seam is one line whichever end of the chart each side names**: the
+/// two sides may state it at one end or at either, and a side at a line beside
+/// it is at another place.
+#[test]
+fn a_seam_is_one_line_at_either_end_of_the_chart() {
+    let wall = straight_barrel();
+    let carrier = first_line(&wall);
+    let beside = 0.1 * band().zero() / wall.ders(0.0, 0.5).du.norm();
+    for (a, b, want) in [
+        (0.0, 0.0, true),
+        (1.0, 1.0, true),
+        (0.0, 1.0, true),
+        (1.0, 0.0, true),
+        (0.0, beside, false),
+        (beside, beside, false),
+    ] {
+        let got = shown(&wall, [&line_at(a), &line_at(b)], &carrier);
+        assert_eq!(got, want, "at {a} and {b}");
+    }
+}
+
+/// **The two ends of the chart are one tangent plane to the band, over the
+/// faces' reach**: a corner over a stretch of the seam whose greatest sine is
+/// half of ε is a smooth wall's, and one in the band, or just past it, is not
+/// shown smooth.
+#[test]
+fn a_corner_at_the_seam_is_held_to_the_band() {
+    let greatest = |out: f64| {
+        let wall = closing_at_a_corner(3..=6, out);
+        (0..=400)
+            .map(|k| turn_at_seam(&wall, f64::from(k) / 400.0))
+            .fold(0.0, f64::max)
+    };
+    let per_out = greatest(1e-4) / 1e-4;
+    for (zeros, want) in [(0.5, true), (3.0, false), (12.0, false), (30.0, false)] {
+        let wall = closing_at_a_corner(3..=6, zeros * band().zero() / per_out);
+        let line = line_at(0.0);
+        let got = shown(&wall, [&line, &line], &first_line(&wall));
+        assert_eq!(got, want, "a corner of {zeros} zeros");
+    }
+}
+
+/// **A wall whose two ends are one line to the band closes**, and one whose
+/// ends stand past the band of each other has no seam.
+#[test]
+fn a_wall_that_closes_to_the_band_has_a_seam() {
+    // The last column stands `gap` inside the first, which turns the wall
+    // there by five times it.
+    for (zeros, want) in [(0.0, true), (0.1, true), (20.0, false)] {
+        let wall = barrel(1.0, zeros * band().zero());
+        let line = line_at(0.0);
+        let got = shown(&wall, [&line, &line], &first_line(&wall));
+        assert_eq!(got, want, "ends {zeros} zeros apart");
+    }
+}
+
+/// The straight wall on eight spans up `v`, its column of control `column`
+/// moved to `to` over the rows `rows`, given the wall's own columns there.
+fn moved(
+    column: usize,
+    rows: core::ops::RangeInclusive<usize>,
+    to: impl Fn(&dyn Fn(usize) -> Point3<f64>) -> Point3<f64>,
+) -> NurbsSurface<f64> {
+    let wall = closing_at_a_corner(0..=0, 0.0);
+    let count = wall.control_counts().1;
+    let mut control = wall.control().to_vec();
+    for row in rows {
+        control[column * count + row] = to(&|c| wall.control()[c * count + row]);
+    }
+    NurbsSurface::new(
+        wall.knot_values_u().clone(),
+        wall.knot_values_v().clone(),
+        control,
+        wall.weights().to_vec(),
+    )
+    .unwrap()
+}
+
+/// **A wall that folds back on itself at its seam is not smooth there**: its
+/// last cell leaves the seam where its first does, all along it, so the two
+/// ends' normals are opposite and the sine between them is zero.
+#[test]
+fn a_fold_at_the_seam_is_not_shown_smooth() {
+    let wall = moved(16, 0..=9, |at| at(1));
+    let normal = |u: f64| {
+        let jet = wall.ders(u, 0.5);
+        jet.du.cross(jet.dv).normalize()
+    };
+    assert!(normal(0.0).dot(normal(1.0)) < -0.99, "the normals oppose");
+    assert!(turn_at_seam(&wall, 0.5) < 1e-12, "and are one line");
+    let line = line_at(0.0);
+    assert!(!shown(&wall, [&line, &line], &first_line(&wall)));
+}
+
+/// **The wall is read at both sides of the seam**: one that is smooth across
+/// it and turns back on itself a sixteenth of a cell past it, at the chart's
+/// first end or its last, is not shown smooth. A fold four fifths of a cell away
+/// is off the line.
+#[test]
+fn a_fold_beside_the_seam_at_either_end_is_not_shown_smooth() {
+    for (name, column, on, near, inward) in [
+        ("first", 2, 0, 1, 1.0 / 128.0),
+        ("last", 15, 17, 16, 1.0 - 1.0 / 128.0),
+    ] {
+        for (out, want) in [(15.0, false), (0.25, true)] {
+            // The first cell's `S_u` runs from twice `near − on` to
+            // `column − near`, per cell.
+            let wall = moved(column, 3..=6, |at| {
+                at(near) - (at(near) - at(on)) * (2.0 * out)
+            });
+            let name = format!("{name}, out {out}");
+            assert!(
+                turn_at_seam(&wall, 0.56) < 1e-12,
+                "{name}: smooth across it"
+            );
+            let end = if on == 0 { 0.0 } else { 1.0 };
+            let (at, past) = (wall.ders(end, 0.56).du, wall.ders(inward, 0.56).du);
+            assert_eq!(at.dot(past) < 0.0, !want, "{name}: it turns back there");
+            let line = line_at(0.0);
+            let got = shown(&wall, [&line, &line], &first_line(&wall));
+            assert_eq!(got, want, "{name}");
+        }
+    }
+}
+
+/// **An edge that is on the seam over a part of it alone is no line of the
+/// chart**, nor is one the wall's crease line crosses shown smooth.
+#[test]
+fn an_edge_on_part_of_the_seam_or_across_a_crease_there_is_not_shown_smooth() {
+    let wall = straight_barrel();
+    let leaves = Pcurve::General(Arc::new(
+        NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point2::new(0.0, 0.0),
+                Point2::new(0.0, 0.5),
+                Point2::new(0.1, 1.0),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap(),
+    ));
+    let carrier = first_line(&wall);
+    assert!(!shown(&wall, [&leaves, &leaves], &carrier), "leaves it");
+    assert!(
+        !shown(&wall, [&line_at(0.0), &leaves], &carrier),
+        "one does"
+    );
+    let creased = wall.insert_knot_v(0.3, 2).unwrap();
+    let line = line_at(0.0);
+    assert!(
+        !shown(&creased, [&line, &line], &first_line(&creased)),
+        "a crease line crosses it"
+    );
+}
+
+/// A closed curve in the plane as a quadratic net's column has it: `n` control
+/// points round a circle of radius `r`, the first and the last the middle of
+/// the two beside the seam.
+fn ring(n: i32, r: f64) -> (KnotVector, Vec<(f64, f64)>) {
+    let at = |k: i32| {
+        let (s, c) = (std::f64::consts::TAU * (f64::from(k) + 0.5) / f64::from(n)).sin_cos();
+        (r * c, r * s)
+    };
+    let (a, b) = (at(0), at(n - 1));
+    let seam = (0.5 * (a.0 + b.0), 0.5 * (a.1 + b.1));
+    let mut points = vec![seam];
+    points.extend((0..n).map(at));
+    points.push(seam);
+    let mut knots = vec![0.0; 2];
+    knots.extend((0..=n).map(|k| f64::from(k) / f64::from(n)));
+    knots.extend([1.0; 2]);
+    (KnotVector::clamped(knots, 2).unwrap(), points)
+}
+
+/// **A wall closed in both channels has a seam in each**, and an edge that is
+/// the whole of either is inside it.
+#[test]
+fn a_wall_closed_both_ways_is_one_surface_across_either_seam() {
+    let (knots_u, around) = ring(12, 1.0);
+    let (knots_v, section) = ring(8, 0.3);
+    let control = around
+        .iter()
+        .flat_map(|&(x, y)| {
+            section
+                .iter()
+                .map(move |&(out, z)| Point3::new((2.0 + out) * x, (2.0 + out) * y, z))
+        })
+        .collect::<Vec<_>>();
+    let count = section.len();
+    let across: Vec<_> = control.iter().step_by(count).copied().collect();
+    let wall = NurbsSurface::new(
+        knots_u.clone(),
+        knots_v,
+        control,
+        vec![1.0; around.len() * count],
+    )
+    .unwrap();
+    let line = line_at(0.0);
+    assert!(shown(&wall, [&line, &line], &first_line(&wall)), "u's seam");
+    let row = Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+    let carrier = Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(knots_u, across, vec![1.0; around.len()]).unwrap(),
+    ));
+    assert!(shown(&wall, [&row, &row], &carrier), "v's seam");
 }
 
 /// **A generator that crosses a knot line of full multiplicity refuses**: the
@@ -290,16 +541,12 @@ fn a_fold_beside_a_knot_line_at_either_side_refuses() {
 /// runs on over the seam, which the bound's window is cut off at.
 #[test]
 fn a_line_over_the_charts_seam_is_not_shown_smooth() {
-    let turn = <f64 as crate::props::AtRestPolicy>::nurbs_lane()
-        .map(geom_brep::NurbsLaneOf::window_reader);
     let wall = barrel(1.0, 0.0);
-    for (end, shown) in [(0.95, true), (1.2, false)] {
+    for (end, want) in [(0.95, true), (1.2, false)] {
         let ring = Pcurve::iso_row(0.5, (0.7, end), (0.0, 1.0));
-        assert_eq!(
-            geom_brep::one_smooth_line(&wall, [&ring, &ring], (0.0, 1.0), turn, band()),
-            shown,
-            "from 0.7 to {end}"
-        );
+        // Off the seam no carrier is read.
+        let got = shown(&wall, [&ring, &ring], &first_line(&wall));
+        assert_eq!(got, want, "from 0.7 to {end}");
     }
 }
 
