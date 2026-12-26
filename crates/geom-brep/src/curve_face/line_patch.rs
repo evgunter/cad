@@ -686,7 +686,10 @@ impl<T: Decide> Walk<T> {
             return Verdict::Unhulled;
         }
         let Frame { d, n1, n2 } = self.frame;
-        for n in [n1, n2].into_iter().chain(self.own_across(region)) {
+        // A crossing is closed on by the frame's planes alone, which are the
+        // same at every halving ([`Self::own_across`]).
+        let own = matches!(read, Read::Past(_)).then(|| self.own_across(region));
+        for n in [n1, n2].into_iter().chain(own.into_iter().flatten()) {
             if one_side_as(
                 SplineFaceRead::PastTheBand,
                 LinePatchRead::NarrowClear,
@@ -745,7 +748,11 @@ impl<T: Decide> Walk<T> {
     ///
     /// They read a region clear and never within the band: a region that
     /// the line's own two planes do not hold may have a part, or a growth
-    /// of one, that reads the crossing.
+    /// of one, that reads the crossing. And they are asked while a crossing
+    /// is looked for and not while it is closed on ([`Read::Proved`]):
+    /// planes that turn with a region of a few scalars' width close on a
+    /// wider bracket more often, and a reader of each scalar in a bracket
+    /// takes few of them (`cross`'s `EACH_SCALARS`).
     fn own_across(&self, region: &Region<T>) -> impl Iterator<Item = Vec3<T>> + use<T> {
         let Frame { n1, n2, .. } = self.frame;
         let seen: Vec<[f64; 2]> = self
