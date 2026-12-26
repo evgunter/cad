@@ -460,7 +460,9 @@ fn what_is_not_cut_square_is_refused() {
 #[test]
 fn a_wall_stands_to_a_surface_as_its_section_says() {
     use geom::{Frame, Surface};
-    use geom_brep::screw_stand::{ScrewStand, screw_rows_near, screw_stand};
+    use geom_brep::screw_stand::{
+        Heights, ScrewStand, column_on, column_stretches, screw_parts, screw_rows_near, screw_stand,
+    };
     let eps = tol().eps();
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let pose = Pose::leaning();
@@ -534,9 +536,42 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
                     let off = (p - pose.w * p.dot(pose.w)).norm() - radius;
                     assert!(off.abs() <= eps / 2.0, "{deep}: {off:e}");
                 }
+                let on = |radius: f64| column_on(wall, column.u, &bar(radius, 0.0), band);
+                assert_eq!(on(radius), Some(true));
+                assert_eq!(on(radius + 3.0 * eps), None);
+                assert_eq!(on(radius + 20.0 * eps), Some(false));
+                // A ruling of the bar is met once a turn, and a stretch
+                // about each meeting is all that is read.
+                let ruling = geom::Curve3::line(
+                    pose.o + pose.u * radius,
+                    geom_core::UnitVec3::squared(pose.w),
+                );
+                let from = (pose.o - Point3::origin()).dot(pose.w);
+                let heights = (from, from + high);
+                let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band)
+                    .expect("read");
+                assert!((3..=4).contains(&read.len()), "{read:?}");
+                let ruled = |v: f64| (fit.eval(column.u, v) - pose.o).dot(pose.v);
+                let mut meetings = 0;
+                for k in 0..3000 {
+                    let v = |k: u32| end * f64::from(k) / 3000.0;
+                    let near = (fit.eval(column.u, v(k)) - pose.o).dot(pose.u) > 0.0;
+                    if near && (ruled(v(k)) < 0.0) != (ruled(v(k + 1)) < 0.0) {
+                        meetings += 1;
+                        assert!(read.iter().any(|&(a, b)| a <= v(k) && v(k + 1) <= b));
+                    }
+                }
+                assert_eq!(meetings, 3);
                 met += 1;
             }
         }
+        let parts = |by: f64| {
+            screw_parts(wall, (0.0, high), (high + by, high + P), band).expect("a screw's wall")
+        };
+        assert_eq!(parts(0.0), Ok(Heights::Touch));
+        assert_eq!(parts(20.0 * eps), Ok(Heights::Apart));
+        assert_eq!(parts(-20.0 * eps), Ok(Heights::Shared));
+        assert!(parts(5.0 * eps).is_err());
         for flush in [R, R - DEPTH] {
             match stand(&bar(flush, 0.0)) {
                 Ok(ScrewStand::Along) => along += 1,

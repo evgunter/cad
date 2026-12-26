@@ -4859,6 +4859,24 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
     Ok(known)
 }
 
+/// The column of the chart of `wall`, a face of `y`, that its boundary edge
+/// `edge` is; `None` where it is none.
+fn column_of<T: Decide>((y, wall): (&Body<T>, FaceKey), edge: EdgeKey) -> Option<T> {
+    let of = y.proven_edge(edge);
+    [of.record().he_plus, of.record().he_minus]
+        .into_iter()
+        .filter(|&h| y.face_of_half_edge(h) == Some(wall))
+        .filter_map(|h| y.pcurve(h))
+        .find_map(|row| match row.pcurve() {
+            geom_brep::Pcurve::IsoLine { line, .. }
+                if line.axis == geom_brep::ssi::ChartAxis::U =>
+            {
+                Some(line.value)
+            }
+            _ => None,
+        })
+}
+
 /// Whether `edge` of `wall`, a screw's face of `y`, is a column of its chart
 /// that `known` answers for: one that keeps off the cylinder, or lies on it
 /// and so is one of the known.
@@ -4868,20 +4886,10 @@ fn column_is_known<T: Decide>(
     known: &KnownColumns<T>,
     band: Band,
 ) -> bool {
-    let of = y.proven_edge(edge);
-    [of.record().he_plus, of.record().he_minus]
-        .into_iter()
-        .filter(|&h| y.face_of_half_edge(h) == Some(wall))
-        .filter_map(|h| y.pcurve(h))
-        .any(|row| match row.pcurve() {
-            geom_brep::Pcurve::IsoLine { line, .. } => {
-                let wall = y.proven_face(wall).expect_described();
-                line.axis == geom_brep::ssi::ChartAxis::U
-                    && geom_brep::screw_stand::column_on(wall, line.value, &known.on, band)
-                        .is_some()
-            }
-            _ => false,
-        })
+    column_of((y, wall), edge).is_some_and(|u| {
+        let wall = y.proven_face(wall).expect_described();
+        geom_brep::screw_stand::column_on(wall, u, &known.on, band).is_some()
+    })
 }
 
 /// **The first event that `event` makes of an edge's meetings with the
@@ -5063,7 +5071,10 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     let swept = Span::new(curve.carrier(), curve.params());
     let elsewhere = |edge| match &screw {
         Some(AgainstScrew::Columns(known)) => column_is_known((y, face), edge, known, band),
-        _ => false,
+        // A column climbs all along, so the edge past an end of the wall comes
+        // to it at its end alone, which the row there holds too.
+        Some(AgainstScrew::Boundary) => column_of((y, face), edge).is_some(),
+        Some(AgainstScrew::Clear) | None => false,
     };
     match read_boundary(y, face, &swept, &elsewhere, band)? {
         Some(Ok(HeldBoundary::Meets { t, met })) => {
