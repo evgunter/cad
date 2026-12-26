@@ -217,6 +217,8 @@ mod review_probes;
 mod review_probes_m7_3;
 #[path = "review_r1_tier_gate_probes.rs"]
 mod review_r1_tier_gate_probes;
+#[path = "rods_of_nearly_one_radius_read_back.rs"]
+mod rods_of_nearly_one_radius_read_back;
 #[path = "roundtrip.rs"]
 mod roundtrip;
 #[path = "rw2_probes.rs"]

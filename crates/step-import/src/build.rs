@@ -190,6 +190,10 @@ struct Chosen {
     /// How far the printed carrier was certified to stand off `carrier`
     /// ([`printed_on`]), where the choice read it.
     off: Option<f64>,
+    /// How far the built trim may stand off the printed one where the
+    /// printed curve is proved to be this edge in its own right
+    /// ([`own_piece`]); `None` where the file's band says.
+    beside: Option<f64>,
 }
 
 impl Chosen {
@@ -218,6 +222,7 @@ impl Chosen {
             iso: None,
             between_ends: false,
             off: None,
+            beside: None,
         }
     }
 
@@ -305,6 +310,7 @@ pub(crate) fn build<'a>(
             iso,
             between_ends,
             off,
+            beside,
             ..
         },
     ) in chosen
@@ -335,7 +341,7 @@ pub(crate) fn build<'a>(
             whole,
             (tol, file),
         )?;
-        let back = read_back(id, spec, (&carrier, (t0, t1)), file)?;
+        let back = read_back(id, spec, (&carrier, (t0, t1)), (off, beside), file)?;
         let moved_by = moved_by.map(|by| by.max(back));
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
@@ -1564,19 +1570,109 @@ fn served_pair(
             }
         });
     };
-    // A marched loop is periodic; its edge is an arc of the loop, read on
-    // a clamped spline of one turn.
-    let carrier = match running_with(id, component, spec, file)? {
-        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(
-            id,
-            &p,
-            spec,
-            (file, crate::stand_off::tubes),
-        )?)),
-        other => other,
+    let on_built = |band| -> Result<Curve3<f64>, StepImportError> {
+        // A marched loop is periodic; its edge is an arc of the loop, read
+        // on a clamped spline of one turn.
+        Ok(
+            match running_within(id, component.clone(), spec, (file, band))? {
+                Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(
+                    id,
+                    &p,
+                    spec,
+                    (file, band, crate::stand_off::tubes),
+                )?)),
+                other => other,
+            },
+        )
     };
-    let off = on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(Description::Intersection, carrier).standing(off))
+    let refused = match on_built(file.band())
+        .and_then(|carrier| Ok((on_description(id, spec, &carrier, file)?, carrier)))
+    {
+        Ok((off, carrier)) => {
+            return Ok(Chosen::built(Description::Intersection, carrier).standing(off));
+        }
+        Err(refused) => refused,
+    };
+    let Some(own) = own_piece(spec, (sa, sb), &component, file) else {
+        return Err(refused);
+    };
+    let Ok(carrier) = on_built(own.feet) else {
+        return Err(refused);
+    };
+    Ok(Chosen {
+        beside: Some(own.beside),
+        ..Chosen::built(Description::Intersection, carrier).standing(own.off)
+    })
+}
+
+/// A printed curve proved to be its edge in its own right ([`own_piece`]).
+struct OwnPiece {
+    /// How far it stands off the built curve, certified.
+    off: f64,
+    /// The band its points' feet on the built curve are read at: as wide
+    /// as it stands off.
+    feet: geom_core::Band,
+    /// The radius of its tube, inside which the built trim is the piece it
+    /// names.
+    beside: f64,
+}
+
+/// **The printed curve read as the edge itself** (D7 step 2): an edge of
+/// two surfaces is described by the two and by which piece of their section
+/// it is, so a printed curve near both walls and naming that piece is
+/// near what it describes, however far it stands from `built`. Where the
+/// walls cross at a small angle, two curves each within the band of both
+/// stand apart by the band over the angle's sine.
+///
+/// - **Near both walls, and one piece**: the kernel's own proof of an edge,
+///   read at the file's band ([`geom_brep::analytic_tube_radius`]). The
+///   section within its radius of the printed trim is one arc, which runs it
+///   from end to end.
+/// - **The same piece as `built`**: the same proof of `built`, whose tube
+///   holds one arc too, and a point of the section proved in both tubes
+///   ([`geom_brep::section_point_near`]), about the printed middle. The two
+///   arcs are the piece through it.
+///
+/// That the built trim runs beside the whole of the printed one, and not
+/// round the rest of a loop, is read once it is cut ([`read_back`]).
+///
+/// `None` where any of it is not proved.
+fn own_piece(
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    built: &Curve3<f64>,
+    file: FileBand,
+) -> Option<OwnPiece> {
+    let Curve3::Nurbs(printed) = &spec.carrier else {
+        return None;
+    };
+    let turn = match built {
+        Curve3::Periodic(p) => std::sync::Arc::new(p.base_opening()),
+        Curve3::Nurbs(n) => n.clone(),
+        _ => return None,
+    };
+    let tube = |curve: &geom::NurbsCurve3<f64>, trim| {
+        geom_brep::analytic_tube_radius(curve, trim, sa, sb, file.band()).ok()
+    };
+    let beside = tube(printed, (spec.t0, spec.t1))?;
+    let round_built = tube(&turn, turn.domain())?;
+    let turn = Curve3::Nurbs(turn);
+    let within = lies_within(spec, &turn, printed_on(spec, &turn, file))?;
+    // Read once more at a band of its own size, which settles how loose
+    // the bound is.
+    let off = crate::on_built::printed_within(spec, &turn, within)
+        .sup
+        .min(within);
+    // The printed middle is `off` from the built curve at most, so the ball
+    // about it stays in both tubes.
+    let shared = beside.min(-geom_core::interval::add_up(-round_built, off));
+    let middle = spec.carrier.mid_point(spec.t0, spec.t1);
+    if !(off <= beside && geom_brep::section_point_near(middle, shared, sa, sb)) {
+        return None;
+    }
+    let zero = max_bound(off, file.band().zero());
+    let feet = geom_core::Band::new(zero, zero * file.band().k()).ok()?;
+    Some(OwnPiece { off, feet, beside })
 }
 
 /// **One turn of a marched loop, opened off the edge**: cut at the middle
@@ -1584,7 +1680,7 @@ fn served_pair(
 /// where the edge is the whole loop, so the edge never crosses the cut.
 /// The loop runs with the printed edge. Where an end has no foot on the
 /// loop the turn is the one from its own start: the edge does not lie on
-/// it, and [`on_description`] refuses it. Where the search for an end's foot
+/// it, and [`on_description`] refuses it. A foot is read at `band`. Where the search for an end's foot
 /// ran out, whether it has one is not known, and no cut is chosen.
 ///
 /// # Errors
@@ -1594,11 +1690,11 @@ fn opened(
     id: u64,
     p: &geom::PeriodicNurbs3<f64>,
     spec: &EdgeSpec,
-    (file, tubes): (FileBand, fn() -> geom_core::work::Counter),
+    (file, band, tubes): (FileBand, geom_core::Band, fn() -> geom_core::work::Counter),
 ) -> Result<geom::NurbsCurve3<f64>, StepImportError> {
     let turn = p.base_opening();
     let foot = |t: f64| {
-        foot_within(&turn, spec.carrier.eval(t), file.band(), &mut tubes())
+        foot_within(&turn, spec.carrier.eval(t), band, &mut tubes())
             .map_err(|out| spent(file, id, FOOT_READ.to_owned(), out))
     };
     let period = p.period();
@@ -1827,6 +1923,7 @@ fn one_surface(
         iso: None,
         between_ends: false,
         off: None,
+        beside: None,
     })
 }
 
@@ -2058,9 +2155,19 @@ fn running_with(
     spec: &EdgeSpec,
     file: FileBand,
 ) -> Result<Curve3<f64>, StepImportError> {
+    running_within(id, built, spec, (file, file.band()))
+}
+
+/// [`running_with`], the printed middle's foot on `built` read at `band`.
+fn running_within(
+    id: u64,
+    built: Curve3<f64>,
+    spec: &EdgeSpec,
+    (file, band): (FileBand, geom_core::Band),
+) -> Result<Curve3<f64>, StepImportError> {
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
-    let at = match param_at(&built, mid, file.band()) {
+    let at = match param_at(&built, mid, band) {
         Ok(Some(at)) => at,
         read => {
             // A printed middle proved to stand off the built carrier is the
@@ -2227,19 +2334,24 @@ fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
 /// stand off its built vertex by more than the band's zero, never by that.
 /// Where it is proved neither past that nor within it, no answer
 /// ([`unsettled`]).
+/// Where the printed curve is the edge in its own right ([`own_piece`])
+/// the built trim is held inside its tube instead, whose radius `beside`
+/// is: with the ends the vertices fix, that is the same piece run
+/// from end to end.
 /// Answers a distance some built point is proved to stand off the printed
 /// trim; zero for a built carrier of another kind, which is not read.
 fn read_back(
     id: u64,
     spec: &EdgeSpec,
     built: crate::stand_off::Trim<'_>,
+    (off, beside): (Option<f64>, Option<f64>),
     file: FileBand,
 ) -> Result<f64, StepImportError> {
     if !matches!(built.0, Curve3::Nurbs(_)) {
         return Ok(0.0);
     }
     let window = Some((spec.t0, spec.t1));
-    let past = file.band().escalate();
+    let past = beside.unwrap_or_else(|| file.band().escalate());
     // A copy of the built spline to the digits printed, read at the same
     // parameters: no farther than the move already certified by it.
     if let (Curve3::Nurbs(on), Curve3::Nurbs(printed)) = (built.0, &spec.carrier)
@@ -2250,7 +2362,15 @@ fn read_back(
     {
         return Ok(0.0);
     }
-    let back = crate::stand_off::stand_off(built, &spec.carrier, window, past);
+    // Inside a tube far wider than the curves stand apart, the distance is
+    // read at a band of its own size.
+    let apart = beside
+        .and(off)
+        .map(|off| max_bound(off, file.band().zero()));
+    let back = apart
+        .map(|apart| crate::stand_off::stand_off(built, &spec.carrier, window, apart))
+        .filter(|back| back.sup <= past)
+        .unwrap_or_else(|| crate::stand_off::stand_off(built, &spec.carrier, window, past));
     if back.proved > past {
         // How far the built edge runs out behind the printed one is a length
         // of the edge's, and no ε_in is offered to swallow it.
@@ -3766,6 +3886,46 @@ mod tests {
         }
     }
 
+    /// **A printed curve is the piece it runs beside, and not the one that
+    /// passes near it**: two crossing cylinders of nearly one radius meet in
+    /// two loops, a fifth of a metre apart at their nearest. Red if the two
+    /// curves' tubes are not asked for a point of the section in both.
+    #[test]
+    fn a_printed_curve_names_the_piece_it_runs_beside() {
+        const NARROW: f64 = 0.49;
+        let tol = geom_core::Tol::witness();
+        let about = |axis, radius| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_z()),
+            radius: geom::Radius::fixture(radius, tol),
+        };
+        let walls = (about(Vec3::unit_y(), 0.5), about(Vec3::unit_x(), NARROW));
+        let piece = |side: f64| {
+            let at = |k: u32| {
+                let (z, y) = (core::f64::consts::TAU * f64::from(k) / 512.0).sin_cos();
+                let (z, y) = (NARROW * z, NARROW * y);
+                Point3::new(side * (0.25 - z * z).sqrt(), y, z)
+            };
+            let points: Vec<_> = (0..512).map(at).collect();
+            geom::PeriodicNurbs3::interpolate(&points).unwrap()
+        };
+        let mut spec = arc_edge(0.0, 1.0);
+        let printed = piece(1.0).base_opening();
+        // Half the loop, past the other's nearest point.
+        (spec.t0, spec.t1) = (
+            printed.domain().0,
+            geom::mid_param(printed.domain().0, printed.domain().1),
+        );
+        spec.carrier = Curve3::Nurbs(std::sync::Arc::new(printed));
+        let file = FileBand::test(1e-6);
+        let own = |side| {
+            let built = Curve3::Periodic(std::sync::Arc::new(piece(side)));
+            own_piece(&spec, (&walls.0, &walls.1), &built, file)
+        };
+        let beside = own(1.0).expect("its own piece");
+        assert!(beside.off < 1e-9 && beside.beside > 1e-3);
+        assert!(own(-1.0).is_none(), "the other piece");
+    }
+
     /// **A marched loop is cut clear of its edge, and not at all where the
     /// search for the edge's ends ran out**: the turn that holds an arc
     /// across the loop's start starts half round from it. Red if a search
@@ -3792,7 +3952,13 @@ mod tests {
         let step = core::f64::consts::TAU / 64.0;
         (spec.t0, spec.t1) = (-step, step);
         let file = FileBand::test(1e-9);
-        let turn = opened(7, &ring, &spec, (file, crate::stand_off::tubes)).unwrap();
+        let turn = opened(
+            7,
+            &ring,
+            &spec,
+            (file, file.band(), crate::stand_off::tubes),
+        )
+        .unwrap();
         let (lo, hi) = turn.domain();
         let foot = |t: f64| {
             spline_param(&turn, spec.carrier.eval(t), file.band())
@@ -3805,7 +3971,7 @@ mod tests {
             lo + clear < from && from < to && to < hi - clear,
             "{lo} {from} {to} {hi}"
         );
-        let refused = opened(7, &ring, &spec, (file, few))
+        let refused = opened(7, &ring, &spec, (file, file.band(), few))
             .map(|_| ())
             .unwrap_err();
         assert!(
