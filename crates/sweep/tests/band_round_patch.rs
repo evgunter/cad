@@ -561,7 +561,7 @@ fn a_hole_through_the_round_wall_refuses_with_its_uprights() {
     let (body, _) = whole(&outline("half disc"), 1.0);
     let plate = at_rest(&body, tol());
     // Along y, through the straight wall and the round one.
-    for x in [0.0, 0.9] {
+    for x in [0.0, 0.7] {
         let square = [(-0.02, -0.02), (0.02, -0.02), (0.02, 0.02), (-0.02, 0.02)];
         let square = square.map(|(u, v)| (x + u, 0.5 + v, 0.0)).to_vec();
         let across = sketch_from_axes(
