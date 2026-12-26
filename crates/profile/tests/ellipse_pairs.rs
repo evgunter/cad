@@ -1050,6 +1050,47 @@ fn a_crossing_whose_distance_a_box_leaves_open_does_not_validate() {
     }
 }
 
+/// **A crossing near the start of a wide ellipse arc is refused.** The arc
+/// sweeps 6.06 radians. A circle's arc leaves its inside by the gap between its
+/// ends, and on the way passes it by less than ε near its start: the two cross
+/// twice there. No other two segments of the loop meet but at their corners.
+#[test]
+fn a_crossing_near_the_start_of_a_wide_ellipse_arc_does_not_validate() {
+    // The two pass each other by a share of this ε.
+    if Tol::witness().eps() != 1e-6 {
+        return;
+    }
+    let (t0, t1) = (-2.5529747824346956, 3.5080413164177173);
+    let wide = Ellipse2 {
+        centre: p(-1.3550557548382551, -1.6395619299471416),
+        principal: UnitVec2::of_angle(2.0191484906295036),
+        semi_u: 0.7767057292540259,
+        semi_v: 0.23301171877620777,
+        sweep: t1 - t0,
+    };
+    let leaves = Arc2 {
+        centre: p(-1.5244838497613127, -2.179026117490635),
+        radius: 0.5661746976049092,
+        sweep: -0.6725217329869573,
+    };
+    let lp = RawLoop::new([
+        (
+            p(-0.958445723290999, -2.165626855507607),
+            Segment::Ellipse(wide),
+        ),
+        (p(-0.9654857754489197, -2.256837456090626), Segment::Line),
+        (
+            p(-1.0131968492027903, -1.9358401983508133),
+            Segment::Arc(leaves),
+        ),
+        (p(-0.9730327040937345, -2.3073048068740474), Segment::Line),
+        (p(-0.7, -2.2), Segment::Line),
+    ]);
+    for (lane, got) in numeric_lanes(&[lp]) {
+        assert!(got.is_err(), "{lane}");
+    }
+}
+
 /// **A smooth joint whose two bends agree is undecided, and says what helps.**
 /// A quarter of an ellipse runs into a circle of its own end radius. The two
 /// part too slowly to be told apart at any tolerance, and the corner is on
