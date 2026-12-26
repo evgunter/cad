@@ -828,17 +828,34 @@ pub(super) fn grid_vec(g: Option<&PatchGrid>, u: Collapse<'_>, v: Collapse<'_>) 
     }
 }
 
+/// The most intervals of a closed Newton–Cotes rule here: three times
+/// degree 5, a screw wall's. Its fractions fit an `i128`, and its weights
+/// sum to 8.4 in magnitude, so its sum widens the enclosures at its nodes by
+/// little.
+const EXACT_INTERVALS: usize = 15;
+
+/// The most intervals of the rules whose nodes are charged by the cell, the
+/// trimmed lane's two and the rational lane's across `v`: their weights in
+/// the budget are measured up to here.
+const CHARGED_INTERVALS: usize = 12;
+
+/// [`newton_cotes_weights`] within [`CHARGED_INTERVALS`].
+pub(super) fn charged_newton_cotes_weights(m: usize) -> Option<Vec<Interval>> {
+    (m <= CHARGED_INTERVALS)
+        .then(|| newton_cotes_weights(m))
+        .flatten()
+}
+
 /// Closed Newton–Cotes weights on `[0, 1]` with `m + 1` equally
 /// spaced nodes `j/m`, as EXACT `i128` fractions reduced and then
 /// bracketed outward — no Gaussian trust anywhere: the rule's
 /// algebraic exactness for polynomials of degree ≤ m (m odd; m + 1
 /// for even m) is a theorem, the nodes are rational, and the
 /// enclosure carries only interval arithmetic divisions' rounding. `None` when
-/// `m` is outside the supported window (the fraction arithmetic's
-/// `i128` headroom, m ≤ 12 — callers fall back to the composite
-/// rule).
+/// `m` is past [`EXACT_INTERVALS`] — callers fall back to the composite
+/// rule.
 pub(super) fn newton_cotes_weights(m: usize) -> Option<Vec<Interval>> {
-    if m == 0 || m > 12 {
+    if m == 0 || m > EXACT_INTERVALS {
         return None;
     }
     fn gcd(a: i128, b: i128) -> i128 {

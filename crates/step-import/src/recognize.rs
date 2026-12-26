@@ -43,6 +43,10 @@
 //! does not; it keeps a freeform patch from paying for four algebraic
 //! certificates.
 //!
+//! A patch that goes round its kind more than once stays NURBS, whatever
+//! its certificate: the kind's chart has one period, and the patch's side
+//! no image on it ([`runs_past_a_period`]).
+//!
 //! # Estimators (D9-clean: closed form, fixed evaluation order)
 //!
 //! - **Plane**: translate-to-origin Newell over the control net's
@@ -258,8 +262,77 @@ fn certify_curved(
         return None;
     }
     let residual = geom_brep::patch_distance_sup(patch, &candidate);
-    (file.read(Reading::RecognizedResidual, residual) == Read::Zero)
-        .then_some((candidate, residual))
+    (file.read(Reading::RecognizedResidual, residual) == Read::Zero
+        && !runs_past_a_period(patch, &candidate, file))
+    .then_some((candidate, residual))
+}
+
+/// **Whether a side of `patch` runs round `candidate` past one whole
+/// turn**, by more than the file's band reads as nothing. An analytic chart
+/// has one period in each angle, so an edge that runs further round has no
+/// image on it, and the face would be refused for its promotion: a thread's
+/// crest, two turns of one helical band, lies on a cylinder everywhere and
+/// is no face of one.
+///
+/// Each side is walked by its lifted chart angles. A rational curve of
+/// degree `p` meets a plane through the axis at most `p` times in a knot
+/// span, so it runs at most `p + 1` half turns round there, and the walk
+/// steps `8(p + 1)` times a span. The walk is a reading, and no
+/// certificate: a side it reads short is still refused at the kernel's own
+/// period gate.
+fn runs_past_a_period(patch: &NurbsSurface<f64>, candidate: &Surface<f64>, file: FileBand) -> bool {
+    let (periodic_u, periodic_v) = crate::chart::periodic(candidate);
+    let (ku, kv) = (patch.knot_values_u(), patch.knot_values_v());
+    let ((u0, u1), (v0, v1)) = (ku.domain(), kv.domain());
+    let period = geom_core::period::Period::<f64>::angle();
+    let past = |side: &dyn Fn(f64) -> Point3<f64>, breaks: &[f64], degree: usize| {
+        let steps = u32::try_from(8 * (degree + 1)).unwrap_or(u32::MAX);
+        let mut last: Option<geom_core::Point2<f64>> = None;
+        // Per chart angle: its least and greatest lifted value, and the
+        // most metres a unit of it is on the side.
+        let mut run = [(f64::INFINITY, f64::NEG_INFINITY, 0.0_f64); 2];
+        for span in breaks.windows(2) {
+            for k in 0..=steps {
+                let t = span[0] + (span[1] - span[0]) * f64::from(k) / f64::from(steps);
+                // A pole has no azimuth, and the side's angles are read on
+                // either side of it.
+                let Some(mut uv) = crate::chart::uv_of(candidate, side(t), Some(file.band()))
+                else {
+                    continue;
+                };
+                if let Some(last) = last {
+                    if periodic_u {
+                        uv.x = period.near(uv.x, last.x);
+                    }
+                    if periodic_v {
+                        uv.y = period.near(uv.y, last.y);
+                    }
+                }
+                last = Some(uv);
+                let jet = candidate.jet(uv.x, uv.y);
+                for ((lo, hi, metres), (x, d)) in
+                    run.iter_mut().zip([(uv.x, jet.du), (uv.y, jet.dv)])
+                {
+                    *lo = lo.min(x);
+                    *hi = hi.max(x);
+                    *metres = metres.max(d.norm());
+                }
+            }
+        }
+        run.into_iter()
+            .zip([periodic_u, periodic_v])
+            .any(|((lo, hi, metres), periodic)| {
+                let over = (hi - lo - period.length()).max(0.0) * metres;
+                periodic && file.read(Reading::RecognizedPeriod, over) != Read::Zero
+            })
+    };
+    let (bu, bv): (Vec<f64>, Vec<f64>) = (ku.breakpoints().collect(), kv.breakpoints().collect());
+    [v0, v1]
+        .into_iter()
+        .any(|v| past(&|u| patch.eval(u, v), &bu, ku.degree()))
+        || [u0, u1]
+            .into_iter()
+            .any(|u| past(&|v| patch.eval(u, v), &bv, kv.degree()))
 }
 
 /// Whether some point of a fixed 3×3 grid per knot-span cell (the cell's
@@ -1627,6 +1700,65 @@ mod review_probes {
         file
     }
 
+    /// A band wound `quarters` quarter turns about `z`, exact, climbing
+    /// `climb` over its whole length: of radius 1 at its low edge and `r1`
+    /// at its high one, 0.5 above.
+    fn wound_band(quarters: usize, climb: f64, r1: f64) -> NurbsSurface<f64> {
+        let n = 2 * quarters + 1;
+        let inner = (1..quarters).flat_map(|k| [k as f64; 2]);
+        let end = [quarters as f64; 3];
+        let ku = [0.0; 3].into_iter().chain(inner).chain(end).collect();
+        let ku = KnotVector::clamped(ku, 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let (s, c) = (core::f64::consts::FRAC_PI_4 * i as f64).sin_cos();
+            let odd = i % 2 == 1;
+            let out = if odd { core::f64::consts::SQRT_2 } else { 1.0 };
+            let z = climb * i as f64 / (n - 1) as f64;
+            for (r, h) in [(1.0, 0.0), (r1, 0.5)] {
+                control.push(Point3::new(r * out * c, r * out * s, z + h));
+                weights.push(if odd {
+                    core::f64::consts::FRAC_1_SQRT_2
+                } else {
+                    1.0
+                });
+            }
+        }
+        NurbsSurface::new(ku, kv, control, weights).unwrap()
+    }
+
+    /// **A band that goes round more than once is promoted to no surface of
+    /// revolution.** Exact bands on a cylinder, climbing as a thread's crest
+    /// does and not, and on a cone: one whole turn is promoted, and a quarter
+    /// more, two and three are not, whichever way the net runs, since the
+    /// kind's chart has one period to image their sides on.
+    #[test]
+    fn a_band_wound_more_than_once_stays_nurbs() {
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        for (what, climb, r1, want) in [
+            ("a helical band", 3.0, 1.0, PromotedKind::Cylinder),
+            ("a cylinder's", 0.0, 1.0, PromotedKind::Cylinder),
+            ("a cone's", 0.0, 1.5, PromotedKind::Cone),
+        ] {
+            for quarters in [2, 4, 5, 8, 12] {
+                let band = wound_band(quarters, climb, r1);
+                for (way, net) in [("as wound", band.clone()), ("turned", band.transposed())] {
+                    let got = recognize(&net, file);
+                    let promoted = match &got {
+                        Recognition::Promoted { kind, .. } => Some(*kind),
+                        _ => None,
+                    };
+                    let want = (quarters <= 4).then_some(want);
+                    assert_eq!(
+                        promoted, want,
+                        "{what}, {quarters} quarters, {way}: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **P9 — the cylinder arm executes at every budget an exact
     /// cylinder meets**, on [`unit_full_cylinder`]: a coarse one, where the
     /// plane certificate still refuses so the selection reaches the
@@ -2179,12 +2311,14 @@ mod review_probes {
         }
     }
 
-    /// **P17 — the headline's conic torus wall promotes at 1e-12**: nine
-    /// conic spans each way at `R = 24`, `r = 6` m. The curvature estimate
-    /// alone sits a few times over the certificate's own floor at this
-    /// scale; the refinement step (`refine_torus`) brings it under 1e-12.
-    #[test]
-    fn p17_the_headline_torus_wall_promotes_at_1e_12() {
+    /// The torus of radii `big_r` and `r` about `y`, exact: `minor` conic
+    /// spans round the tube over its angles, and `major` round the axis over
+    /// its own. With `big_r` zero and the tube's angles a half turn, a ball.
+    fn conic_torus(
+        (big_r, r): (f64, f64),
+        minor: (f64, f64, usize),
+        major: (f64, f64, usize),
+    ) -> NurbsSurface<f64> {
         type Arc = (Vec<((f64, f64), f64)>, Vec<f64>);
         let arc = |a0: f64, a1: f64, n: usize| -> Arc {
             let mut pts = Vec::new();
@@ -2209,9 +2343,8 @@ mod review_probes {
             knots.extend([n as f64; 3]);
             (pts, knots)
         };
-        let (big_r, r) = (24.0, 6.0);
-        let (minor, ku) = arc(0.0, core::f64::consts::PI, 9);
-        let (major, kv) = arc(0.0, core::f64::consts::FRAC_PI_2, 9);
+        let (minor, ku) = arc(minor.0, minor.1, minor.2);
+        let (major, kv) = arc(major.0, major.1, major.2);
         let (mut control, mut weights) = (Vec::new(), Vec::new());
         for &((cx, sx), wm) in &minor {
             for &((ca, sa), wa) in &major {
@@ -2220,13 +2353,49 @@ mod review_probes {
                 weights.push(wm * wa);
             }
         }
-        let patch = NurbsSurface::new(
+        NurbsSurface::new(
             KnotVector::clamped(ku, 2).unwrap(),
             KnotVector::clamped(kv, 2).unwrap(),
             control,
             weights,
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    /// **A wall that goes round just once is still recognized**: a whole
+    /// ball, and a torus whole both ways, each closed on itself.
+    #[test]
+    fn a_whole_ball_and_a_whole_torus_promote() {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let round = (0.0, TAU, 4);
+        for (what, patch, want) in [
+            (
+                "ball",
+                conic_torus((0.0, 1.0), (-FRAC_PI_2, FRAC_PI_2, 2), round),
+                PromotedKind::Sphere,
+            ),
+            (
+                "torus",
+                conic_torus((3.0, 1.0), round, round),
+                PromotedKind::Torus,
+            ),
+        ] {
+            match recognize(&patch, file) {
+                Recognition::Promoted { kind, .. } => assert_eq!(kind, want, "{what}"),
+                other => panic!("the whole {what} promotes: {other:?}"),
+            }
+        }
+    }
+
+    /// **P17 — the headline's conic torus wall promotes at 1e-12**: nine
+    /// conic spans each way at `R = 24`, `r = 6` m. The curvature estimate
+    /// alone sits a few times over the certificate's own floor at this
+    /// scale; the refinement step (`refine_torus`) brings it under 1e-12.
+    #[test]
+    fn p17_the_headline_torus_wall_promotes_at_1e_12() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let patch = conic_torus((24.0, 6.0), (0.0, PI, 9), (0.0, FRAC_PI_2, 9));
         match recognize(&patch, crate::interpret::FileBand::test(1e-12)) {
             Recognition::Promoted { kind, residual, .. } => {
                 assert_eq!(kind, PromotedKind::Torus);

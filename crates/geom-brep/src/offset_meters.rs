@@ -142,7 +142,7 @@ use geom_core::interval::{
 use geom_core::{Band, Bounds, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
-use crate::patch_bound::{Ball, PatchBoundError, PatchCell, patch_cells_refined};
+use crate::patch_bound::{Ball, PatchBoundError, PatchCell, SpanCells, patch_cells_refined};
 #[cfg(test)]
 use crate::recourse::Reading;
 use crate::recourse::{ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
@@ -978,9 +978,12 @@ impl ChartArmCells {
 
     /// **The chart's cells as an edge's contact reads its arm off them**, at
     /// `cut`, and whether a finer cut bounds it more tightly
-    /// ([`Self::finer`]). The one place that says which cuts a chart has: an
-    /// integral chart one, its own count's, whatever is asked; a rational
-    /// chart any, and past each its own count's.
+    /// ([`Self::finer`]). The one place that says which cuts a chart has: a
+    /// rational chart any, and past each its own count's; an integral chart
+    /// two, its span cells each read whole, at whatever bend that says, and
+    /// its own count's, which cuts the ones that say nothing. A twisted wall's
+    /// span cells mostly say little and are dear to cut, and a crossing of
+    /// any size is decided at what they say.
     ///
     /// # Errors
     ///
@@ -989,13 +992,18 @@ impl ChartArmCells {
         net: &geom::surfaces::NurbsSurface<Interval>,
         cut: CellResolution,
     ) -> Result<Self, ChartArmRefusal> {
-        if net.constant_weight().is_some() || cut == CellResolution::Sixteenths {
+        if cut == CellResolution::Sixteenths {
             return Self::at_own_count(net);
         }
-        let held = crate::patch_bound::quotient_span_cells(net)
-            .ok()
-            .and_then(|cells| cells_at(net, &chart_key(net), cut, &cells))
-            .ok_or(ChartArmRefusal::PatchBound)?;
+        if net.constant_weight().is_some() {
+            return Ok(Self {
+                spans: false,
+                finer: Some(CellResolution::Sixteenths),
+                ..Self::at_own_count(net)?
+            });
+        }
+        let chart = SpanCells::of(net).map_err(|_| ChartArmRefusal::PatchBound)?;
+        let held = cells_at(&chart, cut, chart.cells());
         let cells = held.iter().flat_map(|c| c.iter().cloned()).collect();
         Ok(Self {
             finer: Some(CellResolution::Sixteenths),
@@ -1145,7 +1153,8 @@ impl ChartArmCells {
             }
             let pieces = finer
                 .get_or_insert_with(|| FinerCells::of(net))
-                .pieces(net, cell)
+                .as_ref()
+                .and_then(|finer| finer.pieces(cell))
                 .ok_or(ChartArmRefusal::Unbounded)?;
             for piece in pieces.iter() {
                 // A piece lies in its cell, and bends no more.
@@ -1201,31 +1210,32 @@ fn turns_whole(cell: &PatchCell, kappa: f64) -> bool {
 /// cell whose curvature its whole does not bound, or bounds too loosely to
 /// say anything of it (one holding a collapsed side, or too coarse for a
 /// twisted wall), bounds it on the pieces clear of what stops it.
-struct FinerCells {
-    chart: Vec<u64>,
-    cells: Vec<crate::patch_bound::SpanCell>,
+struct FinerCells<'n> {
+    chart: SpanCells<'n>,
+    /// Each span cell by its extents' bits.
+    at: std::collections::HashMap<[u64; 4], (usize, usize)>,
 }
 
-impl FinerCells {
-    fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Self {
-        Self {
-            chart: chart_key(net),
-            cells: crate::patch_bound::quotient_span_cells(net).unwrap_or_default(),
-        }
+impl<'n> FinerCells<'n> {
+    /// `None` where the patch bound refuses the chart's span cells.
+    fn of(net: &'n geom::surfaces::NurbsSurface<Interval>) -> Option<Self> {
+        let chart = SpanCells::of(net).ok()?;
+        let at = chart
+            .cells()
+            .iter()
+            .map(|&(at, u, v)| (Self::extents(u, v), at))
+            .collect();
+        Some(Self { chart, at })
     }
 
-    /// The pieces of the span cell `cell` is, `None` where the patch bound
-    /// refuses them.
-    fn pieces(
-        &self,
-        net: &geom::surfaces::NurbsSurface<Interval>,
-        cell: &PatchCell,
-    ) -> Option<std::rc::Rc<Vec<PatchCell>>> {
-        let &(at, ..) = self
-            .cells
-            .iter()
-            .find(|&&(_, u, v)| u == cell.u && v == cell.v)?;
-        span_cell_cells(net, &self.chart, CellResolution::Quarters, at)
+    fn extents(u: (f64, f64), v: (f64, f64)) -> [u64; 4] {
+        [u.0, u.1, v.0, v.1].map(f64::to_bits)
+    }
+
+    /// The pieces of the span cell `cell` is, `None` where it is none.
+    fn pieces(&self, cell: &PatchCell) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+        let &at = self.at.get(&Self::extents(cell.u, cell.v))?;
+        Some(span_cell_cells(&self.chart, CellResolution::Quarters, at))
     }
 }
 
@@ -1286,7 +1296,7 @@ fn cell_distance(
 
 /// **How finely [`window_normal_turn`] cuts a chart's span cells into
 /// pieces**, the quotient statement's on each
-/// ([`crate::patch_bound::span_cell_quotients_of`]). Each resolution's
+/// ([`crate::patch_bound::SpanCells::cut`]). Each resolution's
 /// cells enclose the chart; a finer one encloses it more tightly, at more
 /// cost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1372,7 +1382,7 @@ enum ArmCells {
 /// it.
 type HeldCells = Option<std::rc::Rc<Vec<PatchCell>>>;
 
-type CellMemo = core::cell::RefCell<crate::memo::Memo<Vec<u64>, HeldCells>>;
+type CellMemo<V> = core::cell::RefCell<crate::memo::Memo<Vec<u64>, V>>;
 
 /// The bytes each memo of a chart's cells holds on a thread: a thousand
 /// or so rational span cells, at 256 [`PatchCell`]s each. The map's own
@@ -1380,22 +1390,25 @@ type CellMemo = core::cell::RefCell<crate::memo::Memo<Vec<u64>, HeldCells>>;
 // work-bound: unspendable — no loop: the size of a memo, past which cells are read again
 const CELLS_ROOM: usize = 256 << 20;
 
-/// An empty memo of [`CELLS_ROOM`]. An entry weighs its key and its cells,
-/// so a chart that refuses, or has one cell, weighs its numbers.
-fn cell_memo() -> CellMemo {
-    core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, |key, cells| {
-        let held = |cells: &std::rc::Rc<Vec<PatchCell>>| {
-            size_of::<(usize, usize, Vec<PatchCell>)>() + cells.capacity() * size_of::<PatchCell>()
-        };
-        size_of::<(Vec<u64>, HeldCells)>()
-            + key.capacity() * size_of::<u64>()
-            + cells.as_ref().map_or(0, held)
-    }))
+/// The bytes of an entry's key and cells.
+fn cells_weight(key: &Vec<u64>, cells: &std::rc::Rc<Vec<PatchCell>>) -> usize {
+    size_of::<(Vec<u64>, HeldCells)>()
+        + key.capacity() * size_of::<u64>()
+        + size_of::<(usize, usize, Vec<PatchCell>)>()
+        + cells.capacity() * size_of::<PatchCell>()
 }
 
 std::thread_local! {
-    static ARM_CELLS: CellMemo = cell_memo();
-    static SPAN_CELL_CELLS: CellMemo = cell_memo();
+    /// A chart's cells: one that refuses weighs its numbers.
+    static ARM_CELLS: CellMemo<HeldCells> =
+        core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, |key, cells| {
+            cells.as_ref().map_or_else(
+                || size_of::<(Vec<u64>, HeldCells)>() + key.capacity() * size_of::<u64>(),
+                |cells| cells_weight(key, cells),
+            )
+        }));
+    static SPAN_CELL_CELLS: CellMemo<std::rc::Rc<Vec<PatchCell>>> =
+        core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, cells_weight));
 }
 
 /// How often this thread bounded a chart's cells whole
@@ -1432,38 +1445,32 @@ fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) 
     })
 }
 
-/// The cells of the span cell `cell` of a chart at `resolution`
-/// ([`crate::patch_bound::span_cell_quotients_of`]), `None` where the
-/// patch bound refuses it: through a bounded thread-local memo keyed by
-/// the chart ([`chart_key`]), the resolution and the span cell, so a span
-/// cell read beside each edge of the chart, at each validation, is cut
-/// once, and one no window meets never is. A pure function of the key
-/// ([`crate::memo`]).
+/// The cells of the span cell `cell` of `chart` at `resolution`
+/// ([`SpanCells::cut`]): through a bounded thread-local memo keyed by what
+/// the cut reads and no more ([`SpanCells::key`]), so a span cell read
+/// beside each edge of the chart, at each validation, is cut once, one no
+/// window meets never is, and an entry's size is one window's, however long
+/// the chart is. A pure function of the key ([`crate::memo`]).
 fn span_cell_cells(
-    net: &geom::surfaces::NurbsSurface<Interval>,
-    chart: &[u64],
+    chart: &SpanCells<'_>,
     resolution: CellResolution,
     cell: (usize, usize),
-) -> HeldCells {
-    let mut key = vec![resolution.splits() as u64, cell.0 as u64, cell.1 as u64];
-    key.extend_from_slice(chart);
-    crate::memo::read(&SPAN_CELL_CELLS, key, || {
-        crate::patch_bound::span_cell_quotients_of(net, resolution.splits(), cell)
-            .ok()
-            .map(std::rc::Rc::new)
+) -> std::rc::Rc<Vec<PatchCell>> {
+    let splits = resolution.splits();
+    crate::memo::read(&SPAN_CELL_CELLS, chart.key(splits, cell), || {
+        std::rc::Rc::new(chart.cut(splits, cell))
     })
 }
 
 /// The cells of each of `at`'s span cells at `resolution`
-/// ([`span_cell_cells`]), `None` where the patch bound refuses one.
+/// ([`span_cell_cells`]).
 fn cells_at<'a>(
-    net: &geom::surfaces::NurbsSurface<Interval>,
-    chart: &[u64],
+    chart: &SpanCells<'_>,
     resolution: CellResolution,
     at: impl IntoIterator<Item = &'a crate::patch_bound::SpanCell>,
-) -> Option<Vec<std::rc::Rc<Vec<PatchCell>>>> {
+) -> Vec<std::rc::Rc<Vec<PatchCell>>> {
     at.into_iter()
-        .map(|&(at, ..)| span_cell_cells(net, chart, resolution, at))
+        .map(|&(at, ..)| span_cell_cells(chart, resolution, at))
         .collect()
 }
 
@@ -1499,8 +1506,8 @@ pub(crate) fn window_normal_turn(
     windows: &[[f64; 4]],
     resolution: CellResolution,
 ) -> Option<f64> {
-    let span_cells = crate::patch_bound::quotient_span_cells(net).ok()?;
-    let chart = chart_key(net);
+    let chart = SpanCells::of(net).ok()?;
+    let span_cells = chart.cells();
     let (crease_u, crease_v) = (
         crease_points(net.knot_values_u()),
         crease_points(net.knot_values_v()),
@@ -1542,7 +1549,7 @@ pub(crate) fn window_normal_turn(
                 u.0 <= u_hi && u.1 >= u_lo && v.0 <= v_hi && v.1 >= v_lo
             };
             let met = span_cells.iter().filter(|&&(_, u, v)| meets(u, v));
-            let cells = cells_at(net, &chart, resolution, met)?;
+            let cells = cells_at(&chart, resolution, met);
             // The largest principal curvature's magnitude, and the
             // largest speeds along each chart direction, over the cells.
             let (mut bend, mut s_u, mut s_v) = (0.0, 0.0, 0.0);
@@ -2187,8 +2194,9 @@ mod tests {
                     high,
                 } = &wall;
                 let lifted = net.included();
-                let (at, ..) = crate::patch_bound::quotient_span_cells(&lifted).unwrap()[0];
-                let cells = crate::patch_bound::span_cell_quotients_of(&lifted, 4, at).unwrap();
+                let chart = SpanCells::of(&lifted).unwrap();
+                let (at, ..) = chart.cells()[0];
+                let cells = chart.cut(4, at);
                 assert_eq!(cells.len(), 16);
                 for cell in &cells {
                     let what = format!(
@@ -2303,8 +2311,9 @@ mod tests {
         let one = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
         let two = [0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
         let read = |net: &NurbsSurface<Interval>, span: usize| {
-            let (at, ..) = crate::patch_bound::quotient_span_cells(net).unwrap()[span];
-            let cells = crate::patch_bound::span_cell_quotients_of(net, 4, at).unwrap();
+            let chart = SpanCells::of(net).unwrap();
+            let (at, ..) = chart.cells()[span];
+            let cells = chart.cut(4, at);
             cells.iter().any(|c| c.divided.is_some())
         };
         assert!(read(&wall(&one, 0, 0.0, 0.0, [0.7; 2]), 0), "one point");
@@ -2433,6 +2442,73 @@ mod tests {
             ChartArmCells::of(&chart(middle, 0.2_f64.next_up())).unwrap();
             assert_eq!(derived(before).1, cuts + 1, "{what}: another chart");
         }
+    }
+
+    /// **A span cell is held by what it reads, however long its chart is.**
+    /// Two charts of eight spans a way, apart in one control point at the
+    /// far corner: the cell at the near corner is cut once for both, and is
+    /// what it reads alone; the cell at the far corner is cut for each. An
+    /// entry of a chart of 64 spans weighs what one of 8 does. Red where the
+    /// key holds the whole chart, where it leaves the control points, the
+    /// knots or the splits out, and where a cell reads past its window.
+    #[test]
+    fn a_span_cell_is_held_by_the_window_it_reads() {
+        let kv = |spans: usize| {
+            let inner = (1..spans).map(|k| k as f64 / spans as f64);
+            let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+            geom_core::spline::KnotVector::clamped(knots, 2).unwrap()
+        };
+        let chart = |spans: usize, last: f64| {
+            let n = spans + 2;
+            let mut control: Vec<_> = (0..n * n)
+                .map(|k| {
+                    let (u, v) = ((k / n) as f64, (k % n) as f64);
+                    geom_core::Point3::new(u, v, 0.1 * (u * u - v))
+                })
+                .collect();
+            control[n * n - 1].z += last;
+            let weights = vec![1.0; n * n];
+            geom::surfaces::NurbsSurface::new(kv(spans), kv(spans), control, weights)
+                .unwrap()
+                .included()
+        };
+        crate::memo::clear(&SPAN_CELL_CELLS);
+        let misses = || crate::memo::counts(&SPAN_CELL_CELLS).1;
+        let before = misses();
+        let quarters = CellResolution::Quarters;
+        for last in [0.0, 0.25] {
+            let net = chart(8, last);
+            let cells = SpanCells::of(&net).unwrap();
+            assert_eq!(cells.cells().len(), 64);
+            let (near, far) = (cells.cells()[0].0, cells.cells()[63].0);
+            let held = span_cell_cells(&cells, quarters, near);
+            assert_eq!(
+                format!("{held:?}"),
+                format!("{:?}", cells.cut(quarters.splits(), near))
+            );
+            span_cell_cells(&cells, quarters, far);
+        }
+        assert_eq!(
+            misses() - before,
+            3,
+            "the near cell once, the far one twice"
+        );
+        let net = chart(8, 0.0);
+        let cells = SpanCells::of(&net).unwrap();
+        let near = cells.cells()[0].0;
+        span_cell_cells(&cells, CellResolution::Eighths, near);
+        // The next span along has the near one's controls moved, and knots
+        // that its end does not repeat.
+        span_cell_cells(&cells, quarters, cells.cells()[1].0);
+        assert_eq!(misses() - before, 5, "another cut, another cell");
+        let weight = |spans: usize| {
+            let net = chart(spans, 0.0);
+            let cells = SpanCells::of(&net).unwrap();
+            crate::memo::clear(&SPAN_CELL_CELLS);
+            span_cell_cells(&cells, quarters, cells.cells()[0].0);
+            crate::memo::weight(&SPAN_CELL_CELLS)
+        };
+        assert_eq!(weight(8), weight(64));
     }
 
     /// **A held chart weighs its cells, and its weights are in its key**:

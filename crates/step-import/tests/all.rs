@@ -89,6 +89,8 @@ mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 mod a_ringed_curved_face_reads_back;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
+#[path = "a_screw_round_trips.rs"]
+mod a_screw_round_trips;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
