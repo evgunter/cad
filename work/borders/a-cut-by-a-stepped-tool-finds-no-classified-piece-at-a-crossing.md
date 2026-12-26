@@ -2,8 +2,9 @@
 id: a-cut-by-a-stepped-tool-finds-no-classified-piece-at-a-crossing
 kind: issue
 title: A cut by a stepped tool refuses its names as a kernel bug: a crossing's edge has no piece the boolean classified
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -38,3 +39,11 @@ the tool, so the crossing stands on a flush pair. The words are
 ## Done when
 
 The three scenes build, with one set of names in every order of the parts.
+
+## Closed
+
+The edge that crosses ran where one part had a rim that the uniting took: the parts still
+have it, and the naming looked rims up on the parts. It now takes a rim only where the
+united tool still has an edge along it, so the edge is the seam of its two faces. The
+three scenes build with one set of names in every order
+(`a_stepped_tools_glued_rim_names_no_edge_of_the_cut`).

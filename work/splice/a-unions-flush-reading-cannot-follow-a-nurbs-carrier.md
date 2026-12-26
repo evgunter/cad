@@ -87,3 +87,10 @@ The operand gate this row calls the reason it is unreachable (`gate_operand_edge
 ## Merged from `a-flush-reading-finds-no-point-on-a-nurbs-member-edge` (2026-12-24, tracker clean-up)
 
 The same want of a parameter in the subtract's and the union's point reading: `emit_topo::Track::offset` places a point by `Curve3::param_near`, which has none for a NURBS carrier, and `None` there means "off the carrier". So every point reads as off a NURBS member edge, and an edge running flush along one is not cited as a piece of it. A certified distance to the piece answers this as well as a parameter would.
+
+## A cut's joined edges, too
+
+A cut whose tool's parts were united reads its edges by the same rule
+(`crates/editor-core/src/names/tool_edges.rs`). Where such an edge is a spline and more
+than one of the parts' edges may be the one it lies on, the cut refuses `FusedToolEdge` or
+`FusedToolPoint`. No scene shows it yet.

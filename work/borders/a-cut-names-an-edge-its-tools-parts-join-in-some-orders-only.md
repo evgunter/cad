@@ -2,8 +2,9 @@
 id: a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only
 kind: issue
 title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -64,3 +65,13 @@ names, and `an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order`
 (`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`) admits no
 refusal. If that changes a name that the three building orders give today, say
 which.
+
+## Closed
+
+Each edge of the cut is read by where it lies along the parts' edges, and never by the
+key that the united tool's edge kept (`crates/editor-core/src/names/tool_edges.rs`). The
+six orders give one set of names. In the scene of this row the three that built keep
+theirs. Lower down, where the block holds any of the stretch between the two bars, the
+edge was named for the L, which does not reach there. It is now the seam of its two walls.
+`an_edge_the_fusing_joined_is_named_by_the_stretch_the_cut_holds` and
+`bars_flush_with_their_plates_edge_are_named_in_every_order` hold it.

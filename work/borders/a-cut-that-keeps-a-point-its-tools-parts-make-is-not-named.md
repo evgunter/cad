@@ -47,6 +47,11 @@ of the tool's edges cross there, and tells it to the coincidence rows only.
 says the same of the crossing vertices of `big − cross`, from reading the
 code. This row takes that point over.
 
+In a probe of 1,130 scenes, 1,470 cuts by assembled tools refuse with this row's words,
+and all of them at a vertex that the union made. Another 21 refused at an edge that the
+union had joined, or at its end. They build
+(`a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only`).
+
 ## Done when
 
 The naming reads the classes that the union read at a point it made. The cut
