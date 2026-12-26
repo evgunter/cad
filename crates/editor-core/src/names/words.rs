@@ -1133,6 +1133,7 @@ fn cuts(seg: &RoleSeg) -> bool {
             | RoleSeg::AtStrut(_)
             | RoleSeg::Between(..)
             | RoleSeg::AtFacing(..)
+            | RoleSeg::Turn(_)
             | RoleSeg::Leg(_)
             | RoleSeg::LegJoint(_)
     )
@@ -1260,6 +1261,10 @@ fn role<'n, 's>(
             facing(*s, at, f, by),
             ", of"
         )),
+        RoleSeg::Turn(to) => one(Sentence::from(match to {
+            super::role::EdgeTurnTo::Convex => "the vertex where the corner turns convex, of",
+            super::role::EdgeTurnTo::Concave => "the vertex where the corner turns concave, of",
+        })),
         RoleSeg::Leg(k) => one(Sentence::from(format!(
             "the sweep's leg {} of",
             u64::from(*k) + 1

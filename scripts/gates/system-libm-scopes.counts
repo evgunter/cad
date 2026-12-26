@@ -8,7 +8,7 @@ crates/editor-core/src/mate/reach.rs 1
 crates/editor-core/src/mate/solve.rs 1
 crates/geom-brep/src/certify.rs 4
 crates/geom-brep/src/chart_singularity.rs 1
-crates/geom-brep/src/contact.rs 5
+crates/geom-brep/src/contact.rs 6
 crates/geom-brep/src/curve_face.rs 1
 crates/geom-brep/src/curve_face/carrier_distance.rs 1
 crates/geom-brep/src/curve_face/circle_torus.rs 2
