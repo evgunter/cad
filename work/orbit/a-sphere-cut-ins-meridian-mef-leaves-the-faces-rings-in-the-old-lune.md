@@ -76,6 +76,23 @@ the shared seam no longer leaves it without a reading: asked of the new lune
 after the mef, it can place each ring. Not tried on the die; the move itself is
 still owed here.
 
+## Read 2026-12-26 (nothing run)
+
+The gap stands: in `apply_cut_ins` (`boolean/ops.rs`) the `body.mef(..)` is
+followed only by the bookkeeping (`pieces`, `divisions`, `edges`), and no
+ring is read or moved.
+The placing the row asks for exists as a ladder: `ChordJoiner::rehome_rings`
+(`crates/topo/src/chord_join.rs`) reads each ring by `path_ring_side`, which
+now climbs from paths to `newf`'s edges (`side_by_paths`: plain, then steered
+detours) to the pieces' width (`LoopLegs::side`), and then places an
+undecided pierce ring by its point (`strut_in_run`).
+What the cut-in would have to answer itself: `path_ring_side` can return
+`RingSide::Tied`, and its doc names a ball cut from pole to pole along its
+seam as the case where two thin pieces tie. `rehome_rings` leaves such a ring
+pending until a later division; `apply_cut_ins` has no joiner and no pending
+list. `path_ring_side` is private to `chord_join`, so a call from the cut-in
+needs a door there. Not read: which answer the die's ring gets.
+
 ## Done
 
 Each ring goes to its piece right after the cut's `mef`, through
@@ -99,3 +116,6 @@ other edges where the cut lies in the seam's own plane.
 - Closing a cut that runs from a hole to itself takes the piece that lies in the
   hole, and not always the new one (`slit::close_cuts`,
   `a_bracket_round_a_wedges_far_face_closes_to_one_face`).
+- What the reading above asks of a tie: no join follows the cut to settle one, so a
+  hole left `RingSide::Tied` refuses typed (`ChordJoiner::finish`). The two pieces of
+  a ball cut once are never both thin, and no scene met it.

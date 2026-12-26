@@ -53,3 +53,14 @@ The files: `prisms_far.py <wave or weights> 4 <degree> 0.3 1e-12 1e-13 <metres>`
 each knot of its two `B_SPLINE_CURVE_WITH_KNOTS` then multiplied by 3, on
 `exch/printed-on-built-review`, in
 `crates/step-import/examples/exch_probe_files/second/`.
+
+## Read 2026-12-26 (nothing run)
+
+Why the rims with knots three times as far apart miss the control-by-control reading:
+`on_built::same_basis` compares the two knot vectors and the weights bit for
+bit, and `same_basis_gap` answers `None` where they differ. A knot vector that is
+the other's under `t → a·t + b` has the same basis functions, and
+`same_basis_gap`'s bound would hold with the trim mapped, where the map is exact
+or its rounding is bounded. That would reach the table's rims without a finer
+`stand_off`, but not a rim on truly other knots (a knot inserted), which is
+still the case that needs the two carriers read about a near point.
