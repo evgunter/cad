@@ -165,5 +165,5 @@ Review: a DUAL concurrent pair; both returned APPROVE-WITH-FIXES with no MAJOR (
 Rows filed:
 - `props-collapse-over-lands-a-nan-window-on-the-first-span` (closed: superseded by this row);
 - `work/quad/piece-monotone-span-drops-a-refused-step-through-f64-min`;
-- `work/chord/nurbs-cell-bounds-cert-drops-a-nan-vertex-and-lands-a-nan-end-on-the-first-cell`;
+- `work/tesslane/nurbs-cell-bounds-cert-drops-a-nan-vertex-and-lands-a-nan-end-on-the-first-cell`;
 - `work/ssiedge/chart-sweep-cells-carry-f64-pairs-and-mint-a-window-per-reading` (the SSI sweeps' own cell type still holds `f64` pairs).
