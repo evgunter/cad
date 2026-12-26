@@ -307,9 +307,11 @@ fn wired() -> (
         "a Sweep whose profile is a body",
         Owes::EditDoor(VarKind::Body, SlotKind::Is(VarKind::Profile)),
         Node::Sweep {
-            profile: body.into(),
-            path: path.into(),
-            heading: ang(0.0),
+            section: body.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: ang(0.0),
+            },
         },
         body,
     );
