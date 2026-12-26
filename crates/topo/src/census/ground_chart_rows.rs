@@ -301,13 +301,16 @@ fn a_chart_is_read_beside_a_pole_or_a_crease_and_not_on_it() {
     points.extend(rim.map(|(x, y, _)| P::new(x, y, 0.0)));
     let weights = [rim.map(|r| r.2), rim.map(|r| r.2)].concat();
     let pole = NurbsSurface::new(clamped(1, 1), clamped(2, 1), points, weights).unwrap();
-    // A rational roof with its ridge at `u = 1/2`.
+    // A rational roof with its ridge at `u = 1/2`, and a smooth knot past it.
     let mut points = Vec::new();
-    for (x, z) in [(0.0, 0.0), (0.5, 0.2), (1.0, 0.0)] {
-        points.extend([0.0, 1.0].map(|y| P::new(x, y, z)));
+    for x in [0.0, 0.25, 0.5, 0.625, 0.875, 1.0_f64] {
+        points.extend([0.0, 1.0].map(|y| P::new(x, y, -0.4 * (x - 0.5).abs())));
     }
-    let weights = vec![1.0, 1.0, 1.2, 1.2, 1.0, 1.0];
-    let roof = NurbsSurface::new(clamped(1, 2), clamped(1, 1), points, weights).unwrap();
+    let mut weights = vec![1.0; 12];
+    (weights[4], weights[5]) = (1.2, 1.2);
+    let along = vec![0.0, 0.0, 0.0, 0.5, 0.5, 0.75, 1.0, 1.0, 1.0];
+    let along = KnotVector::clamped(along, 2).unwrap();
+    let roof = NurbsSurface::new(along, clamped(1, 1), points, weights).unwrap();
     let read = |chart: &NurbsSurface<f64>, u: f64| {
         let points = vec![Point2::new(u, 0.5), Point2::new(1.0, 0.5)];
         let image = Pcurve::General(Arc::new(
@@ -315,9 +318,9 @@ fn a_chart_is_read_beside_a_pole_or_a_crease_and_not_on_it() {
         ));
         Sheet::on_chart(chart, &image, (chart.eval(u, 0.5), 0.0), band()).is_some()
     };
-    for (what, chart, at) in [("a pole", &pole, 0.0), ("a crease", &roof, 0.5)] {
+    for (what, chart, at, by) in [("a pole", &pole, 0.0, 0.2), ("a crease", &roof, 0.5, 0.4)] {
         assert!(!read(chart, at), "{what}");
-        assert!(read(chart, at + 0.2), "beside {what}");
+        assert!(read(chart, at + by), "beside {what}");
     }
 }
 
