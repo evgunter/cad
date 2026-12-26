@@ -4,22 +4,26 @@
 //!
 //! # What it holds, and the one read
 //!
-//! A [`UnitVec3`] holds its vector as it was given or computed, of any
-//! length, and means the unit vector along it. [`UnitVec3::get`] is the
-//! only way to that vector: it divides by the length
-//! ([`Real::unit_along`]). So nothing claims that three numbers are unit,
-//! nothing measures how far from unit they are, and an operation that
-//! moves a direction stores the image it computed. Per scalar the read
-//! answers:
+//! A [`UnitVec3`] is a vector over its length, or the image of one under
+//! an isometry: every way in divides ([`Real::unit_along`]), or moves a
+//! direction and stores the image it computed. So what it holds is a unit
+//! vector over the reals, and nothing measures how far its numbers stand
+//! from one: [`UnitVec3::get`], the only way to them, answers the unit
+//! vector nearest them ([`Real::nearest_unit`]). Per scalar:
 //!
-//! - at `f64`, the vector over its length;
-//! - at `Interval`, each component's range over the stored box, found at
-//!   two of its corners, which is narrower than the quotient of the
-//!   component's box by the length's;
+//! - at `f64`, making divides, and the read divides again what a move
+//!   rounded;
+//! - at `Interval`, making gives each component's range over the vector's
+//!   box, found at two of its corners, which is narrower than the quotient
+//!   of the component's box by the length's; a move's box holds the image
+//!   of each member, and the read is the box;
 //! - at a dual or a form in symbols, the base scalar's value over the
-//!   plain quotient's derivative or form.
+//!   held vector's own derivative or form. So a direction that a motion
+//!   turned keeps the form of the turned vector, with no root of its
+//!   length, which the symbolic tier cannot fold to one: it does not know
+//!   a frame's axes orthonormal.
 //!
-//! A vector with no direction, zero or not finite, reads as poison (the
+//! A vector with no direction, zero or not finite, is held as poison (the
 //! totality policy's NaN or NaI, which the predicate layer catches).
 //!
 //! # The mints
@@ -37,7 +41,9 @@
 //!   `None` where the numbers name no direction.
 //! - A direction moved: [`RigidMotion::turn`](super::RigidMotion::turn)
 //!   and [`Reflection::turn`](super::Reflection::turn) store the image of
-//!   the stored vector. No door takes a bare matrix, so no map that shears
+//!   the stored vector, [`RigidMotion::swing`](super::RigidMotion::swing)
+//!   one frame's combination of its axes, and a frame hands out an axis as
+//!   it stores it. No door takes a bare matrix, so no map that shears
 //!   reaches a direction.
 //! - `-u`, [`UnitVec3::reversed`], [`UnitVec3::turned_toward`] and
 //!   [`UnitVec3::signed_permutation`]: exact at every scalar.
@@ -48,10 +54,10 @@
 //! constructor under their own funnel names and map its refusals onto
 //! theirs.
 //!
-//! **A direction crosses scalars as its three numbers do** (its record
-//! map's walk): a lift that keeps each number's point keeps the direction,
-//! and at `Interval` the read then encloses the unit vector along the
-//! lifted numbers.
+//! **A direction crosses scalars by its record map's walk**: its numbers
+//! as they are between two scalars of one [`Witness`](crate::Witness)
+//! kind, and from `f64` to `Interval` the unit vector along them, enclosed
+//! ([`Real::enclose_unit`]).
 //!
 //! # What is NOT this type
 //!
@@ -70,8 +76,8 @@ use crate::predicate::{ArmEnds, Band, Decide, Indeterminate, Lever, Margin, Sign
 use crate::real::{Real, is_finite_length};
 
 /// **A direction that cannot be read unnormalized** ([module
-/// docs](self)): the field is private and [`UnitVec3::get`] divides by its
-/// length, so a plane normal or an axis direction held here reads unit as
+/// docs](self)): the field is private and every way in divides by the
+/// length or moves a direction, so a plane normal or an axis direction held here reads unit as
 /// a property of the TYPE, not of the caller's diligence, and it stays so
 /// after it is copied back out of whatever structure holds it.
 ///
@@ -349,26 +355,34 @@ impl UnitVec3<f64> {
 }
 
 impl<T: Real> UnitVec3<T> {
-    /// **The unit vector**: the stored one over its length
-    /// ([`Real::unit_along`]), the only way to the direction's numbers.
-    /// Poison where the stored vector is zero or not finite.
+    /// **The unit vector**: the one nearest the stored numbers
+    /// ([`Real::nearest_unit`]), the only way to them. Poison where the
+    /// direction was made along none.
     #[must_use]
     pub fn get(self) -> Vec3<T> {
-        let [x, y, z] = T::unit_along([self.0.x, self.0.y, self.0.z]);
+        let [x, y, z] = T::nearest_unit([self.0.x, self.0.y, self.0.z]);
         Vec3::new(x, y, z)
     }
 
-    /// The vector as made, of any length: for an operation that moves it
-    /// and stores the image, and for the constructions that take its
-    /// length out themselves (a frame's squaring).
+    /// The numbers as stored: for an operation that moves them and stores
+    /// the image, and for the constructions that take their length out
+    /// themselves (a frame's squaring).
     pub(in crate::linalg) fn stored(self) -> Vec3<T> {
         self.0
     }
 
-    /// **Whether `other` is stated by the same numbers**, each pair read
-    /// by `same`: a comparison of what is held, for a reader that asks
-    /// whether two records are one. Two statements of one direction at two
-    /// lengths are not the same by it.
+    /// **An isometry's image of a direction, or a frame's axis**, stored as
+    /// computed: `v` is a unit vector over the reals because the caller's
+    /// map keeps length. Reachable from this module's siblings alone, whose
+    /// types hold the isometries ([`RigidMotion`](super::RigidMotion),
+    /// [`Reflection`](super::Reflection)).
+    pub(in crate::linalg) fn image(v: Vec3<T>) -> Self {
+        Self(v)
+    }
+
+    /// **Whether `other` is held as the same numbers**, each pair read
+    /// by `same`: a comparison of what is stored, for a reader that asks
+    /// whether two records are one.
     #[must_use]
     pub fn states_as(self, other: Self, same: impl Fn(T, T) -> bool) -> bool {
         let (a, b) = (self.0, other.0);
@@ -386,13 +400,14 @@ impl<T: Real> UnitVec3<T> {
         self.get().orthonormal_basis()
     }
 
-    /// **The direction along `v`**, nothing decided: `v` is held as given.
-    /// A `v` with no direction, zero or not finite, reads as poison
-    /// ([`UnitVec3::get`]). A construction that can decide its direction
-    /// decides it ([`UnitVec3::new`]).
+    /// **The direction along `v`**, a vector of any length over it
+    /// ([`Real::unit_along`]), nothing decided. A `v` with no direction,
+    /// zero or not finite, is poison. A construction that can decide its
+    /// direction decides it ([`UnitVec3::new`]).
     #[must_use]
     pub fn along(v: Vec3<T>) -> Self {
-        Self(v)
+        let [x, y, z] = T::unit_along([v.x, v.y, v.z]);
+        Self(Vec3::new(x, y, z))
     }
 
     /// **A test's fixture direction built at `U`**, every component
@@ -405,11 +420,18 @@ impl<T: Real> UnitVec3<T> {
     }
 
     /// **This direction at another scalar** (its record map's walk), `f`
-    /// a lift that keeps each component's point: the stored numbers, each
-    /// through `f`.
+    /// a lift that keeps each component's point: carried as it is between
+    /// two scalars of one
+    /// [`Witness`](crate::Witness) kind, and from `f64` to `Interval`
+    /// the unit vector nearest the stored one, enclosed
+    /// ([`Real::enclose_unit`]). Across kinds into any other target there
+    /// is no read (the module docs): it fails a debug assertion, and a
+    /// release build answers the direction poisoned.
     #[must_use]
     pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec3<U> {
-        UnitVec3(self.0.map(f))
+        let v = self.0.map(f);
+        let [x, y, z] = walked_unit::<T, U>([v.x, v.y, v.z]);
+        UnitVec3(Vec3::new(x, y, z))
     }
 
     /// The exact `x̂`, unit as its literal bits at every scalar that
@@ -463,8 +485,7 @@ impl<T: Decide> UnitVec3<T> {
     /// The decision itself — finiteness first, then underflow, then
     /// which side of zero the length lies on — is
     /// [`decide_unit_direction`]; the three questions and the reason for
-    /// their order are documented there. `v` is held as given, whatever
-    /// its length. `site` is the K funnel name the caller owns the value
+    /// their order are documented there. `site` is the K funnel name the caller owns the value
     /// under, exactly as for [`decide_unit_direction`].
     ///
     /// # Errors
@@ -475,7 +496,7 @@ impl<T: Decide> UnitVec3<T> {
     /// a decided-zero one, [`UnitVec3Error::Escalated`] on an in-band
     /// one.
     pub fn new(v: Vec3<T>, site: impl Names, band: Band) -> Result<Self, UnitVec3Error> {
-        decide_unit_direction(v, site, band).map(|_| Self(v))
+        decide_unit_direction(v, site, band).map(|_| Self::along(v))
     }
 
     /// **The direction along `v`, its length decided levered at an `f64` arm**:
@@ -505,7 +526,7 @@ impl<T: Decide> UnitVec3<T> {
             return Err(UnitVec3Error::NonFiniteLength);
         }
         decide_direction_by(v, site, band, |v| Margin::levered_between(v.norm(), arm))
-            .map(|_| Self(v))
+            .map(|_| Self::along(v))
     }
 
     /// **The deciding constructor for a dimensionless vector**: a
@@ -550,7 +571,7 @@ impl<T: Decide> UnitVec3<T> {
             Err(source) => return Err(LeveredUnitError::Arm(Some(source.erased()))),
         }
         decide_direction_by(v, site, band, |v| Margin::levered(v.norm(), arm))
-            .map(|_| Self(v))
+            .map(|_| Self::along(v))
             .map_err(LeveredUnitError::Direction)
     }
 }
@@ -584,7 +605,7 @@ impl<T: Real> UnitVec3<T> {
                 .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
         };
         if finite(len) && finite(v.x) && finite(v.y) && finite(v.z) {
-            (Self(v), len)
+            (Self::along(v), len)
         } else {
             (Self::poisoned(), crate::poison())
         }
@@ -611,12 +632,11 @@ impl<T: Real> UnitVec3<T> {
 impl UnitVec3<f64> {
     /// **The direction a file's three numbers name**, or `None` where they
     /// name none: a component that is not finite, or a square length that
-    /// is zero or not finite. `v` is held as given, whatever its length,
-    /// so what the file states is what the direction holds.
+    /// is zero or not finite.
     #[must_use]
     pub fn stated(v: Vec3<f64>) -> Option<Self> {
         let square = v.dot(v);
-        (square.is_finite() && square > 0.0).then_some(Self(v))
+        (square.is_finite() && square > 0.0).then(|| Self::along(v))
     }
 }
 
@@ -639,9 +659,9 @@ impl UnitVec3<f64> {
     }
 }
 
-/// **A plane direction's components walked from `T` to `U`**
-/// ([`UnitVec2`](super::UnitVec2), its third component zero), `c` each
-/// component's image under the walk. Carried as they are between two
+/// **A unit's components walked from `T` to `U`**, `c` each
+/// component's image under the walk: this type's, and
+/// [`UnitVec2`](super::UnitVec2)'s with its third component zero. Carried as they are between two
 /// scalars of one [`Witness`](crate::Witness) kind; from `f64` to
 /// `Interval` the unit nearest the stored one, enclosed
 /// ([`Real::enclose_unit`]), the box
@@ -1386,15 +1406,13 @@ mod stored_rows {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
     }
 
-    /// **A stated direction is any three finite numbers with a length**,
-    /// held as given: a chord five long reads `(0.6, 0, 0.8)` and holds
-    /// `(3, 0, 4)`. The zero vector and numbers that are not finite name
+    /// **A stated direction is any three finite numbers with a length**: a
+    /// chord five long reads `(0.6, 0, 0.8)`. The zero vector and numbers that are not finite name
     /// none.
     #[test]
     fn a_stated_direction_is_any_vector_with_a_length() {
         let v = Vec3::new(3.0, 0.0, 4.0);
         let d = UnitVec3::stated(v).expect("a chord names a direction");
-        assert_eq!(bits(d.stored()), bits(v), "held as given");
         assert_eq!(bits(d.get()), bits(Vec3::new(0.6, 0.0, 0.8)), "read unit");
         for (what, v) in [
             ("the zero vector", Vec3::new(0.0, 0.0, 0.0)),
@@ -1462,11 +1480,10 @@ mod stored_rows {
         }
     }
 
-    /// **A direction crosses scalars as its three numbers do**: at
-    /// `Interval` the read encloses the `f64` one within `4ε`, and into a
-    /// dual it is a constant.
+    /// **A direction's lift, per target**: at `Interval` it encloses the
+    /// `f64` read within `4ε`, and into a dual it is a constant.
     #[test]
-    fn a_direction_crosses_as_its_numbers() {
+    fn a_direction_lifts_to_its_enclosure_and_to_a_constant() {
         let d = UnitVec3::stated(Vec3::new(1.0, -2.0, 3.5)).unwrap();
         let read = d.get();
         let at = d.included::<Interval>().get();

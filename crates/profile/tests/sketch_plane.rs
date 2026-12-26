@@ -126,9 +126,9 @@ fn the_frame_accessors_read_back_exactly_what_from_frame_wrote() {
     assert_eq!(vc(plane.normal().get()), normal(&plane));
 
     // The accessors are the frame's own three axes and its origin.
-    assert_eq!(vc(plane.frame().linear().c0), vc(frame.frame().linear().c0));
-    assert_eq!(vc(plane.frame().linear().c1), vc(frame.frame().linear().c1));
-    assert_eq!(vc(plane.normal().get()), vc(frame.frame().linear().c2));
+    assert!(plane.u().is_exactly(frame.u()));
+    assert!(plane.v().is_exactly(frame.v()));
+    assert!(plane.normal().is_exactly(frame.w()));
     assert!(plane.bit_eq(&SketchPlane::from_frame(frame)));
 }
 

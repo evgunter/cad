@@ -435,15 +435,15 @@ mod held {
 
     impl<T: Real> Axes<T> {
         pub(super) fn u(self) -> UnitVec3<T> {
-            UnitVec3::along(self.u)
+            UnitVec3::image(self.u)
         }
 
         pub(super) fn v(self) -> UnitVec3<T> {
-            UnitVec3::along(self.v)
+            UnitVec3::image(self.v)
         }
 
         pub(super) fn w(self) -> UnitVec3<T> {
-            UnitVec3::along(self.w)
+            UnitVec3::image(self.w)
         }
 
         /// The three as columns, as they are stored.
@@ -1210,7 +1210,7 @@ impl<T: Real> RigidMotion<T> {
     /// image stored as computed.
     #[must_use]
     pub fn turn(self, d: UnitVec3<T>) -> UnitVec3<T> {
-        UnitVec3::along(self.linear() * d.stored())
+        UnitVec3::image(self.linear() * d.stored())
     }
 
     /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
@@ -1227,7 +1227,7 @@ impl<T: Real> RigidMotion<T> {
     #[must_use]
     pub fn swing(self, c: T, s: T) -> UnitVec3<T> {
         let axes = self.linear();
-        UnitVec3::along(axes.c2 * c + axes.c0 * s)
+        UnitVec3::image(axes.c2 * c + axes.c0 * s)
     }
 
     /// The identity motion: the world xy frame at the coordinate

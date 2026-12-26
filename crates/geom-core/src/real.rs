@@ -1060,8 +1060,8 @@ pub trait Real:
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];
 
-    /// **The unit vector along `v`**, `v/|v|` of a `v` of any length: the
-    /// one read of a stored direction ([`UnitVec3::get`](crate::UnitVec3::get)).
+    /// **The unit vector along `v`**, `v/|v|` of a `v` of any length:
+    /// how a direction is made ([`UnitVec3::along`](crate::UnitVec3::along)).
     /// At a value scalar the plain quotient, read at an exact power of two
     /// that keeps the squares in the format. At an enclosure each
     /// component's own range over the box: `x/√(x² + q)`, `q` the other

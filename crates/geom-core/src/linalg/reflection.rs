@@ -56,10 +56,9 @@ impl<T: Real> Reflection<T> {
 
     /// **`direction` reflected**: its stored vector through the linear
     /// part, as [`RigidMotion::turn`](super::RigidMotion::turn) carries one
-    /// through a rotation. The image points where the plane's mirror does,
-    /// for whatever length the vector has, so nothing is measured.
+    /// through a rotation.
     #[must_use]
     pub fn turn(&self, direction: UnitVec3<T>) -> UnitVec3<T> {
-        UnitVec3::along(self.map.linear * direction.stored())
+        UnitVec3::image(self.map.linear * direction.stored())
     }
 }
