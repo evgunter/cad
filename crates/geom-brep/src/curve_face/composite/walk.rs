@@ -1697,7 +1697,7 @@ fn side_unshown(refusal: &CompositeRefusal) -> bool {
     let row = CompositeRead::BracketSide.erased();
     match refusal {
         CompositeRefusal::Unsettled(Unsettled::Meter { row: read }) => *read == row,
-        CompositeRefusal::Escalated(diag) => diag.predicate == Some(row),
+        CompositeRefusal::Escalated(diag) => diag.predicate == row,
         _ => false,
     }
 }
