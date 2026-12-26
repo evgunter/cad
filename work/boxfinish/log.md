@@ -7537,3 +7537,32 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11693** (face names) lands before the ring stack (PRs 11156, 11167,
   11263): together they lose nothing on the wedge series, and over a box
   it refuses nothing that main certifies.
+
+## 2026-12-26 (20:38Z)
+
+- **Merged**: PR 11723. On a cylinder, a path up a ruling that turns by
+  nothing is the ruling alone, with no arc whose way round is the sign of
+  a rounding. The bell on a stepped rod still leaves one leaf undecided:
+  the cuts that make the step leave `SectorUnaskedRead::DividerSection`
+  open (row `a-cut-that-leaves-a-step-in-a-rods-wall-leaves-its-divider-section-open-over-a-box`).
+- **PR 11728** mends two reds of main in `sweep` (a fixture's system-libm
+  calls, and a row over the time bar), both from SHELL's merges of today.
+- **The ring stack** (PRs 11156, 11167, 11263) is read whole and held:
+  `verbs_shell::an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door`
+  passes on main and names another cause on the second and third heads. A
+  change of the edges' order alone would not block it; a changed body would.
+  A red put down to main is run on plain main before it is believed.
+- **One section for one wall** (a section read once for each pair of
+  walls, and held) is read whole at 73a7c2c804f and right. It merges with
+  SHELL's open conics next.
+- **The folds of arcsine and arctangent** go in as plain rules with a
+  dial, and no ladder: no document that main certifies grows by more than
+  3 %, and two dies shrink by 12 % and 21 %.
+- **The incidence walk after a refusal** (a loft, 4 GB) becomes a choice of
+  its reader: not shown, unless the refusal's kind depends on its answer.
+  It is a small PR after the loft's cut level.
+- **`two-meetings-of-one-stretch-…`** goes to P2, with PR 11671.
+- **PR 11726** settles two slow reds about a body on a rod's cap. In one the
+  row was wrong and the kernel right. In the other a reference that was
+  read in band stays open though the next one answers (PR 10991); that goes
+  to ATTEMPTS.
