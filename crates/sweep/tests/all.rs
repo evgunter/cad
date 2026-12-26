@@ -146,6 +146,8 @@ mod a_cut_by_a_curved_seat_refuses_its_material;
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
+#[path = "a_described_edge_leaves_no_stale_row.rs"]
+mod a_described_edge_leaves_no_stale_row;
 #[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
 mod a_drafted_edge_trimmed_past_its_touch;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
@@ -268,8 +270,6 @@ mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
 mod a_plane_splits_a_loft;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
-#[path = "a_described_edge_leaves_no_stale_row.rs"]
-mod a_described_edge_leaves_no_stale_row;
 #[path = "a_plane_through_a_lofts_edges_halves_it.rs"]
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
