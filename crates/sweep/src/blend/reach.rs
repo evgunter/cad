@@ -4192,6 +4192,22 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             reaches.extend(turn_reach(body, t, [a, b])?);
         }
     }
+    // At a corner patch the two rims' walls bound their bands as at a turn;
+    // what goes past the bands' ends there is the patch's ([`corner_reach`]).
+    for c in rounds {
+        let here = at(c.vertex);
+        let [e, f] = c.turn.meet.trihedron.edges;
+        let of = |e: EdgeKey| here.iter().map(|(_, l)| *l).find(|l| l.edge() == e);
+        let (Some(a), Some(b)) = (of(e), of(f)) else {
+            return Err(disagrees(
+                EntityId::Vertex(c.vertex),
+                "a round corner's vertex does not end its two rims",
+            ));
+        };
+        if points_out(body, &c.turn, a.convexity)? {
+            walls.extend(walls_near(body, &c.turn, [a, b])?);
+        }
+    }
     let sections = section_vertices(body, chains)?;
     for (ci, link) in &all {
         let (carrier, t0, t1) = carrier_of(body, link.edge())?;

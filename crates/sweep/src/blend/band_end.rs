@@ -243,6 +243,8 @@ pub struct RoundCorner<T: Real> {
     pub walls: [(FaceKey, Point3<T>); 2],
     /// The ball's centre at rest.
     pub centre: Point3<T>,
+    /// The turn that the two rims make there without the third edge.
+    pub turn: Turn<T>,
 }
 
 /// **A mixed corner predicate 6 admitted with all three edges

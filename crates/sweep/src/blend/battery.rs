@@ -2947,6 +2947,7 @@ fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
         foot: turn.meet.crossing,
         walls: [foot(a)?, foot(b)?],
         centre,
+        turn,
     }))
 }
 
