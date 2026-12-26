@@ -142,6 +142,9 @@ fn a_shape_stated_over_again_is_said() {
     says(&of_faces, &[(931, Some(940), Restated)]);
     let solid = format!("#940 = SHAPE_REPRESENTATION_WITH_PARAMETERS('',(#{SOLID}),#{CONTEXT});");
     says(&solid, &[(SOLID, Some(940), Restated)]);
+    // Once, though two representations hold it.
+    let twice = format!("{solid}\n{}", solid.replace("#940", "#941"));
+    says(&twice, &[(SOLID, Some(940), Restated)]);
 }
 
 /// A tessellation is of a shape that was read where a link says so, on the
@@ -304,6 +307,22 @@ fn a_part_used_more_often_than_it_is_placed_refuses() {
         let both = uses(2) + &place(800, links[0]) + &place(810, links[1]);
         let (cubes, said) = import(&beside(&both)).unwrap();
         assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]), "{links:?}");
+    }
+    // A part whose own representation is equated to the one with its solid.
+    let text = beside(
+        &(uses(2)
+            + "\
+#720 = SHAPE_REPRESENTATION('',(#11),#187);
+#721 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#720,#36);"),
+    );
+    let own = "SHAPE_DEFINITION_REPRESENTATION(#30,#36)";
+    assert_eq!(text.matches(own).count(), 1);
+    match import(&text.replace(own, "SHAPE_DEFINITION_REPRESENTATION(#30,#720)")) {
+        Err(StepImportError::UsesUnplaced {
+            id: 700, part: 31, ..
+        }) => {}
+        Err(other) => panic!("{}", other.render()),
+        Ok(_) => panic!("two uses and no placement"),
     }
     // A sub-assembly with no shape of its own, used twice.
     let nested = "\
