@@ -12335,7 +12335,7 @@ mod tests {
                 margin,
                 terminal_sliver: false,
                 band: Band::linear(Tol::witness()).unwrap(),
-                predicate: None,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         let surface = CertCheck::SurfaceResidual {

@@ -931,7 +931,7 @@ fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
     if tol.eps() >= 1e-6 && past > 0.0 {
         Want::Refuses("which side the base rim leaves the rod's wall on", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(topo::BoundSideRead::SectorSideCurved.erased())
+                diag.predicate == topo::BoundSideRead::SectorSideCurved.erased()
             })
         })
     } else if tol.eps() >= 1e-6 {
