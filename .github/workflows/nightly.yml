@@ -137,6 +137,12 @@ jobs:
         run: cargo run -p stl --example export_acceptance -- target/stl-acceptance
       - name: admesh check (watertight/manifold, no repair accepted)
         run: scripts/check_admesh.sh target/stl-acceptance
+      # Here because this job is short and already runs one. The PR's clippy
+      # sees the examples with every feature on, so one that needs a feature
+      # and does not say so in `required-features` reds only here.
+      - name: every example compiles at default features
+        if: '!cancelled()'
+        run: cargo check --workspace --examples
   viewer-toolkit:
     name: viewer app feature (eframe + wgpu)
     runs-on: ubuntu-latest
@@ -171,8 +177,7 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       # The ci profile for its junit report and fail-fast = false; its default
-      # filter (the slow set) is ignored, so every viewer test runs. No
-      # `--tests`: this is where viewer's examples are linked.
+      # filter (the slow set) is ignored, so every viewer test runs.
       - name: viewer app-feature rows (chrome + gpu pipeline smoke)
         if: '!cancelled()'
         run: |
@@ -627,9 +632,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     # The build is CPU-bound on 4 cores, so its time moves with the runner's
-    # speed by up to 1.65x night to night: 111 min on 2026-12-25 and 185 on
-    # 12-26, with the examples still in it. The limit sits past the slowest
-    # runner's build; a hosted job may run 360.
+    # speed: 111 min one night and 185 the next (2026-12-25 and 12-26). A
+    # timeout leaves every eps leg without a run; a hosted job may run 360.
     timeout-minutes: 240
     outputs:
       archived: ${{ steps.upload.outcome == 'success' }}
@@ -687,18 +691,17 @@ jobs:
             done
           done >> "$CARGO_HOME/config.toml"
           cat "$CARGO_HOME/config.toml"
-      # scripts/capped-build.sh says why. Measured here: uncapped, the peak
+      # `--tests`: without it cargo also builds the workspace's examples,
+      # which no test runs and which were a seventh of this build's work
+      # (work/vigil/log.md, 2026-12-26). The watertight job checks them.
+      #
+      # Capped: scripts/capped-build.sh says why. Measured here: uncapped, the peak
       # left 500 MB available with 8 to 12 GB of swap in use, with
       # editor-core/all at 8.7 GB, sweep/all at 4 to 7 GB and editor-core's
       # own harness at 4 to 5 GB (2026-12-16). Capped at 12 GB, on dispatched
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
-      #
-      # `--tests`: without it cargo also builds every package's examples,
-      # which no test runs. They were 13 to 15% of this build's rustc time
-      # (nightlies of 2026-12-23 to 12-26, by the sampler's lines). The
-      # all-features job links them, and the viewer job links viewer's.
       - name: build and archive every test binary
         id: build
         run: |
@@ -1048,8 +1051,6 @@ jobs:
           ')
           echo "features: $features"
           echo "list=$features" >> "$GITHUB_OUTPUT"
-      # No `--tests` here: this job and the viewer job are where the
-      # workspace's examples are linked.
       # `cargo test --no-run` is the build nextest itself asks cargo for, so
       # the suite step rebuilds nothing; `nextest run --no-run` would also
       # list every binary, and a listing that blocks would read as the build.

@@ -57,4 +57,4 @@ seeding it leaves viewer's two featureless examples to the nightly, whose
 archive still builds every example.
 
 Since 2026-12-26 the nightly's archive leaves the examples out too, and its
-all-features and viewer jobs are what link them (`work/vigil/log.md`).
+watertight job runs `cargo check --workspace --examples` instead.

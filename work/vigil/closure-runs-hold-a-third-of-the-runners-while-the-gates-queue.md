@@ -165,8 +165,5 @@ its first hours, and a quiet one: half the runs of the window above.
 
 ## Closed: 2026-12-26
 
-The scheduled nightly's alarm (run 51902506956) read 16.4 minutes at the median,
-p90 32.5, over 199 runs that did work in 24 hours, every draft in them labelled
-and left out. That is under its 20. The 24 hours to 12-26 18:28Z, a busier day,
-read 19.3 (p90 53.3, 288 runs), so the margin is thin: the alarm says when it is
-gone, and the repo's own 15-minute bar is not met by this.
+The scheduled nightly's alarm is green, at 16.4 minutes: `a-pr-gate-runs-twenty-minutes-before-any-queue`
+has the reading.

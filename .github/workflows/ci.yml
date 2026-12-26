@@ -553,8 +553,7 @@ jobs:
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
       # `--tests` on every nextest call: without it cargo also links each
       # package's examples, which nextest never runs. Clippy checks them on the
-      # PR (--all-targets), and the nightly's all-features and viewer jobs
-      # link them.
+      # PR (--all-targets), and the nightly checks them at default features.
       - name: build
         id: build
         run: cargo nextest run --tests --no-run --profile ci ${{ matrix.scope }}
