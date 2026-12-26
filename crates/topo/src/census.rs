@@ -16488,19 +16488,33 @@ fn off_plane_at<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, s: T) -> T {
 /// side nowhere. Any other is read where the face's boundary cuts it
 /// ([`rests_in_planar_face`]), which reads an end in band again, and refuses on
 /// it where it has to.
+///
+/// An edge on the plane whole is read otherwise there: all its cells count, and
+/// one of them unread refuses, where the first held cell answers for any other.
+/// So over a box, an end that some member has on the plane, and the box does not
+/// show there, goes on the record, unless the other end is shown off it.
 fn on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> OnPlane {
     let ends = [e.p0, e.p1].map(|p| {
         k_stats::one_sided(
             CensusRead::ConfirmEdgeFace,
             Margin::of(geom::plane_offset(f.origin, f.normal, p)),
             band,
-            "an edge not shown whole on the plane or off it is read between its cuts",
+            "a proof that an edge off the plane at both ends, on one side, has no cell on it \
+             between its cuts; one on it whole asks `answers`",
         )
     });
-    let on = match ends.each_ref().map(k_stats::OneSided::shows) {
+    let on = match ends.each_ref().map(|end| end.prunes(SizedPass::AnySign)) {
         [Some(Sign::Zero), Some(Sign::Zero)] => OnPlane::Whole,
         [Some(a), Some(b)] if a == b => OnPlane::Nowhere,
-        _ => return OnPlane::Parted,
+        shown => {
+            // An end shown off the plane leaves no member on it whole.
+            if !shown.into_iter().flatten().any(|side| side != Sign::Zero) {
+                for end in ends {
+                    let _ = end.answers(SizedPass::Zero);
+                }
+            }
+            return OnPlane::Parted;
+        }
     };
     for end in ends {
         // On the record: the answer rests on both.
@@ -16555,12 +16569,11 @@ fn rests_in_planar_face<T: geom_brep::ScalarLanes>(
         CensusRead::SpanGap,
         Margin::of(longest_on_plane(e, f, band)),
         band,
-        "a reading that a narrower box may settle leaves the edge to its cuts",
+        "a proof: a cell on the plane at both ends is no longer than this, so no cut of the edge \
+         shows one with a length where this is not positive",
     );
-    let short = match longest.shows() {
-        Some(length) => length != Sign::Positive,
-        None => longest.undecided().is_some_and(|cause| cause.in_band()),
-    };
+    let short = longest.prunes(SizedPass::NonPositive).is_some()
+        || longest.undecided().is_some_and(|cause| cause.in_band());
     if short {
         // On the record: it alone decides the edge.
         let _ = longest.rests();
@@ -16728,14 +16741,16 @@ fn on_plane_at_both<T: Decide>(
             CensusRead::RunEnd,
             Margin::of(off_plane_at(e, f, s)),
             band,
-            "an end not shown off the plane leaves the cell to the other end",
+            "a proof: an end not shown off the plane, nor on it, leaves the cell unread on that \
+             reading, unless the other end shows it off",
         )
     });
     let (mut off, mut on) = (None, Vec::new());
     for end in ends {
-        match end.shows() {
-            Some(Sign::Positive | Sign::Negative) => off = off.or(Some(end)),
-            Some(Sign::Zero) | None => on.push(end),
+        if end.prunes(SizedPass::NonZero).is_some() {
+            off = off.or(Some(end));
+        } else {
+            on.push(end);
         }
     }
     if let Some(off) = off {
@@ -34059,6 +34074,74 @@ mod edges_meet_rows {
             assert_eq!(read(b, a).unwrap(), one);
         }
         assert!(read(half, EdgeKey::default()).is_err());
+    }
+
+    /// **An edge that some member has on a plane whole, and its box does not
+    /// show there, leaves that on the record** ([`super::on_plane`]): each end
+    /// stands over the plane by a box whose limits are to either side of the
+    /// band's edges, and the edge is read over the box and at its members. An end
+    /// shown off the plane says that no member is on it whole, and leaves
+    /// nothing. Red where the whole of an edge only prunes.
+    #[test]
+    fn an_edge_that_a_member_has_on_a_plane_whole_leaves_what_its_box_is_unsure_of() {
+        use super::{EdgeGeo, FaceGeo, OnPlane, on_plane};
+        use crate::{FaceKey, VertexKey};
+        use geom_core::{Interval, k_stats};
+        use std::collections::BTreeSet;
+        fn read<T: geom_brep::ScalarLanes>(ends: [T; 2]) -> (OnPlane, usize) {
+            let [p0, p1] = ends.map(|z| Point3::new(T::zero(), T::zero(), z));
+            let p1 = p1 + Vec3::unit_x();
+            let e = EdgeGeo {
+                key: EdgeKey::default(),
+                v0: VertexKey::default(),
+                v1: VertexKey::default(),
+                p0,
+                p1,
+                points: [None; 2],
+                dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+                len: T::one(),
+                f_plus: FaceKey::default(),
+                f_minus: FaceKey::default(),
+            };
+            let f = FaceGeo {
+                key: FaceKey::default(),
+                origin: Point3::origin(),
+                normal: Vec3::unit_z(),
+                boundary: BTreeSet::new(),
+                loops: Vec::new(),
+                polygon: true,
+                walked: Ok(()),
+            };
+            let frame = k_stats::Bracket::open();
+            let on = on_plane(&e, &f, band());
+            (on, frame.finish().escalations.len())
+        }
+        let limits = [-20.0, -9.0, -0.5, 0.0, 0.5, 2.0, 9.0, 20.0].map(|k| k * band().zero());
+        let boxes: Vec<(f64, f64)> = (0..limits.len())
+            .flat_map(|i| (i..limits.len()).map(move |j| (limits[i], limits[j])))
+            .collect();
+        let whole = |a: f64, b: f64| read([a, b]).0 == OnPlane::Whole;
+        let (mut left, mut off) = (0, 0);
+        for &a in &boxes {
+            for &b in &boxes {
+                let (on, open) = read([a, b].map(|(lo, hi)| Interval::from_bounds(lo, hi)));
+                let within = |(lo, hi)| limits.into_iter().filter(move |&z| lo <= z && z <= hi);
+                let some = within(a).any(|x| within(b).any(|y| whole(x, y)));
+                if on != OnPlane::Whole && some {
+                    assert!(open > 0, "{a:?} {b:?}: a member is on it whole");
+                    left += 1;
+                }
+                let shown_off = |(lo, hi): (f64, f64)| lo >= limits[7] || hi <= limits[0];
+                if shown_off(a) || shown_off(b) {
+                    assert_eq!(open, 0, "{a:?} {b:?}: an end is off it at every member");
+                    off += 1;
+                }
+            }
+        }
+        assert!(left > 100 && off > 100, "{left} {off}");
+        for z in limits {
+            assert_eq!(read([z, 0.0]).1, 0, "a member leaves nothing: {z}");
+        }
     }
 
     /// **A crossing is where the reading placed it.** Two lone edges
