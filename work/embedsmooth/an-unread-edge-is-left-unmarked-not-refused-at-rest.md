@@ -39,8 +39,9 @@ breaks, or at most two, each filed P0 (Ev's threshold on 9374).
   spline carrier, read per knot span, and a chart's arc rows.
 
 The refusal itself is kept as a patch,
-`/root/.local/share/cad-work/unread-refusal/refusal-at-rest-v3.patch`
-(the inverse of PR 9707's commit `f8b260f538`).
+`/root/.local/share/cad-work/unread-refusal/refusal-at-rest-v4.patch`
+(over PR 10403's head 5663ec94176), and as the one commit of branch
+`embedsmooth/unread-refusal-crease`.
 
 **Blocked on** these rows, each red under the refusal:
 - `an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side`
@@ -74,3 +75,32 @@ so does a square to a polygon to a circle. The first is pinned by
 (`crates/editor-core/tests/an_edges_turn_is_its_angle_of_material.rs`),
 which goes red when these seams are read. What leaves them unread was not
 looked at.
+
+## 2026-12-26: read again over the two-length crease rule
+
+The refusal over PR 10403's head 5663ec94176, the default set of `sweep`,
+`mesh`, `topo`, `step-import` and `editor-core` at the default eps
+(hosted probe 51955160386): 15,172 of 15,183 pass. The 11 red, by what
+each shows (read off the messages, no edge traced):
+
+- **Pinned corners at `f64`**, rims with `contact_crossing` or a touch
+  unread: `a_corner_pinned_through_three_sections_builds`,
+  `a_corner_pinned_through_a_cubic_solve_stays_one_point` (4 edges each),
+  `a_sweep_turning_about_a_profile_edge_builds_its_wedge` (3); and at
+  `Interval` `a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`
+  (1, `ContactRead::Touch`).
+- **Lofts whose rows expect an unread edge to stand:**
+  `a_fold_within_a_band_of_a_struts_end_is_its_vertexs` (2 of its 4
+  poses, 3 edges each) and
+  `a_turn_that_is_not_told_stays_whole_within_the_band_alone` (1).
+- **A row about an edge with no class:** `an_edge_with_no_class_refuses`
+  has no such edge left to ask about.
+- **Bodies already refused, which now refuse for more:**
+  `a_folded_face_reads_its_loop_and_is_refused_as_meeting_itself`,
+  `a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses`,
+  `a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone`.
+- **A certificate in band:**
+  `the_lever_is_picked_at_the_sample_and_the_drift_read_past_it`, by the
+  patch's change to `edge_contact`.
+
+The slow set (run 51955162162) and the tour are still to be read.
