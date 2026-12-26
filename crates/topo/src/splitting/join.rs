@@ -259,7 +259,10 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             }
         };
         if let Some(curve) = curve {
-            joiner.join(&mut red.body, &plan, &curve, tol)?;
+            // No ring of a split goes by the segments still to be joined: one
+            // that a segment ends on crosses the plane, so it has a vertex
+            // off every chord, which places it.
+            joiner.join(&mut red.body, &plan, &curve, &[], tol)?;
         }
         st.open.remove(end);
         st.open.remove(half);
