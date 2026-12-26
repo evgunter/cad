@@ -444,24 +444,26 @@ impl<T: Decide> Window<'_, T> {
     /// **An upper bound on `d` over the piece of half-width `w` about `m`,
     /// carried along `b` from the middle's foot** (module docs, "On,
     /// along `b`"). The anchor `|g(0)|` is the foot's gap, read as the
-    /// first-order on reading reads it. The half-width is carried past
-    /// the rounding of `m`, a parameter that may stand turns from zero,
-    /// and the skew past each velocity's evaluation at its semi-axes'
-    /// scale; the sums and products of these non-negative terms are read
-    /// as they are.
+    /// first-order on reading reads it.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
+        foot.gap() + self.carried(m, w, foot.seed())
+    }
+
+    /// **What the piece's points stand past the middle's foot's gap, at
+    /// most**, `seed` the foot's parameter on `b`: `|δ|·|g′(0)| +
+    /// δ²/2·sup|g″|` (module docs). The half-width is carried past the
+    /// rounding of `m`, a parameter that may stand turns from zero; the
+    /// rest is read as it is.
+    fn carried(&self, m: T, w: T, seed: T) -> T {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let eps = T::from_f64(f64::EPSILON);
         let (_, va) = self.a.jet_at(m);
-        let (_, vb) = self.span_b.carrier().ders1(foot.seed());
+        let (_, vb) = self.span_b.carrier().ders1(seed);
         let k = va.dot(vb) / vb.dot(vb);
         let (sa, sb) = (self.a.speed_hi(), self.b.speed_hi());
         // `m` is within two roundings of `(l + r)/2`, at `m`'s own scale.
         let reach = w + T::from_f64(2.0) * eps * m.abs();
-        // Each velocity's coordinates are a handful of roundings of
-        // products at most its larger semi-axis.
-        let skew = (va - vb * k).norm() + T::from_f64(16.0) * eps * (sa + k.abs() * sb);
-        foot.gap() + skew * reach + bent(sa, sb, k, reach)
+        (va - vb * k).norm() * reach + bent(sa, sb, k, reach)
     }
 
     /// A seed for `q`'s foot on `b`: its direction in `b`'s unit
@@ -1330,6 +1332,83 @@ mod rows {
             w.read((0.0, 1e-5), Some(true), &level, fine()),
             Some(super::Read::On),
             "the piece reads on"
+        );
+    }
+
+    /// **What a touch's piece is carried by holds the floor at the
+    /// diagonal** ([`Window::carried`], by the admission floor's family
+    /// harness): `b` an ellipse or circle about `p`, of semi-axes `l0` and
+    /// `l1`, and `a` a circle of radius `l2` tangent to it where the draw's
+    /// angle meets `b`, tilted about the tangent. The piece is one the on
+    /// reading may accept: its bend term is up to twenty floors. *Breaks
+    /// if* the skew's rounding there passes the floor.
+    #[test]
+    fn a_touching_piece_is_carried_within_the_floor_at_the_diagonal() {
+        use geom_core::{Interval, Real, test_support::RawEnds};
+        use test_utils::admission::{Draw, Reading, one};
+
+        fn carried<T: geom_core::Decide>(
+            (a, b): (&Curve3<T>, &Curve3<T>),
+            [m, w, seed]: [f64; 3],
+        ) -> T {
+            let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
+            let turn = T::from_f64(core::f64::consts::PI);
+            Window {
+                a: ka,
+                span_a: (T::zero() - turn, turn),
+                b: kb,
+                span_b: &crate::curve_pair::Span::new(b, (T::zero() - turn, turn)),
+                height: ka.height_along(ka.point_at(T::zero()), kb.axis()),
+            }
+            .carried(T::from_f64(m), T::from_f64(w), T::from_f64(seed))
+        }
+        let far = 20.0 * crate::admission_family_rows::floor().floor;
+        let touching = move |d: &Draw| {
+            let v = |x: [f64; 3]| Vec3::new(x[0], x[1], x[2]);
+            let [big, small, radius] = d.lengths;
+            let axis = v(d.a);
+            let b = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(d.p[0], d.p[1], d.p[2]),
+                    axis,
+                    axis.orthonormal_basis().0,
+                ),
+                geom_core::Size::fixture(big),
+                geom_core::Size::fixture(small),
+            ));
+            let at = d.cs.1.atan2(d.cs.0);
+            let (touch, vb) = b.ders1(at);
+            let along = vb.normalize();
+            let out = along.cross(v(d.b)).normalize();
+            let a = Curve3::circle(
+                touch + out * radius,
+                (out * -1.0).cross(along).normalize(),
+                geom_core::Size::fixture(radius),
+                out * -1.0,
+            );
+            let k = radius / vb.norm();
+            let w = (2.0 * far / (radius + k * k * big)).sqrt();
+            let m = w * d.cs.0;
+            let seed = b.foot(a.eval(m), at, band()).seed();
+            let iv = |x: f64| <Interval as Real>::from_f64(x);
+            let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(iv));
+            let read = [m, w * d.cs.1.abs(), seed];
+            let e = carried((&lift(&a), &lift(&b)), read);
+            vec![Reading {
+                value: carried((&a, &b), read),
+                lo: e.lo(),
+                hi: e.hi(),
+            }]
+        };
+        let size = one(1e-3, 2e2);
+        crate::admission_family_rows::read(
+            "carried_along_a_touch",
+            |rng| {
+                let big = size(rng);
+                [big, big * rng.log_uniform(1e-3, 1.0), size(rng)]
+            },
+            |[big, _, radius]| [big + 2.0 * radius, 0.0],
+            touching,
         );
     }
 

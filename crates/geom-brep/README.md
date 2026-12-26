@@ -433,6 +433,12 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
+- **A branch beside a spline is carried with the region that it can lie
+  in**, against an equation or another spline alike: the tube that its
+  certificate proved, less every part where the two surfaces stand
+  farther apart than the band. A point is read on a branch only in its
+  region, and two branches whose regions cannot be told apart are not
+  carried (`src/pair_section/cells.rs`).
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
   a graze or a tangency of the two surfaces that is not on both faces is
@@ -530,6 +536,14 @@ it, and answers where they meet.
   vertex are found to meet there because their ends do. A caller that
   knows that they share it says so (`Span::joined`), because the two
   ends can each be ε from the vertex and so 2ε from each other.
+- **Whether two spans are apart is a narrower question**
+  (`curve_pair::apart_past_ends`): every point of one definitely past the
+  band from every point of the other, but beside an end that they share.
+  It looks for no meeting, so it answers for two long curves close beside
+  each other where the search for their meetings gives out. It reads the
+  spans' control nets, and walks along them only beside a shared end and
+  on a spiric, which has no net. "Not shown" is no answer, and never says
+  that they touch.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says
@@ -1359,7 +1373,9 @@ body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
-inside out, two parallel planar walls closer than `2t`, or a wall no
+inside out, a moved face two of whose edges meet away from a corner
+(`MovedEdgesMeet`),
+two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`).
@@ -1369,6 +1385,18 @@ and a cavity that crosses itself (`CavityCrosses`).
   and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
   (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+- A moved face's boundary is read edge against edge: each edge that the
+  move wrote, against every other edge of its two faces, in one loop or
+  two and on any carrier. Two that meet anywhere but at a corner they
+  share refuse, and so do two that are not read to an answer. Every door
+  that offsets a solid's faces asks it of the body it made
+  (`topo/src/edges_apart.rs`), and so does a draft. Two flat walls are
+  then read against each other along the line their planes share, which
+  is exact only for a face whose boundary does not cross itself.
+  *Not yet*: an edge is not read against itself, so the offset serves a
+  spline edge that crosses itself, and a shell refuses one only where tier 3
+  finishes its body
+  (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
@@ -1377,17 +1405,12 @@ at three points of it, runs as it ran about the two surfaces. Points that
 name different components, or two equally near, refuse. A corner on that pair
 alone lands on their moved section, and at its node where the walls are
 tangent there. The march runs at `f64` alone, and another scalar refuses by
-name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
-sketch record
-(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
-a corner of three curved walls
+name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
 (`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
 offset that slides a wall's seam past another corner, off the loop, or into
 another edge of its face
 (`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
-The last is read on the moved body: every edge that a chart-by-chart move
-wrote, against every other edge of its two faces, and two that meet
-anywhere but at a corner they share refuse (`MovedEdgesMeet`).
+The last is read as every moved face is (`MovedEdgesMeet`, above).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).

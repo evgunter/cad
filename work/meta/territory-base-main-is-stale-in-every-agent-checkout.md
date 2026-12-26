@@ -2,11 +2,13 @@
 id: territory-base-main-is-stale-in-every-agent-checkout
 kind: issue
 title: work.py territory --base main answers against a ref that is ~1000 commits stale in a fresh worktree, and the false number reads as a real crossing
-status: dispatched
+status: closed
 opened: 2026-09-22
 priority: P3
 cost: E
 branch: embedsmooth/quick-metatools
+closed: 2026-12-26
+pr: 11449
 ---
 
 
@@ -131,3 +133,10 @@ week earlier and was closed into this one. What it added:
 `work/README.md` now spells `territory --base origin/main` after a
 fetch, and says why a bare `main` is wrong. The guard in `work.py`
 (reading 2 above) is still open, and is what this row now carries.
+
+## Closed
+
+`work.py territory` refuses a base that is a local branch behind the
+same branch on origin, and names the distance and the `origin/` spelling
+to pass. A path that several programs claim is called "a shared claim".
+`work/README.md` says so, and `--selftest` covers both.

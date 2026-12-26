@@ -2,12 +2,14 @@
 id: stub-check-never-compares-signatures
 kind: issue
 title: test_stubs.py pins names but not signatures, so the options census's stub-to-door link is unchecked
-status: dispatched
+status: closed
 opened: 2026-09-15
 refs: [1309]
 priority: P4
 cost: E
 branch: embedsmooth/quick-bindstubs
+closed: 2026-12-26
+pr: 11455
 ---
 
 ## From PORT's `python-cannot-set-options-structs` review (PR #2678)
@@ -55,3 +57,11 @@ is the parameter list, which neither depth reads.
 
 `work/lib/` — `crates/pncad-py/*` is LIB's territory. Filed by a PORT
 lane.
+
+## Closed
+
+`TestStubSignatureDrift` in `crates/pncad-py/tests/test_stubs.py`
+compares the parameter list of every function, method and constructor
+the stub declares (names, order, kinds, and which may be left out) with
+the compiled callable's `__text_signature__`. That covers the options
+doors, so the census's third link is checked.

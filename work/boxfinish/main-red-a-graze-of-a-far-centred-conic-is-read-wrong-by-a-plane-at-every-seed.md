@@ -35,3 +35,21 @@ The row read none wrong when PR 7553 merged
 (`work/germ/the-plane-arms-harmonic-amplitude-rounds-at-a-far-centred-conics-reach.md`,
 closed), and the counts at 1e4 and 1e5 are of the size that row gives for the belly
 before that PR.
+
+## Read 2026-12-26 (nothing run)
+
+Why would reading from the span's start be wrong here? `span_over`
+(`crates/geom-brep/src/curve_face/pose.rs`) returns `height + low` and `height + high`: the start's
+offset from the plane, and the cover's range from that start. Its doc rests this on "The start is
+near the run". The row's span is the whole turn, `(0, TAU)` (`far_centre_conic_grazes`), and the
+graze is at a random angle (`far_graze_rows::graze`), so the start is mostly of the order `far` from
+it. Both terms are then of that order and cancel to a gap of the band's.
+The cover does not save it: for a conic held at its centre `Cover::support_from`
+(`crates/geom/src/cover.rs`) says its rounding goes with the stored point's distance from the point
+read from, here the semi-axis. At 1e6 one rounding is about 1e-10, far over the row's band (ε 1e-12,
+`far_graze_rows::band`; the text above says 1e-9).
+At `f64` the result feeds `arc_off_the_plane`, whose definite answer is `Apart`, so the wrong ones
+are likely all `Apart` where the conic meets the plane. The row prints no split by answer.
+Next step: print that split, then try the cull only where the start's distance from the run's
+nearest point is small, or not at all on a long arc, leaving those to the arm.
+`Conic::extent_along` was not compared digit for digit.

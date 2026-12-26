@@ -525,6 +525,7 @@ mod payloads {
             verdict: geom_brep::recourse::Classified {
                 margin: MarginDiag::value(5.0e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         }
     }
@@ -891,7 +892,8 @@ mod kernel {
             SeamArrivalLeverTooShort, DepartureOffDirection, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
-            SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
+            SeamRetrimsArcFirstSide, NonpositiveLeg, CoordinateAtDeparture, CoordinateUnreached,
+            NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveEllipseSemiAxis, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
@@ -914,7 +916,7 @@ mod kernel {
         /// `TraceStepFault`'s arms, for the `Trace/` rows.
         pub(super) const TRACE_STEP_FAULT: TraceStepFault = [
             Undrawn, Unevaluated, NoSuchFace, NoPen, NoHeading, NotARun, OffTrace, NoTrace, NoSuchCrossing,
-            NoTangent, Unreached, Carrier, Uncovered,
+            NoTangent, Carrier, Uncovered,
         ];
     }
 
@@ -1833,7 +1835,22 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
                 leg: 1,
                 radius: geom_core::Told::about(&0.0025, geom_core::Dimension::Length, 3),
+                turned: None,
                 reach: geom_core::Told::about(&0.005, geom_core::Dimension::Length, 3),
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
+        ),
+        row(
+            "PathSweep/Bend/Turned",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
+                leg: 1,
+                radius: geom_core::Told::about(&1.0, geom_core::Dimension::Length, 3),
+                turned: Some(geom_core::Told::about(
+                    &0.917,
+                    geom_core::Dimension::Length,
+                    3,
+                )),
+                reach: geom_core::Told::about(&0.95, geom_core::Dimension::Length, 3),
                 source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
             }),
         ),
@@ -3588,6 +3605,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(5.0e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so the surfaces cross at a clearer angle, or, if this \
@@ -3601,6 +3619,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so the surfaces cross at a clearer angle",
@@ -3640,6 +3659,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so that edge's faces clearly run farther and none curves \
@@ -5533,6 +5553,37 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "CoordinateAtDeparture",
+            P::CoordinateAtDeparture {
+                axis: profile::CoordinateAxis::X,
+                at: gl(-0.1),
+            },
+        ),
+        (
+            "CoordinateUnreached(behind)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(-0.1),
+                missed: profile::CoordinateMissed::Behind,
+            },
+        ),
+        (
+            "CoordinateUnreached(past the box)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(-0.1),
+                missed: profile::CoordinateMissed::PastTheBox,
+            },
+        ),
+        (
+            "CoordinateUnreached(outside the box)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(5000.0),
+                missed: profile::CoordinateMissed::OutsideTheBox,
+            },
+        ),
+        (
             "NonpositiveFilletRadius",
             P::NonpositiveFilletRadius { radius: gl(-0.1) },
         ),
@@ -5941,6 +5992,9 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::PathContinuationTargetOffset),
         (EscalatedAt::Door, Gate::PathSeamArrivalTurn),
         (EscalatedAt::Door, Gate::PathLegLength),
+        (EscalatedAt::Door, Gate::PathCoordinateAhead),
+        (EscalatedAt::Door, Gate::PathCoordinateGap),
+        (EscalatedAt::Door, Gate::PathCoordinatePastTheBox),
         (EscalatedAt::Door, Gate::PathCornerTurn),
         (EscalatedAt::StoredForm, Gate::VertexSeparation),
         (EscalatedAt::Door, Gate::PathJunctionTurn),
@@ -6069,7 +6123,6 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("NoTangent", F::NoTangent),
-        ("Unreached", F::Unreached),
         (
             "Carrier/Unsupported",
             F::Carrier(TraceFault::Unsupported {
@@ -7638,10 +7691,18 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
-            ("MovedEdgesMeet", R::MovedEdgesMeet { edge, other: edge }),
+            (
+                "MovedEdgesMeet",
+                R::MovedEdgesMeet {
+                    face,
+                    edge,
+                    other: edge,
+                },
+            ),
             (
                 "MovedEdgesUnread",
                 R::MovedEdgesUnread {
+                    face,
                     edge,
                     other: edge,
                     why: geom_brep::curve_pair::MeetUnread::of(
@@ -7652,7 +7713,31 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     .expect("a spent walk is an unread meeting"),
                 },
             ),
-            ("MovedCornersPass", R::MovedCornersPass { edge }),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::Seam,
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::Unnamed,
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::UsedUp(topo::UsedUp {
+                        face,
+                        kind: geom::SurfaceKind::Plane,
+                        width: 0.0005,
+                    }),
+                },
+            ),
             (
                 "EdgeUncovered",
                 R::EdgeUncovered {

@@ -1,0 +1,136 @@
+//! **Where a witness of one shell stands among the others, a box against its
+//! members** ([`super::insides_at`]): a point about the walls of three blocks,
+//! one of them read as a cavity.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
+use geom_core::{Interval, Point3, Tol};
+
+use super::{ShellRead, Witness, insides_at};
+use crate::Body;
+use crate::entity::ShellKey;
+use crate::props::{AtRestPolicy, ShellRole};
+use crate::solid_contain::SolidFaces;
+use crate::test_support_fixtures::brick;
+
+/// Three blocks: from the wall `x = 0`, from the wall `y = 0`, and one round
+/// both, which is read as a cavity where the pose says so.
+fn blocks<T: AtRestPolicy>() -> (Body<T>, Vec<ShellKey>) {
+    let tol = Tol::witness();
+    let (wide, high) = ((-2.0, 2.0), (-1.0, 1.0));
+    let mut body = brick::<T>((0.0, 2.0), wide, high, tol);
+    for (x, y) in [(wide, (0.0, 2.0)), ((-3.0, 3.0), (-3.0, 3.0))] {
+        let next = brick::<T>(x, y, (-1.5, 1.5), tol);
+        crate::graft_disjoint_all_keyed(&mut body, &next).unwrap();
+    }
+    let shells = body.shells().map(|(shell, _)| shell).collect();
+    (body, shells)
+}
+
+/// A witness's place, the order the shells are read in, and whether the block
+/// round the others is a cavity.
+type Pose = ([Off; 2], [usize; 3], bool);
+
+/// What the witness reads: on a shell, or per shell whether it is inside.
+fn read<T: AtRestPolicy>(
+    (body, shells): &(Body<T>, Vec<ShellKey>),
+    p: T,
+    (at, order, cavity): &Pose,
+) -> Option<Option<Vec<bool>>> {
+    let role = |k| match (k, cavity) {
+        (2, true) => ShellRole::Void,
+        _ => ShellRole::Outer,
+    };
+    let of = |k: usize| ShellRead {
+        shell: shells[k],
+        role: role(k),
+        sel: SolidFaces::of_shell(body, shells[k]).with_role(role(k)),
+    };
+    // The shell whose witness it is comes first, and is not read.
+    let reads: Vec<_> = std::iter::once(of(order[0]))
+        .chain(order.iter().map(|&k| of(k)))
+        .collect();
+    let [x, y] = at.map(|o| off(p, o));
+    let q = Point3::new(x, y, T::from_f64(0.25));
+    let tol = Tol::witness();
+    match insides_at(0, &reads, &|_| true, q, members::band(tol), tol) {
+        Ok(Witness::On) => Some(None),
+        Ok(Witness::Side(inside)) => Some(Some(inside)),
+        Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) => None,
+    }
+}
+
+#[test]
+fn a_witness_among_shells_records_what_every_member_records() {
+    let tol = Tol::witness();
+    let (over, point) = (blocks::<Interval>(), blocks::<f64>());
+    let mut draw = Draw(0x1125_4005);
+    let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
+    for _ in 0..2_000 {
+        let mut place = || {
+            let near = [0.0, 0.0, 0.5, 0.97, 1.03, 5.0, 9.95, 10.05].map(|n| n * tol.eps());
+            let near = draw.pick(&near);
+            let by = draw.pick(&[near, near, near, 0.5]);
+            let way = draw.pick(&[-1.0, 1.0]);
+            (0.0, way * by, draw.pick(&[0.0, 1.0, -1.0]))
+        };
+        let at = [place(), place()];
+        let order = draw.pick(&[[0, 1, 2], [1, 0, 2], [2, 1, 0], [2, 0, 1]]);
+        let pose: Pose = (at, order, draw.pick(&[true, false]));
+        let half = draw.half(tol);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let got = read(&over, p, &pose);
+                *said.entry(format!("{got:?}")).or_insert(0) += 1;
+                got
+            },
+            |p| read(&point, p, &pose),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    eprintln!("insides: {said:?} {tally:?}");
+    tally.holds("insides_at", 500);
+}
+
+/// **A witness on one shell is on it, past another that did not decide**, the
+/// pin of [`insides_at`]'s ladder.
+#[test]
+fn a_witness_on_a_shell_answers_past_one_in_band() {
+    let blocks = blocks::<f64>();
+    let band = members::band(Tol::witness());
+    let gap = f64::midpoint(band.zero(), band.escalate());
+    let still = |x: f64| (x, 0.0, 0.0);
+    let on = |at| read(&blocks, 0.0, &(at, [0, 1, 2], false));
+    assert_eq!(on([still(gap), still(0.0)]), Some(None));
+    assert_eq!(on([still(gap), still(0.5)]), None, "on none, it refuses");
+}
+
+/// **A witness on a shell leaves no other shell's name beside its answer**: one
+/// in band ahead of it is on a margin, and the answer goes past it. Red where
+/// that shell is read outside its own name, which then says that it was left
+/// unread on no margin. A tally reads verdicts and escalations, and no name.
+#[test]
+fn a_witness_on_a_shell_leaves_no_name_of_one_in_band() {
+    use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
+    fn names<T: AtRestPolicy>(p: T, at: [Off; 2]) -> (bool, Vec<CandidateRead>, usize) {
+        let blocks = blocks::<T>();
+        let bracket = Bracket::open();
+        let got = read(&blocks, p, &(at, [0, 1, 2], false));
+        let log = bracket.finish();
+        let names = log.marks.iter().filter_map(|m| match m.item {
+            MarkItem::Named(read, _) => Some(read),
+            _ => None,
+        });
+        (got == Some(None), names.collect(), log.escalations.len())
+    }
+    let eps = Tol::witness().eps();
+    let still = |x: f64| (x, 0.0, 0.0);
+    let point = names::<f64>(0.0, [still(5.0 * eps), still(0.0)]);
+    let over = Interval::from_bounds(-0.1 * eps, 0.1 * eps);
+    let over = names::<Interval>(over, [(eps, 0.0, 1.0), still(0.0)]);
+    assert_eq!((point, over), ((true, vec![], 0), (true, vec![], 0)));
+}
