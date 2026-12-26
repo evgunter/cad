@@ -408,8 +408,6 @@ the *one-sided cover*:
     circle is on the circle. An end off it touches nothing, however near the
     other surface it is: that nearness is how slowly the two surfaces part.
     Which side of the other surface the face is on is not asked.
-  *Not yet*: two tori about one axis claim nothing, though they touch once too
-  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
 - **How an edge leaves a junction's circle** is by the side its own surface
   is on, at any junction whose glue holds that side. An edge lies on both its
   faces, so either's junction says it: a flat side of a quarter ball leaves by
