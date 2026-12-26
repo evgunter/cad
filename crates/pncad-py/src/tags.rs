@@ -146,7 +146,7 @@ use pncad::step_import::{
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
-    SegmentError, SkinError, TubeError,
+    ScrewSweepError, SegmentError, SkinError, TubeError,
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
@@ -533,6 +533,10 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
         SlotId::Heading => "heading",
+        SlotId::Climb => "climb",
+        SlotId::Turns => "turns",
+        SlotId::AcrossX => "across_x",
+        SlotId::AcrossY => "across_y",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -574,6 +578,7 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Profile => "profile",
         S::Section(_) => "section",
         S::Path => "path",
+        S::Outline => "outline",
         S::Axis => "axis",
         S::AxisLine => "axis_line",
         S::Frame => "frame",
@@ -605,12 +610,13 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
     }
 }
 
-/// The stable tag for why a revolve cannot turn about a line
+/// The stable tag for why a revolve or a screw cannot turn about a line
 /// (`LineFault`).
 pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
     use pncad::document::LineFault as F;
     match fault {
         F::OtherCoordinates { .. } => "other_coordinates",
+        F::OwnPiece { .. } => "own_piece",
         F::NoSuchPiece { .. } => "no_such_piece",
         F::Arc { .. } => "arc",
         F::Unminted { .. } => "unminted",
@@ -1036,6 +1042,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Skin => "skin",
         C::Loft => "loft",
         C::PathSweep => "path_sweep",
+        C::ScrewSweep => "screw_sweep",
         C::MissingInput => "missing_input",
         C::MeasureRefUnreadable => "measure_ref_unreadable",
         C::MeasureUnsupported => "measure_unsupported",
@@ -1215,6 +1222,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Skin { error, .. } => Some(skin_error_tag(error)),
         NodeErrorKind::Loft(inner) => Some(loft_error_tag(inner)),
         NodeErrorKind::PathSweep(inner) => Some(path_sweep_refusal_tag(inner)),
+        NodeErrorKind::ScrewSweep(inner) => Some(screw_sweep_error_tag(&inner.source)),
         NodeErrorKind::MissingInput { .. } => None,
         NodeErrorKind::ToleranceConflict { .. } => None,
         NodeErrorKind::ParamBox { source } => Some(param_box_error_tag(source)),
@@ -2030,6 +2038,31 @@ pub fn path_sweep_error_tag(err: &PathSweepError) -> &'static str {
         PathSweepError::SmoothJoinRefuted { .. } => "smooth_join_refuted",
         PathSweepError::NotFinished { .. } => "not_finished",
         PathSweepError::Op { .. } => "op",
+    }
+}
+
+/// The stable tag for the screw sweep's refusal (`sweep::screw_sweep`).
+pub fn screw_sweep_error_tag(err: &ScrewSweepError) -> &'static str {
+    match err {
+        ScrewSweepError::Band(_) => "band",
+        ScrewSweepError::EmptyProfile => "empty_profile",
+        ScrewSweepError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
+        ScrewSweepError::NotCertifying => "not_certifying",
+        ScrewSweepError::Axis { .. } => "axis",
+        ScrewSweepError::NoClimb => "no_climb",
+        ScrewSweepError::NoRise => "no_rise",
+        ScrewSweepError::MeetsAxis => "meets_axis",
+        ScrewSweepError::OutlineOpen => "outline_open",
+        ScrewSweepError::DegenerateArc { .. } => "degenerate_arc",
+        ScrewSweepError::Undecided { .. } => "undecided",
+        ScrewSweepError::TurnsMeet { .. } => "turns_meet",
+        ScrewSweepError::TurnsUndecided { .. } => "turns_undecided",
+        ScrewSweepError::TurnsFault { .. } => "turns_fault",
+        ScrewSweepError::Wall { .. } => "wall",
+        ScrewSweepError::Turn(_) => "turn",
+        ScrewSweepError::SeamStructure { .. } => "seam_structure",
+        ScrewSweepError::NotFinished { .. } => "not_finished",
+        ScrewSweepError::Op { .. } => "op",
     }
 }
 

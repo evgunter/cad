@@ -2284,6 +2284,67 @@ class TubeWindow:
     def arc(t0: _AngleArg, t1: _AngleArg) -> TubeWindow: ...
     def __repr__(self) -> str: ...
 
+class ScrewStance:
+    """The axis a screw sweep turns about, and how its section stands to
+    it."""
+
+    @staticmethod
+    def beside(axis: Pose2Def) -> ScrewStance:
+        """A closed profile beside the axis, in a plane that holds it: a
+        spring's wire. `axis` is a line in the profile's own coordinates,
+        as `Node.revolve`'s is, and never a piece of the profile itself,
+        which would touch it."""
+    @staticmethod
+    def around(axis: Pose2Def) -> ScrewStance:
+        """An open outline, a `Node.path`, in a plane that holds the
+        axis, whose end is its start moved along the axis by one climb:
+        the screw closes it about the axis into a threaded rod. `axis` is
+        a line in the path's own coordinates: its x or y axis, moved, and
+        never a piece of it."""
+    @staticmethod
+    def across(at: tuple[_LengthArg, _LengthArg]) -> ScrewStance:
+        """A closed profile in the plane square to the axis: a twisted
+        bar. `at` is where the axis crosses that plane, in the profile's
+        coordinates; the slots `across_x` and `across_y`."""
+    def __repr__(self) -> str: ...
+
+class SweepMotion:
+    """How a sweep's section moves (`Node.sweep`)."""
+
+    @staticmethod
+    def path(path: _Operand, heading: _AngleArg) -> SweepMotion:
+        """Along a path, carried rigidly without turning about it.
+
+        The path's start frame stands on the profile: its start at the
+        profile's origin, its start tangent along the profile's +z, and
+        its left, the side a counterclockwise turn bends toward, along
+        `heading` in the profile's plane (`Formula.zero("angle")` along
+        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
+        section, each arc leg revolves it, and a corner turns it about
+        the corner.
+
+        A cusp, a section reaching across a turn's axis or not wholly
+        outside a corner's bend, and the chain sweep's other refusals
+        arrive as `kind` `path_sweep`, `place` naming the leg or
+        corner."""
+    @staticmethod
+    def screw(stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg) -> SweepMotion:
+        """Along a screw: turned about an axis as it rises along it, by
+        `climb` for each turn, over `turns` turns.
+
+        `stance` is the axis and how the section stands to it: a profile
+        beside the axis (`ScrewStance.beside`, a spring) or across it
+        (`ScrewStance.across`, a twisted bar), or a path around it
+        (`ScrewStance.around`, a threaded rod). `climb` is a signed
+        length: positive turns right-handed, negative left-handed.
+        `turns` is a positive number, whole or not. Both are slots by
+        those names. The flat ends are square to the axis.
+
+        A section that reaches the axis, a turn that meets the next, an
+        outline that does not close onto itself and the screw's other
+        refusals arrive as `kind` `screw_sweep`."""
+    def __repr__(self) -> str: ...
+
 class StationMove:
     """One move of a loft section's station: a slide along, or a spin
     about, one of the first section's own axes (`"x"`, `"y"` or `"z"`)
@@ -2543,22 +2604,15 @@ class Node:
         chain's RECORDED program, as `Node.profile` is from a closed loop's. A
         path builds no body; `Node.sweep` reads it."""
     @staticmethod
-    def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
-        """Sweep a profile along a path, carried rigidly without turning
-        about the path.
+    def sweep(section: _Operand, motion: SweepMotion) -> Node:
+        """Sweep a section by one motion: along a path
+        (`SweepMotion.path`), or along a screw (`SweepMotion.screw`),
+        which makes a spring, a threaded rod or a twisted bar. The
+        section is a profile, or, for a screw it stands around, a path.
+        The body lies in the section's coordinates.
 
-        The path's start frame stands on the profile: its start at the
-        profile's origin, its start tangent along the profile's +z, and
-        its left, the side a counterclockwise turn bends toward, along
-        `heading` in the profile's plane (`Formula.zero("angle")` along
-        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
-        section, each arc leg revolves it, and a corner turns it about
-        the corner. The body lies in the profile's coordinates.
-
-        A cusp, a section reaching across a turn's axis or not wholly
-        outside a corner's bend, and the chain sweep's other refusals
-        arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
-        `place` naming the leg or corner."""
+        The motion's refusals arrive at `evaluate` as `EvaluationError`
+        `kind` `path_sweep` or `screw_sweep`."""
     @staticmethod
     def extrude(
         profile: _Operand,
@@ -3164,8 +3218,8 @@ class RoleRead:
         """The role, as its word."""
 
 class Pose2Def:
-    """The line a revolve turns its profile about, in the profile's own
-    coordinates. Every form lies in the profile's plane and has a
+    """The line a revolve or a screw turns its section about, in the
+    section's own coordinates. Every form lies in the profile's plane and has a
     direction."""
 
     @staticmethod
@@ -5339,7 +5393,8 @@ class Doc:
         written there is its own anonymous variable, and passing the
         handle to another slot is how two slots share it."""
     def axis_line(self, node: NodeId) -> Pose2Def | None:
-        """The line a revolve turns its profile about, as it was written,
+        """The line a revolve or a screw turns its section about, as it was
+        written,
         or None for a node that turns about none."""
     def recognise(self, placement: NodeId) -> Recognised | None:
         """What pattern `placement` is, for display: a row where it is

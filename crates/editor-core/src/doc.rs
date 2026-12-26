@@ -4216,10 +4216,8 @@ impl<P> Doc<P> {
     /// line it defines. `None` for a node that reads no line, or a line
     /// the document does not hold.
     pub fn axis_line(&self, node: &Node<P>) -> Option<(VarId, &crate::pose2::Pose2Def)> {
-        let Node::Revolve { axis, .. } = node else {
-            return None;
-        };
-        Some((*axis, self.vars.get(axis)?.def().pose2()?))
+        let (_, axis) = node.turned()?;
+        Some((axis, self.vars.get(&axis)?.def().pose2()?))
     }
 
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
@@ -5207,7 +5205,9 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // space; of a free one, in the space it defines.
             Node::Extrude { profile, .. }
             | Node::Revolve { profile, .. }
-            | Node::Sweep { profile, .. }
+            | Node::Sweep {
+                section: profile, ..
+            }
             | Node::Loft { first: profile, .. } => {
                 let profile = *profile;
                 self.var(profile).or_else(|| self.own(id))

@@ -65,7 +65,9 @@ pub(crate) use emit::{
 };
 pub(crate) use emit_blend::name_blend;
 pub(crate) use emit_shell::name_shell;
-pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revolve};
+pub(crate) use emit_sweep::{
+    edge_at, name_extrude, name_loft, name_path_sweep, name_revolve, name_screw_sweep,
+};
 pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, MemberCell, PairSenses as UnionPairSenses,

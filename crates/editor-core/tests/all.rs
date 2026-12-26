@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
+#[path = "a_document_sweeps_along_a_screw.rs"]
+mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_door_reads_what_it_made.rs"]

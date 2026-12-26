@@ -353,9 +353,9 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(chain) => {
+                    ValuePayload::Path(path) => {
                         d.u64(23);
-                        for leg in chain.legs() {
+                        for leg in path.chain.legs() {
                             d.s(leg.from.x);
                             d.s(leg.from.y);
                             d.s(leg.to.x);

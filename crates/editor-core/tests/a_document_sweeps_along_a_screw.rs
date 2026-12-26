@@ -1,0 +1,1232 @@
+//! **A document's sweep along a screw** (`crates/sweep/README.md`
+//! `[sweep.screw]`): the axis, the climb whose sign is the hand, the
+//! turns, and how the section stands to the axis. The rows hold that each
+//! stance builds what it says; that every number of the node is in its
+//! key, so an edit over a prior run builds what a fresh run does; that
+//! no name holds a turn or the hand; and what each refusal says.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::f64::consts::{PI, TAU};
+
+use editor_core::{
+    AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
+    LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
+    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
+    load, save, test_support::evaluate,
+};
+use geom_core::{Dual64, Interval, Tol};
+use sweep::ScrewSweepError;
+
+use crate::fixture::{self, ang, insert, len, len2, scl, step};
+
+/// The pitch of an M6 x 1 thread, its major radius and its depth.
+const P: f64 = 1.0e-3;
+const R: f64 = 3.0e-3;
+const DEPTH: f64 = 0.541_265_877e-3;
+
+fn empty() -> ProfileDoc {
+    ProfileDoc::empty_derived("a_document_sweeps_along_a_screw", Tol::witness())
+}
+
+fn program(points: &[(f64, f64)], closed: bool) -> ProfileProgram<Formula> {
+    let mut steps = vec![ProgramStep::At(len2([points[0].0, points[0].1]))];
+    for &(x, y) in &points[1..] {
+        steps.push(ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]))));
+    }
+    if closed {
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    }
+    ProfileProgram {
+        loops: vec![LoopProgram::Chain(steps)],
+        ids: Vec::new(),
+        on: None,
+    }
+}
+
+/// The section's own y axis, slid along x by `x`.
+fn upright(x: f64) -> Pose2Def<Formula> {
+    let still = Formula::zero(editor_core::Dimension::Angle);
+    Pose2Def::moved(SketchAxis::Y, [len(x), len(0.0)], still)
+}
+
+fn screw(
+    section: RecipeNodeId,
+    stance: ScrewStance<Operand, Formula>,
+    climb: f64,
+    turns: f64,
+) -> AuthoredNode {
+    Node::Sweep {
+        section: section.into(),
+        motion: SweepMotion::Screw {
+            stance,
+            climb: len(climb),
+            turns: scl(turns),
+        },
+    }
+}
+
+/// A document, its section and its screw.
+struct Swept {
+    doc: ProfileDoc,
+    section: RecipeNodeId,
+    screw: RecipeNodeId,
+}
+
+/// Square wire of a millimetre, its middle five from the axis, two climbed
+/// a turn: a face of it is turned to the axis all the way up.
+fn spring(climb: f64, turns: f64) -> Swept {
+    let (a, b, h) = (4.5e-3, 5.5e-3, 0.5e-3);
+    let square = program(&[(a, -h), (b, -h), (b, h), (a, h)], true);
+    let (doc, section) = insert(empty(), Node::Profile(square));
+    let axis = upright(0.0).into();
+    let (doc, screw) = insert(
+        doc,
+        screw(section, ScrewStance::Beside { axis }, climb, turns),
+    );
+    Swept {
+        doc,
+        section,
+        screw,
+    }
+}
+
+/// The corners of one climb of an M6 x 1 thread.
+fn m6() -> [(f64, f64); 5] {
+    let low = R - DEPTH;
+    [
+        (R, 0.0),
+        (R, 0.125 * P),
+        (low, 0.4375 * P),
+        (low, 0.6875 * P),
+        (R, P),
+    ]
+}
+
+/// An M6 x 1 rod, a millimetre a turn.
+fn rod(turns: f64) -> Swept {
+    let (doc, section) = insert(empty(), Node::Path(program(&m6(), false)));
+    let axis = upright(0.0).into();
+    let (doc, screw) = insert(doc, screw(section, ScrewStance::Around { axis }, P, turns));
+    Swept {
+        doc,
+        section,
+        screw,
+    }
+}
+
+/// A square bar of eight millimetres, twisted about an axis across it at
+/// `at`, eighty climbed a turn.
+fn bar(at: [f64; 2], turns: f64) -> Swept {
+    let a = 4.0e-3;
+    let square = program(&[(-a, -a), (a, -a), (a, a), (-a, a)], true);
+    let (doc, section) = insert(empty(), Node::Profile(square));
+    let stance = ScrewStance::Across { at: len2(at) };
+    let (doc, screw) = insert(doc, screw(section, stance, 0.08, turns));
+    Swept {
+        doc,
+        section,
+        screw,
+    }
+}
+
+fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
+    fixture::run(doc, &EvalOptions::default())
+}
+
+fn body(ev: &Evaluation<f64>, node: RecipeNodeId) -> topo::Body<f64> {
+    if let Some(e) = fixture::own_failure(ev, node) {
+        panic!("the screw builds: {e}");
+    }
+    crate::corpus::body_of(ev, node)
+}
+
+/// `node`'s volume is `want`. A wall is a fit within ε of its screw, so
+/// the body's volume is within its area times that.
+fn holds(what: &str, ev: &Evaluation<f64>, node: RecipeNodeId, want: f64) {
+    let tol = Tol::witness();
+    let body = topo::test_support::finished(what, body(ev, node), tol);
+    let m = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        .enclosure;
+    let slack = m.volume_pad + tol.eps() * m.surface_area + 1e-9 * want;
+    assert!(
+        (m.volume - want).abs() <= slack,
+        "{what}: {} for {want}, {slack} allowed",
+        m.volume
+    );
+}
+
+/// The refusal of the screw at `node`.
+fn refused(doc: &ProfileDoc, node: RecipeNodeId) -> (ScrewSweepError, String) {
+    let ev = eval(doc);
+    let e = fixture::own_failure(&ev, node).expect("the screw refuses");
+    let NodeErrorKind::ScrewSweep(refusal) = &e.kind else {
+        panic!("a screw's own refusal: {e}");
+    };
+    (refusal.source.clone(), e.spoken(doc, &ev).to_string())
+}
+
+fn set(doc: &ProfileDoc, node: RecipeNodeId, slot: SlotId, value: Formula) -> ProfileDoc {
+    let edit = DocEdit::SetParam {
+        node,
+        slot,
+        value: SlotValue::Formula(value),
+        fresh: Vec::new(),
+    };
+    step(doc.clone(), edit).0
+}
+
+/// The names of `node`'s table.
+fn names(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeSet<StableName> {
+    fixture::table(ev, node)
+        .iter()
+        .map(|(n, _)| n.clone())
+        .collect()
+}
+
+/// The leg that step `at` of the section draws.
+fn piece(s: &Swept, at: usize) -> ProfileEdgeRef {
+    let Some(Node::Profile(p) | Node::Path(p)) = s.doc.node(s.section) else {
+        panic!("a section");
+    };
+    ProfileEdgeRef::Piece {
+        step: p.ids[0][at],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    }
+}
+
+/// Where the vertices of the entity `name` names stand, as each one's
+/// distance from the y axis and its height along it, to the micrometre.
+fn stands(ev: &Evaluation<f64>, node: RecipeNodeId, name: &StableName) -> BTreeSet<(i64, i64)> {
+    let body = body(ev, node);
+    let table = fixture::table(ev, node);
+    let at = |v| {
+        let p = topo::readback::vertex_point(&body, v).expect("a live vertex");
+        let to = |x: f64| (x * 1e6).round() as i64;
+        (to(p.x.hypot(p.z)), to(p.y))
+    };
+    match fixture::key_of(table, "a screw's name", name) {
+        editor_core::names::EntityKey::Vertex(v) => BTreeSet::from([at(v)]),
+        editor_core::names::EntityKey::Face(f) => fixture::face_vertices(&body, f)
+            .into_iter()
+            .map(at)
+            .collect(),
+        other => panic!("a face or a vertex, not {other:?}"),
+    }
+}
+
+/// **The spring whose wire keeps a face to its axis**: every corner of the
+/// square stays at its own distance from the axis from one end to the
+/// other, and the volume is Pappus's.
+#[test]
+fn a_square_wire_spring_keeps_a_face_to_its_axis() {
+    let (climb, turns) = (2.0 * P, 1.25);
+    let s = spring(climb, turns);
+    let ev = eval(&s.doc);
+    holds("spring", &ev, s.screw, P * P * TAU * 5.0e-3 * turns);
+    // Step 2 draws the outer side and step 4 the inner.
+    for (at, radius) in [(2, 5_500), (4, 4_500)] {
+        let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
+        let held = stands(&ev, s.screw, &wall);
+        assert_eq!(held.len(), 2, "one place at each end: {held:?}");
+        assert!(
+            held.iter().all(|&(r, _)| r == radius),
+            "step {at}'s wall is at {radius} all the way: {held:?}"
+        );
+        let heights: BTreeSet<i64> = held.iter().map(|&(_, y)| y).collect();
+        assert_eq!(heights, BTreeSet::from([0, 2_500]), "from end to end");
+    }
+}
+
+/// **A threaded rod**, from one climb of its outline, by Pappus; and the
+/// left-handed one, which is as large.
+#[test]
+fn an_outline_closes_about_its_axis_into_a_threaded_rod() {
+    let low = R - DEPTH;
+    let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
+    let climb = P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank);
+    let right = rod(1.5);
+    holds("right", &eval(&right.doc), right.screw, 1.5 * climb);
+
+    // A left-handed thread climbs down its outline: the end is one climb
+    // from the start against the axis.
+    let down = m6().map(|(r, y)| (r, -y));
+    let (doc, section) = insert(empty(), Node::Path(program(&down, false)));
+    let axis = upright(0.0).into();
+    let around = ScrewStance::Around { axis };
+    let (doc, left) = insert(doc, screw(section, around, -P, 1.5));
+    holds("left", &eval(&doc), left, 1.5 * climb);
+}
+
+/// **A square that turns as it goes along a straight line**: the same
+/// square at every height, as large as the straight bar.
+#[test]
+fn a_bar_twists_about_an_axis_across_its_section() {
+    let s = bar([1.0e-3, 0.5e-3], 0.25);
+    holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
+}
+
+/// A screw's slots in order, each with the number it is edited to.
+type Numbers = Vec<(SlotId, Formula)>;
+
+/// Screws whose slots are all listed.
+fn edits() -> Vec<(&'static str, Swept, Numbers)> {
+    let line = |x: f64, y: f64, spin: f64| {
+        vec![
+            (SlotId::AxisLine(LineMove::SlideX), len(x)),
+            (SlotId::AxisLine(LineMove::SlideY), len(y)),
+            (SlotId::AxisLine(LineMove::Spin), ang(spin)),
+        ]
+    };
+    let mut beside = line(0.2e-3, 0.1e-3, 0.1);
+    beside.extend([(SlotId::Climb, len(2.5 * P)), (SlotId::Turns, scl(0.3))]);
+    let across = vec![
+        (SlotId::AcrossX, len(0.5e-3)),
+        (SlotId::AcrossY, len(-0.25e-3)),
+        (SlotId::Climb, len(0.09)),
+        (SlotId::Turns, scl(0.125)),
+    ];
+    vec![
+        ("spring", spring(2.0 * P, 0.25), beside),
+        ("bar", bar([1.0e-3, 0.5e-3], 0.1), across),
+    ]
+}
+
+/// `after` evaluated over `prior` is what a fresh run of it is, and what
+/// `node` holds is not what it held.
+fn rebuilt(what: &str, prior: &Evaluation<f64>, after: &ProfileDoc, node: RecipeNodeId) {
+    let opts = EvalOptions::default();
+    let token = CancelToken::new();
+    let again = evaluate::<f64>(after, Some(prior), &token, &opts, Tol::witness());
+    let fresh = eval(after);
+    let digest = |ev: &Evaluation<f64>| {
+        body(ev, node);
+        fixture::value_channel::placed_body_digest(ev, node)
+    };
+    assert_eq!(digest(&again), digest(&fresh), "{what}: as a fresh build");
+    assert_ne!(digest(prior), digest(&fresh), "{what}: another body");
+    let key = |ev: &Evaluation<f64>| ev.value(node).expect("a value").content_key;
+    assert_eq!(key(&again), key(&fresh), "{what}");
+    assert_ne!(key(prior), key(&fresh), "{what}: another key");
+}
+
+/// **Every number of a screw is a slot, and an edit of it over a prior
+/// run builds what a fresh run does.** Red where a key leaves one out.
+#[test]
+fn an_edit_of_any_number_builds_what_a_fresh_run_does() {
+    for (what, s, numbers) in edits() {
+        let slots: Vec<SlotId> = numbers.iter().map(|&(slot, _)| slot).collect();
+        assert_eq!(s.doc.slots(s.screw), slots, "{what}: every number, listed");
+        let prior = eval(&s.doc);
+        for (slot, value) in numbers {
+            let after = set(&s.doc, s.screw, slot, value);
+            rebuilt(&format!("{what}: {slot:?}"), &prior, &after, s.screw);
+        }
+    }
+}
+
+/// **The hand is the climb's sign, and one edit turns it over.**
+#[test]
+fn the_climbs_sign_is_the_hand() {
+    let s = spring(2.0 * P, 0.25);
+    let prior = eval(&s.doc);
+    let left = set(&s.doc, s.screw, SlotId::Climb, len(-2.0 * P));
+    rebuilt("the hand", &prior, &left, s.screw);
+    // A quarter turn about +y carries +x to -z right-handed, +z left.
+    let end = |ev: &Evaluation<f64>| {
+        let corner = piece(&s, 2).start();
+        let name = fixture::vname(s.screw, RoleSeg::CapVertex(CapEnd::End, corner));
+        let v = fixture::vertex_of(fixture::table(ev, s.screw), "the corner", &name);
+        topo::readback::vertex_point(&body(ev, s.screw), v).expect("live")
+    };
+    let (right, left) = (end(&prior), end(&eval(&left)));
+    assert!(
+        (right.y - left.y).abs() < 1e-12,
+        "both ends are up the axis"
+    );
+    assert!(right.z * left.z < 0.0, "{right:?} and {left:?}");
+    assert!((right.z + left.z).abs() < 1e-9, "{right:?} and {left:?}");
+}
+
+/// **A number of the outline is an edit of the rod**: its first crest
+/// lengthened, over a prior run.
+#[test]
+fn an_edit_of_the_outline_builds_the_rod_again() {
+    let s = rod(0.25);
+    let prior = eval(&s.doc);
+    let height = SlotId::Profile {
+        loop_: 0,
+        step: 1,
+        arg: StepArg::TargetY,
+    };
+    let after = set(&s.doc, s.section, height, len(0.15 * P));
+    rebuilt("the crest", &prior, &after, s.screw);
+}
+
+/// **A screw turns about a line drawn beside its section**: a side of
+/// another profile on the wire's frame. An edit of that profile alone,
+/// which is no number and no operand of the screw's own, builds the screw
+/// again; and an outline's own leg is no axis, since the outline would lie
+/// on it.
+#[test]
+fn an_axis_along_a_drawn_leg_follows_it() {
+    let drawn_on = |frame, points: &[(f64, f64)]| ProfileProgram {
+        on: Some(editor_core::DrawnOn {
+            frame: Operand::Var(frame),
+            faces: Vec::new(),
+        }),
+        ..program(points, true)
+    };
+    let doc = empty();
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let world = Operand::Var(editor_core::VarId::WORLD);
+    let (doc, datum) = insert(doc, Node::datum(world, bundle));
+    let frame = fixture::out(&doc, datum);
+    let (a, b, h) = (4.5e-3, 5.5e-3, 0.5e-3);
+    let square = drawn_on(frame, &[(a, -h), (b, -h), (b, h), (a, h)]);
+    let (doc, section) = insert(doc, Node::Profile(square));
+    let up = drawn_on(frame, &[(0.0, 0.0), (0.0, 1.0e-3), (-1.0e-3, 0.0)]);
+    let (doc, line) = insert(doc, Node::Profile(up));
+    let leg = |doc: &ProfileDoc, of, at: usize| {
+        let Some(Node::Profile(p) | Node::Path(p)) = doc.node(of) else {
+            panic!("a drawing");
+        };
+        Pose2Def::along(editor_core::DrawnPiece {
+            step: p.ids[0][at],
+            role: PieceRole::Leg,
+            member: Vec::new(),
+        })
+    };
+    let axis = leg(&doc, line, 1).into();
+    let beside = ScrewStance::Beside { axis };
+    let (doc, at) = insert(doc, screw(section, beside, 2.0 * P, 0.25));
+    let prior = eval(&doc);
+    holds("about the leg", &prior, at, P * P * TAU * 5.0e-3 * 0.25);
+    let mut moved = doc.clone();
+    for (step, arg) in [(0, StepArg::PointX), (1, StepArg::TargetX)] {
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step,
+            arg,
+        };
+        moved = set(&moved, line, slot, len(1.0e-3));
+    }
+    rebuilt("the line moved", &prior, &moved, at);
+    holds("moved", &eval(&moved), at, P * P * TAU * 4.0e-3 * 0.25);
+}
+
+/// The line along the leg `at` of the section, as an axis.
+fn along(s: &Swept, at: usize) -> Operand {
+    let drawn = piece(s, at).drawn().expect("a drawn leg");
+    Pose2Def::along(drawn).into()
+}
+
+/// **A line that can be no axis of a screw is refused by the edit, and
+/// each way it gives through builds**: a piece of the section itself,
+/// which would lie on its own axis, and a piece of a drawing in other
+/// coordinates. A profile is told of another on its frame
+/// ([`an_axis_along_a_drawn_leg_follows_it`] builds that); an outline,
+/// which shares its coordinates with none, is not.
+#[test]
+fn a_line_that_is_no_axis_of_a_screw_is_told_the_way_through() {
+    use editor_core::LineFault;
+    let (wire, outline) = (spring(2.0 * P, 0.25), rod(0.25));
+    let line = |s: &Swept, axis: Operand| {
+        let (stance, climb) = match s.doc.node(s.section) {
+            Some(Node::Path(_)) => (ScrewStance::Around { axis }, P),
+            _ => (ScrewStance::Beside { axis }, 2.0 * P),
+        };
+        s.doc.apply(
+            &DocEdit::InsertNode {
+                node: Box::new(screw(s.section, stance, climb, 0.25)),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+    };
+    let spun = |x: f64| -> Operand {
+        Pose2Def::moved(SketchAxis::X, [len(x), len(0.0)], ang(PI / 2.0)).into()
+    };
+    for (what, s, way) in [
+        (
+            "a wire",
+            &wire,
+            "or about a straight piece of another profile",
+        ),
+        (
+            "an outline",
+            &outline,
+            "the outline's own x or y axis, moved clear of it",
+        ),
+    ] {
+        let said = |e: &EditError| {
+            let said = e.to_string();
+            assert!(said.contains(way), "{what}: {said}");
+            assert_eq!(said.contains("profile"), what == "a wire", "{what}: {said}");
+        };
+        // Its own leg, a straight one and one that a program changed.
+        let own = line(s, along(s, 1)).expect_err("the section lies on it");
+        said(&own);
+        assert!(
+            matches!(
+                &own,
+                EditError::AxisLine {
+                    fault: LineFault::OwnPiece { .. },
+                    ..
+                }
+            ),
+            "{what}: {own:?}"
+        );
+        // Each axis of its own, slid clear of it, is taken and builds.
+        for axis in [upright(-1.0e-3).into(), spun(-1.0e-3)] {
+            let applied = line(s, axis).expect("an axis of its own");
+            let at = applied.record.minted.expect("an insert mints");
+            holds_a_body(what, &applied.doc, at);
+        }
+    }
+
+    // A leg of another drawing.
+    let (doc, other) = insert(
+        outline.doc.clone(),
+        Node::Profile(program(&[(0.0, 0.0), (P, 0.0), (0.0, P)], true)),
+    );
+    let drawn = Swept {
+        doc,
+        section: other,
+        screw: outline.screw,
+    };
+    let axis = along(&drawn, 1);
+    let there = Swept {
+        section: outline.section,
+        ..drawn
+    };
+    let e = line(&there, axis).expect_err("in other coordinates");
+    assert!(
+        matches!(&e, EditError::AxisLine { fault: LineFault::OtherCoordinates { of }, .. } if *of == other),
+        "{e:?}"
+    );
+    let said = e.to_string();
+    assert!(
+        said.contains("the outline's own x or y axis") && !said.contains("same frame"),
+        "{said}"
+    );
+}
+
+/// `node` of `doc` builds a finished body.
+fn holds_a_body(what: &str, doc: &ProfileDoc, node: RecipeNodeId) {
+    let _finished = topo::test_support::finished(what, body(&eval(doc), node), Tol::witness());
+}
+
+/// **How the section stands is in the key**: the one square beside an axis
+/// and across it at numbers that are alike key apart. What a screw reads
+/// tells its stances apart, and not the word its key has for them: an axis
+/// beside the section is a pose the key spells and a point across it two
+/// numbers, and an axis round the section reads a path, whose key is no
+/// profile's. The word is there for a stance that reads what another does.
+#[test]
+fn the_stance_is_in_the_key() {
+    let s = spring(2.0 * P, 0.25);
+    let across = ScrewStance::Across {
+        at: len2([0.0, 0.0]),
+    };
+    let axis = upright(0.0);
+    let axis = ScrewStance::Beside { axis: axis.into() };
+    let key = |stance| {
+        let (doc, at) = insert(s.doc.clone(), screw(s.section, stance, 0.1, 0.1));
+        let ev = eval(&doc);
+        body(&ev, at);
+        ev.value(at).expect("a value").content_key
+    };
+    assert_ne!(key(across), key(axis));
+}
+
+/// **No name holds a turn or the hand**: an edit of the climb, of its sign,
+/// of the way the axis points or of the turns, from three to twenty, keeps
+/// every name, and each face's
+/// name on the part of the section it named: a wall's corners at the
+/// distances from the axis that its side is drawn at, and a cap at its end.
+#[test]
+fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
+    let s = spring(2.0 * P, 3.0);
+    let was = eval(&s.doc);
+    let held = names(&was, s.screw);
+    // Four walls and two caps, and each corner's edge and rims.
+    let of = |kind| held.iter().filter(|n| n.kind == kind).count();
+    use editor_core::EntityKind as K;
+    assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 12, 8));
+    let wall = |at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
+    let cap = |end| fixture::fname(s.screw, RoleSeg::Cap(end));
+    let (a, b) = (4_500, 5_500);
+    for (slot, value, top) in [
+        (None, len(0.0), 6_000),
+        (Some(SlotId::Climb), len(3.0 * P), 9_000),
+        (Some(SlotId::Climb), len(-2.0 * P), 6_000),
+        // The axis turned round, so the wire climbs down the sketch.
+        (Some(SlotId::AxisLine(LineMove::Spin)), ang(PI), -6_000),
+        (Some(SlotId::Turns), scl(20.0), 40_000),
+    ] {
+        let doc = slot.map_or_else(|| s.doc.clone(), |slot| set(&s.doc, s.screw, slot, value));
+        let ev = eval(&doc);
+        assert_eq!(names(&ev, s.screw), held, "{slot:?}");
+        // Steps 1 to 4 draw the bottom, the outer side, the top and the
+        // inner side of the wire.
+        for (at, radii) in [(1, vec![a, b]), (2, vec![b]), (3, vec![a, b]), (4, vec![a])] {
+            let found: BTreeSet<i64> = stands(&ev, s.screw, &wall(at))
+                .into_iter()
+                .map(|(r, _)| r)
+                .collect();
+            assert_eq!(found, BTreeSet::from_iter(radii), "{slot:?}: wall {at}");
+        }
+        for (end, height) in [(CapEnd::Start, 0), (CapEnd::End, top)] {
+            let found: BTreeSet<i64> = stands(&ev, s.screw, &cap(end))
+                .into_iter()
+                .map(|(_, y)| y)
+                .collect();
+            assert_eq!(found, BTreeSet::from([height]), "{slot:?}: {end:?}");
+        }
+    }
+}
+
+/// **A rod's walls are named by its outline's legs, one a leg however many
+/// turns**, and a wall is said by the step that draws it.
+#[test]
+fn a_rods_walls_are_its_outlines_legs() {
+    let s = rod(1.25);
+    let ev = eval(&s.doc);
+    let held = names(&ev, s.screw);
+    let mut walls: Vec<&StableName> = held
+        .iter()
+        .filter(|n| matches!(n.path[0], RoleSeg::Lateral(_)))
+        .collect();
+    let mut want: Vec<StableName> = (1..=4)
+        .map(|at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into())))
+        .collect();
+    walls.sort();
+    want.sort();
+    assert_eq!(walls, want.iter().collect::<Vec<_>>());
+    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, 2).into()));
+    let by = editor_core::Speaker::of(&s.doc).within(&ev).at(s.screw);
+    let said = editor_core::sentence!(by.name(&wall)).to_string();
+    assert!(said.contains("the side wall over step 2"), "{said}");
+}
+
+/// **A rod's corners are its outline's**: the corner that step `k + 1`
+/// leaves from is on each cap where the outline's corner `k`, wound round
+/// the axis, passes it: at the corner's distance, and turned back from the
+/// outline by the corner's height, a whole turn for each climb.
+#[test]
+fn a_rods_corners_are_its_outlines_wound_onto_its_caps() {
+    let turns = 0.25;
+    let s = rod(turns);
+    let ev = eval(&s.doc);
+    let body = body(&ev, s.screw);
+    for (end, up) in [(CapEnd::Start, 0.0), (CapEnd::End, turns)] {
+        for (k, (r, y)) in m6()[..4].iter().enumerate() {
+            let seg = RoleSeg::CapVertex(end, piece(&s, k + 1).start());
+            let name = fixture::vname(s.screw, seg);
+            let v = fixture::vertex_of(fixture::table(&ev, s.screw), "a corner", &name);
+            let p = topo::readback::vertex_point(&body, v).expect("live");
+            // A right-handed turn about +y carries +x to -z.
+            let turn = TAU * (up - y / P);
+            let want = [r * turn.cos(), up * P, -r * turn.sin()];
+            let off = [p.x - want[0], p.y - want[1], p.z - want[2]];
+            assert!(
+                off.iter().all(|d| d.abs() < 1e-9),
+                "{end:?}, corner {k}: {p:?} for {want:?}"
+            );
+        }
+    }
+}
+
+/// **A round wire is two walls, one a half of the circle that a document
+/// draws**, and the names survive the turns. The first half starts at the
+/// circle's far side from the axis, and the second at its near side.
+#[test]
+fn a_round_wires_halves_are_walls_of_their_own() {
+    let circle = LoopProgram::Circle {
+        centre: len2([5.0e-3, 0.0]),
+        radius: len(0.5e-3),
+    };
+    let wire = ProfileProgram {
+        loops: vec![circle],
+        ids: Vec::new(),
+        on: None,
+    };
+    let (doc, section) = insert(empty(), Node::Profile(wire));
+    let axis = upright(0.0).into();
+    let beside = ScrewStance::Beside { axis };
+    let (doc, at) = insert(doc, screw(section, beside, 2.0 * P, 0.25));
+    let ev = eval(&doc);
+    let held = names(&ev, at);
+    let Some(Node::Profile(p)) = doc.node(section) else {
+        panic!("a profile");
+    };
+    let half = |k| ProfileEdgeRef::Piece {
+        step: p.ids[0][0],
+        role: PieceRole::Piece(k),
+        member: Vec::new(),
+    };
+    let mut walls: Vec<_> = held
+        .iter()
+        .filter(|n| n.kind == editor_core::EntityKind::Face)
+        .filter(|n| !matches!(n.path[0], RoleSeg::Cap(_)))
+        .cloned()
+        .collect();
+    walls.sort();
+    let mut want = [0, 1].map(|k| fixture::fname(at, RoleSeg::Lateral(half(k).into())));
+    want.sort();
+    assert_eq!(walls, want);
+    for (end, height) in [(CapEnd::Start, 0), (CapEnd::End, 500)] {
+        for (k, far) in [(0, 5_500), (1, 4_500)] {
+            let corner = fixture::vname(at, RoleSeg::CapVertex(end, half(k).start()));
+            let found = stands(&ev, at, &corner);
+            assert_eq!(found, BTreeSet::from([(far, height)]), "{end:?}, half {k}");
+        }
+    }
+    let longer = set(&doc, at, SlotId::Turns, scl(0.5));
+    assert_eq!(names(&eval(&longer), at), held);
+}
+
+/// **A screw is saved and loaded as it was written.**
+#[test]
+fn a_screw_is_saved_and_loaded_as_it_was_written() {
+    for s in [
+        spring(-2.0 * P, 0.25),
+        rod(0.25),
+        bar([1.0e-3, 0.5e-3], 0.1),
+    ] {
+        let tol = Tol::witness();
+        let text = save(&s.doc, tol).expect("it saves");
+        let back = load(&text, tol).expect("it loads");
+        assert_eq!(back.node(s.screw), s.doc.node(s.screw));
+        assert_eq!(save(&back, tol).expect("it saves again"), text);
+        let key = |doc| {
+            let ev = eval(doc);
+            body(&ev, s.screw);
+            ev.value(s.screw).expect("a value").content_key
+        };
+        assert_eq!(key(&back), key(&s.doc));
+    }
+}
+
+/// **What is no screw is refused in the document's words**, each segment by
+/// the step that draws it.
+#[test]
+fn a_refusal_says_what_was_wrong_in_the_documents_words() {
+    let s = spring(2.0 * P, 0.25);
+    let ask = |slot, value| refused(&set(&s.doc, s.screw, slot, value), s.screw);
+    let zero = Formula::zero(editor_core::Dimension::Length);
+    let (e, said) = ask(SlotId::Climb, zero);
+    assert!(matches!(e, ScrewSweepError::NoClimb), "{e:?}");
+    assert!(said.contains("the screw's climb is zero"), "{said}");
+    // The hand is written one way, by the climb's sign.
+    for turns in [0.0, -3.0] {
+        let (e, said) = ask(SlotId::Turns, scl(turns));
+        assert!(matches!(e, ScrewSweepError::NoRise), "{turns}: {e:?}");
+        assert!(
+            said.contains("not a positive number") && said.contains("the climb's sign is the hand"),
+            "{turns}: {said}"
+        );
+    }
+    let (e, said) = ask(SlotId::AxisLine(LineMove::SlideX), len(5.0e-3));
+    assert!(matches!(e, ScrewSweepError::MeetsAxis), "{e:?}");
+    assert!(
+        said.contains("touches or crosses the screw's axis"),
+        "{said}"
+    );
+
+    // As tall as it climbs: the bottom of one turn is the top of the last.
+    let doc = set(&s.doc, s.screw, SlotId::Turns, scl(2.0));
+    let doc = set(&doc, s.screw, SlotId::Climb, len(P));
+    let (e, said) = refused(&doc, s.screw);
+    let ScrewSweepError::TurnsMeet { segments, .. } = &e else {
+        panic!("{e:?}");
+    };
+    for at in segments {
+        assert!(!said.contains(&at.to_string()), "no kernel index: {said}");
+    }
+    assert!(said.contains("loop 0 step "), "{said}");
+
+    // An outline that stops short of its climb.
+    let r = rod(0.25);
+    let doc = set(&r.doc, r.screw, SlotId::Climb, len(1.1 * P));
+    let (e, _) = refused(&doc, r.screw);
+    assert!(matches!(e, ScrewSweepError::OutlineOpen), "{e:?}");
+}
+
+/// **A segment a refusal names is the step that draws it**, whichever way
+/// the profile runs, where the kernel counts one way round: a wire with a
+/// ridge up its top, which alone reaches the bottom of the next turn. So
+/// the refusal names the bottom and a side of the ridge.
+#[test]
+fn a_refused_segment_is_said_by_its_step_whichever_way_the_profile_runs() {
+    let mm = |x: f64| x * 1.0e-3;
+    let ccw = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.2), (5.0, 0.5), (4.5, 0.2)];
+    let ccw = ccw.map(|(x, y)| (mm(x), mm(y)));
+    let mut cw = ccw;
+    cw.reverse();
+    // Step k draws from corner k - 1 on.
+    for (points, bottom, ridge) in [(ccw, 1, [3, 4]), (cw, 4, [1, 2])] {
+        let (doc, section) = insert(empty(), Node::Profile(program(&points, true)));
+        let axis = upright(0.0).into();
+        let beside = ScrewStance::Beside { axis };
+        let (doc, at) = insert(doc, screw(section, beside, mm(0.9), 2.0));
+        let (_, said) = refused(&doc, at);
+        let named: BTreeSet<usize> = (0..6)
+            .filter(|k| said.contains(&format!("loop 0 step {k}")))
+            .collect();
+        assert!(
+            ridge
+                .iter()
+                .any(|&side| named == BTreeSet::from([bottom, side])),
+            "{said}"
+        );
+    }
+}
+
+/// **The coincidence walk says of a screw only what holds at every
+/// value**: a vertex of a cap is on that cap whatever the numbers; that it
+/// is on a wall, and that two screws written alike are one, it does not
+/// know, and says so.
+#[test]
+fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
+    use editor_core::{NamedCell, NamedCoincidence, Proof};
+    use topo::{DecisionSite, Relation};
+    let s = spring(2.0 * P, 0.25);
+    let axis = upright(0.0).into();
+    let stance = ScrewStance::Beside { axis };
+    let again = screw(s.section, stance, 2.0 * P, 0.25);
+    let (doc, twin) = insert(s.doc.clone(), again);
+    let cell = |node, name: StableName| NamedCell::Entity {
+        input: fixture::out(&doc, node),
+        name,
+    };
+    let corner = |end, at: usize| {
+        let seg = RoleSeg::CapVertex(end, piece(&s, at).start());
+        cell(s.screw, fixture::vname(s.screw, seg))
+    };
+    let wall = |node, at| {
+        let seg = RoleSeg::Lateral(piece(&s, at).into());
+        cell(node, fixture::fname(node, seg))
+    };
+    let cap = |end| cell(s.screw, fixture::fname(s.screw, RoleSeg::Cap(end)));
+    let on = (Relation::OnCarrier, DecisionSite::VertexFusion);
+    let same = (Relation::SameOriented, DecisionSite::PlaneLadder);
+    let (low, high) = (CapEnd::Start, CapEnd::End);
+    let asked = [
+        ("its own cap", on, [corner(low, 2), cap(low)], true),
+        ("its own far cap", on, [corner(high, 2), cap(high)], true),
+        ("the other cap", on, [corner(low, 2), cap(high)], false),
+        (
+            "a wall it is on",
+            on,
+            [corner(low, 2), wall(s.screw, 2)],
+            false,
+        ),
+        (
+            "the wall's end",
+            on,
+            [corner(high, 2), wall(s.screw, 2)],
+            false,
+        ),
+        (
+            "a wall it is off",
+            on,
+            [corner(low, 2), wall(s.screw, 4)],
+            false,
+        ),
+        ("two screws", same, [wall(s.screw, 2), wall(twin, 2)], false),
+    ];
+    let rows: Vec<NamedCoincidence> = asked
+        .iter()
+        .map(|(_, (relation, site), cells, _)| NamedCoincidence {
+            cells: cells.to_vec(),
+            origin: editor_core::RowOrigin::Node,
+            relation: *relation,
+            site: *site,
+            margin: geom_core::MarginDiag::value(0.0),
+            discharge: topo::Discharge::Numeric,
+        })
+        .collect();
+    let proofs = crate::coincidence_door::proofs(&doc, s.screw, &rows);
+    assert_eq!(proofs.len(), asked.len());
+    for ((what, .., proved), proof) in asked.iter().zip(&proofs) {
+        let structural = matches!(proof, Proof::Structural(_));
+        assert_eq!(structural, *proved, "{what}: {proof:?}");
+    }
+}
+
+/// The proof of a tangency row between `screwed`'s wall of step 1 of the
+/// rod `s` and the wall of a boss drawn along that wall's trace, `screwed`
+/// being the body in `doc` that holds the rod's names.
+fn traced_on_a_rod(
+    s: &Swept,
+    doc: ProfileDoc,
+    screwed: RecipeNodeId,
+    parts: &EvalOptions,
+) -> editor_core::Proof {
+    use editor_core::pose::{PoseDef, RoleRead};
+    use editor_core::{NamedCell, NamedCoincidence};
+    let pose = |def| Operand::Pose(Box::new(def));
+    let pick = |name: StableName| Operand::select(Operand::output(screwed, 0), vec![name]);
+    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(s, 1).into()));
+    let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
+    let corner = fixture::vname(s.screw, corner);
+    let axis = pose(PoseDef::Axis {
+        of: pick(wall.clone()),
+    });
+    let point = pose(PoseDef::Point { of: pick(corner) });
+    let drawing = ProfileProgram {
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        ids: Vec::new(),
+        on: Some(editor_core::DrawnOn {
+            frame: pose(PoseDef::Through {
+                axis: RoleRead::plain(axis),
+                point: RoleRead::plain(point),
+            }),
+            faces: vec![pick(wall.clone())],
+        }),
+    };
+    let (doc, foot) = insert(doc, Node::Profile(drawing));
+    let (doc, boss) = insert(
+        doc,
+        Node::Extrude {
+            profile: foot.into(),
+            distance: len(P),
+            slide: editor_core::straight(),
+        },
+    );
+    let Some(Node::Profile(held)) = doc.node(foot) else {
+        panic!("a drawing");
+    };
+    // The leg after the one that turns along the trace.
+    let along = ProfileEdgeRef::Piece {
+        step: held.ids[0][4],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    };
+    let cell = |node, name| NamedCell::Entity {
+        input: fixture::out(&doc, node),
+        name,
+    };
+    let row = NamedCoincidence {
+        cells: vec![
+            cell(boss, fixture::fname(boss, RoleSeg::Lateral(along.into()))),
+            cell(screwed, wall),
+        ],
+        origin: editor_core::RowOrigin::Node,
+        relation: topo::Relation::SurfaceTangent,
+        site: topo::DecisionSite::TangentWitness,
+        margin: geom_core::MarginDiag::value(0.0),
+        discharge: topo::Discharge::Numeric,
+    };
+    let [proof] = crate::coincidence_door::proofs_with(&doc, parts, boss, &[row])
+        .try_into()
+        .expect("one row asked");
+    proof
+}
+
+/// **A tangency by a trace is an extrude's, and no screw's**, in this
+/// document and in a part. A boss drawn on a frame through a rod's wall
+/// leaves the wall's trace along its tangent. Where the traced wall is an
+/// extrude's, the extrude slides it along itself, and the walk proves the
+/// row (`intent_s6_d_tangency` holds both); a screw carries its wall along
+/// no line, so the same row is unproven.
+#[test]
+fn a_tangency_to_a_rods_wall_is_unproven() {
+    use editor_core::{Proof, VarId};
+    let s = rod(0.25);
+    let here = traced_on_a_rod(&s, s.doc.clone(), s.screw, &EvalOptions::default());
+    assert!(matches!(here, Proof::Unproven { .. }), "{here:?}");
+
+    let mut store = fixture::resolver::PartStore::new();
+    let (part, _) = store.insert_part((s.doc.clone(), s.screw), Tol::witness());
+    let host = ProfileDoc::empty_derived("a host of a rod", Tol::witness());
+    let instance = Node::instantiate_part(
+        part,
+        Operand::Var(VarId::WORLD),
+        editor_core::stand().bundle(),
+    );
+    let (host, instance) = insert(host, instance);
+    let parts = fixture::resolver::with_resolver(store);
+    let there = traced_on_a_rod(&s, host, instance, &parts);
+    assert!(matches!(there, Proof::Unproven { .. }), "{there:?}");
+}
+
+/// A screw around an outline of `points`, in millimetres.
+fn around(points: &[(f64, f64)], climb: f64) -> (ProfileDoc, RecipeNodeId) {
+    let metres: Vec<(f64, f64)> = points.iter().map(|&(x, y)| (x * P, y * P)).collect();
+    let (doc, section) = insert(empty(), Node::Path(program(&metres, false)));
+    let axis = upright(0.0).into();
+    let stance = ScrewStance::Around { axis };
+    insert(doc, screw(section, stance, climb * P, 0.25))
+}
+
+/// **An outline whose turns meet, or that crosses itself, is told the way
+/// through that an outline has**: it rises by its climb, so a longer climb
+/// is given with its end moved, and one that crosses itself meets no turn.
+/// Each way said builds.
+#[test]
+fn an_outline_that_meets_itself_is_told_the_way_through() {
+    let builds = |points: &[(f64, f64)], climb: f64| {
+        let (doc, at) = around(points, climb);
+        body(&eval(&doc), at);
+    };
+    let refusal = |points: &[(f64, f64)], climb: f64| {
+        let (doc, at) = around(points, climb);
+        refused(&doc, at)
+    };
+    // A lip that hangs down over the turn below it.
+    let lip = |low: f64, end: f64| {
+        [
+            (3.0, 0.0),
+            (3.5, 0.0),
+            (3.5, low),
+            (3.6, low),
+            (3.6, 0.5),
+            (3.0, end),
+        ]
+    };
+    let (e, said) = refusal(&lip(-1.2, 1.0), 1.0);
+    assert!(
+        matches!(
+            e,
+            ScrewSweepError::TurnsMeet {
+                outline: true,
+                turns: 1..,
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert!(
+        said.contains("the outline's step ")
+            && said.contains(" climb")
+            && said.contains(
+                "Recourse: draw an outline that overhangs its climb by less, or give a longer \
+                 climb and end the outline as much further along the axis"
+            ),
+        "{said}"
+    );
+    // A longer climb alone leaves the outline open.
+    let (e, _) = refusal(&lip(-1.2, 1.0), 3.0);
+    assert!(matches!(e, ScrewSweepError::OutlineOpen), "{e:?}");
+    builds(&lip(-0.2, 1.0), 1.0);
+    builds(&lip(-1.2, 3.0), 3.0);
+
+    // It crosses itself, and no turn has a part in it.
+    let (e, said) = refusal(&[(3.0, 0.0), (4.0, 0.9), (4.0, 0.1), (3.0, 1.0)], 1.0);
+    assert!(
+        matches!(
+            e,
+            ScrewSweepError::TurnsMeet {
+                outline: true,
+                turns: 0,
+                ..
+            }
+        ),
+        "{e:?}"
+    );
+    assert!(
+        said.contains("the outline would meet itself")
+            && said.contains("the outline's step 1 and step 3. ")
+            && said.contains("Recourse: draw the outline so that it keeps clear of itself")
+            && !said.contains("climb")
+            && !said.contains("turn"),
+        "{said}"
+    );
+    builds(&[(3.0, 0.0), (4.0, 0.1), (4.0, 0.9), (3.0, 1.0)], 1.0);
+
+    // An outline that stops short of its climb is ended there.
+    let short = [(3.0, 0.0), (3.5, 0.5), (3.0, 1.0)];
+    let (e, said) = refusal(&short, 1.5);
+    assert!(matches!(e, ScrewSweepError::OutlineOpen), "{e:?}");
+    assert!(
+        said.contains("end the outline one climb from its start"),
+        "{said}"
+    );
+    builds(&[(3.0, 0.0), (3.5, 0.5), (3.0, 1.5)], 1.5);
+
+    // One that reaches the axis is moved clear of it.
+    let (e, said) = refusal(&[(0.5, 0.0), (0.0, 0.5), (0.5, 1.0)], 1.0);
+    assert!(matches!(e, ScrewSweepError::MeetsAxis), "{e:?}");
+    assert!(said.contains("move it clear of the axis"), "{said}");
+    builds(&[(1.5, 0.0), (1.0, 0.5), (1.5, 1.0)], 1.0);
+}
+
+/// **A segment too short for its wall to stand apart from itself is told to
+/// be drawn longer**: a line of an outline, an arc of one past half of its
+/// circle, and a side of a section. Each is long enough for its profile,
+/// whose bar is ten tolerances, and short of the walls', which is twelve.
+/// Each way said builds.
+#[test]
+fn a_segment_too_short_for_its_wall_is_told_to_be_longer() {
+    use editor_core::ProgramArcData;
+    let short = 11.0 * Tol::witness().eps();
+    let long = 0.2 * P;
+    // The first segment runs `first` along x from (3, 0), and the next
+    // leaves it square, so that the profile reads the corner.
+    let swept = |bulge: Option<f64>, first: f64, rest: &[(f64, f64)], closed: bool| {
+        let near = ProgramTarget::Point(len2([R + first, 0.0]));
+        let mut steps = vec![
+            ProgramStep::At(len2([R, 0.0])),
+            match bulge {
+                None => ProgramStep::LineTo(near),
+                Some(b) => ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: near,
+                    b: scl(b),
+                }),
+            },
+        ];
+        steps
+            .extend(rest.iter().map(|&(x, y)| {
+                ProgramStep::LineTo(ProgramTarget::Point(len2([R + x * P, y * P])))
+            }));
+        if closed {
+            steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        }
+        let program = ProfileProgram {
+            loops: vec![LoopProgram::Chain(steps)],
+            ids: Vec::new(),
+            on: None,
+        };
+        let axis = upright(0.0).into();
+        let (section, stance) = if closed {
+            (Node::Profile(program), ScrewStance::Beside { axis })
+        } else {
+            (Node::Path(program), ScrewStance::Around { axis })
+        };
+        let (doc, section) = insert(empty(), section);
+        insert(doc, screw(section, stance, P, 0.25))
+    };
+    let told = |bulge: Option<f64>, rest: &[(f64, f64)], closed: bool, way: &str| {
+        let (doc, at) = swept(bulge, short, rest, closed);
+        let (e, said) = refused(&doc, at);
+        assert!(
+            matches!(
+                &e,
+                ScrewSweepError::TurnsUndecided { outline, turns: 0, segments: [a, b], .. }
+                    if *outline != closed && a == b && a.segment == 0
+            ),
+            "{e:?}"
+        );
+        assert!(said.contains(way), "{said}");
+        let (doc, at) = swept(bulge, long, rest, closed);
+        body(&eval(&doc), at);
+    };
+    let longer =
+        "Recourse: draw it longer, or on a larger circle where it is more than half of one";
+    told(None, &[(0.2, 0.7), (0.0, 1.0)], false, longer);
+    // Its circle's radius is its chord, near enough, and its ends' tangents
+    // stand 150 degrees from it: square to the leg after and the leg before.
+    let round = [(0.5, -0.52), (0.5, 0.35), (-0.35, 0.5), (0.0, 1.0)];
+    told(Some(-3.732), &round, false, longer);
+    let side = "Recourse: widen the section there";
+    told(None, &[(0.2, 0.7), (0.0, 0.7)], true, side);
+}
+
+/// **A refused screw is spoken by one id**, whether its axis' slide is a
+/// variable read by name or by id: the id is drawn from the node with
+/// each name the document holds lowered, its axis' numbers too.
+#[test]
+fn a_refused_screw_speaks_one_id_by_name_or_by_id() {
+    use editor_core::{Dimension, FreeVar, VarDecl, VarName};
+    let s = spring(2.0 * P, 0.25);
+    let name = VarName::from_static("off");
+    let declared = s.doc.apply(
+        &DocEdit::DeclareVar {
+            name: name.clone(),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.0)),
+        },
+        Tol::witness(),
+    );
+    let declared = declared.expect("it declares");
+    let var = declared.record.minted_var.expect("a declare mints");
+    let said = |slide: Formula| {
+        let still = Formula::zero(Dimension::Angle);
+        let axis = Pose2Def::moved(SketchAxis::Y, [slide, len(0.0)], still).into();
+        let mut node = screw(s.section, ScrewStance::Beside { axis }, 2.0 * P, 0.25);
+        let Node::Sweep {
+            motion: SweepMotion::Screw { climb, .. },
+            ..
+        } = &mut node
+        else {
+            panic!("a screw");
+        };
+        *climb = Formula::named(VarName::from_static("nope"), Dimension::Length);
+        let edit = DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        };
+        let refused = declared.doc.apply(&edit, Tol::witness());
+        refused.expect_err("nope is unheld").to_string()
+    };
+    assert_eq!(
+        said(Formula::named(name, Dimension::Length)),
+        said(Formula::var(var, Dimension::Length))
+    );
+}
+
+/// **The section is of the kind its stance reads**: a path beside an axis
+/// and a profile around one refuse at the insert.
+#[test]
+fn a_section_of_the_wrong_kind_refuses_at_the_insert() {
+    let (s, r) = (spring(P, 0.25), rod(0.25));
+    let axis = || upright(0.0).into();
+    let refusal = |of: &Swept, stance| {
+        let edit = DocEdit::InsertNode {
+            node: Box::new(screw(of.section, stance, P, 1.0)),
+            fresh: Vec::new(),
+        };
+        of.doc.apply(&edit, Tol::witness()).expect_err("refused")
+    };
+    for (e, seat) in [
+        (
+            refusal(&s, ScrewStance::Around { axis: axis() }),
+            OperandSlot::Outline,
+        ),
+        (
+            refusal(&r, ScrewStance::Beside { axis: axis() }),
+            OperandSlot::Profile,
+        ),
+    ] {
+        assert!(
+            matches!(&e, EditError::SlotVarKind { slot, .. } if *slot == SlotId::Operand(seat)),
+            "{seat:?}: {e:?}"
+        );
+    }
+}
+
+/// **At a scalar that carries a derivative a screw refuses and says so**,
+/// since its walls are certified fits; over a box it builds.
+#[test]
+fn a_derivative_of_a_screw_is_refused_as_not_yet() {
+    let s = spring(2.0 * P, 0.25);
+    let (tol, token) = (Tol::witness(), CancelToken::new());
+    let opts = EvalOptions::default();
+    let dual: Evaluation<Dual64> =
+        editor_core::test_support::evaluate_bound(&s.doc, None, &token, &opts, tol);
+    let e = fixture::own_failure(&dual, s.screw).expect("the dual refuses");
+    let NodeErrorKind::ScrewSweep(refusal) = &e.kind else {
+        panic!("{e}");
+    };
+    assert!(matches!(refusal.source, ScrewSweepError::NotCertifying));
+    assert!(e.to_string().contains("derivative"), "{e}");
+
+    let nominal = EvalOptions {
+        param_box: Some(std::sync::Arc::new(
+            editor_core::analysis::ParamBox::from_axes(BTreeMap::new()),
+        )),
+        ..EvalOptions::default()
+    };
+    let over = evaluate::<Interval>(&s.doc, None, &token, &nominal, tol);
+    let value = over.usable(s.screw).map_err(|_| "no value");
+    assert!(matches!(
+        value.expect("it builds").payload,
+        ValuePayload::Body(_)
+    ));
+}

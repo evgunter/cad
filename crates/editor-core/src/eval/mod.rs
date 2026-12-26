@@ -61,7 +61,9 @@ pub use wire::{loft_section_planes, loft_struts};
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
 
-pub use anchor::{CanonicalSegment, LoopAnchor, ProfileNaming, ProfilePieces, ProfileValue};
+pub use anchor::{
+    CanonicalSegment, LoopAnchor, PathValue, ProfileNaming, ProfilePieces, ProfileValue,
+};
 pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
@@ -1973,7 +1975,7 @@ pub enum ValuePayload<T: topo::AtRestPolicy + Decide> {
     /// A path (D10 `[variables.kinds]`, `Path`): the planar open chain
     /// its program replays to (`profile::replay_open`), in its own
     /// coordinates.
-    Path(Arc<profile::PlanarChain<T>>),
+    Path(Arc<PathValue<T>>),
     /// A single body: every one-body op (extrude, revolve, the tubes,
     /// loft, sweep, blends, shell, union, assemble, instantiate) and a
     /// `Place` of one body (a placement over a family is evaluated once per
@@ -2719,7 +2721,9 @@ fn say_match_site(
                 .step()
                 .and_then(|step| by.step(step));
             if pieces.edges.len() > 1 {
-                let number = written.map_or(loop_index, crate::spoken::StepAt::loop_);
+                let number = written
+                    .and_then(crate::spoken::StepAt::loop_)
+                    .unwrap_or(loop_index);
                 write!(f, "loop {number} of ")?;
             }
             f.node(by.node(*profile))?;
@@ -2752,6 +2756,50 @@ fn say_match_site(
 }
 
 geom_brep::ended_by_write!(PathSweepRefusal);
+
+/// **A screw sweep's refusal** ([`NodeErrorKind::ScrewSweep`]). The
+/// kernel counts the section's segments in its canonical order, which
+/// nobody wrote, so the refusal holds the piece each one it names is,
+/// and is said by the step that draws it.
+#[derive(Debug, Clone)]
+pub struct ScrewSweepRefusal {
+    /// The kernel's refusal.
+    pub source: sweep::ScrewSweepError,
+    /// The profile or path swept.
+    pub section: RecipeNodeId,
+    /// Each segment the refusal names, and the piece it is.
+    pub segments: Vec<(sweep::LoopSegment, crate::names::ProfileEdgeRef)>,
+}
+
+impl ScrewSweepRefusal {
+    /// The kernel's sentence, each segment it names written as the piece
+    /// it is.
+    ///
+    /// # Panics
+    ///
+    /// For a segment whose piece `segments` does not hold: the door that
+    /// built the refusal lists each one its sentence names.
+    fn say_source(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+    ) -> core::fmt::Result {
+        // reads-at: build — a node's refusal is read at the build that ran it
+        let at = Some(geom_brep::recourse::Reading::Build.into());
+        for part in self.source.parts(at) {
+            match part {
+                sweep::RefusalPart::Words(words) => f.write_str(&words)?,
+                sweep::RefusalPart::Segment(named) => {
+                    let Some((_, piece)) = self.segments.iter().find(|(at, _)| *at == named) else {
+                        unreachable!("the refusal names {named} and holds no piece for it")
+                    };
+                    f.append(crate::names::words::piece(piece, self.section, by));
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Its lengths in the reader's notation, read at the build that ran it.
 impl geom_core::Tell for PathSweepRefusal {
@@ -2952,6 +3000,8 @@ pub enum NodeErrorKind {
     Loft(sweep::LoftError),
     /// The path sweep refused ([`PathSweepRefusal`]).
     PathSweep(PathSweepRefusal),
+    /// The screw sweep refused ([`ScrewSweepRefusal`]).
+    ScrewSweep(Box<ScrewSweepRefusal>),
     /// An input id names no live node (a dangling reference —
     /// unreachable through `apply`, refused typed anyway).
     MissingInput {
@@ -3881,6 +3931,10 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the path sweep refused: ",
                 crate::spoken::ToldText::new(e.clone())
             ),
+            Self::ScrewSweep(refusal) => {
+                f.write_str("the screw sweep refused: ")?;
+                refusal.say_source(f, by)
+            }
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
@@ -4405,6 +4459,7 @@ impl NodeErrorKind {
             | Self::Loft(_)
             | Self::LoftStrut { .. }
             | Self::PathSweep(_)
+            | Self::ScrewSweep(_)
             | Self::MissingInput { .. }
             | Self::UnresolvedRead { .. }
             | Self::SelectResolve { .. }
@@ -9188,7 +9243,7 @@ where
                         return failed(bracket, kind, path_written(refused));
                     }
                 };
-            let pre = match wire::prepare_path(&resolved, tol) {
+            let pre = match wire::prepare_path(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(refused) => {
                     return failed(bracket, refused.kind.clone(), path_written(*refused));
@@ -10651,6 +10706,19 @@ where
                 }
             }
         }
+        // The form of the motion, and how a screw's section stands to its
+        // axis: which numbers the slots are.
+        Node::Sweep { section: _, motion } => {
+            use crate::node::{ScrewStance, SweepMotion};
+            h.write_tag(match motion {
+                SweepMotion::Path { .. } => 0,
+                SweepMotion::Screw { stance, .. } => match stance {
+                    ScrewStance::Beside { .. } => 1,
+                    ScrewStance::Around { .. } => 2,
+                    ScrewStance::Across { .. } => 3,
+                },
+            });
+        }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
         // inputs' own keys carry it) or a slot expression, fed below. The
@@ -10664,11 +10732,6 @@ where
             profile: _,
             axis: _,
             angle: _,
-        }
-        | Node::Sweep {
-            profile: _,
-            path: _,
-            heading: _,
         }
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}

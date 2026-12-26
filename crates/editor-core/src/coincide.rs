@@ -99,7 +99,8 @@
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
-//! row is left. A node's row on a part is not replayed, and a row at
+//! row is left, and for a tangency, whose traced face may be a part's: the
+//! part's document says what swept it. A node's row on a part is not replayed, and a row at
 //! rest between two of a part's pieces is neither walked nor replayed
 //! ([`Unreplayed::ThroughAPart`]).
 
@@ -1395,7 +1396,7 @@ fn by_the_recipe<P: crate::program::ProfilePayload>(
     let stated = stated::Stated::of(doc, tol);
     let answer = |row: &Decided| {
         let walked = constructions(doc, row, tol);
-        let traced = traced(doc, &stated, row, &walked, tol);
+        let traced = traced((doc, None), &stated, row, &walked, tol);
         if first_rung(doc, &stated, row, &walked, traced, tol) {
             return Proof::Structural(Rung::SameConstruction);
         }
@@ -1634,12 +1635,13 @@ struct Heading {
 ///    (`replay`'s `swept_along`);
 /// 3. the symmetry `F`'s construction states: `F` is an extrude's wall,
 ///    which its own extrude slides along its generators, and an axis
-///    read off it runs along them.
+///    read off it runs along them. A part's `F` was extruded in the part,
+///    whose document `parts` holds.
 ///
 /// `F` is the face the profile traces, read where the wall is read,
 /// or another face of its carrier ([`stated::carrier`]).
 fn traced<P: crate::program::ProfilePayload>(
-    doc: &crate::doc::Doc<P>,
+    (doc, parts): (&crate::doc::Doc<P>, PartsRead<'_>),
     stated: &dyn stated::Mates,
     row: &Decided,
     constructions: &[Result<Construction, Unwalked>],
@@ -1650,13 +1652,19 @@ fn traced<P: crate::program::ProfilePayload>(
     else {
         return Traced::No;
     };
-    swept_tangent(doc, stated, a, b, tol).max(swept_tangent(doc, stated, b, a, tol))
+    swept_tangent((doc, parts), stated, a, b, tol).max(swept_tangent(
+        (doc, parts),
+        stated,
+        b,
+        a,
+        tol,
+    ))
 }
 
 /// **How far `wall` is an extrude's wall over a piece leaving `face`'s
 /// trace along its tangent, slid along `face`'s generators** ([`traced`]).
 fn swept_tangent(
-    doc: &crate::ProfileDoc,
+    (doc, parts): (&crate::ProfileDoc, PartsRead<'_>),
     stated: &dyn stated::Mates,
     wall: &Construction,
     face: &Construction,
@@ -1706,7 +1714,7 @@ fn swept_tangent(
                 maps: wall.maps.iter().chain(&traced.maps).cloned().collect(),
             };
             if stated::carrier(doc, &read_here) != stated::carrier(doc, face)
-                || !slides_along_its_generators(&traced)
+                || !slides_along_its_generators(doc, parts, &traced, tol)
             {
                 return Traced::No;
             }
@@ -1833,11 +1841,40 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
 }
 
 /// **Whether `face`'s construction slides it along its generators**:
-/// an extrude's wall (the one minter of a `Lateral` face), whose own
-/// extrude is that slide, so an axis read off it runs along them.
-fn slides_along_its_generators(face: &Construction) -> bool {
-    matches!(&face.origin, Origin::Minted(name) if matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]))
+/// an extrude's wall, whose own extrude is that slide, so an axis read
+/// off it runs along them. A `Lateral` is a screw's wall too, which no
+/// slide carries along itself, so the node that minted it is asked. A
+/// part's face is named in the part's ids, so the walk goes on in the
+/// part's document, from the body that the part exports; one that `parts`
+/// does not hold answers `false`.
+fn slides_along_its_generators(
+    doc: &crate::ProfileDoc,
+    parts: PartsRead<'_>,
+    face: &Construction,
+    tol: geom_core::Tol,
+) -> bool {
+    let Origin::Minted(name) = &face.origin else {
+        return false;
+    };
+    if let Some(part) = stated::part_of(doc, face) {
+        let Some(part) = parts.and_then(|parts| parts.resolve(&part, tol).ok()) else {
+            return false;
+        };
+        let read = part
+            .product()
+            .map(|body| construction(&part, body, name, tol));
+        return match read {
+            Some(Ok(within)) => slides_along_its_generators(&part, parts, &within, tol),
+            Some(Err(_)) | None => false,
+        };
+    }
+    matches!(name.path.as_slice(), [RoleSeg::Lateral(_)])
+        && matches!(doc.node(name.node), Some(Node::Extrude { .. }))
 }
+
+/// The parts that a cut instances, as they were read; `None` where the
+/// door was handed no resolver.
+type PartsRead<'a> = Option<&'a dyn crate::part::PartResolver>;
 
 /// Each cell of a row walked to its construction, or why it was not.
 type Walked = Vec<Result<Construction, Unwalked>>;

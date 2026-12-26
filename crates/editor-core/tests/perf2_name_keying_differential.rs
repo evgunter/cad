@@ -125,7 +125,7 @@ const PINNED: &[(&str, u64)] = &[
     ("axis_projection", 0x43276bfc3a4edc05),
     ("blocks_on_one_floor", 0x27d0c68437a65fca),
     ("revolves_on_one_axis", 0x7bcc1a3b2e716643),
-    ("path_sweeps", 0x8152cfa462abfe1c),
+    ("path_sweeps", 0xa371e8cbc3c59714),
 ];
 
 #[test]

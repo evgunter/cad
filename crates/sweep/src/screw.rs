@@ -205,6 +205,8 @@ pub enum ScrewSweepError {
     /// tells from that: the section, moved along the axis by `turns` climbs,
     /// comes too near itself for a screw of this climb.
     TurnsMeet {
+        /// Whether the section is an outline, whose end the climb fixes.
+        outline: bool,
         /// How many climbs apart, 0 for two places of one section.
         turns: usize,
         /// The two segments, one twice where it is too narrow itself.
@@ -212,6 +214,8 @@ pub enum ScrewSweepError {
     },
     /// Whether two walls stand apart was not decided.
     TurnsUndecided {
+        /// Whether the section is an outline, whose end the climb fixes.
+        outline: bool,
         /// How many climbs apart.
         turns: usize,
         /// The two segments.
@@ -265,144 +269,212 @@ fn question(read: ScrewRead) -> &'static str {
     }
 }
 
+/// An outline's leg as the section's segment: an outline is one loop.
+fn outline_leg(segment: usize) -> LoopSegment {
+    LoopSegment {
+        loop_index: 0,
+        segment,
+    }
+}
+
+/// **One stretch of a refusal's sentence** ([`ScrewSweepError::parts`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RefusalPart {
+    /// Words, as they stand.
+    Words(String),
+    /// A segment of the section, where the sentence names it.
+    Segment(LoopSegment),
+}
+
+/// A sentence being put together, in order.
+struct Parts(Vec<RefusalPart>);
+
+impl Parts {
+    fn said(words: impl fmt::Display) -> Self {
+        Self(Vec::new()).words(words)
+    }
+
+    fn words(mut self, words: impl fmt::Display) -> Self {
+        self.0.push(RefusalPart::Words(words.to_string()));
+        self
+    }
+
+    fn segment(mut self, segment: LoopSegment) -> Self {
+        self.0.push(RefusalPart::Segment(segment));
+        self
+    }
+
+    /// `[a, b]` as two places of the section `turns` climbs apart, which
+    /// an `outline` is called by its own name.
+    fn pair(self, outline: bool, turns: usize, [a, b]: [LoopSegment; 2]) -> Self {
+        let whose = if outline {
+            "the outline's "
+        } else {
+            "the section's "
+        };
+        let on = match turns {
+            0 if a == b => return self.words("two places of ").words(whose).segment(a),
+            0 => return self.words(whose).segment(a).words(" and ").segment(b),
+            1 => " one climb on".to_owned(),
+            k => format!(" {k} climbs on"),
+        };
+        let own = self.words(whose).segment(a).words(" and its ");
+        own.segment(b).words(on)
+    }
+}
+
+/// The way through for two walls that stand too near: `turns` climbs apart,
+/// and `itself` for two places of one segment.
+///
+/// A longer climb moves a turn off the next, and leans the walls of one
+/// turn further. An outline rises by its climb, so it takes a longer one
+/// only with its end moved.
+fn stand_further(outline: bool, turns: usize, itself: bool) -> &'static str {
+    match (outline, turns, itself) {
+        (false, 0, _) => "Recourse: widen the section there, or draw it wide or narrow of the axis",
+        (false, ..) => "Recourse: give a longer climb, or a section that is shorter along the axis",
+        (true, 0, true) => {
+            "Recourse: draw it longer, or on a larger circle where it is more than half of one"
+        }
+        (true, 0, false) => "Recourse: draw the outline so that it keeps clear of itself",
+        (true, ..) => {
+            "Recourse: draw an outline that overhangs its climb by less, or give a longer climb \
+             and end the outline as much further along the axis"
+        }
+    }
+}
+
 impl ScrewSweepError {
+    /// Its sentence, each segment as the kernel counts it.
     fn write(
         &self,
         f: &mut fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> fmt::Result {
-        let pair = |turns: usize, [a, b]: &[LoopSegment; 2]| match turns {
-            0 if a == b => format!("two places of the section's {a}"),
-            0 => format!("the section's {a} and {b}"),
-            1 => format!("the section's {a} and its {b} one climb on"),
-            k => format!("the section's {a} and its {b} {k} climbs on"),
-        };
-        // A longer climb moves a turn off the next, and leans the walls of
-        // one turn further.
-        let part = |turns: usize| match turns {
-            0 => "Recourse: widen the section there, or draw it wide or narrow of the axis",
-            _ => "Recourse: give a longer climb, or a section that is shorter along the axis",
-        };
-        match self {
-            Self::Band(e) => write!(f, "{e}"),
-            Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
-            Self::EllipseUnbuilt { segment } => write!(
-                f,
-                "the section's {segment} {}",
-                crate::swept::ELLIPSE_UNBUILT
-            ),
-            Self::NotCertifying => write!(
-                f,
+        self.parts(at).iter().try_for_each(|part| match part {
+            RefusalPart::Words(words) => f.write_str(words),
+            RefusalPart::Segment(segment) => write!(f, "{segment}"),
+        })
+    }
+
+    /// **This refusal's sentence as its parts, in order**: a door whose
+    /// author counts the section's segments another way writes each
+    /// [`RefusalPart::Segment`] in its own count and the words as they
+    /// stand. `Display` joins the parts with the kernel's count. `at` reads
+    /// the ending as `render` does; `None` is the payload alone.
+    #[must_use]
+    pub fn parts(&self, at: Option<geom_brep::recourse::ReadAt>) -> Vec<RefusalPart> {
+        use geom_brep::recourse::read_at;
+        let said = match self {
+            Self::Band(e) => Parts::said(e),
+            Self::EmptyProfile => Parts::said(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt { segment } => Parts::said("the section's ")
+                .segment(*segment)
+                .words(format_args!(" {}", crate::swept::ELLIPSE_UNBUILT)),
+            Self::NotCertifying => Parts::said(format_args!(
                 "a screw's wall is a certified fit, and a derivative carries no certificate. {}",
                 geom_core::NOT_YET_ENDING
-            ),
-            Self::Axis { source } => {
-                write!(
-                    f,
-                    "the screw's axis: {}",
-                    geom_brep::recourse::read_at(source.as_ref(), at)
-                )
-            }
-            Self::NoClimb => write!(
-                f,
+            )),
+            Self::Axis { source } => Parts::said(format_args!(
+                "the screw's axis: {}",
+                read_at(source.as_ref(), at)
+            )),
+            Self::NoClimb => Parts::said(
                 "the screw's climb is zero at tolerance, so it does not leave its own turn. \
-                 Recourse: give a climb, or revolve the section"
+                 Recourse: give a climb, or revolve the section",
             ),
-            Self::NoRise => write!(
-                f,
+            Self::NoRise => Parts::said(
                 "the screw's turns are not a positive number that rises by a height at \
                  tolerance. Recourse: give a positive number of turns; the climb's sign is the \
-                 hand"
+                 hand",
             ),
-            Self::MeetsAxis => write!(
-                f,
+            Self::MeetsAxis => Parts::said(
                 "the section touches or crosses the screw's axis. Recourse: move it clear of \
-                 the axis"
+                 the axis",
             ),
-            Self::OutlineOpen => write!(
-                f,
+            Self::OutlineOpen => Parts::said(
                 "the outline's end is not its start moved along the axis by one climb, so a \
                  turn does not close onto the next. Recourse: end the outline one climb from \
-                 its start, at the same distance from the axis"
+                 its start, at the same distance from the axis",
             ),
-            Self::DegenerateArc { segment } => write!(
-                f,
-                "the arc of leg {segment} of the outline has no radius or no sweep at \
-                 tolerance. {}",
-                geom_core::MOVE_RECOURSE
-            ),
-            Self::Undecided { read, source } => write!(
-                f,
-                "{}",
-                source.undecided(
-                    question(*read),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE)
-                )
-            ),
-            Self::TurnsMeet { turns, segments } => write!(
-                f,
-                "two walls of the sweep would meet, or stand nearer than the tolerance tells \
-                 apart: {}. {}",
-                pair(*turns, segments),
-                part(*turns)
-            ),
-            Self::TurnsUndecided {
+            Self::DegenerateArc { segment } => Parts::said("the arc of the outline's ")
+                .segment(outline_leg(*segment))
+                .words(format_args!(
+                    " has no radius or no sweep at tolerance. {}",
+                    geom_core::MOVE_RECOURSE
+                )),
+            Self::Undecided { read, source } => Parts::said(source.undecided(
+                question(*read),
+                source.ending(geom_core::COINCIDENCE_RECOURSE),
+            )),
+            Self::TurnsMeet {
+                outline,
                 turns,
                 segments,
-                source: Some(source),
-            } => write!(
-                f,
-                "{}",
-                source.undecided(
-                    format_args!(
-                        "whether the walls stand apart that a screw of this climb makes of {}",
-                        pair(*turns, segments)
-                    ),
-                    part(*turns)
-                )
-            ),
+            } => {
+                let what = match (outline, turns) {
+                    (true, 0) => "the outline would meet itself, or come",
+                    _ => "two walls of the sweep would meet, or stand",
+                };
+                Parts::said(what)
+                    .words(" nearer than the tolerance tells apart: ")
+                    .pair(*outline, *turns, *segments)
+                    .words(". ")
+                    .words(stand_further(*outline, *turns, segments[0] == segments[1]))
+            }
             Self::TurnsUndecided {
+                outline,
                 turns,
                 segments,
-                source: None,
-            } => write!(
-                f,
-                "whether the walls stand apart that a screw makes of {} has no answer here. {}",
-                pair(*turns, segments),
-                geom_core::NOT_YET_ENDING
-            ),
-            Self::TurnsFault { segments, readings } => write!(
-                f,
-                "the kernel's readings of where the section's {} and {} meet a turn on \
-                 contradict each other ({readings}). {}",
-                segments[0],
-                segments[1],
-                geom_core::KERNEL_DEFECT_ENDING
-            ),
-            Self::Wall { segment, source } => {
-                write!(
-                    f,
-                    "the wall of the section's {segment}: {source}. {}",
-                    source.recourse()
+                source,
+            } => {
+                let asked = Parts::said(
+                    "whether the walls stand apart that a screw of this climb makes of ",
                 )
+                .pair(*outline, *turns, *segments);
+                match source {
+                    // The question is said already, so its verdict follows it.
+                    Some(source) => asked.words(source.undecided(
+                        "",
+                        stand_further(*outline, *turns, segments[0] == segments[1]),
+                    )),
+                    None => asked.words(format_args!(
+                        " has no answer here. {}",
+                        geom_core::NOT_YET_ENDING
+                    )),
+                }
             }
-            Self::Turn(source) => {
-                write!(f, "the screw's turn: {source}. {}", source.recourse())
+            Self::TurnsFault { segments, readings } => {
+                Parts::said("the kernel's readings of where the section's ")
+                    .segment(segments[0])
+                    .words(" and ")
+                    .segment(segments[1])
+                    .words(format_args!(
+                        " meet a turn on contradict each other ({readings}). {}",
+                        geom_core::KERNEL_DEFECT_ENDING
+                    ))
             }
-            Self::SeamStructure { source } => write!(
-                f,
+            Self::Wall { segment, source } => Parts::said("the wall of the section's ")
+                .segment(*segment)
+                .words(format_args!(": {source}. {}", source.recourse())),
+            Self::Turn(source) => Parts::said(format_args!(
+                "the screw's turn: {source}. {}",
+                source.recourse()
+            )),
+            Self::SeamStructure { source } => Parts::said(format_args!(
                 "a wall's boundary row did not stand as a curve: {source}. {}",
                 geom_core::KERNEL_DEFECT_ENDING
-            ),
-            Self::NotFinished { findings } => {
-                write!(f, "the swept body is not a finished body: {findings}")
-            }
-            Self::Op { source } => write!(
-                f,
+            )),
+            Self::NotFinished { findings } => Parts::said(format_args!(
+                "the swept body is not a finished body: {}",
+                read_at(findings, at)
+            )),
+            Self::Op { source } => Parts::said(format_args!(
                 "an Euler operation of the screw sweep refused: {}",
-                geom_brep::recourse::read_at(source, at)
-            ),
-        }
+                read_at(source, at)
+            )),
+        };
+        said.0
     }
 }
 
@@ -444,6 +516,8 @@ struct Piece<T: Real> {
 struct Flat<T: Real> {
     loops: Vec<Vec<SweptSeg<T>>>,
     motion: RigidMotion<T>,
+    /// Whether it is an outline, which runs on into its copy.
+    outline: bool,
 }
 
 impl<T: Decide> Flat<T> {
@@ -469,6 +543,7 @@ impl<T: Decide> Flat<T> {
                 .map(segs)
                 .collect::<Result<_, _>>()?,
             motion: profile.plane().frame(),
+            outline: false,
         })
     }
 
@@ -517,6 +592,7 @@ impl<T: Decide> Flat<T> {
         Ok(Self {
             loops: vec![legs],
             motion: plane.frame(),
+            outline: true,
         })
     }
 
@@ -638,8 +714,6 @@ enum Placed<T: Real> {
         about: AxisFrame<T>,
         /// One climb along the axis, in space, and as `about` measures it.
         step: (geom_core::Vec3<T>, T),
-        /// Whether the section is an outline that runs on into its copy.
-        runs_on: bool,
     },
 }
 
@@ -676,6 +750,7 @@ fn walls_apart<T: geom::StoresFoot>(
         }),
     };
     let unread = |turns: usize, segments| ScrewSweepError::TurnsUndecided {
+        outline: flat.outline,
         turns,
         segments,
         source: None,
@@ -697,13 +772,12 @@ fn walls_apart<T: geom::StoresFoot>(
             .nearness(climb, strays, band)
             .ok_or_else(|| unread(turns, [x, y]))
     };
-    let runs_on = matches!(stood.stance, Placed::Along { runs_on: true, .. });
     // The corner that an end of a segment is, its copy's own: an outline's
     // are numbered on through its copies.
     let corner = |at: LoopSegment, copy: usize, end: SpanEnd| {
         let n = flat.loops[at.loop_index].len();
         let next = at.segment + usize::from(end == SpanEnd::Stop);
-        if runs_on {
+        if flat.outline {
             (0, 0, copy * n + next)
         } else {
             (at.loop_index, copy, next % n)
@@ -711,7 +785,13 @@ fn walls_apart<T: geom::StoresFoot>(
     };
     let ask = |x: &Piece<T>, y: &Piece<T>, turns: usize| {
         let joined = |on_x, on_y| corner(x.at, 0, on_x) == corner(y.at, turns, on_y);
-        pair_apart((x, y), joined, turns, &wide(turns, x.at, y.at)?)
+        pair_apart(
+            flat.outline,
+            (x, y),
+            joined,
+            turns,
+            &wide(turns, x.at, y.at)?,
+        )
     };
 
     // ---- The section against itself. ----
@@ -727,7 +807,7 @@ fn walls_apart<T: geom::StoresFoot>(
     let Placed::Along { about, step, .. } = &stood.stance else {
         return Ok(());
     };
-    if !runs_on {
+    if !flat.outline {
         let moved = flat.placed(0, step.0, tol);
         for x in &whole[0] {
             for y in &moved {
@@ -808,12 +888,20 @@ fn wide_enough<T: Decide>(
         }
     }
     let segments = [x.at; 2];
+    let outline = flat.outline;
     for read in asked {
         match read {
             Ok(true) => {}
-            Ok(false) => return Err(ScrewSweepError::TurnsMeet { turns: 0, segments }),
+            Ok(false) => {
+                return Err(ScrewSweepError::TurnsMeet {
+                    outline,
+                    turns: 0,
+                    segments,
+                });
+            }
             Err(source) => {
                 return Err(ScrewSweepError::TurnsUndecided {
+                    outline,
                     turns: 0,
                     segments,
                     source: Some(source),
@@ -827,6 +915,7 @@ fn wide_enough<T: Decide>(
 /// One pair of [`walls_apart`]: `joined` answers whether two ends are the
 /// one point that both segments hold.
 fn pair_apart<T: geom::StoresFoot>(
+    outline: bool,
     (x, y): (&Piece<T>, &Piece<T>),
     joined: impl Fn(SpanEnd, SpanEnd) -> bool,
     turns: usize,
@@ -837,6 +926,7 @@ fn pair_apart<T: geom::StoresFoot>(
         topo::screw_turns::sections_meet([(&x.curve, x.span), (&y.curve, y.span)], joined, near)
             .map_err(|refusal| match refusal {
                 SectionsUnread::Undecided(source) => ScrewSweepError::TurnsUndecided {
+                    outline,
                     turns,
                     segments,
                     source,
@@ -846,7 +936,11 @@ fn pair_apart<T: geom::StoresFoot>(
                 }
             })?;
     if meets {
-        return Err(ScrewSweepError::TurnsMeet { turns, segments });
+        return Err(ScrewSweepError::TurnsMeet {
+            outline,
+            turns,
+            segments,
+        });
     }
     Ok(())
 }
@@ -1059,7 +1153,6 @@ fn stand<T: geom::StoresFoot>(
                 authored.axis.get() * one,
                 about.axis.get().dot(authored.axis.get()) * one,
             ),
-            runs_on: runs_on.is_some(),
         },
     })
 }

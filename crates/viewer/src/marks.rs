@@ -2504,7 +2504,7 @@ impl core::error::Error for StepFocusUnread {}
 /// **The walls one profile step swept**: the drawn faces built from
 /// `edited.profile` whose name, read down its carried levels to the
 /// level that made the face, is a wall over a piece of `edited.step` —
-/// an extrude's side wall, a revolve's band, a loft's wall — or a
+/// an extrude's or a sweep's side wall, a revolve's band, a loft's wall — or a
 /// merged face one of whose retired faces is.
 ///
 /// A name spells a profile piece by the minted id of the step that drew

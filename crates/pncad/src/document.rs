@@ -152,13 +152,13 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
-    RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
-    extrude_translation, key_covers, straight,
+    RecipeNodeId, ScrewStance, SlotDimension, SlotId, SlotKind, Spell, StationMove, SweepMotion,
+    TubeWindow, extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
 // `SlotId::AxisLine`.
-pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use editor_core::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
     SourceFault, YieldsFault,
@@ -351,7 +351,7 @@ pub use editor_core::DocParamField;
 // there too) is the only way a pose direction is rejected.
 // `PathSweepRefusal` rides with `NodeErrorKind`: it is the payload of
 // its `PathSweep` arm, and `PathPlace` is where along the path its
-// `Build` arm refused.
+// `Build` arm refused. `ScrewSweepRefusal` is the `ScrewSweep` arm's.
 // `NodeRefusal` rides with `NodeErrorKind` for the same reason: it is
 // what `MateFault::PlacerRefused` and `EditError::PlacementAxis` carry
 // an evaluation refusal in, so a consumer can match either variant but
@@ -400,10 +400,10 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
     KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue,
-    PriorRefusal, PriorRun, RunOf, RunWatch, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped,
-    StrutFault, Underway, ValuePayload, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
-    failure_notation,
+    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PathValue, PoseValue,
+    PriorRefusal, PriorRun, RunOf, RunWatch, ScrewSweepRefusal, SkinSection, SplitSide, Stand,
+    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenUnits, evaluate,
+    evaluate_kept, evaluate_seen, failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance

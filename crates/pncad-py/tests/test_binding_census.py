@@ -2571,6 +2571,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # How a node reads the line it turns about, held by
+    # `EditError::AxisLine` to choose the way through its sentence gives;
+    # the message says it.
+    "LineReader": INTERIOR,
     # The proof a mesh passed the STL writers' door: the read runs behind
     # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
     # one.
@@ -2765,6 +2769,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # A screw sweep's refusal (`NodeErrorKind::ScrewSweep`'s payload): the
+    # kernel's, and the piece of the section each segment it names is. It
+    # crosses as a path sweep's does, the tag `screw_sweep` and its arm on
+    # `inner_kind`, the pieces in its prose.
+    "ScrewSweepRefusal": SHAPE,
     # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
     # as `EvaluationError.inner_kind`, and which section, strut and piece in
     # the failure's own `str()`.
@@ -3144,6 +3153,9 @@ NOT_BOUND = {
     "BooleanResult": INTERIOR,
     "BooleanResultKind": INTERIOR,
     "BooleanValue": INTERIOR,
+    # A path node's value, its chain and each leg's piece: Python reads
+    # the body that a sweep along it, or around with it, makes.
+    "PathValue": INTERIOR,
     # The instantiation seam's bookkeeping. `Route` is what a carried
     # row says it came by, which Python reads as `of` and `via` without
     # holding the type. `CarriedFindings` is the evaluation VALUE

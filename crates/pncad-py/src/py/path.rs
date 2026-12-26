@@ -400,6 +400,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::Motion(_)
         | K::Skin { .. }
         | K::Loft(_)
+        | K::ScrewSweep(_)
         | K::MissingInput { .. }
         | K::ToleranceConflict { .. }
         | K::ParamBox { .. }

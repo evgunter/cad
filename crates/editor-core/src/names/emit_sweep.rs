@@ -15,7 +15,7 @@ use sweep::{Extruded, Seam};
 use topo::{Body, EdgeKey, EdgeRun, FaceKey, VertexKey};
 
 use super::defer::TieRows;
-use super::emit::{NamingError, edge_ends, ent, name1};
+use super::emit::{NamingError, Rim, RimShare, edge_ends, ent, name1, rim_between};
 use super::emit_topo::{EdgePieces, Lone, name_edge_pieces};
 use super::role::{
     CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
@@ -55,7 +55,7 @@ fn no_piece(l: usize, at: &[usize]) -> ! {
 
 /// The piece canonical segment `k` of loop `l` is.
 #[track_caller]
-fn edge_at(pieces: &ProfilePieces, l: usize, k: usize) -> ProfileEdgeRef {
+pub(crate) fn edge_at(pieces: &ProfilePieces, l: usize, k: usize) -> ProfileEdgeRef {
     match pieces.edge(l, k) {
         Some(piece) => piece,
         None => no_piece(l, &[k]),
@@ -429,6 +429,129 @@ pub(crate) fn name_extrude<T: topo::AtRestPolicy + Decide>(
     Ok(Arc::new(super::emit::finish(t, body, 0)?))
 }
 
+/// Names every boundary entity of a screw sweep: the extrude's
+/// vocabulary, with no turn in any name, since each segment draws one
+/// wall however many turns there are. The end cap is the one the axis
+/// leaves through, whichever the hand. The wall of a segment that is all
+/// of its loop is built in parts, each composed after the whole as a
+/// loft's sub-arcs are ([`RoleSeg::SubArc`], [`RoleSeg::SubArcJoint`]).
+/// An outline's last end draws the edge its first corner does, one turn
+/// on, and is named by that corner.
+pub(crate) fn name_screw_sweep<T: topo::AtRestPolicy + Decide>(
+    node: RecipeNodeId,
+    built: &sweep::ScrewSwept<T>,
+    pieces: &ProfilePieces,
+) -> Result<Arc<NameTable>, NamingError> {
+    let body: &Body<T> = &built.body;
+    let mut t = NameTable::new();
+    t.insert(
+        name1(EntityKind::Body, node, RoleSeg::OutputBody),
+        ent(0, EntityKey::Body),
+    )?;
+    let caps = [(CapEnd::End, built.top), (CapEnd::Start, built.bottom)];
+    for (end, face) in caps {
+        t.insert(
+            name1(EntityKind::Face, node, RoleSeg::Cap(end)),
+            ent(0, EntityKey::Face(face)),
+        )?;
+    }
+    let rim = |wall: FaceKey, cap: FaceKey| match rim_between(body, wall, cap) {
+        Rim::One(e) => e,
+        Rim::NotOne(found) => unreachable!(
+            "the screw sweep's wall {wall:?} and its cap {cap:?} share {} edge, though the sweep \
+             ends each wall at each cap in one",
+            match found {
+                RimShare::NotAdjacent => "no",
+                RimShare::Several => "more than one",
+            }
+        ),
+    };
+    // The vertex where `edge`, which runs from cap to cap beside `wall`,
+    // meets `cap`.
+    let foot = |edge: EdgeKey, wall: FaceKey, cap: FaceKey| {
+        let rim = rim(wall, cap);
+        let Some(vtx) = common_vertex(edge_ends(body, edge), edge_ends(body, rim)) else {
+            unreachable!(
+                "the screw sweep's edge {edge:?} shares no single end with the rim {rim:?} of \
+                 the wall it bounds, though the sweep runs it from cap to cap"
+            )
+        };
+        vtx
+    };
+    for (l, walls) in built.walls.iter().enumerate() {
+        for (k, parts) in walls.iter().enumerate() {
+            let run = || PieceRun::from(edge_at(pieces, l, k));
+            for (q, &wall) in parts.iter().enumerate() {
+                let part = || RoleSeg::SubArc(sub_arc(q));
+                t.insert(
+                    named(
+                        EntityKind::Face,
+                        node,
+                        cut(vec![RoleSeg::Lateral(run())], part(), parts.len()),
+                    ),
+                    ent(0, EntityKey::Face(wall)),
+                )?;
+                for (end, cap) in caps {
+                    t.insert(
+                        named(
+                            EntityKind::Edge,
+                            node,
+                            cut(vec![RoleSeg::RimEdge(end, run())], part(), parts.len()),
+                        ),
+                        ent(0, EntityKey::Edge(rim(wall, cap))),
+                    )?;
+                }
+            }
+            let (&first, joint) = match (parts.as_slice(), built.joints[l][k]) {
+                ([one], None) => (one, None),
+                ([one, _], Some(joint)) => (one, Some(joint)),
+                (parts, joint) => unreachable!(
+                    "segment {k} of loop {l} has {} walls and the joint {joint:?}, though the \
+                     sweep draws it as one wall, or as two and the edge between them",
+                    parts.len()
+                ),
+            };
+            // Corner `k` is where segment `k` starts.
+            let (corner, seam) = (vertex_at(pieces, l, k), built.seams[l][k]);
+            t.insert(
+                name1(EntityKind::Edge, node, RoleSeg::LateralEdge(corner.clone())),
+                ent(0, EntityKey::Edge(seam)),
+            )?;
+            for (end, cap) in caps {
+                t.insert(
+                    name1(
+                        EntityKind::Vertex,
+                        node,
+                        RoleSeg::CapVertex(end, corner.clone()),
+                    ),
+                    ent(0, EntityKey::Vertex(foot(seam, first, cap))),
+                )?;
+            }
+            let Some(joint) = joint else { continue };
+            let part = RoleSeg::SubArcJoint(1);
+            t.insert(
+                named(
+                    EntityKind::Edge,
+                    node,
+                    vec![RoleSeg::Lateral(run()), part.clone()],
+                ),
+                ent(0, EntityKey::Edge(joint)),
+            )?;
+            for (end, cap) in caps {
+                t.insert(
+                    named(
+                        EntityKind::Vertex,
+                        node,
+                        vec![RoleSeg::RimEdge(end, run()), part.clone()],
+                    ),
+                    ent(0, EntityKey::Vertex(foot(joint, first, cap))),
+                )?;
+            }
+        }
+    }
+    Ok(Arc::new(super::emit::finish(t, body, 0)?))
+}
+
 /// A path sweep's leg as its name holds it.
 fn leg(k: usize) -> u32 {
     u32::try_from(k).unwrap_or_else(|_| unreachable!("a path has fewer than 2³² legs"))
@@ -697,7 +820,7 @@ impl<'a> Runs<'a> {
 }
 
 /// `seg` alone for a segment of one sub-arc, and `seg` then `part` for
-/// one the loft cuts.
+/// one that is built in parts.
 fn cut(mut seg: Vec<RoleSeg>, part: RoleSeg, pieces: usize) -> Vec<RoleSeg> {
     if pieces > 1 {
         seg.push(part);
@@ -1378,6 +1501,60 @@ mod tests {
             &[],
         )
         .unwrap_or_else(|e| panic!("the loft is named: {e:?}"));
+    }
+
+    /// **A one-segment loop swept along a screw is two walls, parts of its
+    /// one piece**: on each cap its corner is where the circle starts, its
+    /// far side from the axis, and the joint between the parts is its near
+    /// side, half way round. Each stands on its own cap, so a joint named
+    /// at the corner, or on the other cap, is red.
+    #[test]
+    fn a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts() {
+        let (mid, r, rise) = (5.0e-3, 0.5e-3, 0.5e-3);
+        let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle(mid, r)])
+            .validate(Tol::witness())
+            .expect("it validates");
+        let section = sweep::ScrewSection::Beside {
+            profile: &profile,
+            axis: sweep::RevolveAxis {
+                origin: Point2::new(0.0, 0.0),
+                dir: geom_core::Vec2::new(0.0, 1.0),
+            },
+        };
+        let built = sweep::screw_sweep(section, 4.0 * rise, 0.25, Tol::witness()).expect("a wire");
+        let pieces = ProfilePieces::numbered(&[1]);
+        let table = name_screw_sweep(node(), &built, &pieces).expect("it is named");
+        let key = |kind, path: Vec<RoleSeg>| match table.lookup(&named(kind, node(), path.clone()))
+        {
+            Some(super::super::Entry::Unique(at)) => at.key,
+            other => panic!("{path:?}: {other:?}"),
+        };
+        let run = || PieceRun::from(edge_at(&pieces, 0, 0));
+        let stands = |key| {
+            let EntityKey::Vertex(v) = key else {
+                panic!("a vertex, not {key:?}")
+            };
+            let p = topo::readback::vertex_point(&built.body, v).expect("live");
+            (p.x.hypot(p.z), p.y)
+        };
+        for (end, height) in [(CapEnd::Start, 0.0), (CapEnd::End, rise)] {
+            let corner = vec![RoleSeg::CapVertex(end, vertex_at(&pieces, 0, 0))];
+            let joint = vec![RoleSeg::RimEdge(end, run()), RoleSeg::SubArcJoint(1)];
+            for (path, far) in [(corner, mid + r), (joint, mid - r)] {
+                let (out, up) = stands(key(EntityKind::Vertex, path.clone()));
+                assert!(
+                    (out - far).abs() < 1e-9 && (up - height).abs() < 1e-9,
+                    "{path:?} at {out}, {up} for {far}, {height}"
+                );
+            }
+        }
+        let wall = |q| {
+            key(
+                EntityKind::Face,
+                vec![RoleSeg::Lateral(run()), RoleSeg::SubArc(q)],
+            )
+        };
+        assert_ne!(wall(0), wall(1), "two walls");
     }
 
     /// **A loft with pinned corners is named whole**: a corner pinned in

@@ -1220,7 +1220,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Revolve 000000000005 cannot turn about its line",
-                "not in the coordinates of the profile being turned",
+                "which is drawn in other coordinates",
             ],
         ),
         (

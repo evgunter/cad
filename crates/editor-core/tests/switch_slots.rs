@@ -625,6 +625,25 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         t0: ang(0.0),
         t1: ang(1.0),
     };
+    let line = || {
+        editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [
+                Formula::zero(Dimension::Length),
+                Formula::zero(Dimension::Length),
+            ],
+            Formula::zero(Dimension::Angle),
+        )
+        .into()
+    };
+    let screw = |stance| Node::Sweep {
+        section: nid(1).into(),
+        motion: editor_core::SweepMotion::Screw {
+            stance,
+            climb: len(-0.5),
+            turns: Formula::scalar(1.5).expect("a finite number of turns"),
+        },
+    };
     nodes.extend([
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
         editor_core::test_support::straight_path(1.0),
@@ -635,15 +654,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         },
         Node::Revolve {
             profile: nid(1).into(),
-            axis: editor_core::Pose2Def::moved(
-                editor_core::SketchAxis::X,
-                [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                Formula::zero(Dimension::Angle),
-            )
-            .into(),
+            axis: line(),
             angle: ang(1.0),
         },
         Node::Tube {
@@ -702,10 +713,17 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             first_id: None,
         },
         Node::Sweep {
-            profile: nid(1).into(),
-            path: nid(2).into(),
-            heading: ang(0.25),
+            section: nid(1).into(),
+            motion: editor_core::SweepMotion::Path {
+                path: nid(2).into(),
+                heading: ang(0.25),
+            },
         },
+        screw(editor_core::ScrewStance::Beside { axis: line() }),
+        screw(editor_core::ScrewStance::Around { axis: line() }),
+        screw(editor_core::ScrewStance::Across {
+            at: [len(2.0), len(3.0)],
+        }),
         Node::Fillet {
             radius: len(0.1),
             selection: editor_core::Operand::select(nid(1), Vec::new()),

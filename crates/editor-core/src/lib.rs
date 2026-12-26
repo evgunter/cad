@@ -152,10 +152,11 @@ pub use eval::{
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
     Framed, Halted, Held, KeptResults, LeftOutFault, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault,
-    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunOf,
-    RunWatch, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SkinSection, SplitSide, Stand,
-    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenLoop, WrittenLoops,
-    WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen, failure_notation,
+    PathPlace, PathSweepRefusal, PathValue, Piece, Pieces, PoseValue, PriorRun, ProfilePieces,
+    RunOf, RunWatch, ScrewSweepRefusal, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
+    SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload,
+    WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
+    failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -220,8 +221,8 @@ pub use names::{
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
-    SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
-    StepId, StrutId, StrutIdFault, TubeWindow, straight,
+    ScrewStance, SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId,
+    StationMove, StepArg, StepId, StrutId, StrutIdFault, SweepMotion, TubeWindow, straight,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
@@ -234,7 +235,7 @@ pub use persist::{
     load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
-pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use pose2::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
 pub use product::{

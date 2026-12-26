@@ -15,6 +15,8 @@ from pncad import (
     monte_carlo,
     sample_offset,
     ArcSide,
+    Pose2Def,
+    ScrewStance,
     ArcSweep,
     ChecksConfig,
     Severity,
@@ -62,6 +64,7 @@ from pncad import (
     SurfaceKind,
     TubeWindow,
     Sweep,
+    SweepMotion,
     Workspace,
     enforce_checks,
     import_step,
@@ -140,6 +143,13 @@ Node.loft(solid, [], LoftMatch.in_order(), 2.5)  # ty: error
 
 # A loft's match is written, and no call assumes one.
 Node.loft(solid, [], v_degree=2)  # ty: error
+# A screw's stance is its own class and never the bare axis, its climb
+# is a length and its turns a number.
+Node.sweep(solid, solid, 0 * deg)  # ty: error
+Node.sweep(solid, ScrewStance.beside(Pose2Def.moved("y")))  # ty: error
+Node.sweep(solid, SweepMotion.screw(Pose2Def.moved("y"), 1 * mm, 2))  # ty: error
+Node.sweep(solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1.0, 2))  # ty: error
+Node.sweep(solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 2 * mm))  # ty: error
 
 # A loft section's station is a chain of `StationMove`s, not a
 # coordinate triple, and a slide's axis is one of the first section's

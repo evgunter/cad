@@ -17,7 +17,7 @@ use std::sync::{Arc, Weak};
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
-    VarId, VarName, slot_admits,
+    SweepMotion, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
@@ -1565,7 +1565,10 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
         Node::Shell { .. } => Some(SlotId::ShellThickness),
         Node::Draft { .. } => Some(SlotId::DraftAngle),
-        Node::Sweep { .. } => Some(SlotId::Heading),
+        Node::Sweep { motion, .. } => Some(match motion {
+            SweepMotion::Path { .. } => SlotId::Heading,
+            SweepMotion::Screw { .. } => SlotId::Climb,
+        }),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.
         Node::Loft { .. } | Node::Assertion(_) => node.own_slots().first().copied(),

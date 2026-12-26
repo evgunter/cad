@@ -197,9 +197,11 @@ fn swept(
     insert(
         doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: ang(0.0),
+            },
         },
     )
 }

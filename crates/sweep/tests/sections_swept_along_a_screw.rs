@@ -751,7 +751,7 @@ fn turns_that_touch_at_a_corner_meet() {
         for hand in [1.0, -1.0] {
             let e = beside(&profile, hand * P, 1.5).map(drop).unwrap_err();
             assert!(
-                matches!(&e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y] } if x != y),
+                matches!(&e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y], .. } if x != y),
                 "{what}: {e:?}"
             );
             beside(&profile, hand * 1.05 * P, 0.1).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -800,7 +800,7 @@ fn an_outline_that_runs_back_over_its_copy_is_refused() {
     };
     let e = screw_sweep(section, P, 1.0, tol()).map(drop).unwrap_err();
     assert!(
-        matches!(e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y] }
+        matches!(e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y], .. }
             if (x.segment, y.segment) == (3, 0)),
         "{e:?}"
     );
@@ -838,7 +838,7 @@ fn a_hole_too_near_its_section_is_refused() {
     assert!(
         matches!(
             made(gap, 0.8),
-            Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] }) if x.loop_index != y.loop_index
+            Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. }) if x.loop_index != y.loop_index
         ),
         "{:?}",
         made(gap, 0.8)
@@ -1023,7 +1023,7 @@ fn a_section_too_narrow_for_its_screw_is_refused() {
         assert!(
             matches!(
                 &e,
-                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] } if x == y
+                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. } if x == y
             ),
             "{what}: {e:?}"
         );

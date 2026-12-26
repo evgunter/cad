@@ -66,7 +66,10 @@ pub const fn class(seat: OperandSlot) -> SeatClass {
         | OperandSlot::Selection
         | OperandSlot::Open
         | OperandSlot::Walls => SeatClass::Material,
-        OperandSlot::Profile | OperandSlot::Section(_) | OperandSlot::Path => SeatClass::Shape,
+        OperandSlot::Profile
+        | OperandSlot::Section(_)
+        | OperandSlot::Path
+        | OperandSlot::Outline => SeatClass::Shape,
         OperandSlot::Axis
         | OperandSlot::AxisLine
         | OperandSlot::Frame

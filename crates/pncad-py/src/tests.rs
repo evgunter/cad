@@ -2296,6 +2296,7 @@ fn node_error_tags_are_the_published_words() {
         Skin => "skin",
         Loft => "loft",
         PathSweep => "path_sweep",
+        ScrewSweep => "screw_sweep",
         MissingInput => "missing_input",
         ToleranceConflict => "tolerance_conflict",
         ParamBox => "param_box",
@@ -2466,6 +2467,16 @@ fn inner_arm_tags_are_stable() {
             }
         )),
         ("path_sweep", Some("no_legs"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::ScrewSweep(Box::new(
+            pncad::document::ScrewSweepRefusal {
+                source: pncad::sweep::ScrewSweepError::OutlineOpen,
+                section: pncad::document::RecipeNodeId::new(0, 1),
+                segments: Vec::new(),
+            }
+        ))),
+        ("screw_sweep", Some("outline_open"))
     );
     // The blend's carrier word is the VERB, so the two words here are
     // "which blend" and "what it refused about" — the clearest case

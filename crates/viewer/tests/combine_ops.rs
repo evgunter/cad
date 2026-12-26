@@ -4052,9 +4052,11 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         (
             "sweep",
             Node::Sweep {
-                profile: profile.into(),
-                path: path.into(),
-                heading: common::ang(0.0),
+                section: profile.into(),
+                motion: pncad::document::SweepMotion::Path {
+                    path: path.into(),
+                    heading: common::ang(0.0),
+                },
             },
         ),
     ];

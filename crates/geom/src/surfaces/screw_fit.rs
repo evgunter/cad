@@ -240,7 +240,7 @@ impl ScrewFitError {
             Self::TooManySpans {
                 way: ScrewWay::Section,
                 ..
-            } => "Recourse: give a section that is shorter along the axis, or a longer climb",
+            } => "Recourse: give a section that is shorter along the axis against its climb",
             Self::Strays {
                 cause: StrayCause::Width,
                 ..

@@ -56,8 +56,8 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
-    StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
-    WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
+    StepArg, StepId, StepShape, SweepMotion, TraceCrossing, TracePassage, TraceSense, ValuePayload,
+    WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -1069,13 +1069,18 @@ pub(crate) fn corner_arcs(
     notation: Notation,
     tol: Tol,
 ) -> Option<CornerArcs> {
-    let Node::Sweep { path, .. } = doc.node(sweep)? else {
+    let Node::Sweep {
+        motion: SweepMotion::Path { path, .. },
+        ..
+    } = doc.node(sweep)?
+    else {
         return None;
     };
     let (path, _) = doc.defined_by(*path)?;
-    let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
+    let ValuePayload::Path(value) = &evaluation.value(path)?.payload else {
         return None;
     };
+    let chain = &value.chain;
     let base = written_steps_of(doc, path)?;
     let held = held_rows(&base).pop()?;
     let rows = crate::props::slot_rows(doc, path);
@@ -1152,13 +1157,17 @@ pub(crate) fn refused_at_corner(
     (sweep, after): (RecipeNodeId, usize),
 ) -> bool {
     let reaches = || {
-        let Node::Sweep { profile, path, .. } = doc.node(sweep)? else {
+        let Node::Sweep {
+            section: profile,
+            motion: SweepMotion::Path { path, .. },
+        } = doc.node(sweep)?
+        else {
             return None;
         };
-        let ValuePayload::Path(chain) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
+        let ValuePayload::Path(path) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
             return None;
         };
-        let kind = chain.joints().nth(after)?.kind;
+        let kind = path.chain.joints().nth(after)?.kind;
         let pncad::profile::JointKind::Corner { .. } = kind else {
             return None;
         };
@@ -3246,8 +3255,8 @@ fn drawing(
     };
     let profile = match &value.payload {
         ValuePayload::Profile(profile) => profile,
-        ValuePayload::Path(chain) => {
-            let path = Drawn::Path((**chain).clone());
+        ValuePayload::Path(value) => {
+            let path = Drawn::Path(value.chain.clone());
             let flat = flatten(&path.vertices(), path.arcs(), chord);
             return Some(match flat {
                 Ok((points, vertices)) => Ok(CommittedOutline {

@@ -280,9 +280,11 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
     );
     let (doc, leg) = insert(doc, editor_core::test_support::straight_path(3.0));
     let sweep = |profile: RecipeNodeId, path: RecipeNodeId| Node::Sweep {
-        profile: profile.into(),
-        path: path.into(),
-        heading: ang(0.0),
+        section: profile.into(),
+        motion: editor_core::SweepMotion::Path {
+            path: path.into(),
+            heading: ang(0.0),
+        },
     };
     let loft = |first: RecipeNodeId, then: RecipeNodeId| Node::Loft {
         first: first.into(),

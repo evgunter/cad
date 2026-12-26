@@ -140,9 +140,11 @@ fn sweep_inputs_are_profile_then_path_and_it_carries_its_heading() {
 /// A sweep of `profile` along `path`, bending toward a quarter turn.
 fn swept(profile: RecipeNodeId, path: RecipeNodeId) -> editor_core::AuthoredNode {
     Node::Sweep {
-        profile: profile.into(),
-        path: path.into(),
-        heading: fixture::ang(core::f64::consts::FRAC_PI_2),
+        section: profile.into(),
+        motion: editor_core::SweepMotion::Path {
+            path: path.into(),
+            heading: fixture::ang(core::f64::consts::FRAC_PI_2),
+        },
     }
 }
 

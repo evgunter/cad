@@ -4514,6 +4514,29 @@ failure-output = "immediate-final"
 #    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
 #    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
 #    0.4 s  geom surfaces::screw_fit::tests::one_span_bounds_every_span
+# A document's sweep along a screw (this box, opt 1, alone):
+#    12.8 s  editor-core::all a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls
+#       8 s  editor-core::all a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does
+#     3.2 s  editor-core::all a_document_sweeps_along_a_screw::an_axis_along_a_drawn_leg_follows_it
+#     7.8 s  editor-core::all a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_the_axis_and_the_turns
+#       2 s  editor-core::all a_document_sweeps_along_a_screw::the_climbs_sign_is_the_hand
+#     1.8 s  editor-core::all a_document_sweeps_along_a_screw::the_stance_is_in_the_key
+#     1.8 s  editor-core::all a_document_sweeps_along_a_screw::a_screw_is_saved_and_loaded_as_it_was_written
+#     1.2 s  editor-core::all a_document_sweeps_along_a_screw::a_square_wire_spring_keeps_a_face_to_its_axis
+#     1.1 s  editor-core::all a_document_sweeps_along_a_screw::a_derivative_of_a_screw_is_refused_as_not_yet
+#     1.1 s  editor-core::all a_document_sweeps_along_a_screw::an_outline_closes_about_its_axis_into_a_threaded_rod
+#       1 s  editor-core::all a_document_sweeps_along_a_screw::a_round_wires_halves_are_walls_of_their_own
+#     0.9 s  editor-core::all a_document_sweeps_along_a_screw::an_edit_of_the_outline_builds_the_rod_again
+#     0.6 s  editor-core::all a_document_sweeps_along_a_screw::a_bar_twists_about_an_axis_across_its_section
+#    0.34 s  editor-core::all a_document_sweeps_along_a_screw::a_rods_walls_are_its_outlines_legs
+#     3.9 s  editor-core::all a_document_sweeps_along_a_screw::a_line_that_is_no_axis_of_a_screw_is_told_the_way_through
+#     6.5 s  editor-core::all a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven
+#     1.7 s  editor-core::all a_document_sweeps_along_a_screw::an_outline_that_meets_itself_is_told_the_way_through
+#     1.8 s  editor-core::all a_document_sweeps_along_a_screw::a_segment_too_short_for_its_wall_is_told_to_be_longer
+#     0.6 s  editor-core::all intent_s6_d_tangency::a_boss_traced_on_a_parts_wall_is_tangent_by_construction
+#    0.33 s  editor-core::all a_document_sweeps_along_a_screw::a_rods_corners_are_its_outlines_wound_onto_its_caps
+#    0.47 s  editor-core names::emit_sweep::tests::a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts
+#     1.4 s  viewer app::drive::axis_pick_review::a_screws_axis_is_said_and_not_picked
 # A ball, a cylinder, a cone and a torus cut by a rod, and a torus cut by a
 # plane, each cut body taken with its tool again (this box, opt-level 1):
 #    8.6 s  sweep::all a_cut_body_answers_its_own_tool_again::a_ball_cut_by_a_rod
@@ -4905,6 +4928,9 @@ failure-output = "immediate-final"
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
 default-filter = """
 not (
+  (binary_id(editor-core::all) & (test(=a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls) | test(=a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does) | test(=a_document_sweeps_along_a_screw::an_axis_along_a_drawn_leg_follows_it) | test(=a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_the_axis_and_the_turns) | test(=a_document_sweeps_along_a_screw::the_climbs_sign_is_the_hand) | test(=a_document_sweeps_along_a_screw::the_stance_is_in_the_key) | test(=a_document_sweeps_along_a_screw::a_screw_is_saved_and_loaded_as_it_was_written) | test(=a_document_sweeps_along_a_screw::a_square_wire_spring_keeps_a_face_to_its_axis) | test(=a_document_sweeps_along_a_screw::a_derivative_of_a_screw_is_refused_as_not_yet) | test(=a_document_sweeps_along_a_screw::an_outline_closes_about_its_axis_into_a_threaded_rod) | test(=a_document_sweeps_along_a_screw::a_round_wires_halves_are_walls_of_their_own) | test(=a_document_sweeps_along_a_screw::an_edit_of_the_outline_builds_the_rod_again) | test(=a_document_sweeps_along_a_screw::a_bar_twists_about_an_axis_across_its_section) | test(=a_document_sweeps_along_a_screw::a_rods_walls_are_its_outlines_legs) | test(=a_document_sweeps_along_a_screw::a_line_that_is_no_axis_of_a_screw_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven) | test(=a_document_sweeps_along_a_screw::a_rods_corners_are_its_outlines_wound_onto_its_caps) | test(=a_document_sweeps_along_a_screw::an_outline_that_meets_itself_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_segment_too_short_for_its_wall_is_told_to_be_longer) | test(=intent_s6_d_tangency::a_boss_traced_on_a_parts_wall_is_tangent_by_construction))) |
+  (binary_id(editor-core) & test(=names::emit_sweep::tests::a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts)) |
+  (binary_id(viewer) & test(=app::drive::axis_pick_review::a_screws_axis_is_said_and_not_picked)) |
   (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_net_off_its_product_is_still_enclosed) | test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
   (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions) | test(=sections_swept_along_a_screw::a_screw_body_moves_and_mirrors) | test(=sections_swept_along_a_screw::turns_that_stand_nearer_than_the_section_shows_are_refused) | test(=sections_swept_along_a_screw::turns_that_touch_at_a_corner_meet) | test(=sections_swept_along_a_screw::close_turns_of_a_shallow_screw_are_served))) |
   (binary_id(editor-core::all) & (test(=refusal_concision::a_block_across_a_cones_wall_unions_through_the_document))) |

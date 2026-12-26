@@ -46,10 +46,26 @@ Loft { first: @0, first_id: None, then: [LoftSection { profile: @1, station: [Sl
   #2 VDegree
   @0 Operand(Section(0))
   @1 Operand(Section(1))
-Sweep { profile: @0, path: @1, heading: #0 }
+Sweep { section: @0, motion: Path { path: @1, heading: #0 } }
   #0 Heading
   @0 Operand(Profile)
   @1 Operand(Path)
+Sweep { section: @0, motion: Screw { stance: Beside { axis: @1 }, climb: #0, turns: #1 } }
+  #0 Climb
+  #1 Turns
+  @0 Operand(Profile)
+  @1 Operand(AxisLine)
+Sweep { section: @0, motion: Screw { stance: Around { axis: @1 }, climb: #0, turns: #1 } }
+  #0 Climb
+  #1 Turns
+  @0 Operand(Outline)
+  @1 Operand(AxisLine)
+Sweep { section: @0, motion: Screw { stance: Across { at: [#0, #1] }, climb: #2, turns: #3 } }
+  #0 AcrossX
+  #1 AcrossY
+  #2 Climb
+  #3 Turns
+  @0 Operand(Profile)
 Fillet { radius: #0, selection: @0 }
   #0 Radius
   @0 Operand(Selection)

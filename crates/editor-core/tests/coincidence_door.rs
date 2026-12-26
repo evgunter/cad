@@ -3940,7 +3940,7 @@ fn measure_the_stage6_axis_identities() {
 
 /// **The door's proofs of `rows`, decided at `node` of `doc`**, its
 /// parts resolved through `opts`'s resolver.
-fn proofs_with(
+pub(crate) fn proofs_with(
     doc: &ProfileDoc,
     opts: &EvalOptions,
     node: RecipeNodeId,

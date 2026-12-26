@@ -239,9 +239,13 @@ pub enum OperandSlot {
     Section(usize),
     /// The path a sweep reads.
     Path,
+    /// The open outline a screw closes about its axis
+    /// ([`crate::ScrewStance::Around`]).
+    Outline,
     /// The axis a circular rule turns about.
     Axis,
-    /// The line of its profile a revolve turns about.
+    /// The line, in its section's coordinates, that a revolve or a screw
+    /// turns about.
     AxisLine,
     /// The frame a tube is built in or a profile is drawn on: the one
     /// operand kind a field of each reads, so one slot.
@@ -339,6 +343,7 @@ impl OperandSlot {
             Self::Profile => "profile".to_owned(),
             Self::Section(i) => format!("section {}", ordinal(i)),
             Self::Path => "path".to_owned(),
+            Self::Outline => "outline".to_owned(),
             Self::Axis | Self::AxisLine => "axis".to_owned(),
             Self::Frame => "frame".to_owned(),
             Self::Target => "target".to_owned(),
@@ -375,7 +380,7 @@ impl OperandSlot {
     pub fn kind(self) -> SlotKind {
         match self {
             Self::Profile | Self::Section(_) => SlotKind::Is(VarKind::Profile),
-            Self::Path => SlotKind::Is(VarKind::Path),
+            Self::Path | Self::Outline => SlotKind::Is(VarKind::Path),
             Self::Axis => SlotKind::Is(VarKind::Axis),
             Self::AxisLine => SlotKind::Is(VarKind::Axis2),
             Self::Frame => SlotKind::Is(VarKind::Frame),

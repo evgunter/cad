@@ -348,6 +348,15 @@ author wrote one thing, the loop, and the body says what is in it.
   nothing. Adding or removing a leg renumbers those after it. Legs built
   as one, and a plane wall running on across a joint, take the first
   leg's name.
+- **Screw sweeps.** Extrude's names. A segment of the section draws one
+  wall however many turns there are, so no name holds a turn, and every
+  name survives an edit of the climb, the hand, the turns or the axis.
+  The end cap is the one that the axis leaves through, whichever the
+  hand. A loop of one segment is built as two walls, which add
+  `SubArc(q)` and `SubArcJoint(1)` to the whole's name whatever the
+  numbers. What no name tells apart is one turn from another, or a place
+  along a wall. An outline's last end is its first corner one turn on,
+  and the edge there is named by the first corner.
 
 **N1, the revolve poles.** `Pole(v)` is the one body vertex that a
 profile vertex on the axis revolves to. A partial revolve keeps the axis
