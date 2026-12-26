@@ -8,6 +8,7 @@ closed: 2026-12-26
 priority: P1
 cost: M
 branch: oneround/rod-grazing-a-barrel
+pr: 11605
 ---
 
 `sweep::all a_rod_through_a_lofted_wall::a_rod_grazing_the_bulge_builds`
