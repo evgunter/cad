@@ -1014,28 +1014,9 @@ impl<T: Decide> CornerFace<T> {
         if !matches!(inside, Ok(true)) {
             return None;
         }
-        let k = d.bend.dot(n) - self.bend.section(d.dir, n)?;
-        let (below, above) = bounds.iter().fold((d.extent, d.reach), |(lo, hi), b| {
-            (lo.min(b.extent), hi.min(b.reach))
-        });
-        let side = match geom_brep::decide_at_lever(
-            (
-                TiedVertexRead::IntoCornerBend,
-                TiedVertexRead::IntoCornerBendStraddle,
-            ),
-            geom_brep::LeverBounds::Between { below, above },
-            |lever| Margin::sagitta(k, lever),
-            band,
-        )
-        .map(|decided| decided.sign)
-        {
-            Ok(Sign::Zero) => return Some(Err(IntoCornerRefused::Narrow(TieGap::Zero))),
+        let side = match bend_off(n, self.bend, d, [bounds[0], bounds[1]], band)? {
             Ok(side) => side,
-            Err(raised) => {
-                return Some(Err(IntoCornerRefused::Narrow(TieGap::InBand(
-                    raised.erased(),
-                ))));
-            }
+            Err(refused) => return Some(Err(refused)),
         };
         Some(match self.crossing(body, d, side, band) {
             Some(through) => Err(IntoCornerRefused::Cross(through)),
@@ -1054,23 +1035,86 @@ impl<T: Decide> CornerFace<T> {
     fn crossing(&self, body: &Body<T>, d: &Leaving<T>, side: Sign, band: Band) -> Option<FaceKey> {
         let vertex = body.half_edges.get(d.he)?.start;
         let mate = crate::validate::mate(body, d.he)?;
-        [(d.he, d.dir), (mate, -d.dir)]
+        let faces = [(d.he, d.dir), (mate, -d.dir)]
             .into_iter()
             .filter_map(|(he, travel)| Some((body.face_of_half_edge(he)?, travel)))
             .filter(|&(g, _)| g != self.face)
-            .find_map(|(g, travel)| {
+            .filter_map(|(g, travel)| {
                 let n_g = crate::validate::corner_normal(body, g, vertex, band).ok()??;
-                let off = crate::validate::decide(
-                    TiedVertexRead::IntoCornerOff,
-                    Margin::of(n_g.cross(travel).dot(self.normal) * d.extent.length()),
-                    band,
-                );
-                match off {
-                    Ok(s @ (Sign::Positive | Sign::Negative)) if s != side => Some(g),
-                    _ => None,
-                }
-            })
+                Some((g, n_g, travel))
+            });
+        crossed_by(self.normal, side, d.extent, faces, band)
     }
+}
+
+/// **The side `d` bends to off a face whose corner it leaves into, one
+/// order down**: its curvature vector along the face's outward unit
+/// normal `n`, less the face's normal section along `d`'s ray (`bend`),
+/// as the sagitta it makes at the shortest of `d`'s and the corner's
+/// `bounds`' extents from below and their reaches from above, acted on
+/// only where the two agree ([`geom_brep::decide_at_lever`]). `Positive`
+/// away from the face's material, `Negative` into it. `None` where the
+/// face's normal section does not read (a spline face).
+///
+/// # Errors
+///
+/// [`IntoCornerRefused::Narrow`]: Zero at both bounds, in band, or apart.
+fn bend_off<T: Decide>(
+    n: Vec3<T>,
+    bend: crate::bound_side::FaceBend<T>,
+    d: &Leaving<T>,
+    bounds: [&Leaving<T>; 2],
+    band: Band,
+) -> Option<Result<Sign, IntoCornerRefused>> {
+    let k = d.bend.dot(n) - bend.section(d.dir, n)?;
+    let (below, above) = bounds.iter().fold((d.extent, d.reach), |(lo, hi), b| {
+        (lo.min(b.extent), hi.min(b.reach))
+    });
+    Some(
+        match geom_brep::decide_at_lever(
+            (
+                TiedVertexRead::IntoCornerBend,
+                TiedVertexRead::IntoCornerBendStraddle,
+            ),
+            geom_brep::LeverBounds::Between { below, above },
+            |lever| Margin::sagitta(k, lever),
+            band,
+        )
+        .map(|decided| decided.sign)
+        {
+            Ok(Sign::Zero) => Err(IntoCornerRefused::Narrow(TieGap::Zero)),
+            Ok(side) => Ok(side),
+            Err(raised) => Err(IntoCornerRefused::Narrow(TieGap::InBand(raised.erased()))),
+        },
+    )
+}
+
+/// **The first of `faces` that leaves the edge to the other side of the
+/// corner's face than the edge bends to** (`side`), read at first order:
+/// each face's in-face direction off the edge at the vertex, its outward
+/// normal `n_g` across the way its loop runs the edge (`travel`; the face
+/// lies left of its loop), along the corner face's normal `n`, levered at
+/// the edge's `extent`. A face whose reading is Zero or undecided crosses
+/// nothing here: it leaves the edge in the corner face's tangent plane, or
+/// near it, and the edge's own bend is all that is read.
+fn crossed_by<T: Decide>(
+    n: Vec3<T>,
+    side: Sign,
+    extent: Lever<T>,
+    faces: impl IntoIterator<Item = (FaceKey, Vec3<T>, Vec3<T>)>,
+    band: Band,
+) -> Option<FaceKey> {
+    faces.into_iter().find_map(|(g, n_g, travel)| {
+        let off = crate::validate::decide(
+            TiedVertexRead::IntoCornerOff,
+            Margin::of(n_g.cross(travel).dot(n) * extent.length()),
+            band,
+        );
+        match off {
+            Ok(s @ (Sign::Positive | Sign::Negative)) if s != side => Some(g),
+            _ => None,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -1658,5 +1702,256 @@ mod rows {
         ));
         let alone = read_at_corner(Ok(None), face(), &line, &arc, band()).unwrap();
         assert_eq!(alone.horn(), None);
+    }
+}
+
+/// Rows of an edge into a face's corner ([`bend_off`], [`crossed_by`]):
+/// an edge leaving the vertex along a face's tangent plane, the face a
+/// ball, a hollow or a plane, read in the program's poses (as built,
+/// turned about a generic axis, 100 units out, mirrored across a generic
+/// plane), on non-dyadic directions, at both scalars. Every input is a
+/// direction, a curvature or a length, so the move out reads as built: it
+/// is in the rows to show that no point enters them.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod into_corner_rows {
+    use super::{IntoCornerRefused, Leaving, TieGap, bend_off, crossed_by};
+    use crate::bound_side::FaceBend;
+    use crate::entity::FaceKey;
+    use geom_core::interval::Interval;
+    use geom_core::{Affine3, Band, Decide, Mat3, Point3, Sign, Tol, Vec3};
+    use slotmap::KeyData;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A lever of exactly `length`.
+    fn lever<T: Decide>(length: f64) -> geom_core::Lever<T> {
+        let o = geom_core::Point3::origin();
+        geom_brep::ExtentBall::point(o + Vec3::new(length, 0.0, 0.0).map(T::from_f64)).lever_from(o)
+    }
+
+    /// A pose of the program's: a map of directions, and whether it
+    /// reflects.
+    type Pose = (&'static str, fn(Vec3<f64>) -> Vec3<f64>);
+
+    fn poses() -> [Pose; 4] {
+        fn built(v: Vec3<f64>) -> Vec3<f64> {
+            v
+        }
+        fn turned(v: Vec3<f64>) -> Vec3<f64> {
+            Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.7, 0.1),
+                Vec3::new(0.37, -0.61, 0.7).normalize(),
+                1.1,
+            )
+            .transform_vec(v)
+        }
+        fn out(v: Vec3<f64>) -> Vec3<f64> {
+            Affine3::translation(Vec3::new(100.0, 100.0, 100.0)).transform_vec(v)
+        }
+        fn mirrored(v: Vec3<f64>) -> Vec3<f64> {
+            let m = Vec3::new(0.29, 0.83, -0.47).normalize();
+            v - m * (2.0 * v.dot(m))
+        }
+        [
+            ("as built", built),
+            ("turned", turned),
+            ("100 out", out),
+            ("mirrored", mirrored),
+        ]
+    }
+
+    /// The frame the rows are stated in: the edge's ray `d`, the face's
+    /// outward normal `n`, non-dyadic and square to each other.
+    fn frame() -> (Vec3<f64>, Vec3<f64>) {
+        let d = Vec3::new(0.3, 0.7, 0.1).normalize();
+        let raw = Vec3::new(-0.6, 0.2, 0.9);
+        let n = (raw - d * raw.dot(d)).normalize();
+        (d, n)
+    }
+
+    fn side<T: Decide>(k: u64, dir: Vec3<f64>, bend: Vec3<f64>, extent: f64) -> Leaving<T> {
+        Leaving {
+            he: KeyData::from_ffi(k | 1 << 32).into(),
+            edge: KeyData::from_ffi(k | 1 << 32).into(),
+            plus: true,
+            dir: dir.map(T::from_f64).normalize(),
+            bend: bend.map(T::from_f64),
+            extent: lever(extent),
+            reach: lever(extent),
+            straight: bend.norm() == 0.0,
+        }
+    }
+
+    /// A sphere's jet of `radius` at the vertex, its implicit gradient the
+    /// unit `gradient`: read about an outward normal along it, a ball;
+    /// against it, a hollow ([`FaceBend::ball`], at either scalar).
+    fn sphere<T: Decide>(gradient: Vec3<f64>, radius: f64) -> FaceBend<T> {
+        let k = T::from_f64(1.0 / radius);
+        let z = T::zero();
+        FaceBend::Implicit {
+            gradient: gradient.map(T::from_f64),
+            hessian: Mat3::from_cols(Vec3::new(k, z, z), Vec3::new(z, k, z), Vec3::new(z, z, k)),
+            radius: T::from_f64(radius),
+            round: None,
+        }
+    }
+
+    /// The edge's bend off the face, read in `pose` at the scalar `T`: a
+    /// straight edge `d` (with `bend` its curvature vector) and the
+    /// corner's two sides, all `0.83` long, against `face` whose outward
+    /// normal is `n`.
+    fn read<T: Decide>(
+        pose: fn(Vec3<f64>) -> Vec3<f64>,
+        face: impl Fn(fn(Vec3<f64>) -> Vec3<f64>) -> FaceBend<T>,
+        bend: Vec3<f64>,
+    ) -> Option<Result<Sign, IntoCornerRefused>> {
+        let (d, n) = frame();
+        let across = n.cross(d);
+        let edge = side::<T>(1, pose(d), pose(bend), 0.83);
+        let a = side::<T>(2, pose(d * 0.5 + across), Vec3::zero(), 0.83);
+        let b = side::<T>(3, pose(d * 0.5 - across), Vec3::zero(), 0.83);
+        bend_off(
+            pose(n).map(T::from_f64),
+            face(pose),
+            &edge,
+            [&a, &b],
+            band(),
+        )
+    }
+
+    /// **A straight edge into a hollow's corner bends into the material;
+    /// into a ball's, away from it.** A line leaving the vertex along the
+    /// face's tangent plane, the face a sphere of radius `0.37` whose
+    /// material is outside it (a hollow, the face curving toward its
+    /// outward normal), reads `Negative`; inside it (a ball, curving away
+    /// from it), `Positive`; in every pose, at both scalars. Red if the
+    /// face's normal section is added rather than taken off, or the side
+    /// is read against the normal turned over in a pose.
+    #[test]
+    fn an_edge_into_a_hollow_bends_into_its_material_and_into_a_ball_away() {
+        fn at<T: Decide>(what: &str) {
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                let hollow = read::<T>(map, |p| sphere(p(-n), 0.37), Vec3::zero());
+                assert_eq!(hollow, Some(Ok(Sign::Negative)), "{what}, {pose}: hollow");
+                let ball = read::<T>(map, |p| sphere(p(n), 0.37), Vec3::zero());
+                assert_eq!(ball, Some(Ok(Sign::Positive)), "{what}, {pose}: ball");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **An edge bending off a plane is read by its own bend.** An arc of
+    /// curvature `2.9` leaving a plane face's corner, its curvature vector
+    /// along the face's outward normal, bends away from the material;
+    /// against it, into it. Red if the edge's own bend is dropped.
+    #[test]
+    fn an_edge_bending_off_a_plane_reads_its_own_bend() {
+        fn at<T: Decide>(what: &str) {
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                let up = read::<T>(map, |_| FaceBend::Plane, n * 2.9);
+                assert_eq!(up, Some(Ok(Sign::Positive)), "{what}, {pose}: up");
+                let down = read::<T>(map, |_| FaceBend::Plane, n * -2.9);
+                assert_eq!(down, Some(Ok(Sign::Negative)), "{what}, {pose}: down");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A bend inside the band refuses, naming the contact; none at all
+    /// reads Zero.** A line along a plane face's corner reads Zero
+    /// (`Narrow(Zero)`); an arc whose sagitta over the corner's `0.83` is
+    /// at the band's midpoint is refused in band; an arc that hugs a
+    /// hollow, its curvature the hollow's to within the band, likewise.
+    /// Red if an in-band bend is read as a side.
+    #[test]
+    fn a_bend_inside_the_band_refuses() {
+        fn at<T: Decide>(what: &str) {
+            let mid = 0.5 * (band().zero() + band().escalate());
+            // A sagitta `k·l²/2` at the band's midpoint over `l = 0.83`.
+            let k = 2.0 * mid / (0.83 * 0.83);
+            for (pose, map) in poses() {
+                let (_, n) = frame();
+                let flat = read::<T>(map, |_| FaceBend::Plane, Vec3::zero());
+                assert_eq!(
+                    flat,
+                    Some(Err(IntoCornerRefused::Narrow(TieGap::Zero))),
+                    "{what}, {pose}: a line on a plane"
+                );
+                let faint = read::<T>(map, |_| FaceBend::Plane, n * k);
+                assert!(
+                    matches!(
+                        faint,
+                        Some(Err(IntoCornerRefused::Narrow(TieGap::InBand(_))))
+                    ),
+                    "{what}, {pose}: {faint:?}"
+                );
+                let hugging = read::<T>(map, |p| sphere(p(-n), 0.37), n * (1.0 / 0.37 + k));
+                assert!(
+                    matches!(
+                        hugging,
+                        Some(Err(IntoCornerRefused::Narrow(TieGap::InBand(_))))
+                    ),
+                    "{what}, {pose}: {hugging:?}"
+                );
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
+    }
+
+    /// **A spline face's corner is not read**: its normal section does
+    /// not read, so the edge keeps no fact and refuses nothing.
+    #[test]
+    fn a_spline_faces_corner_is_not_read() {
+        assert_eq!(read::<f64>(|v| v, |_| FaceBend::Fitted, Vec3::zero()), None);
+    }
+
+    /// **A face of the edge leaving it to the other side crosses the
+    /// corner's face.** The edge bends into the material (`Negative`); a
+    /// face of it whose in-face direction off the edge rises along the
+    /// corner face's normal passes through that face (a finding naming
+    /// it), one whose direction falls does not, and one leaving the edge
+    /// in the corner face's tangent plane is not read as crossing. In
+    /// every pose, at both scalars: under the mirror the face's normal and
+    /// its loop's travel both turn, and so does the corner's normal. Red
+    /// if the face's in-face direction is read off the travel's other
+    /// side.
+    #[test]
+    fn a_face_leaving_the_edge_to_the_other_side_crosses() {
+        fn at<T: Decide>(what: &str) {
+            let g: FaceKey = KeyData::from_ffi(9 | 1 << 32).into();
+            for (pose, map) in poses() {
+                let (d, n) = frame();
+                let across = n.cross(d);
+                // A face along the edge whose loop runs out along `d`: its
+                // in-face direction is `n_g × d`.
+                let reflects = map(n).dot(map(d).cross(map(across))) < 0.0;
+                let v = |x: Vec3<f64>| map(x).map(T::from_f64);
+                let n_g = |x: Vec3<f64>| {
+                    // A mirror turns the image's loops: the in-face
+                    // direction is the image of the one as built.
+                    if reflects { -v(x) } else { v(x) }
+                };
+                let faces = |rise: Vec3<f64>| {
+                    // `n_g × d = rise`: `n_g = d × rise`.
+                    [(g, n_g(d.cross(rise)), v(d))]
+                };
+                let arm = lever::<T>(0.83);
+                let read =
+                    |rise: Vec3<f64>| crossed_by(v(n), Sign::Negative, arm, faces(rise), band());
+                assert_eq!(read(n), Some(g), "{what}, {pose}: rising crosses");
+                assert_eq!(read(-n), None, "{what}, {pose}: falling does not");
+                assert_eq!(read(across), None, "{what}, {pose}: in the plane");
+            }
+        }
+        at::<f64>("f64");
+        at::<Interval>("interval");
     }
 }
