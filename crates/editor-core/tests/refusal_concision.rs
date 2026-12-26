@@ -611,6 +611,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (a neutral point inside a face)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::Neutral,
+            },
+        ),
+        (
             "NodeUnbuilt (a seam's rays unparted)",
             BooleanError::NodeUnbuilt {
                 a_face: face,

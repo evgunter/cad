@@ -2656,6 +2656,10 @@ pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
 /// cut to.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the rung-3 tube body at M6-2, handing
 // the carrier to ssi::certify::certify_branch; its bound is its callee's
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the pair limb 3 is read on, then the two surfaces themselves where that is undecided: the proof that stands is spliced and the other superseded"
+)]
 pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &NurbsCurve3<T>,
     params: (T, T),
@@ -2677,6 +2681,43 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             crate::within_band::edge_operand(&curve, params, operand, band),
         )?;
     }
+    // A cylinder and a torus tangent along a meridian cross along the
+    // cylinder's section by a sphere (`shared_meridian`), which it meets at
+    // an angle everywhere, the ends that stand at the tangency's nodes
+    // among them. There the branch is the one arc of that pair's, and
+    // which arc it is is read on that pair.
+    let class = geom_core::k_stats::sealed(|| branch_cofactor(&curve, params, s1, s2, band));
+    if class.look().is_ok() {
+        return match class.splice()? {
+            Some([cylinder, sphere]) => {
+                one_arc(carrier, &piece, params, (&cylinder, &sphere), band)
+            }
+            None => one_arc(carrier, &piece, params, (s1, s2), band),
+        };
+    }
+    // The class undecided, the tube on the two surfaces themselves is a
+    // whole proof by itself, and rests on nothing the class would say. Where
+    // it refuses, the class's margin is the one that a smaller box moves.
+    let itself = geom_core::k_stats::sealed(|| one_arc(carrier, &piece, params, (s1, s2), band));
+    if itself.look().is_ok() {
+        let _class = class.superseded();
+        return itself.splice();
+    }
+    let _itself = itself.superseded();
+    class.splice().map(|_| ())
+}
+
+/// **Limb 3 of [`analytic_rung3`]**: over `params`, `carrier` is the one
+/// arc of the two surfaces' intersection in its tube, by the pair's closed
+/// form or by the boxes round `piece`, the carrier cut to `params`.
+// bounds: limbs — C2, analytic_rung3's own bound: its limb 3
+fn one_arc<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &NurbsCurve3<T>,
+    piece: &NurbsCurve3<T>,
+    params: (T, T),
+    (s1, s2): (&Surface<T>, &Surface<T>),
+    band: Band,
+) -> Result<(), AnalyticRung3Refusal> {
     // The tube is owed unless the pair's section states, for this pose,
     // the crossing angle's floor and the tube's clearance (C2).
     if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
@@ -2711,6 +2752,48 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     )
     .map(|_| ())
     .map_err(AnalyticRung3Refusal::of_tube)
+}
+
+/// **The pair limb 3 reads the branch of a cylinder and a torus tangent
+/// along a meridian on** ([`crate::pair_section::shared_meridian`]): the
+/// cylinder and the cofactor, where the class is decided and `curve` is
+/// within the band of the cofactor, so it runs along the branch and not
+/// along the meridian. `None` for any other pair, and for a curve off the
+/// cofactor: that one's tube is read on the two surfaces themselves.
+///
+/// # Errors
+///
+/// The class's margin or the curve's distance from the cofactor undecided.
+// bounds: limbs — C2, analytic_rung3's own bound: the pair its limb 3 is read on
+fn branch_cofactor<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    curve: &Curve3<T>,
+    params: (T, T),
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    band: Band,
+) -> Result<Option<[Surface<T>; 2]>, AnalyticRung3Refusal> {
+    let (cylinder, torus) = match (s1, s2) {
+        (Surface::Cylinder { .. }, Surface::Torus { .. }) => (s1, s2),
+        (Surface::Torus { .. }, Surface::Cylinder { .. }) => (s2, s1),
+        _ => return Ok(None),
+    };
+    let escalated = |cause| AnalyticRung3Refusal::Escalated {
+        operand: None,
+        limb: Rung3Limb::Tube,
+        cause,
+    };
+    let meridian = crate::pair_section::shared_meridian::SharedMeridian::of(cylinder, torus, band)
+        .map_err(escalated)?;
+    let Some(Ok(sphere)) = meridian.map(|m| m.cofactor(band)) else {
+        return Ok(None);
+    };
+    match crate::within_band::edge_operand(curve, params, &sphere, band) {
+        Ok(crate::within_band::BandReading::Within { .. }) => Ok(Some([cylinder.clone(), sphere])),
+        Ok(crate::within_band::BandReading::Off { .. }) => Ok(None),
+        Err(refused) => {
+            crate::within_band::as_limb(geom::SurfaceKind::Sphere, Err(refused)).map(|()| None)
+        }
+    }
 }
 
 /// **C2's limbs of an `Intersection` carrier of any kind between two

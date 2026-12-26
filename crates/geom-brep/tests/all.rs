@@ -82,6 +82,8 @@ mod a_refused_window_survives_a_signed_speed_floor;
 mod a_seam_of_two_bands_ends_at_its_node;
 #[path = "a_sections_curve_rests_on_its_class.rs"]
 mod a_sections_curve_rests_on_its_class;
+#[path = "a_shared_meridian_is_listed_with_its_branch.rs"]
+mod a_shared_meridian_is_listed_with_its_branch;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]

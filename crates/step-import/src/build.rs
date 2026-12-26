@@ -1484,6 +1484,7 @@ fn served_pair(
             .as_ref()
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
+                Ok(geom_brep::SiteReading::OnArc(foot)) if carried.touches(foot.component) => None,
                 Ok(geom_brep::SiteReading::OnArc(foot)) => Some(
                     carried.components()[foot.component]
                         .carrier()

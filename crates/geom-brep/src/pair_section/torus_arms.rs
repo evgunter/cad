@@ -112,6 +112,12 @@ geom_core::decisions! {
         SquareMeets,
         /// Which side a fold is on.
         SquareFoldSide,
+        /// The square wall's axis touches the core circle.
+        SharedMeridianPlace,
+        /// The wall and the tube have one radius.
+        SharedMeridianRadius,
+        /// Which side of the torus's axis the wall touches the core on.
+        SharedMeridianSide,
     }
 }
 
@@ -932,20 +938,33 @@ pub struct SquareWall<T: Real> {
     slop: T,
 }
 
+impl<T: Real> SquareWall<T> {
+    /// The wall's axis's trace `(e, z0)` in `Π`.
+    pub(super) fn trace(&self) -> (T, T) {
+        (self.e, self.z0)
+    }
+
+    /// The wall's unit axis `d`, and `across = a × d`.
+    pub(super) fn directions(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.d, self.across)
+    }
+}
+
 /// The ulps of its operands' size a coordinate of the trace carries.
 const SQUARE_TRACE_ULPS: f64 = 2.0;
 
-/// Decides whether the partner axis `(o, d)` stands square to the torus
-/// axis `a`: `a·d` levered as [`super::torus::axis_pose`] levers a tilt,
-/// over `ball`. Square, the wall is read with its axis turned square to
+/// Decides whether the partner axis `(o, d)` stands square to the axis `a`
+/// of `ring`: `a·d` levered as [`super::torus::axis_pose`] levers a tilt,
+/// over the ring's ball. Square, the wall is read with its axis turned square to
 /// `a` about the pivot, which moves it by less than the band anywhere the
 /// section can matter. An undecided margin is not a pose this arm claims.
 pub(super) fn square_pose<T: Decide>(
-    geom::Line { origin: c, dir: a }: geom::Line<T>,
+    ring: super::torus::Ring<T>,
     partner @ geom::Line { origin: o, dir: d }: geom::Line<T>,
-    ball: crate::ExtentBall<T>,
     band: Band,
 ) -> Option<SquareWall<T>> {
+    let geom::Line { origin: c, dir: a } = ring.frame().axis_line();
+    let ball = ring.ball();
     if sign_as(
         TorusArmRead::SquareTilt,
         Margin::levered(

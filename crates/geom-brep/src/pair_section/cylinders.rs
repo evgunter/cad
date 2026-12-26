@@ -22,8 +22,8 @@ use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, V
 use super::ruling::{self, RuledCylinders};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NodeEnd, NodeEnds,
-    NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
-    SectionDecision, SectionNode, ZeroVerdict, node_joined,
+    NodeLine, NodeSides, PairPose, PairSection, PairSide, RaySense, SectionChoice,
+    SectionComponent, SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -790,7 +790,7 @@ fn bisector_nodes<T: Decide>(
             point,
             normal: n_hat,
             lines: [u1, if i == 0 { u2 } else { -u2 }],
-            above: Some(if i == 0 {
+            sides: NodeSides::Alternate(if i == 0 {
                 PairSide::First
             } else {
                 PairSide::Second
