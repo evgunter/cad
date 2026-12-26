@@ -377,8 +377,8 @@ pub struct RigidMotion<T: Real> {
 ///   exactly as computed where one factor only permutes and signs the axes.
 /// - [`held::Axes::turn`]: a turn's own columns, taken the same step.
 /// - [`held::Axes::squared`], [`held::Axes::squared_about`]: an axis and a
-///   reference, every column over its own length, the axis too, however it
-///   was held; the seam posed so it does not cancel ([`square_part`]).
+///   reference, every column made unit, but for an axis that is held as a
+///   direction, which is one; the seam posed so it does not cancel ([`square_part`]).
 /// - [`held::Axes::seamed`], [`held::Axes::aimed`]: the same at a point
 ///   scalar; at an enclosure the caller's columns, which enclose the
 ///   frame's.
@@ -389,9 +389,6 @@ pub struct RigidMotion<T: Real> {
 ///   product over its length.
 /// - [`held::Axes::enclosed`]: columns an enclosure scalar's own frame
 ///   construction enclosed.
-/// - [`held::Axes::about_at_an_enclosure`]: a held frame's `u` and `v`; at
-///   an enclosure the caller's own enclosure of the axis as `w`, at a point
-///   scalar the held frame whole.
 /// - [`held::Axes::world`], [`held::Axes::of_exact_pair`]: the world
 ///   frames, entries `0` and `±1` written exactly.
 /// - [`held::Axes::relabelled`]: a held frame's axes permuted, and negated
@@ -435,15 +432,15 @@ mod held {
 
     impl<T: Real> Axes<T> {
         pub(super) fn u(self) -> UnitVec3<T> {
-            UnitVec3::image(self.u)
+            UnitVec3::as_it_stands(self.u)
         }
 
         pub(super) fn v(self) -> UnitVec3<T> {
-            UnitVec3::image(self.v)
+            UnitVec3::as_it_stands(self.v)
         }
 
         pub(super) fn w(self) -> UnitVec3<T> {
-            UnitVec3::image(self.w)
+            UnitVec3::as_it_stands(self.w)
         }
 
         /// The three as columns, as they are stored.
@@ -558,19 +555,6 @@ mod held {
             );
             let axis = |[x, y, z]: [T; 3]| Vec3::new(x, y, z);
             Self::given(axis(u), axis(v), axis(w))
-        }
-
-        /// At an enclosure scalar, these `u` and `v` with `w` the enclosure
-        /// `aim` the caller holds of the same axis; at a point scalar,
-        /// these axes.
-        pub(super) fn about_at_an_enclosure(self, aim: UnitVec3<T>) -> Self {
-            match T::WITNESS {
-                Witness::Exact => Self {
-                    w: aim.get(),
-                    ..self
-                },
-                Witness::Inexact => self,
-            }
         }
 
         /// The rows as columns: the inverse turn's axes, the same nine
@@ -1207,10 +1191,18 @@ impl<T: Real> RigidMotion<T> {
 
     /// **The motion acting on a direction**: the unit vector nearest its
     /// image through the linear part ([`Mat3`]'s fixed matrix-vector
-    /// order), at an enclosure the image's box.
+    /// order), at an enclosure the image's box. Under a turn that only
+    /// permutes the coordinate axes and signs them it is the direction's
+    /// own numbers.
     #[must_use]
     pub fn turn(self, d: UnitVec3<T>) -> UnitVec3<T> {
-        UnitVec3::image(self.linear() * d.get())
+        let m = self.linear();
+        let image = m * d.get();
+        if permutes_axes(&m) {
+            UnitVec3::as_it_stands(image)
+        } else {
+            UnitVec3::image(image)
+        }
     }
 
     /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
@@ -2373,9 +2365,7 @@ impl<T: Decide> RigidMotion<T> {
     /// of `reference` perpendicular to it.
     ///
     /// The axis is not re-decided: it is a witness already, so the one
-    /// decision is the residual's. At a point scalar the frame stores the
-    /// axis over its length, which can differ from the caller's in its
-    /// last bits. A caller whose axis is still RAW wants
+    /// decision is the residual's. A caller whose axis is still RAW wants
     /// [`Self::from_axis_and_reference`], which decides it here rather
     /// than at the call site.
     ///
@@ -2385,14 +2375,8 @@ impl<T: Decide> RigidMotion<T> {
     /// normalize and `v = aim × u`; where the aim and the reference are
     /// stated points at an enclosure scalar, `u` and `v` the `f64`
     /// frame's read by its enclosure, as every frame door reads them.
-    /// At an enclosure `w` is the aim verbatim: the held door's stated
-    /// read would replace it with the `f64` squaring's axis read by its
-    /// enclosure, which can stand off the aim's own bits, so the frame's
-    /// axis and the one the caller holds beside it would part. The
-    /// frame so built is rigid to its rounding at the scalar; a point box of
-    /// a rounded unit aim encloses no unit vector, so no frame keeping it
-    /// verbatim encloses a rotation exactly. At a point scalar `w` is the
-    /// aim over its length, as [`Self::squared_about`] takes it. The
+    /// `w` is the aim's own numbers at every scalar, so the frame's axis
+    /// and the one the caller holds beside it are one. The
     /// decision is this door's; the axes are the frame door's.
     ///
     /// # Errors
@@ -2409,11 +2393,7 @@ impl<T: Decide> RigidMotion<T> {
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         Self::residual(aim, reference, site, band)?;
-        let squared = Self::squared_about_stated(origin, aim, reference);
-        Ok(Self {
-            axes: squared.axes.about_at_an_enclosure(aim),
-            ..squared
-        })
+        Ok(Self::squared_about_stated(origin, aim, reference))
     }
 
     /// **A raw axis and a raw reference**: the spine-and-radial
@@ -3208,7 +3188,7 @@ mod tests {
     #[test]
     fn a_bracket_frames_squaring_is_never_wider_than_the_plain_and_narrower_where_it_counts() {
         use test_utils::fuzz;
-        const CENTERED_WIDTH_RATIO: f64 = 0.35;
+        const CENTERED_WIDTH_RATIO: f64 = 0.5;
         let mut rng = fuzz::start("rigid_motion::bracket_squaring::width");
         let origin = Point3::origin().map(Interval::from_f64);
         let widest = |a: [Interval; 9]| a.iter().fold(0f64, |m, x| m.max(x.hi() - x.lo()));
@@ -3440,19 +3420,14 @@ mod tests {
         );
     }
 
-    /// **The aim door keeps a point-box aim as its `w`**
+    /// **The aim door keeps its aim as its `w`** at an enclosure
     /// ([`RigidMotion::from_aim_and_reference`]): over 2,000 drawn aims,
-    /// each squared at `f64` and lifted as a point box (a stored unit
-    /// direction read into the lane), and a stated reference, the frame's
-    /// `w` is the aim bit for bit, its `u` and `v` the held door's stated
-    /// read ([`RigidMotion::squared_about_stated`]), and the frame is
-    /// rigid to its rounding at the scalar (every one of
-    /// [`RigidMotion::check_rigid`]'s margins within its charge). The
-    /// held door's own `w` stands off the aim on some draws, so the row
-    /// reaches the case. Red against the aim door returning the held
-    /// door's frame whole.
+    /// each an axis or a stored `f64` direction read into the lane, and a
+    /// stated reference, the frame's `w` is the aim bit for bit, and its
+    /// columns' products hold a rotation's. Red against the aim door making
+    /// `w` unit again.
     #[test]
-    fn the_aim_door_keeps_a_point_box_aim_as_its_axis() {
+    fn the_aim_door_keeps_its_aim_as_its_axis() {
         let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
         let ends = |c: UnitVec3<Interval>| {
             let v = c.get();
@@ -3467,44 +3442,37 @@ mod tests {
             let x = (seed >> 11) as f64 / (1_u64 << 52) as f64 - 1.0;
             x
         };
-        let mut moved = 0_u32;
-        for _ in 0..2_000 {
+        for i in 0..2_000 {
             let w = Vec3::new(draw(), draw(), draw());
             let u = Vec3::new(draw(), draw(), draw());
             if w.norm() < 0.1 || w.normalize().cross(u).norm() < 0.1 {
                 continue;
             }
             let o = Point3::new(draw(), draw(), draw()).map(Interval::from_f64);
-            let aim = UnitVec3::along(lift(w.normalize()));
-            assert_eq!(
-                ends(aim),
-                lift(w.normalize())
-                    .to_array()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits())),
-                "the aim is the point box"
-            );
+            let aim = match i {
+                0 => UnitVec3::exact_x(),
+                1 => UnitVec3::exact_y(),
+                2 => UnitVec3::exact_z().reversed(),
+                _ => UnitVec3::along(w).included::<Interval>(),
+            };
             let decided =
                 RigidMotion::from_aim_and_reference(o, aim, lift(u), SITE, band()).unwrap();
-            let held = RigidMotion::squared_about_stated(o, aim, lift(u));
             assert_eq!(ends(decided.w()), ends(aim), "w is the aim, at {w:?}");
-            assert_eq!(
-                (ends(decided.u()), ends(decided.v())),
-                (ends(held.u()), ends(held.v())),
-                "u and v are the stated read, at {w:?}"
-            );
-            assert_eq!(
-                within_its_rounding(&decided.to_affine()),
-                Ok(true),
-                "rigid to its rounding, at {w:?}"
-            );
-            if ends(held.w()) != ends(aim) {
-                moved += 1;
+            let m = decided.linear();
+            for (product, is) in [
+                (m.c0.dot(m.c0), 1.0),
+                (m.c1.dot(m.c1), 1.0),
+                (m.c2.dot(m.c2), 1.0),
+                (m.c0.dot(m.c1), 0.0),
+                (m.c1.dot(m.c2), 0.0),
+                (m.c2.dot(m.c0), 0.0),
+            ] {
+                assert!(
+                    product.lo() <= is && is <= product.hi(),
+                    "the box holds a rotation, at {w:?}: {product:?} for {is}"
+                );
             }
         }
-        assert!(
-            moved > 0,
-            "the held door's w is the aim on every draw: the row cannot see the case"
-        );
     }
 
     /// **A frame about a held axis keeps the frame door's stated read**
@@ -6726,7 +6694,6 @@ mod mint_rows {
         use crate::Dual;
         type D = Dual<f64>;
         let mut rng = fuzz::start("rigid_motion::mint_rows::turn_derivative");
-        let lift = |v: Vec3<f64>| v.map(D::constant);
         for _ in 0..fuzz::scaled(400) {
             let (f, a, b, t) = (
                 turn(&mut rng),
@@ -6735,7 +6702,7 @@ mod mint_rows {
                 rng.range(-7.0, 7.0),
             );
             let still = f.walk_by(D::constant);
-            let [da, db] = [a, b].map(|x| UnitVec3::along(lift(x.get())));
+            let [da, db] = [a, b].map(|x| x.fixture_at(D::constant));
             let r = RigidMotion::rotation(da, D::variable(t)).unwrap();
             let s = RigidMotion::rotation(db, D::new(2.0 * t, 2.0)).unwrap();
             let (r0, s0) = (

@@ -42,7 +42,10 @@
 //! - A direction moved: [`RigidMotion::turn`](super::RigidMotion::turn)
 //!   and [`Reflection::turn`](super::Reflection::turn) take its image,
 //!   [`RigidMotion::swing`](super::RigidMotion::swing) one frame's
-//!   combination of its axes, and a frame hands out an axis. No door takes a bare matrix, so no map that shears
+//!   combination of its axes. A turn that only permutes and signs the
+//!   coordinate axes moves the numbers and rounds nothing, so it divides
+//!   nothing, and a frame hands out an axis as the column it holds, which
+//!   its mint made unit. No door takes a bare matrix, so no map that shears
 //!   reaches a direction.
 //! - `-u`, [`UnitVec3::reversed`], [`UnitVec3::turned_toward`] and
 //!   [`UnitVec3::signed_permutation`]: exact at every scalar.
@@ -361,7 +364,7 @@ impl<T: Real> UnitVec3<T> {
         self.0
     }
 
-    /// **An isometry's image of a direction, or a frame's axis**: the unit
+    /// **An isometry's image of a direction**: the unit
     /// vector nearest `v` ([`Real::nearest_unit`]), which is unit over the
     /// reals because the caller's map keeps length. Reachable from this
     /// module's siblings alone, whose types hold the isometries
@@ -370,6 +373,15 @@ impl<T: Real> UnitVec3<T> {
     pub(in crate::linalg) fn image(v: Vec3<T>) -> Self {
         let [x, y, z] = T::nearest_unit([v.x, v.y, v.z]);
         Self(Vec3::new(x, y, z))
+    }
+
+    /// **A direction whose numbers are unit already by what holds or
+    /// moves them**: a frame's axis, a column that the frame's mint made
+    /// unit, and a direction whose coordinates an exact turn permuted and
+    /// signed. Reachable from this module's siblings alone, as
+    /// [`Self::image`] is.
+    pub(in crate::linalg) fn as_it_stands(v: Vec3<T>) -> Self {
+        Self(v)
     }
 
     /// An orthonormal basis completing this direction to a
@@ -1448,10 +1460,10 @@ mod stored_rows {
         assert!(poisoned(d) && len == 0.0, "a zero chord: {d:?}, {len}");
     }
 
-    /// **A direction moved ten thousand times reads unit**: each move
-    /// stores the image it computed, by a rotation, then by a reflection.
-    /// The stored length drifts past `8ε`; the read is unit to `2ε`. Red
-    /// under a read that hands out the stored vector.
+    /// **A direction moved ten thousand times reads unit**: by a
+    /// rotation, then by a reflection. Its length stays within `2ε` of one;
+    /// the same products left as computed drift past `8ε`. Red under a move
+    /// that stores the image it computed.
     #[test]
     fn a_direction_moved_many_times_reads_unit() {
         let motion =
@@ -1460,14 +1472,16 @@ mod stored_rows {
             Reflection::across_unit(Point3::origin(), UnitVec3::along(Vec3::new(-0.3, 0.5, 0.9)));
         for reflected in [false, true] {
             let mut d = UnitVec3::along(Vec3::new(0.2, -0.5, 0.7).normalize());
-            let mut worst = 0.0_f64;
+            let (mut plain, mut worst) = (d.get(), 0.0_f64);
             for _ in 0..10_000 {
                 d = motion.turn(d);
+                plain = motion.linear() * plain;
                 if reflected {
                     d = mirror.turn(d);
+                    plain = mirror.to_affine().linear * plain;
                 }
                 assert!((d.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON, "{d:?}");
-                worst = worst.max((d.get().norm() - 1.0).abs());
+                worst = worst.max((plain.norm() - 1.0).abs());
             }
             assert!(worst > 8.0 * f64::EPSILON, "the row's reach: {worst:e}");
         }
