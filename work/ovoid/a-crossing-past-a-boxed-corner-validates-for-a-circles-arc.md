@@ -39,9 +39,9 @@ at all three ε, since the arc's span reads it in band.
 **What a fix has to say.** A crossing that both spans hold, beside a shared corner that
 stands within ε of both carriers and nearer it than the carriers' other crossing, is the
 corner's too. `end_in_stretch` asks just that, of a crossing that a span leaves
-undecided. Nothing wrong is accepted meanwhile: the fuzz row
-`a_corner_that_reads_clear_hides_no_lobe_past_its_own_offsets`
-(`crates/profile/src/seg_reach_fuzz.rs`) holds what validates to that bound.
+undecided. What validates meanwhile is held to a bound on its lobe, below, by the fuzz
+row `a_corner_that_reads_clear_hides_no_lobe_past_its_own_offsets`
+(`crates/profile/src/seg_reach_fuzz.rs`).
 
 **The bound for two arcs is up to 2ε, not ε.** Consistency lets a corner stand up to ε
 off its own arc, and the settle up to ε off the other's, so with the corner between them
