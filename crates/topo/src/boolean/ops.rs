@@ -9379,7 +9379,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 poles.push((v, q));
                             } else if meridian
                                 .section_of(q, None, InteriorCutRead::Half, band)
-                                .map_err(|e| esc(e.diag()))?
+                                .map_err(esc)?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
@@ -9392,7 +9392,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 InteriorCutRead::Half,
                                 band,
                             )
-                            .map_err(|e| esc(e.diag()))?
+                            .map_err(esc)?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -9476,7 +9476,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     if !at_pole
                         && meridian
                             .section_of(p, None, InteriorCutRead::Half, band)
-                            .map_err(|e| esc(e.diag()))?
+                            .map_err(esc)?
                             != Sign::Positive
                     {
                         continue;
