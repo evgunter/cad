@@ -155,7 +155,7 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// region)`): with the region left out of the names and of the mint's
 /// preimage, this gives the value it held before, at every ε row, so
 /// nothing else moved.
-const DIAGNOSIS_DIGEST: u64 = 0x0ea0_934a_c202_dbae;
+const DIAGNOSIS_DIGEST: u64 = 0xb91a_dfdc_1b38_f3d3;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

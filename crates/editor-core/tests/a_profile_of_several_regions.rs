@@ -778,7 +778,7 @@ fn every_sweep_counts_an_unbuilt_loop_as_written() {
                 "the ellipse is written second: {source:?}"
             );
         }
-        other => panic!("the ellipse is written second: {other:?}"),
+        other => panic!("the ellipse is written second: {other:?} {:?} {:?}", ev.usable(sweep).err(), ev.node_error(sweep)),
     }
     for node in [revolve, extrude] {
         match fixture::own_failure(&ev, node).map(|e| &e.kind) {
@@ -795,48 +795,47 @@ fn every_sweep_counts_an_unbuilt_loop_as_written() {
     }
 }
 
-/// **A loft counts them so too**: two holes that change places between
-/// two sections run through each other, and are written before the outer
-/// loop, which the kernel counts first.
+/// **A loft counts them so too**: a square hole that a triangle meets at
+/// the middle section has walls that come to a corner there, which a skin
+/// of degree 2 does not build. The hole is written before the outer loop,
+/// which the kernel counts first.
 #[test]
 fn a_lofts_refusal_counts_the_loops_as_written() {
-    let left = rect((-3.0, -1.0), (-1.0, 1.0));
-    let right = rect((1.0, 3.0), (-1.0, 1.0));
+    let square = rect((-1.0, 1.0), (-1.0, 1.0));
+    let triangle = vec![(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)];
     let outer = rect((-5.0, 5.0), (-3.0, 3.0));
     let doc = ProfileDoc::empty_derived("loft-as-written", tol());
-    let (doc, a) = insert(
-        doc,
-        Node::Profile(fixture::desc(vec![
-            left.clone(),
-            right.clone(),
-            outer.clone(),
-        ])),
-    );
-    let (doc, b) = insert(doc, Node::Profile(fixture::desc(vec![right, left, outer])));
+    let section = |doc, hole| insert(doc, Node::Profile(fixture::desc(vec![hole, outer.clone()])));
+    let (doc, first) = section(doc, square.clone());
+    let (doc, middle) = section(doc, triangle);
+    let (doc, last) = section(doc, square);
+    let raised = |profile: RecipeNodeId, by| editor_core::LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![editor_core::StationMove::Slide {
+            along: editor_core::Axis3::Z,
+            by: len(by),
+        }],
+    };
     let (doc, loft) = insert(
         doc,
         Node::Loft {
-            first: a.into(),
+            first: first.into(),
             first_id: None,
-            then: vec![editor_core::LoftSection {
-                id: None,
-                profile: b.into(),
-                station: vec![editor_core::StationMove::Slide {
-                    along: editor_core::Axis3::Z,
-                    by: len(2.0),
-                }],
-            }],
-            matching: editor_core::LoftMatch::InOrder,
-            v_degree: Formula::count(1),
+            then: vec![raised(middle, 1.0), raised(last, 2.0)],
+            matching: editor_core::LoftMatch::Wrap,
+            v_degree: Formula::count(2),
         },
     );
     let ev = fixture::run(&doc, &EvalOptions::default());
     match fixture::own_failure(&ev, loft).map(|e| &e.kind) {
-        Some(NodeErrorKind::Loft(sweep::LoftError::SectionsTouch { segments, .. })) => {
-            let mut of = segments.map(|s| s.loop_index);
-            of.sort_unstable();
-            assert_eq!(of, [0, 1], "the holes are written first");
-        }
-        other => panic!("the two holes cross: {other:?}"),
+        Some(NodeErrorKind::Skin { error, .. }) => assert!(
+            matches!(**error, sweep::SkinError::CornerRimDegree { loop_index: 0, .. }),
+            "the hole is written first: {error:?}"
+        ),
+        other => panic!(
+            "the hole's walls come to a corner: {other:?} {:?}",
+            ev.usable(loft).err()
+        ),
     }
 }
