@@ -84,8 +84,8 @@
 //!   boundaries meet only in touches refuse on the touch analysis, a
 //!   touch it decides the materials meet at as
 //!   [`ValidationError::TouchInterference`], and a pair a standing
-//!   finding already decides interferes is read no further. Why that decides a pair, and on what premises, is
-//!   stated once, at arm 2's loop in [`sweep_cross_solid_backstop`].
+//!   finding already decides interferes is read no further. Why that
+//!   decides a pair, and on what premises, is stated once, at arm 2's loop in [`sweep_cross_solid_backstop`].
 //! - **Discovered within one solid**: two faces on distinct carriers
 //!   touching along their closed-form tangent line through both
 //!   interiors ([`sweep_same_solid_tangent_lines`]); a line edge lying in
