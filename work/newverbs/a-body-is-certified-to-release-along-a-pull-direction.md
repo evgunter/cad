@@ -9,13 +9,29 @@ cost: H
 parent: a-mould-draft-cannot-be-applied
 ---
 
-DR6 of `docs/DRAFT-DESIGN.md`: from bounds on its surfaces' normals, that
-a body is one-to-one along the pull direction. Not limited to planes, nor
-to drafted bodies. A drafted box should certify at its own angle.
+DR6 of `docs/DRAFT-DESIGN.md`: that a part leaves its mould is two claims
+that its author makes, and the kernel answers each of a body.
 
-What the checker returns, and where it sits among the document's checks
-and assertions, is to be read off DESIGN `[assertions]` and `[open.lint-output]`
-before it is built. If that leaves several good answers, it is a fork.
+Built, in `crates/topo/src/`:
 
-Not dispatched with the first lanes: they already queue for the one build
-slot of the box.
+- `topo::releases_along` (`release.rs`): whether every line along the pull
+  meets the material in one stretch.
+- `topo::least_draft` (`least_draft.rs`): whether each of a set of faces
+  leans by at least an angle at every point.
+
+Each answers that it holds, that it does not and where, or that it was not
+decided and why. The arguments are in the module docs.
+
+## Owed
+
+- The bodies whose release is not decided
+  (`a-body-releases-by-the-outline-of-its-shadows.md`).
+- The two claims as assertions of a document, in Python and in the viewer
+  (DR6; DESIGN `[assertions]`).
+- Spindle and spline faces, whose lean nothing bounds
+  (`a-spline-or-spindle-faces-lean-is-not-bounded.md`).
+- **A face that leans by barely less than was asked, over a small part of
+  it.** Off a sphere, `least_draft`'s bound from above takes the least lean
+  over the whole length of the face, where the bound from below takes it
+  over the part that is short, so a cylinder or a torus whose edge passes
+  the asked angle by a hair can be left undecided where it holds.

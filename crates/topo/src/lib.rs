@@ -282,6 +282,7 @@ pub(crate) mod iso;
 pub mod joint;
 pub(crate) mod kept_reading;
 mod lean;
+mod least_draft;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
@@ -322,6 +323,7 @@ pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
 pub(crate) mod read_as;
 pub mod readback;
+mod release;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -2186,6 +2188,9 @@ pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+pub use least_draft::{
+    AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, WithinEnds, least_draft,
+};
 pub use link::LinkRead;
 pub use made::{FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
@@ -2202,6 +2207,7 @@ pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, Surfac
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
+pub use release::{Release, ReleaseRead, Undercut, Unproven, releases_along};
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
     MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,

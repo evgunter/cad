@@ -356,6 +356,13 @@ failure-output = "immediate-final"
 #   1 s     sweep::all a_plane_splits_a_loft::a_barrel_cut_along_two_corner_edges_is_two_halves
 #   3 s     verbs::all run_door::the_split_dispatch_cuts_a_lofts_spline_walls
 #   4 s     topo::all a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name
+# Bodies asked whether they release, each answer held to 2,025 lines (this box,
+# the gate's build, alone):
+#   1.55 s  sweep::all a_body_releases_along_a_pull::drawn_parts_answer_as_their_lines_count
+#   0.49 s  sweep::all a_body_releases_along_a_pull::ramps_and_two_solids_interval
+#   0.47 s  sweep::all a_body_releases_along_a_pull::round_faces_interval
+# Round faces asked for a least draft on intervals (this box, the gate's build, alone):
+#   2.07 s  sweep::all faces_have_a_least_draft::a_round_face_is_short_where_it_turns_over_interval
 # Held to the bar of an edited test since a cone stores its slope (PR 10890),
 # and one over any test's bar (hosted, alone):
 #    0.25 s  geom-brep contact::tests::a_rows_stretch_is_no_shorter_than_the_row
@@ -6007,6 +6014,7 @@ not (
   (binary_id(editor-core::all) & (test(=a_space_other_than_the_world_is_checked::a_parts_finding_is_reported_once_whichever_nodes_read_its_instance) | test(=a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands) | test(=a_host_reports_as_many_findings_as_its_part::a_parts_one_finding_is_reported_once_by_every_shape) | test(=a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host))) |
   (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution))) |
   (binary_id(topo) & (test(=spline_trim::side::revolved::revolved_rows::check_6_refuses_an_analytic_side_that_it_does_not_read) | test(=spline_trim::side::revolved::revolved_rows::a_lens_is_read_on_each_analytic_chart) | test(=spline_trim::side::revolved::revolved_rows::check_6_holds_a_lune_with_a_hole))) |
+  (binary_id(sweep::all) & (test(=a_body_releases_along_a_pull::drawn_parts_answer_as_their_lines_count) | test(=a_body_releases_along_a_pull::ramps_and_two_solids_interval) | test(=a_body_releases_along_a_pull::round_faces_interval) | test(=faces_have_a_least_draft::a_round_face_is_short_where_it_turns_over_interval))) |
   (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned)))
 )
 """

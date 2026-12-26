@@ -570,6 +570,8 @@ mod cylinder_sphere_frame;
 mod degree1_loft_slabs;
 #[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
 mod edges_that_run_together_keep_their_sheets_apart;
+#[path = "faces_have_a_least_draft.rs"]
+mod faces_have_a_least_draft;
 #[path = "finishing_a_finished_body_again.rs"]
 mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
@@ -1765,6 +1767,8 @@ mod sphere_face_flips_are_refused;
 mod a_block_edge_ending_at_a_cones_wall_beside_its_rim;
 #[path = "a_body_built_turned_is_the_body_turned.rs"]
 mod a_body_built_turned_is_the_body_turned;
+#[path = "a_body_releases_along_a_pull.rs"]
+mod a_body_releases_along_a_pull;
 #[path = "a_boxed_motion_moves_a_finished_body.rs"]
 mod a_boxed_motion_moves_a_finished_body;
 #[path = "a_closed_conic_in_the_partners_face.rs"]
