@@ -423,8 +423,8 @@ use crate::sugar::{
     ArcSweep, LineFilletTrims, TrimRefusal, exact_fit_reach, line_line_fillet_trims,
 };
 use crate::validate::{
-    ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE, ELLIPSE_SCENE_RESOLUTION_RECOURSE,
-    FilletLeg, FilletLegCarrier, NoCornerReason, OverrunLegs,
+    ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_SCENE_RESOLUTION_RECOURSE, FilletLeg, FilletLegCarrier,
+    NoCornerReason, OverrunLegs,
 };
 use crate::{BuiltArc, BuiltEllipse, Stride};
 use geom_core::k_stats::{decide, decide_reported};
@@ -2091,15 +2091,6 @@ pub enum PathError<T: Real> {
         /// is far off.
         off: Told,
     },
-    /// The two semi-axes of an `ellipse_to` or an `ellipse` are within the
-    /// band of each other: the tolerance reads the ellipse as a circle, a
-    /// carrier of its own that `arc_to` or `circle` writes
-    /// (`Gate::PathStretchRound`).
-    StretchNearCircle {
-        /// The semi-axis along the ellipse's direction less the one across it,
-        /// meters.
-        difference: Told,
-    },
     /// An `ellipse_to`'s ends are within the band of each other: the leg
     /// spans no arc short of the whole ellipse, which [`ellipse`](ellipse()) draws.
     DegenerateEllipseChord {
@@ -2372,8 +2363,6 @@ pub enum PathErrorKind {
     DegenerateStretch,
     /// [`PathError::StretchEndOffEllipse`].
     StretchEndOffEllipse,
-    /// [`PathError::StretchNearCircle`].
-    StretchNearCircle,
     /// [`PathError::DegenerateEllipseChord`].
     DegenerateEllipseChord,
     /// [`PathError::ClosesWithNothingDrawn`].
@@ -2502,7 +2491,6 @@ impl<T: Real> PathError<T> {
             Self::NonpositiveStretchFactor { .. } => PathErrorKind::NonpositiveStretchFactor,
             Self::DegenerateStretch { .. } => PathErrorKind::DegenerateStretch,
             Self::StretchEndOffEllipse { .. } => PathErrorKind::StretchEndOffEllipse,
-            Self::StretchNearCircle { .. } => PathErrorKind::StretchNearCircle,
             Self::DegenerateEllipseChord { .. } => PathErrorKind::DegenerateEllipseChord,
             Self::ClosesWithNothingDrawn => PathErrorKind::ClosesWithNothingDrawn,
             Self::ArcMissesAuthoredPoint { .. } => PathErrorKind::ArcMissesAuthoredPoint,
@@ -3300,12 +3288,6 @@ impl<T: Real> Tell for PathError<T> {
                     end = radii.second().told_in(notation),
                 )
             }
-            Self::StretchNearCircle { difference } => write!(
-                f,
-                "the ellipse's two semi-axes are {difference} apart, which the tolerance \
-                 reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}",
-                difference = difference.told_in(notation)
-            ),
             Self::DegenerateEllipseChord { chord } => write!(
                 f,
                 "an ellipse leg spans no arc short of the whole ellipse (chord {chord}): its two \

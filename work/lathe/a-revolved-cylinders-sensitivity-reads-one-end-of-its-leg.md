@@ -24,3 +24,9 @@ Check first with a dual volume of such a wall, seeded at each end in
 turn, against that formula. A plane annulus (`LineAxial`) holds its first
 end's height the same way, and a sphere (`ArcCenter`) drops the centre's
 distance from the axis.
+
+2026-12-24, from OVOID: `geom_core::Decide::slope_resting_on(gap)` makes a
+form's slopes unknown along what opens the gap that it was taken on, with
+every value and verdict unmoved. Handed the signed difference of the two
+ends' radii it would turn this silent half into an unknown slope. No caller
+of `resting_on` here uses it.

@@ -155,6 +155,7 @@ mod fillet_select;
 pub mod gate;
 pub mod lift;
 pub mod path;
+mod round_leg;
 mod seg;
 mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test

@@ -459,6 +459,23 @@ impl<T: crate::Decide> Walk<T> for Resting {
     type To = T;
 }
 
+/// **Each number's slope as one that holds while a gap stays zero**
+/// ([`crate::Decide::slope_resting_on`]): the walk of a form's data
+/// ([`crate::scalar_map::slope_resting_on`]). It moves no value.
+pub(crate) struct SlopeResting<T>(pub(crate) T);
+
+impl<T> sealed::Sealed for SlopeResting<T> {}
+
+impl<T: crate::Decide> Lift<T, T> for SlopeResting<T> {
+    fn of(&self, x: T) -> T {
+        x.slope_resting_on(self.0)
+    }
+}
+
+impl<T: crate::Decide> Walk<T> for SlopeResting<T> {
+    type To = T;
+}
+
 /// **A test's own map as a lift**: the row states the map and answers
 /// for what it keeps. A size it does not take to a size panics where it
 /// is lifted ([`Size::lifted`](crate::Size::lifted)).

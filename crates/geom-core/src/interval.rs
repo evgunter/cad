@@ -2002,6 +2002,17 @@ impl KinkJacobian for Interval {
         ))
     }
 
+    /// NaI unless the gap's slot is the certified point zero. Not the
+    /// entire line, which a zero factor takes back to a clean zero: what
+    /// the slope is unknown of is the form, not this one number.
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap.is_certified() && gap.0.lo() == 0.0 && gap.0.hi() == 0.0 {
+            self
+        } else {
+            Self(DInterval::nai())
+        }
+    }
+
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
     /// as an exact negation of each slot's product — no extra rounding),
     /// decoration capped by `sign`'s; a `sign` enclosure **containing

@@ -13,9 +13,12 @@
 //!    the three consistency checks of each stored carrier against its
 //!    vertices, past the scene's resolution refused as unreadable
 //!    rather than inconsistent (`seg::build_loop_seg`), and an
-//!    ellipse's two semi-axes, each positive and the two apart. A
+//!    ellipse's two semi-axes, each positive. A
 //!    [`ConstructedProfile`]'s arcs were verified at their
-//!    construction and skip them.
+//!    construction and skip them. Then a nearly round ellipse arc takes
+//!    its form, a circle's arc where one stands in for it
+//!    (`round_leg::circle_for`), off the joints as step 4 reads them on
+//!    the legs as they were written. Every later step reads the form.
 //! 3. **Simplicity** — pairwise closed-form segment/segment contact
 //!    classification (line/line, line/arc, arc/arc; O(n²), fine at M2).
 //!    *Not yet*: a pair with an ellipse arc in it, which refuses as
@@ -131,7 +134,9 @@
 //! | `Gate::ArcSweepLength` | the arc length r·Δθ, definitely nonzero (its sign the turn sense) | radius |
 //! | `Gate::ArcSweepRange` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
 //! | `Gate::EllipseSemiAxis` | each of a table ellipse's stored semi-axes, definitely positive | direct |
-//! | `Gate::EllipseSemiAxesApart` | the two semi-axes' difference, definitely nonzero | direct |
+//! | `Gate::EllipseRound` | twice the difference g of an ellipse arc's semi-axes | direct |
+//! | `Gate::EllipseRoundEnds` | how far the circle at their mean would miss the arc's ends: the greatest of each vertex's distance off it, its arc's landing's from the end, and 17/16 of the turn at a smooth joint with it in place and the vertex's distance off it, summed | direct; the turn at the mean radius, and at 1/\|κ₁ − κ₂\| between two carriers |
+//! | `Gate::EllipseRoundCorner` | the turn at a corner beside such an arc, less 3g | as `Gate::PathJunctionTurn` |
 //! | `Gate::EllipseEndsOnCarrier` | how far the farther of a and b is off the ellipse, from below ([`Ellipse2::off_carrier_at_least`]) and from above ([`Ellipse2::off_carrier`]) | direct |
 //! | `Gate::EllipseEndsStraddle` | that distance, nothing from below and something from above | direct |
 //! | `Gate::EllipseLanding` | the greater of ‖a carried by ΔE along the ellipse − b‖ and ‖b carried by −ΔE − a‖ | direct |
@@ -244,11 +249,6 @@ pub(crate) mod scene {
     pub(crate) const ELLIPSE_SCENE_RESOLUTION_RECOURSE: &str =
         "move the profile nearer the origin, or author the ellipse arc smaller or less slender";
 }
-
-/// The recourse of an ellipse whose semi-axes the tolerance cannot tell
-/// apart: a circle is a carrier of its own, and `arc_to` or `circle` writes it.
-pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str = "write an arc (`arc_to`) for a circular one or a circle (`circle`) for a whole one, or make the \
-     semi-axes differ by more";
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
@@ -658,15 +658,6 @@ pub enum ProfileError {
         /// [`ProfileError::ArcBelowSceneResolution`]'s `headroom` is.
         headroom: MarginDiag,
     },
-    /// An ellipse arc's two semi-axes are within the tolerance of each
-    /// other (`Gate::EllipseSemiAxesApart`): to it the carrier is a
-    /// circle, which is an arc's.
-    EllipseNearCircle {
-        /// The segment.
-        at: SegmentRef,
-        /// The semi-axes' difference, as classified.
-        margin: MarginDiag,
-    },
     /// One of two segments is an ellipse arc, and where an ellipse arc
     /// meets another segment is not read yet. The refusal says nothing
     /// about the profile, which may be valid.
@@ -835,7 +826,6 @@ impl ProfileError {
             | Self::ArcBelowSceneResolution { at, .. }
             | Self::InconsistentEllipse { at, .. }
             | Self::EllipseBelowSceneResolution { at, .. }
-            | Self::EllipseNearCircle { at, .. }
             | Self::Escalated {
                 site: EscalationSite::Segment(at),
                 ..
@@ -887,7 +877,6 @@ impl ProfileError {
             | Self::ArcBelowSceneResolution { .. }
             | Self::InconsistentEllipse { .. }
             | Self::EllipseBelowSceneResolution { .. }
-            | Self::EllipseNearCircle { .. }
             | Self::EllipsePairUnbuilt { .. }
             | Self::EllipseContainmentUnbuilt { .. }
             | Self::NonSimple { .. }
@@ -915,7 +904,6 @@ impl ProfileError {
             | Self::ArcBelowSceneResolution { at: s, .. }
             | Self::InconsistentEllipse { at: s, .. }
             | Self::EllipseBelowSceneResolution { at: s, .. }
-            | Self::EllipseNearCircle { at: s, .. }
             | Self::Escalated {
                 site: EscalationSite::Segment(s),
                 ..
@@ -1021,11 +1009,6 @@ impl fmt::Display for ProfileError {
                     EllipseCheck::SemiAxis | EllipseCheck::OnCarrier | EllipseCheck::SweepRange =>
                         "carrier",
                 }
-            ),
-            Self::EllipseNearCircle { at, margin } => write!(
-                f,
-                "{at} stores an ellipse arc whose semi-axes differ by {margin}, which the \
-                 tolerance reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}"
             ),
             Self::EllipsePairUnbuilt { first, second } => write!(
                 f,
@@ -2106,6 +2089,21 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             }
         }
 
+        // 2b: the joints of the legs as they were written, read once,
+        // and off them the form of each nearly round ellipse arc. What
+        // the joint pass refuses is held for step 3b.
+        let mut input_joints: Vec<Result<JointVerdicts, ProfileError>> =
+            Vec::with_capacity(loops_in.len());
+        let mut rounded: Vec<Vec<Option<Arc2<T>>>> = Vec::with_capacity(loops_in.len());
+        for (li, input) in loops_in.iter().enumerate() {
+            let mut joints = judge_joints(input.constructed_joints(), &loop_segs[li], li, band);
+            rounded.push(match &mut joints {
+                Ok(joints) => round_legs(&mut loop_segs[li], joints, guide.loop_at(li), li, band)?,
+                Err(_) => vec![None; loop_segs[li].len()],
+            });
+            input_joints.push(joints);
+        }
+
         // 3: simplicity — every unordered segment pair, adjacency
         // discounted only at the shared vertex.
         for li in 0..loops_in.len() {
@@ -2123,22 +2121,13 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             }
         }
 
-        // 3b: the tangent joints — classify every joint
-        // (adjacent-segment junction), verify the constructed ones and
-        // record the ones decided Zero that no constructor made. Runs
-        // after simplicity, so a pair that meets away from its joint is
-        // refused as a contact first. Each tangent joint's heading is
-        // decided here too: which of them are cusps (INPUT indices;
-        // canonicalization remaps them).
-        let mut input_joints: Vec<JointVerdicts> = Vec::with_capacity(loops_in.len());
-        for (li, input) in loops_in.iter().enumerate() {
-            input_joints.push(judge_joints(
-                input.constructed_joints(),
-                &loop_segs[li],
-                li,
-                band,
-            )?);
-        }
+        // 3b: the tangent joints, as `judge_joints` classified them
+        // (INPUT indices; canonicalization remaps them): what it refused
+        // is refused here, after simplicity, so a pair that meets away
+        // from its joint is refused as a contact first.
+        let input_joints = input_joints
+            .into_iter()
+            .collect::<Result<Vec<JointVerdicts>, _>>()?;
 
         // 3c: a loop of two or three segments, read across. After every
         // other reading of the loop against itself, so what those refuse
@@ -2274,6 +2263,7 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
                 input.stored(),
                 &loop_segs[li],
                 &input_joints[li],
+                &rounded[li],
                 role,
                 li,
                 consistency,
@@ -2565,7 +2555,6 @@ fn seg_refusal<T: Real>(
             margin,
             headroom,
         },
-        SegIssue::EllipseNearCircle { margin } => ProfileError::EllipseNearCircle { at, margin },
     }
 }
 
@@ -2948,6 +2937,117 @@ fn judge_joints<T: Decide>(
     Ok(verdicts)
 }
 
+/// **The form of each ellipse arc of a loop** ([`crate::round_leg`]),
+/// written into `segs` where it is a circle's arc: the arc each leg took.
+/// Each choice reads the legs as they were written, so it does not depend
+/// on the order they are asked in.
+///
+/// Undecided, the ellipse arc stays. A `recorded` loop's form is its
+/// record's: an ellipse arc is kept with nothing asked, and a circle's arc
+/// has to stand in over the whole box, or the replay refuses
+/// ([`Decision::SegmentShape`]).
+///
+/// A joint between two arcs of one circle, where the form of one of them
+/// is chosen here, is one carrier continuing, as it is between any two.
+fn round_legs<T: Decide>(
+    segs: &mut [Seg<T>],
+    joints: &mut JointVerdicts,
+    recorded: Option<&LoopCanonical>,
+    loop_index: usize,
+    band: Band,
+) -> Result<Vec<Option<Arc2<T>>>, ProfileError> {
+    use crate::round_leg::{Meets, as_circle, circle_for, joints_of};
+    let n = segs.len();
+    let meets = |j: usize| match (joints.tangent.contains(&j), joints.cusps.contains(&j)) {
+        (false, _) => Meets::Corner,
+        (true, false) => Meets::Smooth,
+        (true, true) => Meets::Cusp,
+    };
+    let mut round: Vec<Option<Arc2<T>>> = Vec::with_capacity(n);
+    for (k, leg) in segs.iter().enumerate() {
+        let SegKind::Ellipse(ellipse) = &leg.kind else {
+            round.push(None);
+            continue;
+        };
+        let beside = if is_full_turn(segs) {
+            Vec::new()
+        } else {
+            let Some(beside) = joints_of(k, n, true, |j| segs.get(j), meets) else {
+                unreachable!("every leg of a loop is read before its joints")
+            };
+            beside
+        };
+        let Some(rec) = recorded else {
+            round.push(circle_for(leg, &beside, band).unwrap_or(None));
+            continue;
+        };
+        let canonical = if rec.reversed { n - 1 - k } else { k };
+        let was = match rec.segments.get(canonical) {
+            Some(&was @ SegmentShape::Arc { .. }) => was,
+            _ => {
+                round.push(None);
+                continue;
+            }
+        };
+        let site = Decision::SegmentShape {
+            loop_: loop_index,
+            segment: canonical,
+        };
+        round.push(match circle_for(leg, &beside, band) {
+            Ok(Some(arc)) => Some(arc),
+            Ok(None) => {
+                let turn = if rec.reversed {
+                    ellipse.turn.reversed()
+                } else {
+                    ellipse.turn
+                };
+                return Err(ProfileError::Structure(StructureRefusal::flipped(
+                    site,
+                    DecisionValue::Shape(was),
+                    DecisionValue::Shape(SegmentShape::Ellipse { turn }),
+                )));
+            }
+            Err(source) => {
+                return Err(ProfileError::Structure(StructureRefusal::escalated(
+                    site, source,
+                )));
+            }
+        });
+    }
+    for (k, (leg, arc)) in segs.iter_mut().zip(&round).enumerate() {
+        if let Some(arc) = arc {
+            *leg = as_circle(leg, *arc, band).map_err(|issue| {
+                let at = SegmentRef {
+                    loop_index,
+                    segment_index: k,
+                };
+                seg_refusal(seg::SegIssue::Shape(issue), at, |source| {
+                    ProfileError::escalated(EscalationSite::Segment(at), source)
+                })
+            })?;
+        }
+    }
+    for joint in &mut joints.decided {
+        let (before, after) = ((joint.joint + n - 1) % n, joint.joint);
+        if (round[before].is_some() || round[after].is_some())
+            && !joint.reverses
+            && let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&segs[before].kind, &segs[after].kind)
+        {
+            let [first, second] = [before, after].map(|segment_index| SegmentRef {
+                loop_index,
+                segment_index,
+            });
+            let (same, _) = seg::one_circle(g1, g2, band).map_err(|source| {
+                ProfileError::escalated(EscalationSite::SegmentPair(first, second), source)
+            })?;
+            if same.sign != Sign::Positive {
+                joint.carriers = JointCarriers::Same;
+            }
+        }
+    }
+    Ok(round)
+}
+
 /// Containment of point `p` in the loop with segments `segs`. A loop
 /// whose segments are all arcs of one circle (**`Gate::CarrierCirclesIdentity`**
 /// between each arc and the next, the question the simplicity pass
@@ -3110,6 +3210,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     stored: &[S],
     segs: &[Seg<T>],
     joints: &JointVerdicts,
+    rounded: &[Option<Arc2<T>>],
     role: LoopRole,
     loop_index: usize,
     consistency: Consistency,
@@ -3180,7 +3281,26 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     let mut segments = Vec::with_capacity(n);
     let mut shapes = Vec::with_capacity(n);
     for k in 0..n {
-        let c = build_loop_seg(&vertices, &chain, k, consistency, band).map_err(|issue| {
+        let c = build_loop_seg(&vertices, &chain, k, consistency, band);
+        // The arc the input's leg took, turned round with the chain.
+        let took = if reversed {
+            rounded[n - 1 - k].map(|arc| Arc2 {
+                sweep: -arc.sweep,
+                ..arc
+            })
+        } else {
+            rounded[k]
+        };
+        let c = match took {
+            Some(arc) => c.and_then(|c| {
+                Ok(seg::Classified {
+                    seg: crate::round_leg::as_circle(&c.seg, arc, band)?,
+                    stored: c.stored,
+                })
+            }),
+            None => c,
+        };
+        let c = c.map_err(|issue| {
             let at = SegmentRef {
                 loop_index,
                 segment_index: k,
@@ -3423,6 +3543,111 @@ mod ellipse_containment_tests {
                 against_loop: 7
             })
         );
+    }
+}
+
+#[cfg(test)]
+mod round_legs_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{Consistency, build_loop_seg, judge_joints, round_legs};
+    use crate::Segment;
+    use core::f64::consts::FRAC_PI_4;
+    use geom_core::{Band, Ellipse2, Point2, Tol, UnitVec2};
+
+    /// Which vertices' leaving legs, by their places, take a circle's arc.
+    fn round(chain: &[(Point2<f64>, Segment<f64>)], band: Band) -> Vec<bool> {
+        let (vertices, stored): (Vec<_>, Vec<_>) = chain.iter().copied().unzip();
+        let mut segs: Vec<_> = (0..chain.len())
+            .map(
+                |k| match build_loop_seg(&vertices, &stored, k, Consistency::Decide, band) {
+                    Ok(c) => c.seg,
+                    Err(_) => panic!("leg {k} is sound"),
+                },
+            )
+            .collect();
+        let mut joints = judge_joints(&[], &segs, 0, band).expect("each joint is decided");
+        let took = round_legs(&mut segs, &mut joints, None, 0, band).expect("nothing is recorded");
+        took.iter().map(Option::is_some).collect()
+    }
+
+    /// **Each leg's form is its own**: two nearly round legs in a row, bent
+    /// opposite ways and the second turned at the joint they share, take the
+    /// same forms wherever the loop starts and whichever way it runs. The
+    /// joint is an eighth of a turn from the axes, where a leg `g` from round
+    /// turns its tangent by `g`, and each leg reads the other's in both of
+    /// its forms.
+    ///
+    /// Red where a leg is asked on a neighbour already changed, where the
+    /// neighbour is read in one form alone, or where one of its two joints is
+    /// left out.
+    #[test]
+    fn two_round_legs_in_a_row_choose_alike_from_any_start() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = Tol::witness().eps();
+        for (gaps, turn, want) in [
+            ([0.0, 0.0], 0.0, [true, true]),
+            ([0.3, 0.3], 0.0, [true, true]),
+            ([0.05, 0.05], 0.85, [true, true]),
+            // The first's arc reads past 1 against the second as written, and
+            // the second's at most 0.85 against the first either way.
+            ([0.05, 0.3], 0.85, [false, true]),
+            // Each reads past 1 against the other in one of its forms.
+            ([0.3, 0.05], 0.85, [false, false]),
+            ([0.3, 0.05], -0.85, [true, false]),
+            ([0.3, -0.3], 0.85, [false, false]),
+        ] {
+            let leg = |gap: f64, turn: f64, sweep| Ellipse2 {
+                centre: Point2::new(0.0, 0.0),
+                principal: UnitVec2::of_angle(turn),
+                semi_u: 1.0 + gap * eps,
+                semi_v: 1.0,
+                sweep,
+            };
+            let at = |leg: Ellipse2<f64>, phase: f64| leg.on_phase(UnitVec2::of_angle(phase));
+            let first = leg(gaps[0], 0.0, FRAC_PI_4);
+            let shared = at(first, FRAC_PI_4);
+            let next = leg(gaps[1], turn * eps, -FRAC_PI_4);
+            let next = Ellipse2 {
+                centre: shared - (at(next, 5.0 * FRAC_PI_4) - next.centre),
+                ..next
+            };
+            let start = at(first, 0.0);
+            let line = |x, y| (Point2::new(x, y), Segment::Line);
+            let chain = [
+                (start, Segment::Ellipse(first)),
+                (shared, Segment::Ellipse(next)),
+                (at(next, 4.0 * FRAC_PI_4), Segment::Line),
+                line(-3.0, 5.0),
+                line(4.0, 5.0),
+                line(4.0, -2.0),
+                line(start.x, -2.0),
+            ];
+            let n = chain.len();
+            // Leg `k` runs from vertex `k` to `k + 1`; backwards it leaves
+            // vertex `k + 1`.
+            let back: Vec<_> = (0..n)
+                .map(|i| {
+                    let k = n - 1 - i;
+                    (
+                        chain[(k + 1) % n].0,
+                        crate::StoredSegment::retraced(chain[k].1),
+                    )
+                })
+                .collect();
+            for start in 0..n {
+                let mut along = chain.to_vec();
+                along.rotate_left(start);
+                let mut against = back.clone();
+                against.rotate_left(start);
+                let (along, against) = (round(&along, band), round(&against, band));
+                let what = format!("gaps {gaps:?}, turn {turn}, from {start}");
+                let leg = |k: usize| (k + n - start) % n;
+                assert_eq!([0, 1].map(|k| along[leg(k)]), want, "{what}");
+                let leg = |k: usize| (n - 1 - k + n - start) % n;
+                assert_eq!([0, 1].map(|k| against[leg(k)]), want, "{what}, backwards");
+            }
+        }
     }
 }
 

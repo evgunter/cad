@@ -134,7 +134,7 @@ PR 10480. The verb is on `docs/PATHS-DESIGN.md` section 2 ("Legs"), and
 the PR says where it departs from this row. What it leaves, each on its
 own row:
 
-- a stretch near 1 still refuses `StretchNearCircle`:
+- a stretch near 1, which this PR refused:
   `a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`;
 - a loop with an ellipse arc and another leg refuses at validation:
   `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`;

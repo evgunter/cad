@@ -5310,6 +5310,36 @@ pub trait Decide: SpanLocate {
         let _ = zero;
         self
     }
+
+    /// **This value as a number that a form states only while `gap` stays
+    /// zero, its slope unknown where `gap` leaves zero**: a dual's
+    /// derivative in each slot along which `gap`'s own is not exactly zero
+    /// ([`crate::scalar_map::slope_resting_on`] takes a record's).
+    ///
+    /// [`Decide::resting_on`] says to a proof what the form rests on, and
+    /// this says it to a derivative. Along a parameter that moves `gap` the
+    /// model leaves the form at once, so the form's numbers have no slope
+    /// of the model's there, and one computed through the form would be
+    /// wrong with nothing to say so. Along every other parameter the form
+    /// holds and its slope is right. So a slope that rests on an unknown
+    /// one is unknown (DESIGN `[scalars]`), and the derivative loses its
+    /// uses while nothing refuses (ERROR-DESIGN E9): the value, and so every
+    /// verdict, keeps its bits.
+    ///
+    /// `gap` is the signed difference that the form is chosen on, not a
+    /// magnitude or a greatest, whose slope at the tie is a convention's.
+    /// Marking a number with [`Decide::resting_on`] does not call this: a
+    /// construction that marks a Zero says nothing of its slopes until it
+    /// hands its gap here.
+    ///
+    /// At every scalar with no derivative this is `self`, and at
+    /// [`crate::Sym`], whose number is its node evaluated and which no
+    /// evaluation runs over a dual.
+    #[must_use]
+    fn slope_resting_on(self, gap: Self) -> Self {
+        let _ = gap;
+        self
+    }
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the

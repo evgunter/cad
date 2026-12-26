@@ -913,6 +913,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both), when a
 /// profile's record came to hold each pair of segments' answer
 /// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
+///
+/// All four keys hold a profile's joint rows ahead of its pair rows, since
+/// the form of a nearly round ellipse arc is chosen between the two
+/// (`profile::validate`, step 2b). The key hashes the rows in order, and
+/// the joints asked after the pairs put back the keys before: no row or
+/// verdict differs, and not the filter (`dropped=1` held on both).
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
