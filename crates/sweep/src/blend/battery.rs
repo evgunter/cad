@@ -3265,9 +3265,8 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 ///
 /// [`BlendError::Escalated`] on an in-band departure
 /// ([`BlendDecision::CapTransverse`]); [`BlendError::SurgeryInvariant`]
-/// where a semi-axis is no size. The minor
-/// semi-axis is the radius `BlendDecision::RadiusHeadroom` decided definitely
-/// positive (its margin `(1 − r·κ)·r` is), and the major that radius
+/// where a semi-axis is no size. The minor semi-axis is the radius
+/// `BlendDecision::RadiusHeadroom` decided definitely positive (its margin `(1 − r·κ)·r` is), and the major that radius
 /// over the cosine `BlendDecision::CornerIndependence` keeps off zero.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick
