@@ -639,13 +639,12 @@ fn a_single_leg_composes_to_itself_reparameterized() {
 }
 
 // ---------------------------------------------------------------
-// 3. The s_duct oracle (READ-ONLY use of the demo's intent)
+// 3. The s_duct oracle
 // ---------------------------------------------------------------
 
-/// The S path's two exact quarter arcs, as `demos/tour/src/skinned.rs`
-/// (`s_duct`) MEANS them: radius `S_R` in the world `x = 0` plane,
-/// tangent running +z → +y → +z. The demo itself is untouched; this is
-/// its intent rebuilt in the door's own vocabulary.
+/// The S path's two exact quarter arcs: `radius` in the world `x = 0`
+/// plane, tangent running +z → +y → +z. The path of the tour's `s_duct`
+/// (`demos/tour/src/skinned.rs`), in the door's own vocabulary.
 fn s_duct_intent(radius: f64) -> [NurbsCurve3<f64>; 2] {
     [
         exact_arc(
@@ -667,7 +666,7 @@ fn s_duct_intent(radius: f64) -> [NurbsCurve3<f64>; 2] {
     ]
 }
 
-/// The demo's own 17-point sampling, verbatim in shape.
+/// The same S sampled at 17 points, 8 spans to each arc.
 fn s_duct_samples(radius: f64) -> Vec<Point3<f64>> {
     (0..=8)
         .map(|k| {
@@ -693,18 +692,16 @@ fn off_locus(p: Point3<f64>, radius: f64) -> f64 {
     p.x.abs() + lower.abs().min(upper.abs())
 }
 
-/// **The s_duct oracle, quantified (P2).** The demo builds its S path
-/// by sampling the intended shape at 17 points and interpolating at
-/// degree 3. That interpolation is NOT the S: it leaves the exact
-/// locus by a measurable amount that scales with the sampling. The
-/// door's composition of the same intent is on the locus to rounding.
+/// **The s_duct oracle, quantified (P2).** An S sampled at 17 points
+/// and interpolated at degree 3 is NOT the S: it leaves the exact locus
+/// by a measurable amount that scales with the sampling. The door's
+/// composition of the two arcs is on the locus to rounding.
 ///
 /// The row asserts the ORDERING (the composed curve is orders of
-/// magnitude closer) and pins both numbers so the future U4a-proper
-/// migration has its before/after on the record.
+/// magnitude closer) and pins both numbers.
 #[test]
 fn s_duct_intent_beats_its_interpolation_by_orders_of_magnitude() {
-    let radius = 2.0; // demos/tour/src/skinned.rs::S_R
+    let radius = 2.0;
     let composed = compose_chain(&s_duct_intent(radius), band()).expect("the S intent composes");
     let interpolated =
         NurbsCurve3::interpolate(&s_duct_samples(radius), 3).expect("the S path interpolates");
@@ -737,9 +734,9 @@ fn s_duct_intent_beats_its_interpolation_by_orders_of_magnitude() {
          interpolated {worst_interp:e} m (peak at u = {worst_at}), {worst_away:e} m away from the inflection"
     );
 
-    // Recorded for the design lane. The exact composition is on its
-    // locus to rounding; the demo's interpolation is millimetres off
-    // a 2 m-radius duct, concentrated at the inflection. Both bounds
+    // The exact composition is on its locus to rounding; the
+    // interpolation is millimetres off a 2 m-radius duct, concentrated
+    // at the inflection. Both bounds
     // are ceilings/floors on the measured values, so the row fails
     // loudly if either lane moves.
     assert!(
@@ -766,8 +763,7 @@ fn s_duct_intent_beats_its_interpolation_by_orders_of_magnitude() {
 }
 
 /// The composed S path is a legal sweep spine: never reversed, so the
-/// path-following frame the sweep consumer builds is total (the demo's
-/// own stated requirement for this path).
+/// path-following frame a fitted sweep builds along it is total.
 #[test]
 fn the_composed_s_path_never_reverses() {
     let composed = compose_chain(&s_duct_intent(2.0), band()).unwrap();

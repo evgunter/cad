@@ -451,12 +451,18 @@ fn a_ring_on_a_torus_face_is_re_homed_by_a_path() {
     re_homes_as_the_oracle(islands);
 }
 
-/// The re-homing rows over the islands `islands` names in each frame.
+/// The re-homing rows over the islands `islands` names in each frame, each
+/// walked so that it lies on its left, as the join walls one off.
 fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
     for f in scaled_frames() {
         for mirror in [false, true] {
             let surface = torus(f, mirror);
             for (name, island) in islands(f) {
+                let sense = geom_brep::FaceSense::ALONG;
+                let island = match oracle_winding(&surface, sense, &island, 0, 1e-4 * f.s) {
+                    Sign::Negative => reversed(island),
+                    _ => island,
+                };
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");

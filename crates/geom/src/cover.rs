@@ -930,6 +930,51 @@ fn boxed<T: Real>(ball: Ball<T>, bx: (Point3<T>, Point3<T>)) -> Ball<T> {
     smaller(ball, box_ball(bx))
 }
 
+/// **A region's ball and its world box**: what [`Cover::ball`] reads of a
+/// cover, held without the cover. A meet's and a hull's are their
+/// operands', so an extent accumulated operand by operand is the one
+/// [`Cover::extent`] reads of the cover accumulated so.
+#[derive(Clone, Copy, Debug)]
+pub struct Extent<T: Real> {
+    ball: Ball<T>,
+    bx: (Point3<T>, Point3<T>),
+}
+
+impl<T: Real> Extent<T> {
+    /// A region's own ball, narrowed by the ball about its box ([`boxed`]).
+    fn narrowed(own: Ball<T>, bx: (Point3<T>, Point3<T>)) -> Self {
+        Self {
+            ball: boxed(own, bx),
+            bx,
+        }
+    }
+
+    /// What lies in both: the narrower ball, and the lesser support along
+    /// every row.
+    #[must_use]
+    pub fn meet(self, other: Self) -> Self {
+        let ((lo, hi), (l, h)) = (self.bx, other.bx);
+        Self::narrowed(smaller(self.ball, other.ball), (lo.max(l), hi.min(h)))
+    }
+
+    /// What lies in either: the ball about the two centres' midpoint, and
+    /// the greater support along every row.
+    #[must_use]
+    pub fn hull(self, other: Self) -> Self {
+        let ((c0, r0), (c1, r1)) = (self.ball, other.ball);
+        let ((lo, hi), (l, h)) = (self.bx, other.bx);
+        let c = c0.mid(c1);
+        let r = ((c - c0).norm() + r0).max((c - c1).norm() + r1);
+        Self::narrowed((c, r), (lo.min(l), hi.max(h)))
+    }
+
+    /// **A ball holding the region**, as `(centre, radius)`
+    /// ([`Cover::ball`]).
+    pub fn ball(self) -> (Point3<T>, T) {
+        self.ball
+    }
+}
+
 /// The ball about a box's centre out to its corners.
 fn box_ball<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> Ball<T> {
     let half = (hi - lo) * T::from_f64(0.5);
@@ -1421,6 +1466,11 @@ impl<T: Real> Cover<T> {
         self.0.ball()
     }
 
+    /// The region's [`Extent`].
+    pub fn extent(&self) -> Extent<T> {
+        self.0.extent()
+    }
+
     /// **The sites the region is measured about**: every solid or
     /// surface of revolution a piece of it is proposes its own, a
     /// slab's, a cylinder wall's and a frustum's axis line
@@ -1788,19 +1838,25 @@ impl<T: Bounds> Cover<T> {
     /// out** ([`Aabb::padded`] steps): a reader that needs the cover's own
     /// bounds reads [`Cover::box_in`].
     pub fn aabb(&self, pad: f64) -> Aabb {
-        let (lo, hi) = self.box_in(&BoxAxes::World);
-        let low = |x: T| x.ends().map_or(f64::NAN, Ends::lo);
-        let high = |x: T| x.ends().map_or(f64::NAN, Ends::hi);
-        Aabb {
-            min_x: low(lo.x),
-            min_y: low(lo.y),
-            min_z: low(lo.z),
-            max_x: high(hi.x),
-            max_y: high(hi.y),
-            max_z: high(hi.z),
-        }
-        .padded(pad)
+        padded_box(self.box_in(&BoxAxes::World), pad)
     }
+}
+
+/// The world box `(lo, hi)` as [`Cover::aabb`] brackets and pads it, for a
+/// caller that reads [`Cover::box_in`] too.
+// sole-bounds: payload — `Cover::aabb`'s reading of a box already taken
+pub fn padded_box<T: Bounds>((lo, hi): (Point3<T>, Point3<T>), pad: f64) -> Aabb {
+    let low = |x: T| x.ends().map_or(f64::NAN, Ends::lo);
+    let high = |x: T| x.ends().map_or(f64::NAN, Ends::hi);
+    Aabb {
+        min_x: low(lo.x),
+        min_y: low(lo.y),
+        min_z: low(lo.z),
+        max_x: high(hi.x),
+        max_y: high(hi.y),
+        max_z: high(hi.z),
+    }
+    .padded(pad)
 }
 
 /// **A chain's reading, folded left to right**: `read` of each operand,
@@ -1868,33 +1924,18 @@ impl<T: Real> Node<T> {
     }
 
     fn ball(&self) -> Ball<T> {
-        self.ball_and_box().0
+        self.extent().ball
     }
 
-    /// **The node's ball and its world box**, built in one pass: each
-    /// node's own ball (a piece's shape's, both balls of a meet, the ball
-    /// about a hull's two centres' midpoint) narrowed by the ball about
-    /// its box ([`boxed`]). A node's box is its children's: a meet's
-    /// support is the lesser and a hull's the greater along every row.
-    /// A chain is read as its left-deep form ([`fold`]), so each prefix
-    /// is a node of its own, its ball narrowed by its own box.
-    fn ball_and_box(&self) -> (Ball<T>, (Point3<T>, Point3<T>)) {
-        let narrowed = |own, bx| (boxed(own, bx), bx);
+    /// **The node's ball and its world box**, built in one pass. A chain
+    /// is read as its left-deep form ([`fold`]), so each prefix is a node
+    /// of its own, its ball narrowed by its own box.
+    fn extent(&self) -> Extent<T> {
         match self {
-            Node::Piece(p) => narrowed(p.shape_ball(), p.world_box()),
-            Node::Meet(chain) => fold(chain, Node::ball_and_box, |(b0, x0), (b1, x1)| {
-                narrowed(smaller(b0, b1), (x0.0.max(x1.0), x0.1.min(x1.1)))
-            }),
-            Node::Hull(chain) => fold(
-                chain,
-                Node::ball_and_box,
-                |((c0, r0), x0), ((c1, r1), x1)| {
-                    let c = c0.mid(c1);
-                    let r = ((c - c0).norm() + r0).max((c - c1).norm() + r1);
-                    narrowed((c, r), (x0.0.min(x1.0), x0.1.max(x1.1)))
-                },
-            ),
-            Node::Convex(inner) => inner.ball_and_box(),
+            Node::Piece(p) => Extent::narrowed(p.shape_ball(), p.world_box()),
+            Node::Meet(chain) => fold(chain, Node::extent, Extent::meet),
+            Node::Hull(chain) => fold(chain, Node::extent, Extent::hull),
+            Node::Convex(inner) => inner.extent(),
         }
     }
 }

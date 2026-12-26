@@ -2,8 +2,9 @@
 id: a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance
 kind: issue
 title: A concave fillet whose added material reaches a neighbouring piece of an assembly refuses FaceClearance; Ev's rule builds it with a new interference finding at the fillet
-status: dispatched
+status: closed
 opened: 2026-12-06
+closed: 2026-12-25
 priority: P1
 cost: M
 parent: an-ops-made-cells-are-read-once-against-the-other-pieces
@@ -48,3 +49,18 @@ the blend lacks is EMBEDGATE's piece (D).
 ## Parked (BAND orchestrator, 2026-12-11)
 
 Ev's rule builds the fillet **with** an interference finding at the fillet. The blend has no findings channel, and building it is piece (D) of BYPIECE's `an-op-over-an-assembly-answers-only-for-what-it-made`: a made-cell read at shell, split and blend, with a findings channel. Restricting `face_clearance` to the band's own solid before that channel exists would build the overlap with no finding, which is the silent result the rule forbids. So the row waits on that piece.
+
+## Built (BYPIECE, 2026-12-25)
+
+The band's clearance refuses for its own solid only. A band that adds
+material is read against the body's other solids too, and what it reaches is
+an added overlap in the blend's reading of what it made (`Blended::made`),
+which the editor says as an interference finding at the fillet. The convex
+half was refused as well, and wrongly: rounding or chamfering an edge that
+runs through an overlap takes material off, so it changes no other piece. It
+builds, and the `⊔`'s one finding stands.
+
+Pinned in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`:
+`a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own`,
+`a_blend_taking_material_through_an_overlap_builds_with_the_one_finding`,
+`a_fillet_round_a_curved_foot_says_what_it_reaches`.

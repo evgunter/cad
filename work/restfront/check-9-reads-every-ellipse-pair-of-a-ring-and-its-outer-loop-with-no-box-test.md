@@ -9,7 +9,7 @@ cost: M
 refs: [check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges]
 ---
 
-Check 9's arm 6 (`validate::spans_meet`) hands every pair of a ring's
+Check 9's arm 5 (`validate::spans_meet`) hands every pair of a ring's
 edge and an outer edge with an ellipse among them to
 `geom_brep::curve_pair::meet`, however far apart the two stand. Two rings
 are cleared by their boxes first (`validate::ring_pairs`); a ring against

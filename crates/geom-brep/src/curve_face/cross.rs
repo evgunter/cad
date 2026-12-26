@@ -264,6 +264,11 @@ impl<T: Decide> Along<T> {
     /// and within its zero where `chord + r` is decided so. With no reach
     /// the chord is read once.
     ///
+    /// It is two decisions, and not [`Margin::within`]'s one: candidates
+    /// decided on both sides are an answer here, [`EveryCandidate::Neither`],
+    /// on which a root's place is refused for its reach, with nothing left
+    /// undecided on the record.
+    ///
     /// # Errors
     ///
     /// The band's escalation of the reading that would have answered.
@@ -709,7 +714,6 @@ mod selection {
     impl Sealed for Indeterminate {}
     impl Sealed for &'static str {}
     impl Sealed for super::CrossWhy {}
-    impl Sealed for geom_core::solved::Unreached {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
@@ -726,7 +730,6 @@ impl Selection for crate::curve_pair::Ringed {}
 impl Selection for Indeterminate {}
 impl Selection for &'static str {}
 impl Selection for CrossWhy {}
-impl Selection for geom_core::solved::Unreached {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
 impl<S: Selection, E: Selection> Selection for Result<S, E> {}
@@ -1799,7 +1802,8 @@ fn met<T: crate::ScalarLanes>(
             | Door::SplineComposite
             | Door::SplineFace
             | Door::Spiric
-            | Door::Sheet => desync(),
+            | Door::Sheet
+            | Door::Spheroid => desync(),
         },
         Pose::Isolated(form) => match door {
             Door::PlaneCrossing => plane_method(form.0).unwrap_or_else(desync),
@@ -1826,7 +1830,7 @@ fn met<T: crate::ScalarLanes>(
             },
             Door::SplineComposite => super::composite::method(span, surface, band),
             Door::SplineFace => return line_patch_method(span, surface, pose, &on, band),
-            Door::Spiric | Door::Sheet => desync(),
+            Door::Spiric | Door::Sheet | Door::Spheroid => desync(),
         },
     };
     *touched = walked.touched;

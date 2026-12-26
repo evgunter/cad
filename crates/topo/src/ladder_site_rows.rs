@@ -281,44 +281,6 @@ where
     (tally, said)
 }
 
-/// A cone's cap, its one circle three arcs at `z = 1`.
-fn cap<T: Decide + AtRestPolicy>(alpha: f64) -> (Body<T>, crate::FaceKey) {
-    let tol = Tol::witness();
-    let (mut body, wall) = fixtures::cone_cap_in::<T>(alpha, 1.0, tol);
-    let (half, _) = body.edges().next().unwrap();
-    let mid = T::from_f64(core::f64::consts::FRAC_PI_2);
-    body.split_edge(half, mid, tol).unwrap();
-    let cap = body.faces().map(|(k, _)| k).find(|&k| k != wall).unwrap();
-    (body, cap)
-}
-
-#[test]
-fn a_loops_one_circle_records_what_every_member_records() {
-    let alpha = core::f64::consts::FRAC_PI_4;
-    fn read<T: Decide + AtRestPolicy>(
-        p: T,
-        (body, cap): &(Body<T>, crate::FaceKey),
-        arcs: [Off; 3],
-    ) -> Option<bool> {
-        let radius = core::f64::consts::FRAC_PI_4.tan();
-        let to = arcs.map(|a| off(p, a));
-        let body = restated(body.clone(), (Stored::Curve, radius), &to);
-        let outer = body.get_face(*cap).unwrap().outer;
-        crate::contain::loop_circle(body.cycle_loop(outer).unwrap(), band())
-            .ok()
-            .map(|one| one.is_some())
-    }
-    let (tally, said) = restated_trials(
-        (0x1050_2005, 1_500),
-        (cap::<f64>(alpha), cap::<geom_core::Interval>(alpha)),
-        |draw| [(); 3].map(|()| moved(draw, alpha.tan())),
-        read,
-        read,
-    );
-    eprintln!("one circle: {said:?} {tally:?}");
-    tally.holds("loop_circle", 300);
-}
-
 /// A drum's wall and its two rims, of radius 1.5.
 fn drum<T: Decide + AtRestPolicy>() -> (Body<T>, crate::FaceKey) {
     let body = fixtures::seamed_drum::<T>(1.5, 1.0, Tol::witness());

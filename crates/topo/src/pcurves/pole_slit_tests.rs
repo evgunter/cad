@@ -962,7 +962,7 @@ fn only_a_net_closed_in_v_decides_a_v_element() {
     let read = |out: &Result<crate::joint::JointElement, super::PinMiss>| match out {
         Ok(element) => format!("{element:?}"),
         Err(super::PinMiss::Discontinuity) => "Discontinuity".to_owned(),
-        Err(super::PinMiss::Escalated(cause)) => format!("Escalated({cause:?})"),
+        Err(super::PinMiss::Escalated(cause, _)) => format!("Escalated({cause:?})"),
         Err(super::PinMiss::NetStretchUndecided(cause)) => {
             format!("NetStretchUndecided({cause:?})")
         }

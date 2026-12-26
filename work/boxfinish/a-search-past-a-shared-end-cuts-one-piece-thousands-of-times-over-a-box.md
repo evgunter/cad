@@ -34,3 +34,10 @@ cuts at a clear point does not.
 on halves of ±1e-3. So the cure is not to leave it out.
 
 **Done** when the search ends within its stated floor over any box, with every pair that it shows apart today still shown.
+
+## On main `e3c2872b30` (2026-12-26): latent
+
+PR 10556 reads such a pair first by one line through the shared end, and shows this one apart at once at every box above. The cut and the
+missing floor are as they were, and are reached by a pair that no line parts. One such pose was tried, a line and an arc that leave
+one vertex along one ray, over 45 boxes from ±1e-2 down to 7.5e-6 wide: none stalls, and the dearest takes 5.6 s and 504 MB. So no pose on
+that main is known to run out of memory here.

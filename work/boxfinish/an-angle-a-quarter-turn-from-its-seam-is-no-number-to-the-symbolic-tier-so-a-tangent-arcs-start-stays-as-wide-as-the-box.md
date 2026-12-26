@@ -29,3 +29,5 @@ for the wall and ±1e-3 for the radius, and the search past the shared end is no
 an `atan2` and is in work with the arcsine's.
 
 **Done** when the L, by its wall and by its radius, answers over ±1e-3 without that search, or this row says what stops it.
+
+On main `e3c2872b30` (2026-12-26) `meet` still refuses the pair on `LevelArc`; the reading behind it now shows the two apart (PR 10556).
