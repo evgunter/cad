@@ -524,16 +524,10 @@ fn lamina() -> (
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
 /// orientation no reading decides; both wear the plane facing one way,
-/// so check 12 reads them one face across each chord.
+/// each on a record of its own, so check 12 lets them stand.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
-    let found = validate_geometric(body, Tol::witness());
-    let found = topo::test_support::but_mergeable_at(
-        found,
-        // Both of its edges: the merge's surgery refuses two digons of
-        // zero area (an outline would shrink to a vertex), so its kill set
-        // is not there to read, and check 12 reads each chord a glue.
-        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
-    );
+    let found = validate_geometric(body, Tol::witness())
+        .expect_err("an unread orientation refuses the lamina");
     assert!(
         matches!(
             found.as_slice(),
@@ -984,30 +978,10 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
     );
-    // Every point the boundary places on the seed face lies on the split
-    // face's plane too (the circle's ends and middle are on `y = 0`), and
-    // the self-crossing faces place no point inside them past the band,
-    // so the merge scan reads the pair at each of its three edges at the
-    // planes' orientation, which two square planes leave undecided: the
-    // invalid fixture's own refusal, beside the findings it is for.
-    let (merge, errors): (Vec<_>, Vec<_>) = errors
-        .into_iter()
-        .partition(|e| matches!(e, ValidationError::MergeUndecidedAtRest { .. }));
-    assert!(
-        merge.len() == 3
-            && merge.iter().all(|e| matches!(
-                e,
-                ValidationError::MergeUndecidedAtRest { refusal, .. }
-                    if matches!(
-                        **refusal,
-                        topo::MergeCoplanarError::Escalated {
-                            decision: topo::MergeDecision::Neighbours(geom_brep::PlaneRung::Orientation),
-                            ..
-                        }
-                    )
-            )),
-        "the self-loop's pair is refused at its orientation: {merge:?}"
-    );
+    // Two planes square to each other are two, though every point the
+    // boundary places on the seed face lies on the split face's plane too
+    // (the circle's ends and middle are on `y = 0`): check 12 has nothing
+    // to say beside the findings the fixture is for.
     assert_eq!(
         Err::<(), _>(errors),
         Err(vec![

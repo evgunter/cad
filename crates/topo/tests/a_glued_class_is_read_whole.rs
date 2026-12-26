@@ -7,15 +7,15 @@
 //! falls: every adjacent pair reads one carrier, while the strips' cells
 //! drift from one another by the profile's spread. The merge's run is
 //! the whole wall, and it acts only where some record the wall wears
-//! holds every cell it moves within ε; otherwise it refuses typed, the
-//! input to blame. A Boolean's glue reads the class its pairs make whole,
+//! holds every cell it moves within ε; otherwise the wall stays, every
+//! strip of it, and the merge says which cell no record held. A Boolean's glue reads the class its pairs make whole,
 //! every record it wears offered.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
 use topo::test_support::{finished, prism_z};
-use topo::{Body, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError};
+use topo::{Body, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError, SkippedRun};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -99,31 +99,35 @@ fn wall(y: &[f64], first: usize) -> (Body<f64>, Vec<FaceKey>) {
     (prism.body, strips)
 }
 
-/// The merge's refusal of `y`'s wall, with the wall: the class reading's,
-/// the body untouched.
-fn refused(y: &[f64], first: usize) -> (ClassUnheld, String, Vec<FaceKey>) {
+/// Why the merge leaves `y`'s wall, with the wall: the class reading's
+/// refusal, over exactly the wall, the body untouched and at rest.
+fn left(y: &[f64], first: usize) -> (ClassUnheld, String, Vec<FaceKey>) {
     let (mut body, strips) = wall(y, first);
-    let before = body.faces().count();
-    let err = body
+    let before = format!("{body:?}");
+    let out = body
         .merge_coplanar_faces(tol())
-        .expect_err("no record the wall wears holds every cell it moves");
-    assert_eq!(
-        body.faces().count(),
-        before,
-        "a refusal leaves the body as found"
-    );
-    let text = err.to_string();
-    let MergeCoplanarError::ClassUnheld { refusal } = err else {
-        panic!("the class reading refuses, typed: {text}");
-    };
+        .expect("a wall no record holds stays");
+    assert_eq!(format!("{body:?}"), before, "nothing of the wall moved");
     assert!(
-        !text.contains(geom_core::KERNEL_DEFECT_ENDING) && text.contains("tighten ε"),
-        "the refusal blames the input and offers the class's lever: {text}"
+        out.groups.is_empty() && out.joins.is_empty(),
+        "nothing merged: {out:?}"
     );
-    (refusal, text, strips)
+    topo::validate_geometric(&body, tol()).expect("the strips rest as they are");
+    let [run] = &out.skipped[..] else {
+        panic!("one run is left: {:?}", out.skipped);
+    };
+    assert_eq!(run.run, SkippedRun::Neighbours);
+    let mut wall = strips.clone();
+    wall.sort();
+    assert_eq!(run.faces, wall, "the run is the wall");
+    let text = run.reason.to_string();
+    let MergeCoplanarError::ClassUnheld { refusal } = &run.reason else {
+        panic!("the class reading says why, typed: {text}");
+    };
+    (refusal.clone(), text, strips)
 }
 
-/// How far the refusal's worst cell stands off the record it names, in ε.
+/// How far the reading's worst cell stands off the record it names, in ε.
 fn off_in_eps(refusal: &ClassUnheld) -> f64 {
     let margin = match refusal.reading {
         ClassReading::InBand(diag) => diag.margin,
@@ -164,14 +168,13 @@ fn a_bump_under_eps_merges_onto_a_record_that_holds_it() {
     topo::validate_geometric(&body, tol()).expect("the merged body passes tier 3");
 }
 
-/// **A bump whose crest stands 1.6ε off every record refuses in band,
-/// the input to blame.** It used to merge, deleting the crest. The
-/// refusal names a crest vertex against the arena-first strip's record,
-/// the one the key rule keeps. Red where the merge flattens the crest, or
-/// refuses with the kernel-defect wording.
+/// **A bump whose crest stands 1.6ε off every record stays, all of it.**
+/// Merging it would delete the crest. The reading names a crest vertex
+/// against the arena-first strip's record. Red where the merge flattens the
+/// crest, merges part of the wall, or refuses.
 #[test]
-fn a_bump_in_band_refuses_typed_naming_its_crest() {
-    let (refusal, text, strips) = refused(&bump(4, 0.1), 0);
+fn a_bump_in_band_stays_whole_naming_its_crest() {
+    let (refusal, text, strips) = left(&bump(4, 0.1), 0);
     assert!(
         matches!(refusal.reading, ClassReading::InBand(_)),
         "the crest stands in band: {text}"
@@ -187,12 +190,12 @@ fn a_bump_in_band_refuses_typed_naming_its_crest() {
     );
 }
 
-/// **A bump whose crest stands 12.1ε off, past K·ε, refuses typed and
-/// definite**, though every link reads Zero. It used to merge and pass
-/// tier 3. Red where it merges, or refuses in band.
+/// **A bump whose crest stands 12.1ε off, past K·ε, stays, and definitely
+/// so**, though every link reads Zero. Red where it merges, or reads in
+/// band.
 #[test]
-fn a_bump_past_k_eps_refuses_typed_and_definite() {
-    let (refusal, text, _) = refused(&bump(5, 0.484), 0);
+fn a_bump_past_k_eps_stays_whole_and_definitely() {
+    let (refusal, text, _) = left(&bump(5, 0.484), 0);
     assert!(
         matches!(refusal.reading, ClassReading::Definite(_)),
         "the crest stands definitely off: {text}"
@@ -203,15 +206,13 @@ fn a_bump_past_k_eps_refuses_typed_and_definite() {
     );
 }
 
-/// **A dome whose rims stand 1.5ε below its crest strip refuses in band,
-/// the input to blame, naming a rim vertex against the crest's record.**
-/// The crest strip is the arena-first member, and no record holds both
-/// rims. It used to refuse with the kernel-defect wording, from a rim
-/// edge's certification on the crest's plane. Red where the refusal
-/// blames the kernel.
+/// **A dome whose rims stand 1.5ε below its crest strip stays, naming a
+/// rim vertex against the crest's record.** The crest strip is the
+/// arena-first member, and no record holds both rims. Red where it merges
+/// onto the crest, or refuses at a rim edge's certification there.
 #[test]
-fn a_dome_refuses_naming_a_rim_against_the_crest() {
-    let (refusal, text, strips) = refused(&dome(5, 0.1), 5);
+fn a_dome_stays_whole_naming_a_rim_against_the_crest() {
+    let (refusal, text, strips) = left(&dome(5, 0.1), 5);
     assert!(matches!(refusal.reading, ClassReading::InBand(_)), "{text}");
     assert_eq!(refusal.kept, strips[5], "the crest strip's record: {text}");
     assert!(
@@ -253,28 +254,29 @@ fn a_half_dome_keeps_the_first_record_that_holds_it() {
 /// −0.3, −0.6, −1.0, −1.5 ε) and `half_dome(6, 0.1)`: the second strip's
 /// record holds the far end at 1.0ε to within rounding, where a point
 /// margin can read Zero while the edge certificate's enclosure straddles
-/// ε. Each wall either merges onto a record the gate certifies (tier 3
-/// passes) or refuses typed in band; it never refuses with the
-/// kernel-defect wording. Red where the class reads an edge by its point
-/// margins alone: it then keeps the second strip's record and the act
-/// refuses `OneRecordUncertified`.
+/// ε. Each wall either merges onto a record the gate certifies or stays,
+/// read in band, and passes tier 3 either way. Red where the class reads an
+/// edge by its point margins alone: it then keeps the second strip's record
+/// and the act refuses `OneRecordUncertified`.
 #[test]
 fn a_record_at_the_band_edge_of_a_cell_is_kept_only_where_the_gate_certifies_it() {
     for t in [5, 6] {
         let (mut body, _) = wall(&half_dome(t, 0.1), 0);
-        match body.merge_coplanar_faces(tol()) {
-            Ok(_) => topo::validate_geometric(&body, tol()).unwrap_or_else(|e| {
-                panic!("half_dome({t}, 0.1): the merged wall passes tier 3: {e:?}")
-            }),
-            Err(MergeCoplanarError::ClassUnheld { refusal }) => assert!(
-                matches!(refusal.reading, ClassReading::InBand(_)),
-                "half_dome({t}, 0.1): a cell at the band's edge refuses in band: {refusal}"
-            ),
-            Err(other) => panic!(
-                "half_dome({t}, 0.1): the wall merges or refuses its class in band, \
-                 not: {other}"
-            ),
+        let out = body
+            .merge_coplanar_faces(tol())
+            .unwrap_or_else(|e| panic!("half_dome({t}, 0.1): the wall merges or stays: {e}"));
+        for left in &out.skipped {
+            assert!(
+                matches!(
+                    &left.reason,
+                    MergeCoplanarError::ClassUnheld { refusal }
+                        if matches!(refusal.reading, ClassReading::InBand(_))
+                ),
+                "half_dome({t}, 0.1): a cell at the band's edge reads in band: {left:?}"
+            );
         }
+        topo::validate_geometric(&body, tol())
+            .unwrap_or_else(|e| panic!("half_dome({t}, 0.1): the wall passes tier 3: {e:?}"));
     }
 }
 

@@ -243,14 +243,15 @@ pub(crate) fn wall_beside_a_leaning_neighbour(tol: Tol) -> (Body<f64>, FaceKey, 
     (body, kept, absorbed, ops.struts[2].edge)
 }
 
-/// **An in-band lean between neighbours refuses at the merge's own
-/// scan.** The leaning neighbour's dihedral with the absorbed face is in
-/// band, so the face-pair door reads the pair neither one plane nor two
-/// and the merge refuses it as the neighbours' coincidence, before any face is
-/// absorbed and so before the kept face's boundary is described — and
-/// speaks of no seam.
+/// **An undecided wedge at the kept face's boundary refuses at the
+/// re-description.** The leaning neighbour's dihedral with the absorbed
+/// face is in band. The two walls the glue decided one merge, the leaning
+/// one is left, and the edge between lies on the kept face's boundary:
+/// whether the two cross there or meet smoothly is not decided, which no
+/// body at rest leaves open, so the call refuses with the wedge's own
+/// reading and speaks of no seam.
 #[test]
-fn an_in_band_lean_between_neighbours_refuses_at_the_scan() {
+fn an_in_band_lean_beside_the_kept_face_refuses_at_the_re_description() {
     let tol = Tol::witness();
     let (mut body, kept, absorbed, _) = wall_beside_a_leaning_neighbour(tol);
     let before = crate::fixtures::deep_snapshot(&body);
@@ -260,12 +261,9 @@ fn an_in_band_lean_between_neighbours_refuses_at_the_scan() {
     assert!(
         matches!(
             refusal,
-            crate::merge_faces::MergeCoplanarError::Escalated {
-                decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
-                ..
-            }
+            crate::merge_faces::MergeCoplanarError::KeptBoundaryUndecided { .. }
         ),
-        "the scan's own refusal: {refusal:?}"
+        "the re-description's refusal: {refusal:?}"
     );
     let text = refusal.render(geom_brep::recourse::Reading::Build);
     assert!(!text.contains("seam"), "the door speaks of no seam: {text}");

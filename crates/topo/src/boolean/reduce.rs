@@ -10033,7 +10033,7 @@ mod lying_on_rows {
 #[allow(clippy::expect_used, clippy::panic)]
 mod neighbour_extent_rows {
     use super::gate_maximal_faces;
-    use crate::boolean::{BooleanError, Operand};
+    use crate::boolean::Operand;
     use crate::entity::{EntityId, GeomRef};
     use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
     use geom_core::{Band, Point3, Tol};
@@ -10056,14 +10056,13 @@ mod neighbour_extent_rows {
         (p.body, p.top_face, first)
     }
 
-    /// **The gate levers a pair over both its faces, not over the edge
+    /// **The merge levers a pair over both its faces, not over the edge
     /// they share**: a unit triangle planted in the top on a key of its
     /// own holding the top's plane, its corners then drawn in to sides in
     /// the middle of the run's ambiguity band. No public door builds it,
     /// since an edge that short does not certify. The pair is read over
-    /// the ball enclosing the triangle and the top, as the merge reads it,
-    /// so the one plane the two faces share is decided there, and the
-    /// triangle is a non-maximal face. Levered at the shared edge's chord
+    /// the ball enclosing the triangle and the top, so the one plane the two
+    /// faces share is decided there. Levered at the shared edge's chord
     /// (`s`, inside the band) the orientation would stay undecided.
     #[test]
     fn a_shrunk_face_is_levered_at_its_pairs_reach() {
@@ -10100,17 +10099,11 @@ mod neighbour_extent_rows {
                 .expect("a corner of the unit triangle");
             body.points[key] = Point3::new(1.0 + small[i].0, 1.0 + small[i].1, 1.0);
         }
-        let err = gate_maximal_faces(&body, Operand::A, band(), geom_core::Tol::witness())
-            .expect_err("the triangle shares the top's plane");
+        let read =
+            crate::boolean::carrier_pair_decided(&body, top, &body, ring.membrane.face, band());
         assert!(
-            matches!(
-                err,
-                BooleanError::NonMaximalFaces {
-                    operand: Operand::A,
-                    ..
-                }
-            ),
-            "the one plane is decided at the pair's reach: {err:?}"
+            matches!(&read, Ok(Ok(crate::boolean::PairVerdict::One(_)))),
+            "the one plane is decided at the pair's reach: {read:?}"
         );
     }
 
