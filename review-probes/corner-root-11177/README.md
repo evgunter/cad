@@ -61,3 +61,6 @@ names the head `h2` and main `m2`.
 - `hump.py`: is an excess over the direct cut one hump kept or one dip spanned.
 
 `@S@` is a scratch directory whose `out/` holds the printed tables.
+- `cap/`: a box under a spline cap, sides moved in with the cap held or moved.
+  `cap-mut2.txt` is the head, `cap-m2.txt` main, `cap-seed-inside.txt` the head
+  with fault 18: the trace's seed runs from the old corner on, not both ways.

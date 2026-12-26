@@ -53,4 +53,5 @@ s=rep(s,"                                let at = landed.map_or(seed, |at| {"," 
 s=rep(s,"                if let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {\n                    return Err(ReplaceFaceError::VertexD","                if crate::offset_derive::logging() { eprintln!(\"OFF {off:?}\"); }\n                if !%s(6) && let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {\n                    return Err(ReplaceFaceError::VertexD"%F)
 s=rep(s,"        let at = crate::offset_derive::passes_nearest(carrier, over, p, band).0;","        if %s(13) { return end; }\n        let at = crate::offset_derive::passes_nearest(carrier, over, p, band).0;"%F)
 s=rep(s,"                                (seed, leaves(is_start)),","                                (seed, leaves(is_start != %s(17))),"%F)
+s=rep(s,"        (&seed, (-half, half)),","        (&seed, (if %s(18) { half - half } else { -half }, half)),"%F)
 open(p,'w').write(s)
