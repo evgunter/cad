@@ -1193,6 +1193,9 @@ fn not_finished<T: Decide>(
 /// the edge or a corner of the face, which is what a face or an edge that
 /// holds is moved by.
 fn wall_moving<T: Real>(body: &Body<T>, walls: &[Wall<T>], cell: Cell) -> Option<FaceKey> {
+    if crate::review_hooks::mutant("name-first") {
+        return walls.first().and_then(|w| w.faces.first()).copied();
+    }
     walls_moving(body, walls, cell).into_iter().next()
 }
 
@@ -2204,6 +2207,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             E::CornerSection { verdict, .. } => match verdict {
                 // A corner leaves a seam alone where the wall still crosses
                 // the face.
+                V::NoRoot | V::Graze { .. } if crate::review_hooks::mutant("no-seam") => leaves,
                 V::NoRoot | V::Graze { .. } => match cell {
                     Cell::Edge(edge) if is_seam(self.body, edge) && self.crosses(neighbour) => {
                         self.unserved(cell, L::AcrossSeam)
@@ -2429,7 +2433,13 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             {
                 continue;
             }
-            if stood_apart(staged, plan, [face, beside], band) {
+            if crate::review_hooks::mutant("held-skip") && [face, beside].iter().all(|&f| plan.wall_of(f).is_none()) {
+                continue;
+            }
+            if crate::review_hooks::mutant("no-curved-pairs") {
+                continue;
+            }
+            if !crate::review_hooks::mutant("no-stood") && stood_apart(staged, plan, [face, beside], band) {
                 continue;
             }
             let [wall, moved, other] = plan.named(staged, face, beside);
@@ -2573,6 +2583,9 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), DraftError<T>> {
     use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    if crate::review_hooks::mutant("no-edges") {
+        return Ok(());
+    }
     let moved = (plan.specs.iter().map(|&(e, _)| e))
         .chain(plan.held.iter().map(|&(e, ..)| e))
         .collect();

@@ -6192,7 +6192,7 @@ fn moved_region<T: Decide>(
         _ => None,
     };
     let stands_off = |s: &Surface<T>| match (flat(s), region) {
-        (Some((at, normal)), geom_brep::Reach::Region(cover)) => {
+        (Some((at, normal)), geom_brep::Reach::Region(cover)) if !crate::review_hooks::mutant("no-farthest") => {
             let (low, high) = cover.range_along(at, normal);
             low.abs().max(high.abs())
         }
@@ -6255,6 +6255,7 @@ pub(crate) fn corners_in_order<T: Decide>(
     if runs_forward(carrier, (t0, t1), start == end, band)? {
         return Ok(());
     }
+    crate::review_hooks::trace(&format!("not-in-order {edge:?} {start:?} {end:?} {:?} {t0:?}..{t1:?} {:?} {:?}", carrier.kind(), at(start), at(end)));
     Err(ReplaceFaceError::MovedCornersPass {
         edge,
         cause: pass_cause(body, edge, at, band),
@@ -6643,7 +6644,7 @@ fn read_over_itself<T: Decide + geom::StoresFoot>(
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     use geom_core::ladder::{Answering, Climb, Rung, climb};
-    let asked = plan.asked.take().filter(|_| !plan.marched);
+    let asked = plan.asked.take().filter(|_| !plan.marched && !crate::review_hooks::mutant("no-reread"));
     let ball = plan.read_over.take();
     let rungs = [None, asked.as_deref()];
     let mut off = None;
@@ -6665,6 +6666,12 @@ fn read_over_itself<T: Decide + geom::StoresFoot>(
             }
         },
     );
+    if asked.is_some() && !matches!(read, Climb::Undecided(_)) {
+        let first = inside_its_reading(plan.edge, ball, reach, band).is_ok();
+        if !first {
+            crate::review_hooks::trace(&format!("reread {} {:?}", matches!(read, Climb::Answered { .. }), plan.spec.carrier.kind()));
+        }
+    }
     match read {
         Climb::Answered { .. } => Ok(()),
         Climb::Undecided(e) => Err(e),
@@ -6792,7 +6799,7 @@ fn past_its_reading<T: Decide>(
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
 ) -> Result<Option<[Point3<T>; 2]>, ReplaceFaceError<T>> {
-    let Some(ball) = plan.read_over else {
+    let Some(ball) = plan.read_over.filter(|_| !crate::review_hooks::mutant("no-past")) else {
         return Ok(None);
     };
     let corners = [plan.start, plan.end].map(|v| {
@@ -6805,7 +6812,10 @@ fn past_its_reading<T: Decide>(
         let inside = Margin::of(ball.radius() - ball.center().distance(at));
         match decide(ReplaceFaceRead::MovedCornerInRegion, inside, band) {
             Ok(Sign::Positive) => {}
-            Ok(Sign::Zero | Sign::Negative) => return Ok(Some(corners)),
+            Ok(Sign::Zero | Sign::Negative) => {
+                crate::review_hooks::trace("past-its-reading");
+                return Ok(Some(corners));
+            }
             Err(source) => {
                 return Err(ReplaceFaceError::Escalated {
                     source: source.erased(),

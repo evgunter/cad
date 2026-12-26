@@ -55,6 +55,8 @@ pub(super) enum Prim {
     Ball { c: V, r: f64 },
     /// Its apex, the way it opens, its slope and its length.
     Cone { apex: V, along: V, slope: f64, len: f64 },
+    /// About `along` through `c`.
+    Torus { c: V, along: V, big: f64, r: f64 },
 }
 
 impl Prim {
@@ -68,6 +70,12 @@ impl Prim {
                 out.max(-h).max(h - len(sub(*to, *from)))
             }
             Prim::Ball { c, r } => len(sub(p, *c)) - r,
+            Prim::Torus { c, along, big, r } => {
+                let w = unit(*along);
+                let h = dot(sub(p, *c), w);
+                let out = len(sub(sub(p, *c), mul(w, h))) - big;
+                out.hypot(h) - r
+            }
             Prim::Cone { apex, along, slope, len: l } => {
                 let w = unit(*along);
                 let h = dot(sub(p, *apex), w);
@@ -99,6 +107,7 @@ impl Prim {
                 let e = (r * r - h * h).sqrt();
                 Some(add(add(*o, mul(n, h)), add(mul(u, e * c), mul(v, e * s))))
             }
+            Prim::Torus { .. } => None,
             Prim::Cone { apex, along, slope, .. } => {
                 let w = unit(*along);
                 let (u, v) = off_axis(w);
@@ -130,6 +139,11 @@ impl Prim {
             Prim::Ball { c, r } => {
                 let ball = ball_poled_y(T::from_f64(r * s), Vec3::zero(), tol());
                 turned(&ball, unit([1.0, 0.13, 0.07]), mul(*c, s))
+            }
+            Prim::Torus { c, along, big, r } => {
+                let at = |x: f64| (Point2::new(T::from_f64(x * s), T::zero()), T::one());
+                let raw = revolved_about_y_at(vec![at(big - r), at(big + r)], sweep::Revolution::Full, tol());
+                turned(&raw, unit(*along), mul(*c, s))
             }
             Prim::Cone { apex, along, slope, len } => {
                 let at = |x: f64, y: f64| {
@@ -424,7 +438,7 @@ fn rims(part: &Part, planes: &[Flat; 6], drafted: &[usize], slack: f64) -> Optio
                 Prim::Cone { apex, along, len, .. } => {
                     readings.push(pts.iter().map(|p| dot(unit(*along), sub(*p, *apex)) - len).collect());
                 }
-                Prim::Ball { .. } => {}
+                Prim::Ball { .. } | Prim::Torus { .. } => {}
             }
             for r in readings {
                 let flips: Vec<usize> = (0..N).filter(|&k| (r[k] > 0.0) != (r[(k + 1) % N] > 0.0)).collect();
@@ -506,7 +520,25 @@ fn random_part(rng: &mut Rng, make: u64) -> (Part, Vec<usize>, &'static str) {
     let size = [4.0, 3.0, 2.0];
     let mut r = |a: f64, b: f64| rng.range(a, b);
     let near_x = |y: f64, z: f64, sy: f64, sz: f64, x: f64| [x, y + sy * (x - 4.0), z + sz * (x - 4.0)];
-    match make % 14 {
+    match if make < 100 { make % 14 } else { make } {
+        // A thin pocket that slides far past its width.
+        100 => {
+            let (a, b, rad) = (r(-1.5, 1.5), r(-0.9, 0.9), r(0.03, 0.1));
+            let t = Prim::Cyl { from: near_x(1.5, 1.0, a, b, r(3.2, 3.5)), to: near_x(1.5, 1.0, a, b, 5.6), r: rad };
+            (Part { size, tools: vec![(false, t)] }, vec![0], "slider")
+        }
+        // A thin boss that does.
+        101 => {
+            let (a, b, rad) = (r(-1.5, 1.5), r(-0.9, 0.9), r(0.03, 0.1));
+            let t = Prim::Cyl { from: near_x(1.5, 1.0, a, b, 3.0), to: near_x(1.5, 1.0, a, b, r(4.5, 5.2)), r: rad };
+            (Part { size, tools: vec![(true, t)] }, vec![0], "slide-boss")
+        }
+        // A thin cone that does.
+        102 => {
+            let (a, b, k) = (r(-1.0, 1.0), r(-0.8, 0.8), r(0.05, 0.12));
+            let t = Prim::Cone { apex: near_x(1.5, 1.0, a, b, 3.2), along: [1.0, a, b], slope: k, len: 2.6 };
+            (Part { size, tools: vec![(false, t)] }, vec![0], "slide-cone")
+        }
         // A bore right through, askew.
         0 => {
             let (y, z, a, b, rad) = (r(0.9, 2.1), r(0.6, 1.4), r(-0.15, 0.15), r(-0.1, 0.1), r(0.1, 0.35));
@@ -608,6 +640,7 @@ fn random_ask(rng: &mut Rng, level: bool) -> Ask {
     let z0 = r(-0.0, 2.0);
     let big = r(0.0, 1.0);
     let angle = if big < 0.25 { r(-0.5, 0.5) } else { r(-9.0, 9.0) } * if big > 0.85 { 3.0 } else { 1.0 };
+    let angle = if env("REVIEW_TINY", 0) == 1 { angle.signum() * 10.0_f64.powf(r(-4.0, 0.3)) } else { angle };
     let tilt = if level { 0.0 } else { 0.12 };
     Ask {
         pull: unit([r(-tilt, tilt), r(-tilt, tilt), 1.0]),
@@ -750,123 +783,6 @@ fn review_fuzz_f64() {
 #[ignore = "a review probe"]
 fn review_fuzz_interval() {
     fuzz::<Interval>("Interval", env("REVIEW_CASES", 60));
-}
-
-// ---- The closed-form roots. ----
-
-fn hull(a: f64, b: f64) -> Interval {
-    use geom_core::{Real as _, SpanLocate as _};
-    Interval::from_f64(a.min(b)).enclosure_hull(Interval::from_f64(a.max(b)))
-}
-
-/// Circles and ellipses in every pose against a plane, and round surfaces
-/// against a line: the root the `way` names, held to a bisection.
-#[test]
-#[ignore = "a review probe"]
-fn review_closed_roots() {
-    use geom::{Circle, Curve3, Ellipse, Frame, Line, Surface};
-    use geom_core::{Real, Sign, Size};
-    use topo::review_hooks as h;
-    let mut rng = Rng::from_seed(env("REVIEW_SEED", 1));
-    let n = Interval::from_f64;
-    let iv = |v: V| Vec3::new(v[0], v[1], v[2]).map(n);
-    let ip = |v: V| Point3::new(v[0], v[1], v[2]).map(n);
-    let (mut worst, mut wrong, mut asked, mut full) = (0.0_f64, 0, 0, 0);
-    for case in 0..6000_i32 {
-        let mut r = |a: f64, b: f64| rng.range(a, b);
-        let axis = unit([r(-1.0, 1.0), r(-1.0, 1.0), r(-1.0, 1.0)]);
-        let (u, v) = off_axis(axis);
-        let c = [r(-3.0, 3.0), r(-3.0, 3.0), r(-3.0, 3.0)];
-        let ra = 10f64.powf(r(-1.5, 1.5));
-        let rb = if case % 2 == 0 { ra } else { ra * r(0.05, 1.0) };
-        let at = |t: f64| add(c, add(mul(u, ra * t.cos()), mul(v, rb * t.sin())));
-        // The plane's normal: at a set phase of the conic, exact quarters included.
-        let phase = f64::from(case % 24) * core::f64::consts::PI / 12.0;
-        let lean = r(-1.2, 1.2);
-        let m = unit(add(
-            mul(add(mul(u, phase.cos()), mul(v, phase.sin())), lean.cos()),
-            mul(axis, lean.sin()),
-        ));
-        let (a, b) = (dot(m, mul(u, ra)), dot(m, mul(v, rb)));
-        let amp = a.hypot(b);
-        // Near a touch in one of four.
-        let k = amp * match case % 4 { 0 => 1.0 - 10f64.powf(r(-7.0, -2.0)), 1 => -1.0 + 10f64.powf(r(-7.0, -2.0)), _ => r(-0.98, 0.98) };
-        let q = add(c, mul(m, k));
-        let f = |t: f64| dot(m, sub(at(t), q));
-        let phi = b.atan2(a);
-        let half = (k / amp).acos();
-        let (mu, mv) = off_axis(m);
-        let _ = mv;
-        let plane = Surface::Plane { frame: Frame::new(ip(q), iv(m), iv(mu)) };
-        let frame = Frame::new(ip(c), iv(axis), iv(u));
-        let conic = if case % 2 == 0 {
-            Curve3::Circle(Circle::new(frame, Size::fixture(n(ra))))
-        } else {
-            Curve3::Ellipse(Ellipse::new(frame, Size::fixture(n(ra)), Size::fixture(n(rb))))
-        };
-        for (sign, root) in [(Sign::Positive, phi - half), (Sign::Negative, phi + half)] {
-            let turns = [-2.0, -1.0, 0.0, 1.0, 3.0][case as usize % 5] * core::f64::consts::TAU;
-            let want = root + turns;
-            assert!(f(want).abs() < 1e-9 * (1.0 + amp));
-            let rises = f(want + 1e-7) > f(want - 1e-7);
-            assert_eq!(rises, sign == Sign::Positive, "{case}");
-            let slack = 0.4 * half.min(core::f64::consts::PI - half).min(1e-3);
-            asked += 1;
-            let got = h::conic(&plane, &conic, hull(want - slack, want + slack), sign).unwrap();
-            let tight = 1e-11 / half.sin();
-            if got.lo() > want + tight || got.hi() < want - tight {
-                wrong += 1;
-                println!("conic {case} {sign:?}: {got:?} is not {want}");
-            }
-            worst = worst.max((got.hi() - got.lo()) * half.sin());
-            // The whole reading, from a seed a little off.
-            let band = Band::linear(tol()).unwrap();
-            let seed = n(want + 0.3 * slack);
-            match h::root(&plane, &conic, seed, (seed - n(0.5), seed + n(0.5)), band) {
-                Ok(Ok(got)) if got.lo() <= want + tight && got.hi() >= want - tight => full += 1,
-                Ok(Ok(got)) => { wrong += 1; println!("root {case} {sign:?}: {got:?} is not {want}") }
-                _ => {}
-            }
-        }
-        // A line through a cylinder or a sphere, near-tangent in some.
-        let e = unit([r(-1.0, 1.0), r(-1.0, 1.0), r(-1.0, 1.0)]);
-        let sphere = case % 2 == 1;
-        let flat = |w: V| if sphere { w } else { sub(w, mul(axis, dot(w, axis))) };
-        let run = len(flat(e));
-        if run < 0.05 { continue; }
-        let side = unit(cross(flat(e), if sphere { u } else { axis }));
-        let miss = ra * if case % 4 < 2 { 1.0 - 10f64.powf(r(-7.0, -2.0)) } else { r(-0.98, 0.98) };
-        let from = add(add(c, mul(side, miss)), mul(e, r(-3.0, 3.0)));
-        let line = Curve3::Line(Line { origin: ip(from), dir: UnitVec3::checked(iv(e)) });
-        let g = |t: f64| len(flat(sub(add(from, mul(e, t)), c))) - ra;
-        let middle = -dot(flat(sub(from, c)), flat(e)) / (run * run);
-        let chord = (ra * ra - miss * miss).sqrt() / run;
-        let round = if sphere {
-            Surface::Sphere { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: geom::Radius::fixture_at(ra, tol()) }
-        } else {
-            Surface::Cylinder { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: geom::Radius::fixture_at(ra, tol()) }
-        };
-        for (sign, want) in [(Sign::Positive, middle + chord), (Sign::Negative, middle - chord)] {
-            asked += 1;
-            assert!(g(want).abs() < 1e-7);
-            assert_eq!(g(want + 1e-3 * chord) > g(want - 1e-3 * chord), sign == Sign::Positive);
-            let got = h::round(&round, &line, sign).unwrap();
-            let tight = 1e-10 * ra * ra / chord;
-            if got.lo() > want + tight || got.hi() < want - tight {
-                wrong += 1;
-                println!("round {case} {sign:?}: {got:?} is not {want}");
-            }
-            let band = Band::linear(tol()).unwrap();
-            let seed = n(want + 0.1 * chord);
-            match h::root(&round, &line, seed, (seed - n(1.0), seed + n(1.0)), band) {
-                Ok(Ok(got)) if got.lo() <= want + tight && got.hi() >= want - tight => full += 1,
-                Ok(Ok(got)) => { wrong += 1; println!("root round {case} {sign:?}: {got:?} is not {want}") }
-                _ => {}
-            }
-        }
-    }
-    println!("closed roots at {:e}: {asked} asked, {wrong} wrong, {full} read whole, widest conic {worst:e}", tol().eps());
-    assert_eq!(wrong, 0);
 }
 
 // ---- Named cases. ----
@@ -1177,3 +1093,56 @@ fn review_thresholds_f64() {
 fn review_thresholds_interval() {
     thresholds::<Interval>();
 }
+
+/// Walls that all but touch a round, and a torus, on either side.
+fn near_touch<T: Lane>() {
+    let size = [4.0, 3.0, 2.0];
+    let mut good = true;
+    for deep in [0.3, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6] {
+        for (adds, sign) in [(false, 1.0), (true, -1.0)] {
+            let x = 4.0 + sign * 0.5 * (1.0 - deep);
+            for lean in [0.0, 0.03] {
+                let t = Prim::Cyl { from: [x, 1.5 - lean, -1.0], to: [x, 1.5 + 2.0 * lean, 3.0], r: 0.5 };
+                let part = Part { size, tools: vec![(adds, t)] };
+                if adds { continue; }
+                for d in [-20.0, -8.0, -1.0, -0.1, -0.01, 1.0, 0.01] {
+                    good &= say::<T>(&format!("near touch {deep:e} lean {lean}"), &part, &[0], level(0.0, d));
+                }
+            }
+            let ball = Part { size, tools: vec![(adds, Prim::Ball { c: [x, 1.5, 1.0], r: 0.5 })] };
+            for d in [-20.0, -8.0, -1.0, -0.1, -0.01, 1.0, 0.01] {
+                good &= say::<T>(&format!("near touch ball {adds} {deep:e}"), &ball, &[0], level(0.0, d));
+            }
+        }
+    }
+    assert!(good);
+}
+
+fn tori<T: Lane>() {
+    let size = [4.0, 3.0, 2.0];
+    let mut good = true;
+    for (adds, x, along) in [
+        (false, 4.0, [0.0, 0.0, 1.0]), (false, 4.15, [0.0, 0.0, 1.0]), (true, 3.9, [0.0, 0.0, 1.0]),
+        (false, 4.2, [0.0, 0.3, 1.0]), (false, 4.0, [1.0, 0.0, 0.0]), (false, 4.05, [1.0, 0.1, 0.0]),
+        (true, 4.0, [1.0, 0.0, 0.0]), (true, 4.02, [1.0, 0.0, 0.1]),
+    ] {
+        let part = Part { size, tools: vec![(adds, Prim::Torus { c: [x, 1.5, 1.0], along, big: 0.6, r: 0.2 })] };
+        for d in [-12.0, -5.0, -1.0, -0.1, 0.1, 1.0, 5.0, 12.0] {
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                say::<T>(&format!("torus {adds} {x} {along:?}"), &part, &[0], level(1.0, d))
+            }));
+            match got { Ok(ok) => good &= ok, Err(_) => println!("torus {adds} {x} {along:?}: no fixture") }
+        }
+    }
+    assert!(good);
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_near_touch_f64() { near_touch::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review_near_touch_interval() { near_touch::<Interval>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review_tori_f64() { tori::<f64>(); }

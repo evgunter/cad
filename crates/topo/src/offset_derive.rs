@@ -1066,10 +1066,20 @@ fn running_with<T: Decide>(
             what: "a closed-form section whose carrier has no closed-form parameter",
         }));
     };
-    if let Some(was) = old.on
+    if !crate::review_hooks::mutant("near-sense")
+        && let Some(was) = old.on
         && let Some(before) = turn_about(was, (mid, tangent), band)?
         && let Some(now) = turn_about(pair, candidate.ders1(at), band)?
     {
+        {
+            let along = candidate.deriv(at);
+            let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
+            if let Ok(near) = decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band) {
+                if (near == Sign::Positive) != (now == before) {
+                    crate::review_hooks::trace(&format!("sense-differs {:?} {:?} {:?} near {near:?}", pair[0].kind(), pair[1].kind(), candidate.kind()));
+                }
+            }
+        }
         return Ok(Ok(if now == before {
             candidate
         } else {
@@ -1108,7 +1118,7 @@ fn running_alike<T: Decide>(
         && candidates.iter().all(|(c, _)| line(c))
         // A cone's two rulings cross at its apex.
         && !pair.iter().any(|s| s.kind() == geom::SurfaceKind::Cone);
-    let Some(was) = old.on.filter(|_| parallel && candidates.len() > 1) else {
+    let Some(was) = old.on.filter(|_| parallel && candidates.len() > 1 && !crate::review_hooks::mutant("no-alike")) else {
         return Ok(candidates);
     };
     let (mid, tangent) = old.carrier.ders1(geom::mid_param(old.span.0, old.span.1));
@@ -1156,6 +1166,9 @@ pub(crate) fn centre_moved<T: Decide>(old: &Curve3<T>, new: &Curve3<T>) -> Vec3<
         });
         Some(first + sum * (T::one() / T::integer(ABOUT)))
     };
+    if crate::review_hooks::mutant("no-centre") {
+        return Vec3::zero();
+    }
     match (centre(old), centre(new)) {
         (Some(from), Some(to)) => to - from,
         _ => Vec3::zero(),
@@ -2344,6 +2357,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     } else {
         read.meetings.iter().find(crosses)
     };
+    crate::review_hooks::trace(&format!("kept-root {:?}x{:?} seed {seed:?} newton {found:?} back {back} first {:?}", carrier.kind(), surface.kind(), first.map(|m| m.place.solved())));
     match first.map(|m| m.place.solved()) {
         Some(Some((t, _))) => from(t),
         Some(None) => Ok(Err(CornerVerdict::Unsupported {

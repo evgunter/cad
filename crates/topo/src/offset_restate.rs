@@ -341,6 +341,10 @@ fn is_zero<T: Decide>(
 /// point is, so one is written wherever the point is not shown to stand
 /// still, and a hair's move is no refusal.
 fn moved_off<T: Decide>(name: OffsetRestateRead, off: T, band: Band) -> bool {
+    if crate::review_hooks::mutant("moved-in-band") && decide(name, Margin::of(off), band).is_err() {
+        crate::review_hooks::trace("moved-in-band");
+        panic!("in band");
+    }
     geom_core::k_stats::one_sided(
         name,
         Margin::of(off),

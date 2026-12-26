@@ -2292,3 +2292,19 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// A review's hooks: they never merge.
+#[allow(missing_docs, clippy::all, clippy::disallowed_methods)]
+pub mod review_hooks {
+    pub fn mutant(name: &str) -> bool {
+        static WHICH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        WHICH.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default()) == name
+    }
+    pub fn trace(line: &str) {
+        use std::io::Write as _;
+        if let Ok(path) = std::env::var("REVIEW_TRACE") {
+            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+            f.write_all(format!("{line}\n").as_bytes()).unwrap();
+        }
+    }
+}
