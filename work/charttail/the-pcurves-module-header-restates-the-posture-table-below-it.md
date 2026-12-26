@@ -60,5 +60,6 @@ write. A dead row is reachable only through the dead key. The docs of
 
 The header of `crates/topo/src/pcurves.rs` keeps the model ("Rows under
 surgery") and points at `pcurves/staleness_posture.rs` for the postures.
-The door-by-door paragraphs are deleted. It and `mint_pcurves_of`'s docs
+The door-by-door paragraphs are deleted; PR 11456 lists where each claim
+is stated. It and `mint_pcurves_of`'s docs
 now say that a dead half-edge's row reaches no other half-edge.

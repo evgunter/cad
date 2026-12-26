@@ -141,10 +141,10 @@
 //! list, and loading re-evaluates it — so a round-trip **re-mints**
 //! pcurves from the same deterministic pipeline rather than reading
 //! stored bytes, and no pcurve-shaped field enters the schema.
-//! [`crate::mirror_body`] re-derives its rows against the mapped
-//! geometry, never mapping a stored cache; [`crate::Body::revert`]
-//! carries its rows, and `crate::revert`'s module docs say how each is
-//! re-stated. Content-keyed cache transfer stays banked (C4).
+//! [`crate::mirror_body`] drops its image's rows, to be derived again
+//! from the mapped geometry; [`crate::Body::revert`] carries them, and
+//! `crate::revert`'s module docs say how each is re-stated.
+//! Content-keyed cache transfer stays banked (C4).
 //!
 //! # Rows under surgery
 //!
@@ -160,15 +160,8 @@
 //! `pcurves/staleness_posture.rs`'s module docs; what one door does is
 //! its note's and its own docs'.
 //!
-//! **A joint a door bridges takes the sum of the elements it bridges**
-//! ([`JointElement::then`]), with no band and exactly: an edge's two
-//! halves share one image, so where one ends the other begins, and the
-//! sum carries the survivor's image onto the predecessor's exit as the
-//! pass's decision there does. A null edge is a point with no image: its
-//! halves carry the identity, and the joint out of one keeps the element
-//! read across the point, so a kill of it sums the same way. So on a
-//! face whose rows are the pass's, a kill leaves the pass's rows, byte
-//! for byte.
+//! A kill writes on the joint it makes the sum of the elements it bridges
+//! (`crate::joint`'s module docs, "Kills are sums").
 //!
 //! **A row can outlive its half-edge, and never reaches another.** The
 //! map is a `SecondaryMap`, which compares the key's version on every
@@ -185,7 +178,6 @@
 //! another chart and certify against this one anyway, and a face on a
 //! chart `chart_mints` refuses, which the pass skips entirely.
 //!
-//! [`JointElement::then`]: crate::joint::JointElement::then
 //! [`PcurveCertifyError::Incidence`]: geom_brep::PcurveCertifyError::Incidence
 //! [`Winding`]: crate::joint::Winding
 //! [`Winding::closes`]: crate::joint::Winding::closes
