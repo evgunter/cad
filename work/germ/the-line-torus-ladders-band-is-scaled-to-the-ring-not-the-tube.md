@@ -53,3 +53,23 @@ sketch step there says that the frame's plane misses the face, because it
 asks the plane before it gives the graze
 (`docs/predicate-dimension-audit.md`, F90), so what is left is the lines
 in a plane that cuts the torus.
+
+## Read 2026-12-26 (nothing run)
+
+- Which rung refuses the level line of the 2026-12-25 table: rung 1, `Δ`
+  over `lever¹¹` with `lever = R + r` (`depressed_quartic_roots`,
+  `geom-brep/src/quartic.rs`).
+- Worked by hand for ring 2, tube 1/2: the four roots are near `±(2 ± √d)`,
+  so two pairs close together at once and `Δ ≈ (2√d)⁴·4⁸`, about `1.05e6·d²`.
+  Over `2.5¹¹` the margin is about `44·d²`, quadratic in `d`.
+- With `K = 10` that puts Zero up to `d` = 1.8e-7, 4.8e-6 and 1.5e-4, and
+  the end of the band at 5.6e-7, 1.5e-5 and 4.8e-4, for ε = 1.37e-12, 1e-9
+  and 1e-6. All three rows of the table agree with it.
+- The line has `q̂ = 0` (its direction is square to the axis), so it takes the
+  biquadratic arm, whose own split margin is `(p² − 4s)/lever³`, about `4·d`:
+  linear in `d`, and decided from about 2.5e-9 at ε 1e-9. The rung before
+  it refuses first.
+- So for this pose the wide band is `Δ` being squared, not only the ring's
+  scale: dividing by the tube's scale alone would leave it `d²`. Next step:
+  see whether the `q̂ = 0` count can be read from `p`, `s` and `p² − 4s`,
+  where `Δ = 16·s·(p² − 4s)²`, before `Δ` is asked.
