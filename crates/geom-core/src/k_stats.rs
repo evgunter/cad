@@ -4428,13 +4428,13 @@ impl Wanting {
         let frame = Bracket::open();
         let out = work();
         let undecided = frame.finish().escalations;
-        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+        (out, Self::over(undecided.into_iter().map(|e| e.source())))
     }
 
     /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
     /// a search whose whole run is held apart until its answer is known.
     pub fn left_by(recorded: &Recorded) -> Self {
-        Self::over(recorded.escalations.iter().map(|e| e.source))
+        Self::over(recorded.escalations.iter().map(|e| e.source()))
     }
 
     /// These readings, in order.
@@ -6545,8 +6545,8 @@ mod tests {
         let left = |settle: fn(OpenRuns)| {
             let bracket = Bracket::open();
             let mut open = OpenRuns::default();
-            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| e.source));
-            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| e.source));
+            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| e.source()));
+            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| e.source()));
             let mut later = OpenRuns::default();
             let _ = later.hold(|| (read(-1.0), read(mid)));
             open.append(later);
