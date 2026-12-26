@@ -551,10 +551,53 @@ fn pieces(tol: Tol) {
     } }
 }
 
+/// Lofts of two outlines with one arc each, below and above the width at which
+/// an arc is written in two pieces: which bodies at rest hold an edge that
+/// turns with no vertex there (`HIDDEN`, sine past `RV_LEAST`).
+fn hidden(from: u64, n: u64, tol: Tol) {
+    let least = std::env::var("RV_LEAST").ok().map_or(1e-3, |x| x.parse().unwrap());
+    let (mut built, mut found) = ([0, 0], [0, 0]);
+    for seed in from..from + n {
+        let mut d = Draw(seed.wrapping_mul(0x5851_f42d_4c95_7f2d));
+        let narrow = d.of(0.3, 1.6);
+        let like = seed % 2;
+        let other = if like == 1 { d.of(0.3, 1.6) } else { d.of(1.75, 3.0) };
+        let (tilt, turn) = (d.of(0.0, 6.28), d.of(0.0, 0.9));
+        let (x, y, z) = (d.of(-0.5, 0.5), d.of(-0.5, 0.5), d.of(0.4, 1.2));
+        let r = d.of(0.6, 1.4);
+        let sec = |r: f64, a: f64| vec![turn_of(&ring(&[(-r, -r), (r, -r), (r, r), (-r, r)], &[0.0, a, 0.0, 0.0]))];
+        let lift = Affine3::translation(Vec3::new(x, y, z)) * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(tilt.cos(), tilt.sin(), 0.0), turn);
+        let places = sweep::test_support::rigid_places(&[Affine3::identity(), lift], tol);
+        let l = match loft_body::<f64>(&[sec(1.0, narrow), sec(r, other)], &places, &LoftMatch::InOrder, 1, tol) { Ok(l) => l, Err(e) => { let e = format!("{e:?}"); println!("REFUSED like {like} {seed} {:.110}", e); continue } };
+        built[like as usize] += 1;
+        let t = turns(&l.body, least);
+        if std::env::var_os("RV_SHOW").is_some() {
+            println!("tier 3 {:?} volume {:?}", topo::validate_geometric(&l.body, tol), volume(&l.body, tol));
+            for (k, e) in l.body.edges() {
+                let c = l.body.stored_curve(k).unwrap();
+                let (t0, t1) = c.params();
+                let row: Vec<String> = (0..=16).map(|i| {
+                    let t = t0 + (t1 - t0) * (0.001 + 0.998 * i as f64 / 16.0);
+                    let p = c.carrier().eval(t);
+                    let h = 1e-6 * (t1 - t0);
+                    let tau = (c.carrier().eval(t + h) - c.carrier().eval(t - h)).normalize();
+                    let n = [e.he_plus, e.he_minus].map(|he| { let f = l.body.face_of_half_edge(he).unwrap(); geom_brep::OutwardNormal::from_chart(chart_normal(l.body.face_surface(f).unwrap(), p, l.body.pcurve(he).map(|q| q.pcurve().eval(t))).unwrap(), l.body.get_face(f).unwrap().sense).vec() });
+                    format!("{:+.3}/{:+.2}", n[0].cross(n[1]).dot(tau), n[0].dot(n[1]))
+                }).collect();
+                println!("{k:?} sine/cosine {}", row.join(" "));
+            }
+        }
+        if !t.is_empty() { found[like as usize] += 1; println!("HIDDEN {seed} below {:.2} above {:.2} degrees, r {r:.4}, axis at {tilt:.4} turn {turn:.4} shift {x:.4} {y:.4} {z:.4}: {}", narrow.to_degrees(), other.to_degrees(), t[0]) }
+    }
+    println!("two pieces beside one: {} of {} built hold a turn; one piece each: {} of {}", found[0], built[0], found[1], built[1]);
+}
+fn turn_of(l: &[Side]) -> ProfileLoop<f64> { turn(l) }
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "hidden" { return hidden(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
     if a[0] == "pieces" { return pieces(tol) }
     if a[0] == "balls" { return balls(tol) }
     if a[0] == "verbs" { return verbs(tol) }
