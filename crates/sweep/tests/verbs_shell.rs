@@ -1011,14 +1011,20 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
         geom_core::WorkAllowance::ONE,
     )
     .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
-    // The lip's top and its end both run out at that edge, so neither is
-    // named.
+    // The lip's two ends each run out at two edges, and which of the four is
+    // asked first follows the order the union's join drew them in. At the two
+    // along its top, the top runs out as well, so neither is named; at the
+    // two along its foot the end alone does, narrower than two walls.
     assert!(
         matches!(&e, ShellError::Face { error, .. }
-        if matches!(**error, topo::ReplaceFaceError::MovedCornersPass {
-            cause: topo::PassCause::Unnamed,
-            ..
-        })),
+        if match &**error {
+            topo::ReplaceFaceError::MovedCornersPass { cause, .. } => match cause {
+                topo::PassCause::Unnamed => true,
+                topo::PassCause::UsedUp(end) => end.width < 2.0 * t,
+                topo::PassCause::Seam => false,
+            },
+            _ => false,
+        }),
         "two corners of the lip pass each other at the offset door, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
