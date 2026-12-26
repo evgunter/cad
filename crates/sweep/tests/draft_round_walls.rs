@@ -203,6 +203,56 @@ fn a_bar_and_a_hole_become_cones_at_interval() {
     whole_turns::<Interval>();
 }
 
+/// Thin bars and holes, turned about either end and between: a rim grows or
+/// shrinks by many times what it was, and the small end is still a cone.
+fn thin_whole_turns<T: Lane>() {
+    for (r, z0, angle) in [
+        (0.01, 0.0, 0.5 * DEG),
+        (0.01, 1.0, -0.5 * DEG),
+        (0.02, 0.0, -30.0 * DEG),
+        (0.02, 1.0, 30.0 * DEG),
+        (0.05, 0.5, 5.0 * DEG),
+        (0.05, 0.5, -5.0 * DEG),
+    ] {
+        let disc = |side: f64| {
+            over((0.0, 1.0), |z| {
+                PI * (r - side * (z - z0) * angle.tan()).powi(2)
+            })
+        };
+        let circle = |x: f64, y: f64| [(x - r, y, 1.0), (x + r, y, 1.0)];
+        let bar = bulged::<T>(&[&circle(1.0, 0.5)], (0.0, 1.0));
+        let outside = round(&bar);
+        drafts_to(bar, &outside, z0, angle, disc(1.0));
+        let plate = bulged(&[&rounded(4.0, 3.0, 0.5)], (0.0, 1.0));
+        let hole = less(plate, bulged(&[&circle(2.0, 1.5)], (-1.0, 2.0)));
+        let inside: Vec<FaceKey> = round(&hole)
+            .into_iter()
+            .filter(|&f| radius_of(&hole, f) < 0.1)
+            .collect();
+        let whole = 12.0 - (4.0 - PI) * 0.25;
+        // Its material is outside it, so the same angle opens it.
+        drafts_to(hole, &inside, z0, -angle, whole - disc(1.0));
+    }
+}
+
+/// The radius of a round wall.
+fn radius_of<T: Lane>(body: &Body<T>, face: FaceKey) -> f64 {
+    match body.face_surface(face) {
+        Ok(geom::Surface::Cylinder { radius, .. }) => radius.get().to_f64(),
+        other => panic!("no cylinder: {other:?}"),
+    }
+}
+
+#[test]
+fn a_thin_bar_and_a_thin_hole_become_cones() {
+    thin_whole_turns::<f64>();
+}
+
+#[test]
+fn a_thin_bar_and_a_thin_hole_become_cones_at_interval() {
+    thin_whole_turns::<Interval>();
+}
+
 /// The faces of `body` that are no plane.
 fn round<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
     walls(body)
@@ -478,8 +528,8 @@ fn a_bar_meets_a_dome_or_is_undecided_at_interval() {
 }
 
 /// A bar whose top leans: the cone meets it in an ellipse.
-fn a_leaning_top<T: Lane>() {
-    let (r, h, lean) = (0.5, 1.0, 0.3);
+fn a_leaning_top<T: Lane>(r: f64, turns: &[(f64, f64)]) {
+    let (h, lean) = (1.0, 0.3);
     // The half space over `z = h + lean·x`, near the bar.
     let over_it = upright(&bulged::<T>(
         &[&[
@@ -494,7 +544,7 @@ fn a_leaning_top<T: Lane>() {
         bulged(&[&[(-r, 0.0, 1.0), (r, 0.0, 1.0)]], (0.0, 2.0)),
         over_it,
     );
-    for (z0, angle) in [(0.0, TWO), (0.6, 6.0 * DEG)] {
+    for &(z0, angle) in turns {
         let t = angle.tan();
         // The apex is `a` over the top along the axis, and the top's trace
         // on the cone is an ellipse, seen along the axis.
@@ -509,12 +559,32 @@ fn a_leaning_top<T: Lane>() {
 
 #[test]
 fn a_bar_with_a_leaning_top_drafts() {
-    a_leaning_top::<f64>();
+    a_leaning_top::<f64>(0.5, &[(0.0, TWO), (0.6, 6.0 * DEG)]);
+}
+
+/// A thin bar's rim in the leaning top is an ellipse whose middle moves by
+/// several times the old one's half-width, uphill or down.
+const THIN: [(f64, f64); 4] = [
+    (0.0, DEG),
+    (0.0, -30.0 * DEG),
+    (1.0, 30.0 * DEG),
+    (0.5, -20.0 * DEG),
+];
+
+#[test]
+fn a_thin_bar_with_a_leaning_top_drafts() {
+    a_leaning_top::<f64>(0.03, &THIN[..3]);
+    a_leaning_top::<f64>(0.2, &THIN);
+}
+
+#[test]
+fn a_thin_bar_with_a_leaning_top_drafts_at_interval() {
+    a_leaning_top::<Interval>(0.03, &THIN[..3]);
 }
 
 #[test]
 fn a_bar_with_a_leaning_top_drafts_at_interval() {
-    a_leaning_top::<Interval>();
+    a_leaning_top::<Interval>(0.5, &[(0.0, TWO), (0.6, 6.0 * DEG)]);
 }
 
 /// At angle zero a round wall is what it was.
@@ -562,6 +632,73 @@ fn a_bar_keeps_the_hole_through_it() {
     let want =
         over((0.0, 2.0), |z| PI * (r - z * angle.tan()).powi(2)) - bored_out(0.2, 0.9, r, angle);
     drafts_to(body, &outside, 0.0, angle, want);
+}
+
+/// A thin hole's rims slide along it by many times its width, as the bar
+/// round it grows or shrinks.
+#[test]
+fn a_bar_keeps_the_thin_hole_through_it() {
+    let (r, a, h) = (0.6, 0.02, 0.9);
+    let body = less(
+        bulged::<f64>(&[&[(-r, 0.0, 1.0), (r, 0.0, 1.0)]], (0.0, 2.0)),
+        super::draft_curved_neighbours::bar([-2.0, 0.0, h], [2.0, 0.0, h], a),
+    );
+    let outside = of_radius(&body, r);
+    for angle in [10.0 * DEG, -20.0 * DEG] {
+        let whole = over((0.0, 2.0), |z| PI * (r - z * angle.tan()).powi(2));
+        drafts_to(
+            body.clone(),
+            &outside,
+            0.0,
+            angle,
+            whole - bored_out(a, h, r, angle),
+        );
+    }
+}
+
+/// What a hole of radius `a` that climbs by `slope` takes out of the bar of
+/// radius `r` drafted by `angle` from its base, its axis through the bar's
+/// at height `h`.
+fn bored_out_at_a_slant(a: f64, h: f64, slope: f64, r: f64, angle: f64) -> f64 {
+    let (n, m) = (200, 64);
+    let (rise, run) = slope.sin_cos();
+    let t = angle.tan();
+    let chord = |p: f64, q: f64| {
+        // From the point `p` across the hole and `q` up it, along its axis:
+        // where the distance from the bar's axis is its radius there.
+        let (x, wide) = (-q * rise, r - (h + q * run) * t);
+        let square = run * run - (t * rise).powi(2);
+        let half = x * run + wide * t * rise;
+        2.0 * (half * half - square * (x * x + p * p - wide * wide)).sqrt() / square
+    };
+    let ring = |rho: f64| {
+        let about = (0..m).map(|j| {
+            let (sin, cos) = (2.0 * PI * f64::from(j) / f64::from(m)).sin_cos();
+            chord(rho * cos, rho * sin) * rho
+        });
+        about.sum::<f64>() * 2.0 * PI / f64::from(m)
+    };
+    let at = |i: u32| a * f64::from(i) / f64::from(n);
+    (0..n).map(|i| over((at(i), at(i + 1)), ring)).sum()
+}
+
+/// A hole at a steep slant meets the bar in long thin rims, and the bar's
+/// growth carries their tips farther than their middles.
+#[test]
+fn a_bar_keeps_the_slanted_hole_through_it() {
+    let (r, a, h, slope) = (0.6, 0.1, 3.0, 60.0 * DEG);
+    let (rise, run) = slope.sin_cos();
+    let end = |s: f64| [s * 9.0 * run, 0.0, h + s * 9.0 * rise];
+    let body = less(
+        bulged::<f64>(&[&[(-r, 0.0, 1.0), (r, 0.0, 1.0)]], (0.0, 6.0)),
+        super::draft_curved_neighbours::bar(end(-1.0), end(1.0), a),
+    );
+    let outside = of_radius(&body, r);
+    for angle in [-8.0 * DEG, 4.0 * DEG] {
+        let whole = over((0.0, 6.0), |z| PI * (r - z * angle.tan()).powi(2));
+        let want = whole - bored_out_at_a_slant(a, h, slope, r, angle);
+        drafts_to(body.clone(), &outside, 0.0, angle, want);
+    }
 }
 
 // ---- What it refuses. ----

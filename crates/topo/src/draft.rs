@@ -2228,7 +2228,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             },
         ));
         for (edge, sides, ends) in crossing {
-            let plan = beside.section(edge, sides, ends, &pairs)?;
+            let plan = beside.section(edge, sides, ends, (&pairs, &[]))?;
             beside.plans.push(plan);
         }
         for &vertex in curved {
@@ -2307,13 +2307,14 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
     }
 
     /// The section that `edge` becomes, of the drafted wall on it and the
-    /// face across. Its ends are its corners'.
+    /// face across. Its ends are its corners'. `corners`, where they have
+    /// landed already, are held in the region that the section is read over.
     fn section(
         &self,
         edge: crate::EdgeView<'b, T>,
         [a, b]: [FaceKey; 2],
         (start, end): (VertexKey, VertexKey),
-        pairs: &crate::offset_derive::PairSections<T>,
+        (pairs, corners): (&crate::offset_derive::PairSections<T>, &[Point3<T>]),
     ) -> Result<crate::replace_face::EdgePlan<T>, DraftError<T>> {
         if let Some(ruling) = self.ruling(edge, [a, b], (start, end))? {
             return Ok(ruling);
@@ -2344,7 +2345,8 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         let curve = curve_of(edge);
         let span = curve.params();
         // cover-reader: two-sided — the old edge's cover is the region the turned wall's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
-        let region = crate::cover::edge_cover_linked(body, edge);
+        let region = crate::cover::edge_cover_linked(body, edge)
+            .map(|cover| crate::replace_face::with_corners(cover, corners));
         crate::replace_face::derive_edge(
             (key, start, end, [worn(a), worn(b)]),
             (
@@ -2425,7 +2427,19 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             .iter()
             .map(|plan| crate::replace_face::on_loop(self.body, plan, &plans, &points))
             .collect();
+        // One marched again marches on its own.
+        let alone = crate::offset_derive::PairSections::new([]);
         for (plan, on_loop) in plans.iter_mut().zip(&loops) {
+            if plan.refused.is_none()
+                && let Some(corners) =
+                    crate::replace_face::past_its_reading(plan, &points, self.band)
+                        .map_err(|error| self.refusal(Cell::Edge(plan.edge), error))?
+            {
+                let edge = self.body.proven_edge(plan.edge);
+                let sides = crate::edge_faces(self.body, plan.edge);
+                let ends = crate::query::edge_ends(self.body, plan.edge);
+                *plan = self.section(edge, sides, ends, (&alone, &corners))?;
+            }
             let ended = match plan.refused.take() {
                 Some(refused) => Err(refused),
                 None => crate::replace_face::end_derived(
