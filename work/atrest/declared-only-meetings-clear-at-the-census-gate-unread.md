@@ -215,9 +215,19 @@ A pair on record by vertex–edge, edge–edge or edge–face records was not pr
 and not read at all. It is now
 (`work/splitdoor/a-vertex-on-edge-record-alone-is-never-read-as-a-touch.md`),
 so a pair whose meetings are records of any kind but a face pair's refuses
-where one of them decides a crossing. Built bodies that pass still, on an
-undecided reading taken on the record's word: two bars, one through the other,
-touching at edges alone, one of them 108ε to 188ε in half-width. At ε = 1e-6,
-4 of 267 drawn from 100ε up pass, on edge–edge and edge–face records, none of
-which decides; of 733 drawn from 1,000ε up none does. The records are supplied
-by hand: no operation is known to build such a body.
+where one of them decides a crossing.
+
+**Built bodies that pass still**, on readings in band taken on the records'
+word: two straight bars, one through the other, that touch at edges alone, no
+vertex inside. 1,000 pairs are drawn at each ε, under a drawn affine map, their
+half-widths from a floor of 100ε to 100,000ε up. In each pair that passes,
+every recorded touch reads `InBand` or `PieceInBand`, edge–edge and edge–face
+records alike.
+
+| floor | pass at ε = 1e-6 | pass at ε = 1e-9 |
+|---|---|---|
+| 100ε | 4 of 267 | 19 of 263 |
+| 1,000ε | 0 of 260 | 2 of 218 (at 1,952ε and 2,697ε) |
+| 10,000ε and up | 0 of 473 | 0 of 519 |
+
+The records are supplied by hand: no operation is known to build such a body.

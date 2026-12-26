@@ -62,7 +62,7 @@ The rows are `crates/topo/src/census/edge_records.rs`: four pairs of bars, one
 sunk through the other with no vertex inside, and four resting with the same
 kinds of record.
 
-**What still passes** is a pair whose every recorded touch reads undecided. At
-ε = 1e-6, 4 of 267 pairs drawn with half-widths from 100ε up do, each with a
-bar 108ε to 188ε in half-width; of 733 drawn from 1,000ε up, none. That is the word that
-`declared-only-meetings-clear-at-the-census-gate-unread` keeps.
+**What still passes** is a pair whose every recorded touch reads undecided,
+which happens where a bar is less than about 3,000ε in half-width: the figures
+are in `declared-only-meetings-clear-at-the-census-gate-unread`, which keeps
+that word.
