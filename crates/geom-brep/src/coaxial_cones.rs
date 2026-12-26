@@ -93,7 +93,7 @@ mod tests {
 
     /// The cone of slope `slope` with its apex at `apex`, along `axis`.
     fn cone(apex: (f64, f64, f64), axis: Vec3<f64>, slope: f64) -> Surface<f64> {
-        let axis = UnitVec3::squared(axis);
+        let axis = UnitVec3::along(axis);
         Surface::Cone {
             frame: Frame::of_motion(&RigidMotion::squared_about_stated(
                 Point3::new(apex.0, apex.1, apex.2),

@@ -967,7 +967,6 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
     let (d0, d1) = moved_net.domain();
     let moved = edge.carried(
         geom_brep::StatedCurve::new(moved_carrier.clone()),
-        1.0,
         geom_brep::EdgeDescription::Intersection {
             pair: edge.description().pair().expect("an intersection's pair"),
             selector: geom_brep::CurveSelector::Witness(moved_carrier.eval(0.5 * (d0 + d1))),

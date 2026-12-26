@@ -35,7 +35,7 @@ fn roots(q: Point3<f64>, d: Vec3<f64>) -> Result<QuarticRoots<f64>, RootRefusal>
     line_torus_roots(
         geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::squared(d),
+            dir: geom_core::UnitVec3::along(d),
         },
         geom::Line {
             origin: centre(),
@@ -55,7 +55,7 @@ fn q_hat(q: Point3<f64>, d: Vec3<f64>) -> f64 {
     geom_brep::curve_face::line_quadric::line_torus_quartic(
         geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::squared(d),
+            dir: geom_core::UnitVec3::along(d),
         },
         geom::Line {
             origin: centre(),

@@ -401,7 +401,7 @@ fn from_the_edges_line(x: f64) -> Result<Option<Strict>, RayFault<PointInSolidEr
     let q = Point3::new(x, 0.0, 1.0);
     let ball = selection_ball(&body, sel.faces(), q, band).unwrap();
     let lean = (5e-17 / eps).max(50.0 * eps);
-    let d = UnitVec3::squared(Vec3::new(-1.0, lean, -lean));
+    let d = UnitVec3::along(Vec3::new(-1.0, lean, -lean));
     if eps < 1e-7 {
         let kept = 10.0 * eps;
         let straddles = crate::census::line_passes(
@@ -561,7 +561,7 @@ fn one_ray<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
         .map(|&f| (f, face_geo(body, f, &sel.charts, band).unwrap()))
         .collect();
     let ball = selection_ball(body, sel.faces(), q, band).unwrap();
-    let d = UnitVec3::squared(SCHEDULE[k].map(T::from_f64));
+    let d = UnitVec3::along(SCHEDULE[k].map(T::from_f64));
     let frame = geom_core::k_stats::Bracket::open();
     let read = cast_ray(body, &RayFaces::every(&geos), ball, d, band).map_err(|e| match e {
         RayFault::Graze => "graze",
@@ -643,7 +643,7 @@ fn a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
         let reach = selection_ball(&member, sel.faces(), start, band)
             .unwrap()
             .radius();
-        let dir = UnitVec3::squared(SCHEDULE[k]);
+        let dir = UnitVec3::along(SCHEDULE[k]);
         let turns: Vec<f64> = crate::census::line_passes(
             &member,
             (start, dir, reach * 2.0),
