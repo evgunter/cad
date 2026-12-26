@@ -328,25 +328,33 @@ fn nearest(q: Point3<f64>, e: &Edge, coarse: &[Point3<f64>]) -> (f64, f64) {
             .unwrap()
     };
     let best = near(0..=last);
-    // A closed edge's joint is both its ends: the nearer side of it.
-    let best = match best {
-        0 if (coarse[last] - coarse[0]).norm() < 1e-13 => near(1..=last - 1),
-        k if k == last && (coarse[last] - coarse[0]).norm() < 1e-13 => near(1..=last - 1),
-        k => k,
-    };
-    let (mut lo, mut hi) = (
-        best.saturating_sub(1) as f64 / last as f64,
-        (best + 1).min(last) as f64 / last as f64,
-    );
-    for _ in 0..70 {
-        let third = (hi - lo) / 3.0;
-        if gap(lo + third) < gap(hi - third) {
-            hi -= third;
-        } else {
-            lo += third;
+    let about = |best: usize| {
+        let (mut lo, mut hi) = (
+            best.saturating_sub(1) as f64 / last as f64,
+            (best + 1).min(last) as f64 / last as f64,
+        );
+        for _ in 0..70 {
+            let third = (hi - lo) / 3.0;
+            if gap(lo + third) < gap(hi - third) {
+                hi -= third;
+            } else {
+                lo += third;
+            }
         }
+        (0.5 * (lo + hi), gap(0.5 * (lo + hi)))
+    };
+    // A closed edge's joint is both its ends: the nearer side of it.
+    if (best == 0 || best == last) && (coarse[last] - coarse[0]).norm() < 1e-3 * coarse_step(coarse)
+    {
+        let [out, back] = [about(0), about(last)];
+        return if back.1 < out.1 { back } else { out };
     }
-    (0.5 * (lo + hi), gap(0.5 * (lo + hi)))
+    about(best)
+}
+
+/// How far apart the first two of an edge's stations are.
+fn coarse_step(coarse: &[Point3<f64>]) -> f64 {
+    (coarse[1] - coarse[0]).norm()
 }
 
 /// **On curved faces an answer is the edges' own**: the side is the one a

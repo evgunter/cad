@@ -34,9 +34,9 @@ an edge passes tier 3 with nothing handed to the gate, against DESIGN's
 Every extruded spline profile has two such caps.
 
 What would close it: the same `meet` behind a cost bound (only pairs whose
-boxes meet, or a cap on the walk's pieces that escalates past it), and a
-departure read off a NURBS end, since the sector reading has none
-(`SelfMeetingUnread::Unsided`). Rows: SECTARMS' body refuses, a planar
+boxes meet, or a cap on the walk's pieces that escalates past it). A corner between a spline and
+another edge is read since PR 10741 (`geom_brep::claim::edge::edge_side`;
+`loop_crossing_rows::a_corner_beside_a_spline`). Rows: SECTARMS' body refuses, a planar
 sheet whose NURBS edge passes through one of its own vertices refuses or
 is read as the touch it is, and valid spline-profile bodies still finish.
 

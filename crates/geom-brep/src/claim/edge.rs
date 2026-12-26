@@ -103,6 +103,8 @@ use crate::curve_pair::{Span, SpanEnd};
 use crate::extent::Reach;
 use crate::implicit::implicit_outward_normal;
 
+mod along_face;
+
 /// **An edge as it leaves a point**: its carrier over its span, and the
 /// end of the span at the point.
 #[derive(Clone, Debug)]
@@ -508,12 +510,14 @@ pub fn edge_side<T: crate::ScalarLanes>(
     // an ellipse's one wall, which the other then keeps to, and a spline's
     // crossings with a plane it lies in are not read.
     let spline = |e: &EdgeRun<_>| e.carrier.as_line().is_none() && e.carrier.conic().is_none();
-    let coplanar =
-        if stated.is_none() && !planar && (firm == [false; 2] || values.iter().any(spline)) {
-            common_plane(&values, at, band)
-        } else {
-            None
-        };
+    // A line has a wall square to the face. Any other edge's leans, and what
+    // stands along the normal shows on it as beside.
+    let bent = values.iter().all(|e| e.carrier.as_line().is_none());
+    let coplanar = if stated.is_none() && !planar && (bent || values.iter().any(spline)) {
+        common_plane(&values, at, band)
+    } else {
+        None
+    };
     let coplanar = coplanar.map(|n| {
         let (part, against) = (&values[roles.0], &values[roles.1]);
         in_one_plane((part, against, told(roles)), n, face, band)
@@ -546,7 +550,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
         {
             // A line or a circle has its wall where this comes to nothing.
             read?
-        } else if planar || walls == [false; 2] {
+        } else if planar {
             match decide(EdgeSideRead::Plane, Margin::of(most_off), band).map_err(in_band)? {
                 Sign::Zero => {}
                 Sign::Positive | Sign::Negative => return Err(Unread::NoCommonPlane.into()),
@@ -564,7 +568,32 @@ pub fn edge_side<T: crate::ScalarLanes>(
             Walked::Spent
         };
         // Nothing was decided on the way: a wall reads the pair afresh.
-        let walked = if matches!(walked, Walked::Spent) && walls != [false; 2] {
+        let walked = if matches!(walked, Walked::Spent) && bent && !planar {
+            let (part, against) = (&values[roles.0], &values[roles.1]);
+            let read = along_face::along_the_face((part, against, told(roles)), face, band);
+            match read {
+                // Two that run together farther than its pieces reach keep to
+                // a wall, whose distance is the edge's own.
+                Err(EdgeSideRefusal::Unread(_)) if walls != [false; 2] => {
+                    let wall = usize::from(walls[1]);
+                    let edges = [first, second];
+                    let along = against_wall(
+                        (edges[1 - wall], edges[wall]),
+                        told((1 - wall, wall)),
+                        face,
+                        band,
+                    );
+                    match along {
+                        Ok(Walked::Read { upto, found: None }) => {
+                            roles = (1 - wall, wall);
+                            Walked::Read { upto, found: None }
+                        }
+                        _ => read?,
+                    }
+                }
+                read => read?,
+            }
+        } else if matches!(walked, Walked::Spent) && walls != [false; 2] {
             match walls {
                 [true, false] => roles = (1, 0),
                 [false, true] => roles = (0, 1),
@@ -613,14 +642,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
                     .ok()
                     .filter(|walked| matches!(walked, Walked::Read { .. }))
             };
-            let read = in_plane().or_else(|| {
-                let found = about_the_point([pair.0, pair.1], told, normal, band)?;
-                Some(Walked::Read {
-                    upto: SHARES,
-                    found: Some(found),
-                })
-            });
-            match read {
+            match in_plane() {
                 Some(read) => {
                     roles = shorter_first;
                     read
@@ -1749,79 +1771,6 @@ fn stated_apart<V: Decide>(part: &EdgeRun<V>, against: &EdgeRun<V>) -> Option<(u
         && ta.same_value(tb)
         && part.carrier.same_content(&against.carrier);
     one.then(|| (upto, V::zero()))
-}
-
-/// **Two edges about their common point**, where each is within the band's
-/// zero of the plane through it square to the unit normal `n`: the walk
-/// ([`walk`]) of the two cut to there, for a pair nothing reads over the
-/// whole of. Edges that leave at an angle stand clear of each other that
-/// near. `None` where they do not, or where the rest of the second edge is
-/// not shown to stay farther from every point of the part than the cut does.
-fn about_the_point<V: StoresFoot<Value = V>>(
-    [part, against]: [&EdgeRun<V>; 2],
-    told: NonzeroSign,
-    n: Vec3<V>,
-    band: Band,
-) -> Option<Found<V>> {
-    let (two, four) = (V::integer(2), V::integer(4));
-    let zero = band.zero_width().at::<V>();
-    let at = against.start();
-    // The share of an edge that is no longer than `length`.
-    let short = |edge: &EdgeRun<V>, length: V| {
-        let mut share = SHARES;
-        while share > STATIONS && !at_least(length, edge.cut(share).length()) {
-            share /= 2;
-        }
-        share
-    };
-    let mut length = part.length();
-    let (near, other, upto, lifts) = (0..HALVINGS).find_map(|_| {
-        let upto = short(against, length * four);
-        let (near, other) = (part.cut(short(part, length)), against.cut(upto));
-        length = length / two;
-        let lifts = [
-            off_plane(&near, n, at).ok()?,
-            off_plane(&other, n, at).ok()?,
-        ];
-        at_least(zero, lifts[0].max(lifts[1])).then_some((near, other, upto, lifts))
-    })?;
-    let pair = Pair {
-        part: &near,
-        against: &other,
-        n,
-        lift: lift_between([&near, &other], (n, at), lifts).ok()?,
-        told,
-        clears: band.escalate_width().at(),
-        band,
-    };
-    let Ok(Walked::Read {
-        found: Some(found), ..
-    }) = walk(&pair)
-    else {
-        return None;
-    };
-    if upto == SHARES {
-        return Some(found);
-    }
-    // Every point of the part is within its length `L` of where it starts, and
-    // so within `L` and the band's zero of the cut. One past the cut is nearer
-    // to none of them where it is `2L` and that zero from the start; the floor
-    // is a bound on the distance from the cut, so it holds there too.
-    let from = near.start();
-    let run = ascending((near.outward().0, found.at));
-    let keeps = four * half_length(&near.carrier, run) + zero;
-    let rest = ascending((other.outward().1, against.outward().1));
-    let speed = geom::carrier_speed::speed_sup_between(&against.carrier, rest.0, rest.1);
-    let clear = against.carrier.point_walk(from, rest, speed, |piece| {
-        if at_least(piece.gap - piece.reach, keeps) {
-            geom::PieceStep::Settled
-        } else if at_least(keeps, piece.gap) {
-            geom::PieceStep::Stop(())
-        } else {
-            geom::PieceStep::Halve
-        }
-    });
-    matches!(clear, Ok(None)).then_some(found)
 }
 
 /// [`off_its_conic`]'s answer: which edge is read and which it is read
