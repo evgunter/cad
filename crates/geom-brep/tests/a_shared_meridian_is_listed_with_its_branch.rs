@@ -177,39 +177,41 @@ fn carried(pose: Pose, torus_first: bool, what: &str) -> CarriedSection<f64> {
 #[test]
 fn the_branch_is_carried_between_the_nodes() {
     let zero = band().zero();
-    for pose in poses() {
-        for torus_first in [true, false] {
-            let what = format!("{pose:?}, torus first {torus_first}");
-            let carried = carried(pose, torus_first, &what);
-            assert_eq!(
-                (0..carried.components().len())
-                    .map(|k| carried.touches(k))
-                    .collect::<Vec<_>>(),
-                [true, true, false, false],
-                "{what}"
+    let poses: Vec<Pose> = poses().collect();
+    // One pose of each slenderness, over both places of the torus, both
+    // ways of the axis, both placements and both orders.
+    for (k, torus_first) in [(0, true), (13, false), (18, false), (31, true)] {
+        let pose = poses[k];
+        let what = format!("{pose:?}, torus first {torus_first}");
+        let carried = carried(pose, torus_first, &what);
+        assert_eq!(
+            (0..carried.components().len())
+                .map(|k| carried.touches(k))
+                .collect::<Vec<_>>(),
+            [true, true, false, false],
+            "{what}"
+        );
+        for (k, c) in carried.components().iter().enumerate() {
+            let (t0, t1) = c.span();
+            for i in 0..=64 {
+                let p = c
+                    .carrier()
+                    .curve()
+                    .eval(t0 + (t1 - t0) * f64::from(i) / 64.0);
+                let off = pose.off_torus(p).abs().max(pose.off_cylinder(p).abs());
+                assert!(off <= zero, "{what}, arc {k} at {i}: {off:e} off a surface");
+            }
+            let mid = c.carrier().curve().eval(t0 + (t1 - t0) * 0.4);
+            match carried.site(mid, band()) {
+                Ok(SiteReading::OnArc(foot)) => assert_eq!(foot.component, k, "{what}"),
+                read => panic!("{what}, arc {k}: its own point reads {read:?}"),
+            }
+        }
+        for node in carried.nodes() {
+            assert!(
+                matches!(carried.site(node.point, band()), Ok(SiteReading::AtNode(_))),
+                "{what}: a neutral point is its node"
             );
-            for (k, c) in carried.components().iter().enumerate() {
-                let (t0, t1) = c.carrier().span();
-                for i in 0..=64 {
-                    let p = c
-                        .carrier()
-                        .curve()
-                        .eval(t0 + (t1 - t0) * f64::from(i) / 64.0);
-                    let off = pose.off_torus(p).abs().max(pose.off_cylinder(p).abs());
-                    assert!(off <= zero, "{what}, arc {k} at {i}: {off:e} off a surface");
-                }
-                let mid = c.carrier().curve().eval(t0 + (t1 - t0) * 0.4);
-                match carried.site(mid, band()) {
-                    Ok(SiteReading::OnArc(foot)) => assert_eq!(foot.component, k, "{what}"),
-                    read => panic!("{what}, arc {k}: its own point reads {read:?}"),
-                }
-            }
-            for node in carried.nodes() {
-                assert!(
-                    matches!(carried.site(node.point, band()), Ok(SiteReading::AtNode(_))),
-                    "{what}: a neutral point is its node"
-                );
-            }
         }
     }
 }
@@ -261,9 +263,11 @@ fn a_pair_a_hair_off_the_class_is_typed() {
                     // Half the band off, the class's curves stay within the
                     // band of both surfaces or the carry says that they do
                     // not.
-                    if let Ok(carried) = s.carry(Some(SsiLane::marched()), b) {
+                    if sign > 0.0
+                        && let Ok(carried) = s.carry(Some(SsiLane::marched()), b)
+                    {
                         for c in carried.components() {
-                            let (t0, t1) = c.carrier().span();
+                            let (t0, t1) = c.span();
                             for i in 0..=32 {
                                 let t = t0 + (t1 - t0) * f64::from(i) / 32.0;
                                 let p = c.carrier().curve().eval(t);

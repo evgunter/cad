@@ -83,6 +83,11 @@ region, which has no closed form: a fixture computes it independently
   was missing was only that the section value listed the branch. It lists it
   now, and the pose builds
   (`crates/sweep/tests/an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch.rs`).
+- **The elbow slid into the pipe instead** (its rim 0.3 below the cap, on the
+  pipe's wall) refuses `CurvedPierceUnsupported` or `CurvedPierceEscalated` by
+  the order: stages 2 and 3 above, with no shared rim. Its neutral points lie
+  inside the pipe's wall, where the node pass would refuse them next
+  (`NodeWhy::Neutral`).
 - **A nested rim whose bend keeps one sign refuses too, on another arm.** A
   half-ball in the rod's mouth (radius 1, its rim the rod's) refuses
   `CurvedPierceEscalated` in every operation and order, and a body whose wall
