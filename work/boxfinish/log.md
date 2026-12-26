@@ -7436,3 +7436,15 @@ answers at `f64` at the least tolerance, against main.
   next unit, after the arc's own PR (27 s → 0.5 s).
 - **Check 6's seam region** is PR 11279, read. The folds of the inverse trigonometry go on without PR 11227: plain rules,
   off in the attempts that keep atoms.
+
+## 2026-12-26 00:52Z — Five merges; main's topo tests; the wrong names traced
+
+- **Merged:** PR 11287 (main's topo tests did not compile from 65730a7e312 to ebda2db3d9c: PR 11100 gave `validate_geometric_certified` an argument, and a row that landed beside it calls it with two), PR 11199, PR 11279, PR 11281, PR 11289. *Class*: two green heads that meet in a signature. The compile of the merged tree found it, ten minutes after it landed.
+- **P0 names, traced** by its lane, on main. Where a Boolean merges flush faces and then parts the merged face, `name_parted` writes the new piece as the kept key's, and both halves are read wrongly: 392 of 395 such operations in a family of grooves and flush steps, 9 of 10 among wedges. The least is a block with a V-groove and a step, trimmed at the groove's apex: a half is named for the step two units away, and with the box over the block alone the naming panics. The cure is approved: what a final face holds is written once, where the body is final, and read by one reader. The ring stack does not wait for it (3 wrong of 1,707 on main, 4 of 1,730 with the stack).
+- **Asked of that lane too:** why 620 of the family's 1,473 operations refuse.
+- **Closed on a run:** `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not` (P0) and GREEN's row of the same finding. It was cured by PR 10798, and the row had stayed open.
+- **PR 11235** gives up its charge for a tilt; its lane has yet to say why none is needed.
+- **Dispatched:** the join's order of two germ pairs (P1), to the lane of PR 11281, a report first.
+- **PR 11234** (ATTEMPTS) has a note that our cure of the held-value panic closes their row of it.
+- **The join's order is cured on the ring stack already** (PR 11156), so that dispatch was mine to check first: *before a row goes to a lane, look whether a branch of ours closes it*. The lane takes CLEAVETAIL's `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` in its place, moved here and P0: 142 of 2,100 lumps of wedges refuse with it first.
+- **The stack against main over the 2,100 wedges:** 10 documents more are named, none fewer.

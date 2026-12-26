@@ -2061,6 +2061,7 @@ pub fn rim_share_tag(found: &RimShare) -> &'static str {
 pub fn seam_vertex_shape_tag(shape: &SeamVertexShape) -> &'static str {
     match shape {
         SeamVertexShape::OneOperandSeam => "unsupported_seam_vertex_one_operand_seam",
+        SeamVertexShape::FusedToolPoint => "unsupported_seam_vertex_fused_tool_point",
         SeamVertexShape::LineAcrossSeveralFaces => {
             "unsupported_seam_vertex_line_across_several_faces"
         }
@@ -2086,6 +2087,7 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
         SeamSidesShape::NotTwoFaces => "unsupported_seam_sides_not_two_faces",
         SeamSidesShape::NameSpellsTwoSeams => "unsupported_seam_sides_name_spells_two_seams",
         SeamSidesShape::WithinOneOperand => "unsupported_seam_sides_within_one_operand",
+        SeamSidesShape::FusedToolEdge => "unsupported_seam_sides_fused_tool_edge",
         SeamSidesShape::InsideOneParent => "unsupported_seam_sides_inside_one_parent",
     }
 }
@@ -2223,6 +2225,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::SweptPast { .. } => "swept_past",
         DraftError::Interfere { .. } => "interfere",
         DraftError::Passes { .. } => "passes",
+        DraftError::PassEachOther { .. } => "pass_each_other",
         DraftError::InterferenceUncertified { .. } => "interference_uncertified",
         DraftError::BoundaryUnread { .. } => "boundary_unread",
         DraftError::PassUnread { .. } => "pass_unread",
@@ -3595,7 +3598,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
         ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
-        ValidationError::SplineSideUnread { .. } => "spline_side_unread",
+        ValidationError::CurvedSideUnread { .. } => "curved_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
         ValidationError::TorusFaceOutsideItsLoops { .. } => "torus_face_outside_its_loops",

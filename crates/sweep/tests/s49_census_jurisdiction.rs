@@ -20,13 +20,8 @@
 //! rather than in `topo`'s own suite. The fixture is the extruded
 //! three-arc cylinder (radius 0.5, three arc edges per cap).
 //!
-//! **The containment-deferral row is here too**, on the same fixtures
-//! and for the same
-//! reason: arm 1's v-on-f deferral named the other SOLID where the
-//! finding it suppresses is about the other FACE, and separating the
-//! two needs one solid with several faces reaching the same plane
-//! without sharing a vertex — which the three-arc cylinder's three
-//! wall faces give. See the banner below.
+//! What a record of one touch says of the walls that hold it is here too,
+//! on the same fixtures.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -214,25 +209,6 @@ fn a_cap_resting_on_a_line_bounded_face_is_examined_too() {
     );
 }
 
-// =====================================================================
-// The same defect one deferral over, in the same arm.
-//
-// Arm 1's v-on-f deferral read `planar_face_bridged(a.face, b.solid)`:
-// a record naming the planar face and ANY vertex of the other SOLID.
-// The finding it suppresses is about the FACE PAIR, so one declared
-// interface silenced that planar face against every other face of the
-// same solid — including one resting on it elsewhere with no vertex
-// evidence of its own, which is the class this arm exists for. It now
-// requires the record's vertex to be a boundary vertex of the other
-// face OF THIS PAIR.
-//
-// The witness needs one solid with several faces reaching the same
-// plane and not sharing a vertex, which the three-arc cylinder gives
-// for free: its three wall faces each own two of the three rim
-// vertices, so declaring ONE rim vertex leaves exactly one wall that
-// owns none of the declared ones.
-// =====================================================================
-
 /// The boundary vertices of `f`, outer loop then rings, in walk order.
 fn face_vertices(body: &Body<f64>, f: FaceKey) -> Vec<topo::VertexKey> {
     let mut out = Vec::new();
@@ -253,45 +229,13 @@ fn face_vertices(body: &Body<f64>, f: FaceKey) -> Vec<topo::VertexKey> {
     out
 }
 
-/// Every `CensusUndecidable` naming a pair of FACES, in either order.
-fn face_pair_refusals(errors: &[ValidationError]) -> Vec<(FaceKey, FaceKey)> {
-    errors
-        .iter()
-        .filter_map(|e| match e {
-            ValidationError::CensusUndecidable {
-                a: EntityId::Face(a),
-                b: EntityId::Face(b),
-                ..
-            } => Some((*a, *b)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The cylinder's three wall faces, split by whether they hold `v` on
-/// their boundary: `(holding, not_holding)`, each in arena order.
-fn walls_by_vertex(body: &Body<f64>, v: topo::VertexKey) -> (Vec<FaceKey>, Vec<FaceKey>) {
-    let around = body.faces_of_vertex(v).expect("the vertex's orbit walks");
-    body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cylinder { .. })))
-        .map(|(f, _)| f)
-        .partition(|f| around.contains(f))
-}
-
-/// **The containment-deferral regression row.** A three-arc cylinder
-/// standing on a
-/// brick, with ONE of its three rim vertices declared v-on-f on the
-/// brick's top face. The deferral that record earns must cover the
-/// faces at THAT interface and no others.
-///
-/// Both directions are asserted from the one fixture, which is what
-/// makes it a statement about granularity rather than about loudness:
-/// the two walls holding the declared vertex stay deferred, and the
-/// one wall holding none of them is examined and refused. A deferral
-/// keyed on the other SOLID defers all three; a deferral deleted
-/// outright refuses all three.
+/// **The walls of a round post stand on its seat and nowhere else**, so the
+/// one pair of faces that a finding names is the seat, with a corner of the
+/// foot on record and without: the record names that corner, and adds no wall
+/// to the findings and takes none from them. (The corner without its seat
+/// leaves the two solids unplaced, which no wall is party to.)
 #[test]
-fn a_vf_record_defers_the_faces_at_its_own_interface_and_no_others() {
+fn a_corner_on_record_says_nothing_of_the_walls() {
     let body = assembly(&brick(0.0, 1.0), &cylinder(1.0, 0.0));
     let touching = faces_in_plane(&body, 1.0);
     assert_eq!(touching.len(), 2, "the cap and the face it rests on");
@@ -315,51 +259,26 @@ fn a_vf_record_defers_the_faces_at_its_own_interface_and_no_others() {
         topo::Contact::new(&body, topo::Cell::Vertex(v0), topo::Cell::Face(brick_top)).unwrap(),
         topo::Cites::decided(0),
     )]);
-    // The fixture's own precondition, and it is what makes the
-    // "stays deferred" assertion below a statement about the
-    // DEFERRAL: if the record ever stops being built, this reddens
-    // here rather than at an assertion that would read as the
-    // deferral having been deleted. The two are indistinguishable
-    // downstream — both leave every wall refused.
-    assert_eq!(
-        records.vertex_face().count(),
-        1,
-        "the fixture declares exactly one rest, on the brick's top face"
-    );
-    assert_eq!(
-        records.vertex_face().next().map(|(_, f)| f),
-        Some(brick_top)
-    );
-    let (holding, apart) = walls_by_vertex(&body, v0);
-    assert_eq!(holding.len(), 2, "two walls share each rim vertex");
-    assert_eq!(apart.len(), 1, "one wall holds neither of its ends");
-
-    let errors = validate_pseudomanifold(&body, &records, Tol::witness())
-        .expect_err("an undeclared rest must be reported");
-    assert!(
-        !errors
-            .iter()
-            .any(|e| matches!(e, ValidationError::StaleContactDeclaration { .. })),
-        "the fixture's precondition: the declared rest confirms, so no refusal \
-         below is borrowed from a refuted record: {errors:?}"
-    );
-    let pairs = face_pair_refusals(&errors);
-    assert!(
-        names_pair(&pairs, (brick_top, apart[0])),
-        "the wall holding no declared vertex is not at the declared interface \
-         and must be examined: wanted {:?}, refusals were {pairs:?}",
-        (brick_top, apart[0])
-    );
-    for &w in &holding {
+    for (held, records) in [
+        ("nothing", ContactRecords::default()),
+        ("a corner", records),
+    ] {
+        let errors = validate_pseudomanifold(&body, &records, Tol::witness())
+            .expect_err("an undeclared rest must be reported");
+        let found = rests(&errors);
         assert!(
-            !names_pair(&pairs, (brick_top, w)),
-            "the walls at the declared interface stay deferred — the narrowing \
-             is a narrowing, not a deletion: {:?} in {pairs:?}",
-            (brick_top, w)
+            errors.iter().all(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::ConformalPatch { .. },
+                    ..
+                } => true,
+                ValidationError::CensusUndecidable { a, b, .. } => {
+                    matches!((a, b), (EntityId::Solid(_), EntityId::Solid(_)))
+                }
+                _ => false,
+            }) && found.len() == 1
+                && names_pair(&found, (brick_top, cap)),
+            "{held} on record: the seat is the one pair of faces: {errors:?}"
         );
     }
-    assert!(
-        !names_pair(&pairs, (brick_top, cap)),
-        "the cap holds the declared vertex and stays deferred: {pairs:?}"
-    );
 }
