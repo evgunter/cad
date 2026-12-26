@@ -7356,7 +7356,8 @@ pub fn loft_section_planes(
 /// [`loft_section_planes`] has its planes: the edges of its body that run
 /// between two sections' own points, each flattened from the lower
 /// section's end or the upper's. A strut through several slabs is an edge
-/// in each at v-degree 1, and two that are one edge are said once. Empty
+/// in each at v-degree 1, one whose walls turn is an edge for each piece
+/// it is parted into, and two that are one edge are said once. Empty
 /// for a node that is no loft, or one that `evaluation` has no body of.
 #[doc(hidden)]
 #[must_use]
@@ -7365,7 +7366,7 @@ pub fn loft_struts(
     evaluation: &super::Evaluation<f64>,
     node: RecipeNodeId,
 ) -> Vec<Vec<Point3<f64>>> {
-    use crate::names::{EntityKey, RoleSeg as R};
+    use crate::names::{EntityKey, Qualifier, RoleSeg as R};
     // The chords that a strut that is no straight line is drawn in.
     const CHORDS: u32 = 16;
     let built = || {
@@ -7380,10 +7381,15 @@ pub fn loft_struts(
     let Some((body, names)) = built() else {
         return Vec::new();
     };
-    // A sub-arc joint is a seam inside a wall, and no strut.
+    // A sub-arc joint is a seam inside a wall, and no strut. A piece of a
+    // strut has the strut's name, and its ends after it.
     let strut = |path: &[R]| {
+        let whole = match path {
+            [whole @ .., R::Fragment(Qualifier::Ends(_))] => whole,
+            whole => whole,
+        };
         matches!(
-            path,
+            whole,
             [R::LoftSeam(_)] | [R::LoftWall(_), R::AtStrut(_) | R::AtFacing(..)]
         )
     };
