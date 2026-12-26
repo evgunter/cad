@@ -1,0 +1,681 @@
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index cf0934825..1297a1e32 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -6086,3 +6086,16 @@ mod tests {
+         );
+     }
+ }
++
++#[cfg(test)]
++#[path = "review_11739/edge_draw.rs"]
++mod edge_draw;
++#[cfg(test)]
++#[path = "review_11739/doors.rs"]
++mod doors;
++#[cfg(test)]
++#[path = "review_11739/bodies.rs"]
++mod bodies;
++#[cfg(test)]
++#[path = "review_11739/sided.rs"]
++mod sided;
+diff --git a/crates/step-import/src/review_11739/bodies.rs b/crates/step-import/src/review_11739/bodies.rs
+new file mode 100644
+index 000000000..6d788ba6b
+--- /dev/null
++++ b/crates/step-import/src/review_11739/bodies.rs
+@@ -0,0 +1,155 @@
++// Review probe: native bodies, exported at several stated uncertainties and read back, on both trees.
++#![allow(clippy::all, clippy::pedantic, dead_code)]
++use super::edge_draw::Rng;
++use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, Vec3};
++use profile::{Profile, SketchPlane, test_support::bulge_loop};
++use sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
++use topo::AtRestBody;
++type Pts = Vec<(Point2<f64>, f64)>;
++fn turn(c: f64, angle: f64) -> PathLeg<f64> { PathLeg::Turn { axis: RevolveAxis { origin: Point2::new(c, 0.0), dir: Vec2::new(0.0, c.signum()) }, angle } }
++fn about(pts: Pts, how: Revolution<f64>, upright: bool, tol: Tol) -> Result<AtRestBody<f64>, String> {
++    let plane = if upright { SketchPlane::from_frame(RigidMotion::rotation(UnitVec3::exact_x(), core::f64::consts::FRAC_PI_2).unwrap()) } else { SketchPlane::xy() };
++    let p = Profile::new(plane, vec![bulge_loop(pts)]).validate(tol).map_err(|e| format!("profile {e:?}"))?;
++    revolve(&p, RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, how, tol).map(|b| b.body).map_err(|e| format!("revolve {e:?}"))
++}
++fn swept(section: Pts, legs: &[PathLeg<f64>], tol: Tol) -> Result<AtRestBody<f64>, String> {
++    let p = Profile::new(SketchPlane::xy(), vec![bulge_loop(section)]).validate(tol).map_err(|e| format!("profile {e:?}"))?;
++    path_sweep(&p, legs, tol).map(|b| b.body).map_err(|e| format!("sweep {e:?}"))
++}
++/// A closed polygon with some corners filleted tangent.
++fn filleted(corners: &[(f64, f64)], g: &mut Rng, p_fillet: f64, keep: impl Fn(usize) -> bool) -> Pts {
++    let n = corners.len(); let mut out = Vec::new();
++    for i in 0..n {
++        let (a, b, c) = (corners[(i + n - 1) % n], corners[i], corners[(i + 1) % n]);
++        let (b2, u, w) = (Point2::new(b.0, b.1), Vec2::new(a.0 - b.0, a.1 - b.1), Vec2::new(c.0 - b.0, c.1 - b.1));
++        let (lu, lw) = (u.norm(), w.norm()); let (u, w) = (u * (1.0 / lu), w * (1.0 / lw));
++        let inner = u.dot(w).clamp(-1.0, 1.0).acos(); let turn = core::f64::consts::PI - inner;
++        let cross = -u.x * w.y + u.y * w.x; // sign of the turn from (a→b) to (b→c)
++        if keep(i) || g.u() > p_fillet || turn < 0.05 { out.push((b2, 0.0)); continue }
++        let top = if g.u() < 0.3 { 0.4999 } else { 0.4 }; let cut = g.r(0.1, top) * lu.min(lw);
++        out.push((b2 + u * cut, (turn / 4.0).tan() * if cross > 0.0 { 1.0 } else { -1.0 }));
++        out.push((b2 + w * cut, 0.0));
++    }
++    out
++}
++fn meridian(g: &mut Rng) -> Pts {
++    // up the outside, down the inside: cylinders, cones, planes, with tangent fillets between
++    let n = 2 + g.k(4); let mut c = Vec::new(); let base = if g.u() < 0.3 { 0.0 } else { g.r(0.2, 1.0) };
++    c.push((base, 0.0));
++    let mut h = 0.0; let mut r = base + g.r(0.3, 1.0);
++    c.push((r, 0.0));
++    for _ in 0..n { match g.k(3) { 0 => { h += g.r(0.2, 0.8); } 1 => { h += g.r(0.2, 0.8); r = (r + g.r(-0.5, 0.5)).max(base + 0.15); } _ => { let to = (r + g.r(-0.5, 0.5)).max(base + 0.15); if (to - r).abs() < 0.05 { h += 0.3 } else { r = to } } } if c.last() != Some(&(r, h)) { c.push((r, h)); } }
++    h += 0.3; c.push((r, h)); c.push((base, h));
++    let m = c.len(); let axis = base == 0.0;
++    filleted(&c, g, 0.7, move |i| axis && (i == 0 || i == m - 1))
++}
++fn circle(r: f64, s: f64) -> Pts { [s, s + core::f64::consts::PI].map(|a| (Point2::new(r * a.cos(), r * a.sin()), 1.0)).to_vec() }
++fn legs(g: &mut Rng, reach: f64) -> Vec<PathLeg<f64>> {
++    let n = 2 + g.k(3); let mut last = 0.0f64; let mut out = Vec::new();
++    for _ in 0..n {
++        if g.u() < 0.35 { out.push(PathLeg::Line { length: g.r(0.05, 1.0) }); continue }
++        let mut ring = reach * g.r(1.2, 8.0) * g.sign();
++        if last != 0.0 && g.u() < 0.3 { ring = last * (1.0 + 10f64.powf(g.r(-9.0, -2.0))) }
++        last = ring; out.push(turn(ring, g.r(0.1, 1.5)));
++    }
++    out
++}
++pub fn body(i: u64, tol: Tol) -> (&'static str, Result<AtRestBody<f64>, String>) {
++    let mut g = Rng(i.wrapping_mul(0xA24B_AED4_963E_E407) ^ 0x77);
++    let unite = |a: Result<AtRestBody<f64>, String>, b: Result<AtRestBody<f64>, String>| -> Result<AtRestBody<f64>, String> {
++        match topo::union(&a?, &b?, tol) { Ok(topo::BooleanResult::Body(b)) => Ok(topo::test_support::finished("u", b.body.into_body(), tol)), Ok(_) => Err("union: no body".into()), Err(e) => Err(format!("union {e:?}")) }
++    };
++    match i % 6 {
++        0 => ("pipe", { let r = g.r(0.05, 0.5); let l = legs(&mut g, r); swept(circle(r, g.r(0.0, 6.0)), &l, tol) }),
++        1 => ("bar", { let n = 3 + g.k(5); let t = g.r(0.0, 6.0); let r = g.r(0.1, 0.4);
++            let c: Vec<_> = (0..n).map(|k| { let a = t + 6.283185307 * k as f64 / n as f64; (r * a.cos(), r * a.sin()) }).collect();
++            let s = filleted(&c, &mut g, 0.4, |_| false); let l = legs(&mut g, r); swept(s, &l, tol) }),
++        2 | 3 => ("turned", { let m = meridian(&mut g); about(m, Revolution::Full, false, tol) }),
++        4 => ("turned part way", { let m = meridian(&mut g); let a = g.r(0.3, 5.5); about(m, Revolution::Partial(a), false, tol) }),
++        _ => { let r = g.r(0.1, 0.4); let ring = r * g.r(1.4, 6.0); let bend = swept(circle(r, g.r(0.0, 6.0)), &[turn(ring, g.r(0.3, 1.2))], tol);
++            match g.k(3) {
++                0 => ("ball on a bend", { let back = g.r(0.0, 0.6) * r; let big = r.hypot(back);
++                    let c = -back; unite(bend, about(vec![(Point2::new(0.0, c - big), 1f64.min((core::f64::consts::PI / 4.0).tan())), (Point2::new(0.0, c + big), 0.0)], Revolution::Full, true, tol)) }),
++                1 => ("flare on a bend", { let f = g.r(0.3, 1.5) * r;
++                    unite(bend, about(vec![(Point2::new(0.0, -f), 0.0), (Point2::new(r + f, -f), -(core::f64::consts::PI / 8.0).tan()), (Point2::new(r, 0.0), 0.0), (Point2::new(0.0, 0.0), 0.0)], Revolution::Full, true, tol)) }),
++                _ => ("taper on a bend", { let w = r * g.r(0.3, 2.5); let l = g.r(0.2, 1.0);
++                    unite(bend, about(vec![(Point2::new(0.0, -l), 0.0), (Point2::new(w, -l), 0.0), (Point2::new(r, 0.0), 0.0), (Point2::new(0.0, 0.0), 0.0)], Revolution::Full, true, tol)) }),
++            } }
++    }
++}
++fn vol(b: &AtRestBody<f64>, tol: Tol) -> f64 { b.measure(topo::test_support::pinned_resolution::<f64>(tol)).map(|m| m.enclosure.volume).unwrap_or(f64::NAN) }
++#[test]
++fn bodies() {
++    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
++    let tol = Tol::witness(); let (from, n) = (get("PROBE_FROM", 0), get("PROBE_N", 200));
++    std::panic::set_hook(Box::new(|_| {}));
++    let next = std::sync::atomic::AtomicU64::new(from); let lines = std::sync::Mutex::new(Vec::new());
++    std::thread::scope(|s| for _ in 0..2 { s.spawn(|| loop {
++        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= from + n { break }
++        let got = std::panic::catch_unwind(|| body(i, tol));
++        let (name, b) = match got { Ok((n, Ok(b))) => (n, b), Ok((n, Err(e))) => { lines.lock().unwrap().push((i, format!("{i}\t{n}\tNATIVE\t{}", e.chars().take(90).collect::<String>()))); continue } Err(_) => { lines.lock().unwrap().push((i, format!("{i}\t?\tNATIVE\tpanic"))); continue } };
++        let want = vol(&b, tol);
++        for w in [1.0, 100.0, 1e4] {
++            let o = step_export::StepOptions { uncertainty_m: Some(w * tol.eps()), ..Default::default() };
++            let line = match step_export::step_string(&b, &o, tol) {
++                Err(e) => format!("EXPORT {e:?}").chars().take(120).collect(),
++                Ok(text) => match std::panic::catch_unwind(|| crate::import_step(&text, &crate::ImportOptions::default(), tol)) {
++                    Err(_) => "PANIC".into(),
++                    Ok(Err(e)) => format!("ERR\t{}", e.render().replace(['\n', '\t'], " ")),
++                    Ok(Ok(crate::StepImport::Solid { body, .. })) => { let v = vol(&body, tol); let far = (v - want).abs() / want; format!("OK\t{}\t{:.12}\tfaces {} edges {}", if far < 1e-9_f64.max(w * tol.eps() * 1e3) { "same" } else { "VOLUME MOVED" }, v, body.faces().count(), body.edges().count()) }
++                    Ok(Ok(_)) => "OK other".into(),
++                },
++            };
++            lines.lock().unwrap().push((i, format!("{i}\t{name}\t{w:e}\t{line}")));
++        }
++    }); });
++    let mut l = lines.into_inner().unwrap(); l.sort();
++    std::fs::write(std::env::var("PROBE_OUT").unwrap(), l.into_iter().map(|x| x.1 + "\n").collect::<String>()).unwrap();
++}
++/// One bend of a round rod, exported: PROBE_OUT gets the text the folded files are made from.
++#[test]
++fn one_bend() {
++    let tol = Tol::witness();
++    let b = swept(circle(0.2, 0.0), &[turn(1.0, 0.5), turn(1.0, 0.5)], tol).unwrap();
++    std::fs::write(std::env::var("PROBE_OUT").unwrap(), step_export::step_string(&b, &step_export::StepOptions::default(), tol).unwrap()).unwrap();
++}
++/// Imports each file named in PROBE_STEP (separated by commas) and says what came of it.
++#[test]
++fn read_step() {
++    let tol = Tol::witness();
++    for f in std::env::var("PROBE_STEP").unwrap().split(',') {
++        let text = std::fs::read_to_string(f).unwrap();
++        let said = match std::panic::catch_unwind(|| crate::import_step(&text, &crate::ImportOptions::default(), tol)) {
++            Err(_) => "PANIC".into(),
++            Ok(Err(e)) => format!("ERR {}", e.render().replace(['\n', '\t'], " ")),
++            Ok(Ok(crate::StepImport::Solid { body, .. })) => format!("OK volume {:e} faces {} edges {}", vol(&body, tol), body.faces().count(), body.edges().count()),
++            Ok(Ok(_)) => "OK other".into(),
++        };
++        println!("{}: {said}", f.rsplit('/').next().unwrap());
++    }
++}
++/// A bar whose section has two tangent arcs of nearly one radius, exported and read back.
++#[test]
++fn near_arcs() {
++    let tol = Tol::witness();
++    for d in [3e-8, 1e-7, 1e-6, 1e-5, 1e-4] { for legs in [vec![PathLeg::Line { length: 1.0 }], vec![turn(-3.0, 0.7)]] {
++        let (r, b) = (1.0, 0.5f64); let at = Vec2::new(b.cos(), b.sin()); let c = at * (r - (r + d));
++        let end = Point2::new(c.x + (r + d) * 1f64.cos(), c.y + (r + d) * 1f64.sin()); let bulge = (0.125f64).tan();
++        let sec: Pts = vec![(Point2::new(r, 0.0), bulge), (Point2::new(at.x, at.y), bulge), (end, 0.0), (Point2::new(0.1, 0.1), 0.0)];
++        let body = match swept(sec, &legs, tol) { Ok(b) => b, Err(e) => { println!("NA d={d:e} native {}", e.chars().take(120).collect::<String>()); continue } };
++        let want = vol(&body, tol);
++        for w in [1.0, 30.0, 1e3, 1e5] {
++            let o = step_export::StepOptions { uncertainty_m: Some(w * tol.eps()), ..Default::default() };
++            let text = step_export::step_string(&body, &o, tol).unwrap();
++            let said = match crate::import_step(&text, &crate::ImportOptions::default(), tol) { Err(e) => format!("ERR {}", e.render().replace('\n', " ").chars().take(260).collect::<String>()), Ok(crate::StepImport::Solid { body, .. }) => format!("OK moved {:.1e}", (vol(&body, tol) - want).abs()), _ => "OK other".into() };
++            println!("NA d={d:e} legs={} file={w}: {said}", if matches!(legs[0], PathLeg::Line { .. }) { "straight" } else { "bend" });
++        }
++    } }
++}
++/// A turned body of two cones on one axis, exported: two_cones.py leans one of them.
++#[test]
++fn two_cones() {
++    let tol = Tol::witness();
++    let b = about(vec![(Point2::new(0.0, 0.0), 0.0), (Point2::new(0.4, 0.0), 0.0), (Point2::new(0.7, 0.5), 0.0), (Point2::new(0.3, 1.0), 0.0), (Point2::new(0.0, 1.0), 0.0)], Revolution::Full, false, tol).unwrap();
++    std::fs::write(std::env::var("PROBE_OUT").unwrap(), step_export::step_string(&b, &step_export::StepOptions::default(), tol).unwrap()).unwrap();
++}
+diff --git a/crates/step-import/src/review_11739/doors.rs b/crates/step-import/src/review_11739/doors.rs
+new file mode 100644
+index 000000000..39a0d3bbd
+--- /dev/null
++++ b/crates/step-import/src/review_11739/doors.rs
+@@ -0,0 +1,33 @@
++// Review probe: every geom-brep answer the Boolean's glue reads of a pair, in bits, on both trees.
++#![allow(clippy::all, clippy::pedantic, dead_code)]
++use super::edge_draw::*;
++use super::*;
++use geom_core::Tol;
++fn hash(s: &str) -> u64 { s.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)) }
++#[test]
++fn doors() {
++    use std::fmt::Write;
++    let n: u64 = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(100_000);
++    let band = geom_core::Band::linear(Tol::witness()).unwrap();
++    let mut out = String::new();
++    let mut counts = std::collections::BTreeMap::<String, usize>::new();
++    for i in 0..n {
++        let Some((c, a, b)) = try_case(i, None) else { continue };
++        let at = c.spec.carrier.eval(c.spec.t0);
++        let h = Vec3::new(0.7, 0.7, 0.7);
++        let reach = geom_brep::ExtentBall::of_box(at - h, at + h);
++        for (x, y) in [(&a, &b), (&b, &a)] {
++            let l = format!("{:?}", geom_brep::tangent_locus(x, y, reach, band));
++            let p = format!("{:?}", geom_brep::coaxial_tangent(x, y, geom_core::test_support::fixture_lever(1.0), band));
++            let s = format!("{:?}", geom_brep::coaxial_touch_sites(x, y));
++            let kinds = (geom_brep::tangent_locus_kinds(x.kind(), y.kind()), geom_brep::coaxial_tangent_kinds(x.kind(), y.kind()));
++            for (d, t) in [("line", &l), ("circle", &p)] {
++                let head: String = t.chars().take(12).collect();
++                *counts.entry(format!("{d} {head}")).or_default() += 1;
++            }
++            writeln!(out, "{i} {} {:x} {:x} {:x} {kinds:?}", c.name, hash(&l), hash(&p), hash(&s)).unwrap();
++        }
++    }
++    std::fs::write(std::env::var("PROBE_OUT").unwrap(), out).unwrap();
++    println!("{counts:#?}");
++}
+diff --git a/crates/step-import/src/review_11739/edge_draw.rs b/crates/step-import/src/review_11739/edge_draw.rs
+new file mode 100644
+index 000000000..c9e4cef98
+--- /dev/null
++++ b/crates/step-import/src/review_11739/edge_draw.rs
+@@ -0,0 +1,332 @@
++// Review probe: one draw of posed walls and printed edges, put to `analytic_pair`.
++// Included by build.rs as a test module on both trees, so both answer the same cases.
++#![allow(clippy::all, clippy::pedantic, dead_code)]
++use super::*;
++use geom::{ConeSlope, Frame, Radius, RingTorus};
++use geom_core::{RigidMotion, Size, Tol, UnitVec3};
++
++pub struct Rng(pub u64);
++impl Rng {
++    pub fn u(&mut self) -> f64 {
++        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        z ^= z >> 31;
++        (z >> 11) as f64 / (1u64 << 53) as f64
++    }
++    pub fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    pub fn k(&mut self, n: usize) -> usize { ((self.u() * n as f64) as usize).min(n - 1) }
++    pub fn sign(&mut self) -> f64 { if self.u() < 0.5 { -1.0 } else { 1.0 } }
++}
++pub type V = Vec3<f64>;
++pub fn v(x: f64, y: f64, z: f64) -> V { Vec3::new(x, y, z) }
++pub fn pt(a: V) -> Point3<f64> { Point3::origin() + a }
++
++/// A wall as numbers, so it can be moved.
++#[derive(Clone, Copy, Debug)]
++pub enum W { Pl, Cy(f64), Co(f64), Sp(f64), To(f64, f64) }
++#[derive(Clone, Copy, Debug)]
++pub struct Wall { pub w: W, pub o: V, pub z: V }
++impl Wall {
++    pub fn surface(&self) -> Surface<f64> {
++        let tol = Tol::witness();
++        let z = UnitVec3::squared(self.z);
++        let (x, _) = z.orthonormal_basis();
++        let frame = Frame::of_motion(&RigidMotion::squared_about_stated(pt(self.o), z, x));
++        match self.w {
++            W::Pl => Surface::Plane { frame },
++            W::Cy(r) => Surface::Cylinder { frame, radius: Radius::fixture(r, tol) },
++            W::Co(h) => Surface::Cone { frame, slope: ConeSlope::fixture_half_angle(h) },
++            W::Sp(r) => Surface::Sphere { frame, radius: Radius::fixture(r, tol) },
++            W::To(a, r) => Surface::Torus { frame, ring: RingTorus::fixture(a, r, tol) },
++        }
++    }
++    /// Signed distance (exact but for a cone near its apex) and unit normal.
++    pub fn sd(&self, p: V) -> (f64, V) {
++        let z = self.z.normalize();
++        let d = p - self.o;
++        let h = d.dot(z);
++        let rad = d - z * h;
++        let rho = rad.norm();
++        let e = if rho > 0.0 { rad * (1.0 / rho) } else { v(0.0, 0.0, 0.0) };
++        match self.w {
++            W::Pl => (h, z),
++            W::Cy(r) => (rho - r, e),
++            W::Sp(r) => (d.norm() - r, d.normalize()),
++            W::Co(a) => {
++                let s = if h >= 0.0 { 1.0 } else { -1.0 };
++                (rho * a.cos() - h.abs() * a.sin(), e * a.cos() - z * (s * a.sin()))
++            }
++            W::To(r0, r) => {
++                let q = e * (rho - r0) + z * h;
++                (q.norm() - r, q.normalize())
++            }
++        }
++    }
++}
++#[derive(Clone, Copy, Debug)]
++pub enum Print { L(V, V), C(V, V, f64) }
++
++fn rod_line(at: V, z: V) -> Print { Print::L(at, z) }
++const Z: V = V { x: 0.0, y: 0.0, z: 1.0 };
++const X: V = V { x: 1.0, y: 0.0, z: 0.0 };
++const O: V = V { x: 0.0, y: 0.0, z: 0.0 };
++fn w(w: W, o: V, z: V) -> Wall { Wall { w, o, z } }
++
++pub const KINDS: usize = 26;
++/// An exact pose: two walls and the curve they share there.
++pub fn pose(k: usize, g: &mut Rng) -> (&'static str, Wall, Wall, Print) {
++    let r = g.r(0.05, 1.0);
++    let q = g.r(0.05, 1.0);
++    let bend = |ring: f64, az: f64, t: f64| {
++        let d = v(az.cos(), az.sin(), 0.0);
++        w(W::To(ring, t), d * ring, Z.cross(d))
++    };
++    let ring = |g: &mut Rng, t: f64| t * g.r(1.2, 8.0);
++    let c = |h: f64, rad: f64| Print::C(Z * h, Z, rad);
++    match k {
++        0 => ("plane-cyl", w(W::Pl, X * r + Z, X), w(W::Cy(r), O, Z), Print::L(X * r, Z)),
++        1 => ("cyl-cyl ext", w(W::Cy(r), O, Z), w(W::Cy(q), X * (r + q), Z), Print::L(X * r, Z)),
++        2 => ("cyl-cyl int", w(W::Cy(r), O, Z), w(W::Cy(r + q), X * -q, Z * -1.0), Print::L(X * r, Z)),
++        3 => ("cyl-sph", w(W::Cy(r), O, Z), w(W::Sp(r), Z * q, Z), c(q, r)),
++        4 => { let a = ring(g, r); let s = g.sign();
++               ("plane-torus", w(W::Pl, Z * (s * r), Z), w(W::To(a, r), O, Z), c(s * r, a)) }
++        5 => { let a = ring(g, r); let h = g.r(-0.8, 0.8); let d = a.hypot(h);
++               // the ball at height h, touching the tube from inside the hole or holding it
++               let s = g.sign(); let rad = d + s * r;
++               let dir = v(a, 0.0, -h) * (1.0 / d);
++               let p = Z * h + dir * rad;
++               ("sph-torus", w(W::Sp(rad), Z * h, Z), w(W::To(a, r), O, Z), c(p.z, p.x)) }
++        6 => { let a = ring(g, r); let s = g.sign();
++               ("cyl-torus", w(W::Cy(a + s * r), O, Z), w(W::To(a, r), O, Z), c(0.0, a + s * r)) }
++        7 => { let a = 2.0 + r + q; let th = g.r(0.0, 6.28); let (s2, c2) = th.sin_cos();
++               let inside = g.u() < 0.5 && (r - q).abs() > 0.05;
++               let d = if inside { r - q } else { r + q };
++               let b = a + d * c2;
++               ("torus-torus coax", w(W::To(a, r), O, Z), w(W::To(b, q), Z * (d * s2), Z), c(r * s2, a + r * c2)) }
++        8 => { let h = g.r(0.1, 1.2); let l = g.r(0.3, 2.0);
++               ("cone-sph", w(W::Co(h), O, Z * g.sign()), w(W::Sp(l * h.sin()), Z * l, Z), c(l * h.cos().powi(2), l * h.sin() * h.cos())) }
++        9 => { let h = g.r(0.1, 1.2); let l = g.r(0.8, 3.0); let s = g.sign();
++               let t = g.r(0.05, 0.6) * l * h.sin() * if s < 0.0 { 0.9 } else { 1.0 };
++               let foot = (l * h.sin(), l * h.cos());
++               let ctr = (foot.0 + s * t * h.cos(), foot.1 - s * t * h.sin());
++               if ctr.0 > t * 1.05 {
++                 ("cone-torus", w(W::Co(h), O, Z * g.sign()), w(W::To(ctr.0, t), Z * ctr.1, Z), c(foot.1, foot.0))
++               } else {
++                 ("cone-sph", w(W::Co(h), O, Z), w(W::Sp(l * h.sin()), Z * l, Z), c(l * h.cos().powi(2), l * h.sin() * h.cos())) } }
++        10 => ("leg cyl-bend", w(W::Cy(r), Z * -2.0, Z), bend(ring(g, r), g.r(0.0, 6.28), r), c(0.0, r)),
++        11 => { let a = ring(g, r); ("leg bend-bend", bend(a, 0.0, r), bend(ring(g, r), g.r(0.0, 6.28), r), c(0.0, r)) }
++        12 => { let a = ring(g, r); let near = 1.0 + g.sign() * 10f64.powf(g.r(-9.0, -2.0)) ;
++               ("leg near-equal bends", bend(a, 0.0, r), bend(a * near, 0.0, r), c(0.0, r)) }
++        13 => ("leg ball-bend", w(W::Sp(r), O, Z), bend(ring(g, r), 0.3, r), c(0.0, r)),
++        14 => { let h = g.r(-0.9, 0.9); ("joint ball-bend", w(W::Sp(r.hypot(h)), Z * h, Z), bend(ring(g, r), 0.3, r), c(0.0, r)) }
++        15 => { let h = g.r(0.05, 1.2); ("joint taper", w(W::Co(h), Z * (-r / h.tan()), Z), bend(ring(g, r), 0.3, r), c(0.0, r)) }
++        16 => { let s = if q > 1.3 * r * 0.5 && r > q * 1.1 { g.sign() } else { 1.0 };
++               let a = r + s * q; if s > 0.0 || a > q * 1.05 {
++               ("flare touch", bend(ring(g, r), 0.0, r), w(W::To(a, q), O, Z), c(0.0, r)) } else {
++               ("flare touch", bend(ring(g, r), 0.0, r), w(W::To(r + q, q), O, Z), c(0.0, r)) } }
++        17 => { let q = q.min(1.2 * r); let th: f64 = g.r(-1.2, 1.2); let (s2, c2) = th.sin_cos();
++               ("flare cross", bend(ring(g, r), 0.0, r), w(W::To(r + q * c2, q), Z * (q * s2), Z), c(0.0, r)) }
++        18 => { let h = g.r(0.1, 1.2); ("plane-cone", w(W::Pl, Z * 0.4, X), w(W::Co(h), O, v(h.tan(), 0.0, 1.0)), Print::L(O, Z)) }
++        19 => { let h = g.r(0.1, 1.2); let s = g.sign(); ("cyl-cone", w(W::Cy(q), X * (s * q), Z), w(W::Co(h), O, v(h.tan(), 0.0, 1.0)), Print::L(O, Z)) }
++        20 => { let h = g.r(0.1, 1.2); let j = g.r(0.1, 1.2); let s = g.sign(); let u = g.sign();
++               ("cone-cone ruling", w(W::Co(h), O, v(h.tan(), 0.0, 1.0)), w(W::Co(j), Z * g.r(-2.0, 2.0), v(s * j.tan(), 0.0, 1.0) * u), Print::L(O, Z)) }
++        21 => { let h = g.r(0.1, 1.2); let j = g.r(0.1, 1.2); let a = r / h.tan(); let b = r / j.tan();
++               if g.u() < 0.5 { ("coax cones", w(W::Co(h), Z * -a, Z), w(W::Co(j), Z * b, Z * -1.0), c(0.0, r)) }
++               else if (h - j).abs() > 0.02 { ("coax cones", w(W::Co(h), Z * -a, Z), w(W::Co(j), Z * -b, Z), c(0.0, r)) }
++               else { ("coax cones", w(W::Co(h), Z * -a, Z), w(W::Co(h), Z * a, Z * -1.0), c(0.0, r)) } }
++        22 => { // two cones about square axes that touch along two rulings
++               let h = g.r(0.3, 1.2); let s = g.sign();
++               let d = v(h.sin() * s, 0.0, h.cos());
++               ("cones two rulings", w(W::Co(h), O, Z), w(W::Co(core::f64::consts::FRAC_PI_2 - h), O, X), Print::L(O, d)) }
++        23 => { // a ring in a wedge touching both nappes
++               let h = g.r(0.4, 1.2); let l = g.r(0.8, 3.0); let t = l * h.cos();
++               let s = g.sign();
++               if l > t * 1.05 { ("cone-torus both nappes", w(W::Co(h), O, Z), w(W::To(l, t), O, Z), c(s * l * h.sin() * h.cos(), l * h.sin().powi(2))) }
++               else { ("coax cones", w(W::Co(0.7), Z * -1.0, Z), w(W::Co(0.7), Z, Z * -1.0), c(0.0, 0.7f64.tan())) } }
++        24 => ("near-equal cyl int", w(W::Cy(r), O, Z), { let d = 10f64.powf(g.r(-8.0, -2.0)); w(W::Cy(r + d), X * -d, Z) }, Print::L(X * r, Z)),
++        // one surface stated twice, or two that differ by a few ε (asked for by PROBE_KIND alone)
++        26 => ("twin cyl, line", w(W::Cy(r), O, Z), w(W::Cy(r), O, Z), Print::L(X * r, Z)),
++        27 => ("twin cyl, circle", w(W::Cy(r), O, Z), w(W::Cy(r), O, Z), c(0.3, r)),
++        28 => { let h = g.r(0.1, 1.2); ("twin cone, ruling", w(W::Co(h), O, v(h.tan(), 0.0, 1.0)), w(W::Co(h), O, v(h.tan(), 0.0, 1.0)), Print::L(O, Z)) }
++        29 => { let h = g.r(0.1, 1.2); ("twin cone, circle", w(W::Co(h), O, Z), w(W::Co(h), O, Z), c(r / h.tan(), r)) }
++        30 => { let a = ring(g, r); ("twin torus, round the tube", bend(a, 0.0, r), bend(a, 0.0, r), c(0.0, r)) }
++        31 => { let a = ring(g, r); ("twin torus, round the axis", w(W::To(a, r), O, Z), w(W::To(a, r), O, Z), c(0.0, a + r)) }
++        32 => ("twin ball", w(W::Sp(r), O, Z), w(W::Sp(r), O, Z), c(0.0, r)),
++        33 => { let d = Tol::witness().eps() * 10f64.powf(g.r(-1.0, 2.0)); ("cyl touching its twin", w(W::Cy(r), O, Z), w(W::Cy(r + d), X * -d, Z), Print::L(X * r, Z)) }
++        34 => { let a = ring(g, r); let d = Tol::witness().eps() * 10f64.powf(g.r(-1.0, 2.0)); ("bend touching its twin", bend(a, 0.0, r), bend(a + d, 0.0, r), c(0.0, r)) }
++        35 => { let a = 1.0 + r + q; let d = Tol::witness().eps() * 10f64.powf(g.r(-1.0, 2.0)); ("torus touching its twin", w(W::To(a, r), O, Z), w(W::To(a - d, r + d), O, Z), c(0.0, a + r)) }
++        _ => { let a = 1.0 + r + q; let d = 10f64.powf(g.r(-8.0, -2.0));
++               ("near-equal coax tori", w(W::To(a, r), O, Z), w(W::To(a - d, r + d), O, Z), c(0.0, a + r)) }
++    }
++}
++/// Two profiles' crossings in the meridian half plane, or in a cross-section: where walls near
++/// a tangent pose really cross, found by walking off the shared curve along wall `a`.
++pub fn crossings(a: &Wall, b: &Wall, on: Print, span: f64) -> Vec<Print> {
++    // Walk along a, square to the curve, from the curve's own point.
++    let (p0, dir) = match on { Print::L(o, d) => (o, d.normalize()), Print::C(o, z, r) => { let (x, y) = UnitVec3::squared(z).orthonormal_basis(); (o + x * r, y) } };
++    let mut out = Vec::new();
++    for s in [1.0, -1.0] {
++        let step = |p: V, h: f64| { let n = a.sd(p).1; let t = dir.cross(n).normalize(); let mut p = p + t * (s * h);
++            for _ in 0..3 { let (d, n) = a.sd(p); p = p - n * d; } p };
++        // geometric steps off the curve
++        let mut h = span * 1e-7; let mut p = p0; let mut last = b.sd(p).0;
++        { let (d, n) = a.sd(p); p = p - n * d; last = b.sd(p).0; }
++        for _ in 0..400 {
++            let q = step(p, h); let now = b.sd(q).0;
++            if now * last < 0.0 {
++                let (mut lo, mut hi) = (0.0, h);
++                for _ in 0..60 { let m = 0.5 * (lo + hi); if b.sd(step(p, m)).0 * last > 0.0 { lo = m } else { hi = m } }
++                let c = step(p, 0.5 * (lo + hi));
++                out.push(match on { Print::L(_, d) => Print::L(c, d), Print::C(o, z, _) => { let u = z.normalize(); let h = (c - o).dot(u); let ctr = o + u * h; Print::C(ctr, z, (c - ctr).norm()) } });
++                break;
++            }
++            last = now; p = q; h *= 1.07;
++            if (p - p0).norm() > span { break; }
++        }
++    }
++    out
++}
++pub struct Case { pub name: String, pub a: Wall, pub b: Wall, pub base: Print, pub spec: EdgeSpec, pub eps_in: f64, pub m: f64, pub how: usize, pub which: usize }
++fn rot(p: V, axis: V, th: f64) -> V { let k = axis.normalize(); let (s, c) = th.sin_cos(); p * c + k.cross(p) * s + k * (k.dot(p) * (1.0 - c)) }
++pub fn case(seed: u64, only: Option<usize>) -> Case {
++    let eps = Tol::witness().eps();
++    let mut g = Rng(seed.wrapping_mul(0x1234_5678_9ABC_DEF1) ^ 0x55);
++    let k = only.unwrap_or(seed as usize % KINDS);
++    let (name, a, mut b, base) = pose(k, &mut g);
++    let m = if g.u() < 0.2 { 0.0 } else { g.sign() * 10f64.powf(g.r(-1.0, 5.0)) };
++    let how = g.k(3);
++    let d = m * eps;
++    match how {
++        0 => { let u = [X, Z, v(0.0, 1.0, 0.0), v(0.6, 0.48, 0.64)][g.k(4)]; b.o = b.o + u * d; }
++        1 => { let u = v(g.r(-1.0, 1.0), g.r(-1.0, 1.0), 0.0); let n = b.z.cross(u + Z * 0.1); b.z = rot(b.z, n, d); }
++        _ => { b.w = match b.w { W::Cy(r) => W::Cy(r + d), W::Co(h) => W::Co(h + d), W::Sp(r) => W::Sp(r + d), W::To(a, r) => if g.u() < 0.5 { W::To(a + d, r) } else { W::To(a, r + d) }, W::Pl => { b.o = b.o + b.z.normalize() * d; W::Pl } } }
++    }
++    if std::env::var("PROBE_TWICE").is_ok() { // a second move of up to 2 ε in place, tilt and size at once
++        let e = 2.0 * eps; b.o = b.o + v(g.r(-e, e), g.r(-e, e), g.r(-e, e)); b.z = rot(b.z, b.z.cross(v(0.3, 0.5, 0.7)), g.r(-e, e));
++        b.w = match b.w { W::Cy(r) => W::Cy(r + g.r(-e, e)), W::Co(h) => W::Co(h + g.r(-e, e)), W::Sp(r) => W::Sp(r + g.r(-e, e)), W::To(a, r) => W::To(a + g.r(-e, e), r + g.r(-e, e)), W::Pl => W::Pl };
++    }
++    // what is printed: the shared curve, a real crossing beside it, midway, or leaning
++    let mut print = base; let mut which = g.k(5);
++    if which == 1 || which == 2 {
++        let cr = crossings(&a, &b, base, 0.3);
++        if cr.is_empty() { which = 0 } else {
++            let c = cr[g.k(cr.len())];
++            print = if which == 1 { c } else { match (base, c) {
++                (Print::L(o, d), Print::L(q, _)) => Print::L((o + q) * 0.5, d),
++                (Print::C(o, z, r), Print::C(q, _, s)) => Print::C((o + q) * 0.5, z, 0.5 * (r + s)), _ => base } };
++        }
++    }
++    let far = g.sign() * 10f64.powf(g.r(-1.0, 4.0)) * eps;
++    if which == 3 { print = match print { Print::L(o, d) => Print::L(o + v(0.7, 0.7, 0.0) * far, d), Print::C(o, z, r) => Print::C(o + Z * far, z, r + far * 0.3) } }
++    if which == 4 { print = match print { Print::L(o, d) => Print::L(o, d + v(0.3, 0.9, 0.0) * far), Print::C(o, z, r) => Print::C(o, z + v(0.5, 0.2, 0.0) * far, r) } }
++    // a rigid placement of the whole
++    let ax = v(g.r(-1.0, 1.0), g.r(-1.0, 1.0), g.r(-1.0, 1.0)); let th = g.r(0.0, 3.0); let t = v(g.r(-3.0, 3.0), g.r(-3.0, 3.0), g.r(-3.0, 3.0));
++    let still = g.u() < 0.3;
++    let mv = |p: V| if still { p } else { rot(p, ax, th) + t };
++    let md = |p: V| if still { p } else { rot(p, ax, th) };
++    let mw = |q: Wall| Wall { w: q.w, o: mv(q.o), z: md(q.z) };
++    let base = match base { Print::L(o, d) => Print::L(mv(o), md(d)), Print::C(o, z, r) => Print::C(mv(o), md(z), r) };
++    let (carrier, t0, t1) = match print {
++        Print::L(o, d) => { let s = g.r(0.2, 1.0); let l = [1e-3, 0.3, 2.0][g.k(3)];
++            (Curve3::Line(geom::Line { origin: pt(mv(o)), dir: UnitVec3::squared(md(d)) }), s, s + l) }
++        Print::C(o, z, r) => { let s = g.r(-3.0, 3.0); let l = [1e-3, 0.5, 3.14, 6.28, core::f64::consts::TAU][g.k(5)];
++            let z = md(z); let (x, _) = UnitVec3::squared(z).orthonormal_basis();
++            (Curve3::circle(pt(mv(o)), z.normalize(), Size::fixture(r), x), s, s + l) }
++    };
++    let eps_in = eps * [1.0, 1.0, 30.0, 1000.0, 1e5][g.k(5)];
++    let spec = EdgeSpec { start: 1, end: 2, carrier, t0, t1, reversed: false, curve: None };
++    Case { name: name.to_owned(), a: mw(a), b: mw(b), base, spec, eps_in, m, how, which }
++}
++/// What the walls do about a built curve: how far it stands off either, and the angle they meet at.
++/// The point of `c` beside the printed `p`; a built curve keeps its own parameter, so none is shared.
++pub fn beside(c: &Curve3<f64>, p: Point3<f64>, t: f64) -> Point3<f64> {
++    match c {
++        Curve3::Line(l) => l.foot(p),
++        Curve3::Circle(_) => { let (x, y, z) = (c.eval(0.0), c.eval(2.0), c.eval(4.0));
++            let n = (y - x).cross(z - x).normalize(); let whole = c.mid_point(0.0, core::f64::consts::TAU); let ctr = x + (whole - x) * 0.5;
++            let d = p - ctr; let d = d - n * d.dot(n); ctr + d.normalize() * (x - ctr).norm() }
++        // the nearest of a dense sample over the curve's own span, twice refined
++        Curve3::Nurbs(n) => { let (a, b) = n.domain(); let (mut lo, mut hi) = (a, b); let mut best = a;
++            for _ in 0..5 { let h = (hi - lo) / 400.0; best = (0..=400).map(|i| lo + h * i as f64).min_by(|x, y| c.eval(*x).distance(p).total_cmp(&c.eval(*y).distance(p))).unwrap(); lo = (best - h).max(a); hi = (best + h).min(b); }
++            c.eval(best) }
++        _ => c.eval(t),
++    }
++}
++pub fn truth(a: &Wall, b: &Wall, c: &Curve3<f64>, print: &Curve3<f64>, t0: f64, t1: f64) -> (f64, f64, f64) {
++    let (mut off, mut lo, mut hi) = (0.0f64, f64::INFINITY, 0.0f64);
++    for i in 0..=24 {
++        let t = t0 + (t1 - t0) * i as f64 / 24.0; let p = beside(c, print.eval(t), t) - Point3::origin();
++        let ((da, na), (db, nb)) = (a.sd(p), b.sd(p));
++        off = off.max(da.abs()).max(db.abs());
++        let s = na.cross(nb).norm(); lo = lo.min(s); hi = hi.max(s);
++    }
++    (off, lo, hi)
++}
++pub fn ask(c: &Case, flip: bool) -> Result<(Description, Curve3<f64>), StepImportError> {
++    let tol = Tol::witness();
++    let eps_band = geom_core::Band::linear(tol).unwrap();
++    let file = FileBand::new(c.eps_in, tol).unwrap();
++    let (a, b) = (c.a.surface(), c.b.surface());
++    let region = geom_brep::Reach::of_span(&c.spec.carrier, (c.spec.t0, c.spec.t1)).unwrap();
++    let extent = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
++    let mut unread = Unread::of(7, file);
++    let walls = if flip { (&b, &a) } else { (&a, &b) };
++    analytic_pair(&c.spec, walls, &region, extent, eps_band, &mut unread)
++        .map_err(|e| unread.or(e))
++        .map(|ch| (ch.description, ch.carrier.unwrap()))
++}
++pub fn say(d: &Description) -> &'static str { match d { Description::Intersection => "Intersection", Description::Tangent => "Tangent", Description::SharedRow => "SharedRow", _ => "Other" } }
++
++#[test]
++fn draw() {
++    use std::io::Write;
++    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
++    let (from, n) = (get("PROBE_FROM", 0), get("PROBE_N", 2000));
++    let only = std::env::var("PROBE_KIND").ok().and_then(|s| s.parse().ok());
++    let lines = std::sync::Mutex::new(std::io::BufWriter::new(std::fs::File::create(std::env::var("PROBE_OUT").unwrap()).unwrap()));
++    let next = std::sync::atomic::AtomicU64::new(from);
++    std::thread::scope(|s| for _ in 0..get("PROBE_T", 2) { s.spawn(|| loop {
++        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if i >= from + n { break }
++        let Some((c, _, _)) = try_case(i, only) else { continue };
++        for flip in [false, true] {
++            let t = std::time::Instant::now();
++            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ask(&c, flip)));
++            let res = match got {
++                Err(_) => "PANIC".to_owned(),
++                Ok(Err(e)) => { let d = format!("{e:?}"); let kind: String = d.chars().take_while(|c| c.is_alphanumeric()).collect(); format!("ERR\t{kind}\t{}", e.render().replace(['\n', '\t'], " ")) }
++                Ok(Ok((d, k))) => {
++                    let (off, lo, hi) = truth(&c.a, &c.b, &k, &c.spec.carrier, c.spec.t0, c.spec.t1);
++                    let at = |t: f64| beside(&k, c.spec.carrier.eval(t), t); let (x, y) = (at(c.spec.t0), at(0.5 * (c.spec.t0 + c.spec.t1)));
++                    let far = (0..=16).map(|i| { let t = c.spec.t0 + (c.spec.t1 - c.spec.t0) * i as f64 / 16.0; at(t).distance(c.spec.carrier.eval(t)) }).fold(0.0, f64::max);
++                    format!("OK\t{}\t{:?}\toff={off:.2e} sin={lo:.2e}..{hi:.2e} moved={far:.2e}\t{:.13} {:.13} {:.13} {:.13} {:.13} {:.13}", say(&d), k.kind(), x.x, x.y, x.z, y.x, y.y, y.z) }
++            };
++            { let mut o = lines.lock().unwrap(); writeln!(o, "{i}\t{}\t{}\tm={:.3e} how={} print={} in={:.0e} len={:.3}\t{res}\t{}ms", flip as u8, c.name, c.m, c.how, c.which, c.eps_in, c.spec.t1 - c.spec.t0, t.elapsed().as_millis()).unwrap(); o.flush().unwrap(); }
++        }
++    }); });
++}
++
++/// A ring in a cone's wedge, touching neither nappe: `g1` (ε) off the nappe that the edge is on and
++/// `g2` off the other, in a file `w` times less exact than the run. What is the edge told?
++#[test]
++fn other_nappe() {
++    let eps = Tol::witness().eps();
++    let (h, l) = (0.7f64, 1.5f64);
++    let t = l * h.cos();
++    for (g1, g2, wide) in [(0.0, 3.0, 1.0), (100.0, 3.0, 1000.0), (100.0, -3.0, 1000.0), (100.0, 0.0, 1000.0), (100.0, 100.0, 1000.0), (3.0, 0.0, 1.0), (3.0, 0.0, 1000.0), (40.0, 0.0, 1.0), (40.0, 3.0, 1.0)] {
++        // gap to nappe ± = l cos h ∓ z sin h − t
++        let dz = -(g1 - g2) * 0.5 * eps / h.sin(); let dt = -(g1 + g2) * 0.5 * eps;
++        let a = Wall { w: W::Co(h), o: O, z: Z }; let b = Wall { w: W::To(l, t + dt), o: Z * dz, z: Z };
++        let c = Curve3::circle(pt(Z * (l * h.sin() * h.cos())), Z, Size::fixture(l * h.sin().powi(2)), X);
++        let spec = EdgeSpec { start: 1, end: 2, carrier: c, t0: 0.0, t1: 1.0, reversed: false, curve: None };
++        let k = Case { name: String::new(), a, b, base: Print::L(O, Z), spec, eps_in: wide * eps, m: 0.0, how: 0, which: 0 };
++        let got = match ask(&k, false) { Ok((d, c)) => format!("OK {} {:?}", say(&d), truth(&a, &b, &c, &k.spec.carrier, 0.0, 1.0)), Err(e) => format!("ERR {}", e.render().replace('\n', " ")) };
++        println!("g1={g1} g2={g2} file={wide}: {got}");
++    }
++}
++/// `case`, or none where the move leaves a wall that is no wall (a radius below nothing).
++pub fn try_case(i: u64, only: Option<usize>) -> Option<(Case, Surface<f64>, Surface<f64>)> {
++    static QUIET: std::sync::Once = std::sync::Once::new(); QUIET.call_once(|| if std::env::var("PROBE_LOUD").is_err() { std::panic::set_hook(Box::new(|_| {})) });
++    std::panic::catch_unwind(|| { let c = case(i, only); let (a, b) = (c.a.surface(), c.b.surface()); (c, a, b) }).ok()
++}
+diff --git a/crates/step-import/src/review_11739/folds.py b/crates/step-import/src/review_11739/folds.py
+new file mode 100644
+index 000000000..e14f9c96c
+--- /dev/null
++++ b/crates/step-import/src/review_11739/folds.py
+@@ -0,0 +1,32 @@
++# Makes the folded files from one_bend's export: argv = in.stp outdir
++import sys,math,re
++src=open(sys.argv[1]).read(); out=sys.argv[2]
++def ent(n): return re.search(rf'^#{n} = .*$',src,re.M)[0]
++def make(name,ring,unc,kind,ax=1e0):
++    t=src; new=[]; nid=[300]
++    def add(s): nid[0]+=1; new.append(f'#{nid[0]} = {s};'); return f'#{nid[0]}'
++    T2=add(f"TOROIDAL_SURFACE('', {add(chr(65)+'XIS2_PLACEMENT_3D('+repr('')+f', #53, #54, #55)')}, {ring!r}, 0.2)") if False else None
++    pl=add("AXIS2_PLACEMENT_3D('', #53, #54, #55)"); T2=add(f"TOROIDAL_SURFACE('', {pl}, {ring!r}, 0.2)")
++    oe=lambda e,s: add(f"ORIENTED_EDGE('', *, *, {e}, .{s}.)")
++    face=lambda es,srf,s: add(f"ADVANCED_FACE('', ({add('FACE_OUTER_BOUND('+repr('')+', '+add('EDGE_LOOP('+repr('')+', ('+', '.join(es)+'))')+', .T.)')}), {srf}, .{s}.)")
++    if kind=='sleeve':
++        e64=add("EDGE_CURVE('', #35, #9, #63, .T.)"); e72=add("EDGE_CURVE('', #33, #7, #71, .T.)")
++        lo=[oe('#48','F')],[oe('#41','F')]; loV=('#33','#35'); extra=[]
++    else:
++        th=0.5; c,s=math.cos(th),math.sin(th); P=lambda x,z: add(f"CARTESIAN_POINT('', ({x!r}, 0.0, {z!r}))")
++        a=add(f"VERTEX_POINT('', {P(1-1.2*c,1.2*s)})"); b=add(f"VERTEX_POINT('', {P(1-.8*c,.8*s)})")
++        D=lambda x,y,z: add(f"DIRECTION('', ({x!r}, {y!r}, {z!r}))"); C=P(1-c,s); n=D(s,0.0,c)
++        k1=add(f"CIRCLE('', {add(f'AXIS2_PLACEMENT_3D({chr(39)*2}, {C}, {n}, {D(-c,0.0,s)})')}, 0.2)"); k2=add(f"CIRCLE('', {add(f'AXIS2_PLACEMENT_3D({chr(39)*2}, {C}, {n}, {D(c,0.0,-s)})')}, 0.2)")
++        e41=add(f"EDGE_CURVE('', {a}, {b}, {k1}, .T.)"); e48=add(f"EDGE_CURVE('', {b}, {a}, {k2}, .T.)")
++        e64=add(f"EDGE_CURVE('', {b}, #9, #63, .T.)"); e72=add(f"EDGE_CURVE('', {a}, #7, #71, .T.)")
++        lo=[oe(e48,'F')],[oe(e41,'F')]
++        disc=add(f"PLANE('', {add(f'AXIS2_PLACEMENT_3D({chr(39)*2}, {C}, {n}, {D(c,0.0,-s)})')})")
++        extra=[face([oe(e41,'T'),oe(e48,'T')],disc,'T'),'#52']
++    g1=face([oe(e72,'F'),lo[0][0],oe(e64,'T'),oe('#22','T')],T2,'F'); g2=face([oe(e64,'F'),lo[1][0],oe(e72,'T'),oe('#15','T')],T2,'F')
++    t=t.replace("CLOSED_SHELL('', (#26, #52, #76, #83))",f"CLOSED_SHELL('', ({', '.join(extra+['#76','#83',g1,g2])}))")
++    t=t.replace('LENGTH_MEASURE(1.0E-9)',f'LENGTH_MEASURE({unc!r})'.replace('e','E'))
++    t=t.replace('#1 = CART','\n'.join(new)+'\n#1 = CART',1)
++    open(f'{out}/{name}.stp','w').write(t)
++for k in ('sleeve','fin'):
++    for d in (0.0,0.3e-9,5e-9,1e-6):
++        for u in (1e-9,1e-4): make(f'{k}_d{d:g}_in{u:g}',1.0+d,u,k)
+diff --git a/crates/step-import/src/review_11739/sided.rs b/crates/step-import/src/review_11739/sided.rs
+new file mode 100644
+index 000000000..fc055958d
+--- /dev/null
++++ b/crates/step-import/src/review_11739/sided.rs
+@@ -0,0 +1,78 @@
++// Review probe (PR tree only): each curve that reads, checked against the two whole walls by dense sampling.
++#![allow(clippy::all, clippy::pedantic, dead_code)]
++use super::edge_draw::*;
++use super::*;
++use geom_brep::{Beside, Meeting};
++use geom_core::{Tol, UnitVec3};
++/// Points of a wall: rulings run `l` either way from the axis point beside `at`.
++fn points(w: &Wall, at: V, l: f64, n: usize) -> Vec<V> {
++    let z = w.z.normalize();
++    let (x, y) = UnitVec3::squared(w.z).orthonormal_basis();
++    let h0 = (at - w.o).dot(z);
++    let mut out = Vec::new();
++    for i in 0..n { let u = core::f64::consts::TAU * i as f64 / n as f64; let e = x * u.cos() + y * u.sin();
++        for j in 0..=n { let s = -1.0 + 2.0 * j as f64 / n as f64;
++            out.push(match w.w {
++                W::Pl => { let c = at - z * (at - w.o).dot(z); c + e * (l * (0.5 + 0.5 * s)) }
++                W::Cy(r) => w.o + z * (h0 + l * s) + e * r,
++                W::Co(a) => { let h = h0 + l * s; w.o + z * h + e * (h * a.tan()) }
++                W::Sp(r) => { let t = s * 1.5707963; w.o + (e * t.cos() + z * t.sin()) * r }
++                W::To(a, r) => { let t = s * 3.1415926; w.o + e * (a + r * t.cos()) + z * (r * t.sin()) }
++            }); } }
++    out
++}
++#[test]
++fn sided() {
++    let n: u64 = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(20_000);
++    let tol = Tol::witness(); let eps = tol.eps();
++    let band = geom_core::Band::linear(tol).unwrap();
++    let mut tally = std::collections::BTreeMap::<String, (usize, f64, f64, usize)>::new();
++    let mut worst = Vec::new();
++    for i in 0..n {
++        let Some((c, a, b)) = try_case(i, None) else { continue };
++        let near = c.spec.carrier.mid_point(c.spec.t0, c.spec.t1);
++        let l = 1.0;
++        let h = Vec3::new(l, l, l);
++        let reach = geom_brep::ExtentBall::of_box(near - h, near + h);
++        let whole = joint_circle(&c.spec);
++        let s0 = whole.carrier.eval(whole.t0);
++        let beside = Beside { center: s0 + (whole.carrier.mid_point(whole.t0, whole.t1) - s0) * 0.5, line: c.spec.carrier.as_line(), middle: near };
++        for (p, q, wp, wq) in [(&a, &b, c.a, c.b), (&b, &a, c.b, c.a)] {
++            for s in geom_brep::shared_curves(p, q, &beside, reach, geom_core::test_support::fixture_lever(4.0)) {
++                let Ok(Some((curve, meeting))) = s.read(band) else { continue };
++                // the curve listed and the curve read
++                let (t0, t1) = match &curve { Curve3::Line(_) => { let l = curve.as_line().unwrap(); let t = (near - l.origin).dot(l.dir.get()); (t - 1.0, t + 1.0) } _ => (0.0, 6.2831853) };
++                let (off, lo, hi) = truth(&wp, &wq, &curve, &curve, t0, t1);
++                let listed = (0..=12).map(|i| { let p = curve.eval(t0 + (t1 - t0) * i as f64 / 12.0) - Point3::origin();
++                    match s.curve() { Curve3::Line(k) => k.distance(Point3::origin() + p), Curve3::Circle(k) => { let f = k.frame(); let d = Point3::origin() + p - f.origin(); let h = d.dot(f.axis()); ((d - f.axis() * h).norm() - k.radius()).hypot(h) } _ => f64::NAN } }).fold(0.0, f64::max);
++                // sides, of either wall against the other
++                let mut wrong = 0.0f64;
++                if matches!(meeting, Meeting::Sided | Meeting::SidedBeside) {
++                    let at = near - Point3::origin();
++                    for (one, two) in [(wp, wq), (wq, wp)] {
++                        let (mut under, mut over) = (0.0f64, 0.0f64);
++                        for x in points(&one, at, l, 90) {
++                            if meeting == Meeting::SidedBeside {
++                                // on the nappe that the curve is on
++                                let cone = if matches!(wp.w, W::Co(_)) { wp } else { wq };
++                                let side = |x: V| (x - cone.o).dot(cone.z) > 0.0;
++                                if side(x) != side(curve.eval(0.0) - Point3::origin()) { continue }
++                            }
++                            let d = two.sd(x).0; under = under.max(-d); over = over.max(d);
++                        }
++                        wrong = wrong.max(under.min(over));
++                    }
++                }
++                let key = format!("{:?} {:?} {}{}", s.kind(), meeting, c.name, if s.as_printed() { " (as printed)" } else { "" });
++                let e = tally.entry(key.clone()).or_insert((0, 0.0, 0.0, 0));
++                e.0 += 1; e.1 = e.1.max(off / eps); e.2 = e.2.max(wrong / eps);
++                if listed > 3.0 * eps { e.3 += 1 }
++                let bad_angle = match meeting { Meeting::Crossing => hi < 1e-9, _ => hi > 1e-2 };
++                if off > 1.6 * eps || wrong > 2.0 * eps || listed > 3.0 * eps || bad_angle { worst.push(format!("{i} {key} m={:.2e} how={} off={:.2}ε wrong={:.2}ε listed={:.2}ε sin={lo:.1e}..{hi:.1e}", c.m, c.how, off / eps, wrong / eps, listed / eps)); }
++            }
++        }
++    }
++    for (k, v) in &tally { println!("{:6} off≤{:.2}ε wrongside≤{:.2}ε listed-elsewhere={}  {k}", v.0, v.1, v.2, v.3); }
++    println!("--- {} flagged", worst.len());
++    for w in worst.iter().take(60) { println!("{w}"); }
++}
