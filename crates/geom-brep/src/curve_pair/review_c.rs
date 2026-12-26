@@ -22,7 +22,7 @@ fn dss(a: (P, P), b: (P, P)) -> (f64, f64) {
     let c = da[0] * db[1] - da[1] * db[0];
     if c != 0.0 {
         let (u, v) = ((w[0] * db[1] - w[1] * db[0]) / c, (w[0] * da[1] - w[1] * da[0]) / c);
-        if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) { let d = dist(at(a, u), at(b, v)); if d < 1e-13 { return (d, u); } }
+        if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) { let d = dps(at(a, u), b); if d < 1e-13 { return (d, u); } }
     }
     [(dps(a.0, b), 0.0), (dps(a.1, b), 1.0), (dps(b.0, a), foot(a, b.0)), (dps(b.1, a), foot(a, b.1))]
         .into_iter().min_by(|x, y| x.0.total_cmp(&y.0)).unwrap()
