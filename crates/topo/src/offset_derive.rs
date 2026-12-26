@@ -3591,31 +3591,39 @@ mod branches {
         }
     }
 
-    /// **A marched section's component is ranked by the same reading.** The
-    /// ellipse and the circle above, listed as components, turned about the
-    /// ellipse's axis as the old edge is. Red where the gaps are ranked: the
-    /// circle.
+    /// **A marched section's component is ranked by the same reading.** An
+    /// ellipse and a unit circle beside it as components, and a point on the
+    /// ellipse's major axis off its centre, where the foot's search stops at
+    /// the far vertex. The circle is farther off than the ellipse and nearer
+    /// than that gap. Red where the gaps are ranked: the circle.
     #[test]
     fn a_component_whose_foot_is_not_found_is_ranked_by_what_is_shown() {
         let band = Band::linear(Tol::witness()).expect("the witness band");
-        let (middle, up) = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_z());
-        let hub = middle - Vec3::unit_x() * 0.01;
-        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
-            geom::Frame::new(hub, up, Vec3::unit_x()),
-            geom_core::Size::fixture(2.0),
-            geom_core::Size::fixture(1.0),
-        ));
-        let frame = geom::Frame::new(hub, up, Vec3::unit_x());
-        let flat = geom::Surface::Plane { frame };
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let size = geom_core::Size::fixture;
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(frame, size(2.0), size(1.0)));
         let radius = geom::Radius::fixture(1.0, Tol::witness());
-        let post = geom::Surface::Cylinder { frame, radius };
+        let walls = (
+            &geom::Surface::Plane { frame },
+            &geom::Surface::Cylinder { frame, radius },
+        );
+        let at = (Point3::new(-0.37, 0.0, 0.0), -Vec3::unit_y());
         let listed = |c: &Curve3<f64>| {
             geom_brep::CarriedComponent::closed_loop(c, [true, true]).expect("a loop")
         };
-        for (order, right) in [([&circle(1.5), &ellipse], 1), ([&ellipse, &circle(1.5)], 0)] {
-            let components = order.map(listed);
-            let at = (middle, Vec3::unit_y());
-            let got = continuing_at(&components, (&flat, &post), at, band).expect("decided");
+        let (near, beside) = (listed(&ellipse), listed(&circle(1.4)));
+        let gap = |c: &geom_brep::CarriedComponent<f64>| {
+            super::passes_nearest(c.carrier(), c.span(), at.0, band).1
+        };
+        assert!(
+            gap(&near) > gap(&beside),
+            "the search finds no foot of the ellipse, or the row shows nothing"
+        );
+        for (components, right) in [
+            ([near.clone(), beside.clone()], 0),
+            ([beside.clone(), near.clone()], 1),
+        ] {
+            let got = continuing_at(&components, walls, at, band).expect("decided");
             assert!(matches!(got, Ok((i, false)) if i == right), "{got:?}");
         }
     }
