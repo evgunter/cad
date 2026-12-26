@@ -8,6 +8,7 @@ priority: P1
 cost: H
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 branch: repeat/one-fillet
+pr: 11378
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2 *Fillet* and
