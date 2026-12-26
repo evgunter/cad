@@ -1270,27 +1270,15 @@ pub(crate) fn transient_disc<T: Real>(cap: SurfaceKey) -> FaceSurface<T> {
     }
 }
 
-/// The ends a swept one-segment loop left, read by [`lay_lamina`] and
-/// [`full_turn_hole`].
-pub(crate) trait TurnKept {
-    /// The far rim's plus half, kept by the loop the turn was built in.
-    fn far_kept(&self) -> HalfEdgeKey;
-    /// The near rim's plus half, in the wall.
-    fn near_in_wall(&self) -> HalfEdgeKey;
-    /// The face holding the near rim's minus half, which a hole's near cap
-    /// consumes.
+/// A swept one-segment loop's result, read by [`full_turn_hole`]: the
+/// face holding its near rim's minus half, which the hole's near cap
+/// consumes.
+pub(crate) trait NearFace {
+    /// The face holding the near rim's minus half.
     fn near_face(&self) -> FaceKey;
 }
 
-impl TurnKept for FullTurn {
-    fn far_kept(&self) -> HalfEdgeKey {
-        self.far_kept
-    }
-
-    fn near_in_wall(&self) -> HalfEdgeKey {
-        self.near_in_wall
-    }
-
+impl NearFace for FullTurn {
     fn near_face(&self) -> FaceKey {
         self.near_face
     }
@@ -1314,7 +1302,7 @@ pub(crate) fn full_turn_hole<T, R, S, E>(
 ) -> Result<(R, S), E>
 where
     T: Decide + topo::AtRestPolicy,
-    R: TurnKept,
+    R: NearFace,
     E: From<EulerOpError>,
 {
     let (ring, _) = plant_hole_ring(body, anchor, far, tol)?;
@@ -1912,20 +1900,24 @@ pub(crate) struct Lamina<R> {
 ///
 /// An operator's refusal, or `full_turn`'s.
 #[allow(clippy::too_many_arguments)] // the sweep's fixed context
-pub(crate) fn lay_lamina<T, S, K, R, E>(
+pub(crate) fn lay_lamina<T, S, R, E>(
     body: &mut Body<T>,
     place: RigidMotion<T>,
     loops: &[&[S]],
     points: &[Vec<Point3<T>>],
     far: impl Fn(usize) -> Point3<T>,
     start_cap: FaceSurface<T>,
-    mut full_turn: impl FnMut(&mut Body<T>, usize, topo::LoopKey, FaceSurface<T>) -> Result<(K, R), E>,
+    mut full_turn: impl FnMut(
+        &mut Body<T>,
+        usize,
+        topo::LoopKey,
+        FaceSurface<T>,
+    ) -> Result<(FullTurn, R), E>,
     tol: Tol,
 ) -> Result<Lamina<R>, E>
 where
     T: Decide + topo::AtRestPolicy,
     S: SweptChord<T>,
-    K: TurnKept,
     E: From<EulerOpError>,
 {
     let start_of = |body: &Body<T>, he: HalfEdgeKey| {
@@ -1940,10 +1932,10 @@ where
     let (seed, start_face, anchor) = if profile::validate::is_full_turn(outer) {
         let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
         let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
-        hes.push(vec![turn.near_in_wall()]);
-        verts.push(vec![start_of(body, turn.near_in_wall())]);
+        hes.push(vec![turn.near_in_wall]);
+        verts.push(vec![start_of(body, turn.near_in_wall)]);
         early[0] = Some(swept);
-        (seed, turn.near_face(), turn.far_kept())
+        (seed, turn.near_face, turn.far_kept)
     } else {
         let seed = body.mvfs(points[0][0], geom_brep::FaceSense::ALONG)?;
         let chain = build_chain(
@@ -1968,8 +1960,8 @@ where
                 full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
                     full_turn(b, li, ring, disc)
                 })?;
-            hes.push(vec![turn.near_in_wall()]);
-            verts.push(vec![start_of(body, turn.near_in_wall())]);
+            hes.push(vec![turn.near_in_wall]);
+            verts.push(vec![start_of(body, turn.near_in_wall)]);
             early[li] = Some(swept);
             continue;
         }

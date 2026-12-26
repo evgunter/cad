@@ -2879,7 +2879,8 @@ fn stated_knots<T: SpanLocate>(
 ///
 /// **A wall interpolates its sections' points** ([`one_weight`]), and no
 /// joint between an arc's pieces is a crease of it: a segment has one
-/// wall. `curves` are the section curves the strips were made compatible
+/// wall, but for a loop of one side, whose wall closes on itself and is cut
+/// in the middle ([`halved`]). `curves` are the section curves the strips were made compatible
 /// from, `[section][loop][segment]`. The v parameters are read off the
 /// compatible strips.
 ///
@@ -2926,6 +2927,8 @@ pub(crate) fn body_walls<T: SpanLocate>(
             let whole_turn = lp.len() > 1
                 && (0..lp[0].len())
                     .any(|s| lp.iter().filter(|strip| strip[s].side().is_some()).count() == 1);
+            // One side that closes on itself in every section.
+            let closed = lp.len() == 1;
             lp.iter()
                 .enumerate()
                 .map(|(j, strip)| {
@@ -2942,7 +2945,9 @@ pub(crate) fn body_walls<T: SpanLocate>(
                                 .map(|(s, held)| {
                                     let raw = [&curves[s][l][j], &curves[s + 1][l][j]];
                                     let degrees = &section_degrees(curves, l, j)[s..s + 2];
-                                    one_weight(&slab_rows(raw, held)?, degrees, EXACT_WALL_DEGREE)
+                                    let rows = slab_rows(raw, held)?;
+                                    let held = one_weight(&rows, degrees, EXACT_WALL_DEGREE)?;
+                                    if closed { halved(held) } else { Ok(held) }
                                 })
                                 .collect::<Result<Option<Vec<_>>, _>>()?
                         };
@@ -2963,7 +2968,8 @@ pub(crate) fn body_walls<T: SpanLocate>(
                         None
                     } else {
                         let degrees = section_degrees(curves, l, j);
-                        one_weight_within(&rows, &degrees, EXACT_WALL_DEGREE, &spread)?
+                        let held = one_weight_within(&rows, &degrees, EXACT_WALL_DEGREE, &spread)?;
+                        if closed { halved(held)? } else { held }
                     };
                     let rows = held.as_deref().unwrap_or(&rows);
                     skin_with(rows, v_degree, &params, stated.as_ref()).map(|w| vec![Arc::new(w)])
@@ -2972,6 +2978,35 @@ pub(crate) fn body_walls<T: SpanLocate>(
         })
         .collect::<Result<_, _>>()?;
     Ok((walls, params))
+}
+
+/// **The rows of a wall that closes on itself, with a joint in the middle of
+/// their knots**, where the loft cuts it in two faces (`loft`'s
+/// `sub_arc_walls`): the same curves, and the same weights as each other. No
+/// join reads a section that runs round such a wall, or crosses its seam
+/// (`work/lathe/a-join-does-not-read-a-spline-wall-that-closes-on-itself.md`).
+///
+/// # Errors
+///
+/// [`SkinError::KnotAlgebra`] where the knot is refused.
+fn halved<T: SpanLocate>(
+    rows: Option<Vec<NurbsCurve3<T>>>,
+) -> Result<Option<Vec<NurbsCurve3<T>>>, SkinError> {
+    let Some(rows) = rows else { return Ok(None) };
+    rows.iter()
+        .map(|row| {
+            let knots = row.knot_values().structure();
+            let there = (knots
+                .multiplicities()
+                .iter()
+                .zip(row.knot_values().breakpoint_values().into_iter().flatten()))
+            .find_map(|(&m, at)| (at == 0.5).then_some(m))
+            .unwrap_or(0);
+            row.insert_knot(0.5, row.degree().saturating_sub(there))
+                .map_err(|e| SkinError::KnotAlgebra(Built::new(e)))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
 }
 
 /// **A slab's two rows, made compatible with each other alone**: `raw` what

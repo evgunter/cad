@@ -189,7 +189,9 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// between struts `j` and `j + 1` ([`Self::struts`]), sub-arcs along
     /// the segment, slabs in stacking order. A segment is one wall however
     /// wide its arcs, so a lofted circle is as many walls as its author
-    /// drew arcs. Only a wall that is not held over one weight
+    /// drew arcs, but for a circle drawn as one arc: its wall closes on
+    /// itself, and is cut in the middle (`crate::skin::halved`). Otherwise
+    /// only a wall that is not held over one weight
     /// (`crate::skin::body_walls` names the kinds) is cut, at every C⁰ knot
     /// its skinned surface carries in `u`: the joints between the sub-arcs
     /// that an arc wider than the ceiling is written in
@@ -219,8 +221,9 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// `joints[l][j][q][s]` is the seam between segment `j`'s
     /// sub-arc walls `q` and `q + 1` across slab `s`, wall `q`'s `u = 1`
     /// boundary iso and wall `q + 1`'s `u = 0`. It is a crease in general.
-    /// Empty for a segment of one wall, which every segment held over one
-    /// weight is ([`Self::side_faces`]);
+    /// In a circle drawn as one arc it is smooth, the wall's own column.
+    /// Empty for a segment of one wall, which every other segment held over
+    /// one weight is ([`Self::side_faces`]);
     /// `None` where the segment is held flat in the slab, its joints
     /// one point in both sections.
     pub joint_edges: Vec<Vec<Vec<Vec<Option<EdgeRun>>>>>,
@@ -1622,37 +1625,6 @@ fn hinge_at_rest<T: Decide + topo::AtRestPolicy>(
     })
 }
 
-/// The ends of a one-segment loop's sweep through every slab
-/// ([`crate::swept::TurnKept`]).
-struct SlabEnds {
-    far_kept: topo::HalfEdgeKey,
-    near_in_wall: topo::HalfEdgeKey,
-    near_face: FaceKey,
-}
-
-impl crate::swept::TurnKept for SlabEnds {
-    fn far_kept(&self) -> topo::HalfEdgeKey {
-        self.far_kept
-    }
-
-    fn near_in_wall(&self) -> topo::HalfEdgeKey {
-        self.near_in_wall
-    }
-
-    fn near_face(&self) -> FaceKey {
-        self.near_face
-    }
-}
-
-/// What that sweep minted between its ends, in stacking order: each slab's
-/// wall, its strut (`None` where the slab pins the loop's vertex) and the
-/// rim on each section slabs meet at, the two caps' the first and the last.
-struct SlabTurn {
-    walls: Vec<FaceKey>,
-    struts: Vec<Option<EdgeKey>>,
-    rims: Vec<EdgeKey>,
-}
-
 /// Assembles the loft BODY from its skinned geometry (module docs),
 /// over sections the stacking door has already accepted.
 ///
@@ -1805,12 +1777,6 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 .collect()
         })
         .collect();
-    let rim_spec = |i: usize, li: usize, j: usize, q_from| {
-        let RimPiece::Side(side) = &rims_at[i][li][j] else {
-            unreachable!("a loop of one wall has its whole turn on every section")
-        };
-        placed_segment_spec(side, places[i].frame(), q_from, tol)
-    };
     let wall_surface = |li: usize, j: usize, s: usize| FaceSurface::New {
         surface: Surface::Nurbs(Arc::clone(&walls[li][j][s])),
         // The skinned chart's normal points out of the material
@@ -1822,8 +1788,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // (`swept::lay_lamina`): the seed face's chain is minted at the
     // BOTTOM vertices and survives as the TOP cap after the sweep; the
     // mef'd close face is the bottom cap, its loop reversed so the
-    // outward normal opposes stacking. A one-segment loop is swept
-    // whole there, where its full turn is one wall. ----
+    // outward normal opposes stacking. Every loop is cut into two
+    // segments or more (module docs), so none is swept whole. ----
     // One surgery scope for the whole assembly: the tier-1
     // postcondition is this door's, paid once over the finished body
     // (`topo::surgery`), and the tier-2 check below subsumes it.
@@ -1833,88 +1799,20 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
         sense: geom_brep::FaceSense::ALONG,
     };
-    // A one-segment loop whose full turn is one wall is swept whole here:
-    // its top slab first, then down through the slabs
-    // below, so the face each step opens is the next slab's wall and the
-    // last is the near cap. A slab that pins the loop's vertex has no
-    // strut: its two rims meet at the one vertex.
-    let full_turn = |body: &mut Body<T>,
-                     li: usize,
-                     ring: topo::LoopKey,
-                     near_cap: FaceSurface<T>|
-     -> Result<(SlabEnds, SlabTurn), LoftError> {
-        let point = |b: usize| q_at[at(b)][li][0];
-        let below = |s: usize| match s {
-            0 => near_cap.clone(),
-            s => wall_surface(li, 0, s - 1),
-        };
-        let top = body.mef(
-            MefSite::Lone { r#loop: ring },
-            rim_spec(at(slabs), li, 0, point(slabs)),
-            wall_surface(li, 0, slabs - 1),
-            tol,
-        )?;
-        let mut stack = SlabTurn {
-            walls: Vec::with_capacity(slabs),
-            struts: Vec::with_capacity(slabs),
-            rims: vec![top.edge],
-        };
-        let (mut wall, mut minus) = (top.face, top.he_minus);
-        let mut in_wall = top.he_plus;
-        for s in (0..slabs).rev() {
-            stack.walls.push(wall);
-            let (upper, lower) = (point(s + 1), point(s));
-            let strut = if pinned_at(li, 0, s) {
-                None
-            } else {
-                let strut = body.mev(
-                    MevSite::Fan {
-                        he1: minus,
-                        he2: minus,
-                    },
-                    lower,
-                    EdgeCurveSpec::line_between(upper, lower),
-                    tol,
-                )?;
-                minus = strut.he_minus;
-                Some(strut.edge)
-            };
-            stack.struts.push(strut);
-            let rim = body.mef(
-                MefSite::Chords {
-                    he1: minus,
-                    he2: minus,
-                },
-                rim_spec(at(s), li, 0, lower),
-                below(s),
-                tol,
-            )?;
-            stack.rims.push(rim.edge);
-            (wall, minus, in_wall) = (rim.face, rim.he_minus, rim.he_plus);
-        }
-        stack.walls.reverse();
-        stack.struts.reverse();
-        stack.rims.reverse();
-        let ends = SlabEnds {
-            far_kept: top.he_plus,
-            near_in_wall: in_wall,
-            near_face: wall,
-        };
-        Ok((ends, stack))
-    };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
         &mut body,
         places[0].frame(),
         &lamina_loops,
         &bq,
-        |li| q_at[at(slabs)][li][0],
+        |li| unreachable!("loop {li} is cut in two at least, so it has two segments"),
         bottom_cap,
-        full_turn,
+        |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
+            unreachable!("loop {li} is cut in two at least, so it has two segments")
+        },
         tol,
     )?;
-    let (seed, bottom_face, bases, mut early) =
-        (lamina.seed, lamina.start_face, lamina.hes, lamina.early);
+    let (seed, bottom_face, bases) = (lamina.seed, lamina.start_face, lamina.hes);
     let top_face = seed.face;
 
     // ---- Phases 3–4: per loop, slab after slab, sweep struts and
@@ -1931,15 +1829,6 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // Each piece's rim on each section slabs meet at, `[loop][piece]`.
     let mut rims: Vec<Vec<Vec<Option<EdgeKey>>>> = Vec::with_capacity(bases.len());
     for (li, base) in bases.iter().enumerate() {
-        if let Some(turn) = early[li].take() {
-            let below = |(s, &rim)| (rim, li, 0, s);
-            let interior = &turn.rims[1..slabs];
-            section_rims.extend(interior.iter().enumerate().map(below));
-            rims.push(vec![turn.rims.into_iter().map(Some).collect()]);
-            side_faces.push(vec![turn.walls.into_iter().map(Some).collect()]);
-            seam_edges.push(vec![turn.struts]);
-            continue;
-        }
         let n = walls[li].len();
         // The seed face's half along each piece's rim; `None` where the
         // section gives it a corner, which has none.

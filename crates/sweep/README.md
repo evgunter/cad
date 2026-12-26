@@ -267,7 +267,10 @@ the angles that are one.
   is not smooth by its knots. An arc has none, however wide: it is written
   with one more degree in place of the joints between its rational pieces.
   So a lofted circle is as many walls as its author drew arcs. *Not yet*:
-  two kinds of segment are still cut at every such joint
+  a circle drawn as one arc is two walls, cut in the middle, since no join
+  reads a section that runs round a spline wall closed on itself
+  (`work/lathe/a-join-does-not-read-a-spline-wall-that-closes-on-itself.md`).
+  And two kinds of segment are still cut at every such joint
   (`skin::body_walls`), since as one wall they would lose a body that builds
   today:
   - one whose wall is past the limit of degree, above;
