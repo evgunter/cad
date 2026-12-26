@@ -89,7 +89,8 @@ impl Verb {
     #[must_use]
     pub fn phrase(self) -> &'static str {
         match self {
-            Self::At => "at point",
+            Self::Start => "start at",
+            Self::At => "anchor side at",
             Self::Angle => "head at angle",
             Self::Toward => "head toward",
             Self::Tangent => "continue smoothly",
@@ -111,21 +112,6 @@ impl Verb {
             Self::Ellipse => "ellipse",
             Self::CircleSplit => "split circle",
             Self::Rectangle => "rectangle",
-        }
-    }
-
-    /// **The phrase for a step of the verb written at a tip in `state`**:
-    /// [`Self::phrase`], except where one verb does different things at
-    /// different tips and a phrase true of one would be false of another:
-    /// `at` starts the chain at the entry, and anchors a side a fillet
-    /// opened everywhere else. The verb's own phrase where the tip is not
-    /// known.
-    #[must_use]
-    pub fn phrase_at(self, state: Option<TipState>) -> &'static str {
-        match (self, state) {
-            (Self::At, Some(TipState::Entry)) => "start at",
-            (Self::At, Some(_)) => "anchor side at",
-            (verb, _) => verb.phrase(),
         }
     }
 
@@ -303,10 +289,7 @@ impl Order {
 
     /// The step before, quoted.
     fn before(self) -> Option<Quoted> {
-        let entry = (self.step == 1).then_some(TipState::Entry);
-        // Any tip but the entry says the same of a later step.
-        let state = entry.or(Some(TipState::Open));
-        Some(Quoted(self.after?.phrase_at(state)))
+        Some(Quoted(self.after?.phrase()))
     }
 }
 
@@ -341,7 +324,7 @@ impl fmt::Display for Order {
                 None => Ok(()),
             };
         };
-        let said = Quoted(verb.phrase_at(Some(state)));
+        let said = Quoted(verb.phrase());
         write!(f, " refused at step {step}: {said} ")?;
         if state == TipState::Closed {
             return write!(f, "comes after the step that closes the {}", read.chain());
@@ -395,7 +378,8 @@ impl Close {
                 matches!(state, TipState::ViaArrivalStart | TipState::ArcOntoStart)
                     .then_some(Self::Itself)
             }
-            Verb::At
+            Verb::Start
+            | Verb::At
             | Verb::Tangent
             | Verb::Cusp
             | Verb::Turn
@@ -420,7 +404,7 @@ fn closes(f: &mut fmt::Formatter<'_>, state: TipState) -> fmt::Result {
         return write!(f, "end the last step at {start}");
     }
     let itself: Vec<String> = by(Close::Itself)
-        .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
+        .map(|verb| Quoted(verb.phrase()).to_string())
         .collect();
     if itself.is_empty() {
         let close = Quoted(Verb::CloseTo.phrase());
@@ -510,7 +494,7 @@ impl fmt::Display for Instead {
         }
         let takes: Vec<String> = (state.verbs())
             .filter(|verb| !verb.is_loop_form() && !(path && *verb == Verb::CloseTo))
-            .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
+            .map(|verb| Quoted(verb.phrase()).to_string())
             .collect();
         f.write_str(match (step, verb) {
             (0, _) => "start with ",

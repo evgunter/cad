@@ -153,7 +153,7 @@ fn profile(
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         }),
@@ -185,7 +185,7 @@ fn extrude(
 /// centre, tangent to both.
 fn ear_outline() -> Chain {
     let scalar = |v| Formula::scalar(v).expect("a finite number");
-    Chain::at(len(-EAR_R), len(PIN_Y))
+    Chain::start(len(-EAR_R), len(PIN_Y))
         .toward(scalar(0.0), scalar(-1.0))
         .onto_trace(
             0,
@@ -270,7 +270,7 @@ fn document(tol: Tol) -> Recipe {
         &doc,
         ear.into(),
         outer,
-        vec![about_the_pin(HUB_R)],
+        vec![about_the_pin(HUB_R).into()],
         OnFace::nearest(),
         &EvalOptions::default(),
         &CancelToken::new(),

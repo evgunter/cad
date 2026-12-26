@@ -1731,6 +1731,18 @@ impl crate::spline::SpanLocate for Interval {
         self.point_value()
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         arm.enclosure()
     }
@@ -2008,6 +2020,17 @@ impl KinkJacobian for Interval {
             DInterval::from_bounds(0.0, 0.0),
             self.0.decoration(),
         ))
+    }
+
+    /// NaI unless the gap's slot is the certified point zero. Not the
+    /// entire line, which a zero factor takes back to a clean zero: what
+    /// the slope is unknown of is the form, not this one number.
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap.is_certified() && gap.0.lo() == 0.0 && gap.0.hi() == 0.0 {
+            self
+        } else {
+            Self(DInterval::nai())
+        }
     }
 
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
