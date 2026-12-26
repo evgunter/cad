@@ -66,20 +66,20 @@ fn a_target_on_an_oblique_departure_ray_is_a_line_at_both_scalars() {
         // A right triangle: the leg on the ray, a quarter turn, home.
         let q = Point2::new(p.x - len * dy / n, p.y + len * dx / n);
         let tail = [Step::LineTo(Target::Point(q)), Step::LineTo(Target::Start)];
-        let at = Step::Start(Point2::new(0.0, 0.0));
+        let start = Step::Start(Point2::new(0.0, 0.0));
         let toward = Step::Toward { dx, dy };
         for (verb, steps) in [
             (
                 "arc_to(End)",
                 [
-                    at,
+                    start,
                     toward,
                     Step::ArcTo(ArcData::End {
                         target: Target::Point(p),
                     }),
                 ],
             ),
-            ("arc_onto", [at, Step::ArcOnto(Target::Point(p)), toward]),
+            ("arc_onto", [start, Step::ArcOnto(Target::Point(p)), toward]),
         ] {
             let steps = [steps.as_slice(), &tail].concat();
             let what = format!(

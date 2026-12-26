@@ -5861,17 +5861,17 @@ mod tests {
     /// zero-length leg, and the round-2 reviewer's filleted chain both
     /// ways.
     fn hand_lists() -> Vec<Vec<Option<Step<f64>>>> {
-        let at = Some(Step::Start(Point2::new(0.0, 0.0)));
+        let start = Some(Step::Start(Point2::new(0.0, 0.0)));
         let l = |x: f64, y: f64| Some(line_to(x, y));
         let close = Some(Step::LineTo(Target::Start));
         let mut swapped: Vec<Option<Step<f64>>> = filleted_chain().into_iter().map(Some).collect();
         swapped.swap(1, 2);
         vec![
             // The last leg lands on the start by its point, not by `Start`.
-            vec![at, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
+            vec![start, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
             // ... and a trailing fillet, its next side not written.
             vec![
-                at,
+                start,
                 l(0.03, 0.0),
                 l(0.03, 0.02),
                 Some(Step::Tangent),
@@ -5879,7 +5879,7 @@ mod tests {
             ],
             // A blank row past the first refusal.
             vec![
-                at,
+                start,
                 Some(Step::Fillet { radius: 0.004 }),
                 l(0.03, 0.0),
                 None,
@@ -5888,7 +5888,7 @@ mod tests {
             ],
             // A zero-length leg, then a blank row.
             vec![
-                at,
+                start,
                 l(0.03, 0.0),
                 l(0.03, 0.0),
                 None,
@@ -5897,7 +5897,7 @@ mod tests {
                 close,
             ],
             // A crossing: the box's corners in bow-tie order.
-            vec![at, l(0.03, 0.02), l(0.03, 0.0), l(0.0, 0.02), close],
+            vec![start, l(0.03, 0.02), l(0.03, 0.0), l(0.0, 0.02), close],
             filleted_chain().into_iter().map(Some).collect(),
             swapped,
         ]

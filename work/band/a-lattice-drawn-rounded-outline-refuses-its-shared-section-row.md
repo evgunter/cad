@@ -16,7 +16,7 @@ Found while rendering PR 6520 (`band/closed-mixed-chain`, head
 `4b913f5c9a`) for Ev. The rounded rectangle of
 `crates/sweep/tests/band_closed_mixed_chain.rs` (`[−1, 1] × [−0.6, 0.6]`,
 corner radius 0.3, 0.5 thick) was drawn the way a user writes it through
-`pncad`: `Open.at(..).line_to(..)`, then `.tangent().tangent_arc_to(..)`
+`pncad`: `start(..).line_to(..)`, then `.tangent().tangent_arc_to(..)`
 and `.tangent().line(len)` around the outline, closing on
 `Start.arrives_tangent()` (`docs/renders/band-2026-11/scenes.rs`,
 `rounded_rect`). The lattice puts some of its vertices a few ulps off

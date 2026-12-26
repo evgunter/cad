@@ -161,16 +161,14 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
 /// **Every entry verb installs the guide** — the census that keeps the
 /// per-arm convention honest.
 ///
-/// The guide reaches a chain through its core, and only an ENTRY row
-/// mints a core, so exactly the entry rows install it. That is three
-/// hand-written `adopt(guide())` calls today, and a fourth row added
-/// later that mints a core and forgets one would not fail loudly: it
-/// would elaborate under a fresh RECORDING guide, selecting structure
-/// freely while its caller believed it was guided. The driver checks
-/// that invariant directly — a guide no row took is still `Guided` in
-/// its hand after step 0 — and this row is what runs the check across
-/// the whole entry vocabulary instead of on whichever verb a fixture
-/// happened to start with.
+/// The guide reaches a chain through its core, so each row that mints a
+/// core installs it by hand (`adopt(guide())`). A row added later that
+/// mints one and forgets would not fail loudly: it would elaborate under a
+/// fresh RECORDING guide, selecting structure freely while its caller believed
+/// it was guided. The driver checks that invariant directly — a guide no row
+/// took is still `Guided` in its hand after step 0 — and this row is what runs
+/// the check across the whole entry vocabulary instead of on whichever verb a
+/// fixture happened to start with.
 ///
 /// Every row here guides against ITS OWN recorded structure, so the
 /// expected outcome is success; a forgotten install turns that into a

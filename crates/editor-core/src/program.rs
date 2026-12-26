@@ -1406,9 +1406,9 @@ pub enum ProgramRefusal {
     },
     /// The steps walk the lattice, and the replay refuses their order
     /// at every value (`profile::OrderFault`): an arc leg off a
-    /// fillet's open arrival, a far-end anchor with none open, a seam
-    /// fillet over an arc first side, a chain closed by its first leg,
-    /// a `circle_split` count outside `2..=u32::MAX`.
+    /// fillet's open arrival, a seam fillet over an arc first side, a
+    /// chain closed by its first leg, a `circle_split` count outside
+    /// `2..=u32::MAX`.
     Order {
         /// The loop.
         loop_: u32,

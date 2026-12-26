@@ -47,7 +47,7 @@ fn session(tol: Tol) -> DocSession {
     DocSession::inline(Doc::empty_derived("path-start", tol), tol)
 }
 
-/// A closed square, authored the way the form does: bind the entry,
+/// A closed square, authored the way the form does: start at a point,
 /// three legs, then a leg that targets the start.
 fn square(side: f64) -> Vec<Step<f64>> {
     vec![

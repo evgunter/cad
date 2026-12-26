@@ -1641,7 +1641,8 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Left",
     "Right",
     // `ProgramTarget`. (`Angle` above is a step verb and a dimension
-    // both; `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
+    // both, and `Start` here a step verb and a target;
+    // `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
     // this is a set of TOKENS, not a table keyed by vocabulary.)
     "Point",
     "Start",

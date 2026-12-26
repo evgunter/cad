@@ -615,7 +615,7 @@ fn line_to(x: f64, y: f64) -> Step<f64> {
 /// **Each step of a drawn rectangle lights exactly the wall it swept**,
 /// and its entry lights nothing.
 ///
-/// The rectangle is a chain, `at` and four `line_to`s, so step k ≥ 1 is
+/// The rectangle is a chain, `start` and four `line_to`s, so step k ≥ 1 is
 /// the leg from corner k−1 to corner k and the wall over it is the one
 /// on that leg's line. The walls are told apart by where they stand,
 /// never by their names, so a step lighting its neighbour's wall, or

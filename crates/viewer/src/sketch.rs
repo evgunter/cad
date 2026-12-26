@@ -685,8 +685,7 @@ impl HeldStep {
         format!("{verb}{}", self.words_after_verb(doc, rows, notation))
     }
 
-    /// **[`Self::words`] after its verb** — what follows the verb's
-    /// phrase, so a row says the verb by [`Verb::phrase`]. The whole of the words for a
+    /// **[`Self::words`] after its verb**: the whole of the words for a
     /// step with no verb ([`Self::verb`]: a run along the trace).
     #[must_use]
     pub fn words_after_verb(
@@ -5923,11 +5922,11 @@ mod tests {
     #[test]
     fn a_line_to_put_in_after_a_direction_stays_on_its_ray() {
         let tol = Tol::witness();
-        let at = Step::Start(Point2::new(0.0, 0.0));
-        let start = Step::LineTo(Target::Start);
-        let smooth = [at, line_to(0.01, 0.0), Step::Tangent];
-        let angled = [at, Step::Angle(0.0)];
-        let bare = [at, line_to(0.01, 0.0)];
+        let start = Step::Start(Point2::new(0.0, 0.0));
+        let home = Step::LineTo(Target::Start);
+        let smooth = [start, line_to(0.01, 0.0), Step::Tangent];
+        let angled = [start, Step::Angle(0.0)];
+        let bare = [start, line_to(0.01, 0.0)];
         let corner = [line_to(0.03, 0.03), start];
         type Row<'a> = (&'a [Step<f64>], &'a [Step<f64>], bool);
         let rows: [Row<'_>; 3] = [
@@ -6993,14 +6992,12 @@ mod tests {
     }
 
     /// **A last leg that lands on the start point is drawn as the
-    /// close it is**, whether the entry opens with `at` or with a
-    /// direction: every census chain whose last leg closes it
-    /// ([`test_support::geometry_refused_closes`]), then a refused
-    /// step. Read only as an open path, the drawn tip would stand on its
-    /// own start.
+    /// close it is**, whether a leg or a heading follows its start: every
+    /// census chain whose last leg closes it
+    /// ([`test_support::geometry_refused_closes`]), then a refused step. Read
+    /// only as an open path, the drawn tip would stand on its own start.
     ///
-    /// Red if [`super::closed_on_start`] is not consulted, or if the
-    /// start is read only off a first step that is `at`.
+    /// Red if [`super::closed_on_start`] is not consulted.
     #[test]
     fn a_last_leg_on_the_start_point_is_drawn_as_the_close() {
         for fixture in test_support::geometry_refused_closes() {
@@ -7811,7 +7808,7 @@ mod tests {
     #[test]
     fn every_mapped_leg_lies_on_its_own_steps_geometry() {
         let p = Point2::new;
-        let at = Step::Start(p(0.0, 0.0));
+        let start = Step::Start(p(0.0, 0.0));
         let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
         let f = Step::Fillet { radius: 0.004 };
         let close = Step::LineTo(Target::Start);
@@ -7869,7 +7866,7 @@ mod tests {
             (
                 "closed then went on",
                 vec![
-                    at,
+                    start,
                     lt(0.03, 0.0),
                     lt(0.03, 0.02),
                     lt(0.0, 0.02),
@@ -7879,12 +7876,12 @@ mod tests {
             ),
             (
                 "lands on its start",
-                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.0)],
+                vec![start, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.0)],
             ),
             (
                 "lands on its start, then a zero leg",
                 vec![
-                    at,
+                    start,
                     lt(0.03, 0.0),
                     lt(0.03, 0.02),
                     lt(0.0, 0.0),
@@ -7893,19 +7890,19 @@ mod tests {
             ),
             (
                 "unfinished lines, a zero leg",
-                vec![at, lt(0.03, 0.0), lt(0.03, 0.0), lt(0.0, 0.02)],
+                vec![start, lt(0.03, 0.0), lt(0.03, 0.0), lt(0.0, 0.02)],
             ),
             (
                 "an arc, unfinished",
-                vec![at, lt(0.03, 0.0), arc, lt(0.0, 0.02)],
+                vec![start, lt(0.03, 0.0), arc, lt(0.0, 0.02)],
             ),
             (
                 "an arc, refused after",
-                vec![at, lt(0.03, 0.0), arc, lt(0.03, 0.02), close],
+                vec![start, lt(0.03, 0.0), arc, lt(0.03, 0.02), close],
             ),
             (
                 "a pending fillet after lines",
-                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), Step::Tangent, f],
+                vec![start, lt(0.03, 0.0), lt(0.03, 0.02), Step::Tangent, f],
             ),
         ];
         let off_segment = |m: [f64; 2], a: Point2<f64>, b: Point2<f64>| -> f64 {
