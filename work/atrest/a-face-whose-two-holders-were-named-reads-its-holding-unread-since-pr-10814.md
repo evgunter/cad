@@ -4,7 +4,7 @@ kind: issue
 title: A finished face that two operand faces hold named both, and since PR 10814 names none
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -24,9 +24,18 @@ refuses so, and its first parent does not. Main at fd87bd8bc9 does. That PR
 says that some corners go from an answer to a refusal, and names two arcs a few
 ε deep in each other as what is left. This face has straight sides only.
 
-**What a user meets**: nothing in the body. A name or a contact that rests on
-which operand faces hold that face has nothing to rest on.
+**What a user meets**: the document fails. Driven through editor-core on main
+at 534930f8b2 (`Node::Intersect` of the plate and the lump, the lump a union of
+its frame and plug), each of the six refuses
 
-**Done when** the six name their two holders again, or why a straight-sided
+    Naming(HoldingsUnread { face, refusal: Overlap { member_face, refusal: Unread(TouchUndecided) } })
+
+and the same intersect with the lump written first names. The driver and the
+six documents are in `probe/face-names` on `boxfinish/ring-probe-face-names`
+(`python3 inset_docs.py`, then `cargo run < inset.docs`). No main from before
+PR 10814 was driven through a document. What is known of it is the kernel's
+holdings: both holders named before that merge, unread after it.
+
+**Done when** the six documents name again, by both holders of that face, or why a straight-sided
 face's holding is unread is said beside the refusal.
 
