@@ -4329,6 +4329,9 @@ pub(crate) fn classify_certify(
         CertifyError::ContactContrary { crossing: false } => {
             "its faces touch all along it, where its description says they cross"
         }
+        CertifyError::ContactUnread { .. } => {
+            "the check cannot yet decide whether its faces cross or touch between its samples"
+        }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())
         }
@@ -4462,7 +4465,8 @@ pub(crate) fn classify_certify(
             | CertifyError::AnalyticRung3(_)
             | CertifyError::TangentOrientationFlips { .. }
             | CertifyError::ContactTurns { .. }
-            | CertifyError::ContactContrary { .. } => {
+            | CertifyError::ContactContrary { .. }
+            | CertifyError::ContactUnread { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         },
@@ -9149,12 +9153,13 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed. A reading every station beside a spline face
-/// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked
-/// and raises nothing: the stations prove no defect, and the edge earns
-/// no class.
+/// stations disagreed. An edge whose class the whole-edge reader does
+/// not decide, a crease no turn bound carries across some span or a
+/// tangency no identity reaches ([`geom_brep::WedgeRung::Span`]), is
+/// unmarked and refuses as a kernel limit
+/// ([`ValidationError::SliverDihedral`] at [`WedgeCheck::Span`]): the
+/// stations prove no defect, and the kernel has no argument for the
+/// class between them.
 pub(crate) fn wedge_reading(
     verdict: geom_brep::WedgeVerdict,
     edge: EdgeKey,
@@ -9162,11 +9167,6 @@ pub(crate) fn wedge_reading(
     conventional: bool,
 ) -> (ContactMark, Option<ValidationError>) {
     use geom_brep::{Bend, WedgeVerdict as V};
-    if let V::InBand(escalation) = verdict
-        && escalation.rung() == geom_brep::WedgeRung::Span
-    {
-        return (ContactMark::Unmarked, None);
-    }
     let mark = match verdict {
         V::InBand(_) | V::Mixed(_) => ContactMark::Unmarked,
         _ if wrap => ContactMark::Seam,
@@ -9982,9 +9982,10 @@ pub(crate) fn tier3_local_checks_marked<
         // crease they agree on is a class of the edge where the faces'
         // normal bound carries its sign across every span between them,
         // and is marked as an analytic face's is; a tangency they agree
-        // on (a seam or a wedge end) is never carried across the spans.
-        // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
-        // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
+        // on (a seam or a wedge end) is proved by an identity over the
+        // whole edge or not at all. Where nothing decides the class
+        // (`geom_brep::WedgeRung::Span`) the edge refuses as a kernel
+        // limit, unmarked. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions
         // their loft and sweep builders mint (the README's
         // prefer-intrinsic paragraph).
