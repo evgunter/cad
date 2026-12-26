@@ -1205,7 +1205,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
             edge,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         })),
     }
 }

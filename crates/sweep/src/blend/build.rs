@@ -734,9 +734,7 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
     match decided.sign {
         Sign::Positive => Ok(size),
         Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin::of(
-            decision.predicate(),
-            decided,
-            band,
+            decided, band,
         )))),
         Sign::Negative => unreachable!(
             "the size gate decided a minted size negative: the mint admits only a size above \

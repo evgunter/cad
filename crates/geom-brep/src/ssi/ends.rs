@@ -120,7 +120,7 @@ const ARC_SAMPLES: [f64; 3] = [0.25, 0.5, 0.75];
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).
 #[derive(Clone, Copy, Debug)]
-enum Far {
+pub(super) enum Far {
     /// At the crossing of this index.
     Crossing(usize),
     /// On entering the box of this node.
@@ -629,7 +629,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// The march from crossing `a`, inward, to the crossing it leaves
     /// through, or to the node whose box it enters: which, and the
     /// states.
-    fn march_from(
+    pub(super) fn march_from(
         &self,
         a: Crossing<[f64; N]>,
         crossings: &[Crossing<[f64; N]>],
@@ -1483,6 +1483,7 @@ mod tests {
                 geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: MarginDiag::value(5e-10),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
             )
@@ -1519,7 +1520,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let limb = || SsiError::CertificateLimb {
@@ -1603,6 +1604,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
         };
         for (what, march) in [

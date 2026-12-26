@@ -789,9 +789,9 @@ fn staggered_parallel_rods_part_along_the_line_of_centres_until_they_touch() {
 /// The L plate `[0, 6] × [0, 3] ∪ [0, 3] × [0, 6]` over `z ∈ [0, 1]`,
 /// every corner rounded at 0.5, the reflex one's centre at `(3.5, 3.5)`.
 fn rounded_ell() -> Body<f64> {
-    use profile::{Open, ProfileLoop, Start};
+    use profile::{ProfileLoop, Start, start};
     let t = tol();
-    let mut path = Open.at(Point2::new(3.0, 0.0)).toward(1.0, 0.0, t).unwrap();
+    let mut path = start(Point2::new(3.0, 0.0)).toward(1.0, 0.0, t).unwrap();
     for (corner, (dx, dy)) in [
         (Point2::new(6.0, 1.5), (0.0, 1.0)),
         (Point2::new(4.5, 3.0), (-1.0, 0.0)),
@@ -1022,9 +1022,9 @@ fn a_base_tilted_within_the_band_across_a_plates_top_refuses() {
 
 /// The square `[0, 1]²`, its corners rounded at 0.25, over `z ∈ [0, 1]`.
 fn rounded_square() -> Body<f64> {
-    use profile::{Open, ProfileLoop, Start};
+    use profile::{ProfileLoop, Start, start};
     let t = tol();
-    let mut path = Open.at(Point2::new(0.5, 0.0)).toward(1.0, 0.0, t).unwrap();
+    let mut path = start(Point2::new(0.5, 0.0)).toward(1.0, 0.0, t).unwrap();
     for (corner, (dx, dy)) in [
         (Point2::new(1.0, 0.5), (0.0, 1.0)),
         (Point2::new(0.5, 1.0), (-1.0, 0.0)),
