@@ -110,7 +110,7 @@ fn a_rings_side_of_a_run_records_what_every_member_records() {
         |p, ring| read(&over, p, ring),
         |p, ring| read(&point, p, ring),
     );
-    tally.holds_beside("ring_side", 800);
+    tally.holds("ring_side", 800);
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn a_rings_side_of_a_cut_records_what_every_member_records() {
         |p, ring| read(&over, by_the_side(p, ring)),
         |p, ring| read(&point, by_the_side(p, ring)),
     );
-    tally.holds_beside("rehome, on a plane", 800);
+    tally.holds("rehome, on a plane", 800);
     fn wall<T: AtRestPolicy>() -> (Body<T>, FaceKey) {
         let mut body = Body::<T>::new();
         let frame = CylFrame::canonical(1.0);
@@ -152,5 +152,5 @@ fn a_rings_side_of_a_cut_records_what_every_member_records() {
         |p, ring| read(&over, by_the_rim(p, ring)),
         |p, ring| read(&point, by_the_rim(p, ring)),
     );
-    tally.holds_beside("rehome, on a wall", 800);
+    tally.holds("rehome, on a wall", 800);
 }
