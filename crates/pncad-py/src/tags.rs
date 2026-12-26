@@ -1708,6 +1708,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
         UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
+        UnbuiltEnd::RoundMixedCorner { .. } => "unbuilt_end_round_mixed_corner",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }

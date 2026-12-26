@@ -615,7 +615,7 @@ decides which face that is. At a vertex of three edges between planes:
 |---|---|---|
 | one | the **cut-off** | the end face's section of the band: a chord for a chamfer; for a fillet a circle where the face is square to the edge and an ellipse otherwise |
 | two | the **mitre** | the two bands meet along their intersection. Where one band's foot on the third edge is further, that band is cut off past the mitre by the other band's face of that edge, the **overrun** |
-| all three, rounding one way | the **patch** | the ball at rest, a sphere octant, or the chamfer's plane through the three feet |
+| all three, rounding one way | the **patch** | the ball at rest, a triangle of a sphere, or the chamfer's plane through the three feet |
 
 - **Mitre or overrun** is decided on two readings, the gap between the
   feet and the overrun's chord, because a small gap can carry a definite
@@ -676,15 +676,25 @@ where the two walls lean alike off the shared face.
   or a whole circle, a side that is cut off at an end face or ends at a
   corner of mixed convexity, and a band that has gone right over a hole,
   whose trims cross nothing: other checks read those.
+- **All three edges beside a round rim** take the fillet's patch, as
+  between planes: the ball at rest stands one radius below the trims'
+  crossing, touches the shared face there and both walls, and all three
+  bands end on great circles of it. So no seam is read, and a corner nearly
+  tangent builds as far as its upright edge does alone.
 - *Not yet*, beside a round rim: a fillet whose two bands cross at too
   small an angle for the certificate. It refuses at every size tried within
   a degree of tangent and close under the largest size, and at scattered
   sizes at wider angles, the more of them the coarser the tolerance
   (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
   walls that lean off the shared face, alike
-  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
-  patch of three requested edges
-  (`work/band/a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch.md`);
+  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); a
+  chamfer of all three edges, whose upright has no strip
+  (`work/band/chamfer-over-an-upright-edge-of-a-round-wall-has-no-strip.md`)
+  and whose patch waits on it
+  (`work/band/the-chamfers-corner-patch-over-a-round-wall-is-not-built.md`);
+  all three where the upright rounds unlike the rims, which refuses
+  `RoundMixedCorner`
+  (`work/band/a-mixed-corner-with-a-round-rim-builds-no-link.md`);
   and a turn on a curved shared face
   (`work/band/a-round-rim-and-the-upright-edge-at-its-end-meet-in-no-mitre.md`).
 
@@ -723,6 +733,7 @@ site:
 | `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
 | `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
+| `RoundMixedCorner` | all three edges of a corner with a round rim are requested, and the one between the two walls, which it names, rounds unlike the rims |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

@@ -83,7 +83,7 @@ use super::arms::{
     line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
 use super::band_end::{
-    BandEnd, CutOffs, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut,
+    BandEnd, CutOffs, EndSection, MixedVertex, Overrun, RoundCorner, Turn, TurnMeet, TurnRunOut,
 };
 use super::build::fan_at;
 use super::chain::{
@@ -501,6 +501,10 @@ pub struct BatteryVerdict<T: Real> {
     /// The corner's plan reads which edge is odd and which face is `E`
     /// off this list rather than re-deriving them.
     pub(crate) mixed: Vec<MixedVertex>,
+    /// The corners with a round rim predicate 6 admitted with all three
+    /// edges requested ([`BandEnd::RoundPatch`]), each once, sorted by
+    /// vertex.
+    pub round_corners: Vec<RoundCorner<T>>,
     /// The requested edges predicate 5 read as smooth seams
     /// ([`geom_brep::WedgeVerdict::Seam`]), each with the margin its
     /// class was decided smooth on (`None` where the fold read the seam
@@ -2495,6 +2499,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     let mut end_faces = CutOffs::none();
     let mut turns: Vec<Turn<T>> = Vec::new();
     let mut mixed: Vec<MixedVertex> = Vec::new();
+    let mut round_corners: Vec<RoundCorner<T>> = Vec::new();
     for chain in &chains {
         if let ChainClosure::Open { head, tail } = chain.closure {
             let last = chain.rest().last().unwrap_or(chain.first());
@@ -2509,7 +2514,12 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                         turns.push(*turn);
                     }
                     Some(BandEnd::Patch(Some(m))) if !mixed.contains(&m) => mixed.push(m),
-                    Some(BandEnd::Turn(_) | BandEnd::Patch(_)) | None => {}
+                    Some(BandEnd::RoundPatch(c))
+                        if !round_corners.iter().any(|r| r.vertex == v) =>
+                    {
+                        round_corners.push(*c);
+                    }
+                    Some(BandEnd::Turn(_) | BandEnd::Patch(_) | BandEnd::RoundPatch(_)) | None => {}
                 }
             }
         }
@@ -2521,6 +2531,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     }
     turns.sort_by_key(|t| t.vertex);
     mixed.sort_by_key(|m| m.vertex);
+    round_corners.sort_by_key(|c| c.vertex);
 
     // --- The one post-battery mint: every predicate has passed, so each
     // link's band and trimlines are stated from its record, a torus's
@@ -2539,6 +2550,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
         joints,
         turns,
         mixed,
+        round_corners,
         smooth,
     })
 }
@@ -2845,6 +2857,98 @@ fn apart_before_it_folds<T: Decide + Bounds>(
         }
     }
     Ok(first.map(|(_, e)| e))
+}
+
+/// **A corner with a round rim, all three of its edges requested**
+/// ([`RoundCorner`]): the two rims read as the turn that they make without
+/// the third ([`round_turn_at`]), whose trims' crossing is where the ball at
+/// rest touches the face they share. The third edge is ruled, so it is
+/// square to that face, and so are both walls.
+///
+/// `None` where the vertex is no such corner: no rim is circular, the third
+/// edge is not ruled, or the rims make no turn that is built
+/// ([`turns_built`]).
+///
+/// # Errors
+///
+/// [`round_turn_at`]'s; [`BlendError::UnbuiltEnd`]
+/// ([`UnbuiltEnd::RoundMixedCorner`]) where the third edge does not round as
+/// the rims do.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn round_corner_at<T: topo::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    edges: &[EdgeKey],
+    size: Size<T>,
+    band: Band,
+    kind: BlendKind,
+) -> Result<Option<RoundCorner<T>>, BlendError> {
+    // Read before any link is: a corner of straight edges is none of these.
+    let mut circular = false;
+    for &e in edges {
+        circular |= matches!(carrier_of(body, e)?.0, Curve3::Circle(_));
+    }
+    if !circular {
+        return Ok(None);
+    }
+    let mut links = Vec::with_capacity(3);
+    for &e in edges {
+        // question-mark: not-a-search — the corner's three edges are each
+        // read, and a refusal of any is the corner's.
+        match resolve_link(body, e, size, band, kind)? {
+            Resolved::Link(l) => links.push(l),
+            Resolved::Smooth(..) => return Ok(None),
+        }
+    }
+    let (third, rims): (Vec<_>, Vec<_>) = links.iter().partition(|l| l.arm.is_ruled());
+    let ([third], [a, b]) = (&third[..], &rims[..]) else {
+        return Ok(None);
+    };
+    let rims = [*a, *b];
+    if !rims.iter().any(|l| l.arm.is_coaxial()) || !turns_built(body, a, b)? {
+        return Ok(None);
+    }
+    // The rims round alike ([`turns_built`]), so the odd one is the third.
+    if third.convexity != rims[0].convexity {
+        return Err(unbuilt_end(UnbuiltEnd::RoundMixedCorner {
+            vertex,
+            odd: OddEdge {
+                edge: third.edge(),
+                convexity: third.convexity,
+            },
+        }));
+    }
+    let radius = size.get();
+    let turn = round_turn_at(body, vertex, rims, radius, band, kind)?;
+    let Some(seam) = turn.meet.seam else {
+        return Err(invariant_broken(
+            EntityId::Vertex(vertex),
+            "a round turn carries no seam",
+        ));
+    };
+    let centre = turn.meet.crossing + seam.down * radius;
+    // The ball stands one radius off each wall, inside the solid where the
+    // band takes and outside it where the band fills: its foot is that far
+    // along the wall's normal, which is the same all the way to the centre.
+    let toward = match rims[0].convexity {
+        Convexity::Convex => radius,
+        Convexity::Concave => -radius,
+    };
+    let foot = |wall: FaceKey| {
+        outward(body, wall, centre)
+            .map(|n| (wall, centre + n * toward))
+            .map_err(|miss| surface_missed(wall, "a round corner's wall", miss))
+    };
+    let [a, b] = turn.meet.trihedron.others;
+    Ok(Some(RoundCorner {
+        vertex,
+        shared: turn.meet.trihedron.shared,
+        foot: turn.meet.crossing,
+        walls: [foot(a)?, foot(b)?],
+        centre,
+        turn,
+    }))
 }
 
 /// **The trihedron of a turn between two requested links.**
@@ -3636,6 +3740,14 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     };
     if is_seam_vertex(body, &edges, rim_lists) {
         return refuse(UnbuiltEnd::Seam { vertex });
+    }
+    // All three edges at a corner with a round rim: one patch, whichever of
+    // the three bands ends here.
+    if valence == 3
+        && edges.iter().all(|e| requested.contains(e))
+        && let Some(corner) = round_corner_at(body, vertex, &edges, size, band, kind)?
+    {
+        return Ok(Some(BandEnd::RoundPatch(Box::new(corner))));
     }
     // A ruled band terminates where its supports do, in a cap, not in
     // a corner: the classification is the cap's, and it is made before

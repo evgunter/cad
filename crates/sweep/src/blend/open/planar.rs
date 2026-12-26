@@ -61,10 +61,10 @@ use crate::blend::admit::{
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{
-    BallSection, BandRecord, RimStation, chamfer_corner_patch, corner_ball, frame_about,
-    frame_along, line_meet, perp_unit,
+    BallSection, BandRecord, RimStation, chamfer_corner_patch, corner_ball, corner_chart,
+    frame_about, frame_along, line_meet, perp_unit,
 };
-use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
+use crate::blend::band_end::{EndSection, MixedVertex, Overrun, RoundCorner, Turn, TurnRunOut};
 use crate::blend::battery::signed;
 use crate::blend::build::{corner_missed, octant_chart, outward_of};
 use crate::blend::chain::Link;
@@ -120,6 +120,9 @@ pub(in crate::blend) struct Corner<'a, T: Real> {
     /// The battery's mixed corner, where the three edges' convexity
     /// mixes: `None` at a uniform corner.
     pub(in crate::blend) mixed: Option<MixedVertex>,
+    /// Whether a circular rim ends here ([`round_corner_plan`]): its trims
+    /// run to the ball's feet, off the rim's own end.
+    pub(in crate::blend) round: bool,
 }
 
 /// **What a corner patch's bounding edges are.**
@@ -291,6 +294,63 @@ pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
         surface,
         convexity,
         mixed: None,
+        round: false,
+    })
+}
+
+/// **The patch at a corner with a round rim** ([`RoundCorner`]): the ball
+/// at rest, as between three planes. Its foot on the face the rims share is
+/// their trims' crossing, and on each wall the wall's nearest point to its
+/// centre.
+///
+/// The sphere is charted with a pole at the foot on the shared face, a
+/// vertex of the patch. A band about a circular rim ends on the ball's
+/// meridian in the plane through its axis, and that axis is square to the
+/// shared face, so the arc is a row of the torus's chart and of the
+/// sphere's, which is how it is stated ([`ContactCarrier::Section`]).
+///
+/// # Errors
+///
+/// [`corner_missed`]'s where the ball's chart does not mint.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
+pub(in crate::blend) fn round_corner_plan<'a, T: Decide + Bounds>(
+    links: CornerLinks<'a, T>,
+    body: &Body<T>,
+    round: &RoundCorner<T>,
+    size: Size<T>,
+    band: Band,
+) -> Result<Corner<'a, T>, BlendError> {
+    let vertex = round.vertex;
+    let faces = CornerFaces::admit(body, vertex)?;
+    let (centre, radius) = (round.centre, size.get());
+    let mut feet = [round.foot; 3];
+    for (foot, &f) in feet.iter_mut().zip(faces.as_slice()) {
+        if let Some((_, on)) = round.walls.iter().find(|(wall, _)| *wall == f) {
+            *foot = *on;
+        }
+    }
+    let [a, b] = round.walls.map(|(_, foot)| (foot - centre) / radius);
+    let frame = corner_chart(
+        centre,
+        [a, b, (round.foot - centre) / radius],
+        crate::blend::battery::corner_arm(radius),
+        band,
+    )
+    .map_err(corner_missed(vertex))?;
+    let convexity = links.first().convexity();
+    Ok(Corner {
+        links,
+        faces,
+        feet: feet.map(Foot::At),
+        arcs: CornerArcs::Ball(centre, radius),
+        surface: Surface::Sphere {
+            frame,
+            radius: crate::blend::arms::ball_radius(size, EntityId::Vertex(vertex), band)?,
+        },
+        convexity,
+        mixed: None,
+        round: true,
     })
 }
 
@@ -349,6 +409,7 @@ fn mixed_corner_plan<'a, T: Decide>(
         surface,
         convexity,
         mixed: Some(mixed),
+        round: false,
     })
 }
 
@@ -1414,10 +1475,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             let trim = match mixed_trim(chord.edge, f)? {
                 Some(trim) => {
                     let turned = |v: VertexKey, p: Point3<T>| {
-                        turns
+                        let round = turns
                             .iter()
                             .any(|t| t.turn.vertex == v && t.turn.meet.seam.is_some())
-                            .then_some(p)
+                            || corners.iter().any(|c| c.round && c.links.vertex() == v);
+                        round.then_some(p)
                     };
                     let ends = [turned(chord.from, px), turned(chord.to, py)];
                     Some(trim.ending(ends).ok_or_else(|| {
@@ -1589,10 +1651,20 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     .ok_or_else(|| {
                         disagrees(EntityId::Edge(l.edge()), "a mixed corner's link section")
                     })?,
-                CornerArcs::Ball(center, radius) => ContactCarrier::CornerArc {
-                    center: *center,
-                    radius: *radius,
-                },
+                CornerArcs::Ball(center, radius) => {
+                    let section = l
+                        .arm
+                        .is_coaxial()
+                        .then(|| BallSection::of(&l.blend.record.band, *center))
+                        .flatten();
+                    match section {
+                        Some(section) => ContactCarrier::Section(section),
+                        None => ContactCarrier::CornerArc {
+                            center: *center,
+                            radius: *radius,
+                        },
+                    }
+                }
                 CornerArcs::Chords => ContactCarrier::Chord,
             };
             described.push((
@@ -2081,9 +2153,14 @@ mod tests {
             let admitted: Vec<AdmittedOpen<'_, f64>> = chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
-                        .expect("a cube's links are plane–plane")
-                        .first()
+                    OpenBand::admit(
+                        &body,
+                        c,
+                        &crate::blend::band_end::CutOffs::none(),
+                        (&[], &[]),
+                    )
+                    .expect("a cube's links are plane–plane")
+                    .first()
                 })
                 .collect();
             let mut here = admitted.iter().filter(|o| {
@@ -2235,9 +2312,14 @@ mod tests {
                 .chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
-                        .expect("plane–plane links")
-                        .first()
+                    OpenBand::admit(
+                        &body,
+                        c,
+                        &crate::blend::band_end::CutOffs::none(),
+                        (&[], &[]),
+                    )
+                    .expect("plane–plane links")
+                    .first()
                 })
                 .collect();
             let mut here = admitted.iter().filter(|o| {

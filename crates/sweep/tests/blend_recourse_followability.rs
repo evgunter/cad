@@ -887,12 +887,13 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     // carves and each a reader needs: a link neither plane–plane nor a
     // band of revolution ending at tangent junctions and flat faces
     // through its axis, or an end that is not a trivalent vertex between
-    // planes, still refuses. Pinned one
+    // planes or between a round rim's upright walls, still refuses. Pinned one
     // by one, so dropping any is red.
     for condition in [
         "chains of plane\u{2013}plane links",
         "and tangent bands of revolution",
         "ending at trivalent vertices between planes",
+        "on a flat face's round rim, between walls square to that face",
         "an arc between flat faces through its axis",
     ] {
         assert!(

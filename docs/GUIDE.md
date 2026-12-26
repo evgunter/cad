@@ -1424,8 +1424,9 @@ body.validate()
 ### Chamfering
 
 `Node.chamfer(target, distance, selection)` takes a selection as a
-fillet does. **`distance` is a setback**, measured along each face from
-the edge. So at the same number a chamfer removes more than a fillet.
+fillet does. **`distance` is a setback**: on each face the bevel starts
+that far from the edge, in a straight line square to the edge, on a round
+face too. So at the same number a chamfer removes more than a fillet.
 
 It takes an edge between two planes, a full circle where a cylinder
 meets a plane square to its axis, part of such a circle between flat

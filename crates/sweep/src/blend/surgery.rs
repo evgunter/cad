@@ -239,7 +239,8 @@ use super::open::contact::ContactPlan;
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
     BlankPlan, Corner, CutOffPlan, JunctionPlan, MixedLinkPlan, TurnPlan, blank_phase, corner_plan,
-    cut_off_plan, junction_plan, mixed_link_plans, own_trims, planned_stations, turn_plan,
+    cut_off_plan, junction_plan, mixed_link_plans, own_trims, planned_stations, round_corner_plan,
+    turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
 use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
@@ -641,7 +642,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 source,
                 chain,
                 &verdict.end_faces,
-                &verdict.turns,
+                (&verdict.turns, &verdict.round_corners),
             )?),
             ChainClosure::Closed => rims.push(resolve_rim(source, chain)?),
         }
@@ -654,18 +655,28 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rims.sort_by_key(|r| r.chain.first().edge());
     // The two open bands part here: a PLANAR link ends at corners,
     // turns, junctions and cut-offs and carves its supports locally (below); a
-    // RULED link is cut off at both ends and carves in `ruled`. Both are
-    // admitted opens.
-    let (planar, ruled): (Vec<AdmittedOpen<'_, T>>, Vec<AdmittedOpen<'_, T>>) = opens
-        .iter()
-        .copied()
-        .partition(|o| !o.link().arm.is_ruled());
+    // RULED link is cut off at both ends and carves in `ruled`, unless it
+    // ends at a corner with a round rim, whose patch the planar carve fuses.
+    // Both are admitted opens.
+    let to_corner = |l: &Link<T>| {
+        verdict
+            .round_corners
+            .iter()
+            .any(|c| c.vertex == l.start() || c.vertex == l.end())
+    };
+    let carves_ruled = |l: &Link<T>| l.arm.is_ruled() && !to_corner(l);
+    let (planar, ruled): (Vec<AdmittedOpen<'_, T>>, Vec<AdmittedOpen<'_, T>>) =
+        opens.iter().copied().partition(|o| !carves_ruled(o.link()));
     // A ruled chain is admitted with one link only, so its band is that
     // link's; the planar bands are carved by the blank phase.
     let planar_bands: Vec<&OpenBand<'_, T>> = bands
         .iter()
-        .filter(|b| !b.first().link().arm.is_ruled())
+        .filter(|b| !carves_ruled(b.first().link()))
         .collect();
+
+    for o in planar.iter().filter(|o| o.link().arm.is_ruled()) {
+        super::open::ruled::curved_supports_ringless(source, o.link())?;
+    }
 
     // ---- Junctions: each one's feet and section, and each link of a
     // band with junctions, read off the source. ----
@@ -763,7 +774,11 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             ));
         }
         let mixed = verdict.mixed.iter().find(|m| m.vertex == v).copied();
-        corners.push(corner_plan(source, links, mixed, radius, kind, band)?);
+        let round = verdict.round_corners.iter().find(|c| c.vertex == v);
+        corners.push(match round {
+            Some(round) => round_corner_plan(links, source, round, radius, band)?,
+            None => corner_plan(source, links, mixed, radius, kind, band)?,
+        });
     }
 
     // ---- The support faces, admitted before anything is carved: each
@@ -868,6 +883,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             &verdict.contacts,
             &verdict.mixed,
             &verdict.turns,
+            &verdict.round_corners,
         ),
         radius,
         kind,
@@ -3314,20 +3330,28 @@ fn strip_clearance<T: Decide + Bounds>(
             .iter()
             .any(|o| o.edge() == e && o.link().arm.is_coaxial())
     };
-    // A curved support is admitted only for torus and frustum links whose
-    // feet lie on its boundary (`RequestedBoundary::admit`), whose strips
-    // arm (e) reads whole; anything else reaching here is a plan this
-    // meter cannot read, refused rather than passed.
+    // A curved support is admitted only for torus and frustum links, whose
+    // strips arm (e) reads whole, and for a ruled link that ends at a corner,
+    // whose strip arm (a) and the reach read as they do any ruled link's.
+    // Anything else reaching here is a plan this meter cannot read, refused
+    // rather than passed.
     if outward_of(body, face).is_none() {
-        let mate = support.chords().iter().all(|c| revolved(c.edge))
-            && support.stations().iter().all(|s| !s.kind.spins_a_strut());
+        let ruled = |e: EdgeKey| {
+            opens
+                .iter()
+                .any(|o| o.edge() == e && o.link().arm.is_ruled())
+        };
+        let mate = support
+            .chords()
+            .iter()
+            .all(|c| revolved(c.edge) || ruled(c.edge));
         if mate {
             return Ok(());
         }
         return Err(screen.stopped(invariant_broken(
             EntityId::Face(face),
-            "a curved support reached the planar strip meter other than as a torus or \
-             frustum link's, its feet on its own boundary",
+            "a curved support reached the planar strip meter other than as a torus, \
+             frustum or ruled link's",
         )));
     }
     let outer = body
@@ -8138,8 +8162,13 @@ mod tests {
                     1,
                     "{label} {kind:?}: predicate 4 reads the junction tangent"
                 );
-                let band = OpenBand::admit(body, chain, &verdict.end_faces, &verdict.turns)
-                    .expect("the open door admits a host junction");
+                let band = OpenBand::admit(
+                    body,
+                    chain,
+                    &verdict.end_faces,
+                    (&verdict.turns, &verdict.round_corners),
+                )
+                .expect("the open door admits a host junction");
                 let [hj] = band.junctions() else {
                     panic!("{label} {kind:?}: one host junction");
                 };
@@ -8238,7 +8267,13 @@ mod tests {
             let [chain] = &verdict.chains[..] else {
                 panic!("{kind:?}: the halves walk into one chain");
             };
-            let got = OpenBand::admit(&pinch, chain, &verdict.end_faces, &verdict.turns).err();
+            let got = OpenBand::admit(
+                &pinch,
+                chain,
+                &verdict.end_faces,
+                (&verdict.turns, &verdict.round_corners),
+            )
+            .err();
             assert!(
                 matches!(
                     &got,

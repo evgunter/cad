@@ -688,11 +688,11 @@ pub(crate) fn bowed_corner() -> Body<f64> {
     ])
 }
 
-/// **What the mixed corner does not build refuses typed**: a link at
-/// the corner not between two planes refuses the chain frontier on that
-/// link (the quarter-disc boss's base arc, the odd edge there; the bowed
-/// base edge, not the ruled odd edge beside it), though the quarter
-/// disc's arc builds alone, cut off in the boss's two walls, which hold
+/// **What the mixed corner does not build refuses typed**: a round odd
+/// edge refuses the chain frontier on that link (the quarter-disc boss's
+/// base arc), and beside a round pair edge the odd one is named as the edge
+/// to leave out (the bowed base edge's corner, a boss's foot); though the
+/// quarter disc's arc builds alone, cut off in the boss's two walls, which hold
 /// its axis; an `E` oblique to the odd edge refuses `ObliqueMixedCorner`
 /// for both verbs (the fillet's link would be a canal surface; the
 /// chamfer's is not built); and an odd edge no longer than the blend's
@@ -728,7 +728,32 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
     let body = bowed_corner();
     let edges = at(&body, (0.0, 0.0, 0.0));
     assert_eq!(edges.len(), 3, "the bowed corner's three edges");
-    curved_link(&body, &edges, "the bowed corner");
+    let got = Verb::Fillet.run(&body, &edges, R).map(|_| ());
+    let Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::RoundMixedCorner { odd, .. })) = got
+    else {
+        panic!("the bowed corner: the odd edge named, got {got:?}");
+    };
+    let pair: Vec<EdgeKey> = edges.iter().copied().filter(|&e| e != odd.edge).collect();
+    assert_eq!(
+        pair.len(),
+        2,
+        "the bowed corner's odd edge is one of its own"
+    );
+    // Without it the corner is a turn that builds, and what is left to
+    // refuse is the bowed edge's other end, at a wall off its axis.
+    let got = Verb::Fillet.run(&body, &pair, R).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(BlendError::UnbuiltEnd(
+                sweep::blend::UnbuiltEnd::ObliqueEndFace { vertex, .. }
+            )) if !edges.iter().all(|&e| {
+                let (s, t) = body.edge_vertices(e).unwrap();
+                s == vertex || t == vertex
+            })
+        ),
+        "the bowed corner without its odd edge, got {got:?}"
+    );
     let got = Verb::Chamfer.run(&body, &edges, R);
     assert!(
         matches!(got, Err(BlendError::ChamferArmUnsupported { .. })),

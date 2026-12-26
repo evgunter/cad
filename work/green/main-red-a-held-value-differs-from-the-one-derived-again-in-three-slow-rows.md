@@ -19,6 +19,14 @@ derived again".
 - `viewer` (`--features app`) `drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces`,
   whose worker thread panics there
 
+Three more, found 2026-12-25 by the round-rim-corner lane. The two `sweep`
+rows fail alike on main at `b958cb7f661`, at ε 1e-9; the `editor-core` one was
+seen on `band/round-rim-corner` and not run on main.
+
+- `sweep` `blend_partial_revolve_rims::a_half_round_boss_with_a_drilled_wall_blends`
+- `sweep` `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`
+- `editor-core` `coincidence_door::every_band_a_revolve_mints_is_about_its_axis_output_at_sym`
+
 **Main has it.** The two `sweep` rows fail alike on main at `7f737785e56`,
 run locally at the default ε. The viewer row was seen on PR 11049's hosted
 run 51782324560 only, at the same line, and was not run on main.
