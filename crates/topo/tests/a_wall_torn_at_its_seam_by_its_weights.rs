@@ -40,6 +40,9 @@ fn a_wall_torn_at_its_seam_builds_no_body() {
         assert!(apart > 2.0 * tol.eps(), "{w}: the rows part by {apart:e}");
         for (axis, last) in STATED {
             let got = barrel_solid_one_face(&wall, axis, last, tol);
+            if let Err(e) = &got {
+                println!("REFUSED {w} {axis:?} {last}: {e} | {e:?}");
+            }
             assert!(
                 got.is_err(),
                 "weight {w}, closed in {axis:?}, stated on the last side: {last}: a body"
