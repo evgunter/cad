@@ -2,10 +2,13 @@
 id: whether-the-backstop-names-two-solids-turns-on-whether-one-box-holds-a-corner-in-band
 kind: issue
 title: Whether the backstop names two solids turns on whether one's box holds a corner of the other, so a box over a clear pair is refused
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
+pr: 11705
+branch: boxfinish/two-solids-shown-apart-leave-no-name
 ---
 
 
