@@ -33,3 +33,21 @@ in it does not.
 
 **What would close it**: the ring read along the edge as well, to the edge's
 own end, with what lies past it read against `reach::turn_reach`'s region.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the two reads refuses the witness: arm (a)'s own trimline read, and
+not `surgery::strip_reading`. `ring_clearance_pass` calls `strip_reading` only
+where the band is cut off at both its ends (`takes`, two `SliverOrigin::CutOff`
+for the edge), and `battery::strip_decided` only for a chain of one link that
+no other requested edge meets. On a whole rim each band ends in turns, so
+neither holds. The ring goes straight to `piece_along(.., origin, m)` against
+the unbounded trimline, and is let past only if wholly behind the edge's line
+(`behind`) or beyond the trim.
+
+So a change to `strip_reading` alone would not move this witness. The read
+along the edge has to go in that second path of arm (a). A pattern is beside
+it: `strip_clearance` (arm (d)) already reads outer edges and requested rings
+along the edge too, between the stations and feet of its `chord`. That one
+over-reads oblique edges
+(`a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback`).

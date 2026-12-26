@@ -16,7 +16,7 @@ Found by `importgate/build` (PR 7128).
 
 An imported tangent edge's carrier is built as the pair's tangent locus:
 `geom_brep::tangent_locus` (a plane and a cylinder, two parallel
-cylinders), `geom_brep::coaxial_tangent_circle` (the parallel of a
+cylinders), `geom_brep::coaxial_tangent_circle_by` (a parallel of a
 coaxial pair), `geom_brep::shared_section_circle` (two tubes) or
 `geom_brep::shared_ruling` (a cone and a plane, a cylinder or a cone). A tangency of any other pose or pair, and a tangency
 against a spline wall (which the file band reads from the section's
@@ -77,3 +77,14 @@ revolved blend beside a cone or another blend
 - **A bent bar of polygon section**
   (`a-swept-polygon-sections-bend-refuses-to-re-import`), closed by
   `geom_brep::shared_ruling`.
+
+## A filleted round corner, off its own cut (2026-12-26, branch `export/spiric-fourth-order`)
+
+A plate whose outline is a chord and an arc of radius 1, its top rim
+filleted at 0.1 round both corners, then cut by a plane square to it 0.02
+off a corner. It exports, and re-import refuses here: "a tangency of its
+cylinder and its torus along no circle of theirs". All 18 poses tried at
+ε = 1e-9 did (arcs of 240°, 180° and 120°, the plane turned −20°, 20° and
+50°, on either side of the corner). Which edge of the file it names was not
+looked at. `sweep`'s `spiric_rim::a_filleted_plate_cut_beside_its_corner_exports`
+builds one.

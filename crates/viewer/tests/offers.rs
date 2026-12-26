@@ -692,7 +692,9 @@ fn an_unused_node_offers_the_product_door_only_where_it_draws_a_body() {
     let mut session = blocks(tol, 3.0 * SIDE);
     let profile = session.perform(SessionOp::AddProfile {
         loops: vec![
-            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005)
+                .expect("a finite circle")
+                .into(),
         ],
     });
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
@@ -741,7 +743,9 @@ fn a_failed_node_offers_no_product_door() {
     let mut session = blocks(tol, 3.0 * SIDE);
     let profile = session.perform(SessionOp::AddProfile {
         loops: vec![
-            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005)
+                .expect("a finite circle")
+                .into(),
         ],
     });
     let profile = profile.made.expect("a profile");
@@ -832,14 +836,14 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
     let p = |x: f64, y: f64| [len(x / 1000.0), len(y / 1000.0)];
     let to = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point(p(x, y)));
     let drawn = |rest: Vec<ProgramStep<_>>| {
-        let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), to(10.0, 0.0)];
+        let mut steps = vec![ProgramStep::Start(p(0.0, 0.0)), to(10.0, 0.0)];
         steps.extend(rest);
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
         let doc = Doc::<ProfileProgram>::empty_derived("a-cusp", tol);
         let (doc, profile) = inserted(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -928,7 +932,7 @@ fn an_overlap_a_fillet_adds_names_its_two_faces() {
     ])
     .expect("finite corners");
     let ell = Node::Profile(ProfileProgram {
-        loops: vec![ell],
+        loops: vec![ell.into()],
         ids: Vec::new(),
         on: None,
     });
@@ -1123,7 +1127,9 @@ fn the_checks_window_lists_the_most_severe_finding_first() {
     let mut session = blocks(tol, 0.5 * SIDE);
     let profile = session.perform(SessionOp::AddProfile {
         loops: vec![
-            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005).expect("a finite circle"),
+            pncad::document::LoopProgram::circle(-0.05, 0.0, 0.005)
+                .expect("a finite circle")
+                .into(),
         ],
     });
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
