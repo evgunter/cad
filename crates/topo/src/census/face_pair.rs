@@ -206,7 +206,8 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 ///
 /// **A copy moved by a rigid motion has the same error.** The motion keeps every
 /// distance, and `transform_rigid` carries the certificates as data, so each
-/// width above is the same number for the copy. [`geom_core::RigidMotion`] is a
+/// width above is the same number for the copy. A fitted row that a line's
+/// restated direction drops only makes the copy's cover looser. [`geom_core::RigidMotion`] is a
 /// rotation and a translation by its type, and two of them compose to one, so
 /// the motion adds its rounding and nothing else (`[simple.conditioned]`).
 ///

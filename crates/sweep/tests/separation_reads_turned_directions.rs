@@ -464,7 +464,8 @@ fn two_solids_certify_from_a_band_and_their_faces_own_error() {
 /// under it**, as two solids of one body do. The cubes, the second turned about
 /// the axis they stand apart along, are parted by their boxes. The balls stand
 /// apart along a diagonal, the second turned about its own axis: their boxes
-/// overlap, and the depth about a centre parts them.
+/// overlap, and the line of their centres parts them. The cup's foot stands in
+/// the bore of the cup below, which only the depth about the axis parts.
 #[test]
 fn two_placed_copies_certify_from_a_band_and_their_faces_own_error() {
     let band = geom_core::Band::linear(tol()).unwrap();
@@ -483,7 +484,49 @@ fn two_placed_copies_certify_from_a_band_and_their_faces_own_error() {
             let balls = turned(axis(0.0, 0.0, 1.0), centre, deg, diagonal);
             let got = placed_apart(&ball, balls);
             assert_eq!(got, apart, "balls {gap:e} apart, turned {deg}°");
+            let above = Vec3::new(0.0, 1.3, 0.0);
+            let cups = turned(axis(0.0, 1.0, 0.0), centre, deg, above);
+            let got = placed_apart(&cup(gap), cups);
+            assert_eq!(got, apart, "a foot {gap:e} inside a bore, turned {deg}°");
         }
+    }
+}
+
+/// A cup that stacks: a foot of radius 0.5 to `y = 1`, and above it a wall of
+/// radius 1 to `y = 2` round a bore of radius `0.5 + gap` from `y = 1.2`.
+fn cup(gap: f64) -> Body<f64> {
+    let bore = 0.5 + gap;
+    let outline = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (bore, 2.0),
+        (bore, 1.2),
+        (0.0, 1.2),
+    ];
+    sweep::test_support::revolved_about_y(
+        outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+        sweep::Revolution::Full,
+        tol(),
+    )
+}
+
+/// **A cube turned an eighth, its edge `gap` from the other's face, certifies
+/// from its own boxes.** The motion carries a box obliquely, which widens its
+/// pad by √2, so the boxes part from `7ε + 7√2 ε`, 16.9ε at K = 10. At the
+/// sweep's pad they part from 29ε, so the wider gap goes red there.
+#[test]
+fn a_cube_turned_an_eighth_certifies_from_its_own_boxes() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let middle = Point3::new(0.5, 0.5, 0.5);
+    for (over, apart) in [(8.0, true), (3.0, false)] {
+        let gap = band.escalate() + over * band.zero();
+        let beside = 0.5 + gap + core::f64::consts::FRAC_1_SQRT_2;
+        let beside = Vec3::new(beside, 0.0, 0.0);
+        let got = placed_apart(&cube(), turned(axis(0.0, 0.0, 1.0), middle, 45.0, beside));
+        assert_eq!(got, apart, "an edge {gap:e} from a face");
     }
 }
 

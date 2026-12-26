@@ -309,7 +309,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         for (f, _) in proto.faces() {
             // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one
             let cover = face_cover(proto, f, band);
+            // cover-reader: refuses — the sweep's box, which the cut's own readings of a hull and the tree take: a loose box withholds a certificate, never manufactures one
             boxes.push(cover_box(&cover, pad));
+            // cover-reader: refuses — the face's own box, which certifies where two miss: a loose box withholds a certificate, never manufactures one
             near.push(near_pad(proto, f, band).map(|pad| cover_box(&cover, pad)));
             faces.push(f);
         }
@@ -546,16 +548,19 @@ pub struct SolidsMeet {
 
 /// **What a face's box is widened by for two that miss to show their faces
 /// apart**, where the error of both is derived: the face's own error, and half
-/// of the width that a gap must be past. A box asks no question of the band, so its pad is the one place where
-/// the band is counted: two boxes that miss stand their two errors and a whole
-/// band apart.
+/// of the width that a gap must be past. A box asks no question of the band, so
+/// its pad is the one place where the band is counted: two boxes that miss stand
+/// their two errors and a whole band apart. `None` where the face's error is not
+/// derived: a pair with such a face is read at the sweep's pad on both.
 ///
-/// **A rigid motion keeps that.** A box padded by `p` holds the ball of radius
-/// `p` about each point of what it was padded from. A motion takes the ball to
-/// one of the same radius, and [`image`] holds the image of the whole box. So two
-/// boxes that miss, each carried by any motion, show what they were padded from
-/// at least the two pads apart. `None` where the face's error is not derived: a pair with such a
-/// face is read at the sweep's pad on both.
+/// **A rigid motion keeps that.** A box reads one coordinate at a time, so each
+/// coordinate of a point of the face is within the face's own error of the box
+/// before its pad ([`face_own_error`]). Past that error the pad has half the
+/// band's width left, so the padded box holds the cube of that half-width about
+/// every point of the face, and with it the ball. A motion takes the ball to one
+/// of the same radius, and [`image`] holds the image of the whole box. So two
+/// boxes that miss, each carried by any motion, show their faces a whole band
+/// apart.
 fn near_pad<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey, band: Band) -> Option<f64> {
     let own = face_own_error(body, face, band)?;
     Some((band.escalate_width().times(geom_core::lit!(0.5)) + own).get())

@@ -246,9 +246,13 @@ fn distance(around: &Around<f64>, p: Point3<f64>) -> f64 {
 /// **How far the face stands past what the pair readings read of the face**, at
 /// the worst of its lengths.
 fn left_out(built: &Built) -> f64 {
+    left_out_of(built, &points_of(built))
+}
+
+/// As [`left_out`], of the face's `points`.
+fn left_out_of(built: &Built, points: &[Point3<f64>]) -> f64 {
     let (body, face) = built;
     let band = Band::linear(Tol::witness()).unwrap();
-    let points = points_of(built);
     let past = |(lo, hi): (f64, f64), m: &dyn Fn(Point3<f64>) -> f64| {
         let past = points.iter().map(|&p| (m(p) - hi).max(lo - m(p)));
         past.fold(f64::NEG_INFINITY, f64::max)
@@ -305,7 +309,8 @@ fn a_face_at_its_worst_stands_near_two_epsilon_past_its_readings_and_no_more() {
 }
 
 /// **A copy carried by a rigid motion leaves out no more** than the face it
-/// copies: near 2ε, and not past it.
+/// copies: near 2ε, and not past it. The points are the first face's own,
+/// carried by the motion, so a copy put elsewhere is red too.
 #[test]
 fn a_moved_copy_of_a_face_at_its_worst_stands_no_further_past_its_readings() {
     let eps = Tol::witness().eps();
@@ -319,9 +324,12 @@ fn a_moved_copy_of_a_face_at_its_worst_stands_no_further_past_its_readings() {
     for (kind, built) in faces() {
         let mut worst = f64::NEG_INFINITY;
         for side in [1.0, -1.0] {
-            let (body, face) = displaced(&built, -side * e, |_, n| n * (side * e));
-            let moved = crate::transform::transform_rigid(&body, &motion).unwrap();
-            let past = left_out(&(moved, face));
+            let first = displaced(&built, -side * e, |_, n| n * (side * e));
+            let points: Vec<_> = (points_of(&first).into_iter())
+                .map(|p| motion.transform_point(p))
+                .collect();
+            let moved = crate::transform::transform_rigid(&first.0, &motion).unwrap();
+            let past = left_out_of(&(moved, first.1), &points);
             assert!(
                 past <= 2.0 * eps,
                 "{kind}, side {side}: {past:e} past, ε {eps:e}"
