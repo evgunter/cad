@@ -68,7 +68,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 41 | `heatsink5` | YES\* | G8 | the fins are one repeated family. The test fuses them to the base one at a time, and does not round the base |
 | 42 | `heatsink7` | YES\* | G8 | as row 41 |
 | 43 | `heatsink9` | YES\* | G8 | as row 41 |
-| 44 | `bench` | YES\* | — | the stand is authored. Its turntable and its crate have no Python test yet (`work/pydoor/the-turntable-bench-has-no-python-row.md`) |
+| 44 | `bench` | YES\* | — | the stand is authored. Its turntable and its crate have no Python test yet (`work/demos/the-turntable-bench-has-no-python-row.md`) |
 | 45 | `torusvessel` | **YES** | — | — |
 | 46 | `torusvesselcup` | YES\* | — | no Python test yet. It is the vessel of row 45, opened at its mouth by `Node.shell` |
 | 47 | `fivewall` | YES\* | — | no Python test yet. The scene also reads each wall's surface back |
