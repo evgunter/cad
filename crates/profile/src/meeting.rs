@@ -19,7 +19,7 @@ use crate::validate::Meeting;
 #[derive(Clone, Debug, PartialEq)]
 pub enum PairUnread {
     /// The reading did not run to an answer.
-    Reading(MeetUnread),
+    Reading(Box<MeetUnread>),
     /// The two meet at a point, and whether they cross or touch there was
     /// not decided.
     Kind,
@@ -202,7 +202,7 @@ pub(crate) fn carriers_gap<T: Decide>(s1: &Seg<T>, s2: &Seg<T>) -> Option<T> {
 fn refused(fault: MeetFault) -> PairRefusal {
     match fault.kind() {
         MeetKind::Escalated(source) | MeetKind::Touch(source) => PairRefusal::Undecided(source),
-        MeetKind::Unread(why) => PairRefusal::Unread(PairUnread::Reading(why)),
+        MeetKind::Unread(why) => PairRefusal::Unread(PairUnread::Reading(Box::new(why))),
         MeetKind::Fault { what } => PairRefusal::Unread(PairUnread::Fault { what }),
     }
 }
