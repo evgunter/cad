@@ -3018,6 +3018,7 @@ pub fn binary_header_error_tag(err: &BinaryHeaderError) -> &'static str {
 pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
     match evidence {
         AtRestEvidence::NoLane(_) => "no_lane",
+        AtRestEvidence::AddedUndecided { .. } => "added_undecided",
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",
