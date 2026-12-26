@@ -2623,6 +2623,10 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// cut to.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the rung-3 tube body at M6-2, handing
 // the carrier to ssi::certify::certify_branch; its bound is its callee's
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the pair limb 3 is read on, then the two surfaces themselves where that is undecided: the proof that stands is spliced and the other superseded"
+)]
 pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &NurbsCurve3<T>,
     params: (T, T),
@@ -2649,11 +2653,36 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     // an angle everywhere, the ends that stand at the tangency's nodes
     // among them. There the branch is the one arc of that pair's, and
     // which arc it is is read on that pair.
-    let cofactor = branch_cofactor(&curve, params, s1, s2, band)?;
-    let (s1, s2) = match &cofactor {
-        Some((cylinder, sphere)) => (*cylinder, sphere),
-        None => (s1, s2),
-    };
+    let class = geom_core::k_stats::sealed(|| branch_cofactor(&curve, params, s1, s2, band));
+    if class.look().is_ok() {
+        return match class.splice()? {
+            Some((cylinder, sphere)) => one_arc(carrier, &piece, params, (cylinder, &sphere), band),
+            None => one_arc(carrier, &piece, params, (s1, s2), band),
+        };
+    }
+    // The class undecided, the tube on the two surfaces themselves is a
+    // whole proof by itself, and rests on nothing the class would say. Where
+    // it refuses, the class's margin is the one that a smaller box moves.
+    let itself = geom_core::k_stats::sealed(|| one_arc(carrier, &piece, params, (s1, s2), band));
+    if itself.look().is_ok() {
+        let _class = class.superseded();
+        return itself.splice();
+    }
+    let _itself = itself.superseded();
+    class.splice().map(|_| ())
+}
+
+/// **Limb 3 of [`analytic_rung3`]**: over `params`, `carrier` is the one
+/// arc of the two surfaces' intersection in its tube, by the pair's closed
+/// form or by the boxes round `piece`, the carrier cut to `params`.
+// bounds: limbs — C2, analytic_rung3's own bound: its limb 3
+fn one_arc<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &NurbsCurve3<T>,
+    piece: &NurbsCurve3<T>,
+    params: (T, T),
+    (s1, s2): (&Surface<T>, &Surface<T>),
+    band: Band,
+) -> Result<(), AnalyticRung3Refusal> {
     // The tube is owed unless the pair's section states, for this pose,
     // the crossing angle's floor and the tube's clearance (C2).
     if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
