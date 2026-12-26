@@ -110,6 +110,22 @@ the error leaves open. A direction that is not decided refuses:
 of germs round a vertex, and which side of a bound's wall is the bound's left,
 which take the direction alone.
 
+**What each reader does at an edge with no direction.** An edge that is short
+against the angle between its two faces has none: over its extent `L` two
+planes `θ` apart part by `L·sin θ`, which is read against the band. So one is
+refused up to about `Kε/sin θ` long, `K` the band's ratio: ten bands long
+between two faces at a right angle, where a corner's arm refuses a line too, and
+a thousand between two at 0.01 rad, where it does not.
+
+- *A corner's sectors and the fate cut* refuse it (`EdgeDirectionUnread`), in
+  the Boolean and the splitter.
+- *A corner at a crease of a spline face* takes its direction as unknown. It
+  reads a normal where the two sides of the crease agree, and refuses `Crease`
+  where they do not.
+- *The corners that `validate::side` reads* keep the spline's slope. *Not yet*
+  a refusal
+  ([row](../../../../work/restfront/a-pinch-corner-at-a-short-spline-edge-is-read-by-its-fitted-slope.md)).
+
 **Where the faces are of a kind that cannot say**
 (`ground::edge_direction`), the edge's own tangent stands, at a corner, at a
 point inside the edge and in the wedge of material at it alike, with no error.
