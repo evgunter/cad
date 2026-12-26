@@ -452,7 +452,7 @@ fn would_work_in(
             &DocEdit::SetParam {
                 node,
                 slot: SlotId::Operand(OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(home)),
+                value: SlotValue::from(Operand::Var(home)),
                 fresh: Vec::new(),
             },
             tol,
@@ -1199,7 +1199,7 @@ fn read_through_a_shell(tag: &str, reads: bool) -> (DocSession, [RecipeNodeId; 3
                 &DocEdit::SetParam {
                     node: copy,
                     slot: SlotId::Operand(OperandSlot::Space),
-                    value: SlotValue::Read(Operand::Var(own)),
+                    value: SlotValue::from(Operand::Var(own)),
                     fresh: Vec::new(),
                 },
                 session.tol(),
@@ -1267,7 +1267,7 @@ fn what_is_said_to_be_in_the_product_is_in_it() {
             &DocEdit::SetParam {
                 node: copy,
                 slot: SlotId::Operand(OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(VarId::WORLD)),
+                value: SlotValue::from(Operand::Var(VarId::WORLD)),
                 fresh: Vec::new(),
             },
             session.tol(),

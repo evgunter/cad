@@ -207,6 +207,31 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
     }
 }
 
+/// **A clearance left open stands ahead of what was read behind it**: a line
+/// beside a wall, a spiric beside a plane and an arc beside one, each known to a
+/// box about where it is `Kε` off. The driver goes by a leaf's first open
+/// question, and to split is what settles this one. Red where the reading behind
+/// it is recorded first.
+#[test]
+fn a_clearance_left_open_stands_ahead_of_the_reading_behind_it() {
+    let clearance = Some(EdgeFacePose::Clearance.erased());
+    let edge = band().escalate();
+    let about = |middle: f64| at(middle - 0.5 * edge, middle + 0.5 * edge);
+    let line = beside_the_wall((about(1.0 + edge), about(1.0 + edge)));
+    let oval = beside_the_plane((about(edge), at(0.0, 0.0)));
+    let arc = a_quarter_over(about(1.0 + edge));
+    let mut behind = 0;
+    for (what, open) in [
+        ("line", line.open),
+        ("spiric", oval.open),
+        ("arc", arc.open),
+    ] {
+        assert_eq!(open.first(), Some(&clearance), "{what}: {open:?}");
+        behind += usize::from(open.len() > 1);
+    }
+    assert!(behind > 0, "no reading behind a clearance stayed open");
+}
+
 /// **A line clear of a wall says that alone**: half a metre outside it and
 /// half a metre inside, along the axis, leaning by a drift in the band's gap
 /// and leaning by a millimetre; then boxes of them, along the axis at the
