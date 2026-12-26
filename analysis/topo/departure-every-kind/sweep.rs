@@ -51,9 +51,7 @@ fn frustum() -> Host {
     Host {
         name: "cone",
         body: finished(b).unwrap(),
-        holds: Box::new(move |p| {
-            (0.0..=1.0).contains(&p.y) && p.x.hypot(p.z) <= radius(p.y)
-        }),
+        holds: Box::new(move |p| (0.0..=1.0).contains(&p.y) && p.x.hypot(p.z) <= radius(p.y)),
         at: vec![
             on("low rim", 0.0, 0.7),
             on("top rim", 1.0, 0.7),
@@ -68,7 +66,12 @@ fn frustum() -> Host {
 fn round() -> Host {
     let on = |name, z: f64, turn: f64| {
         let (s, c) = turn.sin_cos();
-        frame(name, Point3::new(c, s, z), Vec3::unit_z(), Vec3::new(c, s, 0.0))
+        frame(
+            name,
+            Point3::new(c, s, z),
+            Vec3::unit_z(),
+            Vec3::new(c, s, 0.0),
+        )
     };
     Host {
         name: "round loft",
@@ -87,9 +90,11 @@ fn round() -> Host {
 /// The block `x, z ∈ [−1, 1]`, `−2 ≤ y ≤ x·z`: its top is ruled both ways.
 fn saddle() -> Host {
     let section = |s: f64| {
-        vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(
-            [(-1.0, -2.0), (1.0, -2.0), (1.0, s), (-1.0, -s)].map(|(x, y)| Point2::new(x, y)),
-        )]
+        vec![
+            <profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(
+                [(-1.0, -2.0), (1.0, -2.0), (1.0, s), (-1.0, -s)].map(|(x, y)| Point2::new(x, y)),
+            ),
+        ]
     };
     let b = sweep::loft_body::<f64>(
         &[section(-1.0), section(1.0)],
@@ -131,9 +136,11 @@ fn barrel() -> Host {
     let sections: Vec<sweep::Section> = [0.0, 0.5, 1.0]
         .map(|z| {
             let h = half(z);
-            vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(
-                [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x, y)),
-            )]
+            vec![
+                <profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(
+                    [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x, y)),
+                ),
+            ]
         })
         .into();
     let b = sweep::loft_body::<f64>(
@@ -256,9 +263,24 @@ fn main() {
         Box::leak(vec![frustum(), round(), saddle(), barrel()].into_boxed_slice());
     let partners: &'static [(&str, Partner)] =
         Box::leak(vec![("block", block()), ("half disc", half_disc())].into_boxed_slice());
-    let angles = [0.0, 0.5, 1.2, core::f64::consts::FRAC_PI_2, 2.5, core::f64::consts::PI, 4.2];
+    let angles = [
+        0.0,
+        0.5,
+        1.2,
+        core::f64::consts::FRAC_PI_2,
+        2.5,
+        core::f64::consts::PI,
+        4.2,
+    ];
     let tilts = [0.0, 1e-7, -1e-7, 1e-4, -1e-4, 1e-2, -1e-2, 0.2, -0.2];
-    let rolls = [0.0, 0.4, core::f64::consts::FRAC_PI_2, 2.2, core::f64::consts::PI, 4.0];
+    let rolls = [
+        0.0,
+        0.4,
+        core::f64::consts::FRAC_PI_2,
+        2.2,
+        core::f64::consts::PI,
+        4.0,
+    ];
     for host in hosts {
         let own = volume(&host.body).unwrap();
         for at in &host.at {
@@ -320,8 +342,7 @@ fn pose(
         translation: p - Point3::origin(),
     };
     let body = prism_at(partner.section.clone(), 0.0, partner.long, tol());
-    let Ok(body) =
-        topo::transform_rigid(&body, &geom_core::test_support::rigid(&place, tol()))
+    let Ok(body) = topo::transform_rigid(&body, &geom_core::test_support::rigid(&place, tol()))
     else {
         return format!("{tag}|no partner\n");
     };
@@ -342,11 +363,14 @@ fn pose(
         ("t-h", topo::subtract, true, theirs - both),
     ];
     for (op, run, turned, want) in runs {
-        let (x, y) = if turned { (&tool, &host.body) } else { (&host.body, &tool) };
-        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            outcome(run(x, y, tol()))
-        }))
-        .unwrap_or("panicked".into());
+        let (x, y) = if turned {
+            (&tool, &host.body)
+        } else {
+            (&host.body, &tool)
+        };
+        let got =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| outcome(run(x, y, tol()))))
+                .unwrap_or("panicked".into());
         let _ = writeln!(out, "{tag}|{op}|{want:.9}|{got}");
     }
     out
