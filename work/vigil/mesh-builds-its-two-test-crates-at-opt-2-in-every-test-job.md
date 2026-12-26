@@ -45,7 +45,9 @@ wrapper counts `mesh`'s harness too.
   `editor-core`'s `tests/all.rs` ends the build either way, 90 s earlier.
 - **The tests:** the 481 fast and 153 slow ones pass in both. The slowest fast
   one is `trimmed::tests::in_the_development_a_nodes_box_is_its_sector`, 0.19 s
-  to 0.67 s beside two others, under the 1 s bar. The falsification row that
-  took 1.2 s is behind a feature these jobs do not turn on. The slow ones cost
+  to 0.67 s beside two others, under the 1 s bar; it reads fewer of its
+  samples now, and takes 0.21 s alone. The falsification row that
+  took 1.2 s is behind the `budget` feature, which no job
+  with the 1 s bar turns on. The slow ones cost
   6% more in all.
 - `docs/LOCAL-BUILD-PERF.md` has the table.

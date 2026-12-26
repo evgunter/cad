@@ -21,8 +21,8 @@
 # A lib's unit-test harness recompiles the crate's own code, so at opt 0 its
 # tests run that code unoptimized; what they call in other crates stays at
 # opt 1. The harnesses here are the ones a PR to their crates waits
-# on, and their fast sets stay under the 1 s bar (2026-12-23, one 4-vCPU
-# container; docs/LOCAL-BUILD-PERF.md, "Unit-test harnesses at opt 0"):
+# on, and their fast sets stay under the 1 s bar (one 4-vCPU container;
+# docs/LOCAL-BUILD-PERF.md, "Unit-test harnesses at opt 0"):
 # topo's compiles in about 120 s against 327 s, geom-brep's in 46 s against
 # 118 s, editor-core's in 42 s against 92 s. sweep's is too small to matter.
 # `mesh`'s harness took 210 s at 2 and takes 11 s, its integration binary
@@ -51,8 +51,9 @@
 # CAD_OPT0_LOG, when set, gets one line per binary named above:
 # `rewrote <src>` or `kept <src> <cargo's opt-level>`. ci.yml's test job
 # checks it against the binaries the build wrote, so a wrapper that stops
-# applying (cargo no longer spelling `-C opt-level=1`, the profile moving)
-# goes red instead of silently costing the build again.
+# applying (cargo no longer spelling `-C opt-level=1`, a level in the profile
+# moving) leaves a `kept` line and goes red instead of silently costing the
+# build again.
 #
 # rustc takes the last `-C opt-level`, so appending one overrides cargo's.
 set -euo pipefail
@@ -77,7 +78,8 @@ if [ "${CAD_OPT0_MEMBERS:-}" = 1 ] && [ "$level" != none ]; then
   exec "$rustc" "$@" -C opt-level=0
 fi
 if $test_crate && [ -n "$src" ]; then
-  # 1 is the test profile's; 2 is `mesh`'s override, and no other test crate's.
+  # 1 is the test profile's. 2 is rewritten for `mesh` alone, whose override
+  # in the root manifest asks for it.
   case $src:$level in
     *:1 | crates/mesh/*:2) rewrite=true ;;
   esac
