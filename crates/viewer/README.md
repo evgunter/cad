@@ -1955,10 +1955,13 @@ family clicked in the graph is about all of it, and its control names the
 family: taking it out takes every member, and adding it brings in each member
 that no feature has and nothing else in the product stands for. So a member
 that a deleted combine left outside is one press from being back. Where
-features have every member, the control says which of them the product shows
-nothing of, and what has those: that is to be added instead. An add of a member that a
-feature still uses, or of a family that a feature reads whole, says what it
-will stand beside. A copy of one member in the world is that member, and is
+that leaves nothing to add, the control says which members the product shows
+nothing of, and what has those. It says to add that, or, where a body would
+then be there twice, the member by itself. A member that is only cut away with
+is in nothing. What the product shows is read from its own list and every group
+that it has, and an add of a family puts no body there that one of them shows.
+An add of a member that a feature still uses, or of a family that a feature
+reads whole, says what it will stand beside. A copy of one member in the world is that member, and is
 no copy of the family. A pattern of a family has each member of it once where
 the member stands: a member that the product has that way is in already.
 

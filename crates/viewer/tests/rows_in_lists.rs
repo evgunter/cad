@@ -1497,6 +1497,26 @@ fn nothing_stands_twice_by_an_add() {
     let doc = session.committed_doc();
     let add = (made[0], Some(0));
     an_add(doc, add, Some(6.0 * SHELL), "a shell and a pattern of them");
+    // One that lists box 0 gets the row that takes its place.
+    let (session, _, made) = a_group_with(Some(vec![one(f, &[0])]), (false, &shells, true));
+    let add = (made[0], Some(0));
+    let doc = session.committed_doc();
+    an_add(doc, add, Some(2.0 * SHELL), "a row of shells for one box");
+}
+
+/// **A step on the way to what comes is not named**: of a pattern whose copies
+/// all have shells, for the pattern that a group lists. Red if the button says
+/// that the copies come.
+#[test]
+fn a_button_does_not_name_a_step_that_stays_out() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let made = [Made::EachPattern, Made::ShellOfLast];
+    let whole = vec![cells(f, &[], &[])];
+    let (session, f, _) = a_group_with(Some(whole), (false, &made, true));
+    let doc = session.committed_doc();
+    let label = an_add(doc, (f, None), Some(6.0 * SHELL), "a shell of each copy");
+    let says = "Place Shell into the world and replace the pattern of Extrude with Shell";
+    assert!(label.starts_with(says), "{label}");
 }
 
 /// **A member that is only cut away with is in nothing**: the add of the pattern

@@ -440,9 +440,7 @@ fn there(shows: &Shows<'_>, (read, asked): (VarId, Asked), at: RecipeNodeId) -> 
         Asked::Member(_) | Asked::Shown(_) | Asked::AsItIs => None,
     };
     let by = match asked {
-        Asked::Member(at) | Asked::Shown(at) => shows
-            .only_by_a_pattern(read, at)
-            .and_then(|by| shows.made_by(by)),
+        Asked::Member(at) | Asked::Shown(at) => shows.shown_by(read, at),
         Asked::Whole | Asked::AsListed | Asked::AsItIs => None,
     };
     match used {

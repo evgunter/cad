@@ -249,6 +249,34 @@ impl Group {
         product: &[VarId],
         at: Option<RecipeNodeId>,
     ) -> Result<Option<Self>, NoOnePress> {
+        let group = Self::of_beside(doc, standing, (read, asked), product, at, true)?;
+        // A pattern's copy may come with it that stands on the member asked for:
+        // that is the member, and nothing stands beside it.
+        let twice = |group: &Self| {
+            let (Asked::Member(at), Some(var)) = (asked, drawn_as(doc, read)) else {
+                return false;
+            };
+            stand_in_for(doc, var).into_iter().any(|(copies, on)| {
+                let mut on = on.into_iter().filter(|&(_, of)| of == at);
+                on.any(|(copy, _)| group.shown.contains(&(copies, copy)))
+            })
+        };
+        if group.as_ref().is_some_and(twice) {
+            return Self::of_beside(doc, standing, (read, asked), product, at, false);
+        }
+        Ok(group)
+    }
+
+    /// [`Self::of`], the member asked for `beside` what a feature made of it, or
+    /// as that.
+    fn of_beside(
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        (read, asked): (VarId, Asked),
+        product: &[VarId],
+        at: Option<RecipeNodeId>,
+        beside: bool,
+    ) -> Result<Option<Self>, NoOnePress> {
         let Some(body) = drawn_as(doc, read) else {
             return Ok(None);
         };
@@ -330,8 +358,11 @@ impl Group {
             .map(|&(list, _)| list)
             .or_else(|| outermost(doc, lists).first().copied());
         let shows = Shows::by_the_product(doc, standing, &crate::lists::of_the_product(doc));
+        let beside = list
+            .filter(|_| beside)
+            .and_then(|list| beside_in(doc, standing, list, (body, asked)));
         let mut now = AsNow {
-            beside: list.and_then(|list| beside(doc, standing, list, (body, asked))),
+            beside,
             ..AsNow::default()
         };
         if let Some(list) = list {
@@ -361,6 +392,11 @@ impl Group {
         let passed = now.replaced.iter().map(|replaced| replaced.was).collect();
         now.replaced.retain(|replaced| had.contains(&replaced.was));
         for replaced in &mut now.replaced {
+            // An entry that leaves out all of a step on the way brings none of it.
+            let comes = |made: &VarId| now.shown.iter().any(|(var, _)| var == made);
+            if replaced.now.iter().any(comes) {
+                replaced.now.retain(comes);
+            }
             let was = replaced.was;
             let again = brings.as_ref().filter(|brings| brings.family == was);
             if again.is_none() && !now.held.contains(&was) {
@@ -1456,7 +1492,7 @@ pub fn lists_each_body_once(
     (body, asked): (VarId, Asked),
 ) -> bool {
     let mut now = AsNow {
-        beside: beside(doc, standing, list, (body, asked)),
+        beside: beside_in(doc, standing, list, (body, asked)),
         ..AsNow::default()
     };
     // A list with nothing to replace asks nothing of the click.
@@ -1468,7 +1504,7 @@ pub fn lists_each_body_once(
 /// [`AsNow::beside`] of an add of `asked` of the body `body` to what the `⊔`
 /// `list` has: none for a member on which a pattern's copy stands that the
 /// list shows, since that copy is the member there.
-fn beside(
+fn beside_in(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     list: RecipeNodeId,
@@ -2513,11 +2549,6 @@ impl<'a> Shows<'a> {
         self.doc.spoken(at)
     }
 
-    /// The node that makes `var`.
-    pub(crate) fn made_by(&self, var: VarId) -> Option<RecipeNodeId> {
-        self.doc.operation_of(var)
-    }
-
     /// Whether they show member `at` of `var` itself.
     pub(crate) fn itself(&self, var: VarId, at: u32) -> bool {
         self.of(var).get(&at) == Some(&How::Itself)
@@ -2603,11 +2634,20 @@ impl<'a> Shows<'a> {
         on.next().map(|(copies, _)| copies)
     }
 
-    /// The pattern by which they show member `at` of `var`, where no entry of
-    /// theirs is of that member.
-    pub(crate) fn only_by_a_pattern(&self, var: VarId, at: u32) -> Option<VarId> {
-        self.copies_on(var, at)
-            .filter(|_| !self.listed(var).contains(&at))
+    /// The node to name for member `at` of `var`, of the lists of the product:
+    /// the pattern by which they show it, where no entry of theirs is of it; or
+    /// the body of the world that is it and nothing else.
+    pub(crate) fn shown_by(&self, var: VarId, at: u32) -> Option<RecipeNodeId> {
+        let doc = self.doc;
+        let listed = self.listed(var).contains(&at);
+        let pattern = self.copies_on(var, at).filter(|_| !listed);
+        let alone = || {
+            let (_, product) = self.lists.first()?;
+            let copy = world_body_of_member(doc, product, (var, at))?;
+            let has = product.iter().any(|entry| entry.var() == copy);
+            has.then_some(copy)
+        };
+        doc.operation_of(pattern.or_else(alone)?)
     }
 
     /// Whether they show a body where member `at` of `var` stands: itself, or
