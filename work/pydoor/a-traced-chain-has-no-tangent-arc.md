@@ -5,7 +5,7 @@ title: A traced chain has no tangent arc: a rounded lug drawn up to a face is wr
 status: open
 opened: 2026-12-26
 priority: P2
-cost: S
+cost: E
 ---
 
 Found by DEMOS drawing the clevis's ear down to its foot (`demos/tour/src/clevis.rs`, `ear_outline`, 2026-12-26).

@@ -5,7 +5,7 @@ title: An extrude's wall over a given sketch side has no name door, where a revo
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 Found by DEMOS drawing the clevis's ear down to its foot (`demos/tour/src/clevis.rs`, `top_of`, 2026-12-26).
