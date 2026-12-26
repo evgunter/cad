@@ -2788,6 +2788,17 @@ impl StableName {
         descend(&self, &mut Rewriting(w))
     }
 
+    /// **The piece of this that `qualifiers` tell**: they follow its own
+    /// path, in canonical form.
+    pub(crate) fn pieced(&self, qualifiers: &[RoleSeg]) -> StableName {
+        let mut piece = self.clone();
+        if qualifiers.is_empty() {
+            return piece;
+        }
+        piece.path.extend(qualifiers.iter().cloned());
+        canonical::form(piece)
+    }
+
     /// One level of [`StableName::rewrite_path`]: this name's path
     /// rebuilt through `w`, in canonical form. While the level only
     /// lists what it descends into, the canonical form is left out.

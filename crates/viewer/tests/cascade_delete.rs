@@ -10,11 +10,11 @@
 //! The recipe SHAPE is what these rows are about, so they build it
 //! from cheap geometry rather than loading the tour's gallery file:
 //! the gallery is a generated artifact, and a test that reads one is
-//! pinned to whether somebody has run the demo. Nothing here
-//! evaluates — the cascade is a statement about the document, and the
-//! session's inline evaluator only runs inside `pump` (placing each
+//! pinned to whether somebody has run the demo. The cascade is a
+//! statement about the document, so the rows about it evaluate nothing:
+//! the session's inline evaluator only runs inside `pump` (placing each
 //! pip reads the blank's geometry, which is the fixture's evaluation,
-//! not the session's).
+//! not the session's). The rows on what a delete leaves standing do.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -22,9 +22,12 @@
 
 use crate::common;
 
-use pncad::document::{Doc, DocEdit, Node, ProfileProgram, RecipeNodeId, cascade_delete_order};
+use pncad::document::{
+    Doc, DocEdit, Node, Operand, OperandSlot, ProfileProgram, RecipeNodeId, cascade_delete_order,
+};
 use pncad::geom_core::Tol;
-use viewer::session::{DocSession, SessionOp};
+use pncad::prelude::{RoleSeg, StableName};
+use viewer::session::{BooleanSpec, DocSession, Repicked, SessionOp};
 
 /// How many pips the fixture cuts — the die's own count, which is what
 /// makes the label sentence this suite pins a realistic one.
@@ -304,4 +307,188 @@ fn a_saved_cascade_reopens_as_its_document() {
         "the opened document, with the history the folder keeps"
     );
     assert!(reopened.history().can_undo(), "undo reaches past the open");
+}
+
+/// A 40 mm blank with a row of four through-pins, each its own cut: the
+/// blank, the pins and the cuts.
+struct Drilled {
+    doc: Doc<ProfileProgram>,
+    blank: RecipeNodeId,
+    pins: Vec<RecipeNodeId>,
+    cuts: Vec<RecipeNodeId>,
+}
+
+fn drilled(tol: Tol) -> Drilled {
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("cascade-drilled", tol);
+    let prism = |doc: Doc<ProfileProgram>, side: f64, height: f64| {
+        let (doc, profile) = common::square_profile(&doc, side, tol);
+        let node = Node::Extrude {
+            profile: profile.into(),
+            distance: common::len(height),
+            slide: pncad::document::straight(),
+        };
+        common::inserted(&doc, node, tol)
+    };
+    let (doc, blank) = prism(doc, 0.04, 0.02);
+    let (mut doc, pin) = prism(doc, 0.002, 0.04);
+    let mut pins = Vec::new();
+    for i in 0..4 {
+        let x = 0.004 * f64::from(i) - 0.006;
+        let (next, placed) = crate::fixture::slid(doc, blank, pin, [x, 0.0, -0.01]);
+        doc = next;
+        pins.push(placed);
+    }
+    let mut cuts = Vec::new();
+    let mut body = blank;
+    for &placed in &pins {
+        let node = Node::Subtract {
+            from: body.into(),
+            tool: placed.into(),
+        };
+        let (next, cut) = common::inserted(&doc, node, tol);
+        doc = next;
+        cuts.push(cut);
+        body = cut;
+    }
+    Drilled {
+        doc,
+        blank,
+        pins,
+        cuts,
+    }
+}
+
+/// `node`'s names for the blank's upright edges, however many bodies
+/// carried them in.
+fn uprights(session: &DocSession, node: RecipeNodeId, blank: RecipeNodeId) -> Vec<StableName> {
+    let run = session.evaluation().expect("a landed run");
+    pncad::select::all_edges(run, node)
+        .into_iter()
+        .filter(|name| {
+            let mut at: &StableName = name;
+            while let [RoleSeg::From { of, .. }] = at.path.as_slice() {
+                at = of;
+            }
+            at.node == blank && matches!(at.path.as_slice(), [RoleSeg::LateralEdge(_)])
+        })
+        .collect()
+}
+
+/// Every node of the committed document has a value in the landed run.
+#[track_caller]
+fn all_build(session: &mut DocSession) {
+    session.pump();
+    let run = session.evaluation().expect("a landed run");
+    for id in session.committed_doc().ids() {
+        assert!(
+            run.stand(id).is_ok(),
+            "{id} builds: {:?}",
+            run.node_error(id)
+        );
+    }
+}
+
+/// **A pin deleted from the middle of a chain takes its own cut, and the
+/// chain past it builds.** The button's words count that cut alone, and
+/// nothing is left broken that it does not say.
+#[test]
+fn a_pin_deleted_mid_chain_leaves_the_cuts_past_it_standing() {
+    let tol = Tol::witness();
+    let of = drilled(tol);
+    let mut session = DocSession::inline(of.doc, tol);
+    all_build(&mut session);
+    let said = session.delete_affordance(of.pins[1]);
+    assert_eq!(
+        said.label,
+        "Delete copy 2 of Extrude and 1 dependent feature"
+    );
+    let outcome = session.perform(SessionOp::DeleteNode { node: of.pins[1] });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(session.committed_doc().node(of.cuts[1]).is_none());
+    assert!(session.committed_doc().node(of.cuts[3]).is_some());
+    all_build(&mut session);
+}
+
+/// **A fillet put into the chain by hand and deleted leaves the document
+/// as it was**, and it builds.
+#[test]
+fn a_fillet_put_into_a_chain_and_deleted_leaves_it_as_it_was() {
+    let tol = Tol::witness();
+    let of = drilled(tol);
+    let was = of.doc.clone();
+    let mut session = DocSession::inline(of.doc, tol);
+    all_build(&mut session);
+    let edge = uprights(&session, of.cuts[1], of.blank)[0].clone();
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: of.cuts[1],
+            radius: common::len(0.001),
+            selection: vec![edge],
+        },
+    );
+    let outcome = session.perform(SessionOp::Repick {
+        node: of.cuts[2],
+        slot: OperandSlot::From,
+        pick: Repicked::Read(fillet.into()),
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    all_build(&mut session);
+    let outcome = session.perform(SessionOp::DeleteNode { node: fillet });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    let doc = session.committed_doc();
+    assert_eq!(doc.ids(), was.ids());
+    for id in was.ids() {
+        assert_eq!(doc.node(id), was.node(id), "{id}");
+    }
+    all_build(&mut session);
+}
+
+/// **A union left with one body hands on the names that later features
+/// hold of it**: a fillet of the union, and a chamfer of the fillet, each
+/// at an edge of the body that stays. The button says that nothing is
+/// stranded, and both build.
+#[test]
+fn a_member_deleted_from_a_union_strands_nothing_further_on() {
+    let tol = Tol::witness();
+    let of = drilled(tol);
+    let mut session = DocSession::inline(of.doc, tol);
+    let union = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Union(vec![
+                Operand::Node(of.blank).into(),
+                Operand::Node(of.pins[0]).into(),
+            ]),
+            relates: Vec::new(),
+        },
+    );
+    all_build(&mut session);
+    let edge = uprights(&session, union, of.blank)[0].clone();
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: union,
+            radius: common::len(0.001),
+            selection: vec![edge],
+        },
+    );
+    all_build(&mut session);
+    let edge = uprights(&session, fillet, of.blank)[1].clone();
+    let chamfer = common::session_insert(
+        &mut session,
+        SessionOp::AddChamfer {
+            target: fillet,
+            distance: common::len(0.001),
+            selection: vec![edge],
+        },
+    );
+    all_build(&mut session);
+    // The pin goes, and with it the union and the first cut.
+    assert_eq!(session.delete_affordance(of.pins[0]).stranded, 0);
+    let outcome = session.perform(SessionOp::DeleteNode { node: of.pins[0] });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(session.committed_doc().node(union).is_none());
+    assert!(session.committed_doc().node(chamfer).is_some());
+    all_build(&mut session);
 }
