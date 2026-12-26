@@ -74,3 +74,14 @@ above, describe the rows as they were before the rims were parted. The door's co
 `a_tilted_circle_elbow_just_clear_of_its_tangent_builds` still says that in-band or unsettled readings near
 the touch "decide nothing", so an elbow with an unread rim likely still stands unmarked, and the four rows
 need asking again with the refusal patch before any elbow is diagnosed.
+
+## 2026-12-26: the full turn is done, and the elbows stand
+
+Measured on `embedsmooth/pinned-neighbours` with the refusal applied, at `f64`
+and the default ε. `a_full_turns_pinned_vertex_builds` builds, now that the
+tangent held at its vertex is held as one point. So does
+`an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start`.
+`a_tilted_circle_elbow_just_clear_of_its_tangent_builds` (first at tilt 0,
+turn 0.1, d 3e-7) and `a_circle_elbows_pinched_wall_is_embedded` still refuse,
+each on two rims, whose reading is `WedgeChartRead::Span` in an enclosure from
+-3.6e28 up: no turn bound. No corner of theirs is pinned.
