@@ -2,10 +2,11 @@
 id: the-turned-capped-tubes-union-refuses-a-ruling-side-its-subtract-and-intersect-part
 kind: issue
 title: The union of a capped tube turned sqrt(R escalate) refuses the seam ruling's side at the rim by departure, in band, where subtract and intersect part the same pair
-status: open
+status: closed
 opened: 2026-12-07
 priority: P3
 cost: M
+closed: 2026-12-26
 ---
 
 Found by HELDRECORDS `pi-seam-main-red` (branch `heldrecords/pi-seam-main-red`), re-pinning
@@ -48,3 +49,12 @@ row is to find out which:
 
 The pin goes red when either lands
 (`the_sphere_capped_tube_turned_within_a_hair_of_aligned`, `Expect::Departure`).
+
+## Closed (2026-12-26): the union builds, since PR 10971
+
+BOXFINISH's PR 10971 (`9b3929cc23f`, bisected by GREEN's lane A) reads an
+edge that leaves the shared rim to the side the glue holds for its face
+(`leaves_the_rim`), so the union no longer asks the ruling's departure. At
+`apart = ±√(R·escalate)` both orders build the tube and the half ball, with
+the closed form's volume and census 4, 8, 6, 1, as ∖ and ∩ part the two: the
+second answer above. GREEN's round 10 PR re-pins the row to the build.
