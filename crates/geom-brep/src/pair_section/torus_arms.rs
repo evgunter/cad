@@ -112,6 +112,12 @@ geom_core::decisions! {
         SquareMeets,
         /// Which side a fold is on.
         SquareFoldSide,
+        /// The square wall's axis touches the core circle.
+        SharedMeridianPlace,
+        /// The wall and the tube have one radius.
+        SharedMeridianRadius,
+        /// Which side of the torus's axis the wall touches the core on.
+        SharedMeridianSide,
     }
 }
 
@@ -930,6 +936,18 @@ pub struct SquareWall<T: Real> {
     e: T,
     z0: T,
     slop: T,
+}
+
+impl<T: Real> SquareWall<T> {
+    /// The wall's axis's trace `(e, z0)` in `Π`.
+    pub(super) fn trace(&self) -> (T, T) {
+        (self.e, self.z0)
+    }
+
+    /// The wall's unit axis `d`, and `across = a × d`.
+    pub(super) fn directions(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.d, self.across)
+    }
 }
 
 /// The ulps of its operands' size a coordinate of the trace carries.

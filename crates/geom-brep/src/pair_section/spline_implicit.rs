@@ -138,7 +138,8 @@ use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
-    PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
+    NodeSides, PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf,
+    node_joined,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
@@ -1358,7 +1359,7 @@ fn listed(
             point: f.point,
             normal: f.normal,
             lines: f.lines,
-            above: Some(if f.wall_above {
+            sides: NodeSides::Alternate(if f.wall_above {
                 pose.wall_side()
             } else {
                 pose.wall_side().other()

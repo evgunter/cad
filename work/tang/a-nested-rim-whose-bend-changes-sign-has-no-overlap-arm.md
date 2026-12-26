@@ -70,5 +70,29 @@ pinned poses is the pipe's volume plus the elbow's less their shared
 region, which has no closed form: a fixture computes it independently
 (quadrature over the pipe's section of the elbow's angular extent).
 
+## Measured again, 2026-12-26
+
+- **The section's branch has a name.** With the cylinder's own equation
+  added, the cofactor `(z − 2)² = 12x` is a sphere about the far side of
+  the torus's core, so the branch is a cylinder × sphere section in one
+  loop that crosses at a clear angle through both neutral points. The proof
+  and the class are in `crates/geom-brep/src/pair_section/shared_meridian.rs`.
+- **The elbow slid out of the pipe's mouth** (its rim 0.3 past the cap, the
+  same radius and direction) refused every operation in both orders as
+  `GermSectionUnbuilt` (a tangent section): no rim is shared there, and what
+  was missing was only that the section value listed the branch. It lists it
+  now, and the pose builds
+  (`crates/sweep/tests/an_elbow_slid_off_a_rods_mouth_cuts_along_its_branch.rs`).
+- **A nested rim whose bend keeps one sign refuses too, on another arm.** A
+  half-ball in the rod's mouth (radius 1, its rim the rod's) refuses
+  `CurvedPierceEscalated` in every operation and order, and a body whose wall
+  is a torus fatter than the rod below the rim refuses
+  `CurvedPierceUnsupported` or `CurvedPierceEscalated` by the order. The
+  door reads both as no tangency, and the crossing layer then meets the
+  double root that stages 2 and 3 above describe.
+
+So what is left is the crossing layer's end roots on a nested rim, the touch
+glued along it, the neutral points minted as nodes, and the membership.
+
 - 2026-12-23 — P1, from P2: measured poses refuse, and
   `crates/topo/README.md` C7 states the gap beside its rule.

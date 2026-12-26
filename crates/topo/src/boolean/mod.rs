@@ -4360,6 +4360,10 @@ pub enum NodeWhy {
     /// An edge of the operand leaves the node along one of the section's
     /// two ellipses.
     EdgeAlongBranch(Operand),
+    /// The node is a neutral point of a tangency (C7): a cylinder's wall
+    /// and a torus's touch along a meridian of one radius, and the curve
+    /// they cross along meets it here, inside a face of either operand.
+    Neutral,
     /// A seam of the result closes at the node along an arc that leaves
     /// it and comes back along two rays the band does not part, so which
     /// way the seam runs is not read (`zip::one_vertex_sense`): a node
@@ -7608,6 +7612,15 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    NodeWhy::Neutral => {
+                        return write!(
+                            f,
+                            "a round wall and a bend of one radius touch along a circle, and \
+                             the Boolean cannot yet build the point on it where the curve \
+                             they cross along meets it. Recourse: move or turn the parts so \
+                             that the bend does not start square on the other part's wall"
+                        );
+                    }
                     NodeWhy::SeamRaysUnparted => {
                         return write!(
                             f,

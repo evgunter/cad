@@ -140,7 +140,10 @@ it:
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
 two things: how steeply the surfaces cross along the edge, and how far
 off the next branch is. Where a pair's closed form already gives both,
-no tube is needed (`intersect::tube_bounds`).
+no tube is needed (`intersect::tube_bounds`). A cylinder and a torus that
+share a circle cross along the cylinder's section by a sphere, at a clear
+angle also where that curve meets the circle, so limb 3 is read on the
+cylinder and the sphere, and limbs 1 and 2 on the two surfaces themselves.
 
 - **An edge is placed by its distance from the surfaces, and not from
   the curve where they exactly meet.** It lies within ε of both, and it
@@ -459,8 +462,17 @@ arcs meet.
 one surface's residual, read along the other surface, has a critical
 point with the value zero, and its second derivatives have both signs.
 Two smooth curves then cross. If they have one sign, the point is an
-isolated touch. If they vanish in some direction it refuses, except that
-a plane along a cone's side meets it in that line.
+isolated touch. If they vanish in some direction it refuses, except where
+the pair's closed form says what runs through the point:
+
+- a plane along a cone's side meets it in that line;
+- a cylinder and a torus of one radius, the cylinder's axis on the
+  torus's core circle, touch along the circle that they share and cross
+  along one more curve. The second derivatives vanish whole at the two
+  points where these meet, the points where C7's `κ_rel` is zero. On the
+  cylinder the torus's equation is the product of the two curves' own, and
+  each factor is a simple zero there but for the square on the circle's,
+  so the factors prove the node (`pair_section/shared_meridian.rs`).
 
 - The node carries the two directions and which surface is on top in
   each sector. Each arc is its own component, with its own curve, and

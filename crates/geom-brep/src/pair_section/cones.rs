@@ -89,7 +89,7 @@ use super::cylinders::RegionPlacement;
 use super::ruling::{self, End, Form, FormKind, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
+    NodeEnds, NodeLine, NodeSides, PairPose, PairSection, PairSide, RaySense, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
@@ -1280,7 +1280,7 @@ impl<T: Decide> Nodes<T> {
                         point: x.point,
                         normal: x.normal,
                         lines: [x.lines[0], l1],
-                        above: Some(above),
+                        sides: NodeSides::Alternate(above),
                     });
                     out.keys.push((Some(phi), x.lines, flip));
                 }
@@ -1293,7 +1293,7 @@ impl<T: Decide> Nodes<T> {
                         point: pose.ruled.apex,
                         normal,
                         lines: [rulings[0], l1],
-                        above: None,
+                        sides: NodeSides::Apex,
                     });
                     out.keys.push((None, rulings, flip));
                 }

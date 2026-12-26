@@ -16,8 +16,8 @@
 use crate::shared::tol::band;
 use geom::{Curve3, Surface};
 use geom_brep::{
-    CarryError, CarryRefusal, ClassCarrier, ComponentShape, ExtentBall, NoCarrier, OpenConic,
-    PairPose, PairSection, SectionComponent, SectionNode, SectionRead, SiteReading,
+    CarryError, CarryRefusal, ClassCarrier, ComponentShape, ExtentBall, NoCarrier, NodeSides,
+    OpenConic, PairPose, PairSection, SectionComponent, SectionNode, SectionRead, SiteReading,
 };
 use geom_core::test_support::Placed;
 use geom_core::{NoLane, Point3, Vec3};
@@ -408,7 +408,11 @@ fn node_rows(
     let axis = at.vec(Vec3::unit_z());
     let inside = (axis.dot(bisector).abs() / bisector.norm()).acos() < ALPHA;
     assert!(inside, "{what}: sector 0 is inside the cone");
-    assert_eq!(node.above, None, "{what}: no surface is above at an apex");
+    assert_eq!(
+        node.sides,
+        NodeSides::Apex,
+        "{what}: no surface is above at an apex"
+    );
     let components = section.counted().unwrap();
     assert_eq!(components.len(), 4, "{what}: four rays");
     let mut named = [false; 4];

@@ -52,8 +52,8 @@ use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
 use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement, region_span};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionChoice, SectionComponent,
-    SectionDecision, SectionNode, ZeroVerdict, node_joined,
+    NodeEnds, NodeLine, NodeSides, PairPose, PairSection, RaySense, SectionChoice,
+    SectionComponent, SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -328,7 +328,7 @@ fn apex_node<T: Decide>(
         point: apex,
         normal,
         lines: [raw[0], second],
-        above: None,
+        sides: NodeSides::Apex,
     };
     let mut rays = Vec::new();
     for (k, l) in ls.into_iter().enumerate() {

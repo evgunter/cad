@@ -28,6 +28,13 @@
 //! inside `K`'s base rim refuses later, at a minted edge's description
 //! (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 //!
+//! **A neutral point of a tangency** (C7, `geom_brep::NodeSides::Across`),
+//! where the curve a cylinder's wall and a torus's cross along meets the
+//! meridian they touch along, is listed as a node and is not minted. On
+//! an edge of both faces it is a point of a rim the glue door decided, and
+//! this pass leaves it to that door; inside a face it refuses
+//! ([`super::NodeWhy::Neutral`]).
+//!
 //! It also holds the readers of a cone's apex on a face of the other
 //! operand, curved or a plane through it, which the vertex pierce calls
 //! (`vtxfac`), not this pass: the node the pair's carried section reads the apex at
@@ -167,7 +174,7 @@ pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
 
 /// Whether a face's surface is a side of some pair whose nodes
 /// [`mint_nodes`] reads: a kind some [`NodePair::of`] names, either way
-/// round (today a cylinder wall, a cone's side or a sphere). It is read
+/// round (today a cylinder wall, a cone's side, a sphere or a torus). It is read
 /// off that one list, so no node pair's face is filtered out before its
 /// pair is asked.
 pub(super) fn holds_nodes<T: Decide>(s: &geom::Surface<T>) -> bool {
@@ -180,27 +187,31 @@ pub(super) fn holds_nodes<T: Decide>(s: &geom::Surface<T>) -> bool {
 /// **A face pair whose section's nodes [`mint_nodes`] reads, by its
 /// kinds**: two cylinder walls (the bisector pose's two nodes), or a
 /// cone's side against a cylinder, a cone or a sphere (its crossing
-/// tangencies, C5).
+/// tangencies, C5), or a cylinder wall and a torus (the neutral points of
+/// the meridian they share, C7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NodePair {
     Walls,
     Cone,
+    Meridian,
 }
 
 impl NodePair {
     /// The kind of node pair A's face of kind `a` and B's of kind `b`
     /// form, if any.
     fn of((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> Option<Self> {
-        use geom::SurfaceKind::{Cone, Cylinder, Sphere};
+        use geom::SurfaceKind::{Cone, Cylinder, Sphere, Torus};
         match (a, b) {
             (Cylinder, Cylinder) => Some(Self::Walls),
             (Cone, Cylinder | Cone | Sphere) | (Cylinder | Sphere, Cone) => Some(Self::Cone),
+            (Cylinder, Torus) | (Torus, Cylinder) => Some(Self::Meridian),
             _ => None,
         }
     }
 
-    /// **Whether the pass mints the nodes `held` lists**: every node of a
-    /// wall pair; a cone pair's where its pose stands on the rulings'
+    /// **Whether the pass reads the nodes `held` lists**: every node of a
+    /// wall pair, and of a pair that shares a meridian ([`Self::Meridian`],
+    /// which it places and never mints); a cone pair's where its pose stands on the rulings'
     /// sheets, its nodes the crossing tangencies. A cone pair's node at
     /// its apex (`ConeStance::Node`) is the pierce pass's (`vtxfac`,
     /// [`apex_node`]): the apex is a vertex of the cone's face, never a
@@ -216,7 +227,7 @@ impl NodePair {
     ) -> Result<bool, BooleanError> {
         use geom_brep::pair_section::ConeStance;
         match self {
-            Self::Walls => Ok(true),
+            Self::Walls | Self::Meridian => Ok(true),
             Self::Cone => match held.pose() {
                 geom_brep::PairPose::ConeCylinder(pose)
                 | geom_brep::PairPose::ConeCone(pose)
@@ -382,7 +393,8 @@ pub(super) fn claims(
 ///
 /// # Errors
 ///
-/// [`BooleanError::NodeUnbuilt`] for a node on the boundary of a face
+/// [`BooleanError::NodeUnbuilt`] for a neutral point inside a face
+/// ([`super::NodeWhy::Neutral`]), and for a node on the boundary of a face
 /// that holds it with no vertex the sweep recorded there, or that a
 /// face's trim cannot place, unless the other face holds it definitely
 /// outside; a desync for a node whose arc ends are other than one along
@@ -570,6 +582,19 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 );
                 match here {
                     (Placed::Out, _) | (_, Placed::Out) => continue,
+                    // A rim of each face runs through the point, and what
+                    // the bodies do along it is the glue door's.
+                    (
+                        Placed::Unbuilt(super::NodeWhy::UntaggedBoundary(_)),
+                        Placed::Unbuilt(super::NodeWhy::UntaggedBoundary(_)),
+                    ) if pair == NodePair::Meridian => continue,
+                    (Placed::In, _) | (_, Placed::In) if pair == NodePair::Meridian => {
+                        return Err(BooleanError::NodeUnbuilt {
+                            a_face: fa,
+                            b_face: fb,
+                            why: super::NodeWhy::Neutral,
+                        });
+                    }
                     (Placed::In, Placed::In) => {}
                     (Placed::Unbuilt(why), _) | (_, Placed::Unbuilt(why)) => {
                         return Err(BooleanError::NodeUnbuilt {
@@ -1392,8 +1417,9 @@ mod crossing_rows {
     }
 
     /// **Which kinds' pairs the pass reads, and which of their nodes it
-    /// mints** ([`NodePair`]): two cylinders and a cone with a cylinder,
-    /// cone or sphere, either way round, and no other pair; a cone
+    /// mints** ([`NodePair`]): two cylinders, a cone with a cylinder,
+    /// cone or sphere, and a cylinder with a torus, either way round, and
+    /// no other pair; a cone
     /// pair's crossings, not its apex node. A wall through the 45° cone's
     /// apex crossing it there lists the apex as a node, which the pass
     /// leaves to the pierce. Red against a pass that mints the apex node
@@ -1409,6 +1435,8 @@ mod crossing_rows {
             ((Cone, Cone), Some(NodePair::Cone)),
             ((Cone, Sphere), Some(NodePair::Cone)),
             ((Sphere, Cone), Some(NodePair::Cone)),
+            ((Cylinder, Torus), Some(NodePair::Meridian)),
+            ((Torus, Cylinder), Some(NodePair::Meridian)),
             ((Sphere, Sphere), None),
             ((Cylinder, Sphere), None),
             ((Cone, Plane), None),

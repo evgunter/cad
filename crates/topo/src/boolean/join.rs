@@ -3271,6 +3271,18 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             band,
         );
         return match section.site(site, band).map_err(refused)? {
+            // The surfaces only touch along the arc the site is on, so it
+            // is no point of a curve they cross along (C7).
+            geom_brep::SiteReading::OnArc(foot) if section.touches(foot.component) => {
+                let touch = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::Unminted(
+                    geom_brep::NoCarrier::Tangent,
+                ));
+                Err(faces_section_unbuilt(
+                    super::section_table::Uncarried::Carry(&touch),
+                    (body_a, face_a),
+                    (body_b, face_b),
+                ))
+            }
             geom_brep::SiteReading::OnArc(foot) => Ok(SectionPick::Component(foot.component)),
             // A germ the sweep mints at a node (an operand's edge through
             // it) names no arc there; the node pass mints the node's own.

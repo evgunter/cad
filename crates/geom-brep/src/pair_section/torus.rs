@@ -48,11 +48,12 @@ use geom_core::{
 };
 
 use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
+use super::shared_meridian::SharedMeridian;
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
 use super::{
-    ClassCarrier, Coincident, ComponentShape, Components, PairPose, PairSection, SectionComponent,
-    SectionDecision, ZeroVerdict, line_tilt, square_part,
+    ClassCarrier, Coincident, ComponentShape, Components, PairPose, PairSection, PairSide,
+    SectionComponent, SectionDecision, ZeroVerdict, line_tilt, square_part,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
@@ -332,6 +333,11 @@ impl<T: Real> Ring<T> {
     /// `r`, the ring's tube.
     fn r(self) -> T {
         self.ring.minor_radius()
+    }
+
+    /// `r`, as the ring holds it.
+    pub(super) fn tube_size(self) -> geom_core::Size<T> {
+        self.ring.minor()
     }
 
     /// `[R, r]`.
@@ -962,6 +968,7 @@ pub struct CylinderTorusPose<T: Real> {
     radius_size: geom_core::Size<T>,
     stance: CtStance<T>,
     gap: TorusGap<T>,
+    meridian: Option<SharedMeridian<T>>,
 }
 
 impl<T: Decide> CylinderTorusPose<T> {
@@ -1021,7 +1028,17 @@ impl<T: Decide> CylinderTorusPose<T> {
                         }
                     }
                 };
+            // The one tangency whose whole section is read in closed form
+            // (`shared_meridian`): the axis on the core circle, the radii
+            // one.
+            let meridian = match (&stance, gap) {
+                (CtStance::Square(wall), TorusGap::Tangent { .. }) => {
+                    SharedMeridian::read(ring, wall, radius.get(), band).map_err(undecided_gap)?
+                }
+                _ => None,
+            };
             Ok(Self {
+                meridian,
                 cylinder: cylinder.clone(),
                 torus: torus.clone(),
                 cylinder_first,
@@ -1082,6 +1099,12 @@ impl<T: Decide> CylinderTorusPose<T> {
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         self.gap.tangency()
     }
+
+    /// The meridian the two surfaces share, where the pose decided one
+    /// ([`super::shared_meridian`]).
+    pub fn shared_meridian(&self) -> Option<&SharedMeridian<T>> {
+        self.meridian.as_ref()
+    }
 }
 
 impl<T: Decide> CylinderTorusPose<T> {
@@ -1125,6 +1148,7 @@ pub(super) fn cylinder_torus<T: Decide>(
             order(torus_first, [false, false]),
         )])
     };
+    let (mut nodes, mut node_sets) = (Vec::new(), Vec::new());
     let components = match (pose.stance, pose.gap) {
         (CtStance::Coaxial { coaxial, wall }, _) => {
             decided.push(ZeroVerdict {
@@ -1190,6 +1214,24 @@ pub(super) fn cylinder_torus<T: Decide>(
                 .map_err(arm_refused)?;
             Components::Counted(in_order(parts, torus_first))
         }
+        (CtStance::Square(_), TorusGap::Tangent { .. })
+            if let Some(meridian) = pose.shared_meridian() =>
+        {
+            decided.push(ZeroVerdict {
+                decision: SectionDecision::Coincidence(Coincident::SharedMeridian),
+                margin: meridian.margin(),
+            });
+            let arcs = meridian.arcs();
+            nodes = meridian
+                .nodes(if torus_first {
+                    PairSide::First
+                } else {
+                    PairSide::Second
+                })
+                .to_vec();
+            node_sets = super::node_joined(&arcs, nodes.len(), [true, true]);
+            Components::Counted(arcs)
+        }
         (CtStance::Square(_) | CtStance::General, TorusGap::Tangent { .. }) => tangent(None),
         (CtStance::General, TorusGap::Transverse) => Components::Marched,
     };
@@ -1199,8 +1241,8 @@ pub(super) fn cylinder_torus<T: Decide>(
         pose: PairPose::CylinderTorus(pose),
         decided,
         components,
-        nodes: Vec::new(),
-        node_sets: Vec::new(),
+        nodes,
+        node_sets,
     })
 }
 

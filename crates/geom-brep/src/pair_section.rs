@@ -137,6 +137,7 @@ pub mod gap;
 pub mod plane_cone;
 pub mod plane_torus;
 pub(crate) mod ruling;
+pub mod shared_meridian;
 pub mod spline_implicit;
 pub mod spline_pair;
 pub mod torus;
@@ -605,6 +606,10 @@ pub enum Coincident {
     CylinderTorus,
     /// `TorusPairRead::AxesOffset`: the second torus's axis on the first's.
     TorusTorus,
+    /// `TorusArmRead::SharedMeridianPlace` and
+    /// `TorusArmRead::SharedMeridianRadius`, jointly: a cylinder and a torus
+    /// tangent along one meridian ([`shared_meridian`]).
+    SharedMeridian,
     /// `CcDecision::RadiusEquality`: two cylinders of one radius, at the node
     /// pose.
     CylinderRadii,
@@ -630,6 +635,7 @@ impl Coincident {
             Self::CylinderSphere => CsDecision::Coaxial.erased(),
             Self::SphereTorus => TorusPairRead::SphereCoaxial.erased(),
             Self::CylinderTorus | Self::TorusTorus => TorusPairRead::AxesOffset.erased(),
+            Self::SharedMeridian => torus_arms::TorusArmRead::SharedMeridianPlace.erased(),
             Self::CylinderRadii => CcDecision::RadiusEquality.erased(),
             Self::CylinderAxesMeet => CcDecision::AxesMeet.erased(),
             Self::ConeApex => ConeDecision::ApexOnPartner.erased(),
@@ -850,8 +856,12 @@ impl PairSide {
 ///
 /// The four rays in their turn counterclockwise about `normal` are
 /// `+lines[0]`, `+lines[1]`, `−lines[0]`, `−lines[1]` ([`Self::ray_index`]),
-/// and sector `i` runs from ray `i` to ray `i + 1`. `above` is the side
-/// on sector 0, and the sides alternate round the node.
+/// and sector `i` runs from ray `i` to ray `i + 1`.
+///
+/// **A neutral point of a tangency** (C7) is the one other kind: a branch
+/// crosses there the curve along which the surfaces touch. `Q` vanishes
+/// whole at it, so its lines are the two curves' own tangents, read off the
+/// section's closed form, and [`NodeSides::Across`] is what tells it.
 #[derive(Clone, Copy, Debug)]
 pub struct SectionNode<T: Real> {
     /// The node.
@@ -861,14 +871,27 @@ pub struct SectionNode<T: Real> {
     /// The two tangent lines, unit: `lines[1]` turned from `lines[0]`
     /// counterclockwise about `normal` by less than a half turn.
     pub lines: [Vec3<T>; 2],
-    /// The surface lying on `normal`'s side of the other in sector 0,
-    /// from `+lines[0]` to `+lines[1]`, `None` at a cone's apex: the cone has
-    /// no tangent plane there and lies on both sides of the partner's over a
-    /// sector it holds. `topo`'s vertex faces (`vtxfac`,
-    /// `above_in`) decide on it: an equal cylinder pair's node and a cone
-    /// pair's crossing tangency, where the value decided it
+    /// Which surface lies on `normal`'s side of the other in each sector.
+    pub sides: NodeSides,
+}
+
+/// **Which surface lies on a node's normal's side of the other, sector by
+/// sector** ([`SectionNode::above_in`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeSides {
+    /// A cone's apex: the cone has no tangent plane there and lies on both
+    /// sides of the partner's over a sector it holds.
+    Apex,
+    /// The surfaces cross along both lines, so the sides alternate: this
+    /// one in sector 0, from `+lines[0]` to `+lines[1]`. `topo`'s vertex
+    /// faces (`vtxfac`) decide on it: an equal cylinder pair's node and a
+    /// cone pair's crossing tangency, where the value decided it
     /// (`RulingRead::CrossingSide`).
-    pub above: Option<PairSide>,
+    Alternate(PairSide),
+    /// The surfaces touch along `lines[0]` and cross along `lines[1]` alone
+    /// (a tangency's neutral point): this one in the two sectors beside
+    /// `+lines[0]`, the other in the two beside `−lines[0]`.
+    Across(PairSide),
 }
 
 impl<T: Real> SectionNode<T> {
@@ -924,11 +947,12 @@ impl<T: Real> SectionNode<T> {
     /// (from ray `i` to ray `i + 1`, mod 4); `None` at a cone's apex.
     #[must_use]
     pub fn above_in(&self, sector: usize) -> Option<PairSide> {
-        if sector.is_multiple_of(2) {
-            self.above
-        } else {
-            self.above.map(PairSide::other)
-        }
+        let (first, side) = match self.sides {
+            NodeSides::Apex => return None,
+            NodeSides::Alternate(side) => (sector.is_multiple_of(2), side),
+            NodeSides::Across(side) => (matches!(sector % 4, 0 | 3), side),
+        };
+        Some(if first { side } else { side.other() })
     }
 }
 
@@ -1110,6 +1134,17 @@ pub enum ClassCarrier<T: Real> {
     /// reading that decided the tangency certifies ([`coaxial_tangent`]):
     /// classification data as [`NoCarrier::Tangent`] is, with its locus.
     Tangent(Curve3<T>),
+    /// The surfaces touch along this arc, which ends at nodes where a
+    /// branch they cross along meets it ([`shared_meridian`]). The carry
+    /// lists it so that the arcs keep their places and a site on it is
+    /// told from one on the branch, and marks it
+    /// ([`CarriedSection::touches`]): it is no curve a result's edge is.
+    Touching {
+        /// The curve.
+        curve: Curve3<T>,
+        /// The span of it the arc is.
+        span: (T, T),
+    },
 }
 
 impl<T: Real> ClassCarrier<T> {
@@ -1120,7 +1155,11 @@ impl<T: Real> ClassCarrier<T> {
         match self {
             Self::Unminted(why) => Some(*why),
             Self::Tangent(_) => Some(NoCarrier::Tangent),
-            Self::Closed(_) | Self::Span { .. } | Self::General | Self::Fitted(_) => None,
+            Self::Closed(_)
+            | Self::Span { .. }
+            | Self::General
+            | Self::Fitted(_)
+            | Self::Touching { .. } => None,
         }
     }
 }
@@ -2495,6 +2534,7 @@ impl PairSection<f64> {
                     c @ (ClassCarrier::General | ClassCarrier::Unminted(_)) => c,
                     ClassCarrier::Closed(_)
                     | ClassCarrier::Span { .. }
+                    | ClassCarrier::Touching { .. }
                     | ClassCarrier::Tangent(_) => {
                         unreachable!("a spline × implicit section lists no closed form")
                     }
@@ -2705,8 +2745,14 @@ impl<T: Decide> PairSection<T> {
                 carried
             }
         };
+        let touching = self.counted().map_or_else(Vec::new, |listed| {
+            let touches =
+                |c: &SectionComponent<T>| matches!(c.carrier, ClassCarrier::Touching { .. });
+            (0..listed.len()).filter(|&k| touches(&listed[k])).collect()
+        });
         Ok(CarriedSection {
             components,
+            touching,
             nodes: self.nodes.clone(),
             lever: self.lever,
         })
@@ -2861,7 +2907,10 @@ impl<T: Decide> PairSection<T> {
                     .ok_or(CarryError::Desync(
                         "a component the classification closes on a carrier that does not repeat",
                     )),
-                (ClassCarrier::Span { curve, span }, _) => Ok(CarriedComponent {
+                (
+                    ClassCarrier::Span { curve, span } | ClassCarrier::Touching { curve, span },
+                    _,
+                ) => Ok(CarriedComponent {
                     carrier: StatedCurve::new(curve.clone()),
                     span: *span,
                     shape: c.shape,
@@ -3508,6 +3557,11 @@ fn march_over_the_ball(
     band: Band,
 ) -> Result<Vec<FittedCarrier<f64>>, CarryError> {
     let pose = section.pose();
+    if let PairPose::CylinderTorus(p) = pose
+        && let Some(meridian) = p.shared_meridian()
+    {
+        return shared_meridian_arcs(p, meridian, section.nodes(), band);
+    }
     let domain = pose.domain();
     let branches = |o: crate::ssi::SsiOutcome| o.branches;
     let out = match pose {
@@ -3621,6 +3675,56 @@ fn march_over_the_ball(
                 reach: tube.reach,
                 runs: tube.runs,
                 nodes,
+            })
+        })
+        .collect()
+}
+
+/// **The branch of a cylinder and a torus tangent along a meridian**
+/// ([`shared_meridian`]), its two arcs as the carry takes a march's.
+fn shared_meridian_arcs(
+    pose: &CylinderTorusPose<f64>,
+    meridian: &shared_meridian::SharedMeridian<f64>,
+    nodes: &[SectionNode<f64>],
+    band: Band,
+) -> Result<Vec<FittedCarrier<f64>>, CarryError> {
+    use crate::ssi::BranchTip;
+    let cofactor = meridian.cofactor(band).map_err(|_| {
+        CarryError::Desync("a shared meridian's cofactor radius, a sum of squares, is no size")
+    })?;
+    let pair = (pose.cylinder(), pose.torus());
+    let arcs = meridian.march(pair, &cofactor, nodes, band)?;
+    arcs.into_iter()
+        .map(|arc| {
+            let locus = arc.locus.narrowed().ok_or(CarryError::Desync(
+                "an ℝ³ march's certificate proved no spatial tube",
+            ))?;
+            let certificate = locus.limbs().ok_or(CarryError::Desync(
+                "an ℝ³ march's certificate left no limbs' numbers",
+            ))?;
+            let (t0, t1) = locus.span();
+            let mid = geom::mid_param(t0, t1);
+            let tube = Tube::of(
+                // Past either node the branch is its other arc, listed by
+                // itself.
+                (&locus.net(), true),
+                (pose.cylinder(), &cofactor),
+                certificate,
+                mid,
+            )?;
+            let [from, to] = arc
+                .nodes
+                .nodes()
+                .map(|n| n.map_or(BranchTip::Cut, BranchTip::Node));
+            Ok(FittedCarrier {
+                end: BranchEnd::Node { from, to },
+                witness: locus.carrier().mid_point(t0, t1),
+                proved: Proved::of(locus),
+                winding: [Winding::default(); 2],
+                pad: tube.pad,
+                reach: tube.reach,
+                runs: tube.runs,
+                nodes: arc.nodes,
             })
         })
         .collect()
@@ -3757,21 +3861,22 @@ struct Tube {
 }
 
 impl Tube {
-    /// The tube of a branch, a loop where `closed`, between the surfaces
-    /// `pair`: certified by `certificate`, its narrow rung asked
+    /// The tube of a branch, between the surfaces `pair`, whose component
+    /// ends where its carrier does where `whole` (a loop, or an arc whose
+    /// run past its end is another component): certified by `certificate`, its narrow rung asked
     /// ([`LocusCertificate::narrowed`]), on `net`, the net the certificate
     /// was proved on, with the branch's witness at `net(at)`.
     ///
     /// The pad and reach are [`pad_and_reach`]'s over the pieces that
     /// hold the component, each read against [`PAD_SAMPLES`] carrier
     /// points: the narrow chain's boxes, each its own piece over its
-    /// span, which hold the arc between the carrier's ends; and, for an
-    /// open arc, the tube's first and last boxes. An open arc runs on
+    /// span, which hold the arc between the carrier's ends; and, unless the
+    /// component is `whole` there, the tube's first and last boxes. An open arc runs on
     /// past its carrier's ends, and what the tube holds of it there lies
     /// in the piece of the tube's end box (limb 3: one piece a box), so
     /// those two boxes bound it where the narrow chain does not reach.
     fn of(
-        (net, closed): (&NurbsCurve3<f64>, bool),
+        (net, whole): (&NurbsCurve3<f64>, bool),
         pair: (&Surface<f64>, &Surface<f64>),
         certificate: &SsiCertificate,
         at: f64,
@@ -3806,7 +3911,7 @@ impl Tube {
             )?)
         };
         let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
-        let ends = match (closed, chain.first(), chain.last()) {
+        let ends = match (whole, chain.first(), chain.last()) {
             (false, Some(&(first, _, from)), Some(&(last, _, to))) => {
                 vec![(first, from), (last, to)]
             }
@@ -5370,9 +5475,9 @@ impl<T: Decide> CarriedComponent<T> {
 }
 
 /// **Each node-joined set's claimed winding held by its arcs** (C5):
-/// where a set holds a marched arc, the arcs' carried windings together
-/// wind at least as the set claims. A closed form's set is the
-/// classification's own claim, read as made.
+/// where every arc of a set is marched, the arcs' carried windings together
+/// wind at least as the set claims. A set that holds a closed form's arc
+/// is the classification's own claim, read as made.
 fn held_per_set<T: Real>(
     sets: &[NodeSet],
     listed: &[SectionComponent<T>],
@@ -5382,7 +5487,7 @@ fn held_per_set<T: Real>(
         let marched = set
             .arcs
             .iter()
-            .any(|&i| matches!(listed[i].carrier, ClassCarrier::General));
+            .all(|&i| matches!(listed[i].carrier, ClassCarrier::General));
         if !marched {
             continue;
         }
@@ -5432,6 +5537,8 @@ fn distinct<T: geom::StoresFoot>(
 #[derive(Clone, Debug)]
 pub struct CarriedSection<T: Real> {
     components: Vec<CarriedComponent<T>>,
+    /// The components the surfaces only touch along, by index.
+    touching: Vec<usize>,
     nodes: Vec<SectionNode<T>>,
     lever: geom_core::Lever<T>,
 }
@@ -5621,6 +5728,15 @@ impl<T: Decide> CarriedSection<T> {
     /// The components.
     pub fn components(&self) -> &[CarriedComponent<T>] {
         &self.components
+    }
+
+    /// **Whether the surfaces only touch along the component `k`**
+    /// ([`ClassCarrier::Touching`]): a site on it is a touch and no
+    /// crossing, so a reader that wants the curve they cross along refuses
+    /// it as a tangency.
+    #[must_use]
+    pub fn touches(&self, k: usize) -> bool {
+        self.touching.contains(&k)
     }
 
     /// The nodes the value lists ([`PairSection::nodes`]).
@@ -6082,7 +6198,7 @@ mod wiring {
             point: Point3::origin(),
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: Some(super::PairSide::First),
+            sides: super::NodeSides::Alternate(super::PairSide::First),
         };
         let pad_box = |lo: f64, hi: f64, node: Option<usize>| super::PadBox {
             lo: [lo, -1e-3, -1e-3],
@@ -6112,6 +6228,7 @@ mod wiring {
             reach: 0.0,
         };
         let carried = super::CarriedSection {
+            touching: Vec::new(),
             components: vec![component],
             nodes: vec![node],
             lever: geom_core::test_support::fixture_lever(1.0),
@@ -6182,10 +6299,11 @@ mod wiring {
             point,
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: Some(super::PairSide::First),
+            sides: super::NodeSides::Alternate(super::PairSide::First),
         };
         let rays = [Vec3::unit_x(), Vec3::new(turn.cos(), turn.sin(), 0.0)];
         let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
+            touching: Vec::new(),
             components: order.map(|k| arc(rays[k], nodes[k])).to_vec(),
             nodes: vec![node(Point3::origin()), node(Point3::new(0.0, 0.0, 1.0))],
             lever: geom_core::test_support::fixture_lever(1.0),
@@ -8095,7 +8213,7 @@ mod end_at_rows {
             point: Point3::new(0.0, 0.0, 0.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             lines: [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
-            above: Some(PairSide::First),
+            sides: NodeSides::Alternate(PairSide::First),
         }
     }
 

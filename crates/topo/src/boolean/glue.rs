@@ -732,6 +732,7 @@ fn coincidence_site(
         C::SphereTorus => (Relation::OnCarrier, Site::SphereOnTorusAxis),
         C::CylinderTorus => (Relation::Coaxial, Site::CoaxialCylinderTorus),
         C::TorusTorus => (Relation::Coaxial, Site::CoaxialTori),
+        C::SharedMeridian => (Relation::SurfaceTangent, Site::TangentWitness),
         C::CylinderRadii => (Relation::SameRadius, Site::CrossingCylinders),
         C::CylinderAxesMeet => (Relation::AxesMeet, Site::CrossingCylinders),
         C::ConeApex | C::SphereThroughApex | C::TorusThroughApex => return None,
