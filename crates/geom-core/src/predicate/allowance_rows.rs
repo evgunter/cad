@@ -78,7 +78,7 @@ fn allowances() -> Vec<(f64, f64)> {
 
 /// A verdict as a comparable word: the sign and whether the symbolic
 /// tier proved it, or which refusal.
-fn word(r: Result<Decided, Indeterminate>) -> String {
+fn word(r: Result<Decided, OpenSign>) -> String {
     match r {
         Ok(d) => format!("{:?} proven {}", d.sign, d.margin.proven()),
         Err(e) if e.margin.is_invalid() => "invalid".into(),
@@ -279,7 +279,7 @@ fn an_allowance_decides_as_the_lifted_spelling_did_at_sym() {
     });
 }
 
-fn proven(m: Result<Decided, Indeterminate>) -> bool {
+fn proven(m: Result<Decided, OpenSign>) -> bool {
     m.unwrap().margin.proven()
 }
 
@@ -963,7 +963,7 @@ fn a_bound_answers_only_the_side_that_it_bounds() {
 /// through the funnel by itself.
 #[test]
 fn two_ends_leave_one_record_and_no_stray_sign() {
-    fn read<T: Decide>(m: Margin<T, TwoEnds>) -> (Vec<Sign>, Vec<Indeterminate>) {
+    fn read<T: Decide>(m: Margin<T, TwoEnds>) -> (Vec<Sign>, Vec<OpenSign>) {
         let (_, frame) =
             k_stats::detached(|| k_stats::decide(AllowanceAsked::AllowanceRows, m, band()).is_ok());
         let r = frame.recorded();
@@ -1035,7 +1035,7 @@ fn a_reading_less_two_ends_decides_only_past_both() {
 /// never final. A negative one bounds no magnitude.
 #[test]
 fn a_computed_upper_bound_keeps_its_zero_and_shows_no_miss() {
-    fn read<T: Decide>(x: T) -> Result<Decided, Indeterminate> {
+    fn read<T: Decide>(x: T) -> Result<Decided, OpenSign> {
         k_stats::decide_reported(
             AllowanceAsked::AllowanceRows,
             Margin::held(Held::read(x)).upper_bound(),
@@ -1084,7 +1084,7 @@ fn a_zero_over_two_ends_reports_the_farther() {
 /// every answer.
 #[test]
 fn a_computed_lower_bound_is_positive_or_open() {
-    fn read<T: Decide>(x: Held<T>) -> Result<Decided, Indeterminate> {
+    fn read<T: Decide>(x: Held<T>) -> Result<Decided, OpenSign> {
         k_stats::decide_reported(
             AllowanceAsked::AllowanceRows,
             Margin::held(x).lower_bound(),

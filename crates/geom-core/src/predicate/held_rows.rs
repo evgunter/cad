@@ -21,7 +21,7 @@ fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
 
-fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Result<Decided, Indeterminate> {
+fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Result<Decided, OpenSign> {
     k_stats::decide_reported(HeldAsked::HeldRows, m, band()).map_err(|e| e.erased())
 }
 

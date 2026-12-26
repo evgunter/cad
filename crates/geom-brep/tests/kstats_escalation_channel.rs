@@ -16,7 +16,7 @@
 //! crate's `src` still SPELLS an `Indeterminate` literal outside a test
 //! body. That closes the eight sites' own shape, and it is a census
 //! over one spelling in one crate — a mint through `sign_within` plus
-//! `with_predicate`, through an alias, or from a helper one module over
+//! `OpenSign::named`, through an alias, or from a helper one module over
 //! walks straight past it. Its own doc comment lists the routes, each
 //! one executed rather than imagined.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -246,7 +246,7 @@ fn the_dihedral_sign_gate_records_its_escalation() {
 /// by the review of the change that added this row:
 ///
 /// - **The raw classifier route.** `margin.sign_within(band).map(|d| d.sign)` followed
-///   by `.with_predicate(name)` mints the defect's exact payload with no
+///   by `.named(name)` mints the defect's exact payload with no
 ///   `Indeterminate` token anywhere in the file. Nothing here sees it.
 /// - **The same shape through `k_stats::decide` and a hand-built
 ///   error.** Ask the funnel, match `Positive`, build the refusal — with

@@ -252,7 +252,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    OneSign, Sign, SizedPass, UpperBound,
+    OneSign, OpenSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -670,7 +670,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
 /// margin.
 fn classify_as(
     name: Predicate,
-    read: impl FnOnce() -> Result<Decided, Indeterminate>,
+    read: impl FnOnce() -> Result<Decided, OpenSign>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
@@ -682,7 +682,7 @@ fn classify_as(
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
-        read().map_err(|e| e.with_predicate(name))
+        read().map_err(|open| open.named(name))
     };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -2233,14 +2233,14 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
-            escalation: record_escalation(
-                match (terminal, in_band) {
+            escalation: record_escalation(Indeterminate {
+                predicate: Some(name),
+                ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
                     (false, false) => first.beside_unsettled(),
                 }
-                .with_predicate(name),
-            ),
+            }),
             attempts: ended,
         },
         None => Unanswered::Unrecorded { attempts: ended },
@@ -2660,7 +2660,7 @@ pub fn decide_past_between<T: Decide, N: Names>(
 fn past_by<N: Names>(
     name: N,
     band: Band,
-    read: impl Fn(Against) -> Result<Decided, Indeterminate>,
+    read: impl Fn(Against) -> Result<Decided, OpenSign>,
 ) -> Result<BandSide, N::Escalation> {
     let predicate = name.predicate();
     let Decided { sign, margin } =
@@ -2671,7 +2671,7 @@ fn past_by<N: Names>(
         Sign::Zero => {
             let sign = sealed(|| read(band.into())).dropped_under("F92");
             BandSide::Within(InBandSign(
-                sign.err().map(|open| open.with_predicate(predicate)),
+                sign.err().map(|open| open.named(predicate)),
             ))
         }
         Sign::Negative => unreachable!(
@@ -5465,7 +5465,7 @@ impl Decide for Probe {
         self.0.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
         let against = against.into();
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
@@ -5480,7 +5480,7 @@ impl Decide for Probe {
     }
 
     /// The sample is of the end that is a bound, and not of a side left open.
-    fn undecided_between((lo, hi): (f64, f64), against: Against) -> Indeterminate {
+    fn undecided_between((lo, hi): (f64, f64), against: Against) -> OpenSign {
         let undecided = f64::undecided_between((lo, hi), against);
         let bound = if hi.is_finite() { hi } else { lo };
         let sample = SampleOutcome::of_undecided(&undecided);
@@ -5492,7 +5492,7 @@ impl Decide for Probe {
 #[cfg(feature = "probe")]
 impl SampleOutcome {
     /// The outcome of a decision that ended undecided.
-    fn of_undecided(e: &Indeterminate) -> Self {
+    fn of_undecided(e: &OpenSign) -> Self {
         if e.margin.is_invalid() {
             Self::Invalid
         } else {
