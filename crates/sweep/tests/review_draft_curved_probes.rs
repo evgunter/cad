@@ -314,7 +314,7 @@ pub(super) fn draft_of<T: Lane>(ask: &Ask, pose: &Pose) -> Draft<T> {
             origin: Point3::new(q[0], q[1], q[2]).map(T::from_f64),
             normal: UnitVec3::checked(v(pose.dir(ask.normal))),
         },
-        angle: Angle::new(T::from_f64(ask.angle)),
+        angle: Angle::radians(T::from_f64(ask.angle)),
     }
 }
 
@@ -752,7 +752,7 @@ fn review_fuzz_interval() {
 // ---- The closed-form roots. ----
 
 fn hull(a: f64, b: f64) -> Interval {
-    use geom_core::SpanLocate as _;
+    use geom_core::{Real as _, SpanLocate as _};
     Interval::from_f64(a.min(b)).enclosure_hull(Interval::from_f64(a.max(b)))
 }
 
@@ -769,7 +769,7 @@ fn review_closed_roots() {
     let iv = |v: V| Vec3::new(v[0], v[1], v[2]).map(n);
     let ip = |v: V| Point3::new(v[0], v[1], v[2]).map(n);
     let (mut worst, mut wrong, mut asked, mut full) = (0.0_f64, 0, 0, 0);
-    for case in 0..6000 {
+    for case in 0..6000_i32 {
         let mut r = |a: f64, b: f64| rng.range(a, b);
         let axis = unit([r(-1.0, 1.0), r(-1.0, 1.0), r(-1.0, 1.0)]);
         let (u, v) = off_axis(axis);
@@ -799,10 +799,7 @@ fn review_closed_roots() {
         let conic = if case % 2 == 0 {
             Curve3::Circle(Circle::new(frame, Size::fixture(n(ra))))
         } else {
-            match Ellipse::try_new(frame, Size::fixture(n(ra)), Size::fixture(n(rb))) {
-                Some(e) => Curve3::Ellipse(e),
-                None => continue,
-            }
+            Curve3::Ellipse(Ellipse::new(frame, Size::fixture(n(ra)), Size::fixture(n(rb))))
         };
         for (sign, root) in [(Sign::Positive, phi - half), (Sign::Negative, phi + half)] {
             let turns = [-2.0, -1.0, 0.0, 1.0, 3.0][case as usize % 5] * core::f64::consts::TAU;
@@ -842,9 +839,9 @@ fn review_closed_roots() {
         let middle = -dot(flat(sub(from, c)), flat(e)) / (run * run);
         let chord = (ra * ra - miss * miss).sqrt() / run;
         let round = if sphere {
-            Surface::Sphere { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: Size::fixture(n(ra)) }
+            Surface::Sphere { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: geom::Radius::fixture_at(ra, tol()) }
         } else {
-            Surface::Cylinder { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: Size::fixture(n(ra)) }
+            Surface::Cylinder { frame: Frame::new(ip(c), iv(axis), iv(u)), radius: geom::Radius::fixture_at(ra, tol()) }
         };
         for (sign, want) in [(Sign::Positive, middle + chord), (Sign::Negative, middle - chord)] {
             asked += 1;
