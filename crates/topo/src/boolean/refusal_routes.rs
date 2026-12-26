@@ -2296,9 +2296,7 @@ impl AskedReading {
 
     /// A boundary arc's crossing of a cut-in's meridian plane, in band
     /// where it is stored. `None` for a refusal with no reading.
-    pub(super) const fn of_cut_in_store(
-        why: &geom_brep::curve_face::StoreRefusal,
-    ) -> Option<Self> {
+    pub(super) const fn of_cut_in_store(why: &geom_brep::curve_face::StoreRefusal) -> Option<Self> {
         match why.diag() {
             Some(diag) => Some(Self::cut_in(diag)),
             None => None,
