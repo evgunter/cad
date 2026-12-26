@@ -643,6 +643,9 @@ enum Need<'a> {
     /// segments: a seam junction's run of lines, a set (N0) whose order
     /// is only its name order (`canonical::is_junction`).
     Segments(&'a [SegPat], &'a [RoleSeg]),
+    /// These segment patterns match these segments in order, each segment
+    /// taken by one but for the pieces left out ([`fits_in_order`]).
+    InOrder(&'a [SegPat], &'a [RoleSeg]),
 }
 
 impl<'a> Need<'a> {
@@ -654,7 +657,7 @@ impl<'a> Need<'a> {
                 .iter()
                 .flat_map(|pat| members.iter().map(move |&member| (pat, member)))
                 .collect(),
-            Self::Segments(pats, segs) => pats
+            Self::Segments(pats, segs) | Self::InOrder(pats, segs) => pats
                 .iter()
                 .flat_map(|pat| segs.iter().map(move |seg| (pat, seg)))
                 .flat_map(|(pat, seg)| {
@@ -686,22 +689,45 @@ impl<'a> Need<'a> {
                 each_fits_a_distinct_member(&fits)
             }
             Self::Segments(pats, segs) => {
-                let fits: Vec<Vec<bool>> = pats
-                    .iter()
-                    .map(|pat| {
-                        segs.iter()
-                            .map(|seg| {
-                                let mut needs = Vec::new();
-                                pat.level_matches(seg, &mut needs)
-                                    && needs.iter().all(|need| need.holds(answer))
-                            })
-                            .collect()
-                    })
-                    .collect();
-                each_fits_a_distinct_member(&fits)
+                each_fits_a_distinct_member(&segment_fits(pats, segs, answer))
             }
+            Self::InOrder(pats, segs) => fits_in_order(&segment_fits(pats, segs, answer), segs),
         }
     }
+}
+
+/// Whether pattern `i` matches segment `j`, at `[i][j]`, given the answers
+/// to what they ask.
+fn segment_fits<'a>(
+    pats: &'a [SegPat],
+    segs: &'a [RoleSeg],
+    answer: &dyn Fn(Ask<'a>) -> bool,
+) -> Vec<Vec<bool>> {
+    let fits = |pat: &'a SegPat, seg: &'a RoleSeg| {
+        let mut needs = Vec::new();
+        pat.level_matches(seg, &mut needs) && needs.iter().all(|need| need.holds(answer))
+    };
+    pats.iter()
+        .map(|pat| segs.iter().map(|seg| fits(pat, seg)).collect())
+        .collect()
+}
+
+/// Whether the patterns match `segs` in order, `fits[i][j]` saying whether
+/// pattern `i` fits segment `j`: every segment is taken by a pattern of its
+/// own, or is a piece the pattern leaves out ([`RoleSeg::is_piece`]). Any
+/// choice of what is left out will do. The head is never left out, since
+/// it says what the pieces are pieces of.
+fn fits_in_order(fits: &[Vec<bool>], segs: &[RoleSeg]) -> bool {
+    // `taken[i]`: the segments so far can be matched by the first `i`.
+    let mut taken = vec![false; fits.len() + 1];
+    taken[0] = true;
+    for (j, seg) in segs.iter().enumerate() {
+        let left_out = j > 0 && seg.is_piece();
+        for i in (0..taken.len()).rev() {
+            taken[i] = (left_out && taken[i]) || (i > 0 && taken[i - 1] && fits[i - 1][j]);
+        }
+    }
+    taken[fits.len()]
 }
 
 /// Whether every pattern can be given a member of its own that it fits,
@@ -780,7 +806,7 @@ fn all_match(root: Ask<'_>) -> bool {
 }
 
 /// A pattern over a whole [`StableName`]: kind, minting node, and the
-/// exact shape of the role path.
+/// shape of the role path.
 ///
 /// A pattern nests one whole pattern per argument it constrains, as
 /// deep as its author builds it, so its `Drop`, `Clone`, `PartialEq`,
@@ -798,12 +824,19 @@ pub struct NamePat {
     pub kind: Option<EntityKind>,
     /// If set, the name's minting node must be exactly this.
     pub node: Option<RecipeNodeId>,
-    /// If set, the role path must have EXACTLY this length and match
-    /// segment-for-segment — but for a seam junction's run of lines, a
-    /// set, where each segment pattern matches a distinct line in any
-    /// order. `None` matches any path — which is what
-    /// makes a sub-name pattern like "any face of the A operand"
-    /// sayable without spelling that operand's whole derivation.
+    /// If set, the role path must match segment for segment, in order,
+    /// but that **a pattern may leave out which piece of a thing a name
+    /// is** (`names/README.md`, N1): it matches where some choice of the
+    /// name's pieces, left out, leaves one segment for each pattern.
+    /// `[LoftWall]` matches `[LoftWall, SubArc(q)]`, and both that and
+    /// `[LoftWall, SubArc]` match `[LoftWall, Between(..), SubArc(q)]`.
+    /// Nothing else is left out, so `[LoftWall]` matches no joint.
+    ///
+    /// A seam junction's run of lines is a set, where each segment
+    /// pattern matches a distinct line in any order. `None` matches any
+    /// path — which is what makes a sub-name pattern like "any face of
+    /// the A operand" sayable without spelling that operand's whole
+    /// derivation.
     pub path: Option<Vec<SegPat>>,
 }
 
@@ -831,15 +864,17 @@ impl NamePat {
         self
     }
 
-    /// Constrains the role path (exact length, segment-for-segment; a
-    /// seam junction's lines in any order, [`NamePat::path`]'s field).
+    /// Constrains the role path, segment for segment: which piece of a
+    /// thing a name is may be left out, and a seam junction's lines come
+    /// in any order ([`NamePat::path`]'s field).
     #[must_use]
     pub fn path(mut self, path: impl IntoIterator<Item = SegPat>) -> Self {
         self.path = Some(path.into_iter().collect());
         self
     }
 
-    /// Constrains the role path to ONE segment — the common case.
+    /// Constrains the role path to ONE segment — the common case — or to
+    /// the pieces of what that segment names.
     #[must_use]
     pub fn seg(self, seg: SegPat) -> Self {
         self.path([seg])
@@ -859,15 +894,14 @@ impl NamePat {
         }
         match &self.path {
             None => true,
-            Some(pats) if pats.len() != name.path.len() => false,
             Some(pats) if super::canonical::is_junction(name) => {
                 needs.push(Need::Segments(pats, &name.path));
-                true
+                pats.len() == name.path.len()
             }
-            Some(pats) => pats
-                .iter()
-                .zip(&name.path)
-                .all(|(p, s)| p.level_matches(s, needs)),
+            Some(pats) => {
+                needs.push(Need::InOrder(pats, &name.path));
+                pats.len() <= name.path.len()
+            }
         }
     }
 

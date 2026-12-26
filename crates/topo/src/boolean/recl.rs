@@ -50,7 +50,7 @@ use super::sectors::{
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
-use super::{BooleanError, BooleanOp, Coincide, Operand, SideCode, SlitLineGap};
+use super::{BooleanError, BooleanOp, Operand, SideCode, SlitLineGap};
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
@@ -189,7 +189,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // Neighbours take each shared bound's own code below.
         let pair = (super::Operand::A, sa.face, super::Operand::B, sb.face);
         let class = declared.class_of(pair.0, pair.1, pair.2, pair.3);
-        let read = declared.read(&[pair], Coincide::TangentSide, &[]);
+        let read = declared.declared_read(&[pair]);
         // Declared-`Junction` (two faces ending on one rim, their
         // interiors meeting nowhere near it): the all-on reading is the
         // rim's shared tangent plane, and each bound reads the junction's
@@ -1598,8 +1598,8 @@ fn line_unread_of<T: Decide>(
 /// solid touches itself there ([`super::LineUnread::Along`]). A reading
 /// that refuses refuses by its cause ([`crate::link::Unread`]): the
 /// representative on a flank's plane, where in it in band, the
-/// membership tie between the two flanks ([`Coincide::FlankSense`]); its
-/// side of a face's plane in band, that side ([`Coincide::SectorSide`]);
+/// membership tie between the two flanks ([`super::Coincide::FlankSense`]); its
+/// side of a face's plane in band, that side ([`super::Coincide::SectorSide`]);
 /// the parity arc in band, the sectors' coincidence; and where no gate's
 /// margin refused (no reference to read by, an arc's crossing left
 /// unplaced), the faces about the line too close to place it
@@ -1775,11 +1775,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // relative to the other face's material — not carrier identity
         // (whose Same± question is ill-posed across distinct carriers).
         let class = declared.class_of(own_op, own_sec.face, other_op, other_sec.face);
-        let read = declared.read(
-            &[(own_op, own_sec.face, other_op, other_sec.face)],
-            Coincide::TangentSide,
-            &[],
-        );
+        let read = declared.declared_read(&[(own_op, own_sec.face, other_op, other_sec.face)]);
         let site = || {
             own_body.half_edge_start_point(own_sec.he).ok_or(
                 BooleanError::ClassificationInvariant {
@@ -1862,11 +1858,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         } else {
             Flanks::Curved
         };
-        let read = declared.read(
-            &[(operand_of(own), own_face, operand_of(other), other_face)],
-            flanks.sense(),
-            &[],
-        );
+        let read =
+            declared.declared_read(&[(operand_of(own), own_face, operand_of(other), other_face)]);
         (flanks, read)
     };
     // Membership of one flanker's representative in the other solid's
@@ -1962,11 +1955,12 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 unreachable!("only a sheet of the other solid's sectors abstains")
             };
             let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
-            let read = declared.read(
-                &[(operand_of(own), own_face, operand_of(other), other_face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(
+                operand_of(own),
+                own_face,
+                operand_of(other),
+                other_face,
+            )]);
             match cause.and_then(|cause| AskedReading::of_abstained(cause, band, read)) {
                 Some(asked) => asked.raise(),
                 None => BooleanError::ClassificationInvariant {
@@ -2204,13 +2198,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     } else {
         (super::Operand::B, super::Operand::A)
     };
-    let tangent_read = |face| {
-        declared.read(
-            &[(own_op, face, ref_op, ref_sector.face)],
-            Coincide::TangentSide,
-            &[],
-        )
-    };
+    let tangent_read = |face| declared.declared_read(&[(own_op, face, ref_op, ref_sector.face)]);
     let site_point = |sec: &BoolSector<T>| {
         own_body
             .half_edge_start_point(sec.he)
@@ -2448,7 +2436,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::{BooleanSiteRead, DeclarationRead};
+    use crate::boolean::{BooleanSiteRead, Coincide, DeclarationRead};
     use crate::bound_side::BoundSideRead;
     use crate::contact::GlueClass;
     use crate::link::LinkRead;

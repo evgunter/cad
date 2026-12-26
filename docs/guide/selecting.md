@@ -252,10 +252,23 @@ assert!(Selector::of(swept).matches(&rim(CapEnd::End)));
 assert!(Selector::of(NamePat::any().node(node).seg(SegPat::any())).matches(&rim(CapEnd::End)));
 assert!(!Selector::of(NamePat::any().node(RecipeNodeId::new(0, 8))).matches(&rim(CapEnd::End)));
 
-// A constrained path matches length for length.
+// A constrained path matches segment for segment.
 assert!(!Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]))
     .matches(&rim(CapEnd::End)));
 ```
+
+The one thing a pattern may leave out is which piece of a thing a name is.
+A loft may build the wall over one drawn side in several pieces, so one side
+may answer with several names. `SegTag::LoftWall` alone matches every piece,
+and `SegTag::RimEdge` every piece of their rims. Write
+`[SegTag::LoftWall, SegTag::SubArc]` for the pieces of the cut arcs alone.
+The joint between two pieces is no piece, and is matched by
+`[SegTag::LoftWall, SegTag::SubArcJoint]`.
+
+Not yet: a rim or a seam that ends where its two faces turn from a convex
+corner to a concave one is also in pieces, and `SegTag::RimEdge` or
+`SegTag::LoftSeam` alone misses those. They end in `SegTag::Fragment`
+(`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
 
 ## Alternatives, and names inside names
 
