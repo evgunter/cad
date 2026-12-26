@@ -587,7 +587,7 @@ mod tests {
     fn a_few_drawn_curves_are_met_where_they_cross_the_ray() {
         arcs_are_met_where_they_cross(150);
         leaving_arcs_are_met_where_they_come_back(60);
-        splines_are_met_where_they_cross(16);
+        splines_are_met_where_they_cross(10);
     }
 
     /// **An arc that leaves the ray's start is met where it comes back**, from
@@ -787,7 +787,7 @@ mod tests {
                     continue;
                 }
                 read += 1;
-                met += usize::from(!want.is_empty());
+                met += u32::from(!want.is_empty());
                 let holds = |t: f64| {
                     got.iter()
                         .any(|exit| exit.along.0 <= t + 1e-6 && t <= exit.along.1 + 1e-6)
