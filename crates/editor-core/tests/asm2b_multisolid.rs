@@ -432,11 +432,12 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // it mints (VARIABLES VR4): one more minted variable per placement moves
 // every id the digest feeds; the volume did not move. And when a chain's
 // first step came to be `start`: a step's bytes are in the preimage its
-// profile's ids are minted from.
+// profile's ids are minted from. And when a step's point came to be one
+// variable: each mints an id, and every id after it moves.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 3_546_056_253_296_048_031),
-    ("1e-6", 7_353_755_632_745_384_009),
-    ("least", 11_661_346_710_201_124_009),
+    ("1e-9", 1_802_548_272_167_295_677),
+    ("1e-6", 11_491_186_103_949_341_283),
+    ("least", 1_154_985_604_563_929_697),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

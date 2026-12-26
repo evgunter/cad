@@ -150,7 +150,11 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// name, its bytes are in the preimage a profile's ids are minted from,
 /// and the rows spell those ids. Every row keeps its shape: a spelling
 /// change.
-const DIAGNOSIS_DIGEST: u64 = 0x6f7f_7eb8_2c95_45bc;
+///
+/// **Re-pinned for a step's point**: each is one variable, so it mints an
+/// id and every id after it moves, and the rows spell those ids. Every row
+/// keeps its shape: a spelling change.
+const DIAGNOSIS_DIGEST: u64 = 0xd836_a908_6397_0ef9;
 
 #[test]
 fn diagnosis_corpus_is_golden() {
