@@ -1822,10 +1822,7 @@ fn at_a_pole<T: Decide>(
                 Ok(true) => return Ok(true),
                 Ok(false) => {}
                 Err(diag) => {
-                    in_band.get_or_insert(BooleanError::Escalated {
-                        decision: BooleanDecision::Sphere(super::SphereQuestion::CutIn),
-                        diag,
-                    });
+                    in_band.get_or_insert(AskedReading::of_cut_at_a_pole(diag).raise());
                 }
             }
         }

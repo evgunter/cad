@@ -6281,6 +6281,8 @@ pub enum BooleanError {
     /// neither or both have a vertex at a pole, so which part keeps the face's
     /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
     /// through the chart's poles that no vertex marks leaves none to read.
+    /// Or a cut's piece bounds a hole of both the faces it parts, so neither
+    /// outline is known to be that of the face they make.
     /// The no-crossings path's cut-ins hold the pole by construction. A
     /// construction gap, with no lever.
     ///
@@ -8285,9 +8287,8 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} parts a face bounded by \
-                 section circles alone, and no pole of the face's chart says which of its two \
-                 parts is the outside, so which part keeps the face's outline is not decided. {}",
+                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                 boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SlitFaceClosesMidSlit { face, edge } => write!(
