@@ -4,9 +4,10 @@ kind: issue
 title: A reading less an upper bound is decided on both sides, though a bound shows only one
 status: closed
 opened: 2026-12-24
-closed: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11299
 ---
 
 `Margin::less` (`crates/geom-core/src/predicate.rs`) subtracts one `f64`
@@ -204,3 +205,12 @@ say, and a default cannot know it.
 
 No caller takes a definite answer from the side that its bound does not
 show, and a caller that has both ends decides once over them.
+
+## Closed by PR 11299 (2026-12-26)
+
+The last of the sites. A spline joint's gap and an iso row's coincidence are
+decided once over a bound from above and a distance measured at places of the
+chart, and one that neither shows is undecided. The sectors' cap has its own
+row. Nothing that main accepted is refused: 12,781 decisions of the fast sets
+of `sweep` and `topo` were asked both ways, and the 25 that moved are refusals
+before and after.

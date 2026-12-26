@@ -4,9 +4,10 @@ kind: issue
 title: A joint gap one fit could close reads as the body's defect where the chart stretches unevenly
 status: closed
 opened: 2026-12-23
-closed: 2026-12-25
+closed: 2026-12-26
 priority: P2
 cost: M
+pr: 11299
 ---
 
 `fit_gap_within_allowance` (`crates/topo/src/pcurves/decision.rs`) reads a definite spline joint gap again where a fit stands on the joint: past the band and the fits' allowance it is the body's defect (`PinMiss::Discontinuity`), within them the lane's frontier (`PinMiss::FitGap`). The two sides are not in one measure:
@@ -26,7 +27,7 @@ A fit within its allowance `a` in the model can sit up to `a / inf` away in the 
 
 Done when each probe above reads `FitGap` or escalates, as a row, and `a_gap_past_every_admitted_fit_is_the_bodys_defect` still reads `Discontinuity`.
 
-**Closed, 2026-12-25.** The gap is the length in the model of the chart's
+**Closed by PR 11299 (2026-12-26).** The gap is the length in the model of the chart's
 straight step from the exit to the entry, measured at points of the chart,
 so it and the pad are both model lengths, and no lower bound on the stretch
 is needed. Both reviewers' charts are rows
