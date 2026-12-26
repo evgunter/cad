@@ -2,11 +2,8 @@
 //! it stores, what it refuses, which loops can be written with it, and
 //! what the lift writes back.
 //!
-//! A loop with an ellipse arc and any other leg refuses at validation
-//! until the pairs are read, so the shapes here are read as far as the
-//! closed loop and that refusal is asserted by name
-//! ([`unbuilt_pair`]): the day the pairs are read each of those rows
-//! reds, and becomes a row that the loop validates.
+//! Each shape drawn here is read to its closed loop, and that loop is a
+//! profile ([`validates`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -18,8 +15,8 @@ use geom_core::{ArcSweep, Decide, Interval, Point2, Real, Sym, Tol, Vec2};
 use profile::lift::{LiftOutcome, lift_checked};
 use profile::{
     ArcData, Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, DirectionBoundBy,
-    PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
-    SketchPlane, Start, Step, Stretched, Target, replay, start,
+    PathError, PathErrorKind, Profile, RawLoop, ReplayErrorKind, Segment, SketchPlane, Start, Step,
+    Stretched, Target, replay, start,
 };
 
 fn tol() -> Tol {
@@ -54,14 +51,10 @@ fn ellipse_of<T: Real>(lp: &ConstructedLoop<T>, k: usize) -> geom_core::Ellipse2
     }
 }
 
-/// `lp` refuses at validation because a pair with an ellipse arc is not
-/// read yet, and for no other reason.
-fn unbuilt_pair(lp: &ConstructedLoop<f64>, what: &str) {
+/// `lp` is a profile.
+fn validates(lp: &ConstructedLoop<f64>, what: &str) {
     let got = ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()]).validate(tol());
-    assert!(
-        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
-        "{what}: {got:?}"
-    );
+    assert!(got.is_ok(), "{what}: {got:?}");
 }
 
 /// The refusal of an ellipse leg `spec` from the tip at (2, 0), the
@@ -117,7 +110,7 @@ fn the_leg_stores_the_stretched_circle() {
             );
         }
         assert_eq!((lp.vertices()[1].x, lp.vertices()[1].y), (b.x, b.y));
-        unbuilt_pair(&lp, "a chord arc");
+        validates(&lp, "a chord arc");
     }
 }
 
@@ -575,7 +568,7 @@ fn a_smooth_joint_into_the_leg_is_declared() {
         .and_then(|t| t.line_to(Start, tol()))
         .unwrap_or_else(|e| panic!("declared: {e}"));
     assert_eq!(lp.loop_.constructed_joints(), [1]);
-    unbuilt_pair(&lp.loop_, "the wall, then its head");
+    validates(&lp.loop_, "the wall, then its head");
 }
 
 /// The head turned by `tilt` about the wall's top, from whose vertex it
@@ -687,7 +680,7 @@ fn a_joint_is_smooth_or_a_corner_beside_a_short_wall() {
             };
             // Validation has read the joints before it comes to the pairs.
             assert_eq!(lp.constructed_joints().len(), usize::from(smooth));
-            unbuilt_pair(&lp, &what);
+            validates(&lp, &what);
         }
     }
 }
@@ -1017,9 +1010,28 @@ fn a_refused_end_is_told_no_more_than_its_distance() {
     }
 }
 
+/// The sine of the shallower of the angles that `e`'s arc makes with its
+/// chord, at its ends `from` and `to`.
+fn shallower(e: geom_core::Ellipse2<f64>, from: Point2<f64>, to: Point2<f64>) -> f64 {
+    let chord = (to - from).normalize();
+    let sine = |v: Point2<f64>| {
+        let (phase, u) = (e.phase_at(v).get(), e.principal.get());
+        let along = u * (-e.semi_u * phase.y) + Vec2::new(-u.y, u.x) * (e.semi_v * phase.x);
+        let along = along.normalize();
+        (chord.x * along.y - chord.y * along.x).abs()
+    };
+    sine(from).min(sine(to))
+}
+
 /// **An end that the leg accepts, validation accepts**, from either end
 /// of the arc: beside a slender ellipse, the most of the tolerance that
 /// the end may stand off is all it stands off when it is read back.
+///
+/// *Not yet* where the line that closes the loop leaves the arc at so
+/// shallow an angle that the two cross past the band of the corner: an end
+/// `d` off the arc puts that crossing `d/sin φ` from it, and validation
+/// reads it as another meeting
+/// (`work/ovoid/an-end-that-ellipse-to-accepts-is-refused-at-a-shallow-corner.md`).
 ///
 /// Red if the arc is swept to a vertex and not to its foot, or placed
 /// from a vertex with slack.
@@ -1044,10 +1056,26 @@ fn an_accepted_end_is_accepted_by_validation() {
                     RawLoop::new([(end, Segment::Ellipse(e.reversed())), (from, Segment::Line)]),
                 ] {
                     let got = Profile::new(SketchPlane::xy(), vec![table]).validate(tol());
-                    assert!(
-                        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
-                        "{a} by {b}, at {t}, {off} eps off: {got:?}"
+                    let past = off.abs() / shallower(e, from, end) > 0.99 * tol().k();
+                    let another = matches!(
+                        got,
+                        Err(profile::ProfileError::NonSimple { .. }
+                            | profile::ProfileError::MeetingUndecided { .. }
+                            | profile::ProfileError::MeetingUnread { .. })
                     );
+                    let what = format!("{a} by {b}, at {t}, {off} eps off: {got:?}");
+                    assert!(got.is_ok() || (past && another), "{what}");
+                    // The refusal's way out, which holds: the corner on the arc.
+                    if let Err(refused) = got {
+                        let said = refused.to_string();
+                        assert!(said.ends_with("put it exactly on both"), "{said}");
+                        let on = on(O, (a, b), t);
+                        let fixed = start(from)
+                            .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, on), tol())
+                            .and_then(|t| t.line_to(Start, tol()))
+                            .expect("an end on the ellipse");
+                        validates(&fixed.loop_, &what);
+                    }
                     held += 1;
                 }
             }
@@ -1151,7 +1179,7 @@ fn a_written_direction_is_checked() {
             .and_then(|t| t.line_to(Start, tol()))
             .unwrap_or_else(|e| panic!("{e}"));
         assert!(lp.loop_.constructed_joints().is_empty());
-        unbuilt_pair(&lp.loop_, "a quarter ellipse on its axes");
+        validates(&lp.loop_, "a quarter ellipse on its axes");
     }
 }
 
@@ -1230,7 +1258,7 @@ fn a_half_ellipse_with_its_chord() {
             .ellipse_to(oval(O, (2.0, 1.0), winding, p(-2.0, 0.0)), tol())
             .and_then(|tip| tip.line_to(Start, tol()))
             .unwrap_or_else(|e| panic!("{winding:?}: {e}"));
-        unbuilt_pair(&lp.loop_, "a half ellipse");
+        validates(&lp.loop_, "a half ellipse");
     }
 }
 
@@ -1252,7 +1280,7 @@ fn an_ellipse_in_two_halves() {
         .ellipse_to(second, tol())
         .unwrap_or_else(|e| panic!("declared: {e}"));
     assert_eq!(lp.loop_.constructed_joints(), [0, 1]);
-    unbuilt_pair(&lp.loop_, "an ellipse in two halves");
+    validates(&lp.loop_, "an ellipse in two halves");
 }
 
 /// **A vessel's 2:1 head**, tangent to its wall, drawn both ways round:
@@ -1270,7 +1298,7 @@ fn a_two_to_one_head_draws_either_way() {
         .and_then(|t| t.line_to(Start, tol()))
         .unwrap_or_else(|e| panic!("from the pole: {e}"));
     assert_eq!(from_the_pole.loop_.constructed_joints(), [1]);
-    unbuilt_pair(&from_the_pole.loop_, "the head from its pole");
+    validates(&from_the_pole.loop_, "the head from its pole");
 
     let seamed_there = start(p(2.0, 5.0))
         .ellipse_to(oval(c, axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
@@ -1279,7 +1307,7 @@ fn a_two_to_one_head_draws_either_way() {
         .and_then(|t| t.line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("seamed at the wall's top: {e}"));
     assert_eq!(seamed_there.loop_.constructed_joints(), [0]);
-    unbuilt_pair(&seamed_there.loop_, "the head seamed at its wall");
+    validates(&seamed_there.loop_, "the head seamed at its wall");
 }
 
 /// The slot with elliptic ends, seamed on a cap's corner and seamed in
@@ -1296,7 +1324,7 @@ fn a_slot_with_elliptic_ends() {
         .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("at a corner: {e}"));
     assert_eq!(at_a_corner.loop_.constructed_joints(), [0, 1, 2, 3]);
-    unbuilt_pair(&at_a_corner.loop_, "the slot");
+    validates(&at_a_corner.loop_, "the slot");
     let on_a_wall = start(p(2.0, 2.0))
         .line_to(p(2.0, 5.0), tol())
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
@@ -1305,7 +1333,7 @@ fn a_slot_with_elliptic_ends() {
         .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("on a wall: {e}"));
     assert_eq!(on_a_wall.loop_.constructed_joints(), [0, 1, 2, 3, 4]);
-    unbuilt_pair(&on_a_wall.loop_, "the slot seamed on a wall");
+    validates(&on_a_wall.loop_, "the slot seamed on a wall");
 }
 
 /// **A hollow vessel's half section**: two heads outside, two inside, and
@@ -1332,7 +1360,7 @@ fn a_hollow_vessel_with_two_heads() {
         .and_then(|t| t.line_to(Start, tol()))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lp.loop_.constructed_joints(), [1, 2, 5, 6]);
-    unbuilt_pair(&lp.loop_, "the hollow vessel");
+    validates(&lp.loop_, "the hollow vessel");
 }
 
 /// A vessel with a head at each end, its half section on the axis: one
@@ -1347,47 +1375,69 @@ fn a_vessel_with_two_heads() {
         .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lp.loop_.constructed_joints(), [0, 3]);
-    unbuilt_pair(&lp.loop_, "two heads");
+    validates(&lp.loop_, "two heads");
 }
 
-/// **The lily's bud**, whose belly is the globe stretched along the
-/// axis: drawn from the disk up and from the tip down.
+/// **The lily's meridians**, whose belly is the globe stretched along the
+/// axis: the bud's, from the disk to the lip, and the open lantern's, whose
+/// neck is a cone between the disk and the belly. Each is drawn up from the
+/// axis and down from the lip, and is a profile either way.
 #[test]
-fn the_buds_meridian_draws_both_ways() {
-    let (globe, top, mouth) = (0.125, 0.113, 0.095);
-    let (lip_r, lip_drop, stretch) = (0.014, 0.22, 1.6);
-    let long = globe * stretch;
-    // Heights of the belly at the disk's rim and at the pucker.
-    let at = |r: f64| long * (1.0 - (r / globe) * (r / globe)).sqrt();
-    let c = p(0.0, at(top));
-    let (disk, pucker) = (p(top, 0.0), p(mouth, c.y + at(mouth)));
-    let tip = p(mouth + lip_r, pucker.y + lip_drop);
-    let belly = |winding, end| Stretched {
-        c,
-        along: Vec2::new(0.0, 1.0),
-        factor: stretch,
-        winding,
-        p: end,
-    };
-    let up = start(O)
-        .line_to(disk, tol())
+fn the_lilys_meridians_draw_both_ways() {
+    let stretch = 1.6;
+    for (what, [globe, top, mouth, lip_r, lip_drop], neck) in [
+        ("the bud", [0.125, 0.113, 0.095, 0.014, 0.22], None),
+        (
+            "the lantern",
+            [0.44, 0.40, 0.36, 0.09, 0.16],
+            Some((0.052, 70.0_f64)),
+        ),
+    ] {
+        let long = globe * stretch;
+        // The belly's radius at a height of the unstretched globe, and that
+        // height stretched.
+        let at = |h: f64| ((globe * globe - h * h).sqrt(), h * stretch);
+        let ((r_top, below), (r_mouth, above)) = (at(top), at(mouth));
+        let shoulder = neck.map_or(0.0, |(r, deg)| (r_top - r) / deg.to_radians().tan());
+        let c = p(0.0, shoulder + below);
+        let (rim, pucker) = (p(r_top, shoulder), p(r_mouth, c.y + above));
+        let tip = p(lip_r, pucker.y + lip_drop);
+        let belly = |winding, end| Stretched {
+            c,
+            along: Vec2::new(0.0, 1.0),
+            factor: stretch,
+            winding,
+            p: end,
+        };
+        let disk = neck.map(|(r, _)| p(r, 0.0));
+        let up = start(O);
+        let up = match disk {
+            Some(disk) => up.line_to(disk, tol()).and_then(|t| t.line_to(rim, tol())),
+            None => up.line_to(rim, tol()),
+        }
         .and_then(|t| t.ellipse_to(belly(ArcSweep::Ccw, pucker), tol()))
         .and_then(|t| t.line_to(tip, tol()))
         .and_then(|t| t.line_to(p(0.0, tip.y), tol()))
         .and_then(|t| t.line_to(Start, tol()))
-        .unwrap_or_else(|e| panic!("from the disk: {e}"));
-    let down = start(p(0.0, tip.y))
-        .line_to(tip, tol())
-        .and_then(|t| t.line_to(pucker, tol()))
-        .and_then(|t| t.ellipse_to(belly(ArcSweep::Cw, disk), tol()))
-        .and_then(|t| t.line_to(O, tol()))
-        .and_then(|t| t.line_to(Start, tol()))
-        .unwrap_or_else(|e| panic!("from the tip: {e}"));
-    for (lp, k) in [(up.loop_, 1), (down.loop_, 2)] {
-        let e = ellipse_of(&lp, k);
-        assert!((e.semi_u - long).abs() < 1e-15 && (e.semi_v - globe).abs() < 1e-15);
-        assert!(lp.constructed_joints().is_empty());
-        unbuilt_pair(&lp, "the bud");
+        .unwrap_or_else(|e| panic!("{what}, up: {e}"));
+        let down = start(p(0.0, tip.y))
+            .line_to(tip, tol())
+            .and_then(|t| t.line_to(pucker, tol()))
+            .and_then(|t| t.ellipse_to(belly(ArcSweep::Cw, rim), tol()))
+            .and_then(|t| match disk {
+                Some(disk) => t.line_to(disk, tol()),
+                None => Ok(t),
+            })
+            .and_then(|t| t.line_to(O, tol()))
+            .and_then(|t| t.line_to(Start, tol()))
+            .unwrap_or_else(|e| panic!("{what}, down: {e}"));
+        let from_the_axis = 1 + usize::from(disk.is_some());
+        for (lp, k) in [(up.loop_, from_the_axis), (down.loop_, 2)] {
+            let e = ellipse_of(&lp, k);
+            assert!((e.semi_u - long).abs() < 1e-15 && (e.semi_v - globe).abs() < 1e-15);
+            assert!(lp.constructed_joints().is_empty());
+            validates(&lp, what);
+        }
     }
 }
 
@@ -1412,7 +1462,7 @@ fn a_ray_fillet_leaves_an_ellipse_arc() {
         })
         .collect();
     assert_eq!(kinds, "elall", "arc, run in, fillet, arrival, close");
-    unbuilt_pair(&lp.loop_, "the filleted loop");
+    validates(&lp.loop_, "the filleted loop");
 }
 
 /// **A tangent arc closing after an ellipse arc continues no circle**:
