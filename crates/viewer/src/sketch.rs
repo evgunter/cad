@@ -6843,7 +6843,7 @@ mod tests {
     /// new form cannot build with it**, and then no other number does.
     #[test]
     fn a_kept_number_gives_way_only_where_the_step_cannot_build_with_it() {
-        use super::{Standing, StepArg};
+        use super::{PointArg, Standing};
         use pncad::geom_core::ArcSweep;
         let tol = Tol::witness();
         let p = |x, y| Point2::new(x, y);
