@@ -1,11 +1,11 @@
 ---
 id: an-offer-of-one-mate-solves-the-document-on-the-ui-thread
 kind: issue
-title: the offer of one mate for two refused solves the whole document on the UI thread: 0.9 s beside the die
+title: Investigate whether the 0.9 s offer of one mate for two refused can leave the UI thread, or solve less
 status: open
 opened: 2026-12-23
-priority: P2
-cost: H
+priority: P1
+cost: M
 ---
 
 ## Finding
@@ -41,3 +41,18 @@ Either is a way out:
   reads.
 - **Judge it off the UI thread** and draw the button when it answers. PR
   9783 brings a service that tries an act there.
+
+## 2026-12-26: P1, to investigate and not yet to fix
+
+Ev, in chat: raise it, phrased as "investigate this" rather than "fix
+this", because a fix that turns out really complicated should be
+deferred. It was P2, under the title "the offer of one mate for two refused solves the whole document on the UI thread: 0.9 s beside the die". The cost is the investigation's (it was H).
+
+The row asks for the time to be measured again and traced to its cause,
+and for the size of each cure to be known. Any fix named above is a
+lead, and not the task.
+
+- **A simple cure** is made, and closes this row.
+- **A really complicated one is deferred**: what was found goes into a
+  row of its own for the fix, which cites this section, and this row
+  closes on it.

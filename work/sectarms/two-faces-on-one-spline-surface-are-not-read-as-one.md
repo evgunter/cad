@@ -56,3 +56,9 @@ glued.
 - Two walls of a degree-1 loft that lie in one plane, where neither net
   reaches over the other
   (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).
+
+**Met on an egg in two half-turn walls (SPLINEWALL, 2026-12-26, under 3).**
+Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: the two walls share their whole boundary. The body finishes at `f64`
+built in memory; its own STEP export refuses at import
+(`NeighbourNetsUndecided`), and at `Interval` it refuses at the finish
+(`MergeUndecidedAtRest`).

@@ -619,6 +619,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let Ok(Err(got)) = path_island_winding(&body, face, (h, h), Some(&closing), band()) else {
             continue;
         };
+        let got = got.reading();
         let (t0, t1) = (closing.param_start, closing.param_end);
         let q = closing.carrier.mid_point(t0, t1);
         let left = quadric

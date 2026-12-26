@@ -2,10 +2,11 @@
 id: sweep-boolean-suite-brick-and-prism-copies
 kind: issue
 title: sweep tests: suites still spell their own brick and prism(pts, h) beside sweep::test_support, and cavity.rs's module doc repeats a false census of them
-status: open
+status: dispatched
 opened: 2026-09-03
 priority: P4
 cost: E
+branch: embedsmooth/quick-sweepfixtures
 ---
 
 

@@ -42,7 +42,7 @@ fn small() -> String {
 }
 
 fn split(text: &str) -> (String, serde_json::Value) {
-    let (id_line, body) = text.split_once('\n').unwrap();
+    let (id_line, body) = crate::wire::header_and_body(text);
     (
         format!("{id_line}\n"),
         serde_json::from_str(body).expect("a save's body is JSON"),
@@ -141,7 +141,7 @@ fn a_missing_top_level_field_refuses_unreadable_naming_it() {
 #[test]
 fn a_duplicate_top_level_key_lands_on_unreadable_with_the_recourse() {
     let text = small();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     let body = body.trim_end();
     assert!(body.ends_with('}'));
     let doubled = format!(
@@ -245,7 +245,7 @@ fn a_wrong_type_at_the_top_is_unreadable() {
 #[test]
 fn a_duplicate_node_key_names_the_section_and_carries_the_recourse() {
     let text = small();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     // Duplicate the first node entry by re-parsing and
     // re-emitting the nodes object with the key twice (serde_json's
     // Value cannot hold duplicates, so splice text).
@@ -464,7 +464,7 @@ fn the_older_shaped_document_loads_at_the_ambient_eps() {
     let eps = Tol::witness().eps();
     let text = OLDER_SHAPED.replacen("\"epsilon\":1e-09", &format!("\"epsilon\":{eps:?}"), 1);
     assert_ne!(text, OLDER_SHAPED);
-    let v: serde_json::Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+    let v: serde_json::Value = serde_json::from_str(crate::wire::header_and_body(&text).1).unwrap();
     // In document order: the node map is keyed by minted id, which
     // orders as the nodes were inserted.
     let nodes = v["snapshot"]["nodes"].as_object().unwrap();
@@ -543,7 +543,7 @@ fn a_document_from_before_outputs_refuses_at_the_ambient_eps() {
     let eps = Tol::witness().eps();
     let text = PRE_OUTPUTS.replacen("\"epsilon\":1e-09", &format!("\"epsilon\":{eps:?}"), 1);
     assert_ne!(text, PRE_OUTPUTS);
-    let v: serde_json::Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+    let v: serde_json::Value = serde_json::from_str(crate::wire::header_and_body(&text).1).unwrap();
     // In document order: the node map is keyed by minted id, which
     // orders as the nodes were inserted.
     let nodes = v["snapshot"]["nodes"].as_object().unwrap();
