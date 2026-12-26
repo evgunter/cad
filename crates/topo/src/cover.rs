@@ -1083,6 +1083,84 @@ pub(crate) fn boundary_support_below<T: Decide>(
         .reduce(T::max)
 }
 
+/// How many equal pieces of its parameter an edge is sampled at the ends of
+/// for how far it reaches ([`edge_support_below`]).
+// work-bound: unspendable — every point is read, and how close the bound comes turns on how many
+const SUPPORT_PIECES: u32 = 16;
+
+/// **A lower bound on `(x − from)·e` over `edge`**, `e` unit: the edge's own
+/// greatest, to rounding, on a line and a conic, whose cover reads it
+/// ([`geom_brep::extent::cover_is_exact`]), and else the greatest over its
+/// vertices and points along it. `None` for an edge with no certified curve
+/// or no cover.
+pub(crate) fn edge_support_below<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeView<'_, T>,
+    from: Point3<T>,
+    e: Vec3<T>,
+) -> Option<T> {
+    use geom_brep::extent::{CoverRead, cover_is_exact};
+    let curve = edge.certified()?;
+    let carrier = curve.carrier();
+    if cover_is_exact(carrier, CoverRead::Coordinates) {
+        return Some(edge_cover_linked(body, edge).ok()?.support_from(from, e));
+    }
+    let (key, record) = (edge.key(), edge.record());
+    let (t0, t1) = curve.params();
+    [(record.he_plus, "he_plus"), (record.he_minus, "he_minus")]
+        .map(|(he, field)| edge_end_point(body, key, he, field))
+        .into_iter()
+        .chain((0..=SUPPORT_PIECES).map(|k| carrier.eval(T::station(t0, t1, k, SUPPORT_PIECES))))
+        .map(|at| (at - from).dot(e))
+        .reduce(T::max)
+}
+
+/// **A lower bound on `(x − from)·e` over `face`**, `e` unit, at points of
+/// the face: [`face_support_along`]'s bound from the other side. It is the
+/// greatest of its boundary's ([`edge_support_below`]) and its carrier's
+/// crests', of those placed on the face ([`crest_on_face`]). A crest that
+/// nothing places is in the bound from above and not in this one, so the two
+/// part and never claim it.
+///
+/// It is the face's own greatest, to rounding, where
+/// [`face_support_along`] is and the crests are placed. On a spline face,
+/// whose crests are not read, it is the boundary's.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn face_support_below<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    from: Point3<T>,
+    e: Vec3<T>,
+    band: Band,
+) -> T {
+    let f = body.proven_face(face);
+    let boundary = f
+        .boundary()
+        .map(|member| {
+            let at = (body.member_point(&member) - from).dot(e);
+            match member {
+                BoundaryMember::Edge { edge, .. } => {
+                    edge_support_below(body, edge, from, e).map_or(at, |most| most.max(at))
+                }
+                BoundaryMember::Isolated { .. } => at,
+            }
+        })
+        .reduce(T::max);
+    let Some(boundary) = boundary else {
+        unreachable!("{} has a loop, so a boundary", EntityId::Face(face))
+    };
+    let crests = f.surface().ok().and_then(|s| carrier_crests(s, &[e]));
+    crests
+        .unwrap_or_default()
+        .iter()
+        .filter(|crest| crest_on_face(body, face, crest, band))
+        .map(|crest| crest.along(from, e, boundary))
+        .fold(boundary, T::max)
+}
+
 /// **The farthest `face` stands from `at`**: its cover's far distance
 /// ([`face_cover`], [`Cover::farthest_from`]), as a lever. It holds what
 /// bulges past the boundary (a sphere's far side, a cone's apex), and
@@ -3996,6 +4074,10 @@ pub(crate) mod face_support_rows {
     ///   bound is loose. Too small is red where a crest or an apex the
     ///   face holds is dropped, too great where one it does not hold is
     ///   kept.
+    /// - the greatest offset from a plane square to `e` is that extreme,
+    ///   read from both sides ([`crate::query::offsets`]). From below it is
+    ///   red where a crest that the face does not hold is claimed, and where
+    ///   one that it holds is missed.
     /// - the cover aimed along `e` reaches as far, and along the next
     ///   direction no less than the face does.
     ///
@@ -4050,6 +4132,20 @@ pub(crate) mod face_support_rows {
                 let support =
                     face_support_along(&turned.body, charted.face, Point3::origin(), e, band());
                 hold("support", support, far, tight);
+                let from = map.transform_point(Point3::new(0.3, -0.2, 0.7));
+                let read = crate::query::offsets(
+                    &turned.body,
+                    crate::query::OffsetOf::Face(charted.face),
+                    (from, unit(e)),
+                    band(),
+                )
+                .unwrap()
+                .max;
+                let far_from = far - (from - Point3::origin()).dot(e);
+                hold("greatest offset, above", Some(read.above), far_from, tight);
+                // Turned over, a bound from below is held as one from above.
+                let short = far_from - read.below;
+                hold("greatest offset, below", Some(short), 0.0, tight);
                 let aimed = face_cover_toward(&turned.body, charted.face, band(), unit(e)).unwrap();
                 hold("aimed cover", Some(aimed.support(e)), far, tight);
                 let (_, beside, far) = reads[(i + 1) % reads.len()];
