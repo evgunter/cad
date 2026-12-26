@@ -13,6 +13,7 @@ use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{Point3, Real};
 
 /// How many pieces each knot span is cut into, each way.
+// work-bound: unspendable — it always runs in full; the number is how near the wall the cover stands
 const PIECES: usize = 8;
 
 /// A homogeneous control point, the weight last.

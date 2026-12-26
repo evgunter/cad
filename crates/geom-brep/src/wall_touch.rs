@@ -53,6 +53,8 @@ pub fn near_height(band: Band) -> f64 {
 /// takes a few dozen at every ε the kernel admits, a hundred where one bend
 /// is a hundredth of the other; a line of contact doubles its cells every
 /// other round and spends any cap.
+// work-bound: construction — spent, the certificate reads no touch, and the pair goes to the stage
+// that reads any other pair
 const CELLS: usize = 512;
 
 /// How far under the reported point the wall may still reach, as a part of
@@ -62,6 +64,8 @@ const CELLS: usize = 512;
 const SLIGHT: f64 = 1e-6;
 
 /// The most Newton steps to the lowest point.
+// work-bound: construction — spent, the point reached is read as any other proposal is: by how far
+// under it the wall may still reach
 const STEPS: usize = 32;
 
 /// A wall's one near arc on a plane, and its lowest point.
