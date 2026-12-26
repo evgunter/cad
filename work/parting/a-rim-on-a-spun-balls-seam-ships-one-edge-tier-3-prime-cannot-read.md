@@ -60,19 +60,31 @@ end, and `slit::cuts` passed that refusal over. So `holding` read the rim
 as one uncut piece, by its midpoint. That is the second crossing, a point
 on the seam, which the face does not hold inside.
 
+**A second class with the same cause.** With the rim off-centre from the
+seam's plane (the keel turned −1 about `z`, then 0.3 about `y`, and spun
+about its own axis until its vertex is on the seam), main refused
+`EdgeInFace { gap: Unplaced }`. It did so in all 60 such poses that the
+review measured. They build now.
+
 **The fix**, in `boolean/slit.rs`:
 
 - `crossing_named` passes over a meeting at the edge's own end where the
   end's own record, or structure, places it there (`end_placed`), and
-  keeps the record's other meetings. `divide` reads by the same function,
-  so the rim divides at the second crossing, and its vertex joins on the
+  keeps the record's other meetings. A record whose every meeting is at a
+  placed end names no crossing. `divide` reads by the same function, so
+  the rim divides at the second crossing, and its vertex joins on the
   seam as before.
-- `cuts` hands back the first record whose crossings it could not read.
-  Where no piece then reads in the face and both the edge's faces go into
-  its material, `holding` refuses with that gap, where it returned no
-  piece.
+- `cuts` returns a `Cuts`, which holds the first crossing it could not
+  read beside the ones it read. Where one is unread and both the edge's
+  faces go into the face's material, the op refuses with that gap: by
+  `divide` where a piece reads in the face, and by `holding` where none
+  does. Both were silent.
 
-At −1 and −2 the difference now has 5 faces, 11 edges, 8 vertices and two
-edge-edge records, as at the poses beside them, at the same volume, and
-passes tier 3′. Pinned in `a_rim_on_a_sphere_divides_its_face` and
-`a_crossing_not_read_refuses_where_no_piece_reads_in`.
+In both classes the difference now has 5 faces, 11 edges, 8 vertices and
+two edge-edge records, as where the rim's vertex is clear of the seam, at
+the same volume, and passes tier 3′. Pinned in
+`a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face`,
+`a_rims_own_vertex_does_not_change_the_faces_it_divides`, and in `slit.rs`
+`a_crossing_not_read_refuses_where_no_piece_reads_in`,
+`a_crossing_not_read_goes_to_the_division_where_a_piece_reads_in` and
+`an_end_placed_by_its_record_misses_no_crossing`.
