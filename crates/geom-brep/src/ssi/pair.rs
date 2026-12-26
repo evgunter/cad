@@ -1245,7 +1245,10 @@ mod tests {
         let [lap] = branches else {
             panic!("one branch: {}", branches.len());
         };
-        assert_eq!(lap.end, crate::ssi::BranchEnd::Open);
+        let crate::ssi::BranchEnd::Rim { from, to } = lap.end else {
+            panic!("a branch from side to side: {:?}", lap.end);
+        };
+        assert_ne!(from.side, to.side);
         let (t0, t1) = lap.params();
         let far = (0..=16)
             .map(|i| lap.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 16.0).x)
