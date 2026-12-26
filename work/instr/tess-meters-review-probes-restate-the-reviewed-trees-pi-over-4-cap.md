@@ -2,10 +2,13 @@
 id: tess-meters-review-probes-restate-the-reviewed-trees-pi-over-4-cap
 kind: issue
 title: tess-meter's review probes restate the cone schedule at the reviewed tree's π/4 cap; the kernel's cap is 9π/32
-status: open
+status: closed
 opened: 2026-12-07
 priority: P4
 cost: C
+branch: embedsmooth/quick-instrtools
+closed: 2026-12-26
+pr: 11451
 ---
 
 
@@ -25,3 +28,9 @@ Each says it restates the tree its PR reviewed, and none of their assertions rea
 ## What closing it takes
 
 INSTR's call: re-derive each copy at the kernel's form (the cap applied to the count, not the step), or state in each file that the schedule is the reviewed tree's and is not kept in step, or retire the probes whose PRs are long merged. Nothing reds today.
+
+## Closed
+
+By the second of the three ways above: each of the four files says that
+its schedule and its π/4 cap are the reviewed tree's, and are not kept in
+step with the kernel's. The schedules themselves are unchanged.

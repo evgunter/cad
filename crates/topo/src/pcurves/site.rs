@@ -584,12 +584,20 @@ pub(crate) enum SiteCarriers<'a, T: Real> {
         /// The curves it installs, by edge, for every
         /// [`SiteHalf::Described`] half of those edges.
         curves: &'a [(EdgeKey, &'a geom_brep::EdgeCurve<T>)],
-        /// The vertex its door kills and the one every half that starts
-        /// there starts at once it has: a described edge can end far
-        /// from where the body still has it end, on a chart's singular
-        /// point or off one.
-        merged: Option<(VertexKey, VertexKey)>,
+        /// The vertex its door kills, if it kills one: a described edge
+        /// can end far from where the body still has it end, on a
+        /// chart's singular point or off one.
+        merged: Option<MergedVertex>,
     },
+}
+
+/// A vertex a kill merges into another.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MergedVertex {
+    /// The vertex the kill takes.
+    pub(crate) gone: VertexKey,
+    /// The one that every half that starts at `gone` starts at after it.
+    pub(crate) kept: VertexKey,
 }
 
 impl<T: Real> Clone for SiteCarriers<'_, T> {
@@ -1027,7 +1035,7 @@ pub(crate) fn site_rows<T: Decide>(
         let start = half_edge_record(body, he).start;
         let start = match curves {
             SiteCarriers::Described {
-                merged: Some((gone, kept)),
+                merged: Some(MergedVertex { gone, kept }),
                 ..
             } if start == gone => kept,
             _ => start,

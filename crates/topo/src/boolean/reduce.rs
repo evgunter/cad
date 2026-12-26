@@ -789,7 +789,7 @@ pub(super) struct UnsupportedPair {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face typed (no lane yet). The converse does not hold
+/// a spheroid or a spindle face typed (no lane yet). The converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.
@@ -8591,9 +8591,9 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
 /// at the span's MIDPOINT: a line's projection `t = (p − origin)·dir`,
 /// an ellipse's eccentric anomaly, a spiric's tube angle. That
 /// function carries the derivations and the reason an anchored read
-/// needs no branch selection; the midpoint is this site's anchor because
+/// needs no choice of turn; the midpoint is this site's anchor because
 /// the parameter wanted is the one INSIDE the stored span, and within a
-/// period the nearest branch to the midpoint is exactly that one. Where
+/// period the copy nearest the midpoint is exactly that one. Where
 /// an interval enclosure of it is too wide to place `t` strictly inside
 /// the span, `split_edge`'s own interiority trilean escalates.
 ///
@@ -8609,8 +8609,8 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
 /// own reading at it decides that `p` is on the circle
 /// ([`geom::Foot::on_carrier`]), and its azimuth is the parameter, as
 /// every other carrier's is [`point_param`]. Either is then read on the
-/// branch within half a turn of the span's middle
-/// ([`geom_brep::curve_pair::Span::branch`]), the naming of a point's
+/// turn about the span's middle
+/// ([`geom_brep::curve_pair::Span::turn_about_middle`]), the naming of a point's
 /// parameter in the span for every kind. The angular half of "on the ARC" is not repeated here: `split_edge`'s
 /// interiority gate is exactly that question, metered in metres at the
 /// radius.
@@ -8670,9 +8670,9 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
         point_param(y, y_is, edge, &curve, p)?
     };
     // The edge's turn, which its mint decided, is never over one
-    // ([`geom_brep::SpanTurn`]), so the branch about the span's
+    // ([`geom_brep::SpanTurn`]), so the turn about the span's
     // middle is the one inside it.
-    let t = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params()).branch(t);
+    let t = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params()).turn_about_middle(t);
     split_logged(y, y_is, edge, t, Some(p), by, tol, contacts)
 }
 

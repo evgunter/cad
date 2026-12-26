@@ -3265,15 +3265,17 @@ fn overlap_bounds(
     let CheckEvidence::Interference { finding } = &finding.evidence else {
         return Vec::new();
     };
-    let Overlap::Bounded { faces } = &finding.overlap else {
-        return Vec::new();
+    let faces = match &finding.overlap {
+        Overlap::Bounded { faces } => faces.clone(),
+        Overlap::Added { added, reached } => vec![added.clone(), reached.clone()],
+        Overlap::Unlocalized(_) => return Vec::new(),
     };
     // Between a part's pieces the names are the part's: each selects the
     // instance they entered through.
     let part = CopyRef::pair_through(finding.a, finding.b);
     faces
         .iter()
-        .zip(pncad::document::faces_apart(faces, part, by))
+        .zip(pncad::document::faces_apart(&faces, part, by))
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (

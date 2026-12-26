@@ -816,10 +816,10 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Completes — kill op, completing every face a listed member's halves are on: a
     // NULL member's description is its first, and a CERTIFIED member's end moves with its carrier,
     // so each such face is re-minted through `set_edge_curve`'s planner as the kill leaves it (the
-    // killed halves gone), every listed member's halves under the curve the kill installs, a
-    // certified member's face on a spline chart left as found; and `kev` with a band, minting what
-    // a loop a killed null edge releases misses on every other face it is on
-    // (`Body::plan_released_rows`)
+    // killed halves gone), every listed member's halves under the curve the kill installs, and
+    // where that re-mints nothing those halves' rows go (`pcurves/staleness_posture.rs`,
+    // `Completes`); and `kev` with a band, minting what a loop a killed null edge releases misses
+    // on every other face it is on (`Body::plan_released_rows`)
     pub(crate) fn kev_describing(
         &mut self,
         he: HalfEdgeKey,
@@ -854,7 +854,10 @@ impl<T: Decide> Body<T> {
             .collect();
         let mut rows = self.description_rows(
             &curves,
-            Some((plan.w, plan.v)),
+            Some(crate::pcurves::MergedVertex {
+                gone: plan.w,
+                kept: plan.v,
+            }),
             |body| Ok(body.kev_loops_after(&plan)),
             tol,
         )?;
@@ -1002,7 +1005,7 @@ impl<T: Decide> Body<T> {
         };
         // A null edge is a point: crossing one of its halves whole moves
         // nothing.
-        let turns = if self.proven_edge(edge).curve().has_no_carrier() {
+        let turns = if self.proven_edge(edge).curve().stands_at_no_locus() {
             [Some(JointElement::IDENTITY); 2]
         } else {
             [None; 2]
@@ -1067,8 +1070,8 @@ impl<T: Decide> Body<T> {
             return false;
         }
         match self.get_curve_geom(plan.curve) {
-            Some(crate::null::CurveGeom::NoCarrier(_)) => false,
-            Some(crate::null::CurveGeom::Certified(_)) => true,
+            // A withheld edge has a locus, so its two ends are two points.
+            Some(curve) => !curve.stands_at_no_locus(),
             None => dangling_link(
                 EntityId::Edge(plan.edge),
                 "curve",
@@ -1417,7 +1420,8 @@ impl<T: Decide> Body<T> {
     }
 
     /// **The rows a kill owes the loops it releases**: where the killed
-    /// edge is a null edge, the site mint over each face of `read` — the
+    /// edge has no carrier (a null edge, or one the merge withholds the
+    /// curve of), the site mint over each face of `read` — the
     /// faces its halves are on that the kill keeps — that a loop it
     /// releases leaves with a gap ([`crate::pcurves::releases_a_gap`]),
     /// `site` describing the face as the kill leaves it, its rewired
@@ -1783,12 +1787,12 @@ impl<T: Decide> Body<T> {
         for ((from, to), element) in links.into_iter().zip(elements) {
             self.link_half_edges(from, to, element);
         }
-        crate::pcurves::apply_site_rows(self, rows, None);
         // Each re-described edge is a moved one, never the killed edge,
         // and keeps its carrier, so its rows stand.
         for (edge, curve) in described {
             self.replace_edge_curve(edge, curve, StoredOver::Kept);
         }
+        crate::pcurves::apply_site_rows(self, rows, None);
         let Some(loop_data) = self.get_loop_mut(l2) else {
             unreachable!("kef: `l2` resolved in the plan phase")
         };

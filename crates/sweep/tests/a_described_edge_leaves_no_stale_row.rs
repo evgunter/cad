@@ -199,6 +199,24 @@ fn an_edge_grown_by_a_kill_keeps_no_row_of_its_part() {
     }
 }
 
+/// The unit ball about the `y` axis cut by the plane `x + y = 1`: its rim
+/// is a circle through the ball's pole, neither a meridian nor a latitude,
+/// so its image reads an end there as stated.
+fn ball_cut_through_its_pole() -> Body<f64> {
+    let ball = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    let ball = finished(
+        "the ball",
+        revolved_about_y(ball, Revolution::Full, tol()),
+        tol(),
+    );
+    let side = [(3.0, -2.0), (-2.0, 3.0), (-6.0, -1.0), (-1.0, -6.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    let block = finished("the block", prism_at(side, -2.0, 4.0, tol()), tol());
+    let cut = topo::intersect(&ball, &block, tol()).unwrap();
+    cut.body().unwrap().body.clone().into_body()
+}
+
 /// A cone, a ball and a ring, each whole and as a wedge, and a cylinder
 /// whose walls are splines bounded by arcs.
 fn round_bodies() -> Vec<(&'static str, Body<f64>)> {
@@ -215,6 +233,7 @@ fn round_bodies() -> Vec<(&'static str, Body<f64>)> {
         ("a ring's wedge", revolved_about_y(ring(), wedge, tol())),
         ("the two-arc sphere", two_arc_sphere()),
         ("a lofted cylinder", lofted_cylinder(1.0, tol())),
+        ("a ball cut through its pole", ball_cut_through_its_pole()),
     ]
     .into_iter()
     .map(|(name, body)| (name, topo::test_support::completed(body, tol()).unwrap()))
@@ -277,6 +296,31 @@ fn a_round_charts_edge_grown_by_a_kill_keeps_no_stale_row() {
     }
 }
 
+/// **An edge that grows to a pole on a tilted circle is minted by the
+/// kill.** Each piece of a split of each edge is killed, on a ball cut
+/// through its pole, and the kill leaves every row the finish would
+/// derive. Red where the site mint reads the ends of the grown edge's image
+/// where they were before the kill: it then writes no row of the face, which
+/// the completion the rows above run would hide.
+#[test]
+fn an_edge_grown_to_a_pole_off_its_meridians_is_minted_by_the_kill() {
+    let body = ball_cut_through_its_pole();
+    for edge in body.edges().map(|(e, _)| e) {
+        let (spec, (t0, t1)) = (stored_spec(&body, edge), params(&body, edge));
+        let mut split = body.clone();
+        let made = split.split_edge(edge, 0.5 * (t0 + t1), tol()).unwrap();
+        let first = halves(&split, edge)[0];
+        for (kill, kept) in [(made.he_minus, edge), (first, made.new_edge)] {
+            let told = format!("{edge:?}, {kept:?} kept");
+            let mut body = split.clone();
+            body.kev_describing(kill, &[(kept, spec.clone())], tol())
+                .unwrap_or_else(|e| panic!("{told}: {e:?}"));
+            let whole = topo::test_support::completed(body.clone(), tol()).unwrap();
+            assert_eq!(rows(&body), rows(&whole), "{told}");
+        }
+    }
+}
+
 /// **A restatement keeps the rows it finds**: every edge of the loft
 /// restated under the description it stores, though the site mint derives
 /// no row of a wall. Red where the door drops the rows of a carrier and
@@ -302,6 +346,10 @@ fn an_edge_restated_keeps_its_rows() {
 #[test]
 fn a_block_holding_part_of_a_lofts_rim_meets_it() {
     let loft = loft();
+    // Twice what they read at 1.37e-12, 1e-9 and 1e-6: the volume's distance
+    // from the integral, and the width the enclosure claims.
+    let eps = tol().eps();
+    let (off, wide) = (6e-8 + 2e2 * eps, 7e-7 + 2.6e3 * eps);
     let primitive = |z: f64| 0.4 * z * z - 0.4 / 3.0 * z * z * z;
     for (b, z0) in [(0.9, 0.9), (1.0, 0.9), (1.0, -1.0)] {
         let corners = [(1.0, 0.0), (3.0, 0.0), (3.0, b), (1.0, b)]
@@ -323,8 +371,7 @@ fn a_block_holding_part_of_a_lofts_rim_meets_it() {
                 .unwrap_or_else(|e| panic!("{told}: {e:?}"))
                 .enclosure;
             assert!(
-                (read.volume - want).abs() <= read.volume_pad + 1e-9 + 10.0 * tol().eps()
-                    && read.volume_pad <= 5e-6 + 1.2e5 * tol().eps(),
+                (read.volume - want).abs() <= off && read.volume_pad <= wide,
                 "{told}: {} ± {:e}, and the integral is {want}",
                 read.volume,
                 read.volume_pad

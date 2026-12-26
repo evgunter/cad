@@ -49,3 +49,16 @@ failing rims print `arm=None` with pieces reading
 unread wall is a flat fan, built an ulp off its plane:
 `a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`. The rows
 pinned through three sections and through a cubic solve are apexes.
+
+## Read 2026-12-26 (nothing run)
+
+Why does one bad corner cost the whole rim its arm? Because a spline chart's arm is read once an edge.
+`WedgeWalk::crossing_arm` (`crates/geom-brep/src/edge_wedge.rs`) calls `chart_arm_over`, which reads the
+cells about the edge's middle with half the edge's length as slack, so cells along the edge count as at
+distance zero. `ChartArmCells::arm_within` (`crates/geom-brep/src/offset_meters.rs`) then answers
+`Unbounded` for the whole question at the first such cell whose finer pieces still bound no curvature. The
+pieces away from the vertex lose their arm with it. An analytic face's arm is not read so: the reader folds
+it over each piece (`crossing_arm`'s own doc), and a cone's ruling already closes at its apex one order down
+(`Closes::Apex`, `end_read` in `contact.rs`). So two questions can be parted: a chart's arm per piece, which
+would likely give the pieces off the vertex theirs, and the arm of the end piece, which is the design question. The
+row on a cone's ruling that this one cites was closed on 2026-12-23 (PR 9695).

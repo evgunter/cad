@@ -40,3 +40,20 @@ Cut from `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (Ev, PR 8
 ## Merged from `the-tours-stackup-cost-at-the-switch-is-not-measured` (2026-12-24, tracker clean-up)
 
 The switch (PR 9610) measured the corpus only: 1.18 plain builds at one slot, 0.93 to 1.45 per document. The tour's three `stackup` calls (`demos/tour/src/tolerance.rs`) are not in the corpus and were not timed. Time them here, before and after this unit.
+
+
+## Read 2026-12-26 (nothing run)
+
+Not started, by the names: `evaluate_recorded`, `BoundToRecord`,
+`OwnRecord`, `RecordBinding`, `RecordRefused`, `RecordMispaired`,
+`EvalOptions::of_record`, `test_support::evaluate_bound` and
+`scripts/gates/dual-doors-only-through-the-record.sh` are all still there,
+and `stackup::sensitivities` still takes `of_record: Option<&Evaluation<f64>>`.
+
+Sites the list above does not name: `pncad`'s `document.rs` re-exports
+`BoundToRecord`, `OwnRecord`, `RecordMispairing` and `evaluate_recorded`;
+the viewer matches the two error kinds in `nodes.rs` and `recourse.rs`;
+`eval/class.rs` and `eval/class/witnesses.rs` hold a class for each;
+`test_support` has its own `evaluate_recorded` and `evaluate_unbound` beside
+`evaluate_bound`. `EvalOptions::pin` is what `of_record` sets for the
+binding; whether another reader needs it was not looked at.

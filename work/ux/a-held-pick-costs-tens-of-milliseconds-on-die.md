@@ -55,3 +55,16 @@ lead, and not the task.
 - **A really complicated one is deferred**: what was found goes into a
   row of its own for the fix, which cites this section, and this row
   closes on it.
+
+## Read 2026-12-26 (nothing run)
+
+- The number of tries is not fixed at two. `DocSession::relating`
+  (`session.rs`) calls `try_into` once for each space that
+  `PlacementEditor::off_target` lists, then `try_here` once. A draft whose
+  rows reach two other spaces likely costs one more "moving the placement",
+  33 ms on die. The table is for one held row.
+- For the worker: the panel already has a state for an answer that is not
+  current. `relating_shown` gives the last answer of the same placement with
+  `false`, not to be pressed, while a run is out. The tries read the landed
+  pair, a clone of the tool and the shared `KeptResults`, and write only
+  `Relating`. Whether those can cross a thread was not checked.
