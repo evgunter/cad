@@ -11025,7 +11025,7 @@ pub(crate) fn sides_apart<T: Decide>(
     let pair = |j: usize| (weights[j * step], weights[j * step + across]);
     // Weights that are one number each side leave no share, and the points'
     // gaps are read as they are.
-    if (0..count).all(|j| is_exact_zero(pair(j).0 - pair(j).1)) {
+    if (0..count).all(|j| geom_core::is_exact_zero(pair(j).0 - pair(j).1)) {
         return Some(gaps.collect());
     }
     let degree = match channel {
