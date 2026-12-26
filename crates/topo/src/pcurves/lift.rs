@@ -810,8 +810,9 @@ impl<T: Decide> Lift<T> {
         face: FaceKey,
         walk: &crate::surface_boundary::SurfaceWalk,
     ) -> Result<Self, LiftGap> {
-        let turned = |h| !walk.members().contains(&h);
-        Self::read_chain(body, face, walk.entered.clone(), turned, Deck::IDENTITY)
+        let turned_through = |h| !walk.members().contains(&h);
+        let entered = walk.entered().to_vec();
+        Self::read_chain(body, face, entered, turned_through, Deck::IDENTITY)
     }
 
     /// The one read [`Lift::read`], [`Lift::read_from`] and

@@ -188,14 +188,14 @@ pub fn surface_cycle_windings<T: Real>(
 /// order from the cycle's first member, the members and the edges the face
 /// lies on both sides of that it turns through.
 pub(crate) struct SurfaceWalk {
-    pub(crate) entered: Vec<HalfEdgeKey>,
+    entered: Vec<HalfEdgeKey>,
     members: Vec<HalfEdgeKey>,
 }
 
 impl SurfaceWalk {
-    /// The cycle's half-edges, in walk order.
-    pub(crate) fn cycle(self) -> Vec<HalfEdgeKey> {
-        self.members
+    /// Every half-edge that the walk enters, in walk order.
+    pub(crate) fn entered(&self) -> &[HalfEdgeKey] {
+        &self.entered
     }
 
     /// The cycle's half-edges, in walk order.

@@ -501,3 +501,147 @@ fn a_ball_drilled_through_its_seam_meets_a_wedge_over_both_poles() {
     ask(BooleanOp::Intersect, &holed.body, &wedge, shared);
     ask(BooleanOp::Union, &holed.body, &wedge, whole + tool - shared);
 }
+
+/// Where a round hole is drilled in a ball, against its seam.
+#[derive(Clone, Copy, Debug)]
+enum Hole {
+    None,
+    OnTheSeam,
+    Opposite,
+}
+
+/// The ball with a round hole `at`. No closed form reads the side of a face
+/// with such a hole.
+fn drilled_ball(at: Hole) -> Solid {
+    let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+    let on_x = |x| Point3::new(x, 0.0, 0.0);
+    let (sketch, across) = match at {
+        Hole::None => return ball(),
+        Hole::OnTheSeam => (sketch_from_axes(on_x(0.1), y, z, tol()), [1.0, 0.0]),
+        Hole::Opposite => (sketch_from_axes(on_x(-0.1), z, y, tol()), [0.0, 1.0]),
+    };
+    let middle = if across[0] > 0.0 {
+        [0.1, 0.02]
+    } else {
+        [0.02, 0.1]
+    };
+    let round = [-0.1, 0.1].map(|s| {
+        let at = Point2::new(middle[0] + s * across[0], middle[1] + s * across[1]);
+        (at, 1.0)
+    });
+    let hole = extruded(sketch, vec![bulge_loop(round.to_vec())], 3.0, tol());
+    less("the hole", &ball(), &at_rest(&hole, tol()))
+}
+
+/// What `steps` make of [`drilled_ball`], each op's tool a wedge of 30 degrees
+/// from the axis over the heights given. The volumes add up at every step.
+fn notched_ball(at: Hole, steps: &[(BooleanOp, f64, [f64; 2])]) -> Solid {
+    let own = |b: &Solid| topo::test_support::pinned_volume("an operand", b, tol()).volume;
+    steps
+        .iter()
+        .fold(drilled_ball(at), |body, &(op, from, over)| {
+            let tool = sector([from, from + 30.0], over, [0.0, 3.0]);
+            let common = volume("the common part", BooleanOp::Intersect, &body, &tool);
+            let want = match op {
+                BooleanOp::Subtract => own(&body) - common,
+                _ => own(&body) + own(&tool) - common,
+            };
+            let what = format!("{at:?}, {op:?} at {from} over {over:?}");
+            let made =
+                topo::boolean_op_with(op, &body, &tool, topo::SweepStrategy::Realized, tol());
+            let Ok(BooleanResult::Body(made)) = made else {
+                panic!("{what}: {made:?}");
+            };
+            let got = own(&made.body);
+            assert!((got - want).abs() < 1e-5, "{what}: {got} against {want}");
+            made.body
+        })
+}
+
+/// Check 6 names every sphere face of `solid` that is turned.
+fn turned_is_named(what: &str, solid: &Solid) {
+    use topo::ValidationError::{CurvedSenseInverted, CurvedSideUnread};
+    let sphere = |&face: &_| matches!(solid.face_surface(face), Ok(geom::Surface::Sphere { .. }));
+    let spheres: Vec<_> = solid.faces().map(|(face, _)| face).filter(sphere).collect();
+    assert!(!spheres.is_empty(), "{what}: no sphere face");
+    for at in spheres {
+        let turned = solid.flipped_face_sense_for_tests(at, tol()).unwrap();
+        let found = topo::validate_geometric(&turned, tol()).unwrap_err();
+        let named = found.iter().any(|e| {
+            matches!(e, CurvedSenseInverted { face } | CurvedSideUnread { face, .. } if *face == at)
+        });
+        assert!(named, "{what}: {found:?}");
+    }
+}
+
+const TOP: [f64; 2] = [0.6, 2.0];
+const FOOT: [f64; 2] = [-2.0, -0.6];
+
+/// **A drilled ball notched at one pole or at each is built, and check 6 names
+/// its face turned**, wherever the hole is.
+///
+/// *Breaks if* a turned face is told only by its loops not closing: with a pole
+/// inside it and the notch at the other, where the seam ends as well, there are
+/// two corners at each and the loops close under either bit.
+#[test]
+fn a_drilled_ball_notched_at_a_pole_is_told_from_its_turn() {
+    use BooleanOp::Subtract;
+    for at in [Hole::OnTheSeam, Hole::Opposite] {
+        for (what, steps) in [
+            ("the upper", &[(Subtract, 60.0, TOP)][..]),
+            ("the lower", &[(Subtract, 60.0, FOOT)]),
+            ("both", &[(Subtract, 60.0, TOP), (Subtract, 200.0, FOOT)]),
+        ] {
+            turned_is_named(&format!("{at:?}, {what}"), &notched_ball(at, steps));
+        }
+    }
+}
+
+const TWO_CORNERS: [&[(BooleanOp, f64, [f64; 2])]; 3] = {
+    use BooleanOp::{Subtract, Union};
+    [
+        &[(Subtract, 30.0, TOP), (Union, 150.0, TOP)],
+        &[
+            (Subtract, 30.0, TOP),
+            (Subtract, 30.0, FOOT),
+            (Union, 150.0, TOP),
+            (Union, 150.0, FOOT),
+        ],
+        &[
+            (Subtract, 30.0, [-2.0, 2.0]),
+            (Union, 150.0, TOP),
+            (Union, 200.0, FOOT),
+        ],
+    ]
+};
+
+/// What [`TWO_CORNERS`] make of the ball with a hole `at` is built, and check 6
+/// names its sphere faces turned.
+fn two_corners_at_a_pole_build(at: Hole) {
+    for steps in TWO_CORNERS {
+        turned_is_named(&format!("{at:?}, {steps:?}"), &notched_ball(at, steps));
+    }
+}
+
+/// **A ball's face with two corners at a pole builds**, the other pole inside
+/// it or with two corners as well, and check 6 names it turned: here with no
+/// hole, and in the next two rows with one.
+///
+/// *Breaks if* the corners at the two poles, alike in number, are taken to leave
+/// the side untold.
+#[test]
+fn a_ball_with_two_corners_at_a_pole_builds() {
+    two_corners_at_a_pole_build(Hole::None);
+}
+
+/// The hole is a loop of its own.
+#[test]
+fn a_ball_drilled_clear_of_its_seam_with_two_corners_at_a_pole_builds() {
+    two_corners_at_a_pole_build(Hole::Opposite);
+}
+
+/// The hole is tied to the rest of the loop by what it leaves of the seam.
+#[test]
+fn a_ball_drilled_through_its_seam_with_two_corners_at_a_pole_builds() {
+    two_corners_at_a_pole_build(Hole::OnTheSeam);
+}

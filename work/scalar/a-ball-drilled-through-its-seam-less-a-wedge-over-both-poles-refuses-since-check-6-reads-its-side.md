@@ -59,7 +59,8 @@ the side of a loop that passes both poles only where it passes each once
 An edge that a face has on both sides bounds no area. So the check counts the
 passes on the face's surface cycles (`crates/topo/src/surface_boundary.rs`), its
 loops with such edges left out, and a pole that only such an edge reaches is a
-point inside the face (`PolePasses`).
+point inside the face (`PolePasses`). What then tells the face's bit is on
+`face_side` (`crates/topo/src/spline_trim.rs`).
 
 ## Done when
 
@@ -86,5 +87,5 @@ each pole once is likely sided by those, and a fix in either would do too.
 
 The first row of the table builds in every op: 3.933159454, 5.923667512,
 0.232695068 and 10.089522034, what it built before PR 11204. The hole reaches
-into the wedge, which is its share. One face still refuses that built then:
-`a-union-face-with-one-pole-inside-it-and-two-corners-at-the-other-refuses-its-side`.
+into the wedge, which is its share. A ball notched and then built up again at a
+pole, whose face has two corners there, builds as well, drilled or not.
