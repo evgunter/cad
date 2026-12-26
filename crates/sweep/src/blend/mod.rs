@@ -35,9 +35,9 @@
 //!
 //! 1. [`radius_headroom`] — `BlendDecision::RadiusHeadroom`
 //! 2. [`face_clearance`] — `BlendDecision::FaceClearance`; its
-//!    reach arm (`reach`), every band against every face of the body,
-//!    needs the plan's feet and runs in the surgery after 6, before any
-//!    mutation
+//!    reach arm (`reach`), every band against every face of its piece,
+//!    and one that adds material against the body's other pieces, needs the
+//!    plan's feet and runs in the surgery after 6, before any mutation
 //! 3. [`spine_regularity`] — `BlendDecision::SpineRegularity` on a
 //!    circular spine, `geom::RadiusMint::BlendCylinder` on a straight one
 //! 4. [`chain_g1`] — `BlendDecision::ChainG1`
