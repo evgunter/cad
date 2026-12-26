@@ -609,14 +609,6 @@ impl Against {
             Asked::Apart => hi < self.band.escalate,
         }
     }
-
-    /// **Whether no margin between `lo` and `hi` answers what this asks**:
-    /// they lie in one side of the band, and not in one that answers. Whether
-    /// two things are apart ([`Asked::Apart`]) is answered by both, so no
-    /// reading ends a leaf there.
-    pub(crate) fn open_throughout(self, lo: f64, hi: f64) -> bool {
-        MarginDiag::enclosure(lo, hi).in_one_sliver(self.band) && !self.answered_over(lo, hi)
-    }
 }
 
 /// **A width the run's tolerance fixes**: a band's zero or its
@@ -1389,7 +1381,8 @@ impl Allowance {
     /// one read here, so its reading may be any within the reach of this one
     /// ([`Reach`](crate::solved::Reach)'s promise). So the refusal is final
     /// where every such reading, less every such reach, lies in one side of
-    /// the band whose two edges the question answers differently. That range
+    /// the band: the side of this refused margin, so one that the question
+    /// does not answer. That range
     /// is a reach wider on the bound's side than both ends at once give
     /// ([`TwoEnds`]), since one end by itself takes the smaller box's own reach
     /// off again.
@@ -1404,7 +1397,7 @@ impl Allowance {
     /// budget, and is reported as a spent one.
     ///
     /// The sums are rounded outward.
-    fn no_smaller_bound_decides(self, at: MarginDiag, against: Against) -> bool {
+    fn no_smaller_bound_decides(self, at: MarginDiag, band: Band) -> bool {
         let Reading::Enclosure { lo, hi, .. } = at.0 else {
             return false;
         };
@@ -1422,7 +1415,7 @@ impl Allowance {
         } else {
             (once, twice)
         };
-        against.open_throughout(-up(-lo, below), up(hi, above))
+        MarginDiag::enclosure(-up(-lo, below), up(hi, above)).in_one_sliver(band)
     }
 }
 
@@ -1551,12 +1544,12 @@ impl TwoEnds {
     /// [`EndTerm::Reach`]'s decision: [`Self::less`] of the reach each way.
     ///
     /// **Its refusal is final exactly where both ends lie in one side of the
-    /// band whose two edges the question answers differently.** Every other
-    /// candidate reads between the ends, so whichever a smaller box draws is
-    /// in that side too, and answers nothing by itself. For a sign that is
-    /// either side, and for a claim the side that it fails on: on the other
-    /// the reading answers. Where an end lies outside, a smaller box may draw
-    /// its candidate there ([`Allowance::no_smaller_bound_decides`]).
+    /// band.** Every other candidate reads between the ends, so whichever a
+    /// smaller box draws is in that side too, and answers nothing by itself.
+    /// For a sign that is either side, and for a claim the side that it fails
+    /// on: ends in the other are an answer, and are not refused. Where an end
+    /// lies outside, a smaller box may draw its candidate there
+    /// ([`Allowance::no_smaller_bound_decides`]).
     fn reaching<T: Decide>(
         reading: T,
         reach: f64,
@@ -1569,10 +1562,7 @@ impl TwoEnds {
             } else {
                 e.margin
             },
-            terminal_sliver: e
-                .margin
-                .ends()
-                .is_some_and(|(lo, hi)| against.open_throughout(lo, hi)),
+            terminal_sliver: e.margin.in_one_sliver(against.band()),
             ..e
         })
     }
@@ -1763,7 +1753,7 @@ mod sealed {
     impl Sealed for Allowance {
         fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
             self.apply(reading).sign_within(against).map_err(|e| {
-                if self.no_smaller_bound_decides(e.margin, against) {
+                if self.no_smaller_bound_decides(e.margin, against.band()) {
                     e
                 } else {
                     e.a_split_may_decide()

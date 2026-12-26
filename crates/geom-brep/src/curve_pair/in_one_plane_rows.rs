@@ -1,7 +1,7 @@
 //! **Two spans in one plane, through both doors** ([`InOnePlane`]): each
 //! pair in a sketch plane, on a plane record at the origin, and on one off
-//! it and tilted; at `f64` and at `Interval`; in both orders. An ellipse has
-//! no sketch segment, so its pairs are read on the two records.
+//! it and tilted; at `f64` and at `Interval`; in both orders. A span that a sketch
+//! cannot hold is read on the two records alone.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -19,8 +19,8 @@ use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
 use geom_core::{
-    Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Sym, Tol, UnitVec2, Vec2,
-    Vec3,
+    Arc2, Band, Decide, Ellipse2, Interval, Point2, Point3, Predicate, Real, Size, Sym, Tol,
+    UnitVec2, Vec2, Vec3,
 };
 
 use super::either_way_rows::by_the_picks_way;
@@ -123,10 +123,20 @@ impl Flat {
             SketchSpan::arc(a, b, arc).unwrap()
         };
         Some(match self {
+            Self::Ellipse([x, y], (p, q), tilt, (t0, t1)) => {
+                let ellipse = Ellipse2 {
+                    centre: Point2::new(f(x), f(y)),
+                    principal: UnitVec2::normalized(Vec2::new(f(tilt.cos()), f(tilt.sin()))),
+                    semi_u: f(p),
+                    semi_v: f(q),
+                    sweep: f(t1 - t0),
+                };
+                SketchSpan::ellipse(a, b, ellipse).unwrap()
+            }
             Self::Line(..) => SketchSpan::line(&SketchLine::through(a, b).unwrap(), b),
             Self::Arc(c, r, _, sweep) => arc(c, r, sweep),
             Self::Turn(c, r) => arc(c, r, TAU).endless(),
-            Self::Ellipse(..) | Self::Back(..) | Self::Late(..) => return None,
+            Self::Back(..) | Self::Late(..) => return None,
         })
     }
 
@@ -276,10 +286,16 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
 }
 
 /// The distance from `q` to `s`'s own point `at` its place, `s` drawn on
-/// `frame`'s plane; `None` where the parameter is off its span.
-fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: At) -> Option<f64> {
-    let (carrier, (t0, t1)) = s.placed(frame);
-    let t = at.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
+/// `place`'s plane; `None` where the parameter is off its span. A sketch's
+/// ellipse counts its parameter from its start.
+fn off(s: Flat, place: Place, q: Point3<f64>, at: At) -> Option<f64> {
+    let (carrier, (t0, t1)) = s.placed(&place.frame());
+    let from = match (place, s) {
+        (Place::Sketch, Flat::Ellipse(..)) => t0,
+        _ => 0.0,
+    };
+    let t = at.map(|t| from + t);
+    let t = t.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
     // A seam's parameter rounds to either side of it.
     let on = (t0 - Z..=t1 + Z).contains(&t);
     on.then(|| (carrier.eval(t) - q).norm())
@@ -319,7 +335,7 @@ fn all_read(label: &str, pair: [Flat; 2], want: &Said) -> Vec<(String, Place, Re
         assert_eq!(&got.said, want, "{how}");
         for &(q, hits) in &got.points {
             for (s, hit) in pair.into_iter().zip(hits) {
-                let off = off(s, &place.frame(), q, hit);
+                let off = off(s, *place, q, hit);
                 let near = off.is_some_and(|off| off <= 2.0 * Z);
                 assert!(near, "{how}: a meeting {off:?} off {s:?} at {hit:?}");
             }
@@ -812,6 +828,39 @@ fn an_arc_of_no_turn_or_no_radius_is_no_span() {
         Some(SketchSpanRefusal::Radius(_))
     ));
     assert_eq!(refused(1.0, FRAC_PI_2), None);
+}
+
+/// **An ellipse arc that names no way round, or no ellipse, is no span**:
+/// either semi-axis no length, or a principal direction that is none.
+#[test]
+fn an_ellipse_arc_of_no_turn_or_no_ellipse_is_no_span() {
+    let at = |x, y| Point2::new(x, y);
+    let refused = |principal, (semi_u, semi_v), sweep: f64| {
+        let ellipse = Ellipse2 {
+            centre: at(0.0, 0.0),
+            principal: UnitVec2::normalized(principal),
+            semi_u,
+            semi_v,
+            sweep,
+        };
+        SketchSpan::ellipse(at(2.0, 0.0), at(0.0, 1.0), ellipse).err()
+    };
+    let along = Vec2::new(1.0, 0.0);
+    assert_eq!(
+        refused(along, (2.0, 1.0), 0.0),
+        Some(SketchSpanRefusal::NoTurn)
+    );
+    for semis in [(-2.0, 1.0), (2.0, 0.0)] {
+        assert!(matches!(
+            refused(along, semis, FRAC_PI_2),
+            Some(SketchSpanRefusal::SemiAxis(_))
+        ));
+    }
+    assert!(matches!(
+        refused(Vec2::new(0.0, 0.0), (2.0, 1.0), FRAC_PI_2),
+        Some(SketchSpanRefusal::Ellipse(_))
+    ));
+    assert_eq!(refused(along, (2.0, 1.0), FRAC_PI_2), None);
 }
 
 /// **Coplanarity is never read**: no tilt of a line on a conic's plane,
@@ -1851,6 +1900,45 @@ fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
     }
 }
 
+/// **Nor is it for two arcs**, by [`a_boxed_corner_off_its_arc_is_not_the_corner_alone`]:
+/// the second one's centre is known to 0.69 of `off` in each coordinate, which moves its
+/// circle by 0.973 of `off` at the most. So each member crosses the host 0.027 of
+/// `off/turn` from the corner or farther, 38 zeros and more, and the root as computed
+/// reaches the corner.
+///
+/// Red where the reader of two circles takes such a root for the corner's own.
+#[test]
+fn a_corner_off_its_arc_is_not_the_corner_alone_by_an_arc_with_a_boxed_centre() {
+    let zero = 1.37e-12;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let joint = [(SpanEnd::Stop, SpanEnd::Stop)];
+    let i = <Interval as Real>::from_f64;
+    let (at, big) = (0.7_f64, 8.0);
+    let host = Flat::Arc([0.0, 0.0], 1.5, -0.1, at + 0.1);
+    let (out, run) = ([at.cos(), at.sin()], [-at.sin(), at.cos()]);
+    for off in [0.5, 0.9] {
+        for turn in [20.0, 30.0, 100.0, 300.0].map(|turn| turn * zero.sqrt()) {
+            let v = out.map(|x| (1.5 + off * zero) * x);
+            let (sin, cos) = turn.sin_cos();
+            let back = [0, 1].map(|k| -run[k] * cos - out[k] * sin);
+            let c = [v[0] + back[1] * big, v[1] - back[0] * big];
+            let (from, sweep) = ((v[1] - c[1]).atan2(v[0] - c[0]), turn / big);
+            let mut pair = boxed(Place::Flat, [host, Flat::Arc(c, big, from - sweep, sweep)]);
+            let wide = 0.69 * off * zero;
+            let known = |x: f64| Interval::from_bounds(x - wide, x + wide);
+            let frame = Frame::new(
+                Point3::new(known(c[0]), known(c[1]), i(0.0)),
+                Vec3::new(i(0.0), i(0.0), i(1.0)),
+                Vec3::new(i((from - sweep).cos()), i((from - sweep).sin()), i(0.0)),
+            );
+            pair.spans[1].0 = Curve3::Circle(geom::Circle::new(frame, Size::fixture(i(big))));
+            let met = pair.in_one_plane().sharing(&joint, band).meet(band);
+            let label = format!("{off} zeros off, turned {turn:e}");
+            assert!(!only_vertices(&met, &joint), "{label}: {met:?}");
+        }
+    }
+}
+
 /// **A line that comes in to a corner off the arc that leaves there** crosses the
 /// arc before it, 8,000 zeros from the corner, though the corner is within the
 /// zero of the circle.
@@ -2237,6 +2325,92 @@ fn a_touch_near_a_long_arcs_start_is_told_as_its_two_crossings() {
         let quiet = untold(pair, vertices, (&two.map(|c| c.1), near), (band, true));
         assert!(quiet.is_empty(), "{quiet:?}: {pair:?}");
     }
+}
+
+/// **[`a_touch_near_a_long_arcs_start_is_told_as_its_two_crossings`], drawn**: an
+/// ellipse's arc of 5.9 rad and more, that passes a flatter ellipse's or circle's within
+/// the zero, just past its start. Where the flatter is within the zero of its tangent at
+/// the crossings the two are one touch, told between them, and else each is told. The
+/// crossings are found by bisection.
+///
+/// Red where the places either side are not named on the touch's own turn: 26 of 278.
+#[test]
+fn a_drawn_touch_near_a_long_arcs_start_is_told_where_it_is() {
+    let zero = 1e-6;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let mut rng = test_utils::fuzz::pinned_sweep("a touch near a long arc's start", 0x10_651);
+    let (mut judged, mut answered, mut wrong) = (0, 0, Vec::new());
+    for case in 0..test_utils::fuzz::scaled(300) {
+        let (p, q) = (rng.log_uniform(0.2, 1.0), rng.log_uniform(0.2, 1.0));
+        let (t0, sweep) = (rng.range(-PI, PI), rng.range(5.9, 6.27));
+        // The walked arc's bend at the touch, just past its start, and the flatter
+        // one's there.
+        let t = t0 + rng.range(0.0, 0.15);
+        let speed = (p * t.sin()).hypot(q * t.cos());
+        let bend = p * q / speed.powi(3);
+        // How far the first passes the flatter, and that one's rise off its tangent at
+        // the crossings, in zeros: under one the two are one touch, over it none.
+        let (deep, rise) = (rng.range(0.03, 0.25), rng.log_uniform(0.3, 20.0));
+        if (rise - 1.0).abs() < 0.1 {
+            continue;
+        }
+        let share = deep / (deep + rise);
+        let deep = deep * zero;
+        let flat = bend * (1.0 - share);
+        // Its first axis ends at the touch, along the normal there.
+        let long = Flat::Ellipse([0.0, 0.0], (p, q), 0.0, (t0, t0 + sweep));
+        let out = [q * t.cos() / speed, p * t.sin() / speed];
+        let axis = if case % 2 == 0 {
+            1.0 / flat
+        } else {
+            rng.log_uniform(0.2, 2.0)
+        };
+        let on = [p * t.cos(), q * t.sin()];
+        let c = [
+            on[0] - (axis + deep) * out[0],
+            on[1] - (axis + deep) * out[1],
+        ];
+        let (tilt, other) = (out[1].atan2(out[0]), (axis / flat).sqrt());
+        let half = (2.0 * deep / (bend * share)).sqrt();
+        // Out to where the two stand 60 zeros apart, clear of the band.
+        let wide = (120.0 * zero / (bend * share)).sqrt() / other;
+        let short = if case % 2 == 0 {
+            Flat::Arc(c, axis, tilt - wide, 2.0 * wide)
+        } else {
+            Flat::Ellipse(c, (axis, other), tilt, (-wide, wide))
+        };
+        let Some(two) = crossed_beside(long, short, t, 3.0 * half / speed) else {
+            continue;
+        };
+        // Those that the arc holds, by its start or a turn on by its end; one at an end
+        // is not asked for.
+        let least = 0.05 * half / speed;
+        let (before, after) = (t0 + sweep - TAU, t0);
+        let at_an_end = |at: f64| (at - before).abs().min((at - after).abs()) < least;
+        if two.iter().any(|c| at_an_end(c.0)) {
+            continue;
+        }
+        let held = two.iter().filter(|c| c.0 < before || c.0 > after);
+        let crossings: Vec<_> = held.map(|c| c.1).collect();
+        if crossings.is_empty() {
+            continue;
+        }
+        judged += 1;
+        let near = if rise < 1.0 { 1.3 * half } else { 0.3 * half };
+        let plain = made::<f64>([long, short]);
+        answered += usize::from(plain.in_one_plane().meet(band).is_ok());
+        let lanes = untold([long, short], &[], (&crossings, near), (band, false));
+        if !lanes.is_empty() {
+            wrong.push((case, lanes, long, short));
+        }
+    }
+    assert!(answered * 5 > judged, "{answered} of {judged} answered");
+    assert!(
+        wrong.is_empty(),
+        "{} of {judged}: {:?}",
+        wrong.len(),
+        wrong.first()
+    );
 }
 
 /// **A line folded back along the line before it is not their joint alone**,
