@@ -46,3 +46,13 @@ is, and what their walk left unread, has not been looked for.
 
 The harness is `probe/cut-sketches` at `990777450902bba50347b40bb042bb42bfa0d23c` (never merge):
 `1e-3 then=cut "only=L, inner corner round, wall"`.
+
+## The second document, traced (2026-12-26)
+
+The pair is a line of the cut face and the fillet's arc that touches it at their shared vertex. Two defects, a row each:
+- the walk refuses it for want of a number for a quarter turn:
+  `an-angle-a-quarter-turn-from-its-seam-is-no-number-to-the-symbolic-tier-so-a-tangent-arcs-start-stays-as-wide-as-the-box`;
+- the search then cuts one piece over and over:
+  `a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`.
+
+**The question above has its answer**: the search does clear pairs at widths where the walk refused them.
