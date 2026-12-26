@@ -2537,14 +2537,15 @@ fn unusable<const N: usize>(fields: [(DomainField, Option<f64>); N]) -> Result<(
 /// read at.
 #[derive(Clone, Copy, Debug)]
 struct SpaceSearch {
-    ball: crate::ExtentBall<f64>,
+    ball: crate::SectionDomain<f64>,
     scale: SsiScale,
 }
 
 impl SpaceSearch {
     /// The search over `ball` at its own size: the feature extent the
     /// ball's diameter, the standard accounting floor.
-    fn over(ball: crate::ExtentBall<f64>) -> Self {
+    fn over(ball: impl Into<crate::SectionDomain<f64>>) -> Self {
+        let ball = ball.into();
         Self {
             ball,
             scale: SsiScale {
@@ -3704,7 +3705,7 @@ pub fn cylinder_sphere_ssi(
         [("sphere", pose.sphere()), ("cylinder", pose.cylinder())],
         (pose.operands(), pose.tangency()),
         SpaceSearch {
-            ball: pose.ball(),
+            ball: pose.ball().into(),
             scale,
         },
         band,
@@ -4076,10 +4077,10 @@ pub(crate) fn march_cone_ruled(
     band: Band,
 ) -> Result<Vec<SsiBranch>, SsiError> {
     let (a, b) = pose.operands();
-    let search = SpaceSearch::over(
-        pose.sphere()
-            .map_or_else(|| pose.region(), crate::pair_section::side_ball),
-    );
+    let search = SpaceSearch::over(pose.sphere().map_or_else(
+        || pose.domain(),
+        |s| crate::pair_section::side_ball(s).into(),
+    ));
     checked([("first operand", a), ("second operand", b)], &search)?;
     let wrong = SsiError::WrongLane {
         expected: "a transverse cone pair, or one whose tangencies are crossings the section \
@@ -4220,7 +4221,7 @@ pub(crate) fn march_cylinder_cylinder(
     band: Band,
 ) -> Result<Vec<SsiBranch>, SsiError> {
     let (a, b) = pose.operands();
-    let search = SpaceSearch::over(pose.region());
+    let search = SpaceSearch::over(pose.domain());
     checked([("cylinder", a), ("cylinder", b)], &search)?;
     if pose.tangency().is_some() {
         return Err(SsiError::WrongLane {
@@ -4833,7 +4834,7 @@ pub fn idealized_trace_r3(
     scale: SsiScale,
     band: Band,
 ) -> Result<(Vec<Point3<f64>>, BranchEnd), SsiError> {
-    let ball = vehicle_pose(a, b, band)?.ball();
+    let ball = vehicle_pose(a, b, band)?.ball().into();
     scale.check()?;
     let sys = ImplicitPairR3 { a, b };
     let trace = march_both(
