@@ -302,8 +302,12 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_ray_past_an_arc_leaves_no_belly_open.rs"]
 mod a_ray_past_an_arc_leaves_no_belly_open;
+#[path = "a_recorded_edge_in_a_face_is_read_for_sides.rs"]
+mod a_recorded_edge_in_a_face_is_read_for_sides;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
+#[path = "a_recorded_point_touch_is_read_for_sides.rs"]
+mod a_recorded_point_touch_is_read_for_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
 #[path = "a_reversed_bodys_stated_images_are_its_own.rs"]

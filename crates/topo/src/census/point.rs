@@ -18,9 +18,13 @@
 //! carrier's radius), the carriers coincide at it within ε, and the
 //! point is strictly inside both cells. Carriers that coincide nowhere,
 //! or cross, read stale. A face pair outside these lanes is not this
-//! lane's ([`face_face`] answers `None`). Whether the solids cross at the
-//! point is the touch analysis's reading of the faces around it, not
-//! this record's.
+//! lane's ([`face_face`] answers `None`).
+//!
+//! **A touch inside two faces is read for its sides here** ([`Sides`]):
+//! the point is inside both faces, so the two faces are all the material
+//! there, and no other reading of the census meets them at it. At a touch
+//! on an edge or at a vertex more faces meet, and the touch analysis reads
+//! every one of them (`crates/topo/README.md`, C2).
 //!
 //! The closed forms here are touch points, not the crossing sections
 //! `boolean::section_cert` derives for the same carrier pairs (a
@@ -49,6 +53,8 @@ geom_core::decisions! {
         Centre,
         /// Two spheres' radii differ.
         Radii,
+        /// Which side of a plane the sphere touching it lies on.
+        Side,
     }
 }
 
@@ -65,6 +71,87 @@ pub(crate) enum Surface<T: Real> {
         /// The sphere's curvature arm, read off the face's carrier.
         arm: geom_core::Lever<T>,
     },
+}
+
+/// **Which sides two faces' materials lie on where the faces touch at a
+/// point inside both**, their carriers parting about it.
+///
+/// About the touch each carrier is a graph over the common tangent plane,
+/// and `κ_rel` clear of zero puts one graph strictly over the other off
+/// the point, so each face lies on one side of the other there. Which side
+/// of the other's material that is is all there is to read:
+///
+/// - each clear of the other's material, the two materials are apart;
+/// - neither clear, both hold the crescent between the two graphs;
+/// - one clear and the other not, the outward normals agree, and both
+///   materials hold what is behind the two graphs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Sides {
+    /// The second face lies clear of the first's material about the touch.
+    clear_of_first: bool,
+    /// The first face lies clear of the second's.
+    clear_of_second: bool,
+}
+
+impl Sides {
+    /// Whether the two materials' interiors meet about the touch, `one`
+    /// where they are one solid's, and no third face lies between the two
+    /// (`census::a_face_between`). Two solids meet there unless each is clear of the
+    /// other. One solid's two faces bound one material wherever the normals
+    /// are opposed, the crescent within it or without: across them the
+    /// winding reads `m, m + 1, m` or `m + 1, m, m + 1`, and
+    /// `m, m + 1, m + 2` where they agree ([`crate::link`]'s
+    /// `rest::one_material` reads any other point of one solid so).
+    pub(super) fn cross(self, one: bool) -> bool {
+        if one {
+            self.clear_of_first != self.clear_of_second
+        } else {
+            !(self.clear_of_first && self.clear_of_second)
+        }
+    }
+
+    /// Whether the second face lies clear of the first's material.
+    pub(super) fn clear_of_first(self) -> bool {
+        self.clear_of_first
+    }
+
+    /// The sides with the faces taken the other way round.
+    fn swapped(self) -> Self {
+        Self {
+            clear_of_first: self.clear_of_second,
+            clear_of_second: self.clear_of_first,
+        }
+    }
+
+    /// Two round carriers outside one another, `convex` whether each face's
+    /// material is on its centre's or axis's side: each carrier is outside
+    /// the other, which is clear of a convex face's material.
+    fn outside(convex: (bool, bool)) -> Self {
+        Self {
+            clear_of_first: convex.0,
+            clear_of_second: convex.1,
+        }
+    }
+
+    /// A sphere, the first, inside a wider one: `small` and `big` whether
+    /// each face's material is on its centre's side. The wider is outside
+    /// the smaller, and the smaller inside the wider.
+    fn nested(small: bool, big: bool) -> Self {
+        Self {
+            clear_of_first: small,
+            clear_of_second: !big,
+        }
+    }
+
+    /// A plane, the first, against a sphere: `in_front` whether the centre
+    /// is in front of the plane's face, and `convex` whether the sphere's
+    /// material is on its centre's side.
+    fn on_plane(in_front: bool, convex: bool) -> Self {
+        Self {
+            clear_of_first: in_front,
+            clear_of_second: convex,
+        }
+    }
 }
 
 /// What a point-touch reading answers.
@@ -215,7 +302,18 @@ fn separates<T: Decide>(
     band: Band,
     errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
-    match geom_core::k_stats::decide_nonzero(read, Margin::sagitta(kappa, arm), band) {
+    positive(read, Margin::sagitta(kappa, arm), band, errors)
+}
+
+/// Whether `margin` is positive, a nonzero one by what it measures, or
+/// `None` with the escalation pushed.
+fn positive<T: Decide, A: geom_core::MarginTerms>(
+    read: PointTouchRead,
+    margin: Margin<T, A>,
+    band: Band,
+    errors: &mut impl TakesUndecided,
+) -> Option<bool> {
+    match geom_core::k_stats::decide_nonzero(read, margin, band) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
             errors.undecided(cause.erased());
@@ -279,47 +377,55 @@ fn on_sphere<T: Decide>(
 
 /// Two spheres: outside each other at `|c₂ − c₁| = r₁ + r₂`
 /// (`κ_rel = 1/r₁ + 1/r₂`), or one inside the other at
-/// `|c₂ − c₁| = |r₁ − r₂|` (`κ_rel = 1/r_small − 1/r_big`).
+/// `|c₂ − c₁| = |r₁ − r₂|` (`κ_rel = 1/r_small − 1/r_big`). With the
+/// touch, the sides of two faces on them there, whose material is on the
+/// centre's side as `convex` says.
 fn sphere_sphere<T: Decide>(
     (c1, r1, arm1): (Point3<T>, T, geom_core::Lever<T>),
     (c2, r2, arm2): (Point3<T>, T, geom_core::Lever<T>),
+    convex: (bool, bool),
     band: Band,
     errors: &mut impl TakesUndecided,
-) -> Option<Touch<T>> {
+) -> Option<(Touch<T>, Sides)> {
+    let outside_sides = Sides::outside(convex);
+    let apart = Some((Touch::Apart, outside_sides));
     let outside = Outside::of((c1, r1), (c2, r2));
     let (u, dist) = (outside.u, outside.dist);
     if decided_as(PointTouchRead::Centre, Margin::of(dist), band, errors)? != Sign::Positive {
-        return Some(Touch::Apart);
+        return apart;
     }
     let small = r1.min(r2);
     match decided_as(PointTouchRead::Gap, Margin::of(outside.gap()), band, errors)? {
         Sign::Zero => {
-            return nondegenerate(
+            let touch = nondegenerate(
                 Touch::At(outside.at()),
                 outside.kappa(),
                 arm1.min(arm2),
                 band,
                 errors,
-            );
+            )?;
+            return Some((touch, outside_sides));
         }
-        Sign::Positive => return Some(Touch::Apart),
+        Sign::Positive => return apart,
         Sign::Negative => {}
     }
     let big = r1.max(r2);
     // The point is on the big sphere away from the small one's centre.
-    let (cb, out) = match decided_as(PointTouchRead::Radii, Margin::of(r1 - r2), band, errors)? {
-        Sign::Positive => (c1, u),
-        Sign::Negative => (c2, -u),
-        Sign::Zero => return Some(Touch::Apart),
-    };
+    let (cb, out, sides) =
+        match decided_as(PointTouchRead::Radii, Margin::of(r1 - r2), band, errors)? {
+            Sign::Positive => (c1, u, Sides::nested(convex.1, convex.0).swapped()),
+            Sign::Negative => (c2, -u, Sides::nested(convex.0, convex.1)),
+            Sign::Zero => return apart,
+        };
     let touch = coincident(dist, big - small, cb + out * big, band, errors)?;
-    nondegenerate(
+    let touch = nondegenerate(
         touch,
         T::one() / small - T::one() / big,
         arm1.min(arm2),
         band,
         errors,
-    )
+    )?;
+    Some((touch, sides))
 }
 
 /// **Why the curve × face reading handed back no touch and no margin**,
@@ -426,6 +532,21 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Read {
+    match edge_touch(body, edge, face, band, errors) {
+        Ok(_) => Read::Met,
+        Err(read) => read,
+    }
+}
+
+/// [`edge_face`]'s reading, with the point where the two meet, or what it
+/// answers where they do not ([`Read::Met`] never among them).
+pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+    errors: &mut PairFindings,
+) -> Result<Point3<T>, Read> {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
     let cell = EntityId::Edge(edge);
@@ -433,7 +554,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         Ok(span) => span,
         Err(why) => {
             why.report(errors);
-            return Read::Pushed;
+            return Err(Read::Pushed);
         }
     };
     let Some(surface) = body.face(face).and_then(|f| f.surface().ok().cloned()) else {
@@ -444,7 +565,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 crate::contact::ContactReach::Unread,
             ),
         );
-        return Read::Pushed;
+        return Err(Read::Pushed);
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
@@ -466,7 +587,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
-            Pose::Lies(_) => return Read::Lies,
+            Pose::Lies(_) => return Err(Read::Lies),
             Pose::Through(_) => {
                 errors.unread(
                     cell,
@@ -476,7 +597,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                         crate::contact::ContactReach::Unread,
                     ),
                 );
-                return Read::Pushed;
+                return Err(Read::Pushed);
             }
         },
         Err(refusal) => {
@@ -500,10 +621,14 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                     errors.unread(cell, refused(what, reach));
                 }
             }
-            return Read::Pushed;
+            return Err(Read::Pushed);
         }
     };
-    read(
+    let at = match touch {
+        Touch::At(p) => Some(p),
+        Touch::Apart => None,
+    };
+    let read = read(
         Some(touch),
         |p, errors| {
             super::in_both(
@@ -517,7 +642,8 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
             )
         },
         errors,
-    )
+    );
+    at.filter(|_| read == Read::Met).ok_or(read)
 }
 
 /// **The end vertex that owns the touch of `edge` and `face`'s carrier**
@@ -711,6 +837,15 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     (read == Read::Stale, errors.into_iter().collect())
 }
 
+/// **A face–face record read as a point touch**, and the sides of the two
+/// faces' materials where the faces meet there.
+pub(super) struct FaceTouch<T: Real> {
+    pub(super) read: Read,
+    /// The sides and the point they were read at, where the faces' insides
+    /// meet ([`Read::Met`]).
+    pub(super) sides: Option<(Sides, Point3<T>)>,
+}
+
 /// One face–face record read as a point touch, where its two carriers
 /// are a sphere and a plane or two spheres; `None` for other carriers.
 pub(super) fn face_face<T: geom_brep::ScalarLanes>(
@@ -719,9 +854,27 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     b: FaceKey,
     band: Band,
     errors: &mut PairFindings,
-) -> Option<Read> {
+) -> Option<FaceTouch<T>> {
     use Surface::{Plane, Sphere};
-    let touch = match surface(body, a).zip(surface(body, b))? {
+    let along = |f: FaceKey| body.face(f).map(|face| face.sense().same_sense());
+    let (along_a, along_b) = (along(a)?, along(b)?);
+    let carriers = surface(body, a).zip(surface(body, b))?;
+    // A sphere and the plane of a face, each beside whether its face's
+    // outward normal runs along its carrier's.
+    let on_plane =
+        |(center, radius, arm), convex, (origin, normal), along, errors: &mut PairFindings| {
+            let foot = plane_foot(origin, normal, center);
+            let touch = on_sphere((center, radius, arm), foot, band, errors)?;
+            if matches!(touch, Touch::Apart) {
+                return Some((touch, None));
+            }
+            // The centre stands off the plane by the distance the touch read
+            // decided positive, so its side is decided with it.
+            let offset = Margin::of(geom::plane_offset(origin, normal, center));
+            let in_front = positive(PointTouchRead::Side, offset, band, errors)? == along;
+            Some((touch, Some(Sides::on_plane(in_front, convex))))
+        };
+    let read = match carriers {
         (
             Plane { origin, normal },
             Sphere {
@@ -729,18 +882,28 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
                 radius,
                 arm,
             },
-        )
-        | (
+        ) => on_plane(
+            (center, radius, arm),
+            along_b,
+            (origin, normal),
+            along_a,
+            errors,
+        ),
+        (
             Sphere {
                 center,
                 radius,
                 arm,
             },
             Plane { origin, normal },
-        ) => {
-            let foot = plane_foot(origin, normal, center);
-            on_sphere((center, radius, arm), foot, band, errors)
-        }
+        ) => on_plane(
+            (center, radius, arm),
+            along_a,
+            (origin, normal),
+            along_b,
+            errors,
+        )
+        .map(|(touch, sides)| (touch, sides.map(Sides::swapped))),
         (
             Sphere {
                 center: c1,
@@ -752,10 +915,35 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
                 radius: r2,
                 arm: arm2,
             },
-        ) => sphere_sphere((c1, r1, arm1), (c2, r2, arm2), band, errors),
+        ) => sphere_sphere(
+            (c1, r1, arm1),
+            (c2, r2, arm2),
+            (along_a, along_b),
+            band,
+            errors,
+        )
+        .map(|(touch, sides)| (touch, Some(sides))),
         (Plane { .. }, Plane { .. }) => return None,
     };
-    Some(read(
+    let (touch, sides) = read.map_or((None, None), |(touch, sides)| (Some(touch), sides));
+    Some(in_both_faces(body, (a, b), touch, sides, band, errors))
+}
+
+/// **The touch of two faces read inside both** ([`read`]), beside the
+/// `sides` read at it where it is.
+fn in_both_faces<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (a, b): (FaceKey, FaceKey),
+    touch: Option<Touch<T>>,
+    sides: Option<Sides>,
+    band: Band,
+    errors: &mut PairFindings,
+) -> FaceTouch<T> {
+    let at = match touch {
+        Some(Touch::At(p)) => Some(p),
+        _ => None,
+    };
+    let read = read(
         touch,
         |p, errors| {
             super::in_both(
@@ -765,7 +953,11 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
             )
         },
         errors,
-    ))
+    );
+    FaceTouch {
+        read,
+        sides: sides.zip(at).filter(|_| read == Read::Met),
+    }
 }
 
 /// **Two cylinders on skew axes**: the one closed form of their touch,
@@ -841,9 +1033,9 @@ impl<T: Real> Skew<T> {
 
 /// What a face–face record on two skew walls reads
 /// ([`skew_cylinders`]).
-pub(super) enum SkewRead {
+pub(super) enum SkewRead<T: Real> {
     /// The point touch, read as the other point lanes read theirs.
-    Point(Read),
+    Point(FaceTouch<T>),
     /// The walls stand definitely apart or definitely cross along the
     /// axes' common perpendicular: the carriers touch nowhere.
     NotTangent(crate::contact::ContactVerdict),
@@ -861,16 +1053,26 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     b: FaceKey,
     band: Band,
     errors: &mut PairFindings,
-) -> SkewRead {
-    let cylinder = |f: FaceKey| match body.face(f).and_then(|face| face.surface().ok()) {
-        Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
-            (frame.origin(), frame.axis_unit().get(), radius.get()),
-            geom_brep::uniform_curvature_arm(carrier),
-        )),
-        _ => None,
+) -> SkewRead<T> {
+    let cylinder = |f: FaceKey| {
+        let face = body.face(f)?;
+        match face.surface().ok() {
+            Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
+                (frame.origin(), frame.axis_unit().get(), radius.get()),
+                geom_brep::uniform_curvature_arm(carrier),
+                face.sense().same_sense(),
+            )),
+            _ => None,
+        }
     };
-    let (Some((first, arm1)), Some((second, arm2))) = (cylinder(a), cylinder(b)) else {
+    let (Some((first, arm1, pin1)), Some((second, arm2, pin2))) = (cylinder(a), cylinder(b)) else {
         unreachable!("census: a skew pair is read only on two cylinders")
+    };
+    let pushed = || {
+        SkewRead::Point(FaceTouch {
+            read: Read::Pushed,
+            sides: None,
+        })
     };
     let skew = Skew::of(first, second);
     match separates(
@@ -881,7 +1083,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
         errors,
     ) {
         Some(true) => {}
-        None => return SkewRead::Point(Read::Pushed),
+        None => return pushed(),
         Some(false) => unreachable!("census: sin²φ is never definitely negative"),
     }
     let gap = match geom_core::k_stats::decide_reported(
@@ -892,7 +1094,7 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
         Ok(gap) => gap,
         Err(cause) => {
             errors.undecided(cause.erased());
-            return SkewRead::Point(Read::Pushed);
+            return pushed();
         }
     };
     if gap.sign != Sign::Zero {
@@ -901,15 +1103,14 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
             by: gap,
         });
     }
-    SkewRead::Point(read(
+    // Each wall stands outside the other at the point, so the two part as
+    // two round carriers outside one another do.
+    SkewRead::Point(in_both_faces(
+        body,
+        (a, b),
         Some(Touch::At(skew.at())),
-        |p, errors| {
-            super::in_both(
-                |errors| in_face(body, a, p, band, errors),
-                |errors| in_face(body, b, p, band, errors),
-                errors,
-            )
-        },
+        Some(Sides::outside((pin1, pin2))),
+        band,
         errors,
     ))
 }

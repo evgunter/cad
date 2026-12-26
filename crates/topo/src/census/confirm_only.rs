@@ -53,7 +53,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     let mut errors = Vec::new();
     if !contacts.is_empty() {
         let geo = super::snapshot(body);
-        let beside = super::Declared::index(&geo, contacts);
+        let mut beside = super::Declared::index(&geo, contacts);
         super::confirm_records(
             body,
             &geo,
@@ -64,6 +64,17 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
                 super::Reading::Sides,
                 super::Among::Records(&beside),
             ),
+            &mut errors,
+        );
+        beside.forget_unmet(body, &geo, band, &errors);
+        super::inside_edges::vouch_edge_face_points(body, &geo, &beside, band);
+        super::inside_edges::vouch_recorded_crossings(body, &geo, &beside, band);
+        super::read_self_touches(
+            body,
+            &geo,
+            &beside,
+            super::SelfTouches::Recorded,
+            band,
             &mut errors,
         );
     }
@@ -196,6 +207,12 @@ fn reading(finding: &ValidationError) -> Reading {
     use crate::chart_region::ChartRegionError as Region;
     use crate::contact::{ContactReach, ContactRefusal};
     match finding {
+        // A point where a curved face or edge takes part and no reading of
+        // its sides reaches it: the record is held on its citation, as one
+        // whose kind has no lane is, and the bar says so.
+        ValidationError::BoundaryCrossesItselfUndecided { why, .. } if why.curved_unread() => {
+            Reading::NoLane
+        }
         ValidationError::CensusUnsupported { cause, .. } => match cause {
             // Nothing the kernel has speaks to the pair: its kinds are
             // outside every lane's set and nothing was measured, as the
@@ -277,7 +294,9 @@ fn reading(finding: &ValidationError) -> Reading {
         },
         // What the confirmation says of a record it read: no touch
         // behind it, a different contact than recorded, in the band, or
-        // undecided; of an edge–edge overlap it confirmed, two wedges
+        // undecided; of a point where one solid touches itself, or two
+        // faces touch, materials that overlap or do not read; of an
+        // edge–edge overlap it confirmed, two wedges
         // that overlap or do not read; of a line edge it confirmed in a
         // face, an end no record bounds, or an edge's wedge the face's
         // material overlaps or does not read against.
@@ -293,6 +312,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::CensusUndecidable { .. }
         | ValidationError::CensusLaneUnsupported { .. }
         | ValidationError::MaterialOnBothSides { .. }
+        | ValidationError::BoundaryCrossesItself { .. }
+        | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::CuspEdgesMissing { .. } => Reading::NotConfirmed,
         // No finding of the confirmation direction today: each is a
         // defect of the body, which tier 3 refuses before a record is
@@ -376,8 +397,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }
-        | ValidationError::BoundaryCrossesItself { .. }
-        | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::ArcEndOffCorner { .. }
         | ValidationError::InstanceInterference { .. }
         | ValidationError::SameSideInterference { .. }
