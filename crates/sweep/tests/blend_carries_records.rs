@@ -581,3 +581,225 @@ fn a_minted_edge_beside_a_line_touch_keeps_its_record() {
     let on_the_rim = carried.rows().iter().filter(|r| r.record.cells()[0] == rim);
     assert_eq!((carried.len(), on_the_rim.count()), (2, 1), "{carried:?}");
 }
+
+type Finished = <f64 as topo::AtRestPolicy>::Finished;
+
+/// `bodies` laid side by side as pieces of one body, each touch recorded.
+fn laid(bodies: &[&Finished]) -> Finished {
+    let mut all = topo::Assembled::<f64>::new();
+    for body in bodies {
+        all.graft_finished(body, None, tol()).unwrap();
+    }
+    topo::finish_assembled(all, tol()).unwrap().body
+}
+
+/// The fillet and the chamfer of `edges` at `r`.
+fn both_verbs(
+    body: &Finished,
+    edges: &[topo::EdgeKey],
+    r: f64,
+) -> [(
+    &'static str,
+    Result<Blended<f64>, sweep::blend::BlendRefusal>,
+); 2] {
+    [
+        ("fillet", fillet_edges(body, edges, r, tol())),
+        ("chamfer", chamfer_edges(body, edges, r, tol())),
+    ]
+}
+
+/// The face of `body` on the plane where `axis` reads `at`, of the solid that
+/// holds `inside`.
+fn face_on(body: &topo::Body<f64>, axis: usize, at: f64, inside: Point3<f64>) -> topo::FaceKey {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let holds = |solid| {
+        topo::point_in_solid_of(body, solid, inside, band, tol()) == Ok(topo::SolidContainment::In)
+    };
+    let there = |f: &topo::FaceKey| {
+        matches!(body.face_surface(*f), Ok(topo::Surface::Plane { frame, .. })
+            if frame.axis().to_array()[axis].abs() == 1.0
+                && (frame.origin().to_array()[axis] - at).abs() < 1e-12)
+            && body.solid_of_face(*f).is_some_and(holds)
+    };
+    let found = body.faces().map(|(f, _)| f).find(there);
+    found.unwrap_or_else(|| panic!("a face where axis {axis} reads {at}"))
+}
+
+/// `body` holding a record besides its own, of its vertex at `at` on `face`.
+fn with_a_false_record(body: &Finished, at: Point3<f64>, face: topo::FaceKey) -> Finished {
+    let there = |v: &topo::Vertex| (*body.get_point(v.point).unwrap() - at).norm() < 1e-9;
+    let vertex = body.vertices().find(|(_, v)| there(v)).unwrap().0;
+    let (vertex, face) = (topo::Cell::Vertex(vertex), topo::Cell::Face(face));
+    let touch = topo::Contact::new(body, vertex, face).unwrap();
+    let cited = topo::Cited::new(touch, topo::Cites::decided(7));
+    holding(body, core::iter::once(cited).collect())
+}
+
+/// **A record that holds no touch refuses on a cap too**, whether the end of
+/// the band cuts the cap back or gives it more: a cube's front bottom edge
+/// blended, under a record of the far cube's corner on the cube's side face;
+/// and an L's inner edge filled, under one of a cube's corner far off on the
+/// L's top. No touch is on what was cut off, and none was cut off the L's top.
+/// Red where a cap whose outline changed takes any record with it unread.
+#[test]
+fn a_false_record_on_a_cap_refuses_stale() {
+    let base = kiss();
+    let middle = Point3::new(0.5, 0.5, 0.5);
+    let edge = edge_between(
+        &base.body,
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let side = face_on(&base.body, 0, 0.0, middle);
+    let cut_back = with_a_false_record(&base.body, Point3::new(2.0, 2.0, 2.0), side);
+    for (verb, out) in both_verbs(&cut_back, &[edge], R) {
+        refuses_stale(&format!("cut back, {verb}"), out, 1);
+    }
+
+    let outline = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let outline = sweep::test_support::corners(&outline);
+    let ell = sweep::test_support::prism_at::<f64>(outline, 0.0, 1.0, tol());
+    let off = Point3::new(5.0, 5.0, 5.0);
+    let cube = brick(off, Point3::new(6.0, 6.0, 6.0));
+    let two = laid(&[
+        &finished("an L", ell, tol()),
+        &finished("a cube", cube, tol()),
+    ]);
+    let (low, high) = (Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 1.0));
+    let inner = edge_between(&two, low, high);
+    let grown = with_a_false_record(&two, off, face_on(&two, 2, 1.0, middle));
+    for (verb, out) in both_verbs(&grown, &[inner], 0.5) {
+        refuses_stale(&format!("given more, {verb}"), out, 0);
+    }
+}
+
+/// **A touch of what two pieces' blends both change is read on all that is left
+/// of each**: a prism with its ridge down on a bar's top, the ridge from
+/// `y = 0.42` out past the bar's edge at `y = 0.5`, and one request that blends
+/// that edge at 0.1 and the ridge's far end too. All of the touch is on the
+/// strip taken off the bar, on the part of the ridge that stays. The ridge is
+/// made running either way, so that the part that stays has the ridge's key in
+/// one and a fresh key in the other. Red where the ridge is read by its own key
+/// alone: the touch is then found nowhere, and refuses.
+#[test]
+fn a_shortened_ridge_on_a_strip_is_read_whole() {
+    let bar = brick(Point3::new(-2.0, -0.5, 0.0), Point3::new(2.0, 0.5, 1.0));
+    let bar = finished("a bar", bar, tol());
+    for up in [1.0, -1.0] {
+        // In the sketch `v` is up by `up`, and the prism runs along `-up·y`.
+        let mut outline = [(0.0, up), (0.2, 1.3 * up), (-0.2, 1.3 * up)];
+        if up < 0.0 {
+            outline.reverse();
+        }
+        let from = if up > 0.0 { -0.8 } else { 0.42 };
+        let outline = sweep::test_support::corners(&outline);
+        let prism = sweep::test_support::prism_at::<f64>(outline, from, 0.38, tol());
+        let turn = geom_core::Mat3::from_cols(
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_core::Vec3::new(0.0, 0.0, up),
+            geom_core::Vec3::new(0.0, -up, 0.0),
+        );
+        let turn = geom_core::Affine3::from_parts(turn, geom_core::Vec3::zero());
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let prism = topo::transform_rigid(&prism, &turn).unwrap();
+        let two = laid(&[&bar, &finished("a ridge", prism, tol())]);
+        assert!(!two.records().is_empty(), "the ridge is on the bar");
+        let edges = [
+            edge_between(
+                &two,
+                Point3::new(-2.0, 0.5, 1.0),
+                Point3::new(2.0, 0.5, 1.0),
+            ),
+            edge_between(&two, Point3::new(0.0, 0.8, 1.0), Point3::new(0.2, 0.8, 1.3)),
+        ];
+        for (verb, out) in both_verbs(&two, &edges, R) {
+            let out = out.unwrap_or_else(|e| panic!("up {up}, {verb}: {:?}", e.error));
+            assert_eq!(out.body.records().len(), 0, "up {up}, {verb}");
+        }
+    }
+}
+
+/// **A touch along a rod is cut where the rod's rim is blended**: a block whose
+/// flat side lies on the rod's wall along one ruling, below the rim at `y = 1`,
+/// blended at 0.2. Within the band the touch goes, half in it the touch is
+/// shorter, and below it stays whole. The ruling is the wall's seam on one side
+/// and inside the wall on the others. There the wall's cut-off ring has to be
+/// read. On the seam the piece cut off gives its key to the band's own seam,
+/// which holds nothing of it. Red where either is read as the other, and where
+/// the ring does not read.
+#[test]
+fn a_touch_along_a_rod_ends_where_its_rim_is_blended() {
+    let corners = [(0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0)];
+    let outline = corners.map(|(x, y)| (geom_core::Point2::new(x, y), 0.0));
+    let turn = sweep::Revolution::Full;
+    let rod = sweep::test_support::revolved_about_y(outline.to_vec(), turn, tol());
+    let rod = finished("a rod", rod, tol());
+    let (past, about) = ((0.5, 1.5), (-1.0, 1.0));
+    let back = (-1.5, -0.5);
+    for (what, y, on_the_seam, in_the_wall) in [
+        ("in the band", (0.85, 0.95), 0, 0),
+        ("half in it", (0.5, 0.95), 3, 2),
+        ("below it", (0.2, 0.5), 3, 3),
+    ] {
+        for (seam, x, z) in [
+            (true, past, about),
+            (false, back, about),
+            (false, about, past),
+            (false, about, back),
+        ] {
+            let block = brick(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1));
+            let both = match union(&rod, &finished("a block", block, tol()), tol()) {
+                Ok(BooleanResult::Body(r)) => r,
+                other => panic!("the union builds: {other:?}"),
+            };
+            assert_eq!(both.contacts().len(), 3, "the line and its two ends");
+            let on_rim = |p: Point3<f64>| (p.y - 1.0).abs() < 1e-9 && p.x.hypot(p.z) < 0.6;
+            let rim = edges_with_corners(&both.body, on_rim);
+            let want = if seam { on_the_seam } else { in_the_wall };
+            for (verb, out) in both_verbs(&both.body, &rim, 0.2) {
+                let what = format!("{what}, x {x:?}, z {z:?}, {verb}");
+                let out = out.unwrap_or_else(|e| panic!("{what}: {:?}", e.error));
+                assert_eq!(out.body.records().len(), want, "{what}");
+                assert!(out.made.overlaps.is_empty(), "{what}");
+            }
+        }
+    }
+}
+
+/// **A third piece in the fill of a contact is in it**: a rod lying on a slab,
+/// the crescents beside their touch filled at 0.04 and so out to 0.4 from the
+/// line, and a low block on the slab. Wholly in the fill its touch goes and the
+/// overlap is said once, half in it the touch stays, and past it nothing is
+/// said. Red where the block's touch refuses the fill, or its overlap is not
+/// said.
+#[test]
+fn a_block_in_the_fill_of_a_contact_is_in_it() {
+    use crate::line_contact_support as lines;
+    let pair = lines::union(
+        "a rod on a slab",
+        &lines::slab(vec![lines::rect(-2.0, -1.0, 2.0, 0.0)]),
+        &lines::slab(vec![lines::circle((0.0, 1.0), 1.0, 0.0)]),
+    );
+    for (x, z, overlaps, kept) in [
+        ((0.22, 0.26), (0.25, 0.75), 1, 0),
+        ((0.22, 0.26), (0.0, 1.0), 1, 0),
+        ((0.35, 0.8), (0.25, 0.75), 1, 1),
+        ((0.6, 0.8), (0.25, 0.75), 0, 1),
+    ] {
+        let block = brick(Point3::new(x.0, 0.0, z.0), Point3::new(x.1, 0.01, z.1));
+        let three = laid(&[&pair, &finished("a block", block, tol())]);
+        let contact = lines::contact_between(&three, (0.0, 1.0), None);
+        let meet = sweep::blend::Meet::Contact(contact);
+        let out = fillet_edges(&three, &[meet], 0.04, tol());
+        let out = out.unwrap_or_else(|e| panic!("x {x:?}, z {z:?}: {:?}", e.error));
+        assert_eq!(out.made.overlaps.len(), overlaps, "x {x:?}, z {z:?}");
+        assert_eq!(out.body.records().len(), kept, "x {x:?}, z {z:?}");
+    }
+}

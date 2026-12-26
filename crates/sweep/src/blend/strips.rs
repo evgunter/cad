@@ -61,8 +61,9 @@ impl<T: Decide> Strips<T> {
     /// it minted is one, of the face across an edge that lies on one surface
     /// with it. They are named in `rec`, and `body` is kept. A face that no
     /// blended edge bounds is what the end of a band cuts off a cap, where
-    /// every blended edge that ends there is convex. A band that adds material
-    /// gives the cap more, and so names nothing of it.
+    /// every blended edge that ends there is convex. Where each is concave the
+    /// bands give the cap more, and it is named as grown. Where some are either,
+    /// nothing is said of it.
     pub(super) fn hold(&mut self, body: &Body<T>, rec: &mut BlendNaming) {
         if !self.wanted {
             return;
@@ -84,8 +85,15 @@ impl<T: Decide> Strips<T> {
                 continue;
             };
             let crease = edges.iter().find(|e| self.convex(**e).is_some());
-            if crease.is_none() && !self.cut_off(body, &edges) {
-                continue;
+            if crease.is_none() {
+                match self.ending_there(body, &edges) {
+                    Some(true) => {}
+                    Some(false) => {
+                        rec.grown.push(support);
+                        continue;
+                    }
+                    None => continue,
+                }
             }
             rec.strips.push((strip, support));
             members.push(Cell::Face(strip));
@@ -102,14 +110,15 @@ impl<T: Decide> Strips<T> {
         at.ok().map(|at| self.requested[at].1)
     }
 
-    /// Whether every blended edge that ends on one of `edges` is convex, and
-    /// one does.
-    fn cut_off(&self, body: &Body<T>, edges: &[EdgeKey]) -> bool {
+    /// Whether the blended edges that end on one of `edges` are convex; `None`
+    /// where some are and some not, or none ends there.
+    fn ending_there(&self, body: &Body<T>, edges: &[EdgeKey]) -> Option<bool> {
         let ends = |e: EdgeKey| body.edge_vertices(e).map(|(u, w)| [u, w]);
         let of_face: BTreeSet<_> = edges.iter().filter_map(|&e| ends(e)).flatten().collect();
         let there = |e: EdgeKey| ends(e).is_some_and(|at| at.iter().any(|v| of_face.contains(v)));
-        let mut ending = self.requested.iter().filter(|(e, _)| there(*e)).peekable();
-        ending.peek().is_some() && ending.all(|(_, convex)| *convex)
+        let mut ending = self.requested.iter().filter(|(e, _)| there(*e));
+        let first = ending.next()?.1;
+        ending.all(|(_, convex)| *convex == first).then_some(first)
     }
 
     /// **The kept bodies get the trims' own curves**: `trims` are edges that a
@@ -123,7 +132,9 @@ impl<T: Decide> Strips<T> {
         for (kept, members) in &mut self.cut {
             let mut cut = kept.begin_surgery();
             for &trim in trims {
-                if cut.get_edge(trim).is_none() {
+                // A slit has the key of the piece it took the place of, which
+                // is where it was in the body that cut it off.
+                if cut.get_edge(trim).is_none() || members.contains(&Cell::Edge(trim)) {
                     continue;
                 }
                 let sides = topo::edge_faces(&cut, trim);
@@ -153,6 +164,12 @@ impl<T: Decide> Strips<T> {
                 }
             }
             cut.sweep_and_close();
+            // On a curved support a strip is read through its chart.
+            let strips = members.iter().filter_map(|m| match m {
+                Cell::Face(f) => Some(*f),
+                Cell::Edge(_) | Cell::Vertex(_) => None,
+            });
+            topo::read_ready(kept, &strips.collect::<Vec<_>>(), tol);
         }
     }
 

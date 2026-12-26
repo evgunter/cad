@@ -310,6 +310,10 @@ pub struct BlendNaming {
     /// row, an edge of the body the carve cut it in, as a strip is a face of
     /// it. Named only where the operand has a record to carry.
     pub spans: Vec<(EdgeKey, EdgeKey)>,
+    /// Each cap that the end of a band gave more to and took nothing from:
+    /// what touched it touches it still. Named only where the operand has a
+    /// record to carry.
+    pub grown: Vec<FaceKey>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -355,6 +359,7 @@ impl BlendNaming {
             contact_substitutions: Vec::new(),
             strips: Vec::new(),
             spans: Vec::new(),
+            grown: Vec::new(),
             dead: Retired::default(),
             edge_joins: Vec::new(),
             source: topo::SourceGeometry::default(),
@@ -369,16 +374,18 @@ impl BlendNaming {
     /// arc replaces, and whatever else it retired: a blend face holds
     /// none of the points of the cell it replaces, so it takes no record
     /// from it. A source edge the band's carve split is divided into its
-    /// surviving pieces ([`Self::meridian_remnants`],
-    /// [`Self::slits`], [`Self::sections`]) and the vertices that split
-    /// it; a support face is divided into itself and the trimlines and
-    /// feet the blend minted in it, and the strips a band took from it are
-    /// its removed members ([`Self::strips`]), so a record on a support face
-    /// lands on what is left of it, or is consumed where its touch is read on
-    /// a strip, or refuses stale. A carved edge's span is named as no removed
-    /// member, so a record on it lands on its pieces or refuses stale. Every other cell whose geometry the blend
-    /// changed under its key is read, not kept: the lineage carries the
-    /// source's geometry ([`topo::Lineage::from_source`]).
+    /// surviving pieces ([`Self::meridian_remnants`]) and the vertices that
+    /// split it, the piece the carve cut off removed ([`Self::spans`]). Where
+    /// that piece's key goes to a band's slit or section, the slit or section
+    /// lies on the band and holds nothing of the edge, so it is no piece of it.
+    /// A support face is divided into itself and the trimlines and feet the
+    /// blend minted in it, and the strips a band took from it are its removed
+    /// members ([`Self::strips`]); a cap that a band only gave more to is held
+    /// by itself, grown ([`Self::grown`]). So a record on any of these lands on
+    /// what is left, is consumed where its touch is read on what was cut off,
+    /// or refuses stale. Every other cell whose geometry the blend changed under
+    /// its key is read, not kept: the lineage carries the source's geometry
+    /// ([`topo::Lineage::from_source`]).
     #[must_use]
     pub fn lineage(&self) -> topo::Lineage {
         use topo::{Cell, Division, Fate};
@@ -429,24 +436,17 @@ impl BlendNaming {
         for &(remnant, source) in &self.meridian_remnants {
             piece(source, Cell::Edge(remnant), false);
         }
-        for &(slit, source, _) in &self.slits {
-            piece(source, Cell::Edge(slit), false);
-        }
-        for &(section, source, _) in &self.sections {
-            piece(source, Cell::Edge(section), false);
-        }
         for &(v, source, _) in &self.meridian_splits {
             piece(source, Cell::Vertex(v), true);
         }
         for (source, mut division) in carved {
             let spans = self.spans.iter().filter(|(_, of)| *of == source);
             let spans = spans.map(|&(span, _)| Cell::Edge(span));
-            // A piece that a band grew into its slit is kept, not removed.
-            division.removed = spans.filter(|s| !division.pieces.contains(s)).collect();
+            division.removed = spans.collect();
             lineage = remove(lineage, Cell::Edge(source), Fate::Divided(division));
         }
         let mut supports: Vec<(topo::FaceKey, Vec<Cell>)> = Vec::new();
-        for &(_, f) in &self.strips {
+        for &f in self.strips.iter().map(|(_, f)| f).chain(&self.grown) {
             if !supports.iter().any(|(g, _)| *g == f) {
                 supports.push((f, Vec::new()));
             }
@@ -488,7 +488,8 @@ impl BlendNaming {
                     )
                 });
         }
-        lineage.from_source(self.source.clone())
+        let grown = self.grown.iter().map(|&f| Cell::Face(f));
+        lineage.with_grown(grown).from_source(self.source.clone())
     }
 
     /// `records`, the operand's, carried onto `body`, the blended body

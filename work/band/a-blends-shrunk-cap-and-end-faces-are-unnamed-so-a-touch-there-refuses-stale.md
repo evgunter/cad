@@ -38,11 +38,19 @@ meets this refusal as `NodeErrorKind::ContactCarry`.
 
 Moved from `work/contacthold/` to `work/band/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
 
-- 2026-12-26 (BYPIECE) — Done for the plane–plane band: the corner that its end
-  cuts off a cap is named removed (`crates/sweep/src/blend/strips.rs`,
-  `Strips::hold`), and a rest there goes, or keeps what is left of it, at f64
-  and at Interval
-  (`a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer` in
-  `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`). The same code
-  runs at the ruled band's cut-off and has no row there. What is left of this
-  row is that row, and the curved end faces.
+- 2026-12-26 (BYPIECE) — **The refusal above is not what an unnamed cap gives
+  today.** A cap whose outline the blend changed counts as a cell held whole that
+  moved, and the carry lets such a cell take its record with it unread. So a real
+  touch on the part cut off was used up, and so was a record that holds no touch,
+  in silence. On the branch, with the naming taken out, the two real rests below
+  still pass; a false record on a cap that a fill made larger was used up.
+  Done for the plane–plane band, and every cap where the bands that end there
+  are all convex or all concave (`crates/sweep/src/blend/strips.rs`,
+  `Strips::hold`): the corner cut off is named removed, a cap made larger is named
+  as grown, and a false record on either refuses `Stale`
+  (`a_false_record_on_a_cap_refuses_stale` in
+  `crates/sweep/tests/blend_carries_records.rs`,
+  `a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer` in
+  `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`).
+  Left: a cap where a convex and a concave band both end, of which nothing is
+  said, and a row at the ruled band's cut-off, which runs the same code.

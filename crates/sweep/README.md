@@ -484,6 +484,9 @@ overlap, but for a depth in the band.
 off** (`blend/strips.rs`): the strip of each support between its trimline and
 the blended edge, and the piece of each side edge that goes with it. The
 lineage names them removed, each in the body that the carve cut it in.
+A band's own seam, or a junction's section, that takes the key of such a piece
+is no piece of the edge: it lies on the band. A cap that the end of a fill makes
+larger is named as grown, with nothing removed.
 
 - *A touch wholly on them* goes, whether the band takes them off or covers
   them. One that lies partly on them keeps its record on what is left.

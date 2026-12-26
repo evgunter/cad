@@ -6976,6 +6976,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         contact_substitutions: _,
         strips,
         spans,
+        grown,
         dead:
             super::naming::Retired {
                 faces: _,
@@ -7024,7 +7025,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         .chain(host_feet.iter().map(|(_, v, _)| v))
         .chain(rim_feet.iter().map(|(_, v)| v))
         .chain(sections.iter().map(|(_, _, v)| v));
-    for (_, support) in strips {
+    for support in strips.iter().map(|(_, f)| f).chain(grown) {
         assert!(
             source.get_face(*support).is_some(),
             "surgery postcondition: a strip names {support:?} as its support, which the \
