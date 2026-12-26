@@ -47,7 +47,6 @@ is, and what their walk left unread, has not been looked for.
 The harness is `probe/cut-sketches` at `990777450902bba50347b40bb042bb42bfa0d23c` (never merge):
 `1e-3 then=cut "only=L, inner corner round, wall"`.
 
-<<<<<<< HEAD
 ## The second document, traced (2026-12-26)
 
 The pair is a line of the cut face and the fillet's arc that touches it at their shared vertex. Two defects, a row each:
@@ -57,7 +56,7 @@ The pair is a line of the cut face and the fillet's arc that touches it at their
   `a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`.
 
 **The question above has its answer**: the search does clear pairs at widths where the walk refused them.
-=======
+
 ## Read 2026-12-26 (nothing run)
 
 **What bounds the search.** `past_ends` (`crates/geom-brep/src/curve_pair/beside.rs`) runs on
@@ -74,4 +73,3 @@ until their reach is down to a quarter of `SPARE` escalations.
 
 **Next step:** one `Budget` passed through both levels (`bisect_within` takes one) would bound time and
 expression nodes together. Whether a wide box can be cleared at all stays unanswered.
->>>>>>> origin/main
