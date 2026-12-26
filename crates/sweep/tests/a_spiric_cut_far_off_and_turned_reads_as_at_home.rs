@@ -841,6 +841,92 @@ fn a_long_plane_turned_off_the_axes_is_read_about_its_middle() {
     );
 }
 
+/// An 80 m prism turned and moved, one torus astride its end edge and one
+/// 65 m down its top.
+fn a_turned_prism_with_a_torus_at_each_end() -> topo::Body<f64> {
+    let end = -1.10218212e-15;
+    tori_on_a_prism(
+        &[
+            (-80.0, -9.0),
+            (end, -9.0),
+            (end, -6.0),
+            (0.0, 0.0),
+            (-80.0, 0.0),
+        ],
+        &[(0.5, 0.2, 0.4, 0.1), (1.0, 0.1, -64.7825, 0.3)],
+        (
+            Vec3::new(0.3, -0.5, 0.8),
+            40.0,
+            Vec3::new(600.0, -300.0, 400.0),
+        ),
+    )
+}
+
+/// **A region whose way back to the shell's point is wide is read whole**
+/// (a scene of PR 11213's review). The region of the turned prism is long,
+/// and at the least ε the carry from some of the shell's points is wider than the
+/// whole measurement may be. No refinement of the faces narrows it, so a
+/// region read in pieces there stopped short, at 7.8e-5, of a resolution that
+/// it meets read whole, at 2.5e-7. *Breaks if* a carry's width is not asked.
+#[test]
+fn a_region_with_a_wide_way_back_still_meets_its_resolution() {
+    let tol = Tol::witness();
+    let body = a_turned_prism_with_a_torus_at_each_end();
+    let rotations = *topo::test_support::rotate_shell_faces(&mut body.clone(), 0)
+        .iter()
+        .max()
+        .unwrap();
+    for k in 0..rotations {
+        let mut turned = body.clone();
+        topo::test_support::rotate_shell_faces(&mut turned, k);
+        let read = topo::mass_properties(
+            &finished("the prism", turned, tol),
+            tol,
+            topo::test_support::pinned_resolution(tol),
+        )
+        .expect("the measured body");
+        let pad = read.enclosure.volume_pad;
+        assert!(
+            read.met().is_ok(),
+            "rotation {k}: stopped at a pad of {pad:e}"
+        );
+    }
+}
+
+/// **The way back is levered by its edges' chords**: over the rotations of
+/// the turned prism's faces, the widest carry at 1e-9 is 3.99e-8. With every
+/// point of each edge levered from its piece's point it is 5.18e-8. Pinned
+/// within 1.15×. *Breaks if* a carry reads its edges about the piece's point
+/// alone. (Another ε builds other edges, whose widths are their own.)
+#[test]
+fn a_carry_is_levered_by_its_edges_chords() {
+    use geom_core::test_support::RawEnds as _;
+    if test_utils::eps_row(Tol::witness().eps()) != "1e-9" {
+        test_utils::vacuity::stood_down("not eps 1e-9", "the width is measured at 1e-9");
+        return;
+    }
+    let body = a_turned_prism_with_a_torus_at_each_end();
+    let rotations = *topo::test_support::rotate_shell_faces(&mut body.clone(), 0)
+        .iter()
+        .max()
+        .unwrap();
+    let widths: Vec<f64> = (0..rotations)
+        .flat_map(|k| {
+            let mut turned = body.clone();
+            topo::test_support::rotate_shell_faces(&mut turned, k);
+            region_carries_of(&turned)
+        })
+        .flat_map(|(_, regions)| regions)
+        .filter_map(|(_, carry)| carry)
+        .map(|(_, carry)| carry.hi() - carry.lo())
+        .collect();
+    let widest = widths.iter().copied().fold(0.0, f64::max);
+    assert!(
+        widest > 0.0 && widest <= 1.15 * 3.99e-8,
+        "the widest carry is {widest:e}"
+    );
+}
+
 /// The two tori on a bar's one shell, its two quadrature regions, and the
 /// far one's carry.
 fn far_region(body: &topo::Body<f64>) -> (Vec<topo::FaceKey>, geom_core::Interval) {
