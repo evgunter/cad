@@ -211,3 +211,11 @@
   The rounded closed chains, not run by the lane, run as a probe.
 - PR 11316 lands after 09:15Z, and after PR 10772. `note_split` then refuses
   typed, and the scene that found the fault is a row there.
+
+## 2026-12-26, 09:10Z: the naming fault is traced
+
+- The cause is not the `united` record, as said at 07:35Z, but PR 11074's
+  wider `Through::edges`. PR 11316 cures it: a piece is named by its own key,
+  and only the readers that ask which edge it lies on get the tool's. A tool
+  in two places meets the fault too. What a release build then names is being
+  measured. Main stays as it is until that PR lands, today.
