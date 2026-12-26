@@ -15,11 +15,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/geom-brep/src/pcurve_cache.rs"];
+test_utils::gated_to![
+    "crates/geom-brep/src/pcurve_cache.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
+];
 
 use geom::{Curve3, Surface};
 use geom_brep::{PcurveCache, chart_pcurve};
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real, Vec3};
 
 const FLAT: f64 = 1.55;
@@ -42,7 +45,7 @@ fn band() -> Band {
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -192,7 +195,8 @@ fn a_ruling_off_a_cone_images_at_its_distance() {
 }
 
 /// A ruling on a narrow cone certifies at `Interval` with an envelope
-/// whose enclosure stays within `26·u` of its size: the distance off
+/// within `26·u` of its size. The ruling is on its generator, so what the
+/// record holds, the upper end, is the enclosure's width: the distance off
 /// the generator is read in its radial-sized parts, never as the
 /// difference of two length-sized vectors (`x − (x·ĝ)·ĝ`), whose
 /// enclosure is twice as wide on a narrow cone. The ruling's direction
@@ -223,8 +227,7 @@ fn a_ruling_on_a_narrow_cone_encloses_its_envelope_tightly() {
             });
             match got {
                 Ok(cache) => {
-                    let envelope = cache.certificate().envelope;
-                    let width = envelope.hi() - envelope.lo();
+                    let width = cache.certificate().envelope;
                     if width > ceiling {
                         wrong.push(format!(
                             "α {alpha}, {span:?}: width {width:e} = {:.1}·u·size, over {ceiling:e}",

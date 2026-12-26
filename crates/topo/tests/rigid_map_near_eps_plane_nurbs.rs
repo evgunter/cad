@@ -212,7 +212,7 @@ fn lamina(delta: f64) -> Body<f64> {
                     pair: geom_brep::SurfacePair::new(pl, wl),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
                 },
-                carrier: Curve3::Nurbs(Arc::new(carrier)),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
                 param_start: 0.0,
                 param_end: 1.0,
             },

@@ -84,6 +84,9 @@ From these two:
 - **No safety factor.** A step is never shrunk "for margin": a cell's
   worst triangle lands at δ, or at the coarsest step of a discrete
   schedule.
+  *Not yet:* a spline wall ruled to one point takes the general net's
+  step, far finer than its certificate needs
+  (`work/tesslane/a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs.md`).
 - **A lane that can prove its guess is never corrected says so**, in
   closed form, where that is cheap
   (`torus_grid_steps_meet_the_bound_with_equality` is the shape). Where

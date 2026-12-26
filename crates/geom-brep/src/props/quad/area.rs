@@ -14,11 +14,13 @@ use crate::props::bracket::{lo_or_refuse, pt};
 /// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
 /// ([`knot_aligned_cuts`]). The shared [`area_midpoint_taylor`] rule is
 /// O(h), so the resolution sets the area's honest width directly.
+// work-bound: unspendable — every cell is read, and how wide the area is turns on how many
 pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
 /// Chords per knot span of a rectangle side in the area gauge's
 /// certified perimeter lower bound ([`boundary_chord_perimeter_lo`]).
 /// Sixteen is enough that a wrapped patch's collapsed corner chords
 /// stop dominating the bound.
+// work-bound: unspendable — every chord is summed, and how near the perimeter the bound comes turns on how many
 pub(super) const PERIMETER_CHORDS_PER_SPAN: usize = 16;
 /// The A2 area gauge's ceiling: the mean edge displacement that
 /// explains the certified area bracket, as a multiple of the face's

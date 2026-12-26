@@ -14,14 +14,17 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::SketchPlane;
 
 use super::{LoftError, LoopSegment, PinnedSite};
-use crate::swept::{SweptSeg, decide, placed_segment_spec};
+use crate::strut::{RimPiece, Struts};
+use crate::swept::{decide, placed_segment_spec};
 
 /// The compatible strips the door reads, `[loop][segment][section]`:
 /// a segment is what one wall has on a section
 /// ([`crate::strut::cut_sections`]) and a corner where a strut meets it.
 /// Each is its section curve, placed and on the strip's one knot vector,
 /// as its control points. The first is the segment's start corner and
-/// the last its end.
+/// the last its end. Where a section gives a wall a point
+/// ([`RimPiece::Corner`]), its row is that point throughout, and the
+/// corners at its two ends are one vertex of the section.
 pub(super) type Strips<T> = Vec<Vec<Vec<Vec<Point3<T>>>>>;
 
 /// **Which corners each slab pins**, `[loop][corner][slab]`: corner `j`
@@ -112,14 +115,16 @@ fn rim_pinned<T: Decide>(
     b: &[Point3<T>],
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    read_identity(
-        a.iter()
-            .zip(b)
-            .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
-        band,
-    )
-    .holds()
-    .map_err(Escalation::erased)
+    geom_core::k_stats::asked_bare(LoftRead::RimHeld, || {
+        read_identity(
+            a.iter()
+                .zip(b)
+                .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
+            band,
+        )
+        .holds()
+        .map_err(Escalation::erased)
+    })
 }
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
@@ -136,6 +141,8 @@ fn rim_pinned<T: Decide>(
 ///    spans every slab, so a corner pinned in one slab read so far and
 ///    moving in another refuses ([`LoftError::PinnedCorner`]): the
 ///    wall's boundary retraces itself there.
+///    A corner pinned beside a wall that runs from a side to a point
+///    refuses at any degree ([`flat_wall`]).
 /// 2. **The clearance** ([`clearance`]): the two sections touch nowhere
 ///    the door can verify beyond the pinned corners they share
 ///    ([`LoftError::SectionsTouch`]).
@@ -162,20 +169,22 @@ fn rim_pinned<T: Decide>(
 ///
 /// # Errors
 ///
-/// The arms above, [`LoftError::ClearanceUndecided`] and
+/// [`LoftError::Band`] for a tolerance with no band, the arms above,
+/// [`LoftError::ClearanceUndecided`] and
 /// [`LoftError::ClearanceFault`] from the clearance, and
 /// [`LoftError::SectionStructure`] for a `places`/`stretches`/`strips`
 /// disagreement or a section count below two, which `build`'s callers
 /// refuse before.
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
-    stretches: &[Vec<Vec<SweptSeg<T>>>],
+    stretches: &[Vec<Vec<RimPiece<T>>>],
+    struts: &Struts<T>,
     strips: &Strips<T>,
     joints: &Joints,
     v_degree: usize,
-    band: Band,
     tol: Tol,
 ) -> Result<Pinned, LoftError> {
+    let band = Band::linear(tol).map_err(LoftError::Band)?;
     let k = places.len();
     let shaped = stretches.len() == k
         && stretches.iter().all(|s| {
@@ -214,6 +223,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
     };
     for slab in 0..slabs {
         classify(strips, stretches, joints, &mut pinned, slab, band)?;
+        flat_wall(struts, &pinned, slab)?;
         if v_degree >= 2 {
             retraced(&pinned, slab)?;
         }
@@ -241,7 +251,7 @@ fn site(pinned: &Pinned, l: usize, j: usize, slab: usize) -> PinnedSite {
 /// coincidence.
 fn classify<T: Decide>(
     strips: &Strips<T>,
-    stretches: &[Vec<Vec<SweptSeg<T>>>],
+    stretches: &[Vec<Vec<RimPiece<T>>>],
     joints: &Joints,
     pinned: &mut Pinned,
     slab: usize,
@@ -280,9 +290,16 @@ fn classify<T: Decide>(
             if !(pinned.corners[l][j][slab] && pinned.corners[l][(j + 1) % n][slab]) {
                 continue;
             }
-            let segments = [slab, slab + 1].map(|i| LoopSegment {
+            // A wall that comes to a point has a corner that moves.
+            let (Some(near), Some(far)) = (
+                stretches[slab][l][j].side(),
+                stretches[slab + 1][l][j].side(),
+            ) else {
+                continue;
+            };
+            let segments = [near, far].map(|seg| LoopSegment {
                 loop_index: l,
-                segment: stretches[i][l][j].canonical_segment,
+                segment: seg.canonical_segment,
             });
             pinned.flats[l][j][slab] =
                 rim_pinned(&strip[slab], &strip[slab + 1], band).map_err(|source| {
@@ -296,6 +313,34 @@ fn classify<T: Decide>(
     }
     if pinned.flats.iter().flatten().all(|slabs| slabs[slab]) {
         return Err(LoftError::DegenerateStacking { slab });
+    }
+    Ok(())
+}
+
+/// **A wall from a side to a point, with a corner beside it pinned in
+/// the slab**: the point is then an end of the side, in the side's own
+/// plane, so the wall lies flat in that section and its other strut runs
+/// back over the side or inside the cap. So a corner that passes here
+/// pinned is the end of one strut on either section.
+///
+/// # Errors
+///
+/// [`LoftError::CornerRimFlat`], naming the first such wall.
+fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
+    for l in 0..struts.loops() {
+        let (near, far) = (struts.round(l, slab), struts.round(l, slab + 1));
+        let n = near.struts();
+        for j in 0..n {
+            // One that both give a point is no wall in this slab.
+            let corner = near.is_corner(j) != far.is_corner(j);
+            if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
+                return Err(LoftError::CornerRimFlat {
+                    loop_index: l,
+                    wall: j,
+                    slab,
+                });
+            }
+        }
     }
     Ok(())
 }
@@ -399,7 +444,7 @@ impl<T: Decide> Piece<T> {
 /// Section `i`'s segments as [`clearance`] reads them.
 fn pieces<T: Decide>(
     strips: &Strips<T>,
-    stretches: &[Vec<SweptSeg<T>>],
+    stretches: &[Vec<RimPiece<T>>],
     place: &SketchPlane<T>,
     i: usize,
     tol: Tol,
@@ -409,23 +454,26 @@ fn pieces<T: Decide>(
         .zip(stretches)
         .enumerate()
         .flat_map(|(l, (lp, segs))| {
-            lp.iter().enumerate().map(move |(j, strip)| {
+            lp.iter().enumerate().filter_map(move |(j, strip)| {
+                // A point is an end of the sides beside it, which are
+                // read.
+                let seg = segs[j].side()?;
                 let c = &strip[i];
                 let ends = (c[0], c[c.len() - 1]);
-                let spec = placed_segment_spec(&segs[j], place.frame(), ends.0, tol);
-                Piece {
+                let spec = placed_segment_spec(seg, place.frame(), ends.0, tol);
+                Some(Piece {
                     at: LoopSegment {
                         loop_index: l,
                         segment: j,
                     },
                     of: LoopSegment {
                         loop_index: l,
-                        segment: segs[j].canonical_segment,
+                        segment: seg.canonical_segment,
                     },
                     ends,
-                    carrier: spec.carrier,
+                    carrier: spec.carrier.curve().clone(),
                     span: (spec.param_start, spec.param_end),
-                }
+                })
             })
         })
         .collect()
@@ -476,7 +524,7 @@ fn pieces<T: Decide>(
 /// contradict each other.
 fn clearance<T: geom::StoresFoot>(
     strips: &Strips<T>,
-    stretches: &[Vec<Vec<SweptSeg<T>>>],
+    stretches: &[Vec<Vec<RimPiece<T>>>],
     places: &[SketchPlane<T>],
     pinned: &Pinned,
     slab: usize,
@@ -698,5 +746,37 @@ mod rim_pinned_rows {
             rim_pinned(&a, &b(0.0), band).is_err(),
             "with every other row pinned, the row in band refuses"
         );
+    }
+
+    #[test]
+    fn a_pinned_rim_records_what_every_member_records() {
+        use geom_core::test_support::members::{Draw, Tally, trial};
+        fn read<T: geom_core::Decide>(p: T, rows: &[(f64, f64)]) -> Option<bool> {
+            let at = |x: T| Point3::new(x, T::zero(), T::zero());
+            let a: Vec<_> = rows.iter().map(|_| at(T::zero())).collect();
+            let b: Vec<_> = rows
+                .iter()
+                .map(|&(c, k)| at(T::from_f64(c) + T::from_f64(k) * p))
+                .collect();
+            rim_pinned(&a, &b, Band::linear(Tol::witness()).expect("a valid band")).ok()
+        }
+        let mut draw = Draw(0x1050_4001);
+        let mut tally = Tally::default();
+        for _ in 0..12_000 {
+            let n = draw.pick(&[2usize, 3]);
+            let rows: Vec<(f64, f64)> = (0..n)
+                .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+                .collect();
+            let half = draw.half(Tol::witness());
+            trial(
+                &mut tally,
+                (half, Tol::witness()),
+                |p| read(p, &rows),
+                |p| read(p, &rows),
+                || format!("{rows:?} ±{half:e}"),
+            );
+        }
+        eprintln!("rim_pinned: {tally:?}");
+        tally.holds("rim_pinned", 1000);
     }
 }

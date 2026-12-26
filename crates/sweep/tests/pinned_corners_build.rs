@@ -255,8 +255,8 @@ fn the_two_section_wedge_builds_as_its_prism() {
         "wedge: no wall on the hinge"
     );
     assert_eq!(
-        (l.seam_edges[0][0][0], l.seam_edges[0][3][0]),
-        (None, None),
+        (&l.seam_edges[0][0][0], &l.seam_edges[0][3][0]),
+        (&sweep::Seam::Pinned, &sweep::Seam::Pinned),
         "wedge: no strut at the hinge's ends"
     );
     assert_eq!(
@@ -488,7 +488,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
         q,
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::iso(chart, 0.0, 0.0, 1.0, 0.0, 1.0),
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(side)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(side))),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -690,14 +690,12 @@ fn a_pinned_sub_arc_joint_builds_as_a_pinned_corner() {
             2,
             "{what}: the two quarter walls' collapsed sides at the joint"
         );
-        let joints: Vec<Option<topo::EdgeKey>> = l.joint_edges[0]
-            .iter()
-            .flatten()
-            .flatten()
-            .copied()
-            .collect();
+        let joints: Vec<&sweep::Seam> = l.joint_edges[0].iter().flatten().flatten().collect();
         assert_eq!(
-            joints.iter().filter(|e| e.is_none()).count(),
+            joints
+                .iter()
+                .filter(|e| **e == &sweep::Seam::Pinned)
+                .count(),
             1,
             "{what}: no strut at the pinned joint, one at every other: {joints:?}"
         );
@@ -738,10 +736,13 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
     }
     assert_eq!(
         l.joint_edges[0][2],
-        [vec![None, l.joint_edges[0][2][0][1]]],
+        [vec![sweep::Seam::Pinned, l.joint_edges[0][2][0][1].clone()]],
         "the joint has no strut in the hinge's slab"
     );
-    assert!(l.joint_edges[0][2][0][1].is_some(), "and a strut above it");
+    assert!(
+        l.joint_edges[0][2][0][1].own().is_some(),
+        "and a strut above it"
+    );
     // The hinge stack's (10, 17, 9), and the joint: its vertex in the
     // hinge's slab and in the bulged section, its strut above, the hinge
     // and the top rim each cut in two, and the wall above in two.

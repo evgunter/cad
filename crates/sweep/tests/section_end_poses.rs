@@ -896,30 +896,13 @@ fn a_torus_section_read_square_off_its_centre_refuses_as_the_inputs() {
 
 /// **Off the torus's centre the square read's lever builds**: the face
 /// `y = 0.2` turned clearly off square, the union and the intersection
-/// valid at their volumes ([`torus_square_lever`]). Pinned red at 1e-12,
-/// where both refuse the ring homing on a spline edge
-/// (`work/green/main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12.md`).
-/// The row reads those two alone, so the pin names every stop it makes.
+/// valid at their volumes ([`torus_square_lever`]). At main's least ε the
+/// section's marched edge has more spans than one walk's budget.
 #[test]
 fn the_torus_square_lever_off_its_centre_builds_at_its_volumes() {
-    let eps = Tol::witness().eps();
-    let says = ["∪", "∩"].map(|op| {
-        format!(
-            "h0.2 turned off square, {op}: Join(BooleanJoin(RingHoming(Uncrossable(\
-             Uncrossable {{ loop: LoopKey(9v1), edge: EdgeKey(15v1), carrier: Spline }}))))"
-        )
-    });
-    test_utils::pinned_red::row(
-        eps,
-        &[test_utils::least_eps()],
-        "the torus square lever off its centre",
-        &says.iter().map(String::as_str).collect::<Vec<_>>(),
-        || {
-            let tol = Tol::witness();
-            let torus = square_torus(tol);
-            let mut wrong = Vec::new();
-            torus_square_lever(&torus, 0.2, tol, &mut wrong);
-            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-        },
-    );
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    torus_square_lever(&torus, 0.2, tol, &mut wrong);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

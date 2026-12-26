@@ -111,7 +111,9 @@ pub type QuarticRoots<T> = Roots<T, 4>;
 fn cbrt<T: geom_core::Real>(x: T) -> T {
     let mut u = x.abs();
     let mut acc = T::one();
-    for _ in 0..27 {
+    // work-bound: unspendable — every factor is taken, and how near the root the product comes turns on how many
+    const FACTORS: u32 = 27;
+    for _ in 0..FACTORS {
         u = u.sqrt().sqrt();
         acc = acc * u;
     }

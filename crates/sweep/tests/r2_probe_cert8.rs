@@ -410,7 +410,7 @@ const SHARE: f64 = 0.85;
 /// [`SHARE`] of the sampled least, the assembly enters, and
 /// [`check_certified_arms`] holds every floor below the sampled truth. The pair-term floor this statement replaced
 /// refused all three from about `1.7×`
-/// (`work/nurbs/rational-inf-floor-reach-refines-before-reading.md`).
+/// (`work/curve/rational-inf-floor-reach-refines-before-reading.md`).
 #[test]
 fn probe_rational_charts_enter_at_wide_spreads() {
     for spread in [4.0, 8.0] {

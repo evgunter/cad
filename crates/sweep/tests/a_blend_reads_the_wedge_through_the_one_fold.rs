@@ -65,7 +65,7 @@ fn the_blend_composes_no_wedge_of_its_own() {
         "normals_alignment(",
         "tangent_jet(",
         "geom_brep::WedgeRead::SecondOrder(",
-        "material_kappa_rel(",
+        "material_bend(",
         "implicit_gradient(",
         "folded_lever_arm(",
         "edge_wedge_over",
