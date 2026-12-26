@@ -22,7 +22,7 @@ this kind did before
 
 `geom_brep::one_smooth_line` takes a line of the chart only off both ends of
 its domain. At a closed chart's seam the wall has a normal on each side, and
-the bound on the normal's turn reads one side of it only. Since PR 11012 `chart_normal_at`
+the bound on the wall's bend reads one side of it at a time. Since PR 11012 `chart_normal_at`
 compares them at one point, and no reader compares them along the line. Points
 do not answer it: the row's second wall is smooth at every station of the
 must-carry rule and turns by 0.5 rad over a stretch between two of them.
@@ -36,6 +36,10 @@ control, or of the first two. Where one side's are the other's times one
 positive number, within a bound that the band decides zero over the faces'
 reach, the wall is smooth along the whole seam. The wall's weights and the
 derivative along the line enter the bound for a rational net.
+
+The bend at each side is read by `NurbsLane::bend_radius_beside` with
+`LineSides::Above` at the domain's low end and `LineSides::Below` at its high
+one.
 
 Done when the solid above builds its pocket in every operation, and the wall
 with the corner between two stations still refuses.

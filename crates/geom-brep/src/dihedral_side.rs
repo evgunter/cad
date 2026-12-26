@@ -150,6 +150,8 @@ geom_core::decisions! {
         Image,
         /// The wedge's class holds over the whole span.
         Span,
+        /// The chart bends past the band beside a line of it.
+        Bend,
     }
 }
 
@@ -713,32 +715,42 @@ pub fn interior_crease_at<T: Decide>(
 
 /// **Whether an edge with these `images`, one from each of its sides, over
 /// its interval `(t0, t1)`, lies inside the one surface of `chart`**: along one
-/// line of it, across the whole of which the surface has a tangent plane that
-/// turns continuously, shown by a certified bound on its normal's turn there.
+/// line of it, where the surface bends, everywhere along the line and within
+/// the band beside it, at a radius decided past the band. A bend tighter than
+/// that is a fold at this tolerance, whether or not the net makes it exactly
+/// sharp.
+///
+/// The images are the caller's, each certified on the edge already, and the
+/// edge is not placed on them again.
 ///
 /// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
 ///   numbers, read as structure. A curve of space that a chart carries at two
 ///   places has two images, and an image of another form is not compared.
-/// - *Across it*: the line is decided off both ends of the domain of the
+/// - *Beside it*: the line is decided off both ends of the domain of the
 ///   channel it holds, where a closed chart's seam is, so the chart goes on at
 ///   either side; and its stretch stays in the other channel's domain, so the
-///   bound speaks for all of it.
-/// - *The bound* ([`crate::NurbsLane::window_normal_turn`], `turn`): it reads
-///   every cell of the chart that the line touches, so those at both sides
-///   where the line is a knot line, and there is none where one of them may
-///   have no normal or where a knot line of full multiplicity meets the line,
-///   its ends included. Any bound will do: that there is one is the claim, and
-///   its size is not read.
+///   radius speaks for all of it.
+/// - *The radius* ([`crate::NurbsLane::bend_radius_beside`], `bend`) is a lower
+///   bound, over the chart's cells cut finer until one cut shows it
+///   ([`crate::CellResolution::LADDER`]). There is none where the chart may have
+///   no normal, or where a knot line of full multiplicity lies in the strip or
+///   meets the line, its ends included.
 ///
-/// `false` says only that this does not show it, and so does a scalar with no
-/// reader.
+/// `Ok(false)` says only that this does not show it, and so does a scalar with
+/// no reader.
+///
+/// # Errors
+///
+/// `geom_brep::WedgeChartRead::Bend`, where a radius is read on such a line and
+/// is not past the band.
 pub fn one_smooth_line<T: Decide>(
     chart: &NurbsSurface<T>,
     images: [&crate::Pcurve<T>; 2],
     (t0, t1): (T, T),
-    turn: Option<crate::WindowReader<T>>,
+    bend: Option<crate::BendReader<T>>,
     band: Band,
-) -> bool {
+) -> Result<bool, Indeterminate> {
+    use geom_core::ladder::{Answering, Rung, climb};
     let [
         crate::Pcurve::IsoLine { line, at0, rate },
         crate::Pcurve::IsoLine {
@@ -748,7 +760,7 @@ pub fn one_smooth_line<T: Decide>(
         },
     ] = images
     else {
-        return false;
+        return Ok(false);
     };
     let same = |a: T, b: T| is_exact_zero(a - b);
     if line.axis != other.axis
@@ -756,7 +768,7 @@ pub fn one_smooth_line<T: Decide>(
         || !same(*at0, *other_at0)
         || !same(*rate, *other_rate)
     {
-        return false;
+        return Ok(false);
     }
     let (arm_u, arm_v) = chart.stretch_sup();
     let u = (chart.knot_values_u().domain(), arm_u);
@@ -777,25 +789,30 @@ pub fn one_smooth_line<T: Decide>(
         near_as(WedgeChartRead::Line, run_arm.to_meters(past), band),
         Some(Ok(_))
     );
-    let ((u_min, u_max), (v_min, v_max)) = match line.axis {
-        crate::ssi::ChartAxis::U => ((line.value, line.value), (low, high)),
-        crate::ssi::ChartAxis::V => ((low, high), (line.value, line.value)),
+    let Some(bend) = bend.filter(|_| off(held.0) && off(held.1) && stays) else {
+        return Ok(false);
     };
-    let window = [crate::pcurve_cache::ChartWindow {
-        u_min,
-        u_max,
-        v_min,
-        v_max,
-    }];
-    crate::chart_cover::inside(line.value, held)
-        && off(held.0)
-        && off(held.1)
-        && stays
-        && turn.is_some_and(|turn| {
-            crate::CellResolution::LADDER
-                .into_iter()
-                .any(|cut| turn(chart, &window, cut).is_some())
+    let strip = crate::BesideLine {
+        line: *line,
+        run: (low, high),
+        sides: crate::LineSides::Both,
+        within: band.escalate(),
+    };
+    // any-climb: pin — a_wall_bounded_loosely_whole_answers_at_a_finer_cut
+    climb(Answering::Any, crate::CellResolution::LADDER, |cut| {
+        bend(chart, &strip, cut).map_or(Rung::Passes, |radius| {
+            match crate::dihedral::decide_positive(
+                WedgeChartRead::Bend,
+                Margin::<T, _>::at_least(radius),
+                band,
+            ) {
+                Ok(()) => Rung::Answers(()),
+                Err(short) => Rung::kept(short.erased()),
+            }
         })
+    })
+    .into_reading()
+    .map(|shown| shown.is_some())
 }
 
 /// A parameter direction of a chart.

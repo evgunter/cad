@@ -56,13 +56,14 @@ does not change the merge.
 surface's chart, with no second order asked (`inside_one_record`,
 `boolean/ops.rs`). The key is the ground: two records of one shape still owe
 what they owed. For a surface with an implicit form it is enough. An edge lies
-inside one spline surface where the surface has a tangent plane that turns
-continuously across the whole line, shown by a bound on the normal's turn there
-(`geom_brep::one_smooth_line`, over `NurbsLane::window_normal_turn`), and the
-two faces have one sense. The bound reads every cell the line touches, so it
+inside one spline surface where the surface bends, everywhere along the line
+and within the band beside it, at a radius decided past the band
+(`geom_brep::one_smooth_line`, over `NurbsLane::bend_radius_beside`), and the
+two faces have one sense. The bound reads every cell the strip touches, so it
 holds along the whole edge, and no station is read. Knots alone do not show it:
 where two columns of control coincide the wall turns a corner on a line that no
-knot marks.
+knot marks. Nor does a bound of any size: columns a hair apart bend smoothly on
+paper, at a radius far below the tolerance.
 
 What is not shown so refuses as it did. The chart's own seam is
 `a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses`, an edge that is no

@@ -4701,7 +4701,15 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // An edge inside one surface record has no second order to
                 // read (`inside_one_record`).
                 let curve = existing.as_ref().ok_or_else(corrupt)?;
-                let reading = if inside_one_record(body, sides, surf1, curve, band) {
+                let inside =
+                    inside_one_record(body, sides, surf1, curve, band).map_err(|bend| {
+                        // The wall bends too tightly, for the tolerance, for the
+                        // angle there to be measured.
+                        let rung = geom_brep::MustCarryRung::Arm;
+                        let escalation = geom_brep::MustCarryEscalation::at(rung, bend);
+                        DescribeRefusal::undecided(edge, escalation)
+                    })?;
+                let reading = if inside {
                     SeamReading::Conventional
                 } else {
                     let (t0, t1) = curve.params();
@@ -4810,35 +4818,39 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// lies, and a face turned the wrong way is for the check of the body's sides
 /// ([`crate::validate`]) to refuse.
 ///
-/// An edge lies inside one spline surface where the surface has a tangent
-/// plane that turns continuously across the whole line, shown by a bound on
-/// the normal's turn there ([`geom_brep::one_smooth_line`]), and the two faces
-/// have one sense. No station is read for it. An edge it does not hold of is
-/// read as any other smooth seam ([`must_carry_reading`]), which refuses a
-/// spline.
+/// An edge lies inside one spline surface where the surface bends, everywhere
+/// along the line and beside it, at a radius decided past the band
+/// ([`geom_brep::one_smooth_line`]), and the two faces have one sense. No
+/// station is read for it. An edge that this does not show it of is read as any
+/// other smooth seam ([`must_carry_reading`]), which refuses a spline.
+///
+/// # Errors
+///
+/// A radius read, and not past the band.
 fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     sides: crate::readback::EdgeSides,
     surface: &geom::Surface<T>,
     curve: &geom_brep::EdgeCurve<T>,
     band: Band,
-) -> bool {
+) -> Result<bool, geom_core::Indeterminate> {
     let (plus, minus) = (sides.plus, sides.minus);
     if plus.surface != minus.surface {
-        return false;
+        return Ok(false);
     }
     let Some(chart) = surface.spline_chart() else {
-        return true;
+        return Ok(true);
     };
     let sense = |face| body.proven_face(face).sense();
     let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
-    let turn = T::nurbs_lane().map(geom_brep::NurbsLaneOf::window_reader);
-    sense(plus.face) == sense(minus.face)
-        && image(plus.half_edge)
-            .zip(image(minus.half_edge))
-            .is_some_and(|(a, b)| {
-                geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), turn, band)
-            })
+    if sense(plus.face) != sense(minus.face) {
+        return Ok(false);
+    }
+    let Some((a, b)) = image(plus.half_edge).zip(image(minus.half_edge)) else {
+        return Ok(false);
+    };
+    let bend = T::nurbs_lane().map(geom_brep::NurbsLaneOf::bend_reader);
+    geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), bend, band)
 }
 
 /// The must-carry rule's escalation at a face's kind.

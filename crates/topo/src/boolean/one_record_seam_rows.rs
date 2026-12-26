@@ -11,7 +11,7 @@ use std::sync::Arc;
 use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface};
 use geom_brep::{EdgeDescription, FaceSense, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Tol, Vec3};
+use geom_core::{Band, Indeterminate, Point2, Point3, Tol, Vec3};
 
 use super::describe_edges;
 use crate::entity::EdgeKey;
@@ -285,22 +285,203 @@ fn a_fold_beside_a_knot_line_at_either_side_refuses() {
     }
 }
 
+/// What [`geom_brep::one_smooth_line`] reads of the column of `wall` at `u`,
+/// over `run` of it.
+fn on_line(wall: &NurbsSurface<f64>, u: f64, run: (f64, f64)) -> Result<bool, Indeterminate> {
+    let line = Pcurve::iso_column(u, run, (0.0, 1.0));
+    shown(wall, &line)
+}
+
+fn shown(wall: &NurbsSurface<f64>, line: &Pcurve<f64>) -> Result<bool, Indeterminate> {
+    let bend =
+        <f64 as crate::props::AtRestPolicy>::nurbs_lane().map(geom_brep::NurbsLaneOf::bend_reader);
+    geom_brep::one_smooth_line(wall, [line, line], (0.0, 1.0), bend, band())
+}
+
+/// The radius `wall`, straight up `v`, bends at at `u`.
+fn radius_at(wall: &NurbsSurface<f64>, u: f64) -> f64 {
+    let jet = wall.ders(u, 0.5);
+    jet.du.norm().powi(3) / jet.du.cross(jet.duu).norm()
+}
+
+/// The least of them in the band beside `u`, both sides of a knot at it read.
+fn least_radius(wall: &NurbsSurface<f64>, u: f64) -> f64 {
+    let wide = band().escalate() / wall.ders(u, 0.5).du.norm();
+    (-200..=200)
+        .map(|i| radius_at(wall, u + wide * f64::from(i) / 200.0))
+        .fold(f64::INFINITY, f64::min)
+}
+
 /// **A line that runs on past the chart's end is not shown smooth**: a ring
 /// about the closed wall is where it stays in the chart, and is not where it
-/// runs on over the seam, which the bound's window is cut off at.
+/// runs on over the seam, which the strip read is cut off at.
 #[test]
 fn a_line_over_the_charts_seam_is_not_shown_smooth() {
-    let turn = <f64 as crate::props::AtRestPolicy>::nurbs_lane()
-        .map(geom_brep::NurbsLaneOf::window_reader);
     let wall = barrel(1.0, 0.0);
-    for (end, shown) in [(0.95, true), (1.2, false)] {
+    for (end, smooth) in [(0.95, true), (1.2, false)] {
         let ring = Pcurve::iso_row(0.5, (0.7, end), (0.0, 1.0));
-        assert_eq!(
-            geom_brep::one_smooth_line(&wall, [&ring, &ring], (0.0, 1.0), turn, band()),
-            shown,
-            "from 0.7 to {end}"
+        assert_eq!(shown(&wall, &ring), Ok(smooth), "from 0.7 to {end}");
+    }
+}
+
+/// `wall` with `u`-knots, control and weights replaced.
+fn renetted(
+    wall: &NurbsSurface<f64>,
+    knots: Vec<f64>,
+    control: Vec<Point3<f64>>,
+    weights: Vec<f64>,
+) -> NurbsSurface<f64> {
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 2).unwrap(),
+        wall.knot_values_v().clone(),
+        control,
+        weights,
+    )
+    .unwrap()
+}
+
+/// **A bend tighter than the tolerance is a fold, however its net draws it**:
+/// two columns of control a hair apart, a double knot parted by a hair, a
+/// column of next to no weight. The net beside each is exactly sharp, and
+/// these are smooth on paper.
+#[test]
+fn a_bend_tighter_than_the_tolerance_is_a_fold_however_it_is_drawn() {
+    let straight = straight_barrel();
+    let apart = (straight.control()[5 * 3] - straight.control()[4 * 3]).norm();
+    let mut walls = Vec::new();
+    for gap in [0.0, 1e-15, 1e-12, 1e-6, 1e-3] {
+        let half = 0.5 * gap / apart;
+        let wall = drawn(&[(4, 0.5 - half), (5, 0.5 + half)], 0..=9);
+        walls.push((format!("columns {gap:e} apart"), wall));
+    }
+    for gap in [0.0, 1e-15, 1e-12, 1e-6, 1e-3] {
+        let sharp = cornered(0.1);
+        let mut knots = sharp.knot_values_u().values().to_vec();
+        let at = knots.iter().rposition(|&k| k == 0.25).unwrap();
+        knots[at] += gap;
+        let wall = renetted(
+            &sharp,
+            knots,
+            sharp.control().to_vec(),
+            sharp.weights().to_vec(),
+        );
+        walls.push((format!("knots {gap:e} apart"), wall));
+    }
+    for (name, wall) in &walls {
+        let least = least_radius(wall, 0.25);
+        let got = on_line(wall, 0.25, (0.0, 1.0));
+        println!("ROW {name}: least {least:e} got {got:?}");
+    }
+}
+#[test]
+fn explore_looseness() {
+    use geom_brep::{BesideLine, CellResolution, ChartAxis, ChartLine, LineSides, NurbsLaneOf};
+    let bend = <f64 as crate::props::AtRestPolicy>::nurbs_lane()
+        .unwrap()
+        .bend_reader();
+    let uneven = {
+        let mut at = 0.0;
+        let mut knots = vec![0.0; 3];
+        for w in [1.0, 100.0, 1.0, 10.0, 100.0, 1.0] {
+            at += w;
+            knots.push(at);
+        }
+        knots.extend([at; 2]);
+        let n = knots.len() - 3;
+        let control: Vec<_> = (0..n)
+            .flat_map(|i| {
+                let g: f64 = 0.5 * (knots[i + 1] + knots[i + 2]) / at * 3.0;
+                [0.0, 0.5, 1.0].map(|z| Point3::new(g.cos(), g.sin(), z))
+            })
+            .collect();
+        let w = vec![1.0; control.len()];
+        renetted(&straight_barrel(), knots, control, w)
+    };
+    let walls = [
+        ("straight", straight_barrel(), vec![0.2, 0.25]),
+        ("bulging", barrel(1.0, 0.0), vec![0.2, 0.25]),
+        (
+            "uneven",
+            uneven,
+            vec![
+                0.5, 1.0, 50.0, 101.0, 101.5, 102.0, 107.0, 112.0, 150.0, 212.0,
+            ],
+        ),
+    ];
+    for (name, wall, at) in &walls {
+        for &u in at {
+            let r: Vec<_> = CellResolution::LADDER
+                .iter()
+                .map(|&cut| {
+                    bend(
+                        wall,
+                        &BesideLine {
+                            line: ChartLine {
+                                axis: ChartAxis::U,
+                                value: u,
+                            },
+                            run: (0.0, 1.0),
+                            sides: LineSides::Both,
+                            within: band().escalate(),
+                        },
+                        cut,
+                    )
+                })
+                .collect();
+            println!(
+                "LOOSE {name} at {u}: true {:.4} bounds {r:?} got {:?}",
+                least_radius(wall, u),
+                on_line(wall, u, (0.0, 1.0))
+            );
+        }
+    }
+    let e = band().zero();
+    for r in [
+        0.5, 1.0, 3.0, 9.0, 11.0, 12.0, 14.0, 17.0, 20.0, 25.0, 30.0, 50.0, 100.0, 1000.0,
+    ] {
+        let wall = rolled(r * e);
+        let b: Vec<_> = CellResolution::LADDER
+            .iter()
+            .map(|&cut| {
+                bend(
+                    &wall,
+                    &BesideLine {
+                        line: ChartLine {
+                            axis: ChartAxis::U,
+                            value: 0.5,
+                        },
+                        run: (0.0, 1.0),
+                        sides: LineSides::Both,
+                        within: band().escalate(),
+                    },
+                    cut,
+                )
+                .map(|x| x / e)
+            })
+            .collect();
+        println!(
+            "ROLL {r}: least {:e} bounds {b:?} got {:?}",
+            least_radius(&wall, 0.5) / e,
+            on_line(&wall, 0.5, (0.0, 1.0))
         );
     }
+}
+
+/// A wall bent to a parabola of `radius` at its tip, the line at `u = 0.5`,
+/// and thirty bands' width to each side of it.
+fn rolled(radius: f64) -> NurbsSurface<f64> {
+    let wide = 30.0 * band().escalate();
+    let tall = 0.5 * wide * wide / radius;
+    let control = [(-wide, tall), (0.0, -tall), (wide, tall)]
+        .into_iter()
+        .flat_map(|(x, y)| [0.0, 0.5, 1.0].map(|z| Point3::new(x, y, z)))
+        .collect();
+    renetted(
+        &straight_barrel(),
+        vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        control,
+        vec![1.0; 9],
+    )
 }
 
 /// **The key is the ground, not the shape**: with the same net held as a

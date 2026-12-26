@@ -186,11 +186,12 @@ pub use carrier_pose::{
     carrier_pose, directions_parallel,
 };
 pub use certify::{
-    ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
-    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
-    is_side_row, line_through, sample_param, schedule_param, side_row,
+    ArmCells, ArmReader, BendReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError,
+    DraftedIntersection, EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept,
+    NurbsLane, NurbsLaneOf, RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt,
+    SplineFootOf, StatedImage, StatedSpan, StraightEdge, WindingReading, WindowReader,
+    certify_side_row, chart_side_curve, is_side_row, line_through, sample_param, schedule_param,
+    side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -330,7 +331,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
+pub use offset_meters::{BesideLine, CellResolution, ChartArmCells, ChartArmRefusal, LineSides};
 pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryMargin,
