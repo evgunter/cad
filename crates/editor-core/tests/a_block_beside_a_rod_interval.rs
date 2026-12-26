@@ -48,12 +48,15 @@ fn joined() -> ProfileDoc {
     let slid =
         |y: f64| Formula::add(len(y), Formula::named(name.clone(), Dimension::Length)).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(near), slid(-0.7)],
-            [len(near + 1.0), slid(-0.7)],
-            [len(near + 1.0), slid(0.45)],
-            [len(near), slid(0.45)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(near), slid(-0.7)],
+                [len(near + 1.0), slid(-0.7)],
+                [len(near + 1.0), slid(0.45)],
+                [len(near), slid(0.45)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -62,7 +65,10 @@ fn joined() -> ProfileDoc {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    let at = fixture::turned_to([0.0, 0.0, near], &[]);
+    let at = editor_core::Placed {
+        mates: Vec::new(),
+        values: fixture::turned_to([0.0, 0.0, near], &[]),
+    };
     let block = placed_in(&mut r, &rod.body(), Operand::output(block, 0), at);
     let members = Bodies::spelled(vec![block.into(), BodyRead::plain(rod.body())]);
     r.insert(Node::Union { members });
