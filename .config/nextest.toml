@@ -3604,11 +3604,12 @@ failure-output = "immediate-final"
 #  0.4 to 40 s  sweep::all a_rod_through_a_lofted_wall, every row
 # A ball with its poles on a wall (local, opt 2, three at a time, 1e-9):
 #  2.4 to 182 s  sweep::all a_rod_through_a_lofted_wall, the `a_ball_with_its_poles_*` and `a_larger_ball_*` rows
-# An end on a ball's pole (this box, opt-level 1, alone):
-#  0.28 s  geom-brep pcurve_cache::pole_end_rows::a_net_ending_at_a_spheres_pole_certifies_at_every_scalar
-#  0.55 s  geom-brep pcurve_cache::pole_end_rows::a_pole_ended_nets_speed_bound_holds_up_to_the_pole
-#  0.64 s  geom-brep props::quad::rotational::swap_rows::sphere::a_disc_by_the_pole_reads_its_area_closely_at_round_0
-#  0.89 s  geom-brep props::quad::rotational::swap_rows::sphere::a_disc_whose_circle_ends_on_the_pole_holds_its_closed_forms
+# An end on a ball's pole (local, opt 2, three at a time, 1e-9):
+#  0.50 s  geom-brep pcurve_cache::pole_end_rows::a_net_ending_at_a_spheres_pole_certifies_at_every_scalar
+#  0.44 s  geom-brep pcurve_cache::pole_end_rows::a_pole_ended_nets_speed_bound_holds_up_to_the_pole
+#  0.56 s  geom-brep props::quad::rotational::swap_rows::sphere::a_disc_by_the_pole_reads_its_area_closely_at_round_0
+#  2.3 s  geom-brep props::quad::rotational::swap_rows::sphere::a_disc_by_the_pole_measures_at_every_round_on_one_span_or_many
+#  3.1 s  geom-brep props::quad::rotational::swap_rows::sphere::a_disc_whose_circle_ends_on_the_pole_holds_its_closed_forms
 # The geom-brep rows PR 10281 edits, and a blend row over the bar of any
 # fast row since main 6c867981c9d (that PR's gate, scaled, run 51560005037):
 #    4.736 s  geom-brep pair_section::spline_implicit::carry_rows::a_loop_on_the_wall_is_carried_on_a_periodic_carrier
