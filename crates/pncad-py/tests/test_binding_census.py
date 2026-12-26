@@ -1157,9 +1157,9 @@ BOUND_AS = {
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
     "StepIdFault": "EditError.inner_variant",
-    # `LineFault` is what `EditError::AxisLine` carries, and its arms
+    # `Pose2Fault` is what `EditError::AxisLine` carries, and its arms
     # cross at the carrier's second word.
-    "LineFault": "EditError.inner_variant",
+    "Pose2Fault": "EditError.inner_variant",
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",

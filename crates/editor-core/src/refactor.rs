@@ -989,7 +989,7 @@ fn remap_with_selects(
         Node::Profile(program) | Node::Path(program) => program.ids.as_slice(),
         _ => &[],
     };
-    let relined = |slot, var, line: &crate::Pose2Def| {
+    let rewritten_pose2 = |slot, var, line: &crate::Pose2Def| {
         let formula = |at: crate::Pose2Number, &scalar: &VarId| {
             let written = doc_written(source, scalar, at.dimension());
             mapped(slot, var, written)
@@ -1023,7 +1023,7 @@ fn remap_with_selects(
         if let Some(line) = pose2_def(source, var) {
             let operand = match vars.map.get(&var) {
                 Some(&held) => crate::Operand::Var(held),
-                None => relined(slot, var, line)?,
+                None => rewritten_pose2(slot, var, line)?,
             };
             selects.insert(var, operand);
             continue;

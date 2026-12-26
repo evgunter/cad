@@ -647,10 +647,11 @@ impl<S: Slot> Pose2Def<S> {
     }
 }
 
-/// **Why a line is no axis of the revolve reading it**, decided from the
-/// document alone ([`Doc::line_fault`]).
+/// **Why a line or a point of a profile is not one a document may hold, or
+/// a line no axis of the revolve reading it**, decided from the
+/// document alone ([`Doc::pose2_shape_fault`], [`Doc::line_fault`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LineFault {
+pub enum Pose2Fault {
     /// The line is of a profile in other coordinates than the one the
     /// revolve turns: neither that profile nor one drawn on its frame.
     OtherCoordinates {
@@ -693,7 +694,7 @@ pub enum LineFault {
     },
 }
 
-impl LineFault {
+impl Pose2Fault {
     /// What to do about it, where the fault itself says no way out.
     pub(crate) fn recourse(&self) -> &'static str {
         match self {
@@ -721,7 +722,7 @@ impl LineFault {
     }
 }
 
-impl crate::Say for LineFault {
+impl crate::Say for Pose2Fault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::OtherCoordinates { of } => crate::say!(
@@ -765,14 +766,14 @@ impl crate::Say for LineFault {
 }
 
 /// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
-impl core::fmt::Display for LineFault {
+impl core::fmt::Display for Pose2Fault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
 /// What to do about a read that names no one copy
-/// ([`LineFault::Copy`], [`PointFault::Copy`]).
+/// ([`Pose2Fault::Copy`], [`PointFault::Copy`]).
 fn copy_recourse(block: Option<VarId>) -> &'static str {
     match block {
         Some(_) => "name the copy by its index, as in `[0]`, or `[k]` for the one being drawn",
@@ -1138,11 +1139,11 @@ impl<P: ProfilePayload> Doc<P> {
     /// than its own. A variable or a step the document minted and no
     /// longer holds is legal: its reader is unresolved, refused at
     /// evaluation (VR7).
-    pub(crate) fn line_shape_fault(&self, def: &Pose2Def) -> Option<LineFault> {
+    pub(crate) fn pose2_shape_fault(&self, def: &Pose2Def) -> Option<Pose2Fault> {
         if let Some(read) = def.drawn()
             && !self.mint.has_step(read.step)
         {
-            return Some(LineFault::Unminted { step: read.step });
+            return Some(Pose2Fault::Unminted { step: read.step });
         }
         def.scalars().into_iter().find_map(|(at, &var)| {
             let found = match self.var(var) {
@@ -1150,7 +1151,7 @@ impl<P: ProfilePayload> Doc<P> {
                 held => held.map(crate::Var::kind),
             };
             let holds = found.is_some_and(|kind| kind.dimension() == Some(at.dimension()));
-            (!holds).then_some(LineFault::Scalar { at, var, found })
+            (!holds).then_some(Pose2Fault::Scalar { at, var, found })
         })
     }
 
@@ -1165,7 +1166,7 @@ impl<P: ProfilePayload> Doc<P> {
     /// ([`Self::share_coordinates`]): a piece is of the profile holding
     /// its step, and an axis is of the profiles the line's readers read,
     /// which all share theirs.
-    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<LineFault> {
+    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<Pose2Fault> {
         let Node::Revolve { profile, axis, .. } = node else {
             return None;
         };
@@ -1182,25 +1183,27 @@ impl<P: ProfilePayload> Doc<P> {
                     .filter(|&of| !self.share_coordinates(of, turned)),
                 _ => None,
             })?;
-            return Some(LineFault::OtherCoordinates { of });
+            return Some(Pose2Fault::OtherCoordinates { of });
         };
         let at = self.step_place(piece.step)?;
         if !self.share_coordinates(at.node, turned) {
-            return Some(LineFault::OtherCoordinates { of: at.node });
+            return Some(Pose2Fault::OtherCoordinates { of: at.node });
         }
         match at.shape().runs_along(piece.role) {
-            None => Some(LineFault::NoSuchPiece {
+            None => Some(Pose2Fault::NoSuchPiece {
                 piece: piece.clone(),
             }),
             Some(_) if !at.takes(piece.at.iter().map(|&(index, _)| index)) => {
-                Some(LineFault::Copy {
+                Some(Pose2Fault::Copy {
                     step: piece.step,
                     block: at.block(),
                 })
             }
-            Some(profile::PieceCurve::Arc | profile::PieceCurve::Ellipse) => Some(LineFault::Arc {
-                piece: piece.clone(),
-            }),
+            Some(profile::PieceCurve::Arc | profile::PieceCurve::Ellipse) => {
+                Some(Pose2Fault::Arc {
+                    piece: piece.clone(),
+                })
+            }
             Some(profile::PieceCurve::Straight) => None,
         }
     }
@@ -1400,7 +1403,7 @@ impl<P: ProfilePayload> Doc<P> {
 
     /// The first revolve whose line is no line of its profile's
     /// coordinates ([`Self::line_fault`]).
-    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineFault)> {
+    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, Pose2Fault)> {
         self.nodes
             .iter()
             .find_map(|(&id, node)| Some((id, self.line_fault(id, node)?)))

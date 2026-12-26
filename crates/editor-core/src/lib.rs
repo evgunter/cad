@@ -236,8 +236,8 @@ pub use persist::{
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
 pub use pose2::{
-    DrawnPiece, DrawnRead, LineFault, LineMove, PieceRead, PointElsewhere, PointFault,
-    PointRefusal, Pose2Def, Pose2Number, SketchAxis, StepRef, VertexRead,
+    DrawnPiece, DrawnRead, LineMove, PieceRead, PointElsewhere, PointFault, PointRefusal, Pose2Def,
+    Pose2Fault, Pose2Number, SketchAxis, StepRef, VertexRead,
 };
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;

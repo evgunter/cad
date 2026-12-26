@@ -163,8 +163,8 @@ pub use editor_core::{
 // `PointFault` why a step may not read a piece.
 pub use editor_core::program::{ArgRow, SlotPayload};
 pub use editor_core::{
-    DrawnPiece, DrawnRead, LineFault, LineMove, PieceRead, PointElsewhere, PointFault,
-    PointRefusal, Pose2Def, Pose2Number, SketchAxis, StepRef, VertexRead,
+    DrawnPiece, DrawnRead, LineMove, PieceRead, PointElsewhere, PointFault, PointRefusal, Pose2Def,
+    Pose2Fault, Pose2Number, SketchAxis, StepRef, VertexRead,
 };
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,

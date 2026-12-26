@@ -607,10 +607,10 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
     }
 }
 
-/// The stable tag for why a revolve cannot turn about a line
-/// (`LineFault`).
-pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
-    use pncad::document::LineFault as F;
+/// The stable tag for what is wrong with a line or a point of a profile
+/// (`Pose2Fault`).
+pub fn pose2_fault_tag(fault: &pncad::document::Pose2Fault) -> &'static str {
+    use pncad::document::Pose2Fault as F;
     match fault {
         F::OtherCoordinates { .. } => "other_coordinates",
         F::NoSuchPiece { .. } => "no_such_piece",
@@ -1331,7 +1331,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
-        EditError::AxisLine { fault, .. } => Some(line_fault_tag(fault)),
+        EditError::AxisLine { fault, .. } => Some(pose2_fault_tag(fault)),
         EditError::IndexedRead { fault, .. } => Some(input_fault_tag(fault)),
         EditError::SetMembersOnNonList { .. } => None,
         EditError::SetLoftSectionsOnNonLoft { .. } => None,
@@ -2500,7 +2500,7 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::SelectionShape { .. } => "selection_shape",
         SnapshotError::SelectionBody { .. } => "selection_body",
         SnapshotError::PoseShape { .. } => "pose_shape",
-        SnapshotError::LineShape { .. } => "line_shape",
+        SnapshotError::Pose2Shape { .. } => "pose2_shape",
         SnapshotError::AxisLine { .. } => "axis_line",
         SnapshotError::PointElsewhere { .. } => "point_elsewhere",
         SnapshotError::PointRead { .. } => "point_read",

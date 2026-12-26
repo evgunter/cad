@@ -3246,13 +3246,13 @@ pub enum EditError {
         fault: crate::pose::PoseFault,
     },
     /// The line a revolve this edit writes would turn about is not one of
-    /// its own profile ([`crate::LineFault`]): the edit writes the
+    /// its own profile ([`crate::Pose2Fault`]): the edit writes the
     /// revolve, or the program of the profile it turns.
     AxisLine {
         /// The revolve.
         node: SpokenNode,
         /// Why.
-        fault: crate::LineFault,
+        fault: crate::Pose2Fault,
     },
     /// The edit leaves a point read in two sets of coordinates
     /// ([`crate::pose2::PointElsewhere`]): it wrote one of the readers, or
@@ -8852,7 +8852,7 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     check_node_slots(new, doc, id, node, &kept)?;
     if let Some((_, line)) = new.axis_line(node)
         && let Some(fault) = new
-            .line_shape_fault(line)
+            .pose2_shape_fault(line)
             .or_else(|| new.line_fault(id, node))
     {
         return Err(EditError::AxisLine {
@@ -8936,7 +8936,7 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
 }
 
 /// **Every revolve of `new` turns about a line in its profile's
-/// coordinates** ([`crate::LineFault`]): what an edit of a profile a line
+/// coordinates** ([`crate::Pose2Fault`]): what an edit of a profile a line
 /// is of is held to, the revolves it moves being other nodes.
 fn check_lines<P: crate::program::ProfilePayload>(
     before: &Doc<P>,

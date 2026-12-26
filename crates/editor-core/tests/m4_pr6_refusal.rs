@@ -513,11 +513,11 @@ fn program_structure_doors_refuse_typed_at_load() {
         panic!("a circle")
     };
     match load(&mangled, Tol::witness()) {
-        Err(PersistError::Snapshot(editor_core::SnapshotError::LineShape { var, fault })) => {
+        Err(PersistError::Snapshot(editor_core::SnapshotError::Pose2Shape { var, fault })) => {
             assert!(
                 matches!(
                     &fault,
-                    editor_core::LineFault::Scalar {
+                    editor_core::Pose2Fault::Scalar {
                         found: Some(editor_core::VarKind::Angle),
                         ..
                     }
