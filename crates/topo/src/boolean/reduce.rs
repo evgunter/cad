@@ -2968,6 +2968,7 @@ fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<CurvedEvent<T>, BooleanError> {
     Ok(match event {
         CurvedEvent::Deferred => {
+            assert!(!matches!(T::WITNESS, geom_core::Witness::Exact), "ZZREACH settled");
             touch_on_glued_locus(edge, on, declared, band)?.unwrap_or(CurvedEvent::Deferred)
         }
         event => event,
@@ -3446,6 +3447,7 @@ fn first_landing<T: geom_brep::ScalarLanes>(
     touches: Vec<(T, geom_brep::curve_pair::Meeting<T>)>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    assert!(touches.is_empty() || !matches!(T::WITNESS, geom_core::Witness::Exact), "ZZREACH landing");
     let placed = touches
         .into_iter()
         .map(|(t, m)| landing(y, face, m.point, band).map(|at| (t, m.point, at)))
