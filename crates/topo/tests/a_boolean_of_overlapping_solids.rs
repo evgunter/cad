@@ -1072,8 +1072,8 @@ fn a_cut_by_a_chain_records_what_each_union_lost() {
     let [fold] = out.lost.fused() else {
         panic!("one group: {:?}", out.lost.fused());
     };
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let faces = |held: &topo::Holdings, row| -> Vec<FaceKey> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let faces = |held: &topo::Holdings, row| -> Vec<topo::FaceKey> {
         let held = held.lost(row).and_then(|h| h.faces());
         let held = held.expect("the record says what was lost of which face");
         held.iter().map(|&(_, face)| face).collect()
@@ -1086,20 +1086,18 @@ fn a_cut_by_a_chain_records_what_each_union_lost() {
                 of.insert(tool.solid_of_face(face));
                 // In the sense that the cut holds the face in.
                 let whole =
-                    |turned| CarrierRegion::new(&tool, topo::RegionCell::Face(face), turned);
-                let met = |turned| topo::region_meeting(lost.region(), whole(turned), band);
-                assert_eq!(met(true).ok(), Some(Some(topo::RegionMeets::Area)));
-                assert!(met(false).is_err(), "{face:?} held as the tool has it");
+                    |turned| topo::CarrierRegion::new(&tool, topo::RegionCell::Face(face), turned);
+                let over = |of| {
+                    topo::region_meeting(lost.region(), of, band)
+                        .and_then(|met| met.at_least(topo::RegionMeets::Area))
+                };
+                assert!(over(whole(true)).unwrap(), "{face:?}");
+                assert!(over(whole(false)).is_err(), "{face:?} unturned");
                 // The cut's own discards tell of none of it.
                 for (own, d) in out.naming.discards.iter().enumerate() {
                     if d.operand == Operand::B && faces(&out.holdings, own).contains(&face) {
                         let cuts = out.lost.of(d);
-                        let met = topo::region_meeting(lost.region(), cuts.region(), band);
-                        assert_ne!(
-                            met.unwrap(),
-                            Some(topo::RegionMeets::Area),
-                            "{face:?} twice"
-                        );
+                        assert!(!over(cuts.region()).unwrap(), "{face:?} twice");
                     }
                 }
             }

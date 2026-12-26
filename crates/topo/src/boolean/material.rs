@@ -340,6 +340,44 @@ pub(super) struct Through {
     own: OwnCells,
 }
 
+/// The first of `edge` and the edges it was split from, by `parent`, that
+/// `hit` answers for, if one does.
+///
+/// # Panics
+///
+/// Where the lineage cycles, as [`tool_edge_of`].
+fn lineage_hit(
+    edge: EdgeKey,
+    parent: impl FnMut(EdgeKey) -> Option<EdgeKey>,
+    hit: impl Fn(EdgeKey) -> bool,
+) -> Option<EdgeKey> {
+    let root = crate::split_lineage_root(edge, parent, &hit)
+        .unwrap_or_else(|cycle| unreachable!("{cycle}: see `material::tool_edge_of`'s Panics"));
+    hit(root).then_some(root)
+}
+
+/// The edge a minted edge of the material was split from, by the arena its
+/// key is in: the material and the tool share key values, so a tool's key
+/// is never looked up in a map the material's keys index.
+#[derive(Clone, Copy)]
+enum Hop {
+    /// Another edge of the material that is none of the tool's.
+    Material(EdgeKey),
+    /// The tool's edge the parent stood for, and whether the parent was
+    /// exactly that one edge. The parent itself may be gone from the
+    /// material.
+    Tool { edge: EdgeKey, alone: bool },
+}
+
+/// The shells, solids, loops and half-edges of a body's solids, by key.
+#[derive(Default)]
+struct OwnCells {
+    solids: BTreeSet<crate::SolidKey>,
+    shells: BTreeSet<crate::entity::ShellKey>,
+    loops: BTreeSet<crate::entity::LoopKey>,
+    half_edges: BTreeSet<crate::entity::HalfEdgeKey>,
+}
+
 impl Through {
     /// The read-back of `material`'s last body, through its steps, to the
     /// tool whose records are `tool_records`.
@@ -348,13 +386,10 @@ impl Through {
     ///
     /// [`BooleanError::ToolFuseRefused`] where a face's holdings or a touch
     /// the material keeps is not read back to the tool.
-    pub(super) fn of(
+    pub(super) fn of<T: AtRestPolicy>(
         material: &ToolMaterial<T>,
         tool_records: &OperandRecords,
-    ) -> Result<Self, BooleanError>
-    where
-        T: AtRestPolicy,
-    {
+    ) -> Result<Self, BooleanError> {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let first: &Body<T> = &material.members[0];
         let mut faces: BTreeMap<FaceKey, FaceKey> = first.faces().map(|(f, _)| (f, f)).collect();
@@ -761,7 +796,10 @@ impl Through {
     /// **The solids of `body` that stand as they are, read as the tool's**:
     /// each cell its own, each face holding itself, and their records
     /// `own` in the tool's keys, each in its place.
-    fn standing(body: &Body<T>, own: &OperandRecords) -> (Self, OperandRecords) {
+    fn standing<T: geom_core::Real>(
+        body: &Body<T>,
+        own: &OperandRecords,
+    ) -> (Self, OperandRecords) {
         let mut through = Self {
             faces: body.faces().map(|(f, _)| (f, f)).collect(),
             edges: body.edges().map(|(e, _)| (e, e)).collect(),
@@ -926,7 +964,7 @@ impl Through {
     /// these follow them, and [`Self::records`] learns their places. Beside
     /// them, the records a cell of which the fold did not leave whole
     /// ([`Self::whole`]): it divided it, or took the part that the touch is on.
-    pub(super) fn onto_material(
+    pub(super) fn onto_material<T: geom_core::Real>(
         &mut self,
         riding: &OperandRecords,
         carried: OperandRecords,
@@ -967,7 +1005,11 @@ impl Through {
     /// `cell`, is all of it**: a vertex is, an edge that ends where it ended,
     /// and a face that is bounded by the same edges, each whole. A key alone does not say so, since a division leaves it on
     /// one of the pieces.
-    fn whole(&self, (tool, cell): (&Body<T>, Cell), (fused, image): (&Body<T>, Cell)) -> bool {
+    fn whole<T: geom_core::Real>(
+        &self,
+        (tool, cell): (&Body<T>, Cell),
+        (fused, image): (&Body<T>, Cell),
+    ) -> bool {
         let edge = |of: EdgeKey, e: EdgeKey| {
             let ends = |body: &Body<T>, e| {
                 let (u, w) = crate::query::edge_ends(body, e);
@@ -1191,10 +1233,7 @@ impl Through {
         &self,
         out: &mut BooleanBody<T>,
         tool: &Body<T>,
-    ) -> Result<(), BooleanError>
-    where
-        T: AtRestPolicy,
-    {
+    ) -> Result<(), BooleanError> {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let b = Operand::B;
         // Every field of the naming, by the key space it is in: a field in
@@ -1386,7 +1425,11 @@ impl Through {
     ///
     /// [`BooleanError::JoinDesync`] for a cell of the material no reading
     /// takes to a cell of `tool`; `spell`'s.
-    fn respell(&self, row: &mut crate::Coincidence, tool: &Body<T>) -> Result<(), BooleanError> {
+    fn respell<T: geom_core::Real>(
+        &self,
+        row: &mut crate::Coincidence,
+        tool: &Body<T>,
+    ) -> Result<(), BooleanError> {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let end = |cell: RowCell| match cell {
             RowCell::Input { input, cell } => Some((input, cell)),

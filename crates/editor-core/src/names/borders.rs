@@ -196,9 +196,19 @@ pub(crate) struct Obstacles<K, T: Real> {
 
 /// Records that `edge` was split from `from`. Every source copies the
 /// one record a body held for `edge`, so a second write agrees.
-fn note_split(split_from: &mut BTreeMap<EdgeKey, EdgeKey>, edge: EdgeKey, from: EdgeKey) {
-    let held = *split_from.entry(edge).or_insert(from);
-    debug_assert_eq!(held, from, "{edge:?} recorded with two parents");
+///
+/// # Errors
+///
+/// Where one does not: which edge `edge` came of is then unknown.
+fn note_split(
+    split_from: &mut BTreeMap<EdgeKey, EdgeKey>,
+    edge: EdgeKey,
+    from: EdgeKey,
+) -> Result<(), NamingError> {
+    if *split_from.entry(edge).or_insert(from) == from {
+        return Ok(());
+    }
+    Err(bug("an edge of a boolean is on record as split from two"))
 }
 
 /// The emission error this module refuses with.
@@ -304,14 +314,14 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         }
         for (k, _) in body.edges() {
             if let Some(edge) = body.split_parent(k) {
-                note_split(&mut self.split_from, k, edge);
+                note_split(&mut self.split_from, k, edge)?;
             }
         }
         // An edge this step split and its output stage (merge or join)
         // killed lost its record with the kill; the boolean copied it
         // out first.
         for (&g, &f) in &naming.killed_lineage {
-            note_split(&mut self.split_from, g, f);
+            note_split(&mut self.split_from, g, f)?;
         }
         let earlier: BTreeSet<EdgeKey> = self
             .discards
@@ -346,13 +356,13 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             // through it are read in the member's keys (`of_joined`, below).
             for (g, f) in carved {
                 if let Some((g, f)) = in_result(g).zip(in_result(f)) {
-                    note_split(&mut self.split_from, g, f);
+                    note_split(&mut self.split_from, g, f)?;
                 }
             }
         }
         if let Some(gone) = &mut gone {
             for (&g, &f) in &naming.carved_lineage[0] {
-                note_split(&mut gone.split_from, g, f);
+                note_split(&mut gone.split_from, g, f)?;
             }
         }
         // Each row read before any row's meets, which reach this step's
@@ -425,7 +435,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
             for chain in &chains {
                 for w in chain.windows(2) {
-                    note_split(&mut self.split_from, w[0], w[1]);
+                    note_split(&mut self.split_from, w[0], w[1])?;
                 }
             }
             read.push(Read {
@@ -1426,6 +1436,20 @@ mod tests {
         obstacles.split_from.extend([(e1, e2), (e2, e1)]);
         let mut seen = BTreeSet::new();
         obstacles.up_lineage(&topo::Body::<f64>::new(), e1, |up| !seen.insert(up));
+    }
+
+    /// Two records of one split that differ refuse, and two that agree do not.
+    #[test]
+    fn an_edge_on_record_as_split_from_two_refuses() {
+        let [e, x, y] = [1, 2, 3].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());
+        let mut from = BTreeMap::new();
+        super::note_split(&mut from, e, x).unwrap();
+        super::note_split(&mut from, e, x).unwrap();
+        let refused = super::note_split(&mut from, e, y);
+        assert!(
+            matches!(refused, Err(NamingError::Emission { .. })),
+            "{refused:?}"
+        );
     }
 
     fn face(i: u64) -> FaceKey {
