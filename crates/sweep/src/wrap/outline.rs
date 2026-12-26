@@ -169,7 +169,12 @@ impl<'a, T: Decide> Outline<'a, T> {
         band: Band,
     ) -> Result<Self, MatchError> {
         let (first, this) = (&places[0], &places[section]);
-        let across = |d: Vec3<T>| Vec2::new(d.dot(first.u().get()), d.dot(first.v().get()));
+        let across = |d: Vec3<T>| {
+            Vec2::new(
+                d.dot(first.frame().linear().c0),
+                d.dot(first.frame().linear().c1),
+            )
+        };
         // No two points of an outline are further apart than half its
         // length.
         let reach = (0..sides.len()).fold(T::zero(), |sum, j| sum + side_length(sides, j))
@@ -185,8 +190,8 @@ impl<'a, T: Decide> Outline<'a, T> {
             return Err(MatchError::NotParallel { section, in_order });
         }
         let turned = Turned {
-            u: across(this.u().get()),
-            v: across(this.v().get()),
+            u: across(this.frame().linear().c0),
+            v: across(this.frame().linear().c1),
         };
         Ok(Self {
             sides,

@@ -62,6 +62,14 @@ Rule 10's lines for single-reviewed units.
   and a marker whose site had gone. The review did not raise it, and the
   orchestrator merged on a compile check, with `scripts/run-gates.sh` not
   run.
+- **2026-12-25, PR 11092** (SCALAR, single, no letter logged). Its count of
+  how often a torus's faces claim it refused two sound bodies, and two slow
+  rows of `sweep` were red on main from its merge: a bend at `Sym` whose major
+  radius has a box of a micron, whose faces the count could not enter though
+  their closed form reads them (PR 11343), and a torus less a groove that only
+  touches it (PR 11325). The review found sound rings with a slot newly
+  refused, and neither of these. `sweep`'s slow set had not been run before
+  the merge, and the PR's body did not say so.
 - **2026-12-26, PR 11129** (SCALAR, M). Its gate refused sound unions of plain
   solids whose joined faces share a rim and no area, where one of them passes a
   point of that rim twice: 30 of 11,520 random orders, until PR 11305. Three

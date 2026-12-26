@@ -21,7 +21,7 @@ fn ring() -> (Body<f64>, FaceKey) {
 /// carriers touch along it is undecided. The wall begins above the equator, at
 /// the strip and a rest. With a rest between ε and Kε the wall is not shown
 /// clear, and the pose's own escalation refuses. With one past the band it is,
-/// and the pair has no such circle. Red where a rest in the band clears the
+/// and nothing is said of such a circle. Red where a rest in the band clears the
 /// face.
 #[test]
 fn a_wall_short_of_clear_of_the_touch_keeps_the_poses_refusal() {
@@ -62,7 +62,10 @@ fn a_wall_short_of_clear_of_the_touch_keeps_the_poses_refusal() {
         let (a, b) = (surface(&torus, tube), surface(&body, face));
         let got = coaxial_circle_typed((&a, &b), &shared, reach, DeclarationRead::Moot, band);
         if clear {
-            assert!(matches!(got, Ok(None)), "clear of the touch: {got:?}");
+            assert!(
+                matches!(got, Ok(geom_brep::CoaxialRead::Unread)),
+                "clear of the touch: {got:?}"
+            );
         } else {
             assert!(
                 matches!(got, Err(BooleanError::Escalated(_))),
