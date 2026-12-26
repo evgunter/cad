@@ -2,8 +2,10 @@
 id: an-assembly-graph-that-branches-at-every-level-is-unrolled-without-bound
 kind: issue
 title: step-import: every path of a file's assembly graph is unrolled with no bound, so a file of about a hundred records asks for 2^30 instances and exhausts memory
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
+pr: 11366
 priority: P2
 cost: E
 ---
@@ -48,3 +50,5 @@ row on the graph above.
 What the bound is needs a decision. Every instance is built and gated as
 a body of its own, so a bound far below what memory holds costs no file
 that could have finished importing.
+
+- 2026-12-26 — Closed by PR 11366: the copies, and the placements composed to make them, are counted, each representation once, before a path is walked, and past `ASSEMBLY_COPIES` or `ASSEMBLY_STEPS` the file refuses as `StepImportError::AssemblySpent`. Each bound's size and its reason are beside it. The walk no longer copies its path at each branch.

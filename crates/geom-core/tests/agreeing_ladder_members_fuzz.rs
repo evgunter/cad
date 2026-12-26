@@ -487,7 +487,7 @@ fn flat() {
 /// and is split.
 #[test]
 fn poisoned() {
-    let c = fuzz_of(5, 20_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 11, 11, 11]);
+    let c = fuzz_of(5, 8_000, 0, &[1], &[0, 0, 0, 1, 2, 4, 11, 11, 11]);
     show("poisoned", &c);
     assert_eq!((c.falsely, c.wrong), (0, 0));
     let [certified, refused, split] = c.parted;

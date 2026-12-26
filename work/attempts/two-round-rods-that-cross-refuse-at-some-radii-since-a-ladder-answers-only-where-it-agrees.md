@@ -84,6 +84,22 @@ here.
 **Done** when every pose of the table builds at each ε, with a row of the first
 pose in the fast set that goes red on `f1fd798af8`.
 
+## Read 2026-12-26 (nothing run)
+
+On which predicate leaves the reading, narrowed and not settled:
+
+- No function `winding_undecided` is in this checkout. `SelfCheck::RingWinding`
+  is now made by `AskedReading::of_ring_run` and `of_run_corner`
+  (`boolean/refusal_routes.rs`), both called from `ring_run_turn` in
+  `boolean/join.rs`, and there only past its match on the closing.
+- `IslandClosing::Planar` and `Wall` return earlier, through `flat_run_turn`. So
+  if the path is the same here, the refusal comes of a `Quadric` or a `Carried`
+  closing. On two rods that is likely `Carried`, which its doc gives to a
+  carried chord's cylinder, read by `chord_join::path_island_winding_closed_by`.
+- The ladder over reference points in `chord_join.rs` is `read_paths_from`, by
+  `climb_agreeing`. The path's own reading there is `RingPathRead::Lean` or its
+  `parity`, so these are the likely candidates.
+
 ## The cause, and the cure (2026-12-26)
 
 **One kept rung kept four decided ones from answering.** `path_island_winding`
