@@ -766,7 +766,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                 if let Curve3::Circle(_) = carrier {
                     // Half way between two points half a turn apart.
                     let [a, b] = [t0, t0 + T::pi()].map(|t| carrier.eval(t));
-                    outline.middles.push(a + (b - a) * T::from_f64(0.5));
+                    outline.middles.push(a.mid(b));
                 }
                 let station = |k| carrier.eval(T::station(t0, t1, k, pieces));
                 let ends = [station(0), station(pieces)];
@@ -1191,10 +1191,10 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         pairs.take(PAIRS).find_map(|(&[a, a1], &[b, b1])| {
             let [u, v] = [a1 - a, b1 - b].map(|way| off_axis(pull, way));
             let turn = u.cross(v).dot(pull);
-            let by = quotient(T::one(), turn.abs())?;
-            let sides = turn * by;
-            let gone = (b - a).cross(v).dot(pull) * sides * by;
-            let other = (b - a).cross(u).dot(pull) * sides * by;
+            // Two that run alike cross nowhere to say.
+            quotient(T::one(), turn.abs())?;
+            let gone = (b - a).cross(v).dot(pull) / turn;
+            let other = (b - a).cross(u).dot(pull) / turn;
             let off = [gone, other, T::one() - gone, T::one() - other];
             if off.into_iter().any(|x| (-x).structure_positive()) {
                 return None;
