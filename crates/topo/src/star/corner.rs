@@ -470,6 +470,50 @@ mod tests {
         );
     }
 
+    /// **A side in band refuses only where the answer rests on it**, for
+    /// either bound, in a corner of 120° and in one of 240°. A direction that
+    /// runs almost straight on from a bound is in the band's gap of that
+    /// bound's line, and the other bound answers: out of the corner under a half
+    /// turn, in the one over it. One almost along the bound itself is in band of
+    /// both answers, and refuses.
+    ///
+    /// Red, the first four, where each side is decided before the other is read;
+    /// the rest where an undecided side is read as either of its answers.
+    #[test]
+    fn a_side_in_band_refuses_only_where_the_answer_rests_on_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let gap = 3e-9_f64.to_degrees();
+        let leaving = |deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            Leaving::fixture(Vec3::new(c, s, 0.0), exact(1.0), Some(Vec3::zero()))
+        };
+        for (turn, d, want) in [
+            // Straight on from the leaving bound, then from the arriving one.
+            (120.0, 180.0, Some(Holds::Out)),
+            (240.0, 180.0, Some(Holds::In)),
+            (120.0, 300.0, Some(Holds::Out)),
+            (240.0, 60.0, Some(Holds::In)),
+            // Along the leaving bound, then the arriving one.
+            (120.0, 0.0, None),
+            (240.0, 0.0, None),
+            (120.0, 120.0, None),
+            (240.0, 240.0, None),
+        ] {
+            for off in [gap, -gap] {
+                let got = corner_holds(
+                    &crate::rows::FATE_CORNER,
+                    leaving(d + off).ray(),
+                    (leaving(0.0), leaving(turn)),
+                    || Ok::<bool, Escalation<FateRead>>(false),
+                    |e| e,
+                    Vec3::new(0.0, 0.0, 1.0),
+                    band,
+                );
+                assert_eq!(got.as_ref().ok(), want.as_ref(), "{turn}, {d}: {got:?}");
+            }
+        }
+    }
+
     /// **The cut's corner reading decides a jet in two readings, a row at
     /// today's outcome, which is false** (the review's probe of the
     /// departure unit; `work/lever/the-bound-side-reading-takes-the-departure-record.md`

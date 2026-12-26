@@ -501,6 +501,9 @@ fn beside_a_wall(
 ///   at its end or as it leaves over the rim: not held, though it is on the wall
 ///   for as long;
 /// - nor one that goes on beneath the wall;
+/// - an edge that crosses the wall twice, in and out again at its end: held from
+///   a seam beside the second crossing to the end, and not where the seam stands
+///   between the two, a little past halfway;
 /// - an edge that comes from the wall's material on the seam's other side goes in
 ///   there: a finished body, which the parting has divided, refuses its record;
 /// - it ends in the band's gap beneath the wall: refused in band.
@@ -534,6 +537,12 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
             let (body, pair) = beside_a_wall(at, on, tol);
             topo::test_support::edge_face_record_confirms(&body, pair, &[], tol).map_err(Box::new)
         };
+        // At this sine its other crossing is some `2·sine/sin²(yaw)` back.
+        let twice = Stand {
+            sine: 5e-3,
+            ..high(0.5)
+        };
+        let middle = 0.45 * 2.0 * 5e-3 / 0.3_f64.sin();
         // The seam: 100 zeros short of the edge's end along it, or far off.
         let (before, away) = (100.0 * zero * 0.3_f64.sin(), 0.9);
         for (what, stand, on, want) in [
@@ -557,6 +566,13 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
                 "going beneath past the seam",
                 high(-0.5),
                 (0.05, before),
+                false,
+            ),
+            ("out again, the seam by its end", twice, (0.0, before), true),
+            (
+                "out again, the seam past halfway",
+                twice,
+                (0.0, middle),
                 false,
             ),
         ] {
