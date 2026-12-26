@@ -314,8 +314,8 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
     };
     let got = refusal(r1, PI / 6.0);
     assert!(
-        matches!(got, topo::ReplaceFaceError::TogetherAxialEdge { .. }),
-        "conical wedge a 1/12 turn: an edge with no forward span, got {got_at}",
+        matches!(got, topo::ReplaceFaceError::MovedCornersPass { .. }),
+        "conical wedge a 1/12 turn: an edge whose corners pass, got {got_at}",
         got_at = got.render(geom_brep::recourse::Reading::Build)
     );
     // A wedge of the whole cone, its apex in the body: the apex corner,

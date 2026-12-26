@@ -935,7 +935,7 @@ fn lipped_volume(foot: f64, brim: f64, rise: f64, t: f64) -> f64 {
 /// about `2t`; at `t = 0.1`, a lip `0.1` wide at its foot rising to
 /// `0.3` (leaning back over the top, so the moved top reaches forward
 /// under it) is one. Its moved section inverts, and the offset door
-/// refuses the edge whose parameter then runs backwards, before the
+/// refuses the edge whose corners then pass each other, before the
 /// tilted read runs. A lip `0.5` wide at its foot, leaning the same way,
 /// keeps its walls apart, and the read, which now takes the adjacent
 /// top and front less their common edges, lets it build to its closed
@@ -952,10 +952,12 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
     )
     .expect_err("a lip 0.1 wide cannot hold two 0.1 walls");
     assert!(
-        matches!(e, ShellError::Face { .. })
-            && e.render(geom_brep::recourse::Reading::Build)
-                .contains("runs backwards"),
-        "the moved lip inverts an edge at the offset door, got {e_at}",
+        matches!(&e, ShellError::Face { error, .. }
+            if matches!(**error, topo::ReplaceFaceError::MovedCornersPass {
+                used_up: Some(topo::UsedUp { across, .. }),
+                ..
+            } if (across - 0.3).abs() < 1e-12)),
+        "the lip's top, 0.3 across, is left no width at the offset door, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
     let hollow = topo::shell(

@@ -71,8 +71,8 @@ impl Rounded {
             }
     }
 
-    fn body(self, tol: Tol) -> Body<f64> {
-        let [w, d, h] = BLOCK;
+    /// The block `[w, d, h]` with these edges rounded at [`ROUND`].
+    fn body(self, [w, d, h]: [f64; 3], tol: Tol) -> Body<f64> {
         let sharp = finished("the block", block::<f64>(w, d, h, tol), tol);
         let at = |v| sharp.vertex_points().find(|(k, _)| *k == v).unwrap().1;
         let edges: Vec<EdgeKey> = sharp
@@ -104,7 +104,7 @@ fn top(body: &Body<f64>) -> FaceKey {
 /// volume the closed form's.
 fn shells(rounded: Rounded) {
     let tol = Tol::witness();
-    let body = finished("the rounded block", rounded.body(tol), tol);
+    let body = finished("the rounded block", rounded.body(BLOCK, tol), tol);
     let ([w, d, h], t) = (BLOCK, WALL);
     let within = |up: f64| [w - 2.0 * t, d - 2.0 * t, h - up];
     for (how, open, cavity) in [
@@ -206,4 +206,142 @@ fn one_round_beside_a_creased_wall_shells_closed() {
             props.volume_pad,
         );
     }
+}
+
+/// The face that `got` is about, where it refuses because the wall leaves
+/// that face no width: the refusal calls it `named`, a kind and how far
+/// across it is, and says to use a thinner wall.
+fn used_up(
+    got: Result<topo::Shelled<f64>, topo::ShellError<f64>>,
+    named: &str,
+    at: &str,
+) -> FaceKey {
+    let refused = got.map(|_| ()).expect_err(at);
+    let says = refused.to_string();
+    let topo::ShellError::Face { face, error } = refused else {
+        panic!("{at}: {says}")
+    };
+    assert!(
+        matches!(*error, topo::ReplaceFaceError::MovedCornersPass { used_up: Some(gone), .. } if gone.face == face),
+        "{at}: {says}"
+    );
+    assert!(
+        says.contains(named) && says.contains("no width") && says.contains("thinner wall"),
+        "{at}: {says}"
+    );
+    face
+}
+
+/// The mean of `face`'s corners.
+fn middle(body: &Body<f64>, face: FaceKey) -> Point3<f64> {
+    let ring = body
+        .loop_vertices(body.get_face(face).unwrap().outer)
+        .unwrap();
+    let share = 1.0 / ring.len() as f64;
+    let o = Point3::new(0.0, 0.0, 0.0);
+    ring.iter().fold(o, |sum, v| {
+        let p = body.vertex_points().find(|(k, _)| k == v).unwrap().1;
+        sum + (p - o) * share
+    })
+}
+
+/// **A flat that the wall uses up is named, and a thinner wall builds.**
+/// The block is `d` deep and rounded along its front, so the flat behind
+/// the round is `d - ROUND` wide, and the far wall moves in across it.
+#[test]
+fn a_flat_beside_a_round_that_the_wall_uses_up_is_named() {
+    let tol = Tol::witness();
+    let [w, _, h] = BLOCK;
+    for rounded in [
+        Rounded::OneBottom,
+        Rounded::OneVertical,
+        Rounded::TwoBottomThatMeet,
+    ] {
+        for d in [0.0045, 0.0055] {
+            let block = [w, d, h];
+            let body = finished("the rounded block", rounded.body(block, tol), tol);
+            let flat = d - ROUND;
+            let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+            let t = 0.8 * flat;
+            let at = format!("{rounded:?}, {d} deep, a wall of {t}");
+            let built = shelled(t).unwrap_or_else(|e| panic!("{at}: {e}")).body;
+            let props =
+                topo::mass_properties(&built, tol, topo::test_support::pinned_resolution(tol))
+                    .unwrap_or_else(|e| panic!("{at}: {e:?}"))
+                    .enclosure;
+            let cavity = block.map(|side| side - 2.0 * t);
+            let want = rounded.volume(block, ROUND) - rounded.volume(cavity, ROUND - t);
+            assert!(
+                (props.volume - want).abs() <= 1e-15 + props.volume_pad,
+                "{at}"
+            );
+            // As wide as the wall is thick, and narrower.
+            let named = format!(
+                "the flat face, {} m across",
+                if d < 0.005 { 0.0005 } else { 0.0015 }
+            );
+            for t in [flat, 1.2 * flat] {
+                let at = format!("{rounded:?}, {d} deep, a wall of {t}");
+                let p = middle(&body, used_up(shelled(t), &named, &at));
+                assert!((p.y - 0.5 * (ROUND + d)).abs() < 1e-9, "{at}: {p:?}");
+            }
+        }
+    }
+}
+
+/// **A flat beside a chamfer that the wall uses up is named**: every face
+/// is flat, and the chamfer moves in along the flat as the far wall does.
+#[test]
+fn a_flat_beside_a_chamfer_that_the_wall_uses_up_is_named() {
+    let tol = Tol::witness();
+    // The flat at `x = 0` runs from the chamfer, at `y = 1`, to `d`, and
+    // `t` takes `t(√2 - 1)` off it at the one end and `t` at the other.
+    let d = 1.2;
+    let section = [[1.0, 0.0], [6.0, 0.0], [6.0, d], [0.0, d], [0.0, 1.0]]
+        .map(|[x, y]| (Point2::new(x, y), 0.0));
+    let body = finished("the bar", prism(section.to_vec(), 3.0, tol), tol);
+    let gone = (d - 1.0) / 2.0_f64.sqrt();
+    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    shelled(0.9 * gone).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
+    let p = middle(
+        &body,
+        used_up(
+            shelled(1.1 * gone),
+            "the flat face, 0.2 m across",
+            "past the flat",
+        ),
+    );
+    assert!(
+        p.x.abs() < 1e-9 && (p.y - 0.5 * (1.0 + d)).abs() < 1e-9,
+        "{p:?}"
+    );
+}
+
+/// **A round that the wall uses up beside a crease is named**: it turns
+/// through 10 degrees from the bottom wall and ends on a flat side, which
+/// moves in past where the round starts from a wall of `sin 10°` on.
+#[test]
+fn a_round_beside_a_crease_that_the_wall_uses_up_is_named() {
+    let tol = Tol::witness();
+    let turn = 10.0_f64.to_radians();
+    let side = 3.0 + turn.sin();
+    let section = vec![
+        (Point2::new(0.0, 0.0), 0.0),
+        (Point2::new(3.0, 0.0), (turn / 4.0).tan()),
+        (Point2::new(side, 1.0 - turn.cos()), 0.0),
+        (Point2::new(side, 3.0), 0.0),
+        (Point2::new(0.0, 3.0), 0.0),
+    ];
+    let body = finished("the bar", prism(section, 2.0, tol), tol);
+    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    shelled(0.1).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
+    let face = used_up(
+        shelled(0.2),
+        "the cylindrical face, 0.174",
+        "past the round",
+    );
+    assert!(matches!(
+        body.face_surface(face),
+        Ok(geom::Surface::Cylinder { .. })
+    ));
 }

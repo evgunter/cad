@@ -7414,7 +7414,24 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     .expect("a spent walk is an unread meeting"),
                 },
             ),
-            ("MovedCornersPass", R::MovedCornersPass { edge }),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    used_up: None,
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    used_up: Some(topo::UsedUp {
+                        face,
+                        kind: geom::SurfaceKind::Plane,
+                        across: 0.0005,
+                    }),
+                },
+            ),
             (
                 "EdgeUncovered",
                 R::EdgeUncovered {
