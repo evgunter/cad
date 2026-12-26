@@ -326,6 +326,9 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// can lie on different branches of a spline. The point's parameter is
     /// [`OnCarrier::On`]'s or [`Self::nearest`]'s. A closed carrier's is not
     /// reduced to any branch.
+    ///
+    /// `clippy.toml` lists it, so a production read says at the read what
+    /// it seeds; a test reads it freely.
     pub fn seed(&self) -> T {
         self.t
     }

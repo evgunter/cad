@@ -9,7 +9,7 @@
 
 use geom_core::Point2;
 use geom_core::Tol;
-use profile::{ArcSide, ArcSweep, Center, Open, Profile, Radius, SketchPlane, Start};
+use profile::{ArcSide, ArcSweep, Center, Profile, Radius, SketchPlane, Start, start};
 
 /// Recover the circle (center, radius) an emitted chord + bulge pair
 /// actually describes — the independent decoding of the stored form.
@@ -29,8 +29,7 @@ fn circle_from_bulge(t1: Point2<f64>, t2: Point2<f64>, b: f64) -> (Point2<f64>, 
 /// r = 1.5 (centre (7, 0)), so the derived centre is (7.3, 0).
 #[test]
 fn mismatched_radius_continuation() {
-    let closed = Open
-        .at(Point2::new(5.05, -1.6))
+    let closed = start(Point2::new(5.05, -1.6))
         .toward(2.1_f64, 0.8, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -115,8 +114,7 @@ fn mismatched_radius_continuation() {
 /// unrepresentable.
 #[test]
 fn sharp_after_arc_arrival() {
-    let closed = Open
-        .at(Point2::new(5.05, -1.6))
+    let closed = start(Point2::new(5.05, -1.6))
         .toward(2.1_f64, 0.8, Tol::witness())
         .unwrap()
         .fillet_arc(
