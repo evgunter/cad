@@ -37,7 +37,8 @@ edge at azimuth 200 answers alike. One of 40 degrees, from 230 to 270, builds wi
 each hole.
 
 The review of PR 11365 read the same three refusals on main before that PR
-(`gen10.py vol`, on the branch `doors/lists-keep-their-entries-review`). It
+(`review-probes/ball-wedge-11306/gen10.py vol`, on the branch
+`doors/lists-keep-their-entries-review`). It
 refuses so with a second wedge over both poles too.
 
 ## Not known
