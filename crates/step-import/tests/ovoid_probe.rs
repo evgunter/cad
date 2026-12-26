@@ -278,6 +278,10 @@ pub fn meridian(name: &str) -> Curve {
             (0.5, 1.3),
             (0.0, 1.3),
         ]),
+        // The same polygons with no weight along the meridian: a wall whose
+        // weights vary along the turn alone.
+        "eggp" => Curve { w: vec![1.0; 5], ..meridian("egg") },
+        "vasep" => Curve { w: vec![1.0; 5], ..meridian("vase") },
         "vase" => spline(vec![
             (0.6, -1.0),
             (0.95, -0.4),
@@ -990,14 +994,15 @@ where
         let surface = FaceSurface::New { surface: Surface::Nurbs(Arc::clone(w)), sense: FaceSense::ALONG };
         keys.push(b.set_face_surface(face, surface).map_err(fail("wall surface"))?);
     }
+    let mut plane_keys = Vec::new();
     for (face, surface) in planes {
         let surface = FaceSurface::New { surface, sense: FaceSense::ALONG };
-        b.set_face_surface(face, surface).map_err(fail("plane"))?;
+        plane_keys.push(b.set_face_surface(face, surface).map_err(fail("plane"))?);
     }
     // Rims first: a wall's rows are minted whole once its last edge is one.
     for &(e, i, end, back) in &rims {
         let mut spec = circle(i, end, back);
-        spec.description = EdgeDescriptionSpec::chart(keys[i]);
+        spec.description = EdgeDescriptionSpec::chart(plane_keys[end]);
         b.set_edge_curve(e, spec, tol).map_err(fail("rim carrier"))?;
     }
     let wrap = closed && n == 1;
@@ -1016,12 +1021,52 @@ where
         };
         b.set_edge_curve(e, spec, tol).map_err(fail("meridian carrier"))?;
     }
-    if var("OVOID_AS_LAID").is_none() {
-        let edges: Vec<_> = b.edges().map(|(k, _)| k).collect();
-        for e in edges {
-            if !(wrap && meridians.contains(&e)) {
-                b.describe_at_rest(e, tol).map_err(fail(&format!("describe {e:?}")))?;
+    // What each edge's wedge demands (`swept::store_demanded`): a crease is
+    // the pair's intersection, and a smooth join keeps its chart line, or
+    // with OVOID_SHARED is the row both walls share, as the loft states its
+    // struts.
+    let band = Band::linear(tol).unwrap();
+    let edges: Vec<_> = b.edges().map(|(k, _)| k).collect();
+    for e in edges {
+        if wrap && meridians.contains(&e) {
+            continue;
+        }
+        let sides = topo::edge_faces(&b, e).map(|f| b.get_face(f).unwrap().surface);
+        if sides[0] == sides[1] {
+            continue;
+        }
+        let across = b
+            .dihedral_across(e, sides, band)
+            .map_err(fail(&format!("dihedral {e:?}")))?;
+        match across {
+            Ok(across) => {
+                if let geom_brep::MustCarryDescription::Intrinsic(d) = across.description {
+                    b.restate_stored_edge(e, d, tol).map_err(fail(&format!("restate {e:?}")))?;
+                    continue;
+                }
             }
+            // Agreed at the stations and carried by no span: the validator
+            // asks nothing of it, and it keeps its chart line, as the
+            // sweep's and the loft's wall joins do.
+            Err(geom_brep::WedgeRefusal::InBand(e)) if e.rung() == geom_brep::WedgeRung::Span => {
+                eprintln!("BUILD: {:?} unread over its span", e.rung());
+            }
+            Err(why) => return Err(format!("dihedral {e:?}: {}", clip(&format!("{why:?}")))),
+        }
+        let Some(i) = meridians.iter().position(|&m| m == e) else { continue };
+        if var("OVOID_SHARED").is_some() {
+            let (zero, one) = (T::zero(), T::one());
+            let column = |u| geom_brep::Pcurve::iso_column(u, (zero, one), (zero, one));
+            let prev = (i + n - 1) % n;
+            let (ka, kb) = (keys[i], keys[prev]);
+            let pair = geom_brep::SurfacePair::new(ka, kb);
+            let last = walls[prev].knot_values_u().domain().1;
+            let row = geom_brep::SharedRow::new(pair, (ka, column(zero)), (kb, column(last))).unwrap();
+            let d = EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)),
+            };
+            b.restate_stored_edge(e, d, tol).map_err(fail(&format!("shared row {e:?}")))?;
         }
     }
     Ok(b)
