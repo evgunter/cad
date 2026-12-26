@@ -69,9 +69,7 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 
 ## Fix
 
-Owed: a description for an edge between two near-parallel records that names where the edge is (its rest locus, or a chart or on-pair description), not the pair's intersection; or the door refuses where the pair's line does not pass through the edge's vertices within band.
-
-**Which of these is a design question, and it is open.** The text that an answer has to agree with, or change:
+**Owed: what an edge stores where its two faces definitely part and the line where their planes cross is not the edge.** It is an open design question. The text that an answer has to agree with, or change:
 
 - DESIGN `[edges]`: every two-surface edge is an `Intersection`, and a witness certifies its reading at rest;
 - `crates/geom-brep/README.md`, "Edge descriptions": tier 3 refuses any other description where the surfaces definitely cross (`TransverseNotIntrinsic`);
