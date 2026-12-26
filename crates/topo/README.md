@@ -245,9 +245,11 @@ of touch it is follows from the two cells.
   form: the whole edge is on the surface, and a piece of it is inside
   the face. The edge has no normal of its own to face the other way, so
   its side is its material wedge, which must lie clear of the face's
-  material. *Not yet*: a curved edge that lies in a face has no reading,
-  nor has the side of an edge whose own face is tangent to the other face
-  where one of the two is a cone
+  material. A closed curved edge in a face that both its own faces are
+  tangent to along it, as a ring's lowest circle on a table, is certified
+  whole, each of the two against the face. *Not yet*: any other curved
+  edge that lies in a face has no reading, nor has the side of an edge
+  whose own face is tangent to the other face where one of the two is a cone
   (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
   `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 - **A point touch** is two cells whose insides meet at separate points
@@ -431,8 +433,9 @@ the *one-sided cover*:
 - **A straight edge that lies in a face**, flat or curved, is recorded
   along its length: once each operand's edges have been cut by the
   other, each piece of it that the face holds is an edge–face record.
-  *Not yet*: a curved edge that lies in a face is recorded at its ends
-  only
+  So is a closed curved edge that both its own faces touch a plane face
+  along. *Not yet*: any other curved edge that lies in a face is recorded
+  at its ends only
   (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
 - **An edge that lies in the surface** is on it, as an edge in a plane
   is, where each of its own faces is decided to be on another surface.

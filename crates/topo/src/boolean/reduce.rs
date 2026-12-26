@@ -2012,7 +2012,26 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The edge lies in the face's plane (the pose's `Lies`): the
     // line lane's `(Zero, Zero)` posture, both endpoints through
     // `vertex_on_face`, the interior left to the neighbour faces.
+    // But a closed edge of a face glued `Tangent` to this one is where the two
+    // touch, and no pair of faces answers for it, so it is recorded whole
+    // ([`settle_in_face`]). An edge of a face lying in this one is that pair's.
+    let walls = [edge.he_plus, edge.he_minus].map(|he| (x_is, x.face_of_linked(he)));
+    let the_touch = u == v
+        && !rides
+        && walls
+            .into_iter()
+            .any(|wall| declared.tangent_operand_pair(wall, (x_is.other(), face)));
+    let mark = contacts.splits.mark(x_is);
     let mut in_plane = |y: &mut Body<T>, contacts: &mut ContactAcc| {
+        if the_touch {
+            contacts.in_face.push(InFace {
+                place,
+                x_is,
+                fragment: edge_key,
+                mark,
+                face,
+            });
+        }
         let [(u, pu), (v, pv)] = ends_of_a_lying_curve([(u, pu), (v, pv)]);
         let mut hit = vertex_on_face(x_is, y, u, pu, face, contacts, band, tol)?;
         if v != u {
@@ -2372,7 +2391,9 @@ fn face_vertices<T: Decide>(
 
 /// A fragment of a line edge read on a face's carrier by its ends: the
 /// line lane's in a planar face's plane ([`LyingIn::Plane`]), or
-/// [`curved_face_arm`]'s on a curved face ([`LyingIn::Curved`]); named
+/// [`curved_face_arm`]'s on a curved face ([`LyingIn::Curved`]); or a
+/// closed conic lying in a planar face that a wall of it is glued
+/// `Tangent` to, the curve the two touch along; named
 /// as it stood when read: `fragment`, before every split from `mark` on.
 /// Its pieces are what those splits made of it ([`super::Mints::pieces_since`]),
 /// so each piece's ends are the fragment's ends or vertices those splits
@@ -2390,8 +2411,8 @@ struct InFace {
     face: FaceKey,
 }
 
-/// **Records each piece of a line edge lying in a face that the face
-/// holds** (D1: every pair whose interiors meet is recorded, an
+/// **Records each piece of an edge lying in a face ([`InFace`]) that the
+/// face holds** (D1: every pair whose interiors meet is recorded, an
 /// edge lying in a face included), once both directions have split the
 /// edge.
 ///
@@ -2412,6 +2433,11 @@ struct InFace {
 /// two edges, which the classification records. Each record cites the
 /// records that placed the piece's own two ends on the face
 /// ([`ContactAcc::placed_on`]): it states no point a second time.
+///
+/// A closed conic nothing split has no boundary of the face across it, so
+/// its one vertex, inside the face, puts all of it there; a piece of one
+/// that was split is left to its ends' records
+/// (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
 ///
 /// # Errors
 ///
@@ -2492,6 +2518,12 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             }
         }
         let ((w0, p0), (w1, p1)) = edge_ends(x, piece)?;
+        if !crate::census::edge_is_line(x, piece)
+            && !(w0 == w1 && contacts.rests_in(lie.x_is, w0, lie.face))
+        {
+            unread = true;
+            continue;
+        }
         // The corner of the face an end is tied to (`Some(None)` where
         // it is tied to none); `None` where it is tied to two, a slit,
         // which the corner read leaves to the midpoint.

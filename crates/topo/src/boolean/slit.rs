@@ -562,14 +562,14 @@ where
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
     // `Recorded` below.
-    while let Some((edge, faces)) = riders(body, &records, band)?
+    while let Some((edge, faces)) = riders(body, &records, read_back, band)?
         .into_iter()
         .find(|(e, _)| !read.contains(e))
     {
         read.insert(edge);
         let mut parting = Vec::new();
         for LiesIn { face, held } in faces {
-            if let Some(tangent) = walls_inside(body, edge, face, band)? {
+            if let Some(tangent) = walls_inside(body, edge, face, read_back, band)? {
                 parting.push((face, tangent, held.divides, held.lies));
             }
         }
@@ -1811,9 +1811,13 @@ struct Held {
 /// vertex of them on the edge. A closed edge is asked as an open one is:
 /// its ends are one vertex, so the faces both its ends lie on are the
 /// faces that vertex lies on.
-fn riders<T: crate::props::AtRestPolicy>(
+fn riders<
+    T: crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+>(
     body: &Body<T>,
     contacts: &ContactRecords,
+    read_back: &ReadBack<F>,
     band: Band,
 ) -> Result<Vec<(EdgeKey, Vec<LiesIn>)>, BooleanError> {
     let vf: BTreeSet<(VertexKey, FaceKey)> = contacts.vertex_face().collect();
@@ -1883,7 +1887,7 @@ fn riders<T: crate::props::AtRestPolicy>(
                 ends: both.contains(&f),
                 record: recorded.contains(&f),
             };
-            if let Some(held) = holding(body, named, e, f, names, band)? {
+            if let Some(held) = holding(body, named, e, f, names, read_back, band)? {
                 lies_in.push(LiesIn { face: f, held });
             }
         }
@@ -1970,12 +1974,16 @@ struct Names {
 /// where an unread carrier's edge has both its faces going into `f`'s
 /// material. [`walls_inside`]'s refusals but `Crossed`, where it
 /// reads the faces.
-fn holding<T: crate::props::AtRestPolicy>(
+fn holding<
+    T: crate::props::AtRestPolicy,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+>(
     body: &Body<T>,
     named: &[&Contact],
     e: EdgeKey,
     f: FaceKey,
     names: Names,
+    read_back: &ReadBack<F>,
     band: Band,
 ) -> Result<Option<Held>, BooleanError> {
     let Some((carrier, (t0, t1))) = span_of(body, e) else {
@@ -2030,7 +2038,7 @@ fn holding<T: crate::props::AtRestPolicy>(
                     ..
                 }
             );
-            return match walls_inside(body, e, f, band) {
+            return match walls_inside(body, e, f, read_back, band) {
                 Ok(Some(_)) => unplaced(read),
                 // A definite `Crossed` cannot hold of an edge lying in
                 // the face's interior: a face of the edge leaving on the
@@ -2829,7 +2837,11 @@ mod torus_rows {
 /// midpoint, each face's direction into itself off the line (its
 /// outward normal crossed with its half's tangent: a face lies to the
 /// left of its half) against `f`'s outward normal there, levered at the
-/// edge's chord. `Some` where both go in, with whether either face is
+/// edge's chord. A wall the glue door glued `Tangent` to `f` is on the
+/// side its record holds it on ([`ReadBack::tangent_side`]), and is not
+/// measured: the edge lies in both faces, so on the curve they touch
+/// along, and the wall is on that one side of `f`'s surface everywhere
+/// else. `Some` where both go in, with whether either face is
 /// tangent to `f` along the line; `None`
 /// where both go out (the edge touches `f` from outside its wedge).
 ///
@@ -2842,10 +2854,14 @@ mod torus_rows {
 /// curved, does not bend away from it ([`bend_across`]);
 /// [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
-fn walls_inside<T: geom_brep::ScalarLanes>(
+fn walls_inside<
+    T: geom_brep::ScalarLanes,
+    F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
+>(
     body: &Body<T>,
     e: EdgeKey,
     f: FaceKey,
+    read_back: &ReadBack<F>,
     band: Band,
 ) -> Result<Option<bool>, BooleanError> {
     let refused = |gap| BooleanError::EdgeInFace {
@@ -2905,6 +2921,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     let floor_flat =
         super::sectors::FaceShape::of_face(body, f, "a face an edge lies in lost its carrier")?
             == super::sectors::FaceShape::Plane;
+    let floor_outward = body.proven_face(f).sense().same_sense();
     let mut inside = [false; 2];
     let mut flat = [false; 2];
     for (k, (he, dir)) in [
@@ -2915,6 +2932,14 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     .enumerate()
     {
         let wall = body.face_of_half_edge(he).ok_or_else(desync)?;
+        if let Some(side) = read_back.tangent_side(wall, f) {
+            inside[k] = (side == Sign::Negative) == floor_outward;
+            if inside[k] && !floor_flat {
+                return Err(refused(EdgeInFaceGap::Tangent));
+            }
+            flat[k] = inside[k];
+            continue;
+        }
         let normal = normal_at(wall)?;
         let into = normal.cross(dir).map(Real::without_tangent);
         let normal = normal.map(Real::without_tangent);
@@ -4510,6 +4535,7 @@ mod unread_piece {
                     ends,
                     record: false,
                 },
+                &crate::boolean::ops::ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
                 band,
             )
         };
@@ -4639,6 +4665,13 @@ mod spline_rider {
     use geom_core::{Band, Point3, Tol, Vec3};
     use std::collections::BTreeSet;
 
+    /// The read-back of a body no operation made: each cell as itself.
+    fn as_read()
+    -> ReadBack<impl Fn(Cell) -> Result<crate::boolean::ops::End, crate::boolean::ops::Unspelled>>
+    {
+        ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)))
+    }
+
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
@@ -4757,7 +4790,7 @@ mod spline_rider {
                 (Cell::Vertex(hi), Cell::Face(wall)),
             ],
         );
-        let found = riders(&body, &contacts, band()).unwrap();
+        let found = riders(&body, &contacts, &as_read(), band()).unwrap();
         assert!(
             matches!(
                 &found[..],
@@ -4819,7 +4852,7 @@ mod spline_rider {
                 (Cell::Edge(keel), Cell::Edge(top)),
             ],
         );
-        let found = riders(&body, &contacts, band()).unwrap();
+        let found = riders(&body, &contacts, &as_read(), band()).unwrap();
         assert!(
             found
                 .iter()
@@ -5065,7 +5098,7 @@ mod spline_rider {
     #[test]
     fn a_spline_keel_across_a_notch_refuses_unread() {
         let (mut body, face, keel, contacts) = keel_across_a_notch();
-        let found = riders(&body, &contacts, band()).unwrap();
+        let found = riders(&body, &contacts, &as_read(), band()).unwrap();
         assert!(
             found
                 .iter()

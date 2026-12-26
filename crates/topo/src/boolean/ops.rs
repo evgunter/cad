@@ -1685,6 +1685,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
     let tangent_partings = red.tangent_partings.clone();
+    let tangent_sides = red.tangent_sides.clone();
     let fin = setopfinish(op, red, &connected, a, b, band, tol)?;
     let cut_roots = match &pass {
         Pass::First => super::slit::CutRoots::default(),
@@ -1788,7 +1789,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [&fin.clone_a, &fin.clone_b],
         band,
     )?;
-    let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
+    let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]))
+        .with_tangent_sides(tangent_sides);
     coincidences.extend(join_rows(&class_zeros, &read_back));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
     let (parted, contacts) = super::slit::part_riders(
@@ -6716,6 +6718,9 @@ pub(super) struct ReadBack<F> {
     edges: crate::lineage::Minted<EdgeKey>,
     /// Each face the parting divided off another, to that face.
     faces: crate::lineage::Minted<FaceKey>,
+    /// Which side of its partner's surface each input face glued tangent
+    /// stands on.
+    tangent_sides: super::TangentSides,
 }
 
 impl<F: Fn(Cell) -> Result<End, Unspelled>> ReadBack<F> {
@@ -6725,7 +6730,28 @@ impl<F: Fn(Cell) -> Result<End, Unspelled>> ReadBack<F> {
             read,
             edges: crate::lineage::Minted::new(crate::lineage::LineageRows::EdgeDivisions(None)),
             faces: crate::lineage::Minted::new(crate::lineage::LineageRows::FaceDivisions),
+            tangent_sides: super::TangentSides::default(),
         }
+    }
+
+    /// The read-back with the sides the op's glue holds its tangent
+    /// pairs on.
+    pub(super) fn with_tangent_sides(self, tangent_sides: super::TangentSides) -> Self {
+        Self {
+            tangent_sides,
+            ..self
+        }
+    }
+
+    /// The side of face `of`'s surface that face `face` of the result
+    /// stands on by the glue's record of their two input faces
+    /// ([`super::TangentSides::side`]).
+    pub(super) fn tangent_side(&self, face: FaceKey, of: FaceKey) -> Option<Sign> {
+        let input = |f| match self.input_end(Cell::Face(f)) {
+            Ok((operand, Cell::Face(f))) => Some((operand, f)),
+            _ => None,
+        };
+        self.tangent_sides.side(input(face)?, input(of)?)
     }
 
     /// The cell of the op's input `cell` lies in: a cell the parting
@@ -10317,7 +10343,8 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             )?;
             let mut read_back = ReadBack::new(|c| {
                 output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
-            });
+            })
+            .with_tangent_sides(red.tangent_sides.clone());
             coincidences.extend(join_rows(&class_zeros, &read_back));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
             let (parted, contacts) = super::slit::part_riders(

@@ -6425,15 +6425,7 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         Ok(read) => read,
         Err(why) => return TouchSides::Unread(why),
     };
-    let behind = |sheet: Vec3<T>| {
-        decide(
-            CensusRead::WallSide,
-            // Unsourced lever: the wedge's arm, the edge's length; it waits
-            // on that record (the metering-arm family).
-            Margin::levered(sheet.dot(floor), geom_core::Lever::unsourced(w.arm)),
-            band,
-        )
-    };
+    let behind = |sheet: Vec3<T>| wall_leaves(sheet.dot(floor), w.arm, band);
     let sides = [behind(w.own), behind(w.next)];
     if sides.contains(&Ok(Sign::Negative)) {
         return TouchSides::Crossing;
@@ -6455,6 +6447,18 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         };
     }
     touch_reading(body, geo, e.key, face, p, band).into()
+}
+
+/// The side of a face that a wall leaves to, by its rise off the face per
+/// unit along it, over the edge's `arm`.
+fn wall_leaves<T: Decide>(rise: T, arm: T, band: Band) -> Result<Sign, Indeterminate> {
+    decide(
+        CensusRead::WallSide,
+        // Unsourced lever: the wedge's arm, the edge's length; it waits
+        // on that record (the metering-arm family).
+        Margin::levered(rise, geom_core::Lever::unsourced(arm)),
+        band,
+    )
 }
 
 /// How one wall of an edge leaves a curved face the edge lies in

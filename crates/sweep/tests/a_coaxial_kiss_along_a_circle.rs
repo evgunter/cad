@@ -45,17 +45,17 @@ fn tol() -> Tol {
 /// The turn the turned rows apply to both operands: about an axis along
 /// no frame direction, so neither the circle's axis nor any carrier stays
 /// axis-aligned.
-fn turn() -> Affine3<f64> {
+pub(crate) fn turn() -> Affine3<f64> {
     Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7)
 }
 
-fn moved(body: Body<f64>, m: &Affine3<f64>) -> Body<f64> {
+pub(crate) fn moved(body: Body<f64>, m: &Affine3<f64>) -> Body<f64> {
     topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol())).expect("rigid")
 }
 
 /// `lp`, sketched on the `xy` plane, revolved a full turn about `y`, then
 /// stood up so that axis is `z`, and raised to `z`.
-fn revolved(lp: ProfileLoop<f64>, z: f64) -> Body<f64> {
+pub(crate) fn revolved(lp: ProfileLoop<f64>, z: f64) -> Body<f64> {
     let vp = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the fixture's profile validates");
@@ -75,7 +75,7 @@ fn revolved(lp: ProfileLoop<f64>, z: f64) -> Body<f64> {
 }
 
 /// A ball of radius `r` about `(0, 0, z)`, its poles on `z`.
-fn ball(r: f64, z: f64) -> Body<f64> {
+pub(crate) fn ball(r: f64, z: f64) -> Body<f64> {
     revolved(
         bulge_loop(vec![
             (Point2::new(0.0, -r), 1.0),
@@ -87,7 +87,7 @@ fn ball(r: f64, z: f64) -> Body<f64> {
 
 /// The torus of major radius `big` and minor `r` about `z`, its centre at
 /// height `z`.
-fn torus(big: f64, r: f64, z: f64) -> Body<f64> {
+pub(crate) fn torus(big: f64, r: f64, z: f64) -> Body<f64> {
     revolved(
         bulge_loop(vec![
             (Point2::new(big - r, 0.0), 1.0),
@@ -98,7 +98,7 @@ fn torus(big: f64, r: f64, z: f64) -> Body<f64> {
 }
 
 /// `loops` on the plane `z = z0`, extruded to `z1`.
-fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
+pub(crate) fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
@@ -109,7 +109,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
 }
 
 /// The square `[−h, h]²`.
-fn square(h: f64) -> ProfileLoop<f64> {
+pub(crate) fn square(h: f64) -> ProfileLoop<f64> {
     bulge_loop(vec![
         (Point2::new(-h, -h), 0.0),
         (Point2::new(h, -h), 0.0),
@@ -119,7 +119,7 @@ fn square(h: f64) -> ProfileLoop<f64> {
 }
 
 /// The rectangle `[x0, x1] × [y0, y1]`.
-fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
+pub(crate) fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
     bulge_loop(vec![
         (Point2::new(x0, y0), 0.0),
         (Point2::new(x1, y0), 0.0),
@@ -129,7 +129,7 @@ fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
 }
 
 /// The circle of radius `r` about the origin.
-fn circle(r: f64) -> ProfileLoop<f64> {
+pub(crate) fn circle(r: f64) -> ProfileLoop<f64> {
     profile::circle(Point2::new(0.0, 0.0), r, tol())
         .expect("the fixture's circle")
         .into()
@@ -224,7 +224,7 @@ fn kind_of(kiss: Kiss, op: &str) -> BooleanResultKind {
     }
 }
 
-fn at_rest(what: &str, body: Body<f64>, turned: bool) -> AtRestBody<f64> {
+pub(crate) fn at_rest(what: &str, body: Body<f64>, turned: bool) -> AtRestBody<f64> {
     let body = if turned { moved(body, &turn()) } else { body };
     finished(what, body, tol())
 }
@@ -461,59 +461,6 @@ fn a_hair_off_the_circle_answers_one_kind_in_both_orders() {
     }
 }
 
-/// **A torus whose own parallel edge lies on the circle**: its profile's
-/// vertices at the tube's top and bottom put an edge on the circle the
-/// torus touches the plate along, or the slab it is sunk in. That edge is
-/// a seam of the glued carrier lying on the circle: it would part the
-/// torus's face along the circle itself, a parting the Boolean does not
-/// build, so the glue door glues no circle there (`glue::decided_glue`)
-/// and every op refuses as on main (`CurvedBooleanUnsupported`, the
-/// torus).
-#[test]
-fn a_torus_edge_on_the_circle_refuses_its_parting_typed() {
-    let edged = |z: f64| {
-        revolved(
-            bulge_loop(vec![
-                (Point2::new(2.0, -0.5), 1.0),
-                (Point2::new(2.0, 0.5), 1.0),
-            ]),
-            z,
-        )
-    };
-    let torus_v = PI * PI;
-    for turned in [false, true] {
-        for (name, a, b, volumes, parted) in [
-            (
-                "on a plate",
-                edged(0.5),
-                extruded(vec![square(3.0)], -1.0, 0.0),
-                (torus_v, 36.0, 0.0),
-                ["A ∪ B", "B ∪ A"],
-            ),
-            (
-                "sunk in a slab",
-                edged(-0.5),
-                extruded(vec![square(3.0)], -2.0, 0.0),
-                (torus_v, 72.0, torus_v),
-                ["B ∖ A", "B ∖ A"],
-            ),
-        ] {
-            let a = at_rest("the torus", a, turned);
-            let b = at_rest("the plate", b, turned);
-            for (op, got, want) in every_op_both_orders(&a, &b, volumes, tol()) {
-                let _ = (want, parted);
-                assert!(
-                    matches!(
-                        got,
-                        Err(topo::BooleanError::CurvedBooleanUnsupported { .. })
-                    ),
-                    "{name}, turned {turned}, {op}: refuses as on main, got {got:?}"
-                );
-            }
-        }
-    }
-}
-
 /// **A torus in a bore of its outer radius refuses typed**: the torus
 /// `R = 2, r = 0.5` in a block `[−3, 3]² × [−1, 1]` bored by `r = 2.5`,
 /// tangent along its outer equator. The bore's seam rulings cross the
@@ -612,7 +559,7 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
 }
 
 /// The n-ary union of `bodies`, each its own rank in list order.
-fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
+pub(crate) fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
     nary(topo::NaryOp::Union, bodies)
 }
 
