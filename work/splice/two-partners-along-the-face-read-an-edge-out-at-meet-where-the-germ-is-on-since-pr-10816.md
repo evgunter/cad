@@ -25,8 +25,11 @@ The germ check (`check` in the test file) reads the reduction's vertex rows:
 one row was found at `MEET`, with the wrong class, none missing or doubled.
 The whole `probe.bad` list holds only these two germ rows, so the material
 check of the same cells (`probe_material`: the ops, tier 3, points beside
-`MEET`) found no wrong solid. So this is a row's class, not a wrong body
-shown. The tally on main `e5036646f6d`: cells 3024, built 2084, empty 372,
+`MEET`) found no wrong solid there. **The build may still be wrong**: the
+cell's row at `MEET` disagrees with the germ, and that row is what the
+reduction reads to build, so a body steered by it may differ from the right
+one where the probe does not look. If SPLICE finds it does, this row ranks
+up. The tally on main `e5036646f6d`: cells 3024, built 2084, empty 372,
 refused `Escalated` 480, `LineWedges::Overlap` 40, `PartnerAlongFace` 48,
 `partner: Escalated` 4.
 
