@@ -19,6 +19,7 @@
 test_utils::gated_to![
     "crates/sweep/src/blend/",
     "crates/sweep/tests/band_round_turn.rs",
+    "crates/sweep/tests/common/",
 ];
 
 use geom_core::{Point3, Vec3};
