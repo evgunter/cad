@@ -223,3 +223,16 @@ fn rv1705_ridge_on_a_tooth() {
         }
     }
 }
+
+/// One pose of `rv1705_flush` alone, for its cost: the round pin whose wall
+/// is `RV_GAP` off its hole's, to depth `RV_DEPTH`.
+#[test]
+fn rv1705_one_pose() {
+    let read = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<f64>().ok());
+    let (Some(gap), Some(depth)) = (read("RV_GAP"), read("RV_DEPTH")) else { return };
+    let circle = |radius: f64| LoopProgram::circle(0.5, 0.5, radius).unwrap();
+    let begun = std::time::Instant::now();
+    stood(&format!("round pin, wall {gap:e} off, depth {depth}"), vec![rect((0.0, 1.0), (0.0, 1.0)), circle(0.2)], circle(0.2 - gap), (-1e-3, 1e-3), depth as u32);
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    println!("took {:?}, {}", begun.elapsed(), status.lines().find(|l| l.starts_with("VmHWM")).unwrap());
+}
