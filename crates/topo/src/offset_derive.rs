@@ -3626,6 +3626,36 @@ mod graze_reach {
         );
     }
 
+    /// **A line that the moved wall touches or stands clear of keeps no
+    /// corner**, whichever way the old edge crossed and wherever it is
+    /// sought from: a graze where it touches, no root where it misses.
+    #[test]
+    fn a_corner_on_a_line_the_wall_left_has_no_root() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        for (height, touches) in [(1.0, true), (1.001, false), (1.5, false)] {
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(0.0, 0.0, height),
+                dir: UnitVec3::squared(Vec3::unit_x()),
+            });
+            for seed in [-1.6, -0.2, 0.2, 1.6] {
+                for was in [-0.4, 0.0, 0.4] {
+                    let got =
+                        super::kept_root(&wall, &line, (seed, was), (&line, (-3.0, 3.0)), band);
+                    let holds = match &got {
+                        Ok(Err(CornerVerdict::Graze { .. })) => touches,
+                        Ok(Err(CornerVerdict::NoRoot)) => !touches,
+                        _ => false,
+                    };
+                    assert!(holds, "at {height} from {seed}, crossed at {was}: {got:?}");
+                }
+            }
+        }
+    }
+
     /// **A corner keeps its own of a wall's two crossings.** A line along
     /// `x` crosses a cylinder of radius 1 about `y` at `x = ∓1`, into it
     /// and out of it. Sought from either side of the axis, inside or
