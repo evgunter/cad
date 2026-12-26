@@ -25,8 +25,7 @@ Seen in three documents (release, 4 cores):
 | that union resting on a second block | the 5, and 1 at rest | 0.8 s |
 
 So the wait buys nothing: the loft is built with symbols and the refusal
-comes after it. The first two rows of the table are flat caps mated flush or
-a spout joined to a pot, and the user is told `Assert` for all of them.
+comes after it. Which cells each row names was not read.
 
 A row whose cells are two faces of the operands could perhaps be read off
 the operands, as an at-rest row is read off its copies, with no union built.
