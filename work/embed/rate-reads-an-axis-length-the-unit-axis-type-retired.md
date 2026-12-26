@@ -2,10 +2,11 @@
 id: rate-reads-an-axis-length-the-unit-axis-type-retired
 kind: issue
 title: Psi::rate divides by an axis's length and square_to takes any length, though since PR 7349 a carrier's axis is a UnitVec3
-status: open
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: E
+closed: 2026-12-26
 ---
 
 Found by EMBED's one-plane lane merging main `9f2ed1df15` into the first
@@ -40,3 +41,10 @@ where it stood:
 Either remove the division by the length and `square_to`'s any-length
 form, with a mutant run first to show nothing reads them, or pin them with
 a wide axis: the read of a box of vectors.
+
+## Closed: folded into a wider row (2026-12-26)
+
+`Psi::rate` and `square_to` are two of about twenty formulas that measure
+a unit direction's length again.
+`work/oneround/formulas-measure-a-unit-directions-length-again.md` lists
+them all, these two included, and carries what is owed here.

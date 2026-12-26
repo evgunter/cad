@@ -556,7 +556,10 @@ far from unit they are. One type serves every direction that is stored
 or moved.
 
 Today a direction is made unit where it is made and where it is moved,
-and no read divides. At `f64` a vector is divided by its length for as
+and taking its numbers never divides. *Not yet*: some formulas measure
+the length of a direction they were handed and divide or multiply by it
+([tracker row](../../work/oneround/formulas-measure-a-unit-directions-length-again.md)).
+At `f64` a vector is divided by its length for as
 long as that brings the length nearer one. The comparison only picks a
 form: no decision reads it and nothing keeps it. So a direction that was
 made or turned, made again from its own numbers, keeps every bit, which

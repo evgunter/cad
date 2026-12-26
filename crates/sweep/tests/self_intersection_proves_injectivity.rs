@@ -4222,8 +4222,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
     // Pinned red at the least ε: the `Interval` union escalates an
     // edge's `geom_brep::CertifyRead::EndpointEnd` there
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
-    // At 1e-12 it was the crossing edge's insertion, `hi` 1.364e-12; at
-    // the least ε (1.37e-12) the insertion clears and the minted edge's
+    // The crossing edge's insertion clears, and the minted edge's
     // description escalates, `hi` 1.478e-12.
     test_utils::pinned_red::row(
         Tol::witness().eps(),

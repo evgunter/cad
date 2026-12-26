@@ -69101,7 +69101,7 @@ mod rate_rows {
     // non-unit axis reaching `rate` is unrepresentable:
     // a stronger guarantee than these rows gave. `rate`'s division by the
     // axis's length and `square_to`'s any length are left without a pin:
-    // `work/embed/rate-reads-an-axis-length-the-unit-axis-type-retired.md`.
+    // `work/oneround/formulas-measure-a-unit-directions-length-again.md`.
 
     /// **Over a box holding a cylinder's or a cone's axis, or the
     /// cone's apex, no sign is read off the rate.**
