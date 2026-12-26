@@ -366,7 +366,10 @@ mod tests {
                         wrap: true,
                         declared: None,
                     },
-                    carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+                    carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                        p0,
+                        geom_core::UnitVec3::exact_z(),
+                    )),
                     param_start: 0.0,
                     param_end: 1.0,
                 },

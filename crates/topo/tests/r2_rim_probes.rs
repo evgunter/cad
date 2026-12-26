@@ -73,7 +73,8 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
                 r#loop: seed.r#loop,
             },
             at(third),
-            EdgeCurveSpec::arc_of_circle(rim_circle(), 0.0, third).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim_circle()), 0.0, third)
+                .unwrap(),
             tol,
         )
         .unwrap()
@@ -89,7 +90,12 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
                 he2: a_back,
             },
             at(2.0 * third),
-            EdgeCurveSpec::arc_of_circle(rim_circle(), third, 2.0 * third).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim_circle()),
+                third,
+                2.0 * third,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap()
@@ -105,7 +111,12 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
                 he1: b_back,
                 he2: a_fwd,
             },
-            EdgeCurveSpec::arc_of_circle(rim_circle(), 2.0 * third, TAU).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim_circle()),
+                2.0 * third,
+                TAU,
+            )
+            .unwrap(),
             FaceSurface::New {
                 surface: Surface::Plane {
                     frame: geom::Frame::new(

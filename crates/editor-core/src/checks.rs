@@ -2082,22 +2082,30 @@ pub(crate) fn door_rows<
         quiet: at_rest::quiet_row(doc, ev, row, tol),
         quieting: at_rest::quieting(doc, ev, row, tol),
     };
-    // A door's census rows are on its value too; they are asked once,
-    // against their two copies, off the gather that reads them there.
-    let own =
-        |row: &&crate::coincide::NamedCoincidence| row.site != topo::DecisionSite::CensusAtRest;
+    // The census rows of a door that assembled pieces are on its value
+    // too; they are asked once, against their two copies, off the gather
+    // that reads them there. A door with no census of its own lists the
+    // touches of what it made, which no gather reads.
+    let gathered = |carry: &crate::eval::Carry<T>, node| {
+        carry.census_at(node).is_some()
+            || carry.members.as_ref().is_some_and(|members| {
+                members
+                    .iter()
+                    .any(|member| member.census_at(node).is_some())
+            })
+    };
     ev.order
         .iter()
         .filter_map(|&node| {
             ev.stand(node)
                 .ok()
-                .map(crate::eval::Stand::coincidences)
-                .map(|coincidences| {
+                .map(|stand| (stand.coincidences(), gathered(stand.carry(), node)))
+                .map(|(coincidences, gathered)| {
                     (
                         node,
                         coincidences
                             .iter()
-                            .filter(own)
+                            .filter(|row| !gathered || row.site != topo::DecisionSite::CensusAtRest)
                             .map(judged)
                             .collect::<Vec<_>>(),
                     )
@@ -2325,7 +2333,7 @@ fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
         evidence,
         quiet,
     };
-    for (read, reading) in at_rest::own_readings(doc, product, assembles, tol) {
+    for (read, reading) in at_rest::own_readings(doc, ev, product, assembles, tol) {
         let census = FindingSubject::Census { read };
         for interference in reading.interference {
             let quiet = interference.quiet;

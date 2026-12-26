@@ -232,7 +232,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             pair: SurfacePair::new(plane, cyl),
             selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -446,7 +446,7 @@ fn edge_on(
             pair: SurfacePair::new(a, b),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -937,7 +937,12 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(frame.radius), seam),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(frame.radius),
+                seam,
+            )),
             param_start: t0,
             param_end: t1,
         }

@@ -1610,13 +1610,12 @@ want = L**3 - inner * inner * (L - T)
 assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - want) <= 1e-12 * want
 
 # The cup's own vocabulary: one rim (named for the top it replaced)
-# and five cavity twins group as the SHELL's; the five outer faces are
-# carried through and speak as `From`, a shared group, because
-# the tag names the shape and the minting node says which op.
+# and five cavity twins group as the SHELL's. The five outer faces are
+# the box's own, and keep the names that they had there.
 ev = evaluate(doc)
 assert len(ev.select(cup, Selector.of(faces.seg(SegPat.tag(SegTag.Rim))))) == 1
 assert len(ev.select(cup, Selector.of(faces.seg(SegPat.group(OpGroup.Shell))))) == 6
-assert len(ev.select(cup, Selector.of(faces.seg(SegPat.tag(SegTag.From))))) == 5
+assert set(ev.all_faces(box)) - set(ev.all_faces(cup)) == set(top)
 
 # A wall that is not a wall is the kernel's refusal, not the binding's.
 flat = doc.insert(Node.shell(box, Formula.length_in(0, m), top))
@@ -1734,13 +1733,14 @@ revolve can be named directly:
 | `band(node, piece)` | the face that a piece of the profile sweeps |
 | `band_rim(node, piece)` | the circle, or arc on a part revolve, swept by the vertex that the piece starts at |
 | `meridian_vertex(end, node, piece)` | that vertex itself |
-| `carried(node, read, inner)` | what an entity is called after it survives one more operation |
+| `carried(node, read, inner)` | what an entity is called after a union or an intersection gathers its body, or a cut takes it from a tool |
 
 Each gives the same text that a selection off an evaluation would. `end`
 is `MeridianEnd.Seam` on a full revolve, and `Start` or `End` on a
 partial one. In `carried`, `node` is the later operation, `read` is the
 body it took (`doc.output(ring, 0)`), and `inner` is the name that the
-entity had there.
+entity had there. What a cut, a fillet, a chamfer or a shell keeps of the
+body that it changes has the name that it had before.
 
 A *piece* is what one step of the profile drew. Every authoring call
 hands back its step as `.step`. With `h = call.step`,
@@ -1755,15 +1755,10 @@ import math
 
 from pncad import (
     Doc,
-    EntityKind,
     Formula,
-    NamePat,
     Node,
     Open,
-    SegPat,
-    SegTag,
     Pose2Def,
-    Selector,
     Start,
     band,
     band_rim,
@@ -1805,10 +1800,13 @@ ev.value(cup).body().validate()
 ev.value(rolled).body().validate()
 
 # The minted names are the evaluation's own: the three bands that
-# survived the hollowing wear exactly `carried` of what they were.
-faces = NamePat.of_kind(EntityKind.Face)
-survivors = ev.select(cup, Selector.of(faces.seg(SegPat.tag(SegTag.From))))
-assert sorted(survivors) == sorted(carried(cup, doc.output(ring, 0), band(ring, piece(leg))) for leg in (bottom, outer, section))
+# survived the hollowing are called what they were.
+assert {band(ring, piece(leg)) for leg in (bottom, outer, section)} <= set(ev.all_faces(cup))
+
+# A union gathers bodies, and its names say through which read each came.
+one = doc.insert(Node.union([doc.output(ring, 0)]))
+ev = evaluate(doc)
+assert set(ev.all_faces(one)) == {carried(one, doc.output(ring, 0), face) for face in ev.all_faces(ring)}
 ```
 
 ## 3. Parametric models

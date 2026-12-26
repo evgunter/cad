@@ -106,7 +106,7 @@ fn rim<T: Real>(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed)),
         param_start: T::zero(),
         param_end: T::one(),
     }

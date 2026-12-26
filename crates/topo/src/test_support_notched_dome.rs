@@ -47,9 +47,9 @@ pub(crate) fn iso(key: SurfaceKey, p: [f64; 2], q: [f64; 2]) -> EdgeCurveSpec<f6
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap(),
-        )),
+        ))),
         param_start: span.0,
         param_end: span.1,
     }

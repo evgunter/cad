@@ -1459,7 +1459,10 @@ fn factor_length<T: Decide>(
 
 /// Whether a factor is decided off zero with `sign` at its crossing arm:
 /// `false` where that is decided against, which is an answer and leaves no
-/// escalation.
+/// escalation. At an arm that is a bound it is never decided against. The
+/// sine is an end of its hull over the piece: at zero the factor's own arm
+/// may be longer, and below zero, where a longer arm only takes the length
+/// further down, another member of the hull may still stand off with `sign`.
 ///
 /// # Errors
 ///
@@ -1477,7 +1480,7 @@ fn factor_crosses<T: Decide>(
 fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate> {
     geom_core::k_stats::decide_passing(
         ContactRead::Crossing,
-        Margin::held(length).hull_bound(),
+        Margin::held(length).hull_bound().lower_bound(),
         band,
         geom_core::SizedPass::Positive,
     )
@@ -1497,8 +1500,8 @@ fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate
 /// The question's one escalation, which the door has recorded. It quotes
 /// the first sign left open, whichever that is: a sign decided against
 /// ends its attempt with nothing to quote. Only where both are decided
-/// against (the sine turns within the piece) does it quote a rejection, the
-/// positive one.
+/// against (the sine turns within the piece, at an arm that is read) does it
+/// quote a rejection, the positive one.
 fn crossing_sign<T: Decide>(
     factors: &[Factor<'_, T>],
     norms: Norms<T>,
@@ -1541,7 +1544,7 @@ fn crossing_sign<T: Decide>(
                         let length = factor_length(f, NonzeroSign::Positive, norms, band)?;
                         crate::dihedral::decide_positive(
                             ContactRead::Crossing,
-                            Margin::held(length).hull_bound(),
+                            Margin::held(length).hull_bound().lower_bound(),
                             band,
                         )
                         .map_err(Escalation::erased)
@@ -5625,6 +5628,48 @@ mod tests {
             let cause = unread_crossing::<Interval>(ends);
             assert_eq!(cause.margin.rejected_sign(), None, "{ends:?}: {cause:?}");
             assert!(cause.terminal_sliver, "{ends:?}: {cause:?}");
+        }
+    }
+
+    /// **At an arm that is a bound, a sign is never decided against**: what a
+    /// read arm rejects past the band is left open there. Red where
+    /// [`crosses`] reads the side its bound does not show.
+    #[test]
+    fn a_bound_arm_decides_no_sign_against() {
+        let one = geom_core::test_support::fixture_lever(1.0);
+        let norms = Norms {
+            least: 1.0,
+            most: 1.0,
+        };
+        for bound in [false, true] {
+            let held = if bound {
+                one.held_bound()
+            } else {
+                one.held_read()
+            };
+            let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let factor = |ends: (f64, f64)| Factor {
+                form: Bern::line(ends.0, ends.1),
+                crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
+                touching: crate::ReachBounds::exact(one),
+                vanishing: None,
+            };
+            let turns = factor((-0.5, 1.0));
+            for sign in [NonzeroSign::Positive, NonzeroSign::Negative] {
+                let got = factor_crosses(&turns, sign, norms, band());
+                assert_eq!(got.is_err(), bound, "{sign:?}: {got:?}");
+                assert!(!matches!(got, Ok(true)), "{sign:?}: {got:?}");
+            }
+            let cause = crossing_sign(&[turns], norms, band()).expect_err("the sine turns");
+            let rejected = (!bound).then_some(Sign::Negative);
+            assert_eq!(cause.margin.rejected_sign(), rejected, "{cause:?}");
+            assert!(!cause.terminal_sliver, "{cause:?}");
+            // The shown side answers at either arm.
+            let runs = factor((0.5, 1.0));
+            assert_eq!(
+                crossing_sign(&[runs], norms, band()),
+                Ok(NonzeroSign::Positive)
+            );
         }
     }
 

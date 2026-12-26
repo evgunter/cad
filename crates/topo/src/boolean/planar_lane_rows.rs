@@ -217,7 +217,7 @@ pub(super) fn state_as_cubics(body: &mut Body<f64>, e: Vec3<f64>) -> usize {
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(q0 + (q1 - q0) * 0.5),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
             param_start: 0.0,
             param_end: 1.0,
         };

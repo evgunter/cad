@@ -63,7 +63,7 @@ fn arc(
                 selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
             }
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     }

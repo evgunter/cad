@@ -112,7 +112,7 @@ fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCu
     let half = (t1 - t0) / 2.0;
     let ((p0, d0), (p1, _)) = (own.carrier.ders1(t0), own.carrier.ders1(t1));
     let (sin, cos) = geom_core::Real::sin_cos(half);
-    let (points, weights) = match own.carrier {
+    let (points, weights) = match *own.carrier {
         geom::Curve3::Line(_) => (vec![p0, p0.mid(p1), p1], vec![1.0; 3]),
         geom::Curve3::Circle(_) if half < 0.8 => {
             (vec![p0, p0 + d0 * (sin / cos), p1], vec![1.0, cos, 1.0])
@@ -162,7 +162,7 @@ fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCu
     };
     geom_brep::EdgeCurveSpec {
         description,
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         ..own
     }
 }
