@@ -15354,6 +15354,7 @@ mod crossing_review_a;
 mod piece_held_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod keeps_off_a_screw_rows {
     use geom_core::{Band, Point3, Tol};
 

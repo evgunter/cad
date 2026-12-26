@@ -5,6 +5,9 @@
 //! (`ssi::square_row`). Nothing is searched and no cell of the wall is
 //! walked.
 
+use std::sync::Arc;
+
+use geom::surfaces::screw_fit::ScrewNet;
 use geom::{NurbsCurve3, Surface};
 use geom_core::interval::{add_up, max_bound, min_bound};
 use geom_core::{Band, Point3};
@@ -82,6 +85,22 @@ pub(super) fn section(
     Ok(pose.section(Components::Counted(components)))
 }
 
+/// The wall's net and how the partner stands about its axis, where the wall
+/// is a screw's and the partner a cylinder that it crosses at `across`.
+fn about_axis(pose: &SplineImplicitPose<f64>, across: f64) -> Option<(Arc<ScrewNet>, AboutAxis)> {
+    let approx = pose.wall.approx()?;
+    let (net, stated) = approx.screw_net().zip(approx.screw())?;
+    let Surface::Cylinder { frame, radius } = &pose.partner else {
+        return None;
+    };
+    let about = AboutAxis {
+        radius: radius.get(),
+        apart: crate::screw_stand::axes_apart(stated, frame),
+        across,
+    };
+    Some((net, about))
+}
+
 /// The component along one known line.
 fn component(
     pose: &SplineImplicitPose<f64>,
@@ -91,23 +110,14 @@ fn component(
     let line = KnownLine::of(pose.net(), known.at, known.end)?;
     let extent = pose.ball().certified_diameter();
     let (curve, (fixed, at), end) = (line.curve().clone(), line.at(), line.end());
-    let screw = (pose.wall.approx()).and_then(|a| a.screw_net().zip(a.screw()));
-    let (certificate, pad) = match (&pose.partner, known.across, screw) {
-        (Surface::Cylinder { frame, radius }, Some(across), Some((net, stated))) => {
-            let about = AboutAxis {
-                radius: radius.get(),
-                apart: crate::screw_stand::axes_apart(stated, frame),
-                across,
-            };
-            let (wall, partner) = ((pose.net(), net), (&pose.partner, about));
-            LocusCertificate::of_column(line, wall, partner, extent, band)?
-        }
-        (_, Some(_), _) => {
-            return Err(SsiError::UnsupportedCertificate {
-                what: "a known column of a wall that is no screw's",
-            });
-        }
-        (_, None, _) => LocusCertificate::of_row(line, (pose.net(), pose.plane()), extent, band)?,
+    let (certificate, pad) = if let Some(across) = known.across {
+        let (net, about) = about_axis(pose, across).ok_or(SsiError::UnsupportedCertificate {
+            what: "a known column of a wall that is no screw's",
+        })?;
+        let (wall, partner) = ((pose.net(), net), (&pose.partner, about));
+        LocusCertificate::of_column(line, wall, partner, extent, band)?
+    } else {
+        LocusCertificate::of_row(line, (pose.net(), pose.plane()), extent, band)?
     };
     let runs = runs(&curve, pad);
     let shape = ComponentShape::Open {

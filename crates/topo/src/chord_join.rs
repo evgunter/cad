@@ -3660,7 +3660,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
                     "a section known as a line of a chart is on no screw's wall",
                 ));
             }
-            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — where the line
+            // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — where the line
             // stands on the chart, as the section's own march-free certificate holds it
             Ok((on_own, fixed, T::from_f64(at)))
         })
@@ -5225,7 +5225,9 @@ impl<T: Decide> Leg<T> {
     /// that is read here (**`RingPathRead::OneCurve`**). Two carriers of one
     /// statement are one curve; two lines are read at `other`'s ends, two
     /// conics by [`geom::Conic::pairing_gap`], and two splines of one basis by
-    /// their poles ([`Self::poles_apart`]).
+    /// their poles ([`geom::NurbsCurve3::poles_apart`]), as a line of a screw's wall's
+    /// chart is stated once by the sweep that built it and once by a section
+    /// along it.
     fn along(&self, other: &Self, band: Band) -> Result<Option<(T, T)>, Indeterminate> {
         let read = self.gap_and_run(other);
         let Some((gap, run)) = read else {
@@ -5260,27 +5262,14 @@ impl<T: Decide> Leg<T> {
         let (gap, (a, b)) = if self.carrier.states_as(&other.carrier) {
             let named = |t| self.carrier.param_of(&other.carrier, t);
             (T::zero(), (named(t0)?, named(t1)?))
+        } else if let (geom::Curve3::Nurbs(one), geom::Curve3::Nurbs(two)) = (one, two) {
+            (one.poles_apart(two)?, (t0, t1))
         } else {
-            (Self::poles_apart(one, two)?, (t0, t1))
+            return None;
         };
         let (s0, s1) = self.params;
         let arc = geom_brep::extent::edge_arc_sup(one, s0, s1).length();
         Some((gap, signed(b - a) * arc / (s1 - s0).abs()))
-    }
-
-    /// How far two splines of one basis lie from each other at any one
-    /// parameter, at most: as far as their poles do. `None` for any other two
-    /// curves. A line of a screw's wall's chart is stated once by the sweep that
-    /// built it and once by a section along it.
-    fn poles_apart(one: &geom::Curve3<T>, two: &geom::Curve3<T>) -> Option<T> {
-        let (geom::Curve3::Nurbs(one), geom::Curve3::Nurbs(two)) = (one, two) else {
-            return None;
-        };
-        if !one.same_basis(two, T::same_value) {
-            return None;
-        }
-        let gaps = one.control().iter().zip(two.control());
-        gaps.map(|(&p, &q)| (p - q).norm()).reduce(Real::max)
     }
 
     /// How near the leg comes to `p`, from below; `None` where its arc has no

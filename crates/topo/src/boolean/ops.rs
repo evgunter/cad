@@ -14773,6 +14773,7 @@ mod span_ending_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod screw_home_rows {
     use geom_core::{Point3, Tol};
 

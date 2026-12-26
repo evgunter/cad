@@ -17,13 +17,17 @@ between root and crest is cut by a die, and a plain shank of such a radius
 is joined on the thread's end. A shank or a tool may stop anywhere along the
 thread.
 
-Three parts of it have rows of their own:
+Five parts of it have rows of their own:
 
 - a cylinder exactly as wide as the crest or the root
   (`a-cylinder-as-wide-as-a-threads-crest-refuses`);
 - a cone, for a chamfered end and a countersunk mouth
   (`a-screw-wall-meets-a-cone-on-its-axis`);
 - the time that a long thread's columns take
-  (`a-long-threads-column-is-certified-chord-by-chord`).
+  (`a-long-threads-column-is-certified-chord-by-chord`);
+- a tolerance of 1e-7 or looser
+  (`a-thread-is-seldom-cut-at-a-loose-tolerance`);
+- a flank within a hair of square to the cylinder
+  (`a-rim-that-meets-a-cylinder-nearly-square-refuses`).
 
 **Review: dual, letter H.**

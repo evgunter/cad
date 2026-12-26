@@ -373,7 +373,7 @@ fn a_coil_of_round_wire_is_turned_and_not_grazed() {
             holds_walls(&what, &turned, want, turned_walls(&turned));
         }
         for radius in [about + wire, about - wire] {
-            let why = topo::subtract(&coil, &bar(radius), tol()).expect_err(&what);
+            let why = topo::subtract(&coil, &bar(radius), tol()).expect_err(what);
             assert!(
                 matches!(
                     why,

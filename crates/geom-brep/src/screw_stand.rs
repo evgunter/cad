@@ -342,7 +342,7 @@ pub fn column_stretches<T: Decide>(
         None => runs.push((low, high)),
     }
     let chart = |t: f64| {
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — where a part
+        // from_f64: owed(a-screw-walls-certified-bounds-enter-as-t) — where a part
         // of the chart that is read ends, which nothing rests on past what it keeps clear of
         T::from_f64(if t >= whole {
             net.chart_end()

@@ -94,11 +94,13 @@ impl ScrewNet {
 const HALVINGS: u32 = 48;
 
 /// How many parts of the section are read for its columns, at most: so many,
-/// and so many again for each span. A turning point of the section takes
+/// and [`PARTS_READ_A_SPAN`] more for each span. A turning point of the section takes
 /// about a hundred. A stretch that keeps one radius but for the fit's
 /// rounding, which rises and falls in every part of it, would take millions.
 // work-bound: cap — the columns are not shown (`ScrewNet::columns_at`), and the cylinder refuses as one that runs along the wall
-const PARTS_READ: (usize, usize) = (4096, 64);
+const PARTS_READ: usize = 4096;
+// work-bound: cap — as `PARTS_READ`, which it adds to
+const PARTS_READ_A_SPAN: usize = 64;
 
 /// A column of a screw's wall where its flat section reaches a radius
 /// ([`ScrewNet::columns_at`]).
@@ -189,7 +191,7 @@ impl ScrewNet {
         // The parts that may reach the radius, in order, each rising or
         // falling all along.
         let mut parts: Vec<(Part, bool, Against)> = Vec::new();
-        let mut left = PARTS_READ.0 + PARTS_READ.1 * series.len();
+        let mut left = PARTS_READ + PARTS_READ_A_SPAN * series.len();
         for (span, (mid, _, _)) in series.iter().enumerate() {
             let (lo, hi) = (held[p + span] - *mid, held[p + span + 1] - *mid);
             let mut open = vec![((lo, hi), 0)];
