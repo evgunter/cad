@@ -585,7 +585,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         },
         n,
         crate::bound_side::FaceBend::Plane,
-        NO_CURVATURE(),
+        crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
         crate::link::metric::Reading::plain(band()),
     )
     .map(|_| ())
@@ -2172,6 +2172,8 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::VertexReadTwice
         | BooleanErrorKind::PartnerAlongFace
         | BooleanErrorKind::TouchesItself
+        | BooleanErrorKind::SolidsOverlap
+        | BooleanErrorKind::JoinedRestUnread
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant

@@ -24,9 +24,9 @@ use editor_core::coincide::{self, Proof, Recourse, Rung};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     Dimension, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, TraceCrossing,
-    TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces, all_vertices,
-    edge_carrier_kind, face_carrier_kind, vertex_position,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName,
+    TraceCrossing, TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces,
+    all_vertices, edge_carrier_kind, face_carrier_kind, vertex_position,
 };
 use geom::{CurveKind, SurfaceKind};
 use geom_core::Tol;
@@ -328,14 +328,96 @@ fn a_tangent_arc_leaving_the_trace_proves() {
     let steps = boss_steps()
         .into_iter()
         .map(|s| match s {
-            ProgramStep::LineTo(ProgramTarget::AtX(_)) => {
-                ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 1.0])))
-            }
+            ProgramStep::LineTo(ProgramTarget::AtX(_)) => ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([1.0, 1.0])),
+            }),
             s => s,
         })
         .collect();
     let proof = on_the_cylinder(off_the_wall, steps);
     assert!(proven(&proof), "{proof:?}");
+}
+
+/// **The leg's own step**: a leg after the trace's tangent aimed at a
+/// written point, or at the chain's start, lies along it at today's
+/// radius alone, so its wall is not proven tangent; the same wall drawn
+/// to a coordinate along the heading is.
+#[test]
+fn a_leg_aimed_at_written_data_is_unproven() {
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+    let onto = |last: ProgramStep<Formula>| {
+        boss_steps()
+            .into_iter()
+            .map(|s| match s {
+                ProgramStep::LineTo(ProgramTarget::AtX(_)) => last.clone(),
+                s => s,
+            })
+            .collect::<Vec<_>>()
+    };
+    let drawn = |steps| on_the_cylinder(off_the_wall, steps);
+    let along = drawn(onto(ProgramStep::LineTo(ProgramTarget::AtX(len(1.0)))));
+    assert!(proven(&along), "to a coordinate: {along:?}");
+    let point = drawn(onto(to(1.0, RADIUS)));
+    assert!(unproven(&point), "to a written point: {point:?}");
+    // The same outline, entered at its far top corner.
+    let b = boss_steps();
+    for target in [ProgramTarget::Start, ProgramTarget::StartArriving] {
+        // The side after the start runs on along the close only where
+        // the arrival is declared.
+        let mut steps = vec![ProgramStep::At(len2([1.0, RADIUS]))];
+        if target == ProgramTarget::StartArriving {
+            steps.push(to(1.5, RADIUS));
+            steps.push(to(1.5, -0.25));
+        } else {
+            steps.push(to(1.0, -0.25));
+        }
+        steps.extend([to(0.0, -0.25), b[1].clone(), b[2].clone(), b[3].clone()]);
+        steps.push(ProgramStep::LineTo(target.clone()));
+        let closed = drawn(steps);
+        assert!(unproven(&closed), "a close, {target:?}: {closed:?}");
+    }
+}
+
+/// **An arc whose own data fix its departure is aimed too**, by its
+/// bulge, a point on it or its centre: each lies along the trace's tangent
+/// at today's radius alone, and the replay checks no more. The same
+/// arc drawn by its end leaves along the tangent, and is proven.
+#[test]
+fn an_arc_aimed_at_written_data_is_unproven() {
+    let drawn = |arc: ProgramArcData<Formula>| {
+        let steps = boss_steps().into_iter().map(|s| match s {
+            ProgramStep::LineTo(ProgramTarget::AtX(_)) => ProgramStep::ArcTo(arc.clone()),
+            s => s,
+        });
+        on_the_cylinder(off_the_wall, steps.collect())
+    };
+    // A sixth of the unit circle about `(0, RADIUS + 1)`, from its foot.
+    let sweep = core::f64::consts::FRAC_PI_3;
+    let up = RADIUS + 1.0;
+    let at = |turned: f64| len2([turned.sin(), up - turned.cos()]);
+    let target = ProgramTarget::Point(at(sweep));
+    let along = drawn(ProgramArcData::End {
+        target: target.clone(),
+    });
+    assert!(proven(&along), "by its end: {along:?}");
+    for arc in [
+        ProgramArcData::Bulge {
+            target: target.clone(),
+            b: scl((sweep / 4.0).tan()),
+        },
+        ProgramArcData::Via {
+            q: at(sweep / 2.0),
+            target: target.clone(),
+        },
+        ProgramArcData::Center {
+            c: len2([0.0, up]),
+            winding: profile::ArcSweep::Ccw,
+            target,
+        },
+    ] {
+        let proof = drawn(arc.clone());
+        assert!(unproven(&proof), "{arc:?}: {proof:?}");
+    }
 }
 
 /// **The pose row**: the frame's `z` read off the bottom rim. No

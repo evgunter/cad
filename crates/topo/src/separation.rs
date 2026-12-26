@@ -34,7 +34,7 @@
 //!    [`crate::boxes::face_box`], padded). Each face of one side is
 //!    apart from each face of the other: either its box misses the
 //!    other's box, or, behind a box overlap, the one face-pair reading
-//!    parts the two faces ([`crate::census::faces_apart`]: a gap along a
+//!    parts the two faces ([`crate::census::faces_parted`]: a gap along a
 //!    direction that turns with the pair, or in depth about an axis or
 //!    centre either face proposes). Boxes are supersets of what they
 //!    enclose, an affine image of a superset is a superset of the affine
@@ -147,38 +147,45 @@
 
 use bvh::{Aabb, Bvh};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
+use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
 use crate::body::Body;
 use crate::boolean::BooleanError;
 use crate::boxes::{face_box, sweep_pad};
-use crate::census::faces_apart;
+use crate::census::faces_parted;
 use crate::entity::{FaceKey, ShellKey, SolidKey};
+use crate::kept_reading::Kept;
 use crate::live::BoundaryMember;
 use crate::props::AtRestPolicy;
-use crate::solid_contain::{SolidContainment, SolidFaces, point_in_solid_faces};
+use crate::separating::every;
+use crate::solid_contain::{
+    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces,
+};
 
+/// [`Separation::apart`]'s search.
+const PLACED_COPIES: SearchSite = SearchSite::new(
+    "separation_placed_copies",
+    "the placed copies that may meet another",
+);
+/// [`SolidSeparation::certify`]'s search, of its one pair.
+const SOLID_PAIR: SearchSite =
+    SearchSite::new("separation_solid_pair", "the solids that may meet another");
 /// [`Separation`]'s query, a placed instance's faces against another's.
-const PLACED_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const PLACED_FACES: SearchSite = SearchSite::new(
     "separation_placed_faces",
     "the prototype faces whose boxes meet another placement's face box",
 );
 /// [`SolidSeparation::certify`]'s query.
-const SOLID_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const SOLID_FACES: SearchSite = SearchSite::new(
     "separation_solid_faces",
     "the other solid's faces whose boxes meet a face's",
 );
-
-/// Whether the face `x` and the face `y`, each of its body and both in
-/// one frame, are certainly apart: the one reading of a face pair behind
-/// a box overlap ([`faces_apart`]).
-fn read_apart<T: geom_brep::ScalarLanes>(
-    x: (&Body<T>, FaceKey),
-    y: (&Body<T>, FaceKey),
-    band: Band,
-) -> bool {
-    faces_apart(x, y, &[], sweep_pad(band), band)
-}
+/// [`SolidSeparation::part_no_deeper`]'s query, for the directions it proposes.
+const TOUCHING_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "separation_touching_faces",
+    "the other solid's faces whose carriers may touch a face's",
+);
 
 /// One boundary point of each of `shells`: the first vertex of the first
 /// of its faces that has one. `None` where a shell has none, or is not
@@ -213,25 +220,23 @@ fn shell_points<T: Decide>(
         .collect()
 }
 
-/// Whether every one of `points` lies definitely outside the material
-/// `sel` selects: `outside_hull` holds of it, a box test the
+/// Whether every one of `points` lies definitely outside a material:
+/// `outside_hull` holds of it, a box test the
 /// caller reads off the hull of that material's boundary boxes (the
 /// material lies in the hull of its boundary), or it is placed
-/// ([`point_in_solid_faces`]) and a point on the boundary, in the
-/// material, or one the door refuses, answers no.
-fn all_out<T: Decide + AtRestPolicy>(
-    sel: &SolidFaces<'_, T>,
+/// by `place` and a point on the boundary or in the material answers no.
+/// `None` at one that the door refuses.
+fn all_out<T: Decide>(
+    place: impl Fn(Point3<T>) -> Result<SolidContainment, PointInSolidError>,
     outside_hull: impl Fn(Point3<T>) -> bool,
     points: impl IntoIterator<Item = Point3<T>>,
-    (band, tol): (Band, Tol),
-) -> bool {
-    points.into_iter().all(|p| {
-        outside_hull(p)
-            || matches!(
-                point_in_solid_faces(sel, p, band, tol),
-                Ok(SolidContainment::Out)
-            )
-    })
+) -> Option<bool> {
+    every(points.into_iter().map(|p| {
+        if outside_hull(p) {
+            return Some(true);
+        }
+        Some(place(p).ok()? == SolidContainment::Out)
+    }))
 }
 
 /// Whether `p`'s box misses `hull`.
@@ -258,7 +263,7 @@ pub struct Separation<'b, T: geom_core::Real> {
     tol: Tol,
     /// The prototype's whole material, for the containment read; `None`
     /// where the selection refuses, which no pair certifies past.
-    material: Option<SolidFaces<'b, T>>,
+    material: Option<BodyMaterial<'b, T>>,
     /// One boundary point of each of the prototype's shells; `None` where
     /// a shell has none.
     points: Option<Vec<Point3<T>>>,
@@ -316,7 +321,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
             proto,
             band,
             tol,
-            material: SolidFaces::of_body(proto).ok(),
+            material: BodyMaterial::of(proto).ok(),
             points,
             boxes,
             faces,
@@ -342,76 +347,89 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
     /// sufficient, not necessary).
     pub fn apart(&self, maps: &[RigidMotion<T>]) -> Vec<(usize, usize)> {
         let hulls: Vec<Aabb> = maps.iter().map(|m| image(&self.hull, m)).collect();
+        mark_search(PLACED_COPIES);
         (1..maps.len())
             .flat_map(|j| (0..j).map(move |i| (i, j)))
-            .filter(|&(i, j)| !self.may_meet(&hulls, maps, i, j))
+            .filter(|&(i, j)| {
+                screen_candidate(PLACED_COPIES, [j, i], || {
+                    let apart = self.copies_apart(&hulls, maps, i, j);
+                    (apart, apart == Some(true))
+                })
+            })
             .collect()
     }
 
-    /// Whether copies `i` and `j` may meet: their hulls `hulls` meet, and
-    /// either some face of `j`, carried into `i`'s frame, has a box
-    /// meeting a face box of `i` and is not certainly apart from that face
-    /// ([`faces_apart`]), or a point of some shell of either copy is not
-    /// decided outside the other's material (module docs: boundaries
-    /// apart is not material apart).
-    fn may_meet(&self, hulls: &[Aabb], maps: &[RigidMotion<T>], i: usize, j: usize) -> bool {
+    /// Whether copies `i` and `j` are certified apart: their hulls `hulls`
+    /// do not meet, or every face of `j`, carried into `i`'s frame, whose box
+    /// meets a face box of `i` is apart from that face ([`faces_parted`]),
+    /// and a point of each shell of either copy is decided outside the
+    /// other's material (module docs: boundaries apart is not material
+    /// apart). `None` where that was not read: a prototype with no face
+    /// boxes, a motion that does not compose or carry the prototype, or a
+    /// reading refused.
+    fn copies_apart(
+        &self,
+        hulls: &[Aabb],
+        maps: &[RigidMotion<T>],
+        i: usize,
+        j: usize,
+    ) -> Option<bool> {
         if !hulls[i].overlaps(&hulls[j]) {
-            return false;
+            return Some(true);
         }
-        // A prototype with no face boxes has nothing to descend to, so
-        // the hull overlap is the last word — and it says "meets" (the
-        // hull of no boxes is poison, which overlaps everything).
+        // A prototype with no face boxes has nothing to descend to, and its
+        // hull is poison, which overlaps everything.
         if self.boxes.is_empty() {
-            return true;
+            return None;
         }
         // The hulls meet, so descend to faces — in the PROTOTYPE's frame,
         // where the one tree lives: carry j's boxes back through
-        // `M_i⁻¹ ∘ M_j` and query. A motion that does not compose is
-        // read as meeting.
-        let Some(rel) = relative(&maps[i], &maps[j]) else {
-            return true;
-        };
-        // Copy `j` in `i`'s frame, read only where a box pair meets.
-        let moved = std::cell::OnceCell::new();
-        let faces_meet = self.boxes.iter().zip(&self.faces).any(|(b, fj)| {
-            let hits = self.tree.overlapping(PLACED_FACES, &image(b, &rel));
-            if hits.is_empty() {
-                return false;
-            }
-            let Some(moved) =
-                moved.get_or_init(|| crate::transform::transform_rigid(self.proto, &rel).ok())
-            else {
-                return true;
-            };
-            hits.into_iter()
-                .any(|k| !read_apart((self.proto, self.faces[k]), (moved, *fj), self.band))
-        });
-        faces_meet || !self.contained_neither(&rel, &maps[j], &maps[i])
+        // `M_i⁻¹ ∘ M_j` and query.
+        let rel = relative(&maps[i], &maps[j])?;
+        // Copy `j` in `i`'s frame, made only where a box pair meets.
+        let moved = Kept::new();
+        let faces = self.boxes.iter().zip(&self.faces).enumerate();
+        let faces_apart = every(faces.flat_map(|(j, (b, fj))| {
+            let hits = self.tree.searched(PLACED_FACES, &image(b, &rel));
+            let (moved, rel) = (&moved, &rel);
+            hits.into_iter().map(move |k| {
+                screen_candidate(PLACED_FACES, [j, k], || {
+                    let moved =
+                        moved.get(|| crate::transform::transform_rigid(self.proto, rel).ok());
+                    let apart = moved.as_ref().and_then(|moved| {
+                        let (x, y) = ((self.proto, self.faces[k]), (moved, *fj));
+                        faces_parted(x, y, &[], sweep_pad(self.band), self.band)
+                    });
+                    (apart, apart)
+                })
+            })
+        }));
+        if faces_apart != Some(true) {
+            return faces_apart;
+        }
+        self.contained_neither(&rel, &maps[j], &maps[i])
     }
 
     /// With the two copies' boundaries apart, whether neither copy lies in
     /// the other's material: each shell's point of copy `j`, read into
     /// `i`'s frame through `rel`, and of copy `i`, read into `j`'s through
-    /// `M_j⁻¹ ∘ M_i`, decided outside the prototype's material.
+    /// `M_j⁻¹ ∘ M_i`, decided outside the prototype's material. `None` where
+    /// one was not read.
     fn contained_neither(
         &self,
         rel: &RigidMotion<T>,
         mj: &RigidMotion<T>,
         mi: &RigidMotion<T>,
-    ) -> bool {
-        let (Some(material), Some(points), Some(back)) =
-            (&self.material, &self.points, relative(mj, mi))
-        else {
-            return false;
-        };
-        [rel, &back].into_iter().all(|m| {
+    ) -> Option<bool> {
+        let (material, points) = (self.material.as_ref()?, self.points.as_ref()?);
+        let back = relative(mj, mi)?;
+        every([rel, &back].into_iter().map(|m| {
             all_out(
-                material,
+                |p| material.place(p, self.band, self.tol),
                 |p| misses(&self.hull, p),
                 points.iter().map(|&p| m.transform_point(p)),
-                (self.band, self.tol),
             )
-        })
+        }))
     }
 }
 
@@ -478,7 +496,7 @@ fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
 
 /// A pair of SOLIDS the certificate could not separate: some face of
 /// one meets a face box of the other and the census cannot read the two
-/// apart ([`crate::census::faces_apart`]), so this body is not provably a
+/// apart ([`crate::census::faces_parted`]), so this body is not provably a
 /// disjoint union of those two solids.
 ///
 /// Keys are the body's own, and a producer of these orders them by the
@@ -558,9 +576,9 @@ struct SolidBoxes<'b, T: geom_core::Real> {
 /// product ROOT — had no establishment at all, so a document whose
 /// roots denote overlapping solids gathered them into a product that
 /// counted the same material twice and said nothing. This is that
-/// layer's establishment. No production door reads it yet: its rows
-/// (`topo/tests/solid_separation.rs`, `sweep`'s
-/// `separation_reads_turned_directions`) are its only callers.
+/// layer's establishment, which no door of that layer reads yet. A cut
+/// reads it of its tool's solids, to judge for an overlap only those it
+/// does not certify apart (`boolean::nary`).
 #[derive(Debug, Clone)]
 pub struct SolidSeparation<'b, T: geom_core::Real> {
     /// The body, whose faces a pair the boxes do not part is read on.
@@ -649,6 +667,44 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         self.solids.iter().map(|(k, _)| *k)
     }
 
+    /// The conservative box of solid `a`, as [`Separation::hull`] is a
+    /// body's; `None` for a key this was not built over.
+    pub(crate) fn hull(&self, a: SolidKey) -> Option<Aabb> {
+        self.index.get(a).map(|&i| self.solids[i].1.hull)
+    }
+
+    /// **Whether solids `a` and `b` share no point past the band** along some
+    /// direction they could touch along ([`crate::separating::part_no_deeper`]): each
+    /// planar face's normal, and for two faces whose boxes meet the
+    /// directions their curved carriers touch along
+    /// ([`crate::separating::touching_axes`]). `true` proves that they hold no
+    /// material in common; `false` says nothing.
+    pub(crate) fn part_no_deeper(&self, a: SolidKey, b: SolidKey) -> bool {
+        use crate::separating::{self, Item};
+        let (Some(&ia), Some(&ib)) = (self.index.get(a), self.index.get(b)) else {
+            return false;
+        };
+        let (x, y) = (&self.solids[ia].1, &self.solids[ib].1);
+        let (body, band) = (self.body, self.band);
+        let items = |s: &SolidBoxes<T>| s.faces.iter().map(|&f| Item::Face(f)).collect::<Vec<_>>();
+        let frame = |f| body.face(f)?.surface().ok()?.frame();
+        let faces = x.faces.iter().chain(&y.faces).map(|&f| (body, f));
+        let mut axes = separating::face_axes(faces, band);
+        for (b, &fx) in x.boxes.iter().zip(&x.faces) {
+            for k in y.tree.overlapping(TOUCHING_FACES, b) {
+                if let (Some(p), Some(q)) = (frame(fx), frame(y.faces[k])) {
+                    axes.extend(separating::touching_axes(p, q, band));
+                }
+            }
+        }
+        let from = x
+            .points
+            .as_ref()
+            .and_then(|points| points.first().copied())
+            .unwrap_or_else(Point3::origin);
+        separating::part_no_deeper((body, &items(x)), (body, &items(y)), &axes, from, band)
+    }
+
     /// Certifies that solids `a` and `b` cannot touch.
     ///
     /// `Ok(())` is the certificate. `Err(SolidsMeet)` is the typed
@@ -687,9 +743,20 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         if lo == hi {
             return Err(pair);
         }
+        mark_search(SOLID_PAIR);
+        screen_candidate(SOLID_PAIR, [lo, hi], || {
+            let certified = self.certified(lo, hi);
+            let denied = certified != Some(true);
+            (certified, if denied { Err(pair) } else { Ok(()) })
+        })
+    }
+
+    /// Whether the solids at `lo` and `hi`, two of them, are certified
+    /// disjoint ([`Self::certify`]), `None` where a reading refused.
+    fn certified(&self, lo: usize, hi: usize) -> Option<bool> {
         let (x, y) = (&self.solids[lo].1, &self.solids[hi].1);
         if !x.hull.overlaps(&y.hull) {
-            return Ok(());
+            return Some(true);
         }
         // The hulls meet, so descend to faces. An empty box list makes
         // the hull poison, which the prefilter above could not have
@@ -697,37 +764,36 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         // and it denies, rather than falling through the loop as a
         // vacuous certificate.
         if x.boxes.is_empty() || y.boxes.is_empty() {
-            return Err(pair);
+            return None;
         }
         // A face pair whose boxes meet denies unless the two faces are
-        // certainly apart ([`faces_apart`]).
+        // certainly apart ([`faces_parted`]).
         let body = self.body;
-        let meets = x.boxes.iter().zip(&x.faces).any(|(b, fx)| {
-            y.tree
-                .overlapping(SOLID_FACES, b)
-                .into_iter()
-                .any(|k| !read_apart((body, *fx), (body, y.faces[k]), self.band))
-        });
+        let boxed = x.boxes.iter().zip(&x.faces).enumerate();
+        let faces_apart = every(boxed.flat_map(|(i, (b, fx))| {
+            let hits = y.tree.searched(SOLID_FACES, b);
+            hits.into_iter().map(move |k| {
+                screen_candidate(SOLID_FACES, [i, k], || {
+                    let (x, y) = ((body, *fx), (body, y.faces[k]));
+                    let apart = faces_parted(x, y, &[], sweep_pad(self.band), self.band);
+                    (apart, apart)
+                })
+            })
+        }));
+        if faces_apart != Some(true) {
+            return faces_apart;
+        }
         // Boundaries apart, the two are disjoint unless one lies in the
         // other's material (module docs).
         let out_of = |p: &SolidBoxes<T>, m: &SolidBoxes<T>| {
-            p.points
-                .as_ref()
-                .zip(m.material.as_ref())
-                .is_some_and(|(points, material)| {
-                    all_out(
-                        material,
-                        |p| misses(&m.hull, p),
-                        points.iter().copied(),
-                        (self.band, self.tol),
-                    )
-                })
+            let (points, material) = (p.points.as_ref()?, m.material.as_ref()?);
+            all_out(
+                |p| point_in_solid_faces(material, p, self.band, self.tol),
+                |p| misses(&m.hull, p),
+                points.iter().copied(),
+            )
         };
-        if meets || !out_of(x, y) || !out_of(y, x) {
-            Err(pair)
-        } else {
-            Ok(())
-        }
+        every([(x, y), (y, x)].into_iter().map(|(p, m)| out_of(p, m)))
     }
 }
 

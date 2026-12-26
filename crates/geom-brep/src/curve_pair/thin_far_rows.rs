@@ -143,10 +143,10 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     let mut wrong = Vec::new();
     let mut answered = 0;
     for (eps, big) in [
-        (emin, Tolerance::with_eps(emin).rounding_reach()),
-        (1e-11, Tolerance::with_eps(1e-11).rounding_reach()),
+        (emin, Tolerance::with_eps(emin).rounding_reach().get()),
+        (1e-11, Tolerance::with_eps(1e-11).rounding_reach().get()),
         (1e-9, 1e6),
-        (1e-9, Tolerance::with_eps(1e-9).rounding_reach()),
+        (1e-9, Tolerance::with_eps(1e-9).rounding_reach().get()),
     ] {
         let band = Band::new(eps, K * eps).unwrap();
         for arc_held in [false, true] {

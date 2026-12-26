@@ -22,13 +22,18 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    EntityKind,
     Formula,
     LoftMatch,
     LoftStrutEnd,
+    NamePat,
     Node,
     Open,
     Piece,
     Role,
+    SegPat,
+    SegTag,
+    Selector,
     Start,
     StationMove,
     circle,
@@ -305,6 +310,31 @@ class TestLoftMatch(unittest.TestCase):
             self.doc.insert(self.loft(LoftMatch.struts([(s, None) for s in undrawn])))
         self.assertEqual(caught.exception.inner_variant, "strut_undrawn")
         self.assertEqual(caught.exception.index, 5)
+
+    def test_a_rectangle_wraps_to_a_circle(self):
+        # Broken by a binding that lists struts for `wrap`, or that writes
+        # another match.
+        loft = self.doc.insert(self.loft(LoftMatch.wrap()))
+        self.assertEqual(self.doc.strut_ids(loft), [])
+        volume = pinned(evaluate(self.doc).value(loft).body()).volume
+        want = 10.0 * (200.0 / 3.0 + 60.0 * 5.0 / 6.0 + math.pi * 25.0 / 3.0)
+        self.assertLess(abs(volume - want), 1e-6 * want)
+        self.assertEqual(LoftMatch.wrap(), LoftMatch.wrap())
+        self.assertNotEqual(LoftMatch.wrap(), LoftMatch.in_order())
+        self.assertEqual(repr(LoftMatch.wrap()), "LoftMatch.wrap()")
+
+        # A part between two struts is one a pattern can ask for.
+        walls = [SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.Between)]
+        past = Selector.of(NamePat.of_kind(EntityKind.Face).path(walls))
+        found = evaluate(self.doc).select(loft, past)
+        self.assertEqual(len(found), 6, "a side that meets an arc within it, and the cones beside it")
+
+        ell = [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)]
+        bent = self.doc.insert(Node.polygon([(x * m, y * m) for x, y in ell]))
+        loft = self.doc.insert(Node.loft(self.base, [(bent, up(1.0))], LoftMatch.wrap(), Formula.count(1)))
+        with self.assertRaises(pncad.EvaluationError) as caught:
+            evaluate(self.doc).value(loft)
+        self.assertEqual((caught.exception.kind, caught.exception.inner_kind), ("skin", "wrap_not_convex"))
 
     def test_a_piece_an_edit_takes_strands_its_strut(self):
         # Broken by a report that looks only for a step that is gone: a

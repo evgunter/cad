@@ -54,7 +54,7 @@ fn at_a_small_k_a_cone_joint_near_the_axis_has_no_room() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let at = |d: f64| Point3::new(d, 0.0, d / alpha.tan());
     assert!(!room(&cone, at(4.0 * EPS)), "4ε from the axis: no room");

@@ -1,13 +1,14 @@
 //! A line placed by measured feet leaves its door only with its row's
 //! certificate (`geom_brep::FittedLaneOf::admit_line`): one that holds at
 //! the probe's three points and not between them passes to the next
-//! candidate, and in the end to the general image. And picking in three
+//! candidate, and in the end to the general image, and one its
+//! certificate does not decide passes on too. And picking in three
 //! ladders answers, and probes, as one ladder over the same candidates.
 //!
 //! The fixture is the triangle lamina `(0, 0) → (1, 0) → (1, 1)` on a flat
 //! chart `S(u, v) = (2u, g(v), 0)`, whose moving map
-//! `g(v) = v + v(v − 1/4)(v − 1)` is the identity at `0`, `1/4` and `1`, the
-//! probe's three stations, and 1/16 m off it at the middle. The edge
+//! `g(v) = v + k·v(v − 1/4)(v − 1)` is the identity at `0`, `1/4` and `1`, the
+//! probe's three stations, and `k/16` m off it at the middle. The edge
 //! `(1, 0) → (1, 1)` lies on the interior column `u = 1/2`, which only the
 //! two ends' feet place.
 
@@ -103,9 +104,10 @@ fn bezier_chart<T: AtRestPolicy>((du, dv): (usize, usize), poles: &[(f64, f64)])
     ))
 }
 
-/// The lamina, and the half of its edge on the column `u = 1/2`.
-fn on_a_bent_column<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey) {
-    let bent = [0.0, 5.0 / 12.0, 5.0 / 12.0, 1.0];
+/// The lamina, and the half of its edge on the column `u = 1/2`: the
+/// module's chart, its moving map `v + bend·v(v − 1/4)(v − 1)`.
+fn on_a_bent_column<T: AtRestPolicy>(bend: f64) -> (Body<T>, HalfEdgeKey) {
+    let bent = [0.0, 1.0 / 3.0 + bend / 12.0, 2.0 / 3.0 - bend / 4.0, 1.0];
     let poles: Vec<_> = [0.0, 2.0]
         .into_iter()
         .flat_map(|x| bent.map(|y| (x, y)))
@@ -162,7 +164,7 @@ fn a_stated_map_at_a_foot_leads_the_closed_form() {
                 wrap: false,
                 declared: None,
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -193,7 +195,7 @@ fn a_stated_map_at_a_foot_leads_the_closed_form() {
 /// The seam's dihedral then reads its witness on that image, and charges
 /// it as the fit it is.
 fn a_line_off_its_carrier_between_the_probed_points_gives_way<T: AtRestPolicy>() {
-    let (body, half) = on_a_bent_column::<T>();
+    let (body, half) = on_a_bent_column::<T>(1.0);
     let band = Band::linear(Tol::witness()).unwrap();
     let (carrier, t0, t1) = super::half_edge_carrier(&body, half).unwrap();
     let surface = super::half_edge_surface(&body, half).unwrap();
@@ -257,6 +259,60 @@ fn a_line_off_its_carrier_between_the_probed_points_gives_way_at_f64() {
 #[test]
 fn a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval() {
     a_line_off_its_carrier_between_the_probed_points_gives_way::<Interval>();
+}
+
+/// **A line its certificate does not decide passes on, as one its probe
+/// does not decide** (D3). The column bent so little that its miss is
+/// under the band's zero everywhere while the certificate's bound on it,
+/// the control hull's quarter of the bend, is in band: the probe takes
+/// the line, its certificate refuses it in band, and the edge takes its
+/// general image, which has a certificate of its own.
+fn a_line_its_certificate_does_not_decide_passes_on<T: AtRestPolicy>() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (body, half) = on_a_bent_column::<T>(8.0 * band.zero());
+    let (carrier, t0, t1) = super::half_edge_carrier(&body, half).unwrap();
+    let surface = super::half_edge_surface(&body, half).unwrap();
+    let column = || Pcurve::iso_column(T::from_f64(0.5), (T::zero(), T::one()), (t0, t1));
+    let probed = geom_brep::probe_pick(
+        PcurveMintRead::SeamColumn,
+        &carrier,
+        (t0, t1 - t0),
+        &surface,
+        band,
+        [column()],
+    );
+    assert!(
+        matches!(probed, Ok(Some(_))),
+        "the probe takes it: {probed:?}"
+    );
+    let refused = geom_brep::PcurveCache::certify(column(), t0, t1, &carrier, &surface, band);
+    let Err(geom_brep::PcurveCertifyError::Escalated { check, cause, .. }) = &refused else {
+        panic!("its certificate does not decide: {refused:?}");
+    };
+    assert_eq!(
+        (*check, cause.predicate),
+        (
+            geom_brep::PcurveCheck::Envelope,
+            Some(geom_brep::EnvelopeRead::Envelope.erased())
+        ),
+        "{refused:?}"
+    );
+
+    let got = super::derived_pcurve_of(&body, half, band);
+    let Ok(ChartImage::Certified(row)) = &got else {
+        panic!("the edge's image comes with its certificate: {got:?}");
+    };
+    assert!(matches!(row.pcurve(), Pcurve::Fitted(_)), "{row:?}");
+}
+
+#[test]
+fn a_line_its_certificate_does_not_decide_passes_on_at_f64() {
+    a_line_its_certificate_does_not_decide_passes_on::<f64>();
+}
+
+#[test]
+fn a_line_its_certificate_does_not_decide_passes_on_at_interval() {
+    a_line_its_certificate_does_not_decide_passes_on::<Interval>();
 }
 
 /// The iso column at `x` on a unit flat chart under the line `x = 0`,

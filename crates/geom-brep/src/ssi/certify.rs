@@ -151,7 +151,7 @@ use crate::carrier_net::SpanParam;
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
-use geom_core::k_stats::straddle;
+use geom_core::k_stats::{Miss, decide_miss, straddle};
 
 use super::enclose::{
     Box3, ChartMargin, ChartPhi, Clearance, NurbsBoxes, UvWindow, chart_transverse_margin,
@@ -658,16 +658,16 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         worst = worst.max(floor);
         let decided =
             crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
-        if locatable(&decided) {
+        if miss_locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
                 at.spans.extend(read.uncleared.iter().copied());
             }
         }
-        limb_verdict(
+        miss_verdict(
             SsiLimb::OnLocus,
             decided.map_err(Escalation::erased),
-            || RefusedResidual::Floor(floor),
+            floor,
             at,
         )?;
     }
@@ -681,27 +681,22 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
         Offset::Miss { floor, bound } => {
-            let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
+            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
-            limb_verdict(
+            miss_verdict(
                 arm.value_limb,
                 decided.map_err(Escalation::erased),
-                || RefusedResidual::Floor(floor),
+                floor,
                 at,
             )?;
             bound.map_err(offset_refusal)?
         }
     };
-    let decided = decide_reported(arm.sup, Margin::<T>::bound(sup), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::at_most(sup), band);
     if locatable(&decided) {
         at.spans.extend(read.uncleared.iter().copied());
     }
-    limb_verdict(
-        arm.sup_limb,
-        decided.map_err(Escalation::erased),
-        || RefusedResidual::Over(upper),
-        at,
-    )?;
+    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), upper, at)?;
     Ok((worst, sup))
 }
 
@@ -1049,6 +1044,52 @@ fn limb_verdict(
             }
             Err(SsiError::CertificateEscalated { limb, cause })
         }
+    }
+}
+
+/// A limb's verdict on a floor under its residual: the refusal that a shown
+/// miss is ([`RefusedResidual::Floor`]), and none where the floor shows none.
+fn miss_verdict(
+    limb: SsiLimb,
+    decided: Result<Miss, Indeterminate>,
+    floor: f64,
+    at: &mut Refused,
+) -> Result<(), SsiError> {
+    let decided = match decided {
+        Ok(Miss::NotShown) => return Ok(()),
+        Ok(Miss::Shown(margin)) => Ok(Decided {
+            sign: Sign::Positive,
+            margin,
+        }),
+        Err(cause) => Err(cause),
+    };
+    limb_verdict(limb, decided, || RefusedResidual::Floor(floor), at)
+}
+
+/// A limb's verdict on an upper bound on its residual
+/// ([`Margin::at_most`]), which shows no miss: `Ok` where it is zero to
+/// tolerance, and otherwise undecided. Past the band, what refinement
+/// drives down is the bound ([`RefusedResidual::Over`]).
+fn bound_verdict(
+    limb: SsiLimb,
+    decided: Result<Decided, Indeterminate>,
+    bound: f64,
+    at: &mut Refused,
+) -> Result<(), SsiError> {
+    let past = matches!(&decided, Err(cause) if cause.edge_reach().above);
+    let verdict = limb_verdict(limb, decided, || RefusedResidual::Over(bound), at);
+    if past && let Some(refusal) = at.refusal.as_mut() {
+        refusal.residual = RefusedResidual::Over(bound);
+    }
+    verdict
+}
+
+/// Whether a floor's answer is a refusal refinement can locate, as
+/// [`locatable`] says of a limb's residual.
+fn miss_locatable<D: Decision>(decided: &Result<Miss, Escalation<D>>) -> bool {
+    match decided {
+        Ok(miss) => matches!(miss, Miss::Shown(_)),
+        Err(cause) => !cause.source().margin.is_invalid(),
     }
 }
 
@@ -1453,7 +1494,7 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// The bounds are `f64`s, decided at the caller's scalar as bounds
-/// ([`Margin::bound`]).
+/// ([`Margin::at_most`], [`Margin::floor`]).
 pub(crate) fn hull_limb<T: Decide>(
     arm: &HullArm,
     stopped: Subdivided,
@@ -1464,13 +1505,13 @@ pub(crate) fn hull_limb<T: Decide>(
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
-            let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
+            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
             hull.uncleared(band, &mut at.spans);
-            limb_verdict(
+            miss_verdict(
                 arm.value_limb,
                 decided.map_err(Escalation::erased),
-                || RefusedResidual::Floor(floor),
+                floor,
                 at,
             )?;
             hull
@@ -1483,16 +1524,11 @@ pub(crate) fn hull_limb<T: Decide>(
             Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach),
         )
     };
-    let decided = decide_reported(arm.sup, Margin::<T>::bound(bound), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::at_most(bound), band);
     if locatable(&decided) {
         hull.uncleared(band, &mut at.spans);
     }
-    limb_verdict(
-        arm.sup_limb,
-        decided.map_err(Escalation::erased),
-        || RefusedResidual::Over(bound),
-        at,
-    )?;
+    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), bound, at)?;
     Ok(bound)
 }
 
@@ -1669,8 +1705,8 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// # Errors
 ///
-/// [`SsiError::CertificateLimb`] for an escape past the band, and its
-/// escalation for one in it.
+/// [`SsiError::CertificateEscalated`] for an escape that is not zero to
+/// tolerance: the bound does not show that the image leaves the rectangle.
 pub(crate) fn chart_domain_limb<T: Decide>(
     escape: &ChartEscape,
     arm: &HullArm,
@@ -1683,7 +1719,7 @@ pub(crate) fn chart_domain_limb<T: Decide>(
     }
     let decided = decide_reported(
         SectionLimbRead::ChartDomain,
-        Margin::<T>::bound(reach),
+        Margin::<T>::at_most(reach),
         band,
     );
     if locatable(&decided) {
@@ -1694,17 +1730,13 @@ pub(crate) fn chart_domain_limb<T: Decide>(
                 .map(|e| RefusedSpan { lo: e.lo, hi: e.hi }),
         );
     }
-    limb_verdict(
-        arm.sup_limb,
-        decided.map_err(Escalation::erased),
-        || RefusedResidual::Over(reach),
-        at,
-    )
-    .inspect_err(|_| {
-        if let Some(refusal) = at.refusal.as_mut() {
-            refusal.rectangle = true;
-        }
-    })?;
+    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), reach, at).inspect_err(
+        |_| {
+            if let Some(refusal) = at.refusal.as_mut() {
+                refusal.rectangle = true;
+            }
+        },
+    )?;
     Ok(reach)
 }
 
@@ -1891,7 +1923,7 @@ impl SpanRows {
     }
 }
 
-/// **The work bound of limb 3's cover, per box of the carrier's first
+/// **How much limb 3's cover may halve, per box of the carrier's first
 /// reading** (`geom_core::descent`'s cumulative budget, in boxes halved over
 /// every round of one rung's cover). A box all of whose parts stay no
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
@@ -1903,7 +1935,7 @@ impl SpanRows {
 // work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_PER_BOX: usize = 16;
 
-/// The least the cover's work bound is, in boxes halved: a short chain
+/// The least that the cover may halve, in boxes: a short chain
 /// follows one near-tangent box down as far as a long one does.
 ///
 /// A short chain that spends it leaves its rung unproved, and the climb
@@ -3471,7 +3503,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii or half-angle (exact), and the `f64` residual the
+/// form), its radii or slope (exact), and the `f64` residual the
 /// boundary pass's settling reads: that pass re-poses the midpoint surface
 /// about its crossing's anchor and reads [`crate::implicit_residual`] on
 /// it, for a seed it then holds to a tolerance.
@@ -3550,9 +3582,9 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Cone { half_angle, .. } => Surface::Cone {
+        Surface::Cone { slope, .. } => Surface::Cone {
             frame: mid,
-            half_angle: half_angle
+            slope: slope
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
@@ -3747,7 +3779,8 @@ pub enum OneArcRefusal {
         half: f64,
         /// The node the end is at: a cone's apex, or a crossing tangency,
         /// whose cube's claim is the Krawczyk operator's on the pair's
-        /// tangency system (`super::crossing`).
+        /// tangency system (`super::crossing`), or one that it could not
+        /// say was there.
         node: CubeNode,
     },
 }
@@ -3786,13 +3819,18 @@ impl core::fmt::Display for OneArcRefusal {
                 );
             }
             Self::NodeUnclaimed { end, half, node } => {
-                let (end, node) = (
-                    if *end == 0 { "start" } else { "end" },
-                    match node {
-                        CubeNode::Apex => "a cone's apex on the partner",
-                        CubeNode::Crossing => "a crossing tangency of the pair",
-                    },
-                );
+                let end = if *end == 0 { "start" } else { "end" };
+                let node = match node {
+                    CubeNode::Apex => "a cone's apex on the partner",
+                    CubeNode::Crossing => "a crossing tangency of the pair",
+                    CubeNode::CrossingUnread => {
+                        return write!(
+                            f,
+                            "whether the pair has a crossing tangency at the chain's {end} is not \
+                             read, so no cube about it, up to {half:e} m across half, ends the tube"
+                        );
+                    }
+                };
                 return write!(
                     f,
                     "the chain's {end} is at {node}, and no cube about it up to {half:e} m \
@@ -5127,6 +5165,9 @@ pub enum CubeNode {
     /// A crossing tangency: the two surfaces tangent at a point where the
     /// section's arcs cross.
     Crossing,
+    /// Where the pair may have a crossing tangency: the reading of the box
+    /// about the end neither proves one nor excludes it.
+    CrossingUnread,
 }
 
 /// **What an ℝ³ chain's end reads at a node** ([`cube_ends`]).
@@ -5162,9 +5203,10 @@ impl CubeEnd {
 ///   how far a node is looked for, and measure nothing. The node is a cone
 ///   operand's apex where the partner's value there is decided zero in
 ///   metres (`SectionLimbRead::ApexOnPartner`): the apex lies on both
-///   surfaces. Or, of two quadrics one of them a cone, it is the pair's one
-///   tangency in the cube of that reach about the end, on the partner and a
-///   node ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
+///   surfaces. Or, of two surfaces the tangency system reads, one of them a
+///   cone or a torus, it is the pair's one tangency in the cube of that
+///   reach about the end, on the partner and a node
+///   ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system,
 ///   read at the farthest of the box it is contracted to. The box counts
 ///   against ε (at 1e-12 it takes 0.19 ε at unit size, and more than ε at a
@@ -5176,7 +5218,7 @@ impl CubeEnd {
 ///   that near the apex is not told apart from it. Where that cube's
 ///   reading is not made (no zero isolated, or one whose partner value or
 ///   kind is not decided) the end may be at a crossing the reading cannot
-///   claim, and it is [`CubeEnd::Unclaimed`], naming the crossing; where it
+///   claim, and it is [`CubeEnd::Unclaimed`], naming a crossing unread; where it
 ///   is decided no node (no tangency, a critical point decided off the
 ///   partner, a touch) or a gradient vanishes there, the end is an arc's.
 /// - **The cube is the node's:** the cube about the end holds the end
@@ -5263,8 +5305,10 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             )
         })
     };
-    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
-        && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
+    let crossings = [s1, s2].iter().all(|s| super::crossing::has_form(*s))
+        && [s1, s2]
+            .iter()
+            .any(|s| matches!(s, Surface::Cone { .. } | Surface::Torus { .. }));
     let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
@@ -5298,13 +5342,14 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                         (CubeNode::Crossing, Some(zero))
                     }
                     Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
-                        (CubeNode::Crossing, None)
+                        (CubeNode::CrossingUnread, None)
                     }
                     Reading::Node(_)
                     | Reading::Touch
-                    | Reading::Refused(
-                        R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
-                    ) => return CubeEnd::Arc,
+                    | Reading::Refused(R::NoForm | R::NoGradient | R::NoTangency | R::OffPartner) =>
+                    {
+                        return CubeEnd::Arc;
+                    }
                 }
             }
         };
@@ -5386,7 +5431,7 @@ fn tube_transversality<T: Decide>(
         if x.is_infinite() {
             decide_reported(
                 SectionLimbRead::TubeTransversalityStraddleEnd,
-                Margin::<f64>::bound(x),
+                Margin::<f64>::of(x),
                 band,
             )
         } else {
@@ -8142,7 +8187,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -8646,7 +8691,7 @@ mod tests {
         let err = chart_domain_limb::<f64>(&escape, &CHART_HULL, band, &mut at)
             .expect_err("an escape past the band refuses");
         assert!(
-            matches!(err, SsiError::CertificateLimb { .. }),
+            matches!(&err, SsiError::CertificateEscalated { cause, .. } if cause.edge_reach().above),
             "past the band: {err:?}"
         );
         assert!(
@@ -8791,7 +8836,7 @@ mod tests {
         ]);
         let (read, at) = hold_to_rectangle(&both, (0.0, 1.0), &tube);
         assert!(
-            matches!(read, Err(SsiError::CertificateLimb { .. })),
+            matches!(&read, Err(SsiError::CertificateEscalated { cause, .. }) if cause.edge_reach().above),
             "the open channel's escape refuses: {read:?}"
         );
         assert!(at.refusal.is_some(), "the refusal is recorded");
@@ -8982,14 +9027,12 @@ mod tests {
             );
             let held = match &got {
                 Err(SsiError::CertificateEscalated { limb, cause }) => {
+                    let ends = MarginDiag::diagnostic_f64_for_error_text(cause.margin);
                     *limb == SsiLimb::HullSupChart
                         && cause.predicate
                             == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
-                }
-                Err(SsiError::CertificateLimb { limb, margin }) => {
-                    let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
-                    *limb == SsiLimb::HullSupChart
-                        && matches!(reach, ErrorTextReading::Value(r) if r >= d && r < 1.01 * d)
+                        && matches!(ends, ErrorTextReading::Enclosure { hi, .. }
+                            if hi >= d && hi < 1.01 * d)
                 }
                 _ => false,
             };
@@ -9006,8 +9049,8 @@ mod tests {
 
     /// **Limb 2's bound escalates at `Interval` with its margin as an
     /// enclosure** (4553's second review, MINOR-B): in band, the
-    /// escalation names the arm's bound predicate and carries the bound
-    /// as an `Interval`, both ends the bound's own bits, and the error
+    /// escalation names the arm's bound predicate and carries the two ends
+    /// of what the bound shows, zero and the bound's own bits, and the error
     /// text renders an enclosure. Red if the margin is flattened to one
     /// `f64` (`Margin::of(hull.sup)`), which reads and renders as a
     /// value. Driven at `hull_limb` itself: on the analytic pair the
@@ -9054,8 +9097,8 @@ mod tests {
             };
             assert_eq!(
                 (lo.to_bits(), hi.to_bits()),
-                (sup.to_bits(), sup.to_bits()),
-                "{}: the escalation must carry the bound's own ends",
+                (0.0_f64.to_bits(), sup.to_bits()),
+                "{}: the escalation must carry the bound's two ends",
                 arm.sup.erased()
             );
             let shown = err.to_string();
@@ -9535,7 +9578,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
@@ -9565,7 +9608,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);
@@ -9900,7 +9943,7 @@ mod node_cube_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let plane = |x: f64| Surface::Plane {
             frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
@@ -9976,7 +10019,7 @@ mod node_cube_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
@@ -10031,7 +10074,7 @@ mod node_cube_rows {
             cube_ends(&base, (&cone, &near), (band, 1.0)),
             [
                 CubeEnd::Arc,
-                CubeEnd::Unclaimed(super::CubeNode::Crossing, widest)
+                CubeEnd::Unclaimed(super::CubeNode::CrossingUnread, widest)
             ],
             "against a rod whose crossing stands in the band off the cone"
         );
@@ -10073,7 +10116,7 @@ mod node_cube_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let round = |origin: Point3<f64>, axis: Vec3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),

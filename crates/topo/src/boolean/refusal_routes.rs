@@ -1759,7 +1759,6 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
-    use crate::boolean::face_reading::FaceReadingRead;
     use crate::boolean::{BooleanError, Operand, PoisonedDatum};
     use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
@@ -2035,7 +2034,10 @@ pub(in crate::boolean) mod tests {
                     .to_vec()
                 }
                 BooleanDecisionKind::Census => [
-                    crate::CensusDecision::Touch,
+                    crate::CensusDecision::Touch {
+                        a: crate::EntityId::Edge(EdgeKey::default()),
+                        b: crate::EntityId::Face(crate::entity::FaceKey::default()),
+                    },
                     crate::CensusDecision::FacesTouch,
                     crate::CensusDecision::RegionsOverlap,
                 ]
@@ -2676,7 +2678,7 @@ pub(in crate::boolean) mod tests {
             v != 0.0
                 && match passes {
                     SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
-                    SizedPass::Negative => v < 0.0,
+                    SizedPass::Negative | SizedPass::NonPositive => v < 0.0,
                     SizedPass::NonZero | SizedPass::AnySign => true,
                     SizedPass::Zero => false,
                 }
@@ -4262,25 +4264,19 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// A junction end's two raised readings, and two touching sheets'
-    /// parting, each ask the question their own name states.
+    /// A junction end's side, and two touching sheets' parting, each ask
+    /// the question their own name states.
     #[test]
     fn a_junction_end_and_a_touch_raise_under_their_own_questions() {
         use crate::{JunctionRead, TouchSheetsRead};
         let b = band();
         let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
-        for (reading, question) in [
-            (JunctionRead::OnRim, BooleanDecision::JunctionEndOnRim),
-            (JunctionRead::Side, BooleanDecision::JunctionEndSide),
-        ] {
-            let escalation =
-                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
-            assert_eq!(
-                BooleanError::from(escalation).escalated(),
-                Some((question, escalation.erased())),
-                "{reading:?}"
-            );
-        }
+        let side = crate::validate::decide(JunctionRead::Side, mid, b)
+            .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::from(side).escalated(),
+            Some((BooleanDecision::JunctionEndSide, side.erased()))
+        );
         for reading in [TouchSheetsRead::Part, TouchSheetsRead::Straddle] {
             let escalation =
                 crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
@@ -4553,7 +4549,6 @@ pub(in crate::boolean) mod tests {
             geom_brep::StoredRootRead::SplineFaceOn.erased(),
             geom_brep::StoredRootRead::ConicBracket.erased(),
             geom_brep::LiftRead::Slope.erased(),
-            FaceReadingRead::RunBoxApart.erased(),
         ] {
             let words = super::super::decision_words(name);
             assert!(
