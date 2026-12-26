@@ -52,10 +52,9 @@ touch, or a pierce, with its own site. An edge that does not hold `p` and is
 not clear of it by more than the band leaves the face no such radius, and the
 touch keeps the cause that the pieces gave.
 
-*Not yet*: a ray fixed by an edge some tens of ε long is read against a face a
-metre out, where its direction is known to no better than the band. So a
-sound touch by so short an edge, or on so narrow a ledge, can be left
-undecided
+*Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part
+in a touch, its rays are read against faces a metre out, and a sound touch can
+be left undecided
 (`work/censusread/a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided.md`).
 
 ## First order: the tangent cone (`rest::first_order`)

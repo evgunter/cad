@@ -7098,58 +7098,55 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
     let Some(lever) = edges.iter().map(|e| e.len).reduce(T::max) else {
         return Ok(false);
     };
-    // Every sheet with its direction away from the line, a unit one square to
-    // it; `None` where a wedge's side does not read, so its sheets have none.
-    let sheets = || -> Result<Option<Vec<(Option<&FaceGeo<T>>, Vec3<T>)>>, TouchUnread> {
-        let mut sheets = Vec::new();
-        for e in edges {
-            match wedge(body, &EdgeAt::line(e), at, band) {
-                Ok(w) => sheets.extend([
-                    (planar_face(geo, e.f_plus), w.own),
-                    (planar_face(geo, e.f_minus), w.next),
-                ]),
-                Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => return Ok(None),
-                Err(WedgeRefusal::Unread(_, why)) => return Err(why),
+    // Whether both sheets of a pair run as far from the line through `at` as
+    // the edge is long, each along its direction, a unit one square to the
+    // line: read from below, over its face's vertices, exact on a polygon.
+    let both_reach = |sheets: [(Option<&FaceGeo<T>>, Vec3<T>); 2]| {
+        for (face, sheet) in sheets {
+            let Some(face) = face else {
+                return Ok(Sign::Negative);
+            };
+            let corners = face.boundary.iter().filter_map(|v| geo.vmap.get(v));
+            let run = corners.fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)));
+            let margin = Margin::of(run - lever);
+            match decide(CensusRead::SheetRun, margin, band) {
+                Ok(Sign::Negative) => return Ok(Sign::Negative),
+                Ok(_) => {}
+                Err(why) => {
+                    let (ending, report) = (why.into(), ());
+                    return Err(Ended { ending, report });
+                }
             }
         }
-        if let Some(face) = face {
-            let ray = face.normal.cross(edges[0].dir.get()).normalize();
-            sheets.extend([(Some(face), ray), (Some(face), -ray)]);
-        }
-        Ok(Some(sheets))
-    };
-    // Whether a sheet runs as far as the edge: read from below, over its
-    // face's vertices, exact on a polygon.
-    let reaches = |&(face, sheet): &(Option<&FaceGeo<T>>, Vec3<T>)| {
-        let Some(face) = face else {
-            return Ok(false);
-        };
-        let run = face
-            .boundary
-            .iter()
-            .filter_map(|v| geo.vmap.get(v))
-            .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)));
-        let margin = Margin::of(run - lever);
-        Ok::<_, AttemptEnd>(decide(CensusRead::SheetRun, margin, band)? != Sign::Negative)
+        Ok(Sign::Positive)
     };
     // The touch analysis can be asked at any member of a box, so it is what
     // an undecided comparison leaves.
     let read = k_stats::read_in_turn(CensusRead::WedgesAlone, [true, false], |compare| {
-        let alone = if compare {
-            match sheets()? {
-                Some(sheets) => sheets
-                    .iter()
-                    .try_fold(true, |all, sheet| Ok(all && reaches(sheet)?)),
-                None => Err(AttemptEnd::Unread),
+        if !compare {
+            return Ok(Ok(Sign::Negative));
+        }
+        for e in edges {
+            let sheets = match wedge(body, &EdgeAt::line(e), at, band) {
+                Ok(w) => [
+                    (planar_face(geo, e.f_plus), w.own),
+                    (planar_face(geo, e.f_minus), w.next),
+                ],
+                Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => {
+                    let (ending, report) = (AttemptEnd::Unread, ());
+                    return Ok(Err(Ended { ending, report }));
+                }
+                Err(WedgeRefusal::Unread(_, why)) => return Err(why),
+            };
+            let read = both_reach(sheets);
+            if !matches!(read, Ok(Sign::Positive)) {
+                return Ok(read);
             }
-        } else {
-            Ok(false)
-        };
-        Ok(match alone {
-            Ok(true) => Ok(Sign::Positive),
-            Ok(false) => Ok(Sign::Negative),
-            Err(ending) => Err(Ended { ending, report: () }),
-        })
+        }
+        Ok(face.map_or(Ok(Sign::Positive), |face| {
+            let ray = face.normal.cross(edges[0].dir.get()).normalize();
+            both_reach([(Some(face), ray), (Some(face), -ray)])
+        }))
     })?;
     Ok(matches!(read, Ok(Sign::Positive)))
 }
@@ -13347,8 +13344,8 @@ enum VouchedBy {
     /// solids meet. The touch owes its reading.
     Owed,
     /// A record or a confirmed pair, which is all that says this touch
-    /// ([`Recorded::Vouched`]), or records alone. The touch owes its reading too, but where a curved
-    /// face or edge takes part that no reading reaches
+    /// ([`Recorded::Vouched`]), or records alone. The touch owes its reading
+    /// too, but where a curved face or edge takes part that no reading reaches
     /// ([`TouchUnread::curved_unread`]). *Not yet*: such a touch is held on
     /// its record
     /// (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).

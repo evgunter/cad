@@ -529,12 +529,14 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     ),
 ];
 
-/// The poses whose two unions the gate refuses, by ε: the prism's face and
-/// the cube's lean apart by the zero band exactly (`|d| = ε`), and the
-/// union touches itself where they meet, at the recorded corner `(2, 1, 0)`.
-/// No reading of the sides decides there, and a tie the gate cannot read
-/// refuses, naming it (`[topology.tiers]`). A pose tilted past the band
-/// builds.
+/// The poses of [`GERM_WITNESSES`] whose two unions the gate refuses, by ε:
+/// the prism's face and the cube's lean apart by no more than the zero band,
+/// and the union touches itself where they meet, at the recorded corner
+/// `(2, 1, 0)`. No reading of the sides decides there, and a tie the gate
+/// cannot read refuses, naming it (`[topology.tiers]`). These two lean by the
+/// band exactly (`|d| = ε`), and are two of a wider class: prisms with a
+/// reflex corner against the cube, at half the band as at the whole of it. A
+/// pose tilted past the band builds.
 const UNIONS_WITH_A_TIE_IN_BAND: [(f64, Pose); 2] = [
     (1e-9, ("Lbot", 0, 12.0, -1e-9)),
     (1e-6, ("Lbot", 0, 12.0, -1e-6)),
