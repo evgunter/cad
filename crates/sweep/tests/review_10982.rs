@@ -767,3 +767,40 @@ fn review_turned_d_section() {
         }
     }
 }
+
+/// Two edges the head reads no run of, with the read added (30, 31).
+#[test]
+fn review_unread_runs() {
+    for (d, t) in [(0.0045, 0.0006), (0.0055, 0.0015), (0.0055, 0.0018), (0.0065, 0.003)] {
+        let b = round(&finished("b", block::<f64>(0.06, d, 0.03, tol()), tol()), 0.004, |p, q| {
+            p.z.abs() + q.z.abs() < 1e-9 && !((p.y - d).abs() < 1e-9 && (q.y - d).abs() < 1e-9)
+        });
+        for m in [0, 30] {
+            let e = as_mutant(m, || shelled(&b, t, &[]).map(|_| ()));
+            println!("three rounds, {d} deep, t={t}, probe {m}: {}", e.map_or_else(|e| format!("{} about [{}] {e}", name_of(&e), about(&b, &e)), |_| "builds".into()));
+        }
+    }
+    let c = f64::to_radians(40.0);
+    let big = 2.0 * PI + c - f64::atan2(0.008, -0.006);
+    let vs = [([0.01 * c.cos() + 0.06, 0.01 * c.sin()], 0.0), ([0.064, 0.008], 0.0), ([0.054, 0.008], (big / 4.0).tan())];
+    let b = turned(&vs, Revolution::Partial(1.0));
+    for t in [0.0070, 0.0074, 0.0076, 0.0080, 0.0085] {
+        for m in [0, 20, 31] {
+            let e = as_mutant(m, || shelled(&b, t, &[]));
+            println!("turned D, t={t}, probe {m}: {}", match e {
+                Err(e) => format!("{} about [{}] {e}", name_of(&e), about(&b, &e)),
+                Ok(s) => {
+                    let mut lines = String::from("builds; cavity corners");
+                    for (_, p) in s.vertex_points() {
+                        let r = f64::hypot(p.x, p.z);
+                        if !b.vertex_points().any(|(_, q)| (q - p).norm() < 1e-9) { lines += &format!(" ({:.6}, {:.6})", r, p.y) }
+                    }
+                    lines += &format!("; geometric {:?}", topo::validate_geometric(&s, tol()).map_err(|e| e.len()));
+                    let none = topo::ContactRecords::default();
+                    lines += &format!("; pseudomanifold {:?}", topo::validate_pseudomanifold(&s, &none, tol()).map_err(|e| e.first().map(|e| e.to_string())));
+                    lines
+                }
+            });
+        }
+    }
+}

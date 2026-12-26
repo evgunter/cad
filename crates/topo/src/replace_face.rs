@@ -2746,6 +2746,14 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             // A transported edge whose corner a root placed ends there.
             let seeds = (plan.spec.param_start, plan.spec.param_end);
             read_ends(plan, &moved, Some(seeds), band, tol, T::spline_foot())?;
+            // REVIEW PROBE 30: the read that a derived edge gets, for a carried one.
+            if review_mutant() == 30 && turned_over(plan, band)? {
+                let at = |v| moved.get(&v).copied();
+                return Err(ReplaceFaceError::MovedCornersPass {
+                    edge: plan.edge,
+                    used_up: used_up(body, plan.edge, at, band),
+                });
+            }
         }
     }
     // ---- Decide: the apex window again, on the boundary as derived. ----

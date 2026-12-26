@@ -974,6 +974,22 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         {
             conic_arcs.push((edge, section.conic()));
         }
+        // REVIEW PROBE 31: an arc minted between its moved corners always runs
+        // forward; its chord against the old one's says whether they passed.
+        if arc_ends.is_some()
+            && crate::replace_face::review_mutant() == 31
+            && !matches!(
+                decide(
+                    OffsetAxialRead::EdgeWindow,
+                    Margin::of((p_end - p_start).dot((q_end - q_start).normalize())),
+                    band
+                ),
+                Ok(Sign::Positive)
+            )
+        {
+            let used_up = crate::replace_face::used_up(body, edge, point_at, band);
+            return Err(ReplaceFaceError::MovedCornersPass { edge, used_up });
+        }
         let (t0, t1) = match arc_ends {
             Some((lo, hi)) => (
                 end_agrees(&carrier, lo, p_start, edge, band)?,
