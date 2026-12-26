@@ -729,10 +729,10 @@ fn check_6_holds_a_lune_with_a_hole() {
     }
 }
 
-/// `on` in three faces: the lune over the azimuths 0 to 2 less a petal of its
-/// upper pole, first, the rest of the sheet, and the petal. The first's one
-/// loop passes the upper pole twice and the lower once.
-fn lune_less_a_petal(on: &Surface<f64>) -> Body<f64> {
+/// `on` in three faces, the lune over the azimuths 0 to 2 less a petal of its
+/// upper pole, the rest of the sheet, and the petal; and the first of them,
+/// whose one loop passes the upper pole twice and the lower once.
+fn lune_less_a_petal(on: &Surface<f64>) -> (Body<f64>, FaceKey) {
     let (tol, pole) = (Tol::witness(), pole_of(on));
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(on.eval(0.0, pole), FaceSense::ALONG).unwrap();
@@ -769,27 +769,49 @@ fn lune_less_a_petal(on: &Surface<f64>) -> Body<f64> {
     let back = meridian(on, key, 1.2, (foot, pole));
     body.mef(ends, back, on_it(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    body
+    let edges = |face: &FaceKey| {
+        let outer = body.get_face(*face).unwrap().outer;
+        let on_it = body.half_edges().filter(|(_, he)| he.parent_loop == outer);
+        on_it.count()
+    };
+    let lune = faces(&body).into_iter().find(|face| edges(face) == 5);
+    let lune = lune.unwrap();
+    (body, lune)
 }
 
-/// **A lone loop that passes both poles, one of them twice, is refused as
-/// unread, and is not said to encode no side**, on a lemon and an apple; and
-/// the refusal is true of it under either bit.
+/// **A lone loop that passes both poles, one of them twice, encodes a side**,
+/// and is not passed as one that encodes none. On a sheet the closed form
+/// reads it: as built nothing is said, and turned it is named. On a ball no
+/// reader does, and it is refused as unread under either bit.
 ///
 /// *Breaks if* a loop that passes each pole at least once is taken for one
 /// that passes each just once, which passes with its bit unheld.
 #[test]
-fn a_loop_twice_at_a_pole_is_refused_as_unread() {
-    let [_, lemon, apple, _] = with_two_poles();
-    for on in [lemon, apple] {
-        let body = lune_less_a_petal(&on);
-        let first = faces(&body)[0];
-        let turned = body.flipped_face_sense_for_tests(first, Tol::witness());
-        for body in [&body, &turned.unwrap()] {
-            let found = check_6(body);
+fn a_loop_twice_at_a_pole_encodes_a_side() {
+    for on in &with_two_poles() {
+        let (body, lune) = lune_less_a_petal(on);
+        let said = |body: &Body<f64>| {
+            let of_it = check_6(body).into_iter().filter(|e| match e {
+                ValidationError::CurvedSenseInverted { face }
+                | ValidationError::CurvedSideUnread { face, .. } => *face == lune,
+                _ => false,
+            });
+            of_it.collect::<Vec<_>>()
+        };
+        let turned = body.flipped_face_sense_for_tests(lune, Tol::witness());
+        let (built, turned) = (said(&body), said(&turned.unwrap()));
+        if matches!(on, Surface::Sphere { .. }) {
             let why = CurvedSideWhy::BothPoles;
-            let unread = ValidationError::CurvedSideUnread { face: first, why };
-            assert!(found.contains(&unread), "{on:?}: {found:?}");
+            let unread = ValidationError::CurvedSideUnread { face: lune, why };
+            assert_eq!(built, [unread]);
+            assert!(
+                matches!(turned[..], [ValidationError::CurvedSideUnread { .. }]),
+                "{turned:?}"
+            );
+        } else {
+            assert_eq!(built, [], "{on:?}");
+            let named = ValidationError::CurvedSenseInverted { face: lune };
+            assert_eq!(turned, [named], "{on:?}");
         }
     }
 }
@@ -836,46 +858,37 @@ fn a_boxs_hull_holds_the_chart_over_it() {
 }
 
 /// **A stretch's box holds the points that it runs between**, to the last
-/// bit, where the image's own box over it does not.
+/// bit, on each kind of image that these charts store.
 ///
-/// *Breaks if* the box is the image's alone: a ray through a point that two
-/// stretches share then meets both of them, or neither.
+/// *Breaks if* an end falls outside: a ray through a point that two stretches
+/// share then meets both of them, or neither, and the side read is wrong.
 #[test]
 fn a_stretchs_box_holds_its_ends_to_the_last_bit() {
     use super::{Drawn, Image, Part, Stretch};
-    let mut outside = 0;
-    for on in [On::Cylinder, On::Cone, On::Sphere] {
-        let body = on.lens(0.02);
+    let mut bodies: Vec<_> = [On::Cylinder, On::Cone, On::Sphere]
+        .map(|on| on.lens(0.02))
+        .into();
+    bodies.push(band_between_two_caps());
+    bodies.extend(with_two_poles().map(|on| holed_lune(&on, [0.3; 2], false)));
+    for body in &bodies {
         for (key, _) in body.half_edges() {
-            let Some(pcurve) = body.pcurve(key).map(|stored| stored.pcurve().clone()) else {
-                continue;
+            let stored = body.pcurve(key).unwrap();
+            let image = Image {
+                pcurve: stored.pcurve().clone(),
+                span: stored.params(),
             };
-            let span = body.pcurve(key).unwrap().params();
-            let image = std::sync::Arc::new(Image { pcurve, span });
-            let mut stretches = vec![Drawn::Image(std::sync::Arc::clone(&image), Part::WHOLE)];
-            for _ in 0..7 {
+            let mut stretches = vec![Drawn::Image(std::sync::Arc::new(image), Part::WHOLE)];
+            for _ in 0..6 {
                 let halves = stretches.iter().map(Stretch::halves);
                 stretches = halves.flat_map(|(a, b)| [a, b]).collect();
             }
             for stretch in &stretches {
-                let Drawn::Image(_, part) = stretch else {
-                    panic!("halves of an image are its own");
-                };
-                let [a, b] = part.cuts().map(|i| image.cut(i, part.n));
-                let own = image.pcurve.chart_box(a, b);
                 let held = stretch.bbox().unwrap();
                 for [u, v, _] in [stretch.first(), stretch.last()] {
                     let inside = |(lo, hi): (f64, f64), x: f64| lo <= x && x <= hi;
-                    assert!(
-                        inside(held.u, u) && inside(held.v, v),
-                        "{on:?}: {stretch:?}"
-                    );
-                    if !(inside((own.u_min, own.u_max), u) && inside((own.v_min, own.v_max), v)) {
-                        outside += 1;
-                    }
+                    assert!(inside(held.u, u) && inside(held.v, v), "{stretch:?}");
                 }
             }
         }
     }
-    assert!(outside > 0, "no end lies outside its image's own box");
 }
