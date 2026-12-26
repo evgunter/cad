@@ -8213,7 +8213,7 @@ mod end_at_rows {
             point: Point3::new(0.0, 0.0, 0.0),
             normal: Vec3::new(0.0, 0.0, 1.0),
             lines: [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
-            sides: NodeSides::Alternate(PairSide::First),
+            sides: super::NodeSides::Alternate(PairSide::First),
         }
     }
 

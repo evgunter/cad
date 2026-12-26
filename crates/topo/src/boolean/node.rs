@@ -33,7 +33,10 @@
 //! meridian they touch along, is listed as a node and is not minted. On
 //! an edge of both faces it is a point of a rim the glue door decided, and
 //! this pass leaves it to that door; inside a face it refuses
-//! ([`super::NodeWhy::Neutral`]).
+//! ([`super::NodeWhy::Neutral`]). No pose measured reaches that refusal: an
+//! edge that crosses the meridian inside a face is tangent to the other wall
+//! there, and refuses earlier at its pierce (`CurvedPierceUnsupported`,
+//! `CurvedPierceEscalated`).
 //!
 //! It also holds the readers of a cone's apex on a face of the other
 //! operand, curved or a plane through it, which the vertex pierce calls
