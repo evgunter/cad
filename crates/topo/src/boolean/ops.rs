@@ -3129,7 +3129,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // Two spline walls are read whole, with what their faces share
         // handed in (`SectionReader::hold_splines`), so their components
         // are listed and no march is asked.
-        Some(held) if spline(&fa.surface) && spline(&fb.surface) => {
+        Some(held) if spline(fa.surface) && spline(fb.surface) => {
             of_pair_section(held, band, |_| super::section_cert::Section::Unmarched)
         }
         // A spline wall against an implicit partner is read off its
