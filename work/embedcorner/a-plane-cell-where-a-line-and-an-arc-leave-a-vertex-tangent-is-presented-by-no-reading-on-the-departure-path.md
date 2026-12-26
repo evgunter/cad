@@ -174,3 +174,11 @@ is the body's tangency, kept by tier 3 as a fact holding the side only). Everyth
 after is on main. Lane `embedcorner/line-arc-tangent` re-measures the three box tests on today's main first,
 then builds the fact's producer
 (`a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`, second bullet) against what is left.
+
+## Measured and built (2026-12-26, lane `line-arc-tangent`)
+
+**On main** (`2c82a2e543b`, EMBEDWALK's instrument, hosted runs 51923193800 at ε 1e-9 and 51923195664 at the least ε, f64): the inflection ruling reads 414 `Embedded`, 20 `TangentContact` at shared edges (filed in `work/embed/`), and 20 `Uncertified Departure` at a vertex: `6v1` against `4v3` and `9v3` at `24v1`, and against `10v5`, `12v3` and `14v5` at `25v1`, 4 asks each. Each spends the walk's 40 levels, about 13 s at 1e-9.
+
+**Their shape** (a trace on the same branch logs each vertex and every half-edge leaving it): form 3. `6v1` is the concave fillet cylinder. Its corner at the vertex is straight, between two ruling edges along `±z`. The box's plane face meets it at the vertex alone. One of that face's edges runs along the wall `y = 1` and leaves the vertex tangent into `6v1`'s corner, bending into `6v1`'s material.
+
+**With the lane's change** (tier 3 keeps that edge, the face and the side it bends to; the departure reads the fact at a vertex shared alone): runs 51926498920 (ε 1e-9) and 51926500836 (least ε), on `embedcorner/line-arc-tangent-measure2` and `…-measure2-least`. The inflection ruling reads 434 `Embedded` and the same 20 `TangentContact`. All 20 `Departure` asks now read `Embedded`. `at_rest` and `turned` are unchanged at 346 and 6. The inflection test takes 27 s, where it took 335 s.
