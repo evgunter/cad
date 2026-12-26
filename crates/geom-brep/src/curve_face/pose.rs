@@ -1228,6 +1228,7 @@ fn reaches<T: Decide>(
     // off refuses, as one whose chord to an end is in the gap.
     let place = span
         .place_root(g.at, |_, run| on(run), band)
+        .or_else(|why| if matches!(why, RootUnplaced::Run(..)) { Ok(crate::curve_pair::RootPlace::Past) } else { Err(why) })
         .map_err(|why| match why {
             RootUnplaced::Band(gap) => in_band(gap.diag()),
             RootUnplaced::Run(gap, _) => {
