@@ -256,10 +256,10 @@ fn a_stale_edge_record_is_one_finding() {
     let solid = |id| census_entity_solid(&body, id);
     let lower = solid(EntityId::Edge(ridge));
     let edges = geo.edges.iter().map(|e| e.key);
-    // The corner's own faces meet the ridge at it, so how far they run
-    // along it is a length of no size, in band of nothing or not.
+    // The far end of the upper bar, the one of its faces along the ridge.
+    let line = geo.edges.iter().find(|e| e.key == ridge).unwrap().dir.get();
     let faces = (geo.faces.iter())
-        .filter(|f| !f.boundary.contains(&corner))
+        .filter(|f| f.normal.dot(line).abs() < 0.1 && !f.boundary.contains(&corner))
         .map(|f| f.key);
     let far: Vec<EdgeKey> = edges
         .clone()
@@ -346,13 +346,17 @@ fn drawn(rng: &mut fuzz::Rng, small: f64) -> (Body<f64>, String) {
 
 #[test]
 fn probe_drawn() {
-    let small: f64 = std::env::var("SMALL").map_or(0.01, |n| n.parse().unwrap());
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
     let n: usize = std::env::var("N").map_or(1000, |n| n.parse().unwrap());
     let mut rng = fuzz::start("edge_records_drawn");
     let mut count = std::collections::BTreeMap::<String, usize>::new();
     let mut shown = 0;
     for _ in 0..n {
-        let (body, said) = drawn(&mut rng, small);
+        let (body, said) = {
+            let k = [1e2, 1e3, 1e4, 1e5][rng.below(4)];
+            let (b, s) = drawn(&mut rng, k * eps);
+            (b, format!("{} >{k:e}ε {s}", s.split(' ').next().unwrap()))
+        };
         let (sites, records) = all_on_record(&body);
         let found = checked(&body, &records);
         let mut k: Vec<String> = found
@@ -366,11 +370,19 @@ fn probe_drawn() {
             })
             .collect();
         k.dedup();
-        let what = said.split(' ').next().unwrap();
+        let what = said.split(' ').take(2).collect::<Vec<_>>().join(" ");
+        let k: Vec<String> = if found
+            .iter()
+            .any(|e| census_interference_solids(&body, e).is_some())
+        {
+            vec!["interference".into()]
+        } else {
+            k
+        };
         *count
             .entry(format!("{what} {:?} {}", kinds(&sites), k.join("+")))
             .or_default() += 1;
-        if found.is_empty() && shown < 5 {
+        if found.is_empty() && shown < 12 {
             shown += 1;
             eprintln!("PASSES {said}\n  {sites:?}");
         }
