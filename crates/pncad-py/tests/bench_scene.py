@@ -31,7 +31,7 @@ its stand on a TURNTABLE — the near post's world mate turns by a
 document parameter's swing — and sets a crate on the shelf. `stand`
 here pins the near post to the world where the turntable puts it at
 the tour's authored swing of zero, and authors no crate
-(`work/pydoor/the-turntable-bench-has-no-python-row.md`).
+(`work/demos/the-turntable-bench-has-no-python-row.md`).
 
 The layout's placed family is NOT such a difference: `layout` spells
 the posts as the tour does, a row under the index `k = index(2)`
@@ -406,8 +406,8 @@ def parts(store):
     the references an assembly carries — the `(id, pin)` pair naming
     which part and which version of it."""
     post_doc, shelf_doc = post(), shelf()
-    store.create(post_doc)
-    store.create(shelf_doc)
+    store.create(post_doc, missing="refuse")
+    store.create(shelf_doc, missing="refuse")
     return (
         (post_doc, DocRef(post_doc.id, content_pin(post_doc))),
         (shelf_doc, DocRef(shelf_doc.id, content_pin(shelf_doc))),
@@ -423,9 +423,9 @@ def write(store):
     """
     (post_doc, post_ref), (shelf_doc, shelf_ref) = parts(store)
     layout_doc, _, _, _ = layout(store, post_ref, shelf_ref)
-    store.create(layout_doc)
+    store.create(layout_doc, missing="refuse")
     stand_doc, _, _ = stand(store, post_ref, shelf_ref)
-    store.create(stand_doc)
+    store.create(stand_doc, missing="refuse")
     return {
         "post": post_doc,
         "shelf": shelf_doc,

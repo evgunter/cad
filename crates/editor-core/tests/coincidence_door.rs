@@ -3385,7 +3385,7 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
         let diag = match e {
             B::CurvedPierceUnsupported { .. } => return true,
-            B::CurvedPierceEscalated { diag, .. } => Some(*diag),
+            B::CurvedPierceEscalated { asked, .. } => Some(asked.reading()),
             _ => e.escalated().map(|(_, diag)| diag),
         };
         diag.and_then(|diag| diag.decided::<R>())
