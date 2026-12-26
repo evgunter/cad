@@ -324,6 +324,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                joined: Box::default(),
                 undecided: None,
             },
             &a,
@@ -1655,6 +1656,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    joined: Box::default(),
                     undecided: None,
                 },
                 &arc.0,
@@ -2648,7 +2650,7 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, band()) {
+        for c in super::pose::end_candidates(&a, &b, &[], band()) {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();

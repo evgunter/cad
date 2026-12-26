@@ -142,6 +142,8 @@ mod cert4r1_e2e;
 mod cert4r2_e2e;
 #[path = "cusp_joints.rs"]
 mod cusp_joints;
+#[path = "ellipse_pairs.rs"]
+mod ellipse_pairs;
 #[path = "ellipse_segment.rs"]
 mod ellipse_segment;
 #[path = "ellipse_to.rs"]

@@ -11,6 +11,8 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod plane_differential;
+
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
@@ -1844,3 +1846,11 @@ pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitP
 pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
+
+/// [`plane_differential::still_there`] on every row named.
+macro_rules! every_plane_row {
+    ($known:expr, $($row:ident),* $(,)?) => {
+        $($crate::common::plane_differential::still_there($known, stringify!($row), $row);)*
+    };
+}
+pub(crate) use every_plane_row;

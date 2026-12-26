@@ -1,11 +1,10 @@
 //! **An ellipse arc as a profile segment** (`Segment::Ellipse`): a table
 //! holds one, validate checks each fact of its redundant form once, and
-//! what the kernel does not read yet refuses as unbuilt.
+//! what the kernel does not read yet refuses as unbuilt: whether a loop
+//! lies inside one that holds an ellipse arc.
 //!
-//! A whole ellipse is the one ellipse arc that validates as one today:
-//! a flat one is a line, and any other reaches the pair that is unbuilt.
 //! An arc's own facts are read ahead of its shape and of its loop's
-//! pairs, so its refusals are its own.
+//! pairs, so its refusals are its own. A flat one is a line.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,8 +16,8 @@ use geom_core::{
     Arc2, ArcSweep, Decide, Dual, Ellipse2, Interval, Point2, Real, Sym, Tol, UnitVec2, Vec2,
 };
 use profile::{
-    EllipseCheck, EscalationSite, Gate, LoopRole, Profile, ProfileError, ProfileLoop, RawLoop,
-    Segment, SegmentKind, SegmentRef, SketchPlane, ValidatedProfile,
+    ContactKind, EllipseCheck, EscalationSite, Gate, LoopRole, Profile, ProfileError, ProfileLoop,
+    RawLoop, Segment, SegmentKind, SegmentRef, SketchPlane, ValidatedProfile,
 };
 
 /// A 2:1 ellipse off the origin, its principal axis turned by 0.3.
@@ -47,6 +46,15 @@ fn chorded(ellipse: Ellipse2<f64>, from: f64, extent: f64) -> ProfileLoop<f64> {
     ])
 }
 
+/// How far `ellipse`'s arc from anomaly `from` stands off its chord, at the
+/// arc's middle.
+fn bow(ellipse: Ellipse2<f64>, from: f64) -> f64 {
+    let at = |s: f64| ellipse.on_phase(UnitVec2::of_angle(from + s * ellipse.sweep));
+    let (a, chord) = (at(0.0), at(1.0) - at(0.0));
+    let off = at(0.5) - a;
+    (chord.x * off.y - chord.y * off.x).abs() / chord.norm()
+}
+
 /// `ellipse` as the one segment of a loop, its vertex at anomaly `from`.
 fn whole(ellipse: Ellipse2<f64>, from: f64) -> ProfileLoop<f64> {
     RawLoop::new([(
@@ -55,13 +63,22 @@ fn whole(ellipse: Ellipse2<f64>, from: f64) -> ProfileLoop<f64> {
     )])
 }
 
+fn holds_ellipse(vp: &ValidatedProfile<f64>) -> bool {
+    vp.loops()[0]
+        .segments()
+        .iter()
+        .any(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
+}
+
 fn square(centre: (f64, f64), h: f64) -> ProfileLoop<f64> {
     RawLoop::polygon(
         [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(centre.0 + x, centre.1 + y)),
     )
 }
 
-fn validate<T: Decide>(loops: Vec<ProfileLoop<T>>) -> Result<ValidatedProfile<T>, ProfileError> {
+fn validate<T: geom::StoresFoot>(
+    loops: Vec<ProfileLoop<T>>,
+) -> Result<ValidatedProfile<T>, ProfileError> {
     Profile::new(SketchPlane::<T>::xy(), loops).validate(Tol::witness())
 }
 
@@ -465,10 +482,7 @@ fn an_arc_and_its_reverse_get_one_verdict() {
         }
         for b in [Point2::new(1.0, 0.0), Point2::new(1.0 + 0.4 * eps, 0.0)] {
             for got in both(a, b) {
-                assert!(
-                    matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
-                    "{aspect}, {b:?}: both ends are within ε: {got:?}"
-                );
+                assert_eq!(got, Ok(()), "{aspect}, {b:?}: both ends are within ε");
             }
         }
         // Beside the tip by what the start is above the flat: on the
@@ -480,8 +494,8 @@ fn an_arc_and_its_reverse_get_one_verdict() {
             "{aspect}: {ahead}, {back}"
         );
         assert_eq!(
-            ahead.contains("Unbuilt"),
-            back.contains("Unbuilt"),
+            ahead == "Ok(())",
+            back == "Ok(())",
             "{aspect}: {ahead}, {back}"
         );
     }
@@ -535,6 +549,7 @@ fn a_sound_arc_is_never_called_inconsistent() {
     let mut rng = test_utils::fuzz::start("profile::a_sound_ellipse_arc");
     let (mut read, mut unresolved) = (0, 0);
     let thinnest = 1e2 * Tol::witness().eps();
+    let thin = 2.0 * Tol::witness().k() * Tol::witness().eps();
     for _ in 0..4_000 {
         // No thinner than a semi-axis the run's ε can read.
         let v = (1.0 / (1.5 * 10_f64.powf(rng.range(0.0, 6.0)))).max(thinnest);
@@ -564,8 +579,13 @@ fn a_sound_arc_is_never_called_inconsistent() {
                 panic!("{check:?} of a sound arc: {ellipse:?}")
             }
             Err(ProfileError::EllipseBelowSceneResolution { .. }) => unresolved += 1,
-            Err(ProfileError::EllipsePairUnbuilt { .. }) => read += 1,
-            _ => {}
+            // A fact's own reading in the band.
+            Err(ProfileError::Escalated { .. }) => {}
+            // An arc that bows from its chord by about the band: the reader's
+            // distance is from below, and reads under the bow.
+            Err(ProfileError::MeetingUndecided { .. }) if bow(ellipse, from) <= thin => {}
+            Ok(_) => read += 1,
+            Err(e) => panic!("{e:?} of a sound arc and its chord: {ellipse:?}"),
         }
     }
     assert!(read > 1_000, "{read} read, {unresolved} unresolved");
@@ -676,22 +696,11 @@ fn a_difference_past_the_scenes_resolution_is_not_called_inconsistent() {
     );
 }
 
-/// **A pair with an ellipse arc is refused as unbuilt**, never as a
-/// fault of the profile: a sound chord arc with its line, two halves of
-/// one ellipse, and a whole ellipse beside, around and across another
-/// loop. Both segments are named.
+/// **Two loops of which one holds an ellipse refuse at containment**, as
+/// unbuilt and never as a fault of the profile: their pairs are read, and
+/// no loop here meets the other. One across the other is a crossing.
 #[test]
-fn a_pair_with_an_ellipse_arc_refuses_as_unbuilt() {
-    let halves = RawLoop::new([
-        (
-            oval(PI).on_phase(UnitVec2::of_angle(0.0)),
-            Segment::Ellipse(oval(PI)),
-        ),
-        (
-            oval(PI).on_phase(UnitVec2::of_angle(PI)),
-            Segment::Ellipse(oval(PI)),
-        ),
-    ]);
+fn an_ellipse_beside_another_loop_refuses_at_containment() {
     let circle = RawLoop::new([(
         Point2::new(11.0, 0.0),
         Segment::Arc(Arc2 {
@@ -701,8 +710,6 @@ fn a_pair_with_an_ellipse_arc_refuses_as_unbuilt() {
         }),
     )]);
     for (name, loops) in [
-        ("half-oval and its chord", vec![chorded(oval(PI), 0.4, PI)]),
-        ("two halves", vec![halves]),
         (
             "beside a square",
             vec![whole(oval(TAU), 0.0), square((10.0, 0.0), 1.0)],
@@ -716,25 +723,24 @@ fn a_pair_with_an_ellipse_arc_refuses_as_unbuilt() {
             "in a square",
             vec![square((0.0, 0.0), 9.0), whole(oval(TAU), 0.0)],
         ),
-        (
-            "across a square",
-            vec![square((2.0, 0.0), 1.0), whole(oval(TAU), 0.0)],
-        ),
     ] {
-        let two_loops = loops.len() == 2;
         let got = validate(loops).map(|_| ());
-        let Err(refused @ ProfileError::EllipsePairUnbuilt { first, second }) = &got else {
-            panic!("{name}: {got:?}");
-        };
-        assert_eq!(
-            second.loop_index,
-            usize::from(two_loops),
-            "{name}: {refused}"
+        assert!(
+            matches!(got, Err(ProfileError::EllipseContainmentUnbuilt { .. })),
+            "{name}: {got:?}"
         );
-        assert_eq!(first.loop_index, 0, "{name}: {refused}");
-        let said = refused.to_string();
-        assert!(said.contains("does not yet read"), "{name}: {said}");
     }
+    let across = validate(vec![square((2.0, 0.0), 1.0), whole(oval(TAU), 0.0)]).map(|_| ());
+    assert!(
+        matches!(
+            across,
+            Err(ProfileError::NonSimple {
+                kind: ContactKind::Crossing,
+                ..
+            })
+        ),
+        "{across:?}"
+    );
 }
 
 /// A chord arc whose bow is within ε is its chord, as a circular arc's
@@ -774,10 +780,10 @@ fn an_ellipse_arc_flat_to_the_band_is_a_line() {
             .all(|s| matches!(s.kind, SegmentKind::Line { .. })),
         "{kinds:?}"
     );
-    let got = bowed(1e4 * eps).map(|_| ());
+    let bowed = bowed(1e4 * eps).unwrap_or_else(|e| panic!("a bow past the band: {e}"));
     assert!(
-        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
-        "a bow past the band is an ellipse arc: {got:?}"
+        holds_ellipse(&bowed),
+        "a bow past the band is an ellipse arc"
     );
 }
 
@@ -793,13 +799,10 @@ fn an_arc_round_a_sharp_end_is_no_line() {
     let table = RawLoop::new([
         (end(-h), Segment::Ellipse(arc)),
         (end(h), Segment::Line),
-        (Point2::new(-2.0, 0.0), Segment::Line),
+        (Point2::new(0.0, -2.0), Segment::Line),
     ]);
-    let got = validate(vec![table]).map(|_| ());
-    assert!(
-        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
-        "{got:?}"
-    );
+    let got = validate(vec![table]).unwrap_or_else(|e| panic!("{e}"));
+    assert!(holds_ellipse(&got));
 }
 
 /// A validated ellipse's own value channel is the `f64` form: the same

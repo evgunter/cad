@@ -39,10 +39,14 @@ test-support = ["geom-core/test-support"]
 # for why Probe is opt-in (it is a `Real` instantiation, so it
 # monomorphizes every generic-over-`Real` body, and only the K
 # experiment consumes it).
-probe = ["geom-core/probe"]
+probe = ["geom-core/probe", "geom/probe", "geom-brep/probe"]
 
 [dependencies]
 geom-core = { path = "../geom-core" }
+# The reader of two curves in one plane, which validation reads an ellipse
+# arc's pairs by, and the scalars it reads at (`geom::StoresFoot`).
+geom = { path = "../geom" }
+geom-brep = { path = "../geom-brep" }
 
 [dev-dependencies]
 # The rest of the one feature set every test build resolves this crate's

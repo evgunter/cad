@@ -28,7 +28,10 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
-  of both adjacent spans is excused; a shared run is
+  of both adjacent spans is excused only where it took in no other meeting
+  (`Meetings::joined` is empty for it), so neither a crossing beside the joint
+  nor a folded leg passes. What such a meeting still leaves unsaid is
+  `a-meeting-does-not-say-how-far-its-stretch-runs`; a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |
   Touch }` or `TangentialContact` by the meeting's kind; a refusal is
   the escalation at `SegmentPair`.
@@ -54,6 +57,9 @@ turn at an authored vertex) and the fillet constructions.
 
 ## Done when
 
+- The eight cusps of `a_cusp_on_near_concentric_carriers_refuses_its_crossing`
+  (`crates/profile/tests/rejections.rs`) still refuse. The pair pass alone
+  refuses them: the joint pass and the opposite-side pass accept all eight.
 - `profile`'s suite, `sweep`'s and `editor-core`'s profile corpora are
   green; every moved golden or pin (`m4_pr6_eps_diff`, the `m10_*`
   interval pins, `revalue_corpus`, `sym11_exact_channel_rows`,

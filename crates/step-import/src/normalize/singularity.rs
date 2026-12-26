@@ -687,6 +687,7 @@ fn first_hit(
                     points: why.found,
                     beside: why.beside,
                     undecided: Some(why.fault),
+                    joined: Box::default(),
                 },
                 true,
             ),

@@ -71,21 +71,21 @@
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
 //! walk.
 
-use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
+use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
-    Arc2, ArcSweep, Band, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Size,
-    SizeRefusal, UnitVec2, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, first_road};
+use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap};
 use super::{
     Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
     SpanEnd,
 };
-use crate::SketchLine;
 use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
+use crate::{SketchLine, placed_ellipse};
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.
@@ -93,6 +93,8 @@ use crate::roots::Unsettled;
 pub struct InOnePlane<'a, T: Real> {
     spans: [InPlane<T>; 2],
     holder: Holder<'a, T>,
+    /// An end of each that is one vertex ([`Self::sharing`]).
+    vertices: Vec<(SpanEnd, SpanEnd)>,
 }
 
 /// Whose spans the two are, and so whose points an answer is given in.
@@ -146,7 +148,8 @@ pub enum PlanePairRefusal {
 #[derive(Clone, Debug)]
 pub struct SketchSpan<T: Real>(InPlane<T>);
 
-/// Why a sketch's arc is no span ([`SketchSpan::arc`]). A validated
+/// Why a sketch's arc is no span ([`SketchSpan::arc`],
+/// [`SketchSpan::ellipse`]). A validated
 /// profile's arc never refuses.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SketchSpanRefusal {
@@ -154,6 +157,23 @@ pub enum SketchSpanRefusal {
     NoTurn,
     /// An arc's radius is no size.
     Radius(SizeRefusal),
+    /// One of an ellipse arc's semi-axes is no size.
+    SemiAxis(SizeRefusal),
+    /// An ellipse arc's principal direction decides no frame.
+    Ellipse(EllipseInvalid),
+}
+
+impl SketchSpanRefusal {
+    /// What the segment lacks, as a clause.
+    #[must_use]
+    pub const fn sentence(&self) -> &'static str {
+        match self {
+            Self::NoTurn => "which way an arc sweeps is not decided",
+            Self::Radius(_) => "an arc's radius is not decided a length",
+            Self::SemiAxis(_) => "an ellipse arc's semi-axis is not decided a length",
+            Self::Ellipse(_) => "an ellipse arc's principal direction does not decide a frame",
+        }
+    }
 }
 
 impl<T: Decide> SketchSpan<T> {
@@ -181,7 +201,7 @@ impl<T: Decide> SketchSpan<T> {
     ///
     /// [`SketchSpanRefusal`].
     pub fn arc(a: Point2<T>, b: Point2<T>, arc: Arc2<T>) -> Result<Self, SketchSpanRefusal> {
-        let turn = turn_of(arc)?;
+        let turn = turn_of(arc.sweep)?;
         let radius = Size::new(arc.radius).map_err(SketchSpanRefusal::Radius)?;
         let seamed = RigidMotion::world().spun_toward(a - arc.centre);
         let run = match turn {
@@ -195,6 +215,44 @@ impl<T: Decide> SketchSpan<T> {
             ends: [lifted(a), lifted(b)],
             endless: false,
         }))
+    }
+
+    /// **The ellipse arc from `a` to `b` as a span**, the three as a
+    /// [`crate::SketchSegment::Ellipse`] holds them: `ellipse`
+    /// ([`placed_ellipse`]) run the way it sweeps, over `(0, |ΔE|)`, its
+    /// parameter zero at `a`'s phase. A full turn has a seam and no ends
+    /// ([`Self::endless`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SketchSpanRefusal`].
+    pub fn ellipse(
+        a: Point2<T>,
+        b: Point2<T>,
+        ellipse: Ellipse2<T>,
+    ) -> Result<Self, SketchSpanRefusal> {
+        let turn = turn_of(ellipse.sweep)?;
+        for semi in [ellipse.semi_u, ellipse.semi_v] {
+            Size::new(semi).map_err(SketchSpanRefusal::SemiAxis)?;
+        }
+        let phase = ellipse.phase_at(a);
+        let (carrier, stop) = placed_ellipse(a, ellipse, turn, phase, Affine3::identity())
+            .map_err(SketchSpanRefusal::Ellipse)?;
+        Ok(Self(InPlane {
+            carrier,
+            params: (T::zero(), stop),
+            ends: [lifted(a), lifted(b)],
+            endless: false,
+        }))
+    }
+
+    /// **How far the two spans' carriers are from one curve**: the margin
+    /// that [`InOnePlane::meet`] decides it on, its rounding charged. `None`
+    /// where either is a line.
+    #[must_use]
+    pub fn carriers_gap(&self, other: &Self) -> Option<T> {
+        let (a, b) = (conic_of(&self.0.carrier), conic_of(&other.0.carrier));
+        Some(one_curve_gap(&a.ok()?, &b.ok()?))
     }
 
     /// The same span with no ends ([`Span::endless`]): a full turn whose
@@ -211,10 +269,10 @@ impl<T: Decide> SketchSpan<T> {
 
 /// The way an arc sweeps, by its sweep's sign: structure, which no band
 /// reads.
-fn turn_of<T: Decide>(arc: Arc2<T>) -> Result<ArcSweep, SketchSpanRefusal> {
-    if arc.sweep.structure_positive() {
+fn turn_of<T: Decide>(sweep: T) -> Result<ArcSweep, SketchSpanRefusal> {
+    if sweep.structure_positive() {
         Ok(ArcSweep::Ccw)
-    } else if (T::zero() - arc.sweep).structure_positive() {
+    } else if (T::zero() - sweep).structure_positive() {
         Ok(ArcSweep::Cw)
     } else {
         Err(SketchSpanRefusal::NoTurn)
@@ -257,6 +315,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 edges: [a.1, b.1],
                 normal: chart.0.axis(),
             },
+            vertices: Vec::new(),
         })
     }
 
@@ -268,6 +327,42 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         Self {
             spans: [a.0, b.0],
             holder: Holder::Sketch,
+            vertices: Vec::new(),
+        }
+    }
+
+    /// **The same pair, an end of the first and an end of the second being
+    /// one vertex**, for each pair of ends in `vertices`: a loop's two
+    /// neighbours share one, and the two segments of a two-vertex loop share
+    /// both. The spans meet there because it is one vertex (C5), so no
+    /// distance is read between the two ends or from either to the other
+    /// span. Read as two points, a vertex that is a box stands as far from
+    /// itself as the box is wide.
+    ///
+    /// That they are one vertex is the caller's to hold. In debug builds,
+    /// panics where the two points are proved past `band` of each other.
+    #[must_use]
+    pub fn sharing(self, vertices: &[(SpanEnd, SpanEnd)], band: Band) -> Self {
+        debug_assert!(
+            vertices.iter().all(|&(on_a, on_b)| {
+                let at = |span: &InPlane<T>, end| {
+                    let [start, stop] = span.ends;
+                    (!span.endless).then_some(match end {
+                        SpanEnd::Start => start,
+                        SpanEnd::Stop => stop,
+                    })
+                };
+                let ends = (at(&self.spans[0], on_a), at(&self.spans[1], on_b));
+                matches!(ends, (Some(p), Some(q)) if (p - q)
+                    .norm()
+                    .point_value()
+                    .is_none_or(|off| off <= band.escalate()))
+            }),
+            "two ends named one vertex that stand apart, or a span with no ends"
+        );
+        Self {
+            vertices: vertices.to_vec(),
+            ..self
         }
     }
 
@@ -298,8 +393,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             return Err(MeetFault::Desync.into());
         };
         let given = |m| self.given(m);
-        match super::closed(arm, (&a, &b), Coplanarity::Given, band) {
+        match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
             Ok(m) => Ok(Meetings {
+                joined: m.joined.iter().map(|&(k, m)| (k, given(m))).collect(),
                 points: m.points.into_iter().map(given).collect(),
                 ..m
             }),

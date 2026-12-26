@@ -28,7 +28,7 @@ fn p<T: Real>(x: f64, y: f64) -> Point2<T> {
     Point2::new(T::from_f64(x), T::from_f64(y))
 }
 
-fn validated<T: Decide>(loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
     Profile::new(SketchPlane::<T>::xy(), loops)
         .validate(tol())
         .unwrap()

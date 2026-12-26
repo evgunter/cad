@@ -5,7 +5,8 @@
 use crate::common;
 
 use common::{
-    arc_kisses_line, bowtie, chain, circle_h, near_tangent_hole, profile, rect, tangent_hole, tol,
+    arc_kisses_line, bowtie, chain, circle_h, near_tangent_hole, plane_differential as plane,
+    profile, rect, tangent_hole, tol,
 };
 use geom_core::Point2;
 use geom_core::Tol;
@@ -17,7 +18,65 @@ use profile::{
 };
 
 fn err(p: &profile::Profile<f64>) -> ProfileError {
+    differs(p);
     p.validate(tol()).expect_err("fixture must be rejected")
+}
+
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[
+    (
+        "a_compound_joint_escalates_only_where_its_readings_disagree",
+        plane::Shows::TheseAndFrom(
+            &["SegEscalates", "StretchNamesWhatItTookIn"],
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+            1.4e-12,
+        ),
+    ),
+    (
+        "a_cusp_on_near_concentric_carriers_refuses_its_crossing",
+        plane::Shows::TheseAndFrom(
+            &["InstanceRefuses geom_brep::MeetRead::Stretch"],
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+            1e-9,
+        ),
+    ),
+    (
+        "a_cusp_whose_crossing_one_arc_reads_in_band_escalates",
+        plane::Shows::These(&["SegEscalates"]),
+    ),
+    (
+        "a_pair_sharing_no_vertex_still_escalates_on_an_in_band_side",
+        plane::Shows::These(&["SegEscalates"]),
+    ),
+    (
+        "a_tangent_cusps_far_end_draws_its_line",
+        plane::Shows::These(&[
+            "InstanceRefuses geom::CarrierRead::Gap",
+            "InstanceRefuses geom_brep::MeetRead::Stretch",
+        ]),
+    ),
+    (
+        "near_concentric_arcs_read_their_tangency_on_each_carrier",
+        plane::Shows::TheseAndFrom(
+            &[
+                "InstanceRefuses geom_brep::MeetRead::Stretch",
+                "InstanceRefuses geom_brep::SpanRead::EndChord",
+            ],
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+            1e-9,
+        ),
+    ),
+];
+
+/// Every pair and every ray of `p`, by `profile::seg` and by the plane
+/// instance (`common::plane_differential`), at each scalar.
+fn differs(p: &profile::Profile<f64>) {
+    use geom_core::{Interval, Sym};
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    plane::compare(p, KNOWN, band);
+    plane::compare(&common::lift::<Interval>(p), KNOWN, band);
+    plane::in_session(|| plane::compare(&common::lift::<Sym<Interval>>(p), KNOWN, band));
 }
 
 fn sref(loop_index: usize, segment_index: usize) -> SegmentRef {
@@ -1141,6 +1200,7 @@ fn outside_hole(circle: (Point2<f64>, f64), hi: f64, lo: f64) -> profile::Profil
 /// Validates `p` at `f64` and at `Interval`, which must agree up to an
 /// escalation's margin.
 fn validate_both(p: &profile::Profile<f64>) -> Result<(), ProfileError> {
+    differs(p);
     let verdict = |read: &Result<(), ProfileError>| match read {
         Err(ProfileError::Escalated { site, source, .. }) => {
             format!("{site:?} {:?}", source.predicate)
@@ -1998,5 +2058,74 @@ fn a_small_arc_crossing_a_large_one_is_non_simple() {
             second: sref(0, 2),
             kind: ContactKind::Crossing,
         }
+    );
+}
+
+/// Every pair and every ray of every row here, and every difference that a
+/// row lists still there: one that is mended comes off the list.
+#[test]
+fn every_row_shows_the_differences_it_lists() {
+    common::every_plane_row!(
+        KNOWN,
+        a_profile_with_no_loops_validates_to_the_empty_region,
+        a_plane_that_is_not_finite_is_rejected,
+        empty_loop_fails_arity,
+        single_bulge_vertex_is_a_degenerate_segment,
+        repeated_vertex_is_a_degenerate_segment,
+        near_coincident_vertices_escalate,
+        sliver_arc_bulge_escalates,
+        the_bowtie_authors_cleanly_and_refuses_at_validation,
+        bowtie_is_a_crossing,
+        overlapping_loops_cross,
+        hole_crossing_outer_is_non_simple,
+        loops_touching_at_a_corner_are_non_simple,
+        vertex_on_segment_interior_is_non_simple,
+        collinear_spike_is_an_overlap,
+        two_line_digon_is_an_overlap,
+        doubled_arc_digon_is_an_overlap,
+        hole_outside_outer_means_two_outer_loops,
+        nesting_deeper_than_holes_is_rejected,
+        internally_tangent_hole_is_a_tangential_contact,
+        arc_kissing_a_line_is_a_tangential_contact,
+        an_end_in_band_of_a_carrier_but_past_its_segment_is_no_contact,
+        an_end_in_band_of_a_carrier_over_an_overlapping_projection_is_no_contact,
+        two_segments_in_band_of_one_line_a_metre_apart_along_it_are_no_contact,
+        a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact,
+        a_short_segment_continuing_a_long_one_straight_within_eps_is_simple,
+        a_loop_returning_to_a_vertex_along_a_straight_continuation_touches,
+        an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_its_joint,
+        an_adjacent_pair_with_an_in_band_side_escalates_at_its_joint,
+        a_pair_sharing_no_vertex_still_escalates_on_an_in_band_side,
+        a_crossing_after_an_adjacent_pairs_in_band_side_refuses,
+        an_in_band_line_circle_clearance_escalates_only_where_the_arc_holds_the_graze,
+        a_line_ending_short_of_an_in_band_graze_is_no_contact,
+        arcs_away_from_an_in_band_external_tangency_are_no_contact,
+        one_arc_away_from_an_in_band_external_tangency_is_no_contact,
+        arcs_facing_an_in_band_external_tangency_escalate,
+        arcs_away_from_an_in_band_internal_tangency_are_no_contact,
+        holes_touching_at_a_vertex_between_two_tangent_arcs_are_non_simple,
+        legs_stopping_short_either_side_of_a_shallow_crossing_validate,
+        a_crossing_read_in_band_is_not_settled_by_an_end_beside_the_other_crossing,
+        near_concentric_arcs_read_their_tangency_on_each_carrier,
+        a_cusp_on_near_concentric_carriers_refuses_its_crossing,
+        a_compound_joint_escalates_only_where_its_readings_disagree,
+        a_tangent_cusps_far_end_draws_its_line,
+        a_tangent_cusp_on_near_concentric_carriers_validates_its_long_stretch,
+        a_cusp_on_crossing_carriers_95_eps_apart_validates,
+        a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner,
+        a_cusp_whose_crossing_one_arc_reads_in_band_escalates,
+        near_tangent_hole_escalates_on_the_internal_clearance,
+        near_full_arc_is_a_typed_rejection,
+        almost_near_full_arc_escalates_on_diameter_clearance,
+        nan_coordinates_poison_to_a_typed_error,
+        nan_bulge_poisons_to_a_typed_error,
+        infinite_coordinates_fail_loudly_without_panicking,
+        garbage_fuzz_never_panics,
+        error_display_is_actionable,
+        cw_and_ccw_inputs_reject_identically,
+        concentric_circles_of_close_radii_escalate_as_sliver_annulus,
+        a_radius_within_the_band_of_a_carrier_radius_escalates_the_enclosing_gate,
+        a_table_arc_off_its_vertex_below_the_scene_resolution_is_unreadable_not_inconsistent,
+        a_small_arc_crossing_a_large_one_is_non_simple,
     );
 }

@@ -13,7 +13,7 @@ use crate::common::enclosure::{assert_encloses, box_about};
 
 use geom::Surface;
 use geom_core::Point3;
-use geom_core::{Decide, Dual64, Interval, Point2, Real, Tol};
+use geom_core::{Dual64, Interval, Point2, Real, Tol};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::{LoftError, Lofted, loft_body, loft_profiles};
@@ -36,7 +36,7 @@ fn at<T: Real>(z: T) -> SketchPlane<T> {
 }
 
 /// `section(r, b)` on the plane at `z`, validated at `T`.
-fn validated<T: Decide>(r: T, b: T, z: T) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(r: T, b: T, z: T) -> ValidatedProfile<T> {
     Profile::new(at(z), section(r, b))
         .validate(Tol::witness())
         .expect("the section validates")

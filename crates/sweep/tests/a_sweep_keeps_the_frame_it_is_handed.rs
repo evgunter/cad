@@ -946,7 +946,7 @@ const SKEW: [[(f64, f64); 4]; 2] = [
 
 /// The holed skew quad on `plane`. `flipped` writes both loops the other
 /// way round.
-fn skew<T: Decide>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
+fn skew<T: geom::StoresFoot>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
     let loops = SKEW
         .iter()
         .map(|corners| {
