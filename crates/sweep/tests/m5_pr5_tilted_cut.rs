@@ -41,10 +41,7 @@ fn disc() -> ValidatedProfile<f64> {
 fn cylinder_body() -> Body<f64> {
     extrude(
         &disc(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -318,10 +315,7 @@ mod interval {
             .unwrap();
         let body = extrude(
             &vp,
-            Extrusion::Distance {
-                depth: iv(1.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(iv(1.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -720,10 +714,7 @@ fn even_crossing_belly_cut_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

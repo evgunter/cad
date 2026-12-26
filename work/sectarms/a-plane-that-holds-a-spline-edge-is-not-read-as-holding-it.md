@@ -28,7 +28,7 @@ control net lies in the plane within the band lies in it.
 
 Past that reading both engines have the in-plane edge of a line or a
 conic to follow. The split's join already reads a spline edge that rides
-the plane as the section (`chord_join::between_edge_is_section`), and its
+the plane as the section (`chord_join::edge_is_paired_section`), and its
 finish holds one (`splitting::finish::edge_held`).
 
 **The second stage** (measured 2026-12-24, ε 1e-6 and 1e-9, round and

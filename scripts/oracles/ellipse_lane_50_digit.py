@@ -61,8 +61,9 @@ def distance_of(chart):
         o, ax, r = nums[0:3], unit(nums[3:6]), nums[6]
         return lambda p: abs(split(sub(p, o), ax)[1] - r)
     if kind == "cone":
-        o, ax, alpha, sigma = nums[0:3], unit(nums[3:6]), nums[6], nums[7]
-        sa, ca = mp.sin(alpha), mp.cos(alpha)
+        o, ax, slope, sigma = nums[0:3], unit(nums[3:6]), nums[6], nums[7]
+        ca = 1 / mp.sqrt(1 + slope * slope)
+        sa = slope * ca
 
         def cone(p):
             h, rho = split(sub(p, o), ax)

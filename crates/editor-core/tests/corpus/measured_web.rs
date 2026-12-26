@@ -66,6 +66,7 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: len(0.1),
+        slide: editor_core::straight(),
     });
 
     let hole = |cx: f64| {
@@ -82,11 +83,13 @@ pub fn document() -> CorpusDoc {
     let hole_a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(0.1),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(hole(HOLE_X));
     let hole_b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: len(0.1),
+        slide: editor_core::straight(),
     });
     // Each hole is a construction of its own: the second, placed
     // against the first where it was drawn, joins its space, so the

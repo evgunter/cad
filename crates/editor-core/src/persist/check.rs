@@ -655,16 +655,26 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         {
             return Some(PoseFault::NotACopy { var: *copy });
         }
-        // A move, a flip or a carried pose is of the kind it reads.
-        if let Some(kept) = def.kept()
-            && let Some(held) = snapshot.var(kept.read)
-        {
-            let defined = kept.role.map_or(held.kind(), crate::pose::PoseRole::kind);
-            if defined != kind {
+        // A move, a flip, a carried pose or a cut is of the kind its reads
+        // make.
+        let of = |read: crate::VarId| snapshot.var(read).map(crate::Var::kind);
+        match def.kind_over(|&read| of(read)) {
+            Some(defined) if defined != kind => {
                 return Some(PoseFault::Kind {
                     stored: kind,
                     defined,
                 });
+            }
+            Some(_) => {}
+            None => {
+                if let PoseDef::Cut { pose, by } = def
+                    && let (Some(pose), Some(by)) = (
+                        crate::mate::side_kind(snapshot, *pose),
+                        crate::mate::side_kind(snapshot, *by),
+                    )
+                {
+                    return Some(PoseFault::NoCut { pose, by });
+                }
             }
         }
         // A definition reaching itself through the poses it reads.
@@ -956,7 +966,10 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         if let Some(body) = var.def().source() {
             return source_read_fault(snapshot, id, body);
         }
-        let expr = var.def().defined()?;
+        let expr = var
+            .def()
+            .defined()
+            .or_else(|| var.def().index().map(|index| &index.count))?;
         let var = snapshot.spoken_var(id);
         snapshot
             .var_read_faults(expr)
@@ -1301,6 +1314,27 @@ pub enum SectionIdBreak {
     },
 }
 
+/// **Why the ids of a saved loft's struts are not ones its doors
+/// minted** ([`SnapshotError::StrutIds`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrutIdBreak {
+    /// A strut carries no id, which no door writes.
+    Unminted {
+        /// The strut's place in the match's list.
+        strut: usize,
+    },
+    /// An id the mint log does not hold as a strut's.
+    NotMinted {
+        /// The id.
+        strut: crate::node::StrutId,
+    },
+    /// One id stands for two struts anywhere in the document.
+    Repeated {
+        /// The id.
+        strut: crate::node::StrutId,
+    },
+}
+
 /// **Why a selection's body read is one no door writes**
 /// ([`SnapshotError::SelectionBody`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -1369,6 +1403,15 @@ pub enum SnapshotError {
         node: SpokenNode,
         /// What is wrong.
         fault: SectionIdBreak,
+    },
+    /// The ids of a loft's struts are not the ones its edit doors would
+    /// have minted, as [`SnapshotError::SectionIds`] says it of its
+    /// sections'.
+    StrutIds {
+        /// The loft.
+        node: SpokenNode,
+        /// What is wrong.
+        fault: StrutIdBreak,
     },
     /// The mint's log does not count up from one: an entry's ordinal
     /// is not its place in the log (a repeat, a step down or a gap) —
@@ -1727,9 +1770,9 @@ pub enum SnapshotError {
         /// What is wrong with it.
         fault: crate::node::ListFault,
     },
-    /// A loft written as no loft can be (`Node::Loft`): one section, or
-    /// a section after the first with no station. The edit doors refuse
-    /// both (`EditError::LoftShape`), by the same
+    /// A loft written as no loft can be (`Node::Loft`), as
+    /// [`crate::LoftFault`] lists it. The edit doors refuse the same
+    /// (`EditError::LoftShape`), by the same
     /// `edit::loft_structure_fault`, so a file carrying one is corrupt.
     /// The shape facts a value moves are evaluation's.
     LoftShape {
@@ -1823,6 +1866,38 @@ impl crate::Say for SnapshotError {
                     crate::ByTag::Section(*section),
                     format_args!(
                         " as a second section in the document, which no mint writes. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
+                ),
+            },
+            Self::StrutIds { node, fault } => match fault {
+                StrutIdBreak::Unminted { strut } => say!(
+                    f,
+                    by.mention(node),
+                    format_args!(
+                        "'s strut {} carries no id, and every door that writes one mints it. {}",
+                        geom_core::ordinal(*strut),
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
+                ),
+                StrutIdBreak::NotMinted { strut } => say!(
+                    f,
+                    by.mention(node),
+                    " spells ",
+                    crate::ByTag::Strut(*strut),
+                    format_args!(
+                        ", which the document's mint log does not hold as a strut's — the \
+                         document never minted it. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
+                ),
+                StrutIdBreak::Repeated { strut } => say!(
+                    f,
+                    by.mention(node),
+                    " holds ",
+                    crate::ByTag::Strut(*strut),
+                    format_args!(
+                        " as a second strut in the document, which no mint writes. {}",
                         geom_core::KERNEL_OR_FILE_DEFECT_ENDING
                     )
                 ),
@@ -2256,7 +2331,7 @@ impl crate::Say for SnapshotError {
                 crate::SlotKind::Is(kind) if let Some(referenced) = kind.dimension() => say!(
                     f,
                     by.mention(node),
-                    format_args!(": slot {} reads ", slot.label()),
+                    format_args!(": slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     format_args!(
                         " as {} {referenced}, and it is declared {found}",
@@ -2266,7 +2341,11 @@ impl crate::Say for SnapshotError {
                 _ => say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
+                    format_args!(
+                        "'s {} {} ",
+                        by.slot(node.id(), *slot),
+                        slot.agree("reads", "read")
+                    ),
                     by.var(var),
                     format_args!(
                         ", which is {} {found}, where it takes {expected}",
@@ -2317,7 +2396,7 @@ impl crate::Say for SnapshotError {
             Self::ObservedRead { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s slot {} reads ", slot.label()),
+                format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                 by.var(var),
                 ", a measured value, which only an assertion reads"
             ),
@@ -2423,6 +2502,28 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             },
         )?;
     }
+    // The ids of every loft's struts, as its sections'.
+    let mut seen_struts = std::collections::BTreeSet::new();
+    for (&id, node) in doc.nodes.iter() {
+        let Some(ids) = node.loft_strut_ids() else {
+            continue;
+        };
+        let fault = |fault| SnapshotError::StrutIds {
+            node: doc.spoken(id),
+            fault,
+        };
+        let ids = ids
+            .iter()
+            .enumerate()
+            .map(|(strut, id)| id.ok_or(fault(StrutIdBreak::Unminted { strut })))
+            .collect::<Result<Vec<_>, _>>()?;
+        crate::mint::admit_ids(ids, |s| doc.mint.has_strut(s), &mut seen_struts).map_err(|e| {
+            fault(match e {
+                crate::mint::IdFault::Unknown(strut) => StrutIdBreak::NotMinted { strut },
+                crate::mint::IdFault::Repeated(strut) => StrutIdBreak::Repeated { strut },
+            })
+        })?;
+    }
     let mut constraint_ids: std::collections::BTreeSet<crate::node::ConstraintId> =
         std::collections::BTreeSet::new();
     for (&id, node) in doc.nodes.iter() {
@@ -2459,7 +2560,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
                 fault: fault.list_fault(),
             });
         }
-        if let Some(fault) = crate::edit::loft_structure_fault(node) {
+        if let Some(fault) = crate::edit::loft_structure_fault(doc, node) {
             return Err(SnapshotError::LoftShape {
                 node: doc.spoken(id),
                 fault,
@@ -2719,6 +2820,7 @@ mod tests {
             NodeNotMinted,
             StepIds,
             SectionIds,
+            StrutIds,
             MintLogOrder,
             NameReadNotMinted,
             AppearanceReadNotABody,
@@ -2812,6 +2914,7 @@ mod tests {
             SnapshotError::NodeNotMinted { .. }
             | SnapshotError::StepIds { .. }
             | SnapshotError::SectionIds { .. }
+            | SnapshotError::StrutIds { .. }
             | SnapshotError::NameReadNotMinted { .. }
             | SnapshotError::AppearanceReadNotABody { .. }
             | SnapshotError::NameStepNotMinted { .. }
@@ -2868,6 +2971,10 @@ mod tests {
                 fault: crate::program::StepIdFault::Repeated {
                     step: crate::node::StepId::new(0, 2),
                 },
+            },
+            SnapshotError::StrutIds {
+                node: at(2),
+                fault: super::StrutIdBreak::Unminted { strut: 0 },
             },
             SnapshotError::SectionIds {
                 node: node(),

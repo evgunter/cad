@@ -145,6 +145,7 @@ fn join_drawn(
         Node::Extrude {
             profile: section.into(),
             distance: len(length),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -182,6 +183,7 @@ fn join_drawn(
         OffCap::Extrude(d) => Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     };
     let (doc, built) = insert(drawn.doc, built);

@@ -2,10 +2,12 @@
 id: a-swept-polygon-sections-bend-refuses-to-re-import
 kind: issue
 title: A bar of hexagonal section swept through a bend, exported and imported again, refuses where the bend starts: its cones meet tangent along a ruling
-status: open
+status: review
 opened: 2026-12-24
 priority: P0
 cost: M
+pr: 10552
+branch: importgate/polygon-bends
 ---
 
 

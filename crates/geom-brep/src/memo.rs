@@ -31,6 +31,7 @@ use std::thread::LocalKey;
 use geom_core::CertifiedBounds;
 
 /// The entries a memo with no other room holds.
+// work-bound: unspendable — no loop: the size of a memo, past which an entry is worked out again
 pub(crate) const CAPACITY: usize = 4096;
 
 /// A memo's entries, the room they are held to, and its hit and miss

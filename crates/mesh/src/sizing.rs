@@ -472,8 +472,8 @@ pub(crate) fn spiric_step(target: f64, major: f64, minor: f64, offset: f64) -> f
 /// one-chord face to the apex (`ruled_walk::Rows::zip_sides`), lies in the
 /// walked triangle it divides, in its plane. The worst walked triangle is a chord of the largest rim against
 /// the next row, certifying at δ where that rim's chords span `h`.
-pub(crate) fn cone_grid_step(target: f64, half_angle: f64, rho_max: f64) -> f64 {
-    sagitta_step(target, rho_max * geom_core::Real::cos(half_angle))
+pub(crate) fn cone_grid_step(target: f64, slope: geom::ConeSlope<f64>, rho_max: f64) -> f64 {
+    sagitta_step(target, rho_max * slope.cos())
 }
 
 /// The sphere chart's two grid steps `(h_u, h_v)` — azimuth and
@@ -817,7 +817,7 @@ pub(crate) fn torus_grid_steps(target: f64, major: f64, minor: f64) -> (f64, f64
 pub(crate) fn cone_face_rho_max(
     body: &topo::Body<f64>,
     fk: topo::FaceKey,
-    half_angle: f64,
+    slope: geom::ConeSlope<f64>,
 ) -> Result<f64, TessellateError> {
     let mut rho_max: Option<f64> = None;
     for (hek, ek, curve) in outer_loop_curves(body, fk)? {
@@ -836,7 +836,7 @@ pub(crate) fn cone_face_rho_max(
                     "a cone face's edge that is neither a circle nor a ruling carries no \
                      stored chart image, so the face's radius range is unread",
                 )?;
-                w.v_min.abs().max(w.v_max.abs()) * geom_core::Real::sin(half_angle)
+                w.v_min.abs().max(w.v_max.abs()) * slope.sin()
             }
         };
         rho_max = Some(rho_max.map_or(rho, |m: f64| m.max(rho)));
@@ -1217,7 +1217,11 @@ mod tests {
             {
                 let (sa, ca) = half_angle.sin_cos();
                 let (v1, v0) = (2.0 / sa, if apex { 0.0 } else { 1.0 / sa });
-                let h = cone_grid_step(delta, half_angle, v1 * sa);
+                let h = cone_grid_step(
+                    delta,
+                    geom::ConeSlope::fixture_half_angle(half_angle),
+                    v1 * sa,
+                );
                 let n = ceil_count(span, h).unwrap();
                 let at = |(u, v): (f64, f64)| [v * sa * u.cos(), v * sa * u.sin(), v * ca];
                 let worst = walk(
@@ -1247,10 +1251,11 @@ mod tests {
     fn cone_grid_step_lands_the_worst_triangle_at_delta() {
         for half_angle in [0.1_f64, 0.6, 1.2] {
             for (rho_max, delta) in [(1.0_f64, 1e-3), (0.05, 1e-5), (3.0, 1e-4)] {
-                let h = cone_grid_step(delta, half_angle, rho_max);
+                let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+                let h = cone_grid_step(delta, slope, rho_max);
                 let v_max = rho_max / half_angle.sin();
                 let cert = crate::cert::cert_cone(
-                    half_angle,
+                    slope,
                     [[0.0, v_max], [h, v_max], [0.0, 0.9 * v_max]],
                     [false; 3],
                 );
@@ -1544,16 +1549,17 @@ mod tests {
         assert_eq!(h, curvature_step(target, sup), "spiric closed form");
         // The cone's: a rim chord at its widest radius sags exactly δ.
         let (half_angle, rho_max, target) = (0.6_f64, 1.0_f64, 0.4_f64);
-        let h = cone_grid_step(target, half_angle, rho_max);
+        let slope = geom::ConeSlope::fixture_half_angle(half_angle);
+        let h = cone_grid_step(target, slope, rho_max);
         assert!(h > cap, "the cone's step {h} is past the cap");
         assert_eq!(
             h,
-            sagitta_step(target, rho_max * half_angle.cos()),
+            sagitta_step(target, rho_max * slope.cos()),
             "cone closed form"
         );
         let v_max = rho_max / half_angle.sin();
         let rim = crate::cert::cert_cone(
-            half_angle,
+            slope,
             [[0.0, v_max], [h, v_max], [0.0, 0.9 * v_max]],
             [false; 3],
         );

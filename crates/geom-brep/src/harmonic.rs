@@ -22,7 +22,7 @@
 //! A box, whose tangent is read, forms its own ends there
 //! (`pcurve_cache`'s `coefficient_span`).
 
-use geom_core::{Real, Vec3};
+use geom_core::{Arithmetic, Held, Real, Vec3};
 
 /// `sup_t ‖a·cos t + b·sin t‖`, exactly: the largest singular value of
 /// `[a b]`, `√(m + √(q² + (a·b)²))` with `m = (‖a‖² + ‖b‖²)/2` and
@@ -44,6 +44,20 @@ pub(crate) fn harmonic_sup_scalar<T: Real>(a: T, b: T) -> T {
     if let Some(mutant) = mutant::scalar(a, b) {
         return mutant;
     }
+    root_of_squares(a, b)
+}
+
+/// [`harmonic_sup_scalar`] of a pair a bound may have gone into.
+pub(crate) fn harmonic_sup_held<T: Real>(a: Held<T>, b: Held<T>) -> Held<T> {
+    #[cfg(test)]
+    if let Some(mutant) = mutant::scalar(a, b) {
+        return mutant;
+    }
+    root_of_squares(a, b)
+}
+
+/// `√(a² + b²)`.
+fn root_of_squares<N: Arithmetic>(a: N, b: N) -> N {
     (a.powi(2) + b.powi(2)).sqrt()
 }
 
@@ -62,7 +76,7 @@ pub(crate) fn harmonic_sup_scalar<T: Real>(a: T, b: T) -> T {
 /// runtime one in `crates/*/src`.
 #[cfg(test)]
 mod mutant {
-    use geom_core::{Real, Vec3};
+    use geom_core::{Arithmetic, Real, Vec3};
 
     const NAME: Option<&str> = option_env!("PCERT_HARMONIC_SUM_MUTANT");
 
@@ -81,8 +95,8 @@ mod mutant {
         }
     }
 
-    pub(super) fn scalar<T: Real>(a: T, b: T) -> Option<T> {
-        let two = T::one() + T::one();
+    pub(super) fn scalar<N: Arithmetic>(a: N, b: N) -> Option<N> {
+        let two = N::integer(2);
         match NAME? {
             "scalar" => Some(a.abs() + b.abs()),
             "scalar-max" => Some(a.abs().max(b.abs())),

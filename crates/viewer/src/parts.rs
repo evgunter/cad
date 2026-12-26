@@ -35,6 +35,9 @@
 //! - by the two doors that act on what the folder answers, before they
 //!   act: adding an instance pins the head of the read it takes, and an
 //!   accept moves onto it ([`StoreRead::pin_of`]);
+//! - at an undo or a redo that brings a version of a part back, whose
+//!   build the session may hold still, so that no run asks the folder
+//!   for it;
 //! - at a landing that contradicts it.
 //!
 //! **How far a read reaches** ([`Reach`]): every read takes the head of
@@ -663,15 +666,19 @@ impl StoreRead {
 
 /// The ids of the parts `doc` instantiates, once each.
 fn referenced(doc: &ProfileDoc) -> Vec<DocumentId> {
-    let ids: BTreeSet<DocumentId> = doc
-        .ids()
+    let ids: BTreeSet<DocumentId> = pinned(doc).iter().map(|part| part.id).collect();
+    ids.into_iter().collect()
+}
+
+/// The part versions `doc` instantiates, once each.
+pub(crate) fn pinned(doc: &ProfileDoc) -> BTreeSet<DocRef> {
+    doc.ids()
         .iter()
         .filter_map(|&node| match doc.node(node) {
-            Some(Node::InstantiatePart { doc_ref, .. }) => Some(doc_ref.id),
+            Some(Node::InstantiatePart { doc_ref, .. }) => Some(*doc_ref),
             _ => None,
         })
-        .collect();
-    ids.into_iter().collect()
+        .collect()
 }
 
 /// **The `Add part…` listing of one read**, for one open document: the

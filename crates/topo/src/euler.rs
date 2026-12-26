@@ -6297,7 +6297,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(s_seed, s_plus),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(chord)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(chord))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -6430,13 +6430,20 @@ mod tests {
                 )
             })
             .unwrap();
-        // Both checks run before the pcurve pass (check 8). The pillow
+        // Both checks run before check 6, which reads no side of the rowless
+        // spline face, and before the pcurve pass (check 8). The pillow
         // reads its rowless spline face as unminted, an image derivable
         // for every edge, and the split's circle, in the patch's plane,
         // has one too: its `General` image.
         let at = expected
             .iter()
-            .position(|e| matches!(e, crate::ValidationError::Pcurve { .. }))
+            .position(|e| {
+                matches!(
+                    e,
+                    crate::ValidationError::CurvedSideUnread { .. }
+                        | crate::ValidationError::Pcurve { .. }
+                )
+            })
             .unwrap_or(expected.len());
         expected.splice(
             at..at,

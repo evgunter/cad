@@ -79,6 +79,9 @@ pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gap_end_rows;
 mod order;
 pub mod parallel_face;
 #[cfg(test)]
@@ -90,6 +93,8 @@ pub mod rules;
 mod section;
 mod section_cones;
 mod section_loops;
+#[cfg(test)]
+mod still_edge_rows;
 mod wall_runs;
 pub use section_loops::UnplacedHole;
 pub use wall_runs::WallSectionFault;
@@ -168,6 +173,9 @@ enum CrossingReading {
     Pose(PoseQuestion),
     /// The crossing decision a root's placement makes (the lever split).
     Crossing(geom_brep::edge_crossing::CrossingDecision),
+    /// Whether an end of the edge lies on the plane: that vertex's
+    /// question, and [`SplitReduceError::SliverVertex`]'s words.
+    End,
     /// Readings that contradict, or a carrier misread: a kernel fault.
     Fault(&'static str),
     /// A window no margin reads: a carrier no lane reads at this scalar,
@@ -202,6 +210,7 @@ impl CrossingReading {
             Self::Pose(PoseQuestion::Meets) => {
                 "whether a plane cuts a curved edge, grazes it or misses it"
             }
+            Self::End => VERTEX_ON_PLANE,
             Self::Fault(_) | Self::Unread => "where the split plane crosses an edge",
         }
     }
@@ -216,7 +225,9 @@ impl CrossingReading {
 /// spline meets the surface in band, which the composite cannot split
 /// into a crossing, a graze or a miss, so it asks what a pose rung in
 /// band asks (whether the plane cuts the edge, grazes it or misses it)
-/// and takes the coincidence lever.
+/// and takes the coincidence lever. An end of the span in the band's gap
+/// ([`CrossWhy::End`]) is no crossing's: it asks whether that vertex lies
+/// on the plane.
 ///
 /// [`MeetFault::Escalated`]: geom_brep::curve_pair::MeetFault::Escalated
 /// [`MeetFault::Touch`]: geom_brep::curve_pair::MeetFault::Touch
@@ -234,6 +245,7 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
         CrossWhy::Pose(
             PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => CrossingReading::Unread,
+        CrossWhy::End { .. } => CrossingReading::End,
         CrossWhy::Method {
             door: geom_brep::curve_face::Door::SplineComposite,
             fault: MeetFault::Touch(_),
@@ -596,8 +608,9 @@ pub enum SplitReduceError {
     /// names.
     KnifeEdge(KnifeEdge),
     /// Whether a vertex lies on the plane is undecided (F6): its distance
-    /// from the plane lies in the ambiguity band, beyond ε, or cannot be
-    /// read. No snapping — resolution is an explicit repair/adoption op
+    /// from the plane, or that of the end of an edge's curve there
+    /// ([`CrossWhy::End`]), lies in the ambiguity band, beyond ε, or cannot
+    /// be read. No snapping — resolution is an explicit repair/adoption op
     /// (D7 machinery).
     SliverVertex {
         /// The offending vertex.
@@ -897,6 +910,18 @@ impl From<EulerOpError> for SplitReduceError {
 /// declarations, so its plane is the first lever.
 pub(crate) use geom_core::SPLIT_PLANE_RECOURSE as SPLIT_COINCIDENCE_RECOURSE;
 
+/// What a vertex read in band of the split plane leaves undecided.
+const VERTEX_ON_PLANE: &str = "whether a vertex lies on the split plane";
+
+/// A vertex, or an edge's end there, read in band of the split plane, in
+/// words, with the vertex's lever.
+fn vertex_undecided(diag: &Indeterminate) -> impl core::fmt::Display + '_ {
+    diag.undecided(
+        VERTEX_ON_PLANE,
+        diag.lever_ending(SPLIT_COINCIDENCE_RECOURSE),
+    )
+}
+
 impl SplitReduceError {
     fn write(
         &self,
@@ -932,6 +957,7 @@ impl SplitReduceError {
                     geom_brep::recourse::undecided_at(&diag, reading.subject(), ending).fmt(f)
                 };
                 match (fault.diag(), reading) {
+                    (Some(diag), CrossingReading::End) => vertex_undecided(&diag).fmt(f),
                     // The coincidence lever is the same at every door; a
                     // crossing decision's ending is read at this one.
                     (Some(diag), CrossingReading::Pose(_)) => {
@@ -949,6 +975,7 @@ impl SplitReduceError {
                         _,
                         CrossingReading::Pose(_)
                         | CrossingReading::Crossing(_)
+                        | CrossingReading::End
                         | CrossingReading::Unread,
                     ) => {
                         write!(f, "{} could not be read", reading.subject())?;
@@ -970,12 +997,7 @@ impl SplitReduceError {
                  cut is not supported yet. Recourse: move the split plane off the tangency"
             ),
             Self::KnifeEdge(k) => write!(f, "{k}"),
-            Self::SliverVertex { diag, .. } => diag
-                .undecided(
-                    "whether a vertex lies on the split plane",
-                    diag.lever_ending(SPLIT_COINCIDENCE_RECOURSE),
-                )
-                .fmt(f),
+            Self::SliverVertex { diag, .. } => vertex_undecided(diag).fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
                     if diag.predicate == Some(VertexSectionRead::Side.erased()) {
@@ -1480,6 +1502,7 @@ where
     // The pipeline reads the operand as one solid; its pieces are kept
     // apart by the solid each shell lies in.
     let solids = OperandSolids::of(operand);
+    let pieces: &Body<F::Scalar> = operand;
     let flat;
     let operand: &Body<F::Scalar> = if solids.is_some() {
         let mut body = Body::clone(operand);
@@ -1568,21 +1591,36 @@ where
     // What the split minted on the plane, each recorded on the side
     // holding it, citing the operand cell's ON row.
     let minted = sides.minted_contacts(&mints, &mut coincidences, band)?;
+    let lineage = sides.lineage().clone();
     drop(sides);
-    let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
-        Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
-            crate::Built::of(body).recording(records).recording(minted),
-            tol,
-        )
-        .map(finish::SplitPart::Body)
-        .map_err(|findings| SplitError::from(SplitFinishError::at_rest(side, findings))),
-        None => Ok(finish::SplitPart::Empty),
+    // Each side's gate reads the cells the cut made on it once against
+    // the side's other pieces. Its rows follow the split's own, the above
+    // side's first.
+    let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted, rows: usize| {
+        let Some(body) = part else {
+            return Ok((finish::SplitPart::Empty, crate::MadeRead::default()));
+        };
+        let made = crate::Made::of(pieces, &lineage, &body, rows);
+        let built = crate::Built::of(body).recording(records).recording(minted);
+        <F::Scalar as crate::props::AtRestPolicy>::finish_made(built, &made, tol)
+            .map(|crate::FinishedMade { body, read }| (finish::SplitPart::Body(body), read))
+            .map_err(|findings| SplitError::from(SplitFinishError::at_rest(side, findings)))
     };
+    let own = coincidences.len();
+    let (above, above_made) = at_rest(PlaneSide::Above, above, carried.above, minted.above, own)?;
+    let (below, below_made) = at_rest(
+        PlaneSide::Below,
+        below,
+        carried.below,
+        minted.below,
+        own + above_made.rows.len(),
+    )?;
     Ok(SplitResult {
-        above: at_rest(PlaneSide::Above, above, carried.above, minted.above)?,
-        below: at_rest(PlaneSide::Below, below, carried.below, minted.below)?,
+        above,
+        below,
         naming,
         coincidences,
+        made: [above_made, below_made],
     })
 }
 
@@ -1650,36 +1688,21 @@ impl OperandSolids {
         naming: &finish::SplitNaming,
     ) -> Result<[BTreeMap<ShellKey, SolidKey>; 2], crate::pieces::PieceSortError> {
         let sides = finish::Sides::of(above, below, naming);
-        let lineage = sides.lineage();
-        let mut face_solids: BTreeMap<FaceKey, Vec<SolidKey>> = BTreeMap::new();
-        for (face, data) in operand.faces() {
+        let faces = operand.faces().map(|(face, data)| {
             let solid = *self.0.get(&data.shell).unwrap_or_else(|| {
                 unreachable!("an operand face lies on an operand shell ({face:?})")
             });
-            for image in lineage.images(crate::Cell::Face(face)) {
-                if let crate::Cell::Face(g) = image {
-                    let of = face_solids.entry(g).or_default();
-                    if !of.contains(&solid) {
-                        of.push(solid);
-                    }
-                }
-            }
-        }
+            (face, solid)
+        });
+        let origins = crate::made::FaceOrigins::of(faces, sides.lineage());
         let side = |side: Option<&Body<T>>| {
             side.into_iter()
                 .flat_map(Body::shells)
                 .map(|(key, shell)| {
-                    let mut named: Vec<SolidKey> = Vec::new();
-                    for s in shell
-                        .faces
-                        .iter()
-                        .filter_map(|f| face_solids.get(f))
-                        .flatten()
-                    {
-                        if !named.contains(s) {
-                            named.push(*s);
-                        }
-                    }
+                    let named: Vec<SolidKey> = origins
+                        .of_faces(shell.faces.iter().copied())
+                        .into_iter()
+                        .collect();
                     match named[..] {
                         [one] => Ok((key, one)),
                         _ => Err(crate::pieces::PieceSortError::Descent {
@@ -1864,13 +1887,20 @@ mod gate_reads_carried_records {
                         && crate::CensusEscalation::of(&findings[0]) == Some(escalation),
                     "every finding an in-band reading, the first carried: {findings:?}"
                 );
-                assert_eq!(
-                    (escalation.decision, escalation.cause.predicate),
-                    (
-                        crate::CensusDecision::Touch,
-                        Some(geom_brep::PlaneEqRead::Offset.erased())
+                assert!(
+                    matches!(
+                        escalation.decision,
+                        crate::CensusDecision::Touch {
+                            a: crate::EntityId::Face(a),
+                            b: crate::EntityId::Face(b),
+                        } if a != b
                     ),
-                    "the decision and predicate: {err:?}"
+                    "the decision, of two faces: {err:?}"
+                );
+                assert_eq!(
+                    escalation.cause.predicate,
+                    Some(geom_brep::PlaneEqRead::Offset.erased()),
+                    "the predicate: {err:?}"
                 );
                 let text =
                     SplitError::Finish(err.clone()).render(geom_brep::recourse::Reading::Build);
@@ -1879,7 +1909,7 @@ mod gate_reads_carried_records {
                 assert!(
                     own.ends_with(recourse.as_ref())
                         && text.ends_with(recourse.as_ref())
-                        && text.contains("whether two parts of the body touch")
+                        && text.contains("how two faces of the body lie against each other")
                         && !text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
                     "the decision's subject, ending in the finding's own recourse \
                      {recourse:?}, not the plane's: {text}"

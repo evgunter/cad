@@ -64,6 +64,7 @@ fn param_rect_doc(x0: f64) -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: crate::fixture::newest(&doc).into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -192,6 +193,7 @@ fn circle_radius_edit_keeps_names() {
                 node: Box::new(Node::Extrude {
                     profile: crate::fixture::newest(&doc).into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -331,6 +333,7 @@ fn hole_circle_anchor_recovers_reversal() {
                 node: Box::new(Node::Extrude {
                     profile: crate::fixture::newest(&doc).into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },

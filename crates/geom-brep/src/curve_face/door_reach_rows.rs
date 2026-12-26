@@ -175,14 +175,16 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         panic!("a searched crossing is stored with its reach: {bounded:?}");
     };
     assert!(
-        hi - lo <= reach.along() && reach.along() <= (hi - lo).next_up() && reach.along() > 0.0,
+        hi - lo <= geom_core::test_support::metres_of(reach.along())
+            && geom_core::test_support::metres_of(reach.along()) <= (hi - lo).next_up()
+            && geom_core::test_support::metres_of(reach.along()) > 0.0,
         "the reach is the carrier's length over the bracket: {} over [{lo}, {hi}]",
-        reach.along()
+        geom_core::test_support::metres_of(reach.along())
     );
     assert!(
-        reach.along() < 1e-3 * ZERO,
+        geom_core::test_support::metres_of(reach.along()) < 1e-3 * ZERO,
         "far inside the band's zero: {}",
-        reach.along()
+        geom_core::test_support::metres_of(reach.along())
     );
 }
 
@@ -255,9 +257,10 @@ fn at_interval_a_bisected_roots_bracket_is_the_members_spread() {
         panic!("stored with its reach: {bounded:?}");
     };
     assert!(
-        reach.along() >= hi - lo && reach.along() <= 1.001 * (hi - lo),
+        geom_core::test_support::metres_of(reach.along()) >= hi - lo
+            && geom_core::test_support::metres_of(reach.along()) <= 1.001 * (hi - lo),
         "the reach is the bracket's length: {} over {}",
-        reach.along(),
+        geom_core::test_support::metres_of(reach.along()),
         hi - lo
     );
 }
@@ -298,9 +301,10 @@ fn a_bisected_roots_reach_is_the_carriers_length_over_its_bracket() {
     };
     let length = R * (hi - lo);
     assert!(
-        length <= reach.along() && reach.along() <= length * (1.0 + 1e-9),
+        length <= geom_core::test_support::metres_of(reach.along())
+            && geom_core::test_support::metres_of(reach.along()) <= length * (1.0 + 1e-9),
         "the reach {} against the circle's length {length} over [{lo}, {hi}]",
-        reach.along()
+        geom_core::test_support::metres_of(reach.along())
     );
 }
 
@@ -552,12 +556,18 @@ fn a_reach_in_metres_is_rounded_outward() {
     use super::Along;
     let arc = 0.5f64;
     assert_eq!(
-        Along::stated(arc, (0.0, 1.0)).metres().to_bits(),
+        Along::stated(arc, (0.0, 1.0))
+            .metres()
+            .unwrap_or(0.0)
+            .to_bits(),
         arc.next_up().to_bits(),
         "one step above the arc"
     );
     assert_eq!(
-        Along::stated(0.0f64, (0.25, 0.25)).metres().to_bits(),
+        Along::stated(0.0f64, (0.25, 0.25))
+            .metres()
+            .unwrap_or(0.0)
+            .to_bits(),
         0.0f64.to_bits(),
         "a span end's zero reach"
     );

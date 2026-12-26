@@ -2,11 +2,12 @@
 id: main-red-four-boxed-plates-answer-no-enclosure-of-their-volume
 kind: issue
 title: Main red: a_boxed_plates_volume_holds_every_members_exact_volume answers no volume enclosure at four boxes
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+branch: boxfinish/a-boxed-plates-volume-gives-its-bracket
 priority: P0
 cost: M
-branch: boxfinish/a-boxed-plates-volume-gives-its-bracket
 ---
 
 
@@ -31,3 +32,9 @@ It is in the slow set, so no PR's gate ran it. The same test was red for
 another cause until PR 10177
 (`work/scalar/main-red-a-boxed-circle-refuses-its-own-profile-where-its-radius-moves-by-a-tenth.md`),
 so this one may have been behind it. Not bisected.
+
+## Closed
+
+The same red as
+`work/boxfinish/main-red-a-boxed-plates-volume-gives-no-bracket-at-the-read-door.md`,
+which has the cause and the cure.

@@ -11,7 +11,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
-use crate::curve_face::cross::{PlaceWhy, place};
+use crate::curve_face::cross::{PlaceWhy, WindowOf, place};
 use crate::curve_face::{Along, CrossWhy, OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::Unsettled;
@@ -96,8 +96,8 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     };
     let every = match (at(&every), every.refused.first()) {
         (Some(at), None) => Ok(at),
-        (None, Some((_, PlaceWhy::Reach))) => Err("reach".to_owned()),
-        (None, Some((_, PlaceWhy::End(diag)))) => Err(format!("{:?}", diag.predicate)),
+        (None, Some((_, PlaceWhy::Reach, _))) => Err("reach".to_owned()),
+        (None, Some((_, PlaceWhy::End(gap), _))) => Err(format!("{:?}", gap.diag().predicate)),
         // The walk proposed nothing: its window is the refusal.
         (None, None) if walked.roots.is_empty() => Err(format!("{:?}", walked.windows)),
         (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),
@@ -122,7 +122,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
                                 | MeetFault::Escalated(_)
                                 | MeetFault::Touch(_),
                             ..
-                        }
+                        } | CrossWhy::End { .. }
                     )),
                 "a refusal the reach makes: {refused:?}"
             );
@@ -171,12 +171,14 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let fat_ground = ground.fixture_at(geom_core::lift::Stated(&point));
     let both = |stop: f64| {
         (
-            read(&net, &ground, stop, (|t| t, |r| r.metres())),
+            read(&net, &ground, stop, (|t| t, |r| r.metres().unwrap_or(0.0))),
             read(
                 &fat,
                 &fat_ground,
                 stop,
-                (geom_core::test_support::RawEnds::lo, |r| r.metres()),
+                (geom_core::test_support::RawEnds::lo, |r| {
+                    r.metres().unwrap_or(0.0)
+                }),
             ),
         )
     };
@@ -260,7 +262,7 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket() {
             "{tag}: the residual's root: {}",
             off(root)
         );
-        let at_f64: At<f64> = (|t| t, |r| r.metres());
+        let at_f64: At<f64> = (|t| t, |r| r.metres().unwrap_or(0.0));
         let whole = read(&net, &ring, 1.0, at_f64);
         let Some(found) = whole.stored else {
             panic!(
@@ -371,7 +373,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         band(),
     );
     assert!(
-        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach)]),
+        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach, _)]),
         "two candidates within each other's reach are a window"
     );
     let far = place(
@@ -441,7 +443,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     // The thin torus, its span cut where its end reads ON, half the band
     // over the sine past the crossing: joined to the end at `f64`.
     let (ring, net, len) = leaving_the_equator(100.0, 0.1, 1e-3);
-    let at_f64: At<f64> = (|t| t, |r| r.metres());
+    let at_f64: At<f64> = (|t| t, |r| r.metres().unwrap_or(0.0));
     let whole = read(&net, &ring, 1.0, at_f64);
     let Some(found) = whole.stored else {
         panic!("the f64 crossing is stored on the whole span");
@@ -465,10 +467,13 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         placed
             .refused
             .iter()
-            .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
-            || walked.windows.iter().any(|(_, fault, _)| matches!(
-                fault,
-                MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency) | MeetFault::Touch(_)
+            .any(|(_, why, _)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
+            || walked.windows.iter().any(|(_, of, _)| matches!(
+                of,
+                WindowOf::Stretch(
+                    MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency)
+                        | MeetFault::Touch(_)
+                )
             )),
         "and a window refuses by the end's reading or the reach: {:?} {:?}",
         placed.refused,

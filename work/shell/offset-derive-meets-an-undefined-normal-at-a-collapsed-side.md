@@ -4,7 +4,7 @@ kind: issue
 title: the offset door moves a spline wall along its normal, which a collapsed side has none of
 status: open
 opened: 2026-11-22
-priority: P3
+priority: P2
 cost: M
 refs: [a-nurbs-wall-with-a-collapsed-boundary-column-has-no-loop-joint]
 ---
@@ -20,6 +20,28 @@ moves a spline wall point by point along its own normal.
 boundary rows that way. At the collapsed side that normal is
 undefined. What the door does there was not read: it may refuse, take
 the limit normal, or produce a wrong point.
+
+## Measured on a wrapped funnel (2026-12-25, LOFTMATCH)
+
+The door refuses, typed, and builds nothing wrong. But a wrapped loft makes
+such walls in the most ordinary part: each corner of a square lofted to a
+circle is a wall whose side is collapsed at the corner. A 10 m square, a
+circle of radius 2 m and 6 m between them, lofted by `wrap`, then shelled
+0.1 m with both caps open:
+
+> the shell op refused: a face could not be offset inward: the offset surface
+> cannot be fitted: the face's normal is not shown non-zero (margin 0 m, from
+> its length 0 m² per unit parameter area over speed 10.000000000000847 m).
+> Recourse: split the face clear of any pole, cusp or pinch; if it has none,
+> this may indicate a kernel bug worth reporting
+
+A rectangle to an off-axis circle, and a rounded rectangle to a circle, read
+the same. A square to a square has no corner and stops later, at the fitted
+face's section with its flat neighbour ("There is no way through yet").
+So a wrapped funnel cannot be made hollow, and the recourse cannot be
+followed: the face cannot be split clear of a corner that the loft made, and
+nothing is wrong with the kernel's reading. The refusal should name the
+corner and say that an offset there is not built yet.
 
 ## Fix
 

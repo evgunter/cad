@@ -87,11 +87,11 @@
 //! pick of a split names none, so a body seat holding it waits for its
 //! half ([`Seats::choose_half`]) and its commit refuses
 //! [`SeatError::HalfUnchosen`] until then. At a seat reading one member
-//! ([`Seat::reads_member`]) a family nothing copies is read whole by a
-//! graph pick, and by a viewport pick on a drawn member where the seat
-//! takes every member ([`Seat::takes_every`]); elsewhere that
-//! viewport pick reads the member by its indices. The member row
-//! chooses one member, or every member again ([`Seats::choose_member`]).
+//! ([`Seat::reads_member`]) a family is read whole by a graph pick, and
+//! by a viewport pick on a drawn member where the seat takes every
+//! member ([`Seat::takes_every`]); elsewhere that viewport pick reads
+//! the member by its indices. The member row chooses one member, or
+//! every member again ([`Seats::choose_member`]).
 //! A member read keeps its output, so a split of a family reads one
 //! half of one member.
 //!
@@ -135,7 +135,7 @@ use pncad::document::{
 };
 use pncad::select::SplitHalf;
 
-use crate::session::{NodeKindWanted, admits};
+use crate::session::{NodeKindWanted, admits, admits_read};
 use crate::vocab::vocabulary;
 
 vocabulary! {
@@ -169,11 +169,11 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
-        /// The profile a live node's profile or section is re-picked
-        /// onto (`crate::combine::RepickTool`).
+        /// The profile a sweep carries, and the one a live node's profile
+        /// or section is re-picked onto (`crate::combine::RepickTool`).
         Profile,
-        /// The path a live sweep is re-picked onto
-        /// (`crate::combine::RepickTool`).
+        /// The path a sweep is carried along, and the one a live sweep is
+        /// re-picked onto (`crate::combine::RepickTool`).
         Path,
         /// The body a live node's reference is re-picked onto: a
         /// clearance's or a measure's, which reads a body whole as well
@@ -693,7 +693,7 @@ pub(crate) enum Chosen {
     /// By the pick, decided again ([`Members::picked`]) at each seat it
     /// is moved to.
     Picked {
-        /// Whether the pick reached a family nothing copies.
+        /// Whether the pick reached a family.
         family: bool,
         /// The member drawn where a viewport pick hit; none for a graph
         /// pick.
@@ -730,13 +730,9 @@ impl Port {
     /// **What a pick on `picked` reads at `seat`**, of the node and port
     /// the seat reads it as (`read`, [`crate::world::seat_read`]): its
     /// output ([`Output::of_pick`]) and its members ([`Members::picked`]),
-    /// for a family nothing reads along a seen path
-    /// ([`crate::world::is_seen`]) from the member drawn where a viewport
-    /// pick hit (`body`, [`crate::world::seat_member`]).
-    /// A family something copies, or a list shows whole, is read whole: a
-    /// member read would leave it drawn beside the result until
-    /// `work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`
-    /// lands. One whose members a list writes out is read by the member.
+    /// for a family from the member drawn where a viewport pick hit
+    /// (`body`, [`crate::world::seat_member`]). A list that shows the
+    /// family goes on showing the others ([`crate::lists::Plan`]).
     pub(crate) fn at_seat(
         doc: &Doc<ProfileProgram>,
         picked: RecipeNodeId,
@@ -745,8 +741,12 @@ impl Port {
         seat: Seat,
     ) -> Self {
         let output = Output::of_pick(doc, node, port, seat.wants());
-        let family =
-            admits(doc, node, NodeKindWanted::Instances) && !crate::world::is_seen(doc, node);
+        // A split's half still to choose is a family where either is.
+        let read = match output {
+            Output::HalfPending => Operand::output(node, SplitHalf::Above.port()),
+            output => output.read(node),
+        };
+        let family = admits_read(doc, &read, NodeKindWanted::Instances);
         let drawn = body
             .filter(|_| family)
             .and_then(|body| crate::world::seat_member(doc, picked, body))

@@ -411,10 +411,12 @@ pyo3::create_exception!(
      Two refusals share this class because they refuse the same \
      CALL — \"where is the entity this name denotes\". The name \
      half resolves the name against the evaluation \
-     (`no_such_name`, `ambiguous`, `wrong_kind`, `whole_body`, the \
-     node ladder); the GEOMETRY half reads the carrier and arrives \
+     (`no_such_name`, `ambiguous`, `wrong_kind`, `whole_body`, \
+     `no_bodies`, `no_such_body`, `several_outputs`, the node \
+     ladder); the GEOMETRY half reads the carrier and arrives \
      under its own tags, not a wrapper tag (`dangling_entity`, \
-     `no_canonical_frame`, `no_carrier`). `dangling_entity` is a \
+     `no_canonical_frame`, `no_carrier`, `pending_surface`). \
+     `dangling_entity` is a \
      stale or foreign handle.\n\n\
      `ambiguous` is the one to read twice: a tie is a naming success \
      and a referencing failure, and the door refuses rather than \
@@ -447,6 +449,8 @@ pyo3::create_exception!(
      is the list of `PickHit`, one per tied face, each of them TRUE \
      and complete. Several triangles of ONE face are not this: they \
      are one answer, at the least `t` among them.\n\n\
+     `across_spaces` is a pick whose targets live in different \
+     spaces: no ray meets both, so nothing orders their hits.\n\n\
      `NodePick.patch_names` answers with instances of this class IN A \
      SLOT rather than raising: one naming-emission bug must not cost a \
      consumer the names of every other patch it is drawing. It and \
@@ -555,6 +559,16 @@ pyo3::create_exception!(
      the door refuses anything whose answer would depend on the \
      shape, and answers only the two cases every measure on the band \
      agrees about."
+);
+pyo3::create_exception!(
+    pncad,
+    NoFinerMate,
+    PncadError,
+    "No one mate says what two say together (`Doc.finer_mate`). Carries \
+     `variant` (the stable tag), `which` of the two is at fault (`held` or \
+     `by`), the `side` that did not read or evaluate, and `error`, the tag \
+     an `EvaluationError` gives that side's own refusal: each `None` where \
+     the reason has none."
 );
 pyo3::create_exception!(
     pncad,
@@ -760,6 +774,7 @@ fn raise_typed(
         ErrorClass::Identity => IdentityError::new_err(message),
         ErrorClass::Workspace => WorkspaceError::new_err(message),
         ErrorClass::Mate => MateError::new_err(message),
+        ErrorClass::FinerMate => NoFinerMate::new_err(message),
         ErrorClass::Product => ProductError::new_err(message),
         ErrorClass::Split => SplitError::new_err(message),
         ErrorClass::Inline => InlineError::new_err(message),
@@ -867,6 +882,7 @@ fn class_discriminant(class: ErrorClass) -> Option<ClassDiscriminant> {
         | ErrorClass::Identity
         | ErrorClass::Workspace
         | ErrorClass::Mate
+        | ErrorClass::FinerMate
         | ErrorClass::Product
         | ErrorClass::Split
         | ErrorClass::Inline
@@ -933,6 +949,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("IdentityError", py.get_type::<IdentityError>())?;
     m.add("WorkspaceError", py.get_type::<WorkspaceError>())?;
     m.add("MateError", py.get_type::<MateError>())?;
+    m.add("NoFinerMate", py.get_type::<NoFinerMate>())?;
     m.add("ProductError", py.get_type::<ProductError>())?;
     m.add("SplitError", py.get_type::<SplitError>())?;
     m.add("InlineError", py.get_type::<InlineError>())?;

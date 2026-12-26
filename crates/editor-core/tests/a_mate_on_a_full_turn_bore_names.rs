@@ -109,6 +109,7 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: disc.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     );
     // The shaft is the root: its own frame stands at `(0, y0, 0)` in
@@ -185,7 +186,8 @@ fn a_mate_on_a_full_turn_bore_names() {
                         .iter()
                         .filter(|r| (r.operand, r.vertex) == (shaft_side, v))
                     {
-                        edges.entry(r.edge).or_insert_with(Vec::new).push(r.class);
+                        let edge = r.edge(naming).of().expect("the shaft's edge");
+                        edges.entry(edge).or_insert_with(Vec::new).push(r.class);
                     }
                     for pieces in edges.values_mut() {
                         pieces.sort();

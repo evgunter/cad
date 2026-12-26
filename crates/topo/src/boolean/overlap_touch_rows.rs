@@ -14,7 +14,9 @@ use geom_brep::curve_pair::{MeetingKind, Span};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Point3, Tol};
 
-use super::overlap::{OverlapRefusal, OverlapUnread, overlap, overlap_as};
+use super::overlap::{
+    CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeets, region_meeting,
+};
 use crate::body::Body;
 use crate::census::arc_interiors::{add_piece, frame};
 use crate::entity::FaceKey;
@@ -81,7 +83,7 @@ fn lobed(arcs: &[(Point3<f64>, (f64, f64))], far: Point3<f64>) -> (Body<f64>, Fa
                 pair: SurfacePair::new(wall, plane),
                 selector: geom_brep::CurveSelector::Witness(middle),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -127,16 +129,17 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
 /// which the two are `0.9ε` apart. Both orders, and with the lobes' other
 /// side read reversed.
 ///
-/// Outside the disc the overlap is unread for the lobe in band alone, whose
+/// Outside the disc the two meet at points and along no edge, though the
+/// middle reads on both their edges, and the overlap is unread for the lobe in band alone, whose
 /// placement refuses, at every distance of the touch. Inside it the faces
 /// share area. Red where the middle between the touch and the window is read
 /// by its tangents, which part by a definite angle.
 ///
 /// With a vertex of the lobe within the arc too, the touch's cut goes and its
-/// meeting is one at an end. The kiss is then unread for one reason or
-/// another, and never a witness. Where the middle lies beside the vertex and
-/// within the arc the reason is that (`OverlapUnread::TouchUndecided`), in
-/// some of the poses at least.
+/// meeting is one at an end. The kiss is then unread for the lobe in band or
+/// the short edge, and never a witness. It is not unread for the middle beside
+/// the vertex: the two carriers say the touch there, and some of the poses
+/// have such a middle.
 ///
 /// Here at one pose that is red for each of the two, and one far off;
 /// [`a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid`] is
@@ -174,7 +177,7 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
         .find(|e| e.curve.carrier().is_curved())
         .unwrap();
     let span = Span::new(edge.curve.carrier(), edge.curve.params());
-    let mut beside_an_end = 0;
+    let mut beside_a_vertex = 0;
     for outer in [true, false] {
         let bend = if outer { 1.0 / r + 1.0 } else { 1.0 / r - 1.0 };
         let arc = (2.0 * 0.9 * eps / bend).sqrt();
@@ -222,18 +225,37 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
                         "{what}"
                     );
                 }
+                if outer && vertex.is_some() {
+                    // The disc's angle rises with the parameter, a radian a
+                    // length, and the arc is that long either side.
+                    let (t0, t1) = edge.curve.params();
+                    let mut cuts: Vec<f64> = located.cuts().into_iter().chain([t0, t1]).collect();
+                    cuts.sort_by(f64::total_cmp);
+                    beside_a_vertex += (cuts.windows(2))
+                        .filter(|w| (0.5 * (w[0] + w[1]) - touch).abs() < arc)
+                        .count();
+                }
                 let (back, fc) = other_side(&(body.clone(), fb));
-                for read in [
-                    overlap((&disc, fa), (&body, fb), band),
-                    overlap((&body, fb), (&disc, fa), band),
-                    overlap_as((&disc, fa), ((&back, fc), true), band),
-                ] {
+                let (on_disc, lobes) = (
+                    CarrierRegion::face(&disc, fa),
+                    CarrierRegion::face(&body, fb),
+                );
+                let turned = CarrierRegion::new(&back, RegionCell::Face(fc), true);
+                for (x, y) in [(on_disc, lobes), (lobes, on_disc), (on_disc, turned)] {
+                    let met = region_meeting(x, y, band);
+                    if let (true, None, Ok(met)) = (outer, vertex, &met) {
+                        assert_eq!(
+                            met.least,
+                            Some(RegionMeets::Points),
+                            "{what}: a touch, no length"
+                        );
+                    }
+                    let read = met.and_then(|met| met.at_least(RegionMeets::Area));
                     if outer {
                         let refused = match (&read, vertex) {
                             (Err(OverlapRefusal::Placement(_)), _) => true,
-                            (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), v) => {
-                                beside_an_end += 1;
-                                v.is_some()
+                            (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), _) => {
+                                false
                             }
                             (read, v) => read.is_err() && v.is_some(),
                         };
@@ -246,7 +268,7 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
         }
     }
     assert!(
-        beside_an_end > 0,
-        "no middle lay beside a vertex in the arc"
+        beside_a_vertex > 0,
+        "no piece's middle lay beside a vertex in the arc"
     );
 }

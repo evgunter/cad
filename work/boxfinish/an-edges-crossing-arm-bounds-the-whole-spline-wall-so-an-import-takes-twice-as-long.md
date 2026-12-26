@@ -2,10 +2,12 @@
 id: an-edges-crossing-arm-bounds-the-whole-spline-wall-so-an-import-takes-twice-as-long
 kind: issue
 title: Reading how two walls meet bounds the whole spline wall's curvature, so a wall in 4 by 4 spans imports in twice the time
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 10968
 ---
 
 Main got slower with PR 10661 (merged as `0a499276a4e`, 2026-12-24). Found by
@@ -56,3 +58,16 @@ looseness is another row's:
 
 The first wall imports in the time it took before PR 10661, with the same
 classes read.
+
+## Outcome (2026-12-25, PR 10968)
+
+An edge's crossing is decided on one cell per span cell of a rational wall
+first, and the finest cells are bounded only where that reads no crossing.
+The first wall imports in 19.4 to 22.5 s, where main took 38.3 to 44.9 and the
+commit before PR 10661 took 20.9 to 26.2, all on one box. Over the importer's
+fixtures every class is the one main reads. Bounding only the cells near the
+edge would have saved nothing: from the edge's middle, with half its length
+as slack, every cell of these walls is within the reach.
+
+What is left of the first ask is about 2.2 s, the forming of each span cell's
+quotients, which is LATHE's code.

@@ -24,10 +24,7 @@ fn pipe(tol: Tol) -> AtRestBody<f64> {
     let section = Profile::new(SketchPlane::yz(), vec![circle.into()])
         .validate(tol)
         .unwrap();
-    let along = Extrusion::Distance {
-        depth: 4.0,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(4.0, ExtrudeSide::Along);
     finished("the pipe", extrude(&section, along, tol).unwrap().body, tol)
 }
 
@@ -123,4 +120,43 @@ fn a_thin_plug_met_with_its_pipe_is_the_plug() {
         }
     }
     assert!(read > 0, "no plug met its pipe");
+}
+
+/// **A small plug's volume is its closed form, however small its end on the
+/// wall is beside the wall's distance from the pipe's axis**: the meet of a
+/// prism on a triangle `24 × 40` with the pipe, at 10 µm, 1 µm and 1 ε to
+/// the unit, against `∫ (√(1 − y²) − ½)` over the triangle, to the rounding
+/// its corners are stored to. The end is a piece of the pipe cut aslant,
+/// whose measure is a quadrature; its position is read about its own corner.
+///
+/// Red where the end's vector area is summed about the pipe's axis, 1.97
+/// away: its rounding there, `1e-17`, is `1e-10` of the first volume, and
+/// at the least ε ten thousand times the last, whose sign it turns.
+#[test]
+fn a_small_plugs_volume_keeps_its_digits() {
+    let tol = Tol::witness();
+    let pipe = pipe(tol);
+    let (x, y) = (1.7, 0.1);
+    for unit in [1e-5, 1e-6, tol.eps()] {
+        let (x1, y1) = (x + 40.0 * unit, y + 24.0 * unit);
+        let bar = topo::test_support::prism_z::<f64>(&[(x, y), (x1, y), (x1, y1)], 0.5, 1.5, tol);
+        let bar = finished("the bar", bar.body, tol);
+        let BooleanResult::Body(plug) = topo::intersect(&bar, &pipe, tol).unwrap() else {
+            panic!("{unit:e}: the bar stands through the wall");
+        };
+        let (got, _) = volume(&plug.body, tol);
+        // The wall's height over `y` by its Taylor series there, integrated
+        // against the triangle's width.
+        let (l, w) = (x1 - x, y1 - y);
+        let z = (1.0 - y * y).sqrt();
+        let want = l
+            * w
+            * ((z - 0.5) / 2.0
+                - w * (y / z / 6.0 + w * (z.powi(-3) / 24.0 + w * y * z.powi(-5) / 40.0)));
+        assert!(
+            (got - want).abs() <= 4.0 * f64::EPSILON / w * want,
+            "{unit:e} to the unit: {got:e} against {want:e}, off by {:e} of it",
+            (got - want) / want
+        );
+    }
 }

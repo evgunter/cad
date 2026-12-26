@@ -10,90 +10,8 @@ use crate::boolean::sectors::{BoolSector, Leaned, NO_CURVATURE, PierceLever, ray
 use crate::boolean::vtxfac::{Partner, PierceDatum, partner_side};
 use crate::bound_side::{BoundSupport, FaceBend};
 use geom_core::k_stats::Bracket;
-use geom_core::{Band, Decide, Interval, Mat3, Point3, Tol, Vec3};
-
-/// A seeded generator (splitmix).
-pub(in crate::boolean) struct Draw(pub u64);
-
-impl Draw {
-    pub(in crate::boolean) fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-    pub(in crate::boolean) fn pick<X: Copy>(&mut self, of: &[X]) -> X {
-        of[usize::try_from(self.next() % of.len() as u64).unwrap()]
-    }
-    /// An offset about the band: nothing, inside the zero, in band, past
-    /// it, or far, either way.
-    pub(in crate::boolean) fn near(&mut self) -> f64 {
-        let eps = Tol::witness().eps();
-        let sign = self.pick(&[-1.0, 1.0]);
-        sign * self.pick(&[0.0, 0.0, 0.3 * eps, 5.0 * eps, 30.0 * eps, 1e-3, 0.7])
-    }
-}
-
-/// What a run of trials came to.
-#[derive(Debug, Default)]
-pub(in crate::boolean) struct Tally {
-    /// Boxes that answered with no escalation.
-    pub answered: usize,
-    /// Of those, the ones a member's record parts from.
-    pub parted: usize,
-    /// Of those, the ones a member answers otherwise.
-    pub wrong: usize,
-    /// Of those, the ones a member refuses.
-    pub refused: usize,
-    /// Of the refused, the ones whose middle member, the witness, leaves the
-    /// box's record: they certify.
-    pub certified_past_a_refusal: usize,
-    /// The first of each, to read.
-    pub shown: Vec<String>,
-}
-
-pub(in crate::boolean) fn trial<O: PartialEq + core::fmt::Debug>(
-    tally: &mut Tally,
-    half: f64,
-    over: impl FnOnce(Interval) -> Option<O>,
-    member: impl Fn(f64) -> Option<O>,
-    what: impl Fn() -> String,
-) {
-    let bracket = Bracket::open();
-    let got = over(Interval::from_bounds(-half, half));
-    let log = bracket.finish();
-    let (Some(got), true) = (got, log.escalations.is_empty()) else {
-        return;
-    };
-    tally.answered += 1;
-    let (mut parted, mut wrong, mut refused, mut first) = (false, false, false, None);
-    let mut witnessed = false;
-    for k in -4..=4 {
-        let bracket = Bracket::open();
-        let one = member(half * f64::from(k) / 4.0);
-        let own = bracket.finish();
-        witnessed |= k == 0 && one.as_ref() == Some(&got) && own.verdicts == log.verdicts;
-        refused |= one.is_none();
-        wrong |= one.as_ref().is_some_and(|one| *one != got);
-        parted |= one.is_some() && own.verdicts != log.verdicts;
-        if (wrong || parted || refused) && first.is_none() {
-            first = Some(format!(
-                "{} at {k}: {got:?} {:?} / {one:?} {:?}",
-                what(),
-                log.verdicts,
-                own.verdicts
-            ));
-        }
-    }
-    if tally.shown.len() < 3 {
-        tally.shown.extend(first);
-    }
-    tally.parted += usize::from(parted);
-    tally.wrong += usize::from(wrong);
-    tally.refused += usize::from(refused);
-    tally.certified_past_a_refusal += usize::from(refused && witnessed);
-}
+use geom_core::test_support::members::{Draw, Tally, trial};
+use geom_core::{Band, Decide, Mat3, Point3, Tol, Vec3};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -103,7 +21,11 @@ fn lift<T: Decide>(v: [f64; 3]) -> Vec3<T> {
     Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
 }
 
-fn sector<T: Decide>(start: Vec3<T>, end: Vec3<T>, normal: Vec3<T>) -> BoolSector<T> {
+pub(in crate::boolean) fn sector<T: Decide>(
+    start: Vec3<T>,
+    end: Vec3<T>,
+    normal: Vec3<T>,
+) -> BoolSector<T> {
     let o = Point3::new(T::zero(), T::zero(), T::zero());
     let one = geom_core::test_support::fixture_lever(T::one());
     BoolSector {
@@ -170,30 +92,24 @@ fn rays_within_records_what_every_member_records() {
             .map(|_| {
                 [(); 2].map(|()| {
                     (
-                        draw.near(),
+                        draw.near(Tol::witness()),
                         draw.pick(&[0.0, 0.0, 1.0, -1.0]),
                         draw.pick(&[true, false]),
                     )
                 })
             })
             .collect();
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| rays(p, &bounds),
             |p| rays(p, &bounds),
             || format!("{bounds:?} ±{half:e}"),
         );
     }
     eprintln!("rays_within: {tally:?}");
-    assert!(tally.answered > 1000, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("rays_within", 1000);
 }
 
 /// `partner_side` of a cone of `lifts` rays, each off the face by
@@ -260,17 +176,17 @@ fn partner_side_records_what_every_member_records() {
     for _ in 0..20_000 {
         let n = draw.pick(&[3usize, 4]);
         let lifts: Vec<(f64, f64)> = (0..n)
-            .map(|_| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+            .map(|_| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
             .collect();
         let datum = (
             draw.pick(&[0.0, 0.0, 1.0, -1.0]),
             draw.pick(&[true, false]),
             draw.pick(&[0.0, 0.5 * eps]),
         );
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = side(p, &lifts, datum);
                 if let Some(s) = &got {
@@ -283,13 +199,10 @@ fn partner_side_records_what_every_member_records() {
         );
     }
     eprintln!("partner_side: {said:?} {tally:?}");
-    assert!(tally.answered > 1000, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    // A bound's side in the band's gap, on the partner's own distance, is
+    // read on beside its escalation.
+    tally.holds_beside("partner_side", 1000);
+    assert!(tally.beside > 0, "then `holds` is the claim: {tally:?}");
 }
 
 /// The corners' ladder, over corners of `z = 0` about one point and the
@@ -336,27 +249,26 @@ fn any_corner_meets_records_what_every_member_records() {
             .map(|_| {
                 let first = draw.pick(&[0usize, 1, 2, 3]);
                 let on = draw.pick(&[1usize, 2]);
-                [first, (first + on) % 4]
-                    .map(|t| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0]), t))
+                [first, (first + on) % 4].map(|t| {
+                    (
+                        draw.near(Tol::witness()),
+                        draw.pick(&[0.0, 0.0, 1.0, -1.0]),
+                        t,
+                    )
+                })
             })
             .collect();
-        let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| meets(p, &bounds),
             |p| meets(p, &bounds),
             || format!("{bounds:?} ±{half:e}"),
         );
     }
     eprintln!("any_corner_meets: {tally:?}");
-    assert!(tally.answered > 1000, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("any_corner_meets", 1000);
 }
 
 /// **A bound that comes to lie on the face is a turn of the record**

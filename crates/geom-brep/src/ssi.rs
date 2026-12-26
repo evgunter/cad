@@ -180,6 +180,7 @@ pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
 /// The degree of a fitted rung-3 carrier (C1 rung 3 / C11): cubic, the
 /// standard choice for a curve that must carry curvature and torsion.
+// work-bound: unspendable — no loop: a degree
 pub const SSI_FIT_DEGREE: usize = 3;
 
 /// The steps one branch may hold: the gaps between its samples,
@@ -188,7 +189,8 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// - a seed of a closed loop, or of an arc between nodes, whose march or
 ///   refinement spends it gives way to a later seed on the same arc
 ///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
@@ -205,6 +207,7 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
 /// samples go as `L·κ^{3/4}·ε^{−1/4}`, so the wall is where that
 /// envelope ends.
+// work-bound: construction — a later seed on the same arc gives the carrier, or the last refused triple is returned; everywhere else it refuses
 pub const SSI_MAX_STEPS: usize = 20_000;
 
 /// An operand of a rung-3 intersection, tagged by which certificate
@@ -489,7 +492,7 @@ pub enum SsiError {
         /// axis that comes nearest its face, in metres.
         depth: f64,
     },
-    /// The Krawczyk operator proved no crossing tangency of the cone
+    /// The Krawczyk operator proved no crossing tangency of the
     /// pair alone, a node of the section the sweep listed, in any cube
     /// about the point the section lists it at, from the march's cube
     /// down to the band's seed reach ([`crossing::tangency_in`]), and read
@@ -504,7 +507,7 @@ pub enum SsiError {
         /// What the narrowest cube read, at the band's seed reach.
         reading: CrossingRefusal,
     },
-    /// The Krawczyk operator proved the one tangency of the cone pair in
+    /// The Krawczyk operator proved the one tangency of the pair in
     /// a cube about a point the section lists a crossing tangency at a
     /// touch ([`crossing::tangency_in`]): the section's sweep decided the
     /// surfaces' form there indefinite, the operator definite, and the two
@@ -2176,13 +2179,40 @@ pub fn implicit_pair_marches() -> usize {
 /// test builds.
 fn count_march() {
     #[cfg(any(test, feature = "test-support"))]
-    MARCHES.with(|n| n.set(n.get() + 1));
+    if !geom_core::k_stats::held_check::running() {
+        MARCHES.with(|n| n.set(n.get() + 1));
+    }
 }
 
 /// Counts one mint toward [`charted_nurbs_mints`]; nothing outside test builds.
 fn count_mint() {
     #[cfg(any(test, feature = "test-support"))]
     CHART_MINTS.with(|n| n.set(n.get() + 1));
+}
+
+#[cfg(test)]
+mod counter_rows {
+    use geom_core::k_stats::{Got, replay_or_derive, run_replayable};
+
+    /// **Serving a held value counts no march**, though the check derives
+    /// it again: a release build does not.
+    #[test]
+    fn the_check_of_a_held_value_counts_no_march() {
+        let marches = super::implicit_pair_marches;
+        let derived = core::cell::Cell::new(0);
+        let derive = || {
+            super::count_march();
+            derived.set(derived.get() + 1);
+        };
+        let before = marches();
+        let ((), record) = run_replayable(derive);
+        let once = marches();
+        assert_eq!(once, before + 1, "the premise");
+        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        assert!(matches!(got, Got::Held(())), "the premise");
+        assert_eq!(derived.get(), 2, "the premise: the check derives again");
+        assert_eq!(marches(), once);
+    }
 }
 
 impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
@@ -4292,10 +4322,10 @@ pub(crate) fn march_cone_ruled(
 /// partner and a node, in a cube about `listed`
 /// ([`crossing::tangency_in`]): `half` first, then each half of the last
 /// down to [`node::NODE_END_SEED`] escalations of the band, the reach a
-/// certificate seeds its own reading at. The sweep lists the point at a
-/// ruling angle it decided in band, so the zero's own point, which the
-/// certificate reads again about the carrier's end, is the one the
-/// march's arcs end at, in a cube of half-width `half` about it.
+/// certificate seeds its own reading at. The listed point is a closed
+/// form that no box claims alone, so the arcs end at the zero's own
+/// point, which the certificate reads again about the carrier's end, in a
+/// cube of half-width `half` about it.
 ///
 /// # Errors
 ///
@@ -7010,7 +7040,7 @@ mod crossing_cube_tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),

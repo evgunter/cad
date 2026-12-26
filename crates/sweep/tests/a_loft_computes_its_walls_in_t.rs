@@ -41,8 +41,25 @@ fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
     ];
-    loft_body::<T>(&[section(b), section(b)], &places, 1, Tol::witness())
-        .expect("the arc-sided prism lofts")
+    loft_body::<T>(
+        &[section(b), section(b)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the arc-sided prism lofts")
+}
+
+/// [`loft`] with its edges left whole: the build alone.
+fn unparted<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T, topo::Body<T>> {
+    let places = [
+        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
+    ];
+    let sections = [section(b), section(b)];
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, Tol::witness())
+        .expect("the arc-sided prism builds")
 }
 
 /// Where the wall's net holds pole `iu` of section `iv` (u-major).
@@ -64,26 +81,12 @@ fn arc_wall<T: topo::AtRestPolicy + geom_core::spline::SpanLocate>(
     }
 }
 
-///
-/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
-/// rows: the build reads two rim theorems' checks again, not one.
+/// **A lofted arc wall is a function of the sections' bulge**: its weights and
+/// its tangent-intersection pole re-value at another bulge to the `f64` build's
+/// bits there, and its rims' checks are proved and read no more than they must
+/// be.
 #[test]
 fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
-    // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "a lofted arc wall reads its stated rim image's checks again",
-        &[
-            "the build reads exactly the one stated rim image's checks again",
-            "  left: 2\n right: 1",
-        ],
-        a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row,
-    );
-}
-
-/// The row [`a_lofted_arc_wall_is_a_function_of_the_sections_bulge`] runs, under its pin.
-fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     let (b0, b1) = (0.2, 0.35);
     let symbol = ParamSymbol::new(0xb1e);
     let budget = SymBudget {
@@ -92,46 +95,56 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     };
     let built_at_b1 = arc_wall(&loft::<f64>(b1));
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
-    let (((weights, corner, rim_theorems), build_reads, winding_nodes), _) =
-        with_session(budget, || {
-            let (lofted, decisions) = record(|| loft::<S>(S::param(symbol, b0)));
-            let wall = arc_wall(&lofted);
-            let weights: Vec<Option<u64>> = wall
-                .weights()
-                .iter()
-                .map(|w| revalue(w.node(), &at_b1).map(f64::to_bits))
-                .collect();
-            // The arc's tangent-intersection pole in the wall's bottom row.
-            let corner =
-                revalue(wall.control()[pole(&wall, 1, 0)].x.node(), &at_b1).map(f64::to_bits);
-            // The iso-boundary checks' `Zero`s whose margin reads the bulge
-            // (a constant re-values with no parameter bound): the arc rims'
-            // weight margins and the class's other checks over the arc.
-            let none = |_: ParamSymbol| None::<f64>;
-            let rim_zeros: Vec<_> = decisions
-                .iter()
-                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
-                .filter(|d| d.sign == Some(geom_core::Sign::Zero))
-                .filter(|d| revalue(d.node, &none).is_none())
-                .collect();
-            let rim_theorems: Vec<bool> = rim_zeros.iter().map(|d| d.proven).collect();
-            let build_reads = reads_per_theorem(rim_zeros.iter().map(|d| d.node));
-            // The `loop_windings` door walks the wall's loop again: its
-            // rows the arc-rim lane choice certified are not certified twice.
-            let face = lofted.side_faces[0][1][0][0].unwrap();
-            let chart = lofted.body.face_surface(face).expect("a described face");
-            let band = geom_core::Band::linear(Tol::witness()).expect("a witness band forms");
-            let (windings, read) = record(|| topo::loop_windings(&lofted.body, face, chart, band));
-            windings.expect("the arc wall's loop winds");
-            let winding_nodes: Vec<_> = read
+    let ((weights, corner, struts, build, walks), _) = with_session(budget, || {
+        // Read off the build alone: the loft then reads each rim's walls
+        // along it, to end the rim where they turn, and a rim's image is
+        // checked there again.
+        let (_, decisions) = record(|| unparted(S::param(symbol, b0)));
+        let lofted = loft::<S>(S::param(symbol, b0));
+        let wall = arc_wall(&lofted);
+        let weights: Vec<Option<u64>> = wall
+            .weights()
+            .iter()
+            .map(|w| revalue(w.node(), &at_b1).map(f64::to_bits))
+            .collect();
+        // The arc's tangent-intersection pole in the wall's bottom row.
+        let corner = revalue(wall.control()[pole(&wall, 1, 0)].x.node(), &at_b1).map(f64::to_bits);
+        let none = |_: ParamSymbol| None::<f64>;
+        let read = |decisions: &[geom_core::sym::revalue::Decision]| {
+            let zeros: Vec<_> = decisions
                 .iter()
                 .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|d| d.sign == Some(geom_core::Sign::Zero))
-                .filter(|d| revalue(d.node, &none).is_none())
-                .map(|d| d.node)
                 .collect();
-            ((weights, corner, rim_theorems), build_reads, winding_nodes)
-        });
+            // Of these the arc rims' weight margin alone is a function of
+            // the bulge. The others are constants, or a gap metered by the
+            // wall's sup stretch, a bound, which is a new unknown each time
+            // that it is read and re-values nowhere.
+            let weight_margins = zeros
+                .iter()
+                .filter(|d| revalue(d.node, &none).is_none() && revalue(d.node, &at_b1).is_some())
+                .map(|d| d.node);
+            RimReads {
+                zeros: zeros.len(),
+                proven: zeros.iter().filter(|d| d.proven).count(),
+                weight_margins: reads_per_theorem(weight_margins),
+            }
+        };
+        let band = geom_core::Band::linear(Tol::witness()).expect("a witness band forms");
+        let walls = &lofted.side_faces[0];
+        let walks: Vec<_> = walls
+            .iter()
+            .map(|wall| {
+                let face = wall[0][0].unwrap();
+                let chart = lofted.body.face_surface(face).expect("a described face");
+                let (windings, decisions) =
+                    record(|| topo::loop_windings(&lofted.body, face, chart, band));
+                windings.expect("the wall's loop winds");
+                read(&decisions)
+            })
+            .collect();
+        (weights, corner, walls.len(), read(&decisions), walks)
+    });
     let want: Vec<Option<u64>> = built_at_b1
         .weights()
         .iter()
@@ -146,37 +159,35 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
         Some(built_at_b1.control()[pole(&built_at_b1, 1, 0)].x.to_bits()),
         "the wall's tangent-intersection pole re-values with the bulge"
     );
-    assert!(
-        !rim_theorems.is_empty() && rim_theorems.iter().all(|&proven| proven),
-        "every Zero the arc rims' checks answer over the bulge, the weight margin `w − cos(h/2)` \
-         among them, is a symbolic Zero: {rim_theorems:?}"
-    );
-    // The build walks the wall's loop once to mint it, the walk the
-    // loop-winding door takes, and the stated rim image's edge
-    // certificate reads its checks once more. So each theorem is read by
-    // the build as often as by the winding walk, or once more, and the
-    // "once more" is the one stated rim image's.
-    let winding_reads = reads_per_theorem(winding_nodes.iter().copied());
-    let mut extra = 0;
-    let mut wrong = Vec::new();
-    for (node, &built) in &build_reads {
-        let walked = winding_reads.get(node).copied().unwrap_or(0);
-        if walked == 0 || built < walked || built > walked + 1 {
-            wrong.push((node, built, walked));
-        }
-        extra += built.saturating_sub(walked);
-    }
-    assert!(
-        wrong.is_empty() && winding_reads.len() == build_reads.len(),
-        "each rim theorem is read by the winding door once per check, in the walk's lane \
-         choice, and by the build as often or once more (its edge certificate): \
-         (theorem, build, winding) {wrong:?}"
-    );
     assert_eq!(
-        extra, 1,
-        "the build reads exactly the one stated rim image's checks again at its edge \
-         certificate: build {build_reads:?} against winding {winding_reads:?}"
+        build.proven, build.zeros,
+        "every Zero of the iso-boundary checks is a symbolic Zero"
     );
+    // The build walks each wall's loop once to mint it, as the loop-winding
+    // door does, and certifies each strut's edge. A strut is stated as the
+    // row of both the walls that it parts, so its certificate checks its
+    // image on each: two reads a strut, and no other read twice.
+    assert!(
+        !build.weight_margins.is_empty() && build.weight_margins == walks[1].weight_margins,
+        "the weight margin `w − cos(h/2)` is read by the build as by one walk of the arc's \
+         wall: build {:?}, walk {:?}",
+        build.weight_margins,
+        walks[1].weight_margins
+    );
+    let walked: usize = walks.iter().map(|w| w.zeros).sum();
+    assert_eq!(
+        build.zeros,
+        walked + 2 * struts,
+        "the build reads each wall's checks in one walk, and two for each of {struts} struts"
+    );
+}
+
+/// The iso-boundary checks that answered `Zero`: how many, how many of them
+/// proved, and the reads of each weight margin.
+struct RimReads {
+    zeros: usize,
+    proven: usize,
+    weight_margins: std::collections::BTreeMap<geom_core::sym::SymId, usize>,
 }
 
 /// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
@@ -189,10 +200,33 @@ fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -
     loft_body::<T>(
         &[section(below), section(above)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
     .expect("the two arc-sided prisms loft")
+}
+
+/// **A wall's certificates write its stretch out nowhere.** Two wide arcs of
+/// unlike bulges, the lower one's a symbol at the budget an analysis ships
+/// with: each wall's rows meter slacks of zero by the wall's sup stretch, and
+/// a bound is one number there. The work is counted in operations on
+/// rationals, which no machine moves: 2.9 million, and 62 million where the
+/// stretch is an expression.
+#[test]
+fn a_wide_arcs_walls_certify_without_writing_out_their_stretch() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    geom_core::sym::profile::start_profile();
+    let (walls, _) = with_session(budget, || {
+        let below = S::param(ParamSymbol::new(0xb22), 3.0);
+        loft_between::<S>(below, S::from_f64(2.9)).side_faces[0][1].len()
+    });
+    let work = geom_core::sym::profile::take_profile().rat_ops;
+    assert_eq!(walls, 3, "the arc's walls");
+    assert!(work < 10_000_000, "{work} operations on rationals");
 }
 
 /// **A loft cuts an arc of three sub-arcs at its joints and inside its
@@ -324,6 +358,7 @@ fn a_loft_over_a_wide_section_encloses_its_family_at_interval() {
     let enclosing = sweep::test_support::loft_body_construction::<Interval>(
         &[quad(ends), quad(wide), quad(ends)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -339,6 +374,7 @@ fn a_loft_over_a_wide_section_encloses_its_family_at_interval() {
         let sample = loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.2)],
             &[0.0, 1.0, 2.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )
@@ -368,6 +404,7 @@ fn a_degree_one_loft_over_a_wide_section_encloses_its_family() {
     let enclosing = sweep::test_support::loft_body_construction::<Interval>(
         &[quad(ends), quad(Interval::from_bounds(lo, hi)), quad(ends)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -376,6 +413,7 @@ fn a_degree_one_loft_over_a_wide_section_encloses_its_family() {
         let sample = loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.2)],
             &[0.0, 1.0, 2.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -399,6 +437,7 @@ fn a_loft_over_a_wide_placement_encloses_its_family_at_interval() {
     let enclosing = sweep::test_support::loft_body_construction::<Interval>(
         &[quad(corner), quad(corner)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -407,6 +446,7 @@ fn a_loft_over_a_wide_placement_encloses_its_family_at_interval() {
         let sample = loft_body::<f64>(
             &[quad(1.2), quad(1.2)],
             &[at_height(0.0), at_height(z)],
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -501,6 +541,7 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
             quad(Interval::from_bounds(1.2, f64::INFINITY)),
         ],
         &points,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     ) {
@@ -513,6 +554,7 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
             at_height(Interval::zero()),
             at_height(Interval::from_bounds(1.0, f64::INFINITY)),
         ],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     ) {
@@ -619,7 +661,13 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
         ),
     ] {
         let square = quad(Interval::one());
-        match loft_body::<Interval>(&[square, section(b)], &places, 1, Tol::witness()) {
+        match loft_body::<Interval>(
+            &[square, section(b)],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        ) {
             Err(LoftError::Skin(SkinError::Section {
                 section: 1,
                 source: ProfileRefusal::Segment(e),
@@ -654,6 +702,7 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
             quad(ends),
         ],
         &[0.0, 1.0, 2.0, 3.0].map(|z| at_height(Interval::from_f64(z))),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     ) {
@@ -698,6 +747,7 @@ fn point_inputs_loft_in_t_at_interval() {
         sweep::test_support::loft_body_construction::<Interval>(
             &lifted,
             &places,
+            &sweep::LoftMatch::InOrder,
             degree,
             Tol::witness(),
         )
@@ -713,8 +763,14 @@ fn point_inputs_loft_in_t_at_interval() {
         #[allow(clippy::cast_precision_loss)]
         let zs: Vec<f64> = (0..sections.len()).map(|i| i as f64).collect();
         let heights: Vec<SketchPlane<f64>> = zs.iter().map(|z| at_height(*z)).collect();
-        let nominal = loft_body::<f64>(sections, &heights, degree, Tol::witness())
-            .unwrap_or_else(|e| panic!("{what}: the f64 loft builds: {e:?}"));
+        let nominal = loft_body::<f64>(
+            sections,
+            &heights,
+            &sweep::LoftMatch::InOrder,
+            degree,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: the f64 loft builds: {e:?}"));
         let enclosed = at_interval(sections, &zs, degree)
             .unwrap_or_else(|e| panic!("{what}: lofts at Interval: {e:?}"));
         assert_encloses(what, &enclosed, &nominal);
@@ -767,6 +823,7 @@ fn a_point_valued_loft_builds_at_sym_over_an_interval() {
         sweep::test_support::loft_body_construction::<Si>(
             &[quad(lit(1.2)), quad(lit(1.3))],
             &[0.0, 1.0].map(|z| at_height(lit(z))),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -791,6 +848,7 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
         loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.25)],
             &[0.0, 1.0, 2.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )
@@ -804,6 +862,7 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
             quad(lit(1.25)),
         ],
         &[0.0, 1.0, 2.0].map(|z| at_height(lit(z))),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -843,9 +902,19 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     let sections = [section(0.2), section(0.35), section(0.3), section(0.1)];
     let places = [0.0, 1.0, 3.0, 3.5].map(at_height);
     let tol = Tol::witness();
-    let lofted = loft_body::<f64>(&sections, &places, 1, tol).expect("the loft builds");
-    let params = sweep::loft_parameters(&sections, &places, 1, tol).expect("the parameters");
-    let skinned = sweep::loft_geometry(&sections, &places, 1, &params, tol).expect("the skin");
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
+        .expect("the loft builds");
+    let params = sweep::loft_parameters(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
+        .expect("the parameters");
+    let skinned = sweep::loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        &params,
+        tol,
+    )
+    .expect("the skin");
     let wall = |j: usize, s: usize| match lofted
         .body
         .face_surface(lofted.side_faces[0][j][0][s].expect("a wall"))
@@ -907,6 +976,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
         loft_body::<f64>(
             &[quad(1.2), quad(h)],
             &[0.0, 1.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -919,6 +989,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
             quad(Dual::variable(Interval::from_f64(1.2))),
         ],
         &[0.0, 1.0].map(|z| at_height(lit(z))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -1285,6 +1356,7 @@ fn lofted_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
     loft_body::<T>(
         &[section(b), section(b)],
         &[SketchPlane::xy(), at_height(h)],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -1453,6 +1525,7 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
     let base = sweep::test_support::loft_body_construction::<f64>(
         &[section(0.2), section(0.2)],
         &[SketchPlane::xy(), at_height(1.0)],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -1461,6 +1534,7 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
     let dual = sweep::test_support::loft_body_construction::<Dual64>(
         &[section(lift(0.2)), section(lift(0.2))],
         &[SketchPlane::xy(), at_height(lift(1.0))],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )

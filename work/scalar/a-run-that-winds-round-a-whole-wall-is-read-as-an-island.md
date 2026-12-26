@@ -4,6 +4,8 @@ kind: issue
 title: A ring run that winds round a whole cylinder wall is read as an island closed the long way back, where the loop has no turn
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 

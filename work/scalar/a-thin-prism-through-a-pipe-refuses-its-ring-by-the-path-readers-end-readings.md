@@ -4,6 +4,8 @@ kind: issue
 title: A thin prism standing through a pipe's wall refuses the way its ring winds: the path reader holds a corner's end readings in band
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 

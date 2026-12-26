@@ -422,9 +422,19 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             ),
         };
         let params = curve.params();
-        let refused = |fault| SplitReduceError::CrossingEscalated {
-            edge: edge_key,
-            fault,
+        // An end of the edge in the band's gap is its vertex's question.
+        let refused = |fault| match fault {
+            CrossWhy::End { end, diag, .. } => SplitReduceError::SliverVertex {
+                vertex: match end {
+                    geom_brep::curve_pair::SpanEnd::Start => u,
+                    geom_brep::curve_pair::SpanEnd::Stop => v,
+                },
+                diag,
+            },
+            fault => SplitReduceError::CrossingEscalated {
+                edge: edge_key,
+                fault,
+            },
         };
         // Whether each end's vertex is recorded on the plane, the start's
         // first, and whether either is.
@@ -596,11 +606,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
         &answer,
         ([!ends_recorded.0, !ends_recorded.1], one_vertex),
         band,
-    )
-    .map_err(|fault| CrossWhy::Method {
-        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-        fault,
-    })?;
+    )?;
     let found = answer.map_err(|refusal| refusal.leading().why)?;
     if let Pose::Lies(margin) = found.pose {
         return Ok(Err(margin));
@@ -1118,8 +1124,13 @@ mod tests {
                         && !boolean.contains("unreadable"),
                     "{label}: the Boolean's sized ending: {boolean}"
                 );
-                let census = crate::ValidationError::CensusEscalated { cause: diag }
-                    .render(geom_brep::recourse::Reading::AtRest);
+                let null = crate::EntityId::Face(crate::FaceKey::default());
+                let census = crate::ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
+                    cause: diag,
+                }
+                .render(geom_brep::recourse::Reading::AtRest);
                 assert!(
                     census.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE))
                         && !census.contains("defect"),
@@ -1192,7 +1203,7 @@ mod thin_ellipse_rows {
                         pair: SurfacePair::new(wall, plane),
                         selector: CurveSelector::Witness(carrier.eval(2.0 * half)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 },
@@ -1378,7 +1389,7 @@ mod end_window_rows {
         let Place::Proposed(found) = place else {
             return false;
         };
-        let reach = found.along().metres();
+        let reach = found.along().metres().unwrap_or(0.0);
         let t = found.candidate();
         (root.0 - t).abs() * len <= reach && (root.1 - t).abs() * len <= reach
     }

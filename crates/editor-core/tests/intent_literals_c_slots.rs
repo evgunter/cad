@@ -81,6 +81,7 @@ fn filleted(doc: ProfileDoc, cx: f64, radius: Formula) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let edges = prism_edges(&doc, cube, 4);
@@ -451,6 +452,7 @@ fn frame_sharing_a_fresh_entry(seed: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = crate::fixture::place(doc, extrude).0;
@@ -946,7 +948,7 @@ fn sym_difference(
     sym_session(|| {
         let leaf = editor_core::ParamBox::from_axes(std::collections::BTreeMap::new());
         let env = editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf).expect("binds");
-        let bound = |var: VarId| match env.bindings[&var] {
+        let bound = |var: VarId| match *env.binding(var).expect("bound") {
             editor_core::expr::ParamValue::Continuous { value, .. } => value,
             ref other => panic!("{var}: {other:?}"),
         };

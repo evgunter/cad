@@ -87,6 +87,7 @@ fn slab(w: f64, h: f64, t: f64, label: &str) -> (Doc<ProfileProgram>, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: len(t),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, _) = common::placed(&doc, extrude, tol());
@@ -1791,6 +1792,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 placed: None,
                 outside: false,
                 stand_in: false,
+                faded: false,
             }],
             delta(),
         );
@@ -1815,6 +1817,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 placed: None,
                 outside: false,
                 stand_in: false,
+                faded: false,
             }],
             delta()
         )

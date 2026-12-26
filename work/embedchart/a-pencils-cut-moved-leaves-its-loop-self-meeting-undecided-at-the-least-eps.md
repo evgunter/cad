@@ -1,0 +1,34 @@
+---
+id: a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps
+kind: issue
+title: A pencil's cut, moved, leaves its loop's self-meeting undecided at the least eps 1.37e-12
+status: open
+opened: 2026-12-25
+priority: P2
+cost: E
+---
+
+
+## What
+
+`sweep::all self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs:12573`) is red at the least ε,
+1.37e-12, and green at 1e-12, on main `f0c54b3c50` (run locally):
+
+    moved is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3), parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))], why: Escalated(… Enclosure { lo: -2.07e-12, hi: 2.07e-12 } … zero: 1.37e-12 …
+
+It passed at 1e-12 in the 12-24 nightly and failed at the least ε in the 12-25 one. So it turned
+when PR 9580 (ONEROUND, the admission floor) moved the least ε the gate runs from 1e-12 to
+1.37e-12; no kernel line moved it. Pinned red at the least ε at main's reading, on GREEN's
+`main-red-fourteen-nightly-rows-no-row-holds-at-977a256b55`.
+
+## Fix
+
+The moved pose's loop meeting reads an enclosure about ±2e-12 wide around nought against a zero
+of 1.37e-12. Read whether that width is the pose's (then the row asks at a size this ε cannot
+decide, and should say so at the least ε) or the reader's (then narrow it). Unpin.
+
+## Reproduce
+
+    CAD_TOLERANCE_EPS=1.37e-12 cargo test -p sweep --test all -- --exact \
+      self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose

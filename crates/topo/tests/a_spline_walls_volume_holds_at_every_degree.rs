@@ -22,7 +22,6 @@ use geom_brep::{
 use geom_core::lift::Embed;
 use geom_core::spline::KnotVector;
 use geom_core::spline::derivative::row_product;
-use geom_core::test_support::RawEnds as _;
 use geom_core::{CertifiedBounds, Decide, Interval, Point3, Real, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite, Rechart};
 use topo::test_support::Finishing as _;
@@ -83,7 +82,7 @@ fn side<T: Real>(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(curve)).fixture_at(Embed)),
         param_start: zero,
         param_end: one,
     }
@@ -181,27 +180,30 @@ fn segment<T: Decide + AtRestPolicy>(net: &NurbsSurface<f64>) -> Body<T> {
 }
 
 /// The solid of the `(p, q)` wall finishes at `T`, and its volume's
-/// certified enclosure holds the closed form.
+/// certified enclosure holds the closed form, over less than `1e-5` m³.
+/// The question asks for no wider a volume than that at any ε: the suites'
+/// pinned resolution is a thousand ε, so at 1e-6 a millimetre of the
+/// solid's boundary, which a volume a hundred times as wide meets.
 fn holds<T>(scalar: &str, (p, q): (usize, usize), factor: [f64; 3])
 where
     T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
 {
     let at = format!("({p}, {q}) at {scalar}");
     let body = segment::<T>(&wall((p, q), factor)).finished(&at, tol());
-    let m = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+    let resolution = topo::test_support::pinned_len(tol()).min(2e-6);
+    let m = topo::mass_properties(&body, tol(), topo::test_support::resolution(resolution))
         .unwrap_or_else(|e| panic!("{at}: {e}"));
-    let volume = Interval::from_certified(m.enclosure.volume);
+    let volume = m.enclosure.enclosure().volume.expect("a certified volume");
     let want = (core::f64::consts::FRAC_PI_4 - 0.5) * H;
-    let pad = m.enclosure.volume_pad;
     // The net's points and weights are rounded, a few ulps of a metre.
     let rounding = 1e-13;
     assert!(
-        volume.lo() - pad - rounding <= want && want <= volume.hi() + pad + rounding,
-        "{at}: {volume:?} ± {pad:e} misses {want}"
+        volume.lo() - rounding <= want && want <= volume.hi() + rounding,
+        "{at}: {volume:?} misses {want}"
     );
     assert!(
-        volume.hi() - volume.lo() + 2.0 * pad < 1e-5,
-        "{at}: {volume:?} ± {pad:e} is no reading"
+        volume.hi() - volume.lo() < 1e-5,
+        "{at}: {volume:?} is no reading"
     );
 }
 
@@ -228,4 +230,105 @@ fn at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume() {
 #[test]
 fn a_volume_beside_a_wide_area_is_measured_to_its_resolution() {
     holds::<f64>("f64, steep weights", (5, 1), [1.0, 200.0, 0.01]);
+}
+
+/// **A claim reads the whole volume, the wall's part with the closed
+/// forms'**: on a solid that has both, a bound either side of the volume is
+/// decided the way the volume lies. Red where the claim reads the closed
+/// sum alone.
+fn claims<T>(scalar: &str)
+where
+    T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
+{
+    use topo::{Settle, SettleVerdict, Stop};
+    let body = segment::<T>(&wall((2, 1), UNEVEN)).finished(scalar, tol());
+    let volume = (core::f64::consts::FRAC_PI_4 - 0.5) * H;
+    let name = geom_core::test_support::StandIn::Reading.erased();
+    let tolerance = T::from_f64(1e-3 * volume);
+    for (share, most) in [(0.9, false), (1.1, true)] {
+        let bound = T::from_f64(share * volume);
+        for (settle, holds) in [
+            (
+                Settle::AtMost {
+                    bound,
+                    tolerance,
+                    name,
+                },
+                most,
+            ),
+            (
+                Settle::AtLeast {
+                    bound,
+                    tolerance,
+                    name,
+                },
+                !most,
+            ),
+        ] {
+            let read = topo::mass_properties(
+                &body,
+                tol(),
+                settle.within(topo::test_support::pinned_budget()),
+            )
+            .unwrap_or_else(|e| panic!("{scalar}: {e}"));
+            assert!(
+                read.enclosure.quadrature.is_some(),
+                "{scalar}: the wall is a quadrature's"
+            );
+            assert_eq!(
+                read.stop,
+                Stop::Settled(SettleVerdict::Holds(holds)),
+                "{scalar}: {share} of the volume, asked at most: {}",
+                holds == most
+            );
+        }
+    }
+}
+
+/// **A claim at the volume itself is not settled by a wide enclosure**:
+/// the volume lies between its two ends, whichever way it is asked. The
+/// budget is one reading, so the ends are apart by more than a move of the
+/// boundary changes. Red where the claim reads the enclosure's ends swapped.
+fn is_undetermined_at_its_volume<T>(scalar: &str)
+where
+    T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
+{
+    use topo::{Settle, Stop};
+    let body = segment::<T>(&wall((2, 1), UNEVEN)).finished(scalar, tol());
+    let bound = T::from_f64((core::f64::consts::FRAC_PI_4 - 0.5) * H);
+    let (tolerance, name) = (
+        T::from_f64(0.0),
+        geom_core::test_support::StandIn::Reading.erased(),
+    );
+    for settle in [
+        Settle::AtMost {
+            bound,
+            tolerance,
+            name,
+        },
+        Settle::AtLeast {
+            bound,
+            tolerance,
+            name,
+        },
+    ] {
+        let read = topo::mass_properties(&body, tol(), settle.within(topo::Budget::readings(1.0)));
+        assert!(
+            !matches!(&read, Ok(m) if matches!(m.stop, Stop::Settled(_))),
+            "{scalar}: {:?}",
+            read.map(|m| m.stop)
+        );
+    }
+}
+
+#[test]
+fn a_claim_beside_a_spline_wall_is_undetermined_at_its_volume() {
+    is_undetermined_at_its_volume::<f64>("f64");
+    is_undetermined_at_its_volume::<Interval>("Interval");
+}
+
+#[test]
+fn a_claim_beside_a_spline_wall_reads_the_whole_volume() {
+    claims::<f64>("f64");
+    claims::<Interval>("Interval");
 }

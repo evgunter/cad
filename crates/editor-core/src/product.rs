@@ -57,9 +57,10 @@
 //! and overlap between copies are decided by the tier-3′ census
 //! ([`topo::validate_pseudomanifold`]), and the gather runs it too,
 //! through the census's recording door ([`topo::record_at_rest`], each
-//! copy its own group): a touch between two copies no record backs is
-//! a `CensusAtRest` row of the product and a record citing it (D1 (iii),
-//! D10), and every other finding is kept on the product
+//! copy its own group): a touch between two copies that no record backs
+//! and at which they rest is a `CensusAtRest` row of the product and a
+//! record citing it (D1 (iii), D10), whether or not they overlap
+//! elsewhere, and every other finding is kept on the product
 //! ([`Product::census`]) for the at-rest check ([`crate::checks::at_rest`]),
 //! which reads it and runs no census again.
 //!
@@ -96,12 +97,13 @@ use geom_core::Decide;
 use topo::{AtRestPolicy, Body, ContactRecords, ValidationError};
 
 use crate::doc::Doc;
-use crate::eval::{Evaluation, NodeStanding, NodeValue, SplitSide, ValuePayload};
+use crate::eval::{DecidedPairs, Evaluation, NodeStanding, NodeValue, SplitSide, ValuePayload};
 use crate::names::{CarriedRows, EntityKey, NameTable, SplitHalf};
 use crate::node::RecipeNodeId;
 use crate::sentence::{Labelled, Labels, Staged};
 use crate::spoken::{Said, Say, Speaker};
 use geom_core::Tol;
+use geom_core::k_stats::Got;
 
 /// Why [`product`] refused. Fail-loud and typed: a product is all of
 /// its pieces or none of them — there are no partial products.
@@ -543,18 +545,17 @@ impl ProductError {
 }
 
 /// **The body-denoting sources of `node`**, as [`sources_of`] reads a
-/// value's: a value's own, or a family of bodies' — the bodies its read
-/// gathers at port 0 through the one door
-/// ([`crate::eval::FamilyResult::bodies`]), member `i` at output body
-/// `i` with its own carry, an empty member contributing nothing and
-/// shifting no other's index. `Ok(None)` for a value that denotes no
-/// body.
+/// value's: a value's own, or a family's — the bodies its reads gather
+/// through the one door ([`crate::eval::FamilyResult::bodies`]), each at
+/// its output-body index with its own carry
+/// ([`crate::eval::FamilyResult::indexed`]), an empty member or half
+/// contributing nothing and shifting no other's index. `Ok(None)` for a
+/// value that denotes no body.
 ///
 /// # Errors
 ///
-/// The node's standing where it has no value and is no family of
-/// bodies (a family of splits, whose halves are two ports, or of
-/// measures, is no one value).
+/// The node's standing where it has no value and is no family whose
+/// members hold bodies (a family of measures is no one value).
 pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
     ev: &crate::Evaluation<T>,
     node: RecipeNodeId,
@@ -563,34 +564,22 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
         Ok(value) => return Ok(sources_of(value)),
         Err(standing) => standing,
     };
-    let Some(Ok(bodies)) = ev
+    let Some(held) = ev
         .stand(node)
         .ok()
         .and_then(crate::eval::Stand::family)
-        .map(|family| family.bodies_of_family())
+        .and_then(crate::eval::FamilyResult::indexed)
     else {
         return Err(standing);
     };
-    // The bodies a family holds, each at its place: an empty place holds
-    // none and shifts no later one, as [`sources_of`] lists an empty
-    // boolean or an empty half, and as the product gathers a family
-    // (`gather_family`).
+    // The bodies a family holds, each at its index: as [`sources_of`]
+    // lists an empty boolean or an empty half, and as the product gathers
+    // a family (`gather_family`).
     Ok(Some(
-        bodies
-            .places
-            .iter()
-            .enumerate()
-            .filter_map(|(i, place)| {
-                let body = place.body.as_ref()?;
-                let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
-                    .unwrap_or_else(|e| {
-                        unreachable!("member {i} outlived its family's place refusal: {e}")
-                    });
-                Some((
-                    ix,
-                    body.clone(),
-                    Arc::new(place.carry.contacts(body.holding().records()).into_owned()),
-                ))
+        held.into_iter()
+            .map(|(ix, body, carry)| {
+                let records = carry.contacts(body.holding().records()).into_owned();
+                (ix, body.clone(), Arc::new(records))
             })
             .collect(),
     ))
@@ -926,7 +915,7 @@ pub fn product_named<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy
 /// the boolean pipeline's substitution door (`carry`) states: a record's new key
 /// is the key the graft says its old entity BECAME, never a key
 /// re-derived by looking at the gathered geometry. Re-derivation is
-/// the scan-to-bless move F1 bans. The touches the census finds between
+/// the scan-to-bless move F1 bans. The rests the census finds between
 /// copies are recorded beside the carried records, never in place of
 /// them: each is a row of its own decision ([`topo::record_at_rest`]),
 /// and a carried record is never re-derived from one.
@@ -1100,7 +1089,7 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// ([`crate::Carry::census`]; D10 `[assertions]`, "The census is
 /// each `⊔`'s door"): its pieces grafted side by side, gated, and
 /// censused one group per arrival ([`topo::record_at_rest`],
-/// `flush_at_rest`), each piece's records carried and each touch
+/// `flush_at_rest`), each piece's records carried and each rest
 /// between two arrivals recorded. A copy or a pick of the door's body
 /// carries the same census, so every reader of one census reads one
 /// verdict ([`Self::verdict`]): the product's gather, the at-rest
@@ -1119,13 +1108,13 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// reader asks, so an evaluation that no reader asks pays nothing for
 /// it.
 ///
-/// **Every reader that asks logs what it decided, as if it had run it,
-/// and no other node does**, so a reader's log does not say who read
-/// first. A later reader is handed the kept verdict and logs its
-/// decisions; it runs the census again only where the kept log is not
-/// what running it there would leave
-/// ([`geom_core::k_stats::Replayable::replay`]: at the `Probe` scalar,
-/// whose samples no record holds, every reader runs it).
+/// **Every reader that asks holds what it decided, as if it had run it,
+/// and no other node does**: on its log, and in the symbolic record it
+/// leaves. So what a reader leaves does not say who read first. A later
+/// reader is handed the kept verdict with its decisions; it runs the
+/// census again only where the kept log is not what running it there
+/// would leave ([`geom_core::k_stats::serve_or_derive`]: at the `Probe`
+/// scalar, whose samples no record holds, every reader runs it).
 ///
 /// The verdict reads the document only inside the `⊔`'s cone: what
 /// each member read resolves to, an instance's reference through it,
@@ -1146,16 +1135,15 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// hold different values (the door's, or a copy's through
     /// [`crate::eval::Carry::kept`]). Written once when the door's scope
     /// closes ([`Self::door_closed`]); a draft census of another type
-    /// would need a second carry type for a value inside its op. The
-    /// record the verdict's gather LEAVES (its roots) still follows the
-    /// scope of its first asker, *Not yet* the door's
-    /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+    /// would need a second carry type for a value inside its op.
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
+    /// The scope its gather mints in: the door's own, whoever asks.
+    mints: geom_core::sym::MintScope,
     verdict: std::sync::OnceLock<Counted<T>>,
 }
 
-/// **A census's verdict, with what deciding it left on the log**, which
-/// its readers log ([`Census`]).
+/// **A census's verdict, with what deciding it left**, which its readers
+/// hold ([`Census`]).
 ///
 /// The replay is not checked against a derivation at each read
 /// ([`geom_core::k_stats::replay_or_derive`]'s check): that is a whole
@@ -1164,8 +1152,7 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
 /// one to the other, for this and for [`KeptGather`].
 struct Counted<T: topo::AtRestPolicy + Decide> {
     product: Product<T>,
-    /// What the gather decided, for the reader's log.
-    decided: geom_core::k_stats::Replayable,
+    left: geom_core::k_stats::Left,
 }
 
 /// **What decides a `⊔` door's census**: the door's own finish, or,
@@ -1241,10 +1228,10 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
     }
 
     /// **This as its gather reads it**: what the door's finish decided,
-    /// or what the box scalar's `⊔` leaf's one gate run decided, read and
-    /// not logged ([`topo::AtRestPolicy::leaf_census`]): a census verdict
-    /// asks the door's gate nothing of its own, and each taker logs the
-    /// gate's record ([`topo::take`]).
+    /// or what the box scalar's `⊔` leaf's one gate run decided, read
+    /// ([`topo::AtRestPolicy::leaf_census`]): a census verdict asks the
+    /// door's gate nothing of its own, and the gate's decisions are its
+    /// takers', on the log and in the symbolic record ([`topo::take`]).
     ///
     /// # Errors
     ///
@@ -1297,6 +1284,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
             pieces: _,
             decided: _,
             record: _,
+            mints: _,
             verdict,
         } = self;
         f.debug_struct("Census")
@@ -1323,8 +1311,40 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             pieces,
             decided,
             record: std::sync::OnceLock::new(),
+            mints: geom_core::sym::MintScope::owed(),
             verdict: std::sync::OnceLock::new(),
         }
+    }
+
+    /// **Test support: this census, its last piece carried past the
+    /// session box**, so that its gather refuses: a door asks the box of
+    /// what it assembles, and no document is known whose door stands and
+    /// whose census refuses.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_a_piece_past_the_box(&self) -> Self {
+        let past = T::from_f64(4.0 * geom_core::tolerance::SESSION_BOX_EXTENT);
+        let motion =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(past, T::zero(), T::zero()))
+                .unwrap_or_else(|e| unreachable!("a finite translation is a motion: {e:?}"));
+        let mut pieces = crate::eval::Pieces::clone(&self.pieces);
+        for body in pieces
+            .pieces
+            .iter_mut()
+            .rev()
+            .take(1)
+            .flat_map(|p| &mut p.bodies)
+        {
+            *body = body.as_ref().map(|body| {
+                body.moved(&motion)
+                    .unwrap_or_else(|e| unreachable!("two finite motions compose: {e:?}"))
+            });
+        }
+        let census = Self::new(self.node, Arc::new(pieces), None);
+        if let Some(record) = self.record.get() {
+            census.door_closed(record);
+        }
+        census
     }
 
     /// **The door has closed with `record`**: its node's record, which
@@ -1344,6 +1364,11 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     /// op builds: each member's door builds its own census, and a node
     /// reads no member of its own family.
     pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
+        // The `⊔`'s own gate, where a box scalar's leaf runs it later, reads
+        // the door's record as this census does.
+        if let Some(Decided::AtItsGate { leaf, .. }) = &self.decided {
+            T::leaf_door_closed(leaf, record);
+        }
         let held = self.record.get_or_init(|| Arc::clone(record));
         if **held != **record {
             unreachable!(
@@ -1367,8 +1392,8 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     }
 
     /// **The door's verdict**: run the first time it is asked for and
-    /// kept, with what running it decided, which this reader logs as every
-    /// other does ([`Census`]).
+    /// kept, with what running it decided, which this reader holds as
+    /// every other does ([`Census`]).
     ///
     /// A refusal is not kept: where it is asked for again it is read
     /// again, and refuses and logs again (a `⊔` leaf's gate refusal is
@@ -1387,31 +1412,35 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         doc: &Doc<P>,
         tol: Tol,
     ) -> Result<&Product<T>, ProductError> {
-        let kept = self.verdict.get();
-        if let Some(kept) = kept.filter(|kept| kept.decided.replay()) {
-            return Ok(&kept.product);
-        }
-        let Some(record) = self.record.get() else {
-            unreachable!(
-                "{:?}'s census was asked for its verdict before its door closed",
-                self.node
-            )
-        };
-        let decided = self
-            .decided
-            .as_ref()
-            .map(|decided| decided.censused(tol))
-            .transpose()?;
-        let (product, decided) = geom_core::k_stats::run_replayable(|| {
+        let kept = self.verdict.get().map(|kept| (kept, &kept.left));
+        let derived = geom_core::k_stats::serve_or_derive(kept, self.mints, || {
+            let Some(record) = self.record.get() else {
+                unreachable!(
+                    "{:?}'s census was asked for its verdict before its door closed",
+                    self.node
+                )
+            };
+            // The gate is asked inside the census's own scope, whose record
+            // then holds what the gate registered, whoever asked first.
+            let decided = self
+                .decided
+                .as_ref()
+                .map(|decided| decided.censused(tol))
+                .transpose()?;
             census_of(doc, (self.node, record), &self.pieces, decided, tol)
         });
-        let counted = Counted {
-            product: product?,
-            decided,
-        };
-        // Two first readers at once each run it, to one answer and one
-        // log, so whichever is kept is the other's.
-        Ok(&self.verdict.get_or_init(|| counted).product)
+        match derived {
+            Got::Held(kept) => Ok(&kept.product),
+            Got::Derived(product, left) => {
+                let counted = Counted {
+                    product: product?,
+                    left,
+                };
+                // Two first readers at once each run it, to one answer and
+                // one log, so whichever is kept is the other's.
+                Ok(&self.verdict.get_or_init(|| counted).product)
+            }
+        }
     }
 }
 
@@ -1444,15 +1473,18 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             Some(_) => node,
             None => doc.read_operation(piece.read).unwrap_or(node),
         };
-        // Each piece's names as the door keys them, by its read.
-        let keyed = if repeated(piece.read) {
-            crate::names::repeated_member_view(pieces.by, piece.read, &piece.table, &mut next)
-        } else {
-            crate::names::member_view(pieces.by, piece.read, &piece.table)
+        // Each piece's names as the door's table spells them.
+        let keyed_by = pieces.by.map(|by| (by, piece.read));
+        let keyed = match keyed_by {
+            _ if repeated(piece.read) => {
+                crate::names::repeated_member_view(keyed_by, &piece.table, &mut next).map(Arc::new)
+            }
+            Some((by, read)) => crate::names::member_view(by, read, &piece.table).map(Arc::new),
+            None => Ok(Arc::clone(&piece.table)),
         };
-        let keyed = Arc::new(keyed.unwrap_or_else(|e| {
+        let keyed = keyed.unwrap_or_else(|e| {
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
-        }));
+        });
         for (i, body) in piece.bodies.iter().enumerate() {
             // A place that is ∅ brings no body.
             let Some(body) = body else { continue };
@@ -1798,7 +1830,7 @@ fn cited<P: crate::program::ProfilePayload>(
 /// door's [`Census`]), so two reads of one value replace each other when
 /// the slot moves from one to the other, and not at each landing.
 pub(crate) struct KeptGather<T: topo::AtRestPolicy + Decide>(
-    std::sync::Mutex<Option<GatheredFrom<T>>>,
+    std::sync::Mutex<Option<Arc<GatheredFrom<T>>>>,
 );
 
 /// A gather, with everything [`gather_sources`] read to make it.
@@ -1807,8 +1839,8 @@ struct GatheredFrom<T: topo::AtRestPolicy + Decide> {
     sources: Vec<Source<T>>,
     read: Arc<geom_core::sym::NodeRecord>,
     product: Product<T>,
-    /// What gathering it decided, for each later reader's log.
-    decided: geom_core::k_stats::Replayable,
+    /// What gathering it left, for each later reader.
+    left: geom_core::k_stats::Left,
 }
 
 impl<T: topo::AtRestPolicy + Decide> GatheredFrom<T> {
@@ -1842,7 +1874,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for KeptGather<T> {
 impl<T: Decide + AtRestPolicy> KeptGather<T> {
     /// **[`gather_sources`] of `sources`**, the one kept where it was
     /// made from the same and its decisions, relogged, are what making it
-    /// here would log ([`geom_core::k_stats::Replayable::replay`]).
+    /// here would log ([`geom_core::k_stats::serve_or_derive`]).
     fn gathered(
         &self,
         document: crate::DocumentId,
@@ -1862,25 +1894,27 @@ impl<T: Decide + AtRestPolicy> KeptGather<T> {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
-        if let Some(held) = kept()
+        let held = kept()
             .as_ref()
-            .filter(|held| held.is_from(document, &sources, read) && held.decided.replay())
-        {
-            return Ok(held.product.fresh());
-        }
+            .filter(|held| held.is_from(document, &sources, read))
+            .map(Arc::clone);
         // Gathered outside the lock, as [`Census::verdict`] is decided:
         // two readers at once may both gather, to one answer.
-        let (product, decided) = geom_core::k_stats::run_replayable(|| {
-            gather_sources(document, tol, (sources.clone(), read), None)
-        });
-        let product = product?;
-        *kept() = Some(GatheredFrom {
+        let (product, left) = match geom_core::k_stats::serve_or_derive(
+            held.as_deref().map(|held| (&held.product, &held.left)),
+            geom_core::sym::MintScope::current(),
+            || gather_sources(document, tol, (sources.clone(), read), None),
+        ) {
+            Got::Held(product) => return Ok(product.fresh()),
+            Got::Derived(product, left) => (product?, left),
+        };
+        *kept() = Some(Arc::new(GatheredFrom {
             document,
             sources,
             read: Arc::clone(read),
             product: product.fresh(),
-            decided,
-        });
+            left,
+        }));
         Ok(product)
     }
 }
@@ -1901,7 +1935,7 @@ fn gather_into<T: Decide + AtRestPolicy>(
     // is the N-solid door (#381), and its per-entity bridge is total
     // over the source however many solids it spans, so the carries
     // below are the same code for N as for 1.
-    let mut aggregate = topo::Assembled::new();
+    let mut aggregate = topo::Assembling::new();
     // The gather computes in its first non-empty source's frame
     // ([`crate::eval::Framed::computing_among`]), and grafts each into it
     // through its own placement ([`crate::eval::Framed::graft_into`]).
@@ -1944,6 +1978,7 @@ fn gather_into<T: Decide + AtRestPolicy>(
         )?;
         grafted.push((source, Arc::new(keys)));
     }
+    let aggregate = aggregate.close();
 
     // The graft's finish, ONCE, on the aggregate — before any name is
     // carried, so a product that is not a finished body refuses as that
@@ -2102,19 +2137,31 @@ fn gather_into<T: Decide + AtRestPolicy>(
     // door's (D10 `[assertions]`): a `⊔`'s pieces were censused at its
     // own door, and an instance's copy at its part's. The kernel's
     // census has no group scope, so it still computes such a meeting;
-    // this door discards what it found there.
-    let decided: std::collections::BTreeSet<u32> = grafted
+    // this door discards what it found there. `DecidedPairs` reads which
+    // of an arrival's meetings its doors decided.
+    let decided: Vec<DecidedPairs> = grafted
+        .iter()
+        .map(|(source, _)| DecidedPairs::of(source.censused, &source.body))
+        .collect();
+    let arrived: std::collections::BTreeMap<topo::SolidKey, (usize, topo::SolidKey)> = grafted
         .iter()
         .enumerate()
-        .filter(|(_, (source, ..))| source.censused)
-        .map(|(group, _)| crate::names::to_u32(group, GRAFTED_WITHIN_U32))
+        .flat_map(|(k, (source, keys))| {
+            let solids = source.body.body().solids();
+            let own = solids.zip(keys.solids());
+            own.map(move |((solid, _), &at)| (at, (k, solid)))
+        })
         .collect();
-    if !decided.is_empty() {
-        census.retain(|finding| {
-            crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
-                .is_none_or(|group| !decided.contains(&group))
-        });
-    }
+    census.retain(|finding| {
+        let Some((a, b)) = topo::census_finding_solids(&*aggregate, finding) else {
+            return true;
+        };
+        let (Some(&(of_a, a)), Some(&(of_b, b))) = (arrived.get(&a), arrived.get(&b)) else {
+            return true;
+        };
+        let inside = decided.get(of_a).filter(|_| of_a == of_b);
+        !inside.is_some_and(|decided| decided.between(a, b))
+    });
     Ok(Product {
         sym: Arc::default(),
         document,

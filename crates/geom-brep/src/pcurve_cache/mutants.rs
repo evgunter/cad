@@ -16,7 +16,7 @@
 
 use geom::Surface;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Real, Vec3};
+use geom_core::{Held, Real, Vec3};
 
 use super::{angle_rate, harmonic_sup, harmonic_sup_scalar, norm_gap};
 use crate::pcurve_cache::FidelityLegs;
@@ -180,8 +180,12 @@ pub(super) fn pole_start_under<T: Real>(a: Vec3<T>, k: T) -> Option<Vec3<T>> {
 }
 
 /// The two fidelity channels added.
-pub(super) fn fidelity<T: Real>(slots: &[T]) -> Option<T> {
-    on("fidelity").then(|| slots.iter().fold(T::zero(), |sum, &term| sum + term))
+pub(super) fn fidelity<T: Real>(slots: &[Held<T>]) -> Option<Held<T>> {
+    on("fidelity").then(|| {
+        slots
+            .iter()
+            .fold(Held::read(T::zero()), |sum, &term| sum + term)
+    })
 }
 
 /// The cone's fidelity channels read as orthogonal.

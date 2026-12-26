@@ -157,8 +157,12 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
                     geom_core::Size::fixture(T::from_f64(r)),
                     vec([1.0, 0.0, 0.0]),
                 );
-                geom_brep::EdgeCurveSpec::arc_of_circle(c, T::from_f64(t0), T::from_f64(t1))
-                    .expect("a circle")
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(c),
+                    T::from_f64(t0),
+                    T::from_f64(t1),
+                )
+                .expect("a circle")
             }
             None => line(pt(to3(p)), pt(to3(q))),
         }
@@ -187,7 +191,7 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
             "S",
             Surface::Cone {
                 frame: frame([0.0, 0.0, -t], z, x),
-                half_angle: geom::HalfAngle::fixture(T::from_f64((1.0 / t).atan())),
+                slope: geom::ConeSlope::fixture(T::from_f64(1.0 / t)),
             },
             false,
         ),
@@ -195,7 +199,9 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
             "T",
             Surface::Cone {
                 frame: frame([0.0, 0.0, a * t - 1.0 - a], z, x),
-                half_angle: geom::HalfAngle::fixture(T::from_f64(core::f64::consts::FRAC_PI_4)),
+                slope: geom::ConeSlope::fixture_half_angle(T::from_f64(
+                    core::f64::consts::FRAC_PI_4,
+                )),
             },
             false,
         ),
@@ -288,11 +294,11 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// walk cuts at `S`'s reflex corner's line holds the convex corner `B1`
 /// at its own corner and is read `Local`: its side's ruling stored a
 /// rounding short of the arc through `B1`, it splits beside `B1` to the
-/// depth floor (`Uncertified { Departure }` across `B2–B1`, a hundred
+/// depth budget (`Uncertified { Departure }` across `B2–B1`, a hundred
 /// units out at `f64`, the one pose and scalar that reaches it). Red
 /// too where a cell's support along a direction depends on the pose
 /// ([`geom::Surface::cover_over`]): turned or mirrored, `P` against
-/// `T` runs to the depth floor and `S` against `P` spends the pair
+/// `T` runs to the depth budget and `S` against `P` spends the pair
 /// budget.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
@@ -451,8 +457,8 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// Its whole body is refused by name before any pair is walked: an edge of
 /// `S`'s boundary off the arc it shares with `P`, found within the band of
 /// `P` (`crate::clearance::part_distance`). The control is `Embedded`.
-/// The walk's depth floor is each cell's own (`crate::clearance`'s
-/// `at_floor`), so the pairs no depth decides run on to the pair
+/// The walk's depth budget is each cell's own (`crate::clearance`'s
+/// `at_depth_budget`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
 /// for its crossing on the way.
 /// Red if the distance arm's support along a direction reads a gap the

@@ -2,10 +2,12 @@
 id: an-end-roots-window-leaves-its-search-open-over-a-box
 kind: issue
 title: The window past an end's root leaves its quarter turn and its bisection open on the record over a box
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
+pr: 10924
 ---
 
 Found behind `a-closed-edge-at-a-junction-is-asked-which-of-its-ends-is-there`: the next
@@ -39,11 +41,13 @@ The first two are `geom_brep::curve_face::end_root::end_window`'s.
   proven at most half of it, and each halving that is not proven stays on the record. None
   was seen open in the bell's union.
 
-**Owed.** The failed halvings of both searches go through `k_stats::prove_one_sided`, and leave
-nothing. A test that a search stops and refuses on is on the record, by that door's
-contract: the first `Spread` test, whose failure is the refusal `Spread(None)`, among them.
-What the window hands on must hold for every member and not turn on how the search
-subdivided. Whether the window covers the span is asked once and recorded, and answers alike
-in both lanes.
+**The cure.** The three searches (`Tail`, `Spread`, `WindowClear`) ask by
+`k_stats::one_sided`, and leave nothing but the reading that ends them or that they refuse on.
+`Run` is gone: the run is the lesser of the span and a quarter turn. Whether the window is the
+whole span is asked once (`EndRootRead::Whole`), as the length left past it, against the band.
 
-**Closes when** the union above leaves no `EndRootRead` open over a box that `f64` settles.
+**Closed by** the rows `end_root::rows::a_quarter_arcs_window_is_whole_by_one_record_in_both_lanes`
+and `a_search_records_what_it_refuses_on_and_nothing_else`. Measured after it, on main with the
+order of a rim's cuts: the rod and the bell leave no `EndRootRead` open over a box of no width,
+in either order. Ten `EdgeFacePose::Clearance` are what is left, and their verdicts are the
+whole difference between the two lanes' records.

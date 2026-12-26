@@ -27,7 +27,7 @@
 use core::ops::{Add, Mul};
 
 use geom::NurbsSurface;
-use geom_core::k_stats::{Pick, choose};
+use geom_core::k_stats::{Pick, steer};
 use geom_core::spline::Knots;
 use geom_core::spline::pieces::span_row;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -312,10 +312,12 @@ pub fn surfaces_part<T: Decide>(
 
 /// The most directions [`parted`] tries. It ends by itself in a few; this
 /// bounds a cycle that rounding makes.
+// work-bound: cap — the best floor by then stands, lower than more would leave it, and two nets can end `NetsUndecided`, which is no answer that they are one
 const TURNS: usize = 32;
 
 /// How often [`hull_clearance`] halves a span both ways. A quarter turn's
 /// eighth stands off its chord by half a hundredth of its radius.
+// work-bound: cap — the pieces' floors stand, lower than halved ones, and two nets can end `NetsUndecided`, which is no answer that they are one
 const HALVINGS: usize = 3;
 
 /// The share of a piece's size its clearance is good enough at.
@@ -580,7 +582,7 @@ fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
 
 /// Which side of zero `x` reads, for a clearance's next direction or piece.
 fn positive<T: Decide>(x: T) -> bool {
-    choose(OneNetRead::Support, Margin::of(x), "F64") == Pick::Positive
+    steer(OneNetRead::Support, Margin::of(x), "F64") == Pick::Positive
 }
 
 /// **The point nearest zero of the hull of up to four points**, with the

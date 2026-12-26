@@ -96,6 +96,7 @@ fn slab_with(dist: Distribution, nominal: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -128,6 +129,7 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let p2 = r.insert(Node::Profile(ProfileProgram {
         loops: vec![unit_square()],
@@ -138,6 +140,7 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
         profile: p2.into(),
         distance: Formula::sub(len(c), Formula::named(name("q"), Dimension::Length))
             .expect("length minus length"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -488,6 +491,7 @@ fn evidence_only_e2e_consumer_walk() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: Formula::named(name("depth"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         r.doc
     };

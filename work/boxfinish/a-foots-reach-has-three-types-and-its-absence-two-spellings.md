@@ -2,8 +2,10 @@
 id: a-foots-reach-has-three-types-and-its-absence-two-spellings
 kind: issue
 title: How far another candidate lies has three types in solved.rs, and none has two spellings, an absent reach and a reach of zero
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+branch: boxfinish/a-reach-has-one-type
 priority: P1
 ---
 
@@ -37,3 +39,17 @@ crossing's data (`topo::region` `MeetingReach`), gives its upper end as an
 `f64` at every scalar.
 
 Found by the second review of PR 10008.
+
+## Closed
+
+`geom_core::solved::Reach` is the one type, and every reading in `solved.rs`
+takes it as an `Option`. A length computed at the scalar becomes one by
+`Reach::of`, which each scalar answers for itself (`Decide::reach_over`).
+What was `Reach` (across and along together) is `CandidateBound`. The zero tests
+in `replace_face` are gone: a span end, a closed form and a held point hand
+on `None` from where they are made.
+
+**One reading listed above was no absence**: `ssi::certify`'s hull limb and
+`chart_domain_limb` test a measured distance, a chart image that does not
+leave its domain, and a measured zero is an answer about that image. They
+stay as they are.

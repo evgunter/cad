@@ -49,6 +49,7 @@ fn extruded(doc: ProfileDoc, outline: LoopProgram<Formula>, height: f64) -> Buil
         Node::Extrude {
             profile: p.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }

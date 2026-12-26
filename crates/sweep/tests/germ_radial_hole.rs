@@ -55,10 +55,7 @@ fn rod(x: (f64, f64), (h, e): (f64, f64), rc: f64) -> AtRestBody<f64> {
         .expect("the rod profile validates");
     let b = sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: x.1 - x.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(x.1 - x.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the rod extrudes")

@@ -99,7 +99,11 @@ pub(crate) fn printed_within(spec: &EdgeSpec, built: &Curve3<f64>, zero: f64) ->
         proved: 0.0,
         ran_out: None,
     };
-    if settled(closed, zero) {
+    // Two splines have a closed form on one basis alone. It says nothing of
+    // how loose it is, and inside the zero it decides: a search would only
+    // bring the move reported closer, at many times the import's cost.
+    let by_controls = matches!((&spec.carrier, built), (Curve3::Nurbs(_), Curve3::Nurbs(_)));
+    if settled(closed, zero) || (by_controls && closed.sup <= zero) {
         return closed;
     }
     let read = stand_off((&spec.carrier, (spec.t0, spec.t1)), built, None, zero);
@@ -689,6 +693,12 @@ mod tests {
             &nurbs(line(0.5, 1.0, 1.0)),
         );
         assert_eq!(read, Some(gap), "the certificate reads its pair by it");
+        // The curves stand a quarter apart at most, half their controls'
+        // distance: anywhere in the zero that decides with no search.
+        let (edge, built) = (spec(nurbs(printed), trim), nurbs(line(0.5, 1.0, 1.0)));
+        assert_eq!(printed_within(&edge, &built, 0.51).sup, gap);
+        let searched = printed_within(&edge, &built, 0.3);
+        assert!(searched.sup >= 0.25 && searched.sup <= 0.3, "{searched:?}");
     }
 
     /// The two rational quarter circles of radius 2 about `z`, the

@@ -69,7 +69,7 @@
 //! `sweep::blend::reach` (`sure`, `sure_below`, `fine`). The residue is
 //! the box-overlap tests and thresholds still written unmarked at their call sites
 //! (`work/doctail/hand-written-box-filters-steer-the-first-turn-unmarked.md`
-//! lists them), a heuristic's [`geom_core::k_stats::choose`], and an
+//! lists them), a pick ([`geom_core::k_stats::steer`]), and an
 //! [`geom_core::k_stats::unlogged`] reading. Where one of those steers
 //! what follows while every logged decision and mark agrees, a first
 //! difference past it can still sit on a different candidate than the

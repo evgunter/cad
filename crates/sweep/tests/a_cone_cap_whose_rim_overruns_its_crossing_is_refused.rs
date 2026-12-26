@@ -166,7 +166,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
         FaceSurface::New {
             surface: Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
             },
             sense: FaceSense::ALONG,
         },
@@ -191,7 +191,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
                         pair: SurfacePair::new(cone, wall),
                         selector: CurveSelector::Witness(carrier.eval(0.5)),
                     },
-                    carrier: Curve3::Nurbs(Arc::new(carrier)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
                     param_start: 0.0,
                     param_end: 1.0,
                 }),

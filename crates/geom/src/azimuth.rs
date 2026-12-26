@@ -429,11 +429,24 @@ impl<T: Decide> Azimuth<T> {
     ///
     /// An evaluation on a branch already decided, about a whole number of
     /// quarter turns, is [`Azimuth::about`]'s, which decides nothing.
+    pub fn near(self, reference: T) -> T {
+        self.named(reference, Period::near)
+    }
+
+    /// **The angle that a run from `from` ends at, the shorter way round**:
+    /// [`Self::near`]'s copy at a point and short of half a turn, and over an
+    /// enclosure astride it both ways round ([`Period::beside`]). A direction
+    /// that names no angle reads as `near` reads it.
+    pub(crate) fn beside(self, from: T) -> T {
+        self.named(from, Period::beside)
+    }
+
+    /// The angle window's read, named about `reference` by `name`, once.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
     )]
-    pub fn near(self, reference: T) -> T {
+    fn named(self, reference: T, name: impl FnOnce(Period<T>, T, T) -> T) -> T {
         if !(geom_core::real::is_finite_length(self.y) && geom_core::real::is_finite_length(self.x))
         {
             return T::from_f64(f64::NAN);
@@ -455,7 +468,7 @@ impl<T: Decide> Azimuth<T> {
                 Band::least(),
             )
         });
-        Period::angle().near(read, reference)
+        name(Period::angle(), read, reference)
     }
 
     /// `answer`, an undirected reading's, as refused as the direction it

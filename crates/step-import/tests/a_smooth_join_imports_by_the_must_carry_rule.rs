@@ -289,10 +289,7 @@ fn prism(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates");
-    let extrusion = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(h, ExtrudeSide::Along);
     extrude(&profile, extrusion, tol())
         .expect("the profile extrudes")
         .body

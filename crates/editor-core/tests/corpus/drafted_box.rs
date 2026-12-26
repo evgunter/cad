@@ -32,6 +32,7 @@ pub fn document() -> CorpusDoc {
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(h),
+        slide: editor_core::straight(),
     });
     let walls = (0..4)
         .map(|i| fname(block, wall(&r.doc, block, i)))

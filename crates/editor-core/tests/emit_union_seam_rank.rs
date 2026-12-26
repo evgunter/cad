@@ -60,6 +60,7 @@ pub(crate) fn disc(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }

@@ -71,6 +71,7 @@ fn extruded<const N: usize>(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
+            slide: pncad::document::straight(),
         },
         tol(),
     )
@@ -125,6 +126,7 @@ fn slab(d: f64) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: profile.into(),
             distance: param("d"),
+            slide: pncad::document::straight(),
         },
         tol(),
     )

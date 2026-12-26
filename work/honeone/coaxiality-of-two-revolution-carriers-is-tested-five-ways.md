@@ -4,7 +4,7 @@ kind: issue
 title: Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently
 status: open
 opened: 2026-10-14
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -60,3 +60,9 @@ the state before that; what it says of a torus's tube or ring stands.
 ## Band and names (2026-12-24, tracker clean-up)
 
 Read on 2026-12-24: the glue's `coaxial_rows` is gone; `support_coaxiality` (`battery.rs`) remains. Banded P1 as several implementations of one decision (`work/README.md`, Priority).
+
+## Re-read against main (2026-12-25)
+
+Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`. The pair's question has its home: the section value's poses decide coaxial once for each pair, and `coaxial_tangent` reads them. `glue::coaxial_rows` and its dropped refusal are gone. `cone_sphere_section` and `cone_torus_section` still decide the axes parallel again (sectcone's `the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times`).
+
+What is left asks something else: `support_coaxiality` (`crates/sweep/src/blend/battery.rs`) and `offset_axial`'s frame each read one carrier against a *given axis*, and not a pair. No input is known on which they and a pose disagree about one fact. So the row is re-banded P3: name that reading (a carrier about an axis), and give the two sites one spelling if they share one. PRs 10369 and 10954 are rewriting both files.

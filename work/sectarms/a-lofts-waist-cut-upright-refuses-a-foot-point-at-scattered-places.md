@@ -2,8 +2,9 @@
 id: a-lofts-waist-cut-upright-refuses-a-foot-point-at-scattered-places
 kind: issue
 title: A loft cut upright through its waist refuses at scattered places, on a foot point that would not converge
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 refs: [a-foot-refusal-prints-nan-for-its-last-distance]
@@ -50,3 +51,29 @@ them: `work/sectarms/a-foot-refusal-prints-nan-for-its-last-distance.md`.
 
 The scan's twenty cuts past the touch build at the three ε, each holding its
 volume, with the two halves summing to the whole.
+
+## Closed (2026-12-24)
+
+**Cause.** The entry of a section's image on a wall is the wall's all-answers
+inversion (`geom::NurbsSurface::invert_within`), which halves the chart into
+cells. The middle of each refused section lies on the wall's middle line
+`u = 1/2`, the first edge the chart is cut at. Newton rounds the foot an ulp
+across it, to `0.49999999999999994`. The only cell that holds the foot starts
+at 0.5, and a cell proved to hold one foot was held to its own edges even at
+the floor, where an unproved cell is allowed what the chart tells apart. So
+the cell was reported unsettled, and the image was refused. The rounding
+falls that way at some places and not at others, which is what scattered them.
+
+It was not the waist's alone: a level cut of a barrel at z = 0.4 and of the
+loft prism at z = 0.45 refused, among fourteen heights driven of each.
+
+**Fix.** At the floor every cell is allowed what the chart tells apart.
+
+**Driven with it**: this row's twenty places, both operations, at ε 1e-6, 1e-9
+and 1.37e-12, each piece at its closed-form volume within its stated bar; the
+fourteen heights of the barrel and of the prism, both operations, at 1e-9, the
+same. `sweep` `a_lofts_wall_clipped_or_cut_twice_has_a_volume` keeps the three
+places, with their meshes.
+
+The `NaN` that the refusal printed is still printed where an inversion really
+is unsettled: `a-foot-refusal-prints-nan-for-its-last-distance`.

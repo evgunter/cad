@@ -656,6 +656,7 @@ pub(crate) fn prism_and_cube_along(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The frame through the corner whose normal is `normal`,
@@ -678,6 +679,7 @@ pub(crate) fn prism_and_cube_along(
         Node::Extrude {
             profile: profile.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     // The cube's copy stands on that frame in the prism's space.

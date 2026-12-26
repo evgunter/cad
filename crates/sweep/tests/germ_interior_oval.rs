@@ -61,10 +61,7 @@ fn bracket_xz(pts: &[(f64, f64)], half_y: f64) -> Body<f64> {
         .expect("the bracket profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 2.0 * half_y,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0 * half_y, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bracket extrudes")
@@ -134,10 +131,7 @@ fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
         .expect("the box profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the box extrudes")
@@ -577,7 +571,7 @@ fn oval_lens_volume() -> f64 {
 
 /// **The lens is far above the row's tolerance**, so the row above
 /// tells the true union from the lens counted twice. The bracket: the
-/// segment at `y = 0` (`≈ 0.0147 m²`) over a width of at most the chord
+/// segment at `y = 0` (`≈ 0.0332 m²`) over a width of at most the chord
 /// `2·√(0.25 − 0.45²) ≈ 0.436 m` bounds it above, and it is not a
 /// sliver below.
 #[test]
@@ -707,10 +701,7 @@ fn wedge_above_the_donut() -> AtRestBody<f64> {
         .expect("the wedge profile validates");
     let wedge = sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 6.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(6.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the wedge extrudes")
@@ -971,10 +962,7 @@ fn a_plane_clear_of_the_bumps_net_never_reaches_the_certificate() {
         .expect("the wedge profile validates");
         sweep::extrude(
             &vp,
-            sweep::Extrusion::Distance {
-                depth: 6.0,
-                side: ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(6.0, ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("the wedge extrudes")

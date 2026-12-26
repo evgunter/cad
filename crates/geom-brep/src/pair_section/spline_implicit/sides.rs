@@ -25,6 +25,7 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, SsiError};
 
 /// The most stretches the four sides are read in.
+// work-bound: cap — the section refuses as `SsiError::SectionSpent`
 const SIDE_STRETCHES: Cap = Cap::new(
     &Counted {
         name: "wall_side_stretches",

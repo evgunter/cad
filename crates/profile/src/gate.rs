@@ -23,8 +23,8 @@ use crate::validate::{
 /// corner the caller asked to round.
 const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 
-/// The lever of an undecided declared straight continuation.
-const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
+/// The lever of a directed straight leg whose target is undecided.
+pub(crate) const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
@@ -120,7 +120,7 @@ gates! {
     /// A segment end's distance from a circle's centre less its radius, charged.
     CircleEndClear => Sized(COINCIDENCE_RECOURSE), "whether a segment's end lies definitely off a circle";
     /// How far a computed extreme of an arc's circle lies off its span, charged.
-    CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether an arc's point nearest or farthest from another circle's centre lies off it";
+    CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether the point of an arc's circle nearest or farthest from another carrier lies off the arc";
     /// How far a circle centre's computed foot lies off a segment's span, charged.
     CircleFootPastSegment => Sized(COINCIDENCE_RECOURSE), "whether a circle's centre's foot on a line lies off the line's segment";
     /// Which side of an arc's carrier circle a point lies on, as its distance from the centre less the radius.
@@ -181,8 +181,8 @@ gates! {
     PathArcBranch => Lever(ARC_READ_BACK_UNDECIDED_RECOURSE), "whether an arc the path built turns the way it was authored to";
     /// The lesser of the authored data's headroom below the magnitude whose rounding reaches the band and the miss's clearance of the read's own rounding: a read-back miss's defect gate.
     PathArcBranchResolution => Lever(ARC_SCENE_RESOLUTION_RECOURSE), "whether an arc's wrong branch is a defect the scene resolves";
-    /// An authored bulge told apart from zero.
-    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "whether an authored bulge is zero";
+    /// An authored bulge told apart from zero, and the way it turns.
+    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "which way an authored bulge turns, or whether it is zero";
     /// An authored centre's two radii told apart.
     PathArcCenterEquidistant => Sized(COINCIDENCE_RECOURSE), "whether an authored centre is as far from one end of its arc as from the other";
     /// An authored radius metered against zero.
@@ -213,8 +213,8 @@ gates! {
     PathCircleRadius => Sized(COINCIDENCE_RECOURSE), "whether a circle's radius is zero";
     /// A declared target's lateral miss from the tip's direction.
     PathCollinearTarget => Sized(COINCIDENCE_RECOURSE), "whether a declared target lies on the tip's line";
-    /// A declared continuation target's lateral miss from its run's line.
-    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a declared straight continuation's target lies on its run's line";
+    /// A directed straight leg's target's lateral miss from its run's line.
+    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a straight leg's target lies on its run's line";
     /// Where the corner sits along a STRAIGHT side's carrier — forward of the incoming anchor, or back from the arrival's.
     PathCornerAdvance => Sized(COINCIDENCE_RECOURSE), "whether the corner lies ahead of its anchor on a straight side";
     /// The same window on a CIRCULAR carrier: the swept extent from the anchor forward to the corner, levered to metres.
@@ -241,6 +241,8 @@ gates! {
     PathLegLength => Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
     /// A stored line's miss of its own segment's end, `‖a + length·director − b‖`, read back outside the log by the door that built it (`seg::read_back_line`).
     PathLineReach => Sized(COINCIDENCE_RECOURSE), "whether a stored line's stride reaches its segment's end";
+    /// How far short of a full turn a fillet's trimmed run is on an arc side with a point of its own, in metres of arc.
+    PathFilletRunFull => Sized(COINCIDENCE_RECOURSE), "whether an arc side's trimmed run is short of a full turn";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
     /// The lever arm the seam arrival's own turn and side gates are metered through.
@@ -268,10 +270,12 @@ gates! {
     RaySide => Sized(COINCIDENCE_RECOURSE), "which side of a containment ray a point lies on";
     /// The sign of the component a minted direction's axis points along, read at the least band and outside the log (audit row F43) where the other component's expression is proved zero: a sign signs the axis, Zero leaves the quotient, and an escalation is the refusal of the verb or validation that minted it.
     SegmentDirectionAxis => Lever(COINCIDENCE_RECOURSE), "which way a direction along an axis points";
-    /// The sign of a bulge, which signs its lowering's radials, read exactly and outside the log (audit row F43).
-    SegmentDirectionSign => Lever(COINCIDENCE_RECOURSE), "whether the quantity that signs a direction is positive or negative";
     /// How far apart two straight segments' projections lie along the first one's line.
     SegmentGap => Sized(COINCIDENCE_RECOURSE), "whether two straight segments lie apart along one of them";
+    /// The question a pair of segments is asked: Negative clear of each other but at a corner they share, Positive meeting at a point, Zero along a length. An answer over a box rests only on readings that are shown over the whole box. One that is not shown, and that no answer rests on, is not kept.
+    SegmentsMeet => Lever(COINCIDENCE_RECOURSE), "whether two segments meet anywhere but at a corner they share";
+    /// How two segments that meet at a point meet there: Positive crossing, Zero tangent, Negative at an end of one.
+    SegmentsMeetHow => Lever(COINCIDENCE_RECOURSE), "whether two segments cross, touch along a tangent, or meet at an end";
     /// A segment's bow: its quarter-angle tangent, levered by its length.
     SegmentStraightness => Lever(COINCIDENCE_RECOURSE), "whether a segment is straight or an arc";
     /// A segment's length.

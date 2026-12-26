@@ -82,17 +82,10 @@ fn extruded(plane: SketchPlane<f64>, loops: Vec<ProfileLoop<f64>>, len: f64) -> 
     let p = Profile::new(plane, loops)
         .validate(tol())
         .expect("the profile validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the profile extrudes")
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol())
+        .expect("the profile extrudes")
+        .body
+        .into_body()
 }
 
 /// The block: `x ∈ [−1, 1]`, `y ∈ [−1, 0]`, `z ∈ [0, L]` — its top

@@ -46,6 +46,10 @@ const BARREL: Loft = Loft {
     radii: &[1.0, 1.4, 1.0],
     off: 0.0,
 };
+const WAIST: Loft = Loft {
+    radii: &[1.4, 1.0, 1.4],
+    ..BARREL
+};
 const ROUND: Loft = Loft {
     shape: Shape::Round,
     ..BARREL
@@ -147,8 +151,14 @@ impl Loft {
         let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
         #[allow(clippy::cast_precision_loss)]
         let heights: Vec<f64> = (0..self.radii.len()).map(|i| i as f64).collect();
-        let loft = sweep::loft_body::<f64>(&sections, &stacked_at(&heights), 2, tol())
-            .expect("the loft builds");
+        let loft = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&heights),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .expect("the loft builds");
         finished("the loft", loft.body.into_body(), tol())
     }
 
@@ -372,6 +382,19 @@ const fn leaning(n: [f64; 3], p: [f64; 3]) -> Half {
 fn a_cut_clips_a_barrels_belly() {
     cut_in_turn(BARREL, &[x_past(1.1)]);
     cut_in_turn(BARREL, &[leaning([1.0, 0.1, 0.15], [1.2, 0.0, 1.0])]);
+}
+
+/// **A loft cut upright past its waist, where the middle of the section is a
+/// foot Newton rounds across the wall's middle line**
+/// (`geom::NurbsSurface::invert_within`): each place builds both ways.
+///
+/// Red against: a chart cell proved to hold one foot held to its own edges
+/// at the inversion's floor (each place refuses).
+#[test]
+fn a_cut_past_a_lofts_waist_builds_where_a_foot_rounds_across_the_wall() {
+    for x in [1.02, 1.03, 1.045] {
+        cut_in_turn(WAIST, &[x_past(x)]);
+    }
 }
 
 /// **A round loft clipped across its seam**: each of its two rational walls

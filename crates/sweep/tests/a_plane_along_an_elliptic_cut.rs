@@ -37,10 +37,7 @@ fn lower_piece(tol: Tol) -> (AtRestBody<f64>, f64, Point3<f64>) {
         .unwrap();
     let cylinder = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: DEPTH,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(DEPTH, ExtrudeSide::Along),
         tol,
     )
     .unwrap()

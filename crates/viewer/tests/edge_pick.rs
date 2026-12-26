@@ -1282,6 +1282,7 @@ fn with_prism(
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(height),
+            slide: pncad::document::straight(),
         },
         tol,
     );

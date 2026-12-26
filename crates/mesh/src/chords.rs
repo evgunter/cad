@@ -1554,11 +1554,11 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone { half_angle, .. }) => (
+                    (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
                         turn_step(cone_grid_step(
                             delta,
-                            half_angle.get(),
-                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
+                            *slope,
+                            cone_face_rho_max(body, s.face, *slope).unwrap(),
                         )),
                         f64::INFINITY,
                     ),
@@ -1992,10 +1992,12 @@ pub(crate) mod tests {
     /// chords keep the rule's premise, sampled densely ([`premise_holds`]).
     ///
     /// At ε `10⁻⁶` the far pose meshes and keeps the premise, and the
-    /// comparison stands down, saying so: the near pose's union refuses
-    /// `VertexNearConeAxis` (a vertex of its section inside the band about
-    /// the cone's axis), and it is pinned to that refusal, so the
-    /// stand-down goes red once it builds.
+    /// comparison stands down, saying so: the near pose's union refuses a
+    /// curved pierce escalated on `EndRunRead::Off`, an end of a run read in
+    /// the band's gap, which owns no meeting since PR 9793 (C5's end rule;
+    /// before it, the union refused `VertexNearConeAxis`). It is pinned to
+    /// that refusal by its type and predicate, so the stand-down goes red
+    /// once it builds.
     #[test]
     fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
         use geom_core::Point2;
@@ -2043,7 +2045,11 @@ pub(crate) mod tests {
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
             let refused = union(1e-5);
             assert!(
-                matches!(&refused, Err(e) if format!("{e:?}").contains("VertexNearConeAxis")),
+                matches!(
+                    &refused,
+                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { diag, .. })
+                        if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
             );

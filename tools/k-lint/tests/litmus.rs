@@ -241,3 +241,53 @@ fn a_claim_held_on_its_allowed_side_is_no_finding_and_no_use_of_eps() {
     assert_eq!(lint(-0.5 * zero), (vec![], Some(0.5)));
     assert_eq!(lint(-3.0 * zero), (vec![Reason::InBand], None));
 }
+
+/// **A length in the band fires rule 1 though its reader answers on it**:
+/// the margin is in band, which is what re-opens K (ERROR-DESIGN E6), in
+/// the driver's population too, where rule 1 alone gates. It is named for
+/// what it is, and not as undecided. Up to ε it is a use of ε, tallied as
+/// any zero is.
+#[test]
+fn a_length_read_within_the_band_fires_rule_one_past_eps() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let (zero, escalate) = (band.zero(), band.escalate());
+    let lint = |length: f64| {
+        k_stats::start_recording();
+        let _ = k_stats::decide_past(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Margin::of(Probe(length)),
+            band,
+        );
+        let samples = k_stats::take_samples();
+        let [s] = &samples[..] else {
+            panic!("one sample for one length: {samples:?}");
+        };
+        let token = s.outcome.token();
+        let reasons = lint_sample(
+            s.predicate.name(),
+            s.margin,
+            s.band_zero,
+            s.band_escalate,
+            token,
+        );
+        (reasons, zero_arm_usage(s.margin, s.band_zero, token))
+    };
+    for length in [
+        zero.next_up(),
+        3.0 * zero,
+        0.999 * escalate,
+        escalate.next_down(),
+    ] {
+        assert_eq!(
+            lint(length),
+            (vec![Reason::LengthInBand], None),
+            "{length:e}"
+        );
+    }
+    assert_eq!(Reason::LengthInBand.rule(), 1);
+    for past in [escalate, 1.001 * escalate] {
+        assert!(lint(past).0.contains(&Reason::NearBandAbove), "{past:e}");
+    }
+    assert_eq!(lint(zero), (vec![], Some(1.0)));
+    assert_eq!(lint(0.0), (vec![], None));
+}

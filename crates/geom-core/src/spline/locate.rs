@@ -343,23 +343,6 @@ pub trait SpanLocate: sealed::Sealed + Real {
             .filter(|mid| mid.is_finite())
     }
 
-    /// **Whether `other` is this value, on the value channel**: both
-    /// one point ([`SpanLocate::point_value`]), the same
-    /// real. A structure two records share where they hold one value (a
-    /// row both nets of a junction hold) is read here, so it is one
-    /// answer at a value scalar and at every wrapper over it; a derivative
-    /// or a symbol a wrapper carries beside the value takes no part.
-    /// `false` at poison, and for any bracket wider than a point: two
-    /// enclosures with the same ends are not proven to hold one real value
-    /// (each is computed on its own), so equal wide enclosures are never
-    /// read as one.
-    fn same_structure(self, other: Self) -> bool {
-        // `==` on the values: neither is NaN, and `−0` is `0`, the one
-        // real both stand for.
-        self.point_value()
-            .is_some_and(|v| other.point_value() == Some(v))
-    }
-
     /// **The spans of a carrier whose knots are held in the scalar** and
     /// may be wider than a point (C6): every nonempty span some member's
     /// parameter can lie in, for some member's knots, hulled as the
@@ -517,25 +500,6 @@ mod tests {
 
     fn kv() -> KnotVector {
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap()
-    }
-
-    /// **One value only where both brackets are one point**: equal
-    /// points agree, two equal wide enclosures do not (each may hold a
-    /// different real), and a dual's derivative takes no part.
-    #[test]
-    fn same_structure_reads_one_point_and_no_wide_enclosure() {
-        use crate::Interval;
-        assert!(0.25_f64.same_structure(0.25));
-        assert!(!0.25_f64.same_structure(0.5));
-        let point = Interval::from_bounds(0.25, 0.25);
-        assert!(point.same_structure(Interval::from_bounds(0.25, 0.25)));
-        let wide = Interval::from_bounds(0.25, 0.5);
-        assert!(!wide.same_structure(Interval::from_bounds(0.25, 0.5)));
-        assert!(!wide.same_structure(point));
-        assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
-        assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
-        assert!(!f64::NAN.same_structure(f64::NAN));
-        assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
     }
 
     /// `Span`'s fields are private (that is the point), so the

@@ -164,7 +164,7 @@ coincidence, so it names none.
 |---|---|
 | `NodeRead::Ray` (now `NodeUnraisedRead`) | not the ray looked for; no single match is a desync |
 | `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
-| `VertexGlueRead::HeldCarrierDatum` (now `VertexGlueUnraisedRead`) | the two carriers are not one |
+| `VertexGlueRead::HeldCarrierDatum` (gone 2026-12-25: the face-pair door decides the two carriers) | the two carriers are not one |
 | `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` (now `SectorUnaskedRead`) | no bound curve |
 | `SectorPairRead::EntersRise` (now `SectorUnaskedRead`) | quoted by the arm's gate, raised under the arm's question |
@@ -182,7 +182,7 @@ Six of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 two argued at their sites. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
 is along the ray, and no one match refuses. `HeldCarrierDatum`'s
-argues it too: an undecided carrier is "not this one", which reads the
+(gone 2026-12-25) argued it too: an undecided carrier was "not this one", which read the
 face rather than passing it over. `DividerSection`'s falls back: a divider
 with no section is read by the side reading charged for the face's bend.
 `SeamGermSide`'s site argues nothing, and the open row

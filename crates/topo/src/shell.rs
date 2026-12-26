@@ -373,11 +373,11 @@ use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{
-    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
+    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol, WorkAllowance,
+    Sign, Tol, WorkAllowance, WorkNeed,
 };
 use slotmap::SecondaryMap;
 
@@ -401,6 +401,12 @@ geom_core::decisions! {
         ChartLever,
         /// A boundary winds once round the chart.
         ChartWinds,
+        /// How a slit's two sides turn about the chart's axis, asked of
+        /// both together: Positive where each winds once, Negative where
+        /// either comes back, Zero where one has no turn.
+        SidesTurn,
+        /// Some vertex of a cycle is on the chart's axis.
+        MeetsAxis,
         /// A band's two boundaries are in order.
         BandCornersOrdered,
         /// A seam has a length.
@@ -989,9 +995,10 @@ pub(crate) fn embedding_refusal_said(
         R::WitnessUnverified { .. } => {
             "a crossing the interval pass found was not confirmed".into()
         }
-        R::Uncertified { arm, .. } => format!(
-            "two walls touch where the {} certificate does not discharge them",
-            arm.name()
+        R::Uncertified { arm, spent, .. } => format!(
+            "two walls touch where the {} certificate does not discharge them{}",
+            arm.name(),
+            spent.map_or("", |_| ", with the search's budget spent")
         )
         .into(),
         R::TangentContact { radius, failed, .. } => format!(
@@ -1040,8 +1047,9 @@ pub(crate) fn embedding_refusal_ending(
         | R::Budget { .. }
         | R::Floor { .. }
         | R::WitnessUnverified { .. }
-        | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
+        | R::TangentContact { .. }
+        | R::Uncertified { spent: Some(_), .. } => format!("Recourse: {lever}").into(),
+        R::Unsupported { .. } | R::Uncertified { spent: None, .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
         // An embedding is the strict question, which has no upper bound
@@ -1245,6 +1253,13 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
     pub body: T::Finished,
     /// The mint-time naming facts of the construction that built it.
     pub naming: ShellNaming,
+    /// The least work factor at which the shell would have been built
+    /// ([`WorkNeed`]).
+    pub need: WorkNeed,
+    /// What the shell's gate decided of the cells the shell made, against
+    /// the other solids ([`crate::MadeRead`]). A record of the body cites
+    /// its rows by their place here, the shell's only ones.
+    pub made: crate::MadeRead,
 }
 
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
@@ -1953,6 +1968,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // by dropping it.
     let mut cavity_body = body.clone();
     let mut cavity = cavity_body.begin_surgery();
+    let mut need = WorkNeed::ONE;
     // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
     // edge the section of its two moved surfaces and each corner a root
     // of the moved surfaces meeting it (`offset_surfaces_together`).
@@ -2010,14 +2026,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            ),
+            )
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
                 band,
                 tol,
                 false,
-            ),
+            )
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,
@@ -2027,10 +2045,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 false,
             ),
         };
-        outcome.map_err(|error| ShellError::Face {
+        let moved = outcome.map_err(|error| ShellError::Face {
             face: offending_face(&cavity, &error).unwrap_or(fallback),
             error: Box::new(error),
         })?;
+        need = need.and(moved.need);
     }
 
     // The questions below read the cavity's stored rows on its curved
@@ -2554,9 +2573,18 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             T::region_lane(),
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
-    Ok(Shelled { body, naming })
+    // A shell decides no coincidence of its own, so its gate's rows are
+    // its first.
+    let made = crate::Made::of(body, &lineage(&out_body, &naming), &out_body, 0);
+    let crate::FinishedMade { body, read } =
+        T::finish_made(crate::Built::of(out_body).recording(carried), &made, tol)
+            .map_err(|findings| ShellError::NotValid { findings })?;
+    Ok(Shelled {
+        body,
+        naming,
+        need,
+        made: read,
+    })
 }
 
 /// **Every key the record names is rooted, and every retired key is
@@ -3006,6 +3034,19 @@ fn sides_turn<T: Decide>(
         return Ok(Turn::Back);
     };
     let read = (chart, &read);
+    geom_core::k_stats::asked_bare(ShellRead::SidesTurn, || {
+        read_sides_turn(body, read, sides, band)
+    })
+    .map_err(ShellError::from)
+}
+
+/// [`sides_turn`]'s reading, on a chart that has a closed-form read.
+fn read_sides_turn<T: Decide>(
+    body: &Body<T>,
+    read: (&geom::Surface<T>, &crate::chart::Chart<T>),
+    sides: [&[HeKey]; 2],
+    band: Band,
+) -> Result<Turn, TurnUnread> {
     // Both sides wind once, an identity: any side that comes back answers,
     // whatever the other read ([`climb`], [`Answering::Any`]); a side read
     // in band is kept, refusing only where the other does not come back.
@@ -3023,7 +3064,6 @@ fn sides_turn<T: Decide>(
         Climb::Passed => Ok(Turn::Once),
         Climb::Undecided(unread) => Err(unread),
     }
-    .map_err(ShellError::from)
 }
 
 /// How a closed cycle turns about its chart's axis ([`turn_of`]).
@@ -3037,6 +3077,17 @@ enum Turn {
     /// through a pole of a sphere, an apex, and either side of it may be
     /// the one it goes round.
     MeetsAxis,
+}
+
+impl geom_core::k_stats::Answer for Turn {
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Once => Sign::Positive,
+            Self::Back => Sign::Negative,
+            Self::MeetsAxis => Sign::Zero,
+        }
+        .says()
+    }
 }
 
 /// Why a cycle's turn about its chart's axis was not read
@@ -3118,12 +3169,16 @@ fn edge_turn<T: Decide>(
 fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate> {
     // Any vertex on the axis answers, whatever another read.
     // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
-    let on_axis = climb(Answering::Any, levers, |&lever| {
-        let sign =
-            decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased);
-        Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
-    });
-    Ok(on_axis.into_reading()?.is_some())
+    climb_any(
+        ShellRead::MeetsAxis,
+        levers,
+        |&lever| {
+            decide(ShellRead::ChartLever, Margin::of(lever), band)
+                .map(|sign| sign != Sign::Positive)
+                .map_err(Escalation::erased)
+        },
+        |cause| Ok(Refusal::Margin(*cause)),
+    )
 }
 
 /// How the closed run of half-edges `cycle` turns about `chart`'s axis.
@@ -3949,6 +4004,193 @@ fn strictly_inside<T: Decide>(
     }
 }
 
+/// A stretch of an edge's carrier ([`stretch_between`]).
+struct Stretch<T: Real> {
+    /// The edge's own carrier, or it reversed.
+    carrier: geom_brep::StatedCurve<T>,
+    /// Its two ends' parameters on `carrier`, the first the lesser.
+    ends: (T, T),
+}
+
+/// **The stretch of an edge's carrier between two points of it**, `from`
+/// first: the carrier over the edge's `span`, run forward or reversed, with
+/// the two points' parameters, rising. `None` where the two stand at one
+/// parameter, or the carrier reads none.
+///
+/// Which way it runs is the difference of the two parameters, each where the
+/// shorter way from the span's middle ends ([`geom::Curve3::param_beside`]),
+/// metered at the carrier's least speed, so the margin is a length. The chord
+/// over the gap is no speed here: two points at one place have neither, and a
+/// gap that a box holds both ways round bounds none. A spline reads no
+/// parameter, so the least speed is a closed form's, and positive. A point that a box leaves astride the middle's antipode
+/// is on either side of the middle, and the two ways are two arcs of one
+/// circle: the box is then undecided.
+///
+/// # Errors
+///
+/// The band's escalation, where the box does not say which way.
+fn stretch_between<T: Decide>(
+    forward: &geom_brep::StatedCurve<T>,
+    (t0, t1): (T, T),
+    (from, to): (geom_core::Point3<T>, geom_core::Point3<T>),
+    band: Band,
+) -> Result<Option<Stretch<T>>, Indeterminate> {
+    let near = geom::mid_param(t0, t1);
+    let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, Indeterminate> {
+        let (Some(a), Some(b)) = (
+            carrier.param_beside(from, near),
+            carrier.param_beside(to, near),
+        ) else {
+            return Ok(None);
+        };
+        let least = geom::carrier_speed::speed_inf(carrier);
+        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, least), band)
+            .map_err(geom_core::decision::Escalation::erased)?;
+        Ok((sign == Sign::Positive).then_some((a, b)))
+    };
+    if let Some(ends) = stretch(forward, near)? {
+        return Ok(Some(Stretch {
+            carrier: forward.clone(),
+            ends,
+        }));
+    }
+    let reversed = forward.reversed();
+    let Some(mid) = reversed.param_near(forward.eval(near), T::zero()) else {
+        return Ok(None);
+    };
+    Ok(stretch(&reversed, mid)?.map(|ends| Stretch {
+        carrier: reversed,
+        ends,
+    }))
+}
+
+/// **The parameter of a point of an edge's own span**: named about the span's
+/// middle. An edge spans a turn at most
+/// ([`geom_brep::CertifyError::WindingExceeded`]), so every place on it is
+/// within half a turn of the middle, and may be further from either end.
+fn place_within<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    at: geom_core::Point3<T>,
+) -> Option<T> {
+    carrier.param_near(at, geom::mid_param(t0, t1))
+}
+
+/// **Which way a seam's stretch runs, over a box** ([`stretch_between`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod stretch_rows {
+    use geom::{Circle, Curve3, Frame};
+    use geom_core::{Band, Decide, Interval, Point3, Size, Tol, Vec3};
+
+    /// How a unit circle's stretch from the point at `-2` to the point at
+    /// `to` runs, the edge's middle at `0`: forward, reversed, or undecided.
+    fn runs<T: Decide>(to: T) -> Option<bool> {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
+        let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
+        let span = (T::from_f64(-3.0), T::from_f64(3.0));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let super::Stretch { carrier, .. } = super::stretch_between(&circle, span, ends, band)
+            .ok()?
+            .unwrap();
+        let along = carrier.deriv(T::zero()).dot(circle.deriv(T::zero()));
+        geom_core::k_stats::prove(
+            super::ShellRead::SeamStretch,
+            geom_core::Margin::sign_of(along),
+        )
+        .ok()
+        .map(|sign| sign == geom_core::Sign::Positive)
+    }
+
+    /// Either side of the point opposite the middle, the stretch is another
+    /// arc of the circle: a box over both sides says neither, and one clear
+    /// of it says its members'. Red where the way is read off the
+    /// difference of two names: the box then says forward.
+    #[test]
+    fn a_box_astride_the_point_opposite_the_middle_takes_neither_arc() {
+        let opposite = -core::f64::consts::PI;
+        assert_eq!(runs(opposite + 0.005), Some(false), "a member past it");
+        assert_eq!(runs(opposite - 0.005), Some(true), "a member short of it");
+        let over = |lo: f64, hi: f64| runs(Interval::from_bounds(opposite + lo, opposite + hi));
+        assert_eq!(over(-0.01, 0.01), None, "the box of both");
+        assert_eq!(over(0.02, 0.04), Some(false), "a box clear of it");
+    }
+
+    /// The box of both arcs escalates a margin, which a narrower box moves, and
+    /// two corners at one point have no stretch. Red where the gap is metered
+    /// by the chord over itself, which is no number at either.
+    #[test]
+    fn a_stretch_left_open_or_of_no_length_still_has_a_margin() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        fn read<T: Decide>(frame: Frame<T>, to: T) -> Result<bool, geom_core::Indeterminate> {
+            let circle =
+                geom_brep::StatedCurve::new(Curve3::Circle(Circle::new(frame, Size::one())));
+            let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
+            let span = (T::from_f64(-3.0), T::from_f64(3.0));
+            let band = Band::linear(Tol::witness()).unwrap();
+            super::stretch_between(&circle, span, ends, band).map(|found| found.is_some())
+        }
+        let pi = core::f64::consts::PI;
+        let both = read(frame, Interval::from_bounds(-pi - 0.01, -pi + 0.01));
+        assert!(
+            matches!(both, Err(open) if open.margin != geom_core::MarginDiag::INVALID),
+            "the box of both arcs: {both:?}"
+        );
+        let nowhere = read(
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            -2.0_f64,
+        );
+        assert_eq!(nowhere, Ok(false), "two corners at one point");
+    }
+
+    /// A corner on a seam is named inside its span, however long the seam and
+    /// wherever on it the corner is. Red where it is named about one of the
+    /// seam's ends, which can stand more than half a turn from it.
+    #[test]
+    fn a_corner_on_a_long_seam_is_named_inside_it() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a22);
+        for _ in 0..20_000 {
+            let start = rng.range(-7.0, 7.0);
+            let end = start + rng.range(0.1, core::f64::consts::TAU - 0.01);
+            let t = start + (end - start) * rng.range(0.001, 0.999);
+            let got = super::place_within(&circle, (start, end), circle.eval(t)).unwrap();
+            assert!(
+                (got - t).abs() < 1e-12,
+                "{t} on [{start}, {end}] is named {got}"
+            );
+        }
+    }
+
+    /// A short stretch by the middle of a seam whose own ends are boxed: the
+    /// middle is boxed with them, and both corners are read about it. Red
+    /// where the gap is read off each corner's step from the middle, which
+    /// widens it by the middle's own box, twice.
+    #[test]
+    fn a_boxed_seams_short_stretch_still_says_which_way() {
+        use geom_core::Real as _;
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
+        let at = |t: f64| circle.eval(Interval::from_f64(t));
+        let band = Band::linear(Tol::witness()).unwrap();
+        for w in [0.0, 0.06, 0.2] {
+            let around = |t: f64| Interval::from_bounds(t - w, t + w);
+            let span = (around(-1.5), around(1.5));
+            let got = super::stretch_between(&circle, span, (at(-0.05), at(0.05)), band);
+            assert!(
+                matches!(got, Ok(Some(_))),
+                "ends boxed by {w}: {:?}",
+                got.map(|found| found.is_some())
+            );
+        }
+    }
+}
+
 /// A scaffold edge's spec: the stretch of `edge`'s own carrier from
 /// `from` to `to`, described in `surface`'s chart and oriented so its
 /// parameter runs forward from `from`.
@@ -3966,32 +4208,13 @@ fn along<T: Decide>(
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
-    let near = geom::mid_param(t0, t1);
-    // Whether the carrier runs forward from `from` to `to`: the
-    // parameter gap, metered at the stretch's average speed (the chord
-    // over the gap) so the margin is a length.
-    let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, ShellError<T>> {
-        let (Some(a), Some(b)) = (carrier.param_near(from, near), carrier.param_near(to, near))
-        else {
-            return Ok(None);
-        };
-        let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
-        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band).map_err(
-            |source| ShellError::Escalated {
-                source: source.erased(),
-            },
-        )?;
-        Ok((sign == Sign::Positive).then_some((a, b)))
-    };
-    let forward = curve.carrier().clone();
-    let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
-    let reversed = forward.reversed();
-    if found.is_none()
-        && let Some(mid) = reversed.param_near(forward.eval(near), T::zero())
-    {
-        found = stretch(&reversed, mid)?.map(|ab| (reversed, ab));
-    }
-    let Some((carrier, (param_start, param_end))) = found else {
+    let found = stretch_between(&curve.carrier_as_read(), (t0, t1), (from, to), band)
+        .map_err(|source| ShellError::Escalated { source })?;
+    let Some(Stretch {
+        carrier,
+        ends: (param_start, param_end),
+    }) = found
+    else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \
@@ -4029,10 +4252,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let starts_there =
         proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
-    let Some(landed) = curve
-        .carrier()
-        .param_near(onto, if starts_there { t0 } else { t1 })
-    else {
+    let Some(landed) = place_within(curve.carrier(), (t0, t1), onto) else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \
@@ -4215,6 +4435,10 @@ mod rim_seam_rows {
 #[cfg(test)]
 #[path = "shell_edge_turn_rows.rs"]
 mod edge_turn_rows;
+
+#[cfg(test)]
+#[path = "shell_side_turn_rows.rs"]
+mod side_turn_rows;
 
 #[cfg(test)]
 mod pcurve_finding_endings {
@@ -4945,6 +5169,7 @@ fn wall_clearance<T: Decide>(
 /// whole-body question (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
 /// It applies per solid, so an `N`-solid operand may spend `N` times it.
 /// A recorded run dial: exhausting it refuses typed and never answers.
+// work-bound: cap — refuses as `ShellError::CavityUncertified`
 const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 
 /// **The cavity is embedded**: the verdict door
@@ -5909,6 +6134,7 @@ pub(crate) fn moved_walls<T: Decide>(
 /// line. A transversal crossing reaches the band in about fifty
 /// levels of a few pieces each; an arc lying along the line would halve
 /// without end, and its pieces past the budget are read as their balls.
+// work-bound: cap — the pieces left are read as their balls, whose wider cut can only refuse a shell or a draft as crossing
 const ARC_SPLIT_BUDGET: usize = 1024;
 
 /// Are the two walls' boxes definitely apart on some axis? `false` on
@@ -5916,7 +6142,11 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
-            decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
+            decide(
+                ShellRead::MovedWallsApart,
+                Margin::of(gap).zero_as_read(),
+                band
+            ),
             Ok(Sign::Positive)
         )
     };
@@ -7326,6 +7556,29 @@ mod tests {
             });
             assert!(said.contains(phrase), "{failed:?}: {said}");
             assert_eq!(said.contains("ε"), failed == T::Deep, "{failed:?}: {said}");
+        }
+    }
+
+    /// **The cavity's sentence for a touching pair the certificate did not
+    /// discharge says whether the search's budget stopped it**, and then ends
+    /// on the op's lever, as every spent budget does. Red where the budget is
+    /// said of a pair no budget stopped, or of neither, or a spent one ends as
+    /// not yet built.
+    #[test]
+    fn a_touching_pairs_cavity_sentence_says_a_spent_budget() {
+        use crate::clearance::{CertificateArm, EngineRefusal, SharedCell};
+        for spent in [None, Some(40)] {
+            let refusal = EngineRefusal::Uncertified {
+                a: crate::FaceKey::default(),
+                b: crate::FaceKey::default(),
+                shared: SharedCell::Vertex(crate::VertexKey::default()),
+                arm: CertificateArm::Departure,
+                spent,
+            };
+            let said = embedding_refusal_said(&refusal);
+            assert_eq!(said.contains("budget"), spent.is_some(), "{said}");
+            let ending = super::embedding_refusal_ending(&refusal, "the lever");
+            assert_eq!(ending.contains("the lever"), spent.is_some(), "{ending}");
         }
     }
 }

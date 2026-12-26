@@ -126,3 +126,9 @@ Moved from CURVED at its close (2026-10-01): the arm lives in
 - 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
   yet*, and a sectioned vessel does not export to STEP at the kernel's
   ε, though its curve is good to 1.7e-14.
+
+- 2026-12-25 — **Who meets it**, from PR 11084's review: a plate filleted
+  round a corner of a round rim, then cut by a box whose side passes through
+  that corner. The side cuts the fillet's torus in a spiric, the cut builds,
+  and the export refuses `UnsupportedCurve`, "spiric: export tolerance not
+  met".

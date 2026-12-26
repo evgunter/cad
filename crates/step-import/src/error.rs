@@ -33,9 +33,9 @@ pub enum AdoptionCandidate {
     /// A wrap edge: the edge both of whose uses bound one face, across
     /// which that face's periodic chart closes (D1).
     Wrap,
-    /// A NURBS wall's own `u ∈ {0, 1}` boundary iso-curve (M7-3): the
-    /// loft/sweep wall–wall seam class, offered when the parsed
-    /// carrier bitwise-matches an adjacent wall's boundary column.
+    /// A NURBS wall's own iso-curve: a boundary column or row of it that
+    /// the printed carrier lies along at the file's band, or the row of it
+    /// that an adjacent plane holds.
     IsoCurve,
     /// A conventional mapped-curve self-description (the locus the
     /// surfaces under-determine).
@@ -293,9 +293,8 @@ pub enum StepImportError {
     },
     /// An entity type outside the imported subset appears where the
     /// reader must interpret it. The subset is what the kernel's own
-    /// writer emits — since M7-3 that includes both
-    /// `B_SPLINE_SURFACE_WITH_KNOTS` arms (the old named M7 frontier,
-    /// retired by the S9 flip exactly as this doc predicted) — plus
+    /// writer emits, both `B_SPLINE_SURFACE_WITH_KNOTS` arms
+    /// (polynomial and rational) included, plus
     /// the knots-implied `QUASI_UNIFORM_CURVE`/`_SURFACE` sub-types,
     /// whose clamped knot vectors are synthesized closed-form (D7
     /// stage 1). Other spline sub-types (`UNIFORM_CURVE`, Bézier
@@ -409,7 +408,7 @@ pub enum StepImportError {
     /// It is **not** a "this edge is not that shape" answer. The
     /// recognizers state their negatives some other way — a wall that
     /// is not a described NURBS, a column the parsed carrier does not
-    /// match bitwise, a rim whose metered deviation exceeds the
+    /// lie along at the file's band, a rim whose metered deviation exceeds the
     /// ambient tolerance — and each of those returns a candidate list
     /// or a residual, never this.
     WallColumnStructure {
@@ -880,12 +879,6 @@ impl StepImportError {
                 errors,
                 file,
             } => {
-                // Both forms of each verdict: the Debug shape names
-                // the failing CHECK and its entity keys structurally
-                // (greppable, and what a caller matching on
-                // `errors` sees); the Display prose says what the
-                // check means and carries the margins the measured
-                // checks report.
                 // The gate's findings are over a body built from the file
                 // alone, so each ends at the file's door (D4 ¶1 (iv)).
                 let verdicts: Vec<String> = errors

@@ -27,7 +27,7 @@
 #    normal is the caller's, unit or not), `Reach::of_face`, a
 #    `Reach::Measured` or `Reach::Face` literal, geom-brep's
 #    crate-private `of_crossing_cylinders` (two axis lines and two
-#    radii) and `generator_lever` (an axis line and a half-angle),
+#    radii) and `generator_lever` (an axis line and a slope),
 #    and the extent home's own `hinge_lever` and `turn_lever`: home,
 #    geom-brep's `extent.rs`.
 #

@@ -646,8 +646,8 @@ fn boss_union_seam_vertices_are_exactly_on_the_plate_top() {
 
 /// The `ELLIPSE` entities of `text`, each with its placement resolved
 /// through `AXIS2_PLACEMENT_3D` to its `CARTESIAN_POINT` and two
-/// `DIRECTION`s, one line each, entity numbers dropped.
-fn ellipses_resolved(text: &str) -> Vec<String> {
+/// `DIRECTION`s.
+fn ellipses_resolved(text: &str) -> Vec<WrittenEllipse> {
     let entity: std::collections::HashMap<&str, &str> = text
         .lines()
         .filter_map(|l| l.strip_prefix('#')?.split_once(" = "))
@@ -657,22 +657,35 @@ fn ellipses_resolved(text: &str) -> Vec<String> {
         inner.split(", ").map(str::to_owned).collect()
     };
     let at = |r: &str| entity[r.trim_start_matches('#')];
+    let triple = |body: &str| -> [f64; 3] {
+        let inner = &body[body.rfind('(').unwrap() + 1..body.find(')').unwrap()];
+        let parts: Vec<f64> = inner.split(", ").map(|x| x.parse().unwrap()).collect();
+        parts.try_into().unwrap()
+    };
     entity
         .values()
         .filter(|b| b.starts_with("ELLIPSE("))
         .map(|b| {
             let e = args(b);
             let p = args(at(&e[1]));
-            format!(
-                "ELLIPSE {} {} at {} axis {} ref {}",
-                e[2],
-                e[3].trim_end_matches(';'),
-                at(&p[1]),
-                at(&p[2]),
-                at(&p[3])
-            )
+            WrittenEllipse {
+                semi: [&e[2], &e[3]].map(|x| x.parse().unwrap()),
+                centre: triple(at(&p[1])),
+                axis: triple(at(&p[2])),
+                along: triple(at(&p[3])),
+            }
         })
         .collect()
+}
+
+/// An `ELLIPSE` as written: its semi-axes, its placement's centre and axis,
+/// and the direction of its first semi-axis.
+#[derive(Debug)]
+struct WrittenEllipse {
+    semi: [f64; 2],
+    centre: [f64; 3],
+    axis: [f64; 3],
+    along: [f64; 3],
 }
 
 /// **An ellipse held on its arc is written about its derived centre**:
@@ -681,12 +694,12 @@ fn ellipses_resolved(text: &str) -> Vec<String> {
 /// [`geom::CurveDatum::Anchor`]). STEP's `ELLIPSE` is placed at a
 /// centre, so the writer states it about the centre derived from that
 /// anchor (crate docs, the entity table). The resolved entities are
-/// pinned as written. A section held on its arc is not re-seamed
-/// ([`geom::Ellipse::seamed_across`]), so the first semi-axis written is
-/// along its principal direction as minted (the major here), and `ref`
-/// is that direction; a section
-/// half turned would write `ref` negated, the same ellipse, and one
-/// seamed a quarter turn on its semi-axes in the other order.
+/// held to the exact ellipse, to a few roundings. A section held on its arc
+/// is not re-seamed ([`geom::Ellipse::seamed_across`]), so the first
+/// semi-axis written is along its principal direction as minted (the major
+/// here), and `ref` is that direction; a section half turned would write
+/// `ref` negated, the same ellipse, and one seamed a quarter turn on its
+/// semi-axes in the other order.
 #[test]
 fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres() {
     use geom_core::{Point3, Vec3};
@@ -724,18 +737,28 @@ fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_cen
         .expect("the side exports");
         written.extend(ellipses_resolved(&text));
     }
-    let placed = |sign: &str| {
-        format!(
-            "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
-             (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
-             DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
-             {sign}0.18814417367671946)); ref DIRECTION('', (-0.782727075428324, \
-             0.33918173268560703, -0.5218180502855494));"
-        )
-    };
-    assert_eq!(
-        written,
-        [placed(""), placed("-")],
-        "each side's section ellipse, about its derived centre"
+    // The cone `ρ = 1 − y` cut by `0.3x + (y − 0.4) + 0.2z = 0`, solved by
+    // hand: the centre `(6, 9, 4)/29`, the plane's normal, and the major
+    // axis along the plane's steepest line.
+    let steep = 0.13_f64;
+    let major = 0.6 * (1.0 + steep).sqrt() / (1.0 - steep);
+    let want = (
+        [major, 0.6 / (1.0 - steep).sqrt()],
+        [6.0, 9.0, 4.0].map(|x| x / 29.0),
+        [0.3, 1.0, 0.2].map(|x| x / (1.0 + steep).sqrt()),
+        [-0.3, steep, -0.2].map(|x| x / (steep * (1.0 + steep)).sqrt()),
     );
+    // A few roundings at the cone's size, one metre.
+    let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-15);
+    assert_eq!(written.len(), 2, "{written:?}");
+    for (e, sign) in written.iter().zip([1.0, -1.0]) {
+        let axis = e.axis.map(|x| x * sign);
+        assert!(
+            near(&e.semi, &want.0)
+                && near(&e.centre, &want.1)
+                && near(&axis, &want.2)
+                && near(&e.along, &want.3),
+            "each side's section ellipse, about its derived centre: {e:?} against {want:?}"
+        );
+    }
 }

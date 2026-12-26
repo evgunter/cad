@@ -1,0 +1,55 @@
+---
+id: a-spline-walls-collapsed-side-is-not-read-at-a-dual
+kind: issue
+title: a loft with a collapsed side builds at f64 and refuses at a dual: a dual has no identity channel, so no row of its net reads as one stored point
+status: open
+opened: 2026-12-24
+priority: P2
+cost: E
+---
+
+
+Found by LOFTMATCH building walls that come to a corner (PR 10577).
+
+## The finding
+
+A spline wall with a collapsed side builds at `f64` and at `Interval`,
+and its loft refuses at `Dual<f64>` with
+`LoftError::NotFinished`, one finding for each such wall: "a face's
+boundary could not be mapped onto its surface: the stored boundary does
+not match the face". Underneath it is
+`PcurveMintError::LoopDiscontinuity`.
+
+It is not new with corner walls. Run on `loftmatch/point-rim`, v-degree 1:
+
+| loft | `f64` | `Dual<f64>` |
+| --- | --- | --- |
+| a unit square to itself, lifted | builds | builds |
+| the same square turned 0.5 about its corner 0 (a pinned corner) | builds | refuses, 2 findings |
+| a triangle to a turned triangle, six walls to corners | builds | refuses, 6 findings |
+
+## Why
+
+- A side is collapsed where its row of control points is one stored point
+  (`geom_brep::chart_singularity::one_stored_row`), read by
+  `geom_core::bit_identity::one_stored_point`. A dual has no identity
+  channel (`bit_identity`'s `dual_has_no_channel`), so the answer there
+  is always no.
+- A dual's finish gates the base values, but the pcurve rows are
+  completed first, at the dual (`AtRestPolicy::leaf`,
+  `crates/topo/src/props.rs`, calls `finish::complete`). The joint at the
+  collapsed side's vertex jumps along that side, which is allowed only at
+  a singular point, and the mint finds none. So the base is never asked.
+
+## What would settle it
+
+A dual's stored points compared by their values: a verdict reads the
+value alone (DESIGN `[scalars]`, on a dual), so a row whose values
+are one stored point is one point. Or the rows completed on the copy at
+the base. The first also has to say what a row means whose values agree
+and whose tangents do not: the wall has a corner at this parameter and
+not beside it.
+
+`crates/sweep/tests/a_loft_wall_runs_from_a_side_to_a_corner.rs`
+(`a_wall_comes_to_a_corner_at_every_scalar`) pins the refusal, so it goes
+red when this lands.

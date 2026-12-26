@@ -64,7 +64,7 @@ fn on_pair(
     let ends = (carrier.eval(0.0), carrier.eval(1.0));
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::on_pair(SurfacePair::new(s1, s2)),
-        carrier: Curve3::Nurbs(Arc::new(carrier)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -351,7 +351,7 @@ fn arc_spec(carrier: Curve3<f64>, (t0, t1): (f64, f64)) -> ArcSpec {
     let ends = (carrier.eval(t0), carrier.eval(t1));
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::on_pair(SurfacePair::new(s1, s2)),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

@@ -238,31 +238,56 @@ fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
     }
 }
 
-/// **The rim between the edge's end and its crossing refuses the block less
-/// the frustum**: the crossing is on the wall's face, fifty zero bands short
-/// of the edge's end, and the end's past the rim by as much. The event is
-/// the rim's meeting with the edge, which the face reading does not place
-/// (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`),
-/// so the operation refuses as unbuilt.
+/// **An edge that passes the rim on the run between its end and its line's
+/// crossing of the wall meets the rim there**: the end half a zero band
+/// outside the wall or inside it, and as far past the rim as it runs from the
+/// crossing. At ε 1e-9 the four operations build and hold what they owe, on a
+/// cone and, the wall leaning by nothing, on a cylinder. At any other ε the
+/// pose's own readings differ, and an operation holds what it owes or refuses
+/// typed.
+///
+/// Red (`B ∖ A`) where a run with the rim on it refuses as unbuilt. It does
+/// not show the edge split at the rim: the operations build as well where no
+/// joined run is read, the rim's own reading of the block bringing the event.
 #[test]
-fn a_rim_between_the_crossing_and_the_edges_end_refuses_typed() {
-    let at = Stand {
-        lean: 0.7,
-        past: 1.0,
-        sine: 1e-2,
-        yaw: 0.0,
-        over: 0.5,
-        turn: 1,
-    };
+fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
     let tol = Tol::witness();
-    let [frustum, block] = operands(at, tol);
-    let less = topo::subtract(&block, &frustum, tol);
-    assert!(
-        matches!(
-            less,
-            Err(BooleanError::CurvedPierceUnsupported { trim: None, .. })
-        ),
-        "{:?}",
-        less.err()
-    );
+    let settled = test_utils::eps_row(Band::linear(tol).unwrap().zero()) == "1e-9";
+    for (lean, sine) in [
+        (0.0, 1e-2),
+        (0.0, 1e-3),
+        (0.2, 1e-3),
+        (0.7, 1e-2),
+        (0.7, 1e-3),
+    ] {
+        for (over, turn) in [(0.5, 1), (-0.5, 3)] {
+            let at = Stand {
+                lean,
+                past: 1.0,
+                sine,
+                yaw: 0.0,
+                over,
+                turn,
+            };
+            if settled {
+                assert_all_four_build(at, tol);
+                continue;
+            }
+            for (got, owed) in volumes(at, tol).into_iter().zip(owed(at)) {
+                match got {
+                    Ok(got) => assert!((got - owed).abs() < 1e-6, "{at:?}: {got}, not {owed}"),
+                    Err(why) => assert!(
+                        matches!(
+                            why,
+                            BooleanError::CurvedPierceUnsupported { .. }
+                                | BooleanError::CurvedPierceEscalated { .. }
+                                | BooleanError::CurvedSectorSideUnsupported { .. }
+                                | BooleanError::Escalated { .. }
+                        ),
+                        "{at:?}: {why:?}"
+                    ),
+                }
+            }
+        }
+    }
 }

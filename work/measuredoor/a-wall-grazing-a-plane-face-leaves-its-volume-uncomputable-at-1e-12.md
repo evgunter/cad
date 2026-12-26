@@ -29,9 +29,12 @@ It is loud, not a wrong body.
 
 ## Way through
 
-Read why `props_chart_junction_open` decides a Zero on a grazing face's
-chart junction at 1e-12 where the default ε reads it open, and either
-pass the face or name the limit in the refusal.
+Read why a grazing face's chart junction closes to tolerance at 1e-12
+where the default ε reads it open, and either pass the face or name the
+limit in the refusal. The run above is from before PR 10933. Since then
+the junction's one decision is its closure (`loop_windings`,
+`crates/geom-brep/src/props/quad/rotational.rs`), and
+`props_chart_junction_open` is gone.
 
 ## The 0.14° pose builds at 1e-12 (TESSLIE, PR 8835, 2026-12-13)
 

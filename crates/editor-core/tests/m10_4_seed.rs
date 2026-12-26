@@ -201,6 +201,7 @@ fn width_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
     let slab = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // Segment 3 is the x = 0 wall, segment 1 the x = w wall (chain
     // order: bottom, right, top, left).
@@ -403,7 +404,7 @@ fn the_seed_is_exactly_one_and_zero_by_construction() {
         &editor_core::Seeding::one(var(&doc, "hole_r")),
     )
     .expect("hole_r is continuous");
-    let binding = |n: &'static str| match env.bindings[&var(&doc, n)] {
+    let binding = |n: &'static str| match *env.binding(var(&doc, n)).expect("bound") {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),
     };

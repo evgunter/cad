@@ -52,8 +52,8 @@ pub enum ChartKind<T: Real = f64> {
     },
     /// Cone; v = slant meters from the apex.
     Cone {
-        /// The half-angle α.
-        half_angle: T,
+        /// The slope `tan α`.
+        slope: geom::ConeSlope<T>,
     },
     /// Sphere of radius `r`; v = latitude.
     Sphere {
@@ -87,7 +87,7 @@ impl<T: Real> Chart<T> {
         let kind = match inverse.arm() {
             ChartArm::Plane => return None,
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
-            ChartArm::Cone { half_angle } => ChartKind::Cone { half_angle },
+            ChartArm::Cone { slope } => ChartKind::Cone { slope },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
             ChartArm::Torus { major, minor } => ChartKind::Torus { major, minor },
             ChartArm::Spindle { major, minor } => ChartKind::Spindle { major, minor },
@@ -252,7 +252,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         })
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
@@ -318,14 +318,14 @@ mod tests {
 
     /// `radial` reads the POINT, not `ChartKind` — which is what makes
     /// the cone work without a special case. A cone's radius is not in
-    /// its kind payload at all (only the half-angle is); it varies along
+    /// its kind payload at all (only the slope is); it varies along
     /// the loop, so one chart must yield different lever arms at
     /// different points. On a 45° cone from the origin, radius = height.
     #[test]
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
         let c = z_chart(|apex, axis, u_ref| Surface::Cone {
             frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));

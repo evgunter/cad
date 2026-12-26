@@ -102,3 +102,17 @@ it is a unit.
 From `work/m10/` at M10's close (`docs/DOC-LEDGER.md` sweep 13; the walk and the directory are recoverable at the SHA it names). The id is unchanged.
 
 **2026-12-24 (tracker clean-up):** Item (1), the census, is done, and the paragraph on an arc rim's endpoint is moot (an arc stores its radius as its construction decided it, and the plate certifies to its flip). What is owed is (2) and (3): the certificate over a box for a marched point, a projection foot and an offset corner found by a root solve, and the named refusal until then. ERROR-DESIGN E12 cites this row as its *Not yet*. It wants a design conversation first, hence `design`.
+
+**2026-12-25, which plain pairs of primitives stop here** (BOXFINISH's survey, main `dd5bc9d18e`,
+ε 1e-9, drives of one leaf at `Sym<Interval>`, half-widths 1e-3 and 1e-6, all of them build at `f64`).
+The section that is marched and has no lane at this scalar is the first stopper of:
+
+- two rods crossing at right angles, radius 0.5 and 0.3, their axes p = 0.1 apart, p boxed: at both widths;
+- the same with the axes meeting and the smaller radius boxed: at ±1e-6 (at ±1e-3 it is
+  `work/boxfinish/a-crossing-of-two-rods-with-one-radius-boxed-reads-a-root-of-r-squared-less-its-magnitude-times-r.md`);
+- a ball of radius 1 and a rod of radius 0.25 along x, 0.3 off the plane of the ball's seam, that
+  distance boxed: at both widths.
+
+In the same survey a plate and a square tube, turned 30° about its axis or tilted 30°, certify over
+±1e-3 for −, ∩ and ∪, and a box and a round rod through it, the radius boxed, over ±1e-6. On PR 11155's
+head `0e906bd3355` the rod certifies over ±1e-3 for all three, and over ±1e-2 for −.

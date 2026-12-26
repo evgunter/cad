@@ -80,6 +80,7 @@ fn part() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::place(doc, ext);
@@ -389,6 +390,7 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (b, taller) = insert(
@@ -396,6 +398,7 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(5.0),
+            slide: editor_core::straight(),
         },
     );
     assert_ne!(tall, taller, "each branch mints its own node's id");

@@ -16,25 +16,30 @@
 //! two planes, which certification decided to cross. Two coplanar faces share
 //! edges as well, and have no direction to give one.
 //!
-//! *Not yet*: some readers still draw the chord of an edge's two vertices for
-//! themselves, or read the carrier that the edge stores
-//! (`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
+//! *Not yet*: three readers take the line that the edge stores
+//! (`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
+use geom_brep::curve_pair::Span;
 use geom_brep::{EdgeDescription, StraightEdge};
-use geom_core::{Point3, Real, UnitVec3};
+use geom_core::{Decide, Point3, Real, UnitVec3};
 
 use crate::body::Body;
-use crate::entity::EdgeKey;
+use crate::entity::{EdgeKey, HalfEdgeKey};
+use crate::read_as::{AsStored, ReadAs};
 
 /// The direction the two planes that `edge` is the crossing of give it, up
-/// to sign; `None` for an edge described any other way.
-pub(crate) fn planes_direction<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<UnitVec3<T>> {
+/// to sign, as `A` takes the body; `None` for an edge described any other
+/// way.
+fn planes_direction<A: ReadAs<T>, T: Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<UnitVec3<A::At>> {
     let curve = body.edge(edge)?.certified()?;
     let EdgeDescription::Intersection { pair, .. } = curve.description() else {
         return None;
     };
     let normal = |key| match body.get_surface(key).ok()? {
-        geom::Surface::Plane { frame } => Some(frame.axis()),
+        geom::Surface::Plane { frame } => Some(A::vec(frame.axis())),
         _ => None,
     };
     let [a, b] = pair.keys();
@@ -53,27 +58,86 @@ fn ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<(Point3<T>, Point3<T>)
 /// its direction read off its two planes as well where it has them. `None`
 /// for an edge that is not straight, or that does not resolve.
 pub(crate) fn course<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
-    body.edge(edge)?.certified()?.carrier().as_line()?;
-    let ends = ends(body, edge)?;
-    Some(geom_brep::line_through(planes_direction(body, edge), ends))
+    course_as::<AsStored, T>(body, edge)
 }
 
-/// **`edge`'s carrier and interval as a reader of its course takes them**: a
-/// straight edge's [`course`], and what a curved one stores.
+/// [`course`], read as `A` takes the body.
+pub(crate) fn course_as<A: ReadAs<T>, T: Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<StraightEdge<A::At>> {
+    body.edge(edge)?.certified()?.carrier().as_line()?;
+    let (start, end) = ends(body, edge)?;
+    let along = planes_direction::<A, T>(body, edge);
+    Some(geom_brep::line_through(
+        along,
+        (A::point(start), A::point(end)),
+    ))
+}
+
+/// **The direction a straight edge leaves the start of its half-edge `he`
+/// along**: its [`course`]'s, the way that `he` runs. `None` where `he` has no
+/// course.
+pub(crate) fn heading<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<UnitVec3<T>> {
+    let edge = body.get_half_edge(he)?.edge;
+    let dir = course(body, edge)?.line.dir;
+    Some(if body.edge(edge)?.record().he_plus == he {
+        dir
+    } else {
+        -dir
+    })
+}
+
+/// **An edge as a reader of its course takes it** ([`carrier_read`]).
 ///
-/// **A straight edge's parameter here is not the stored one.** It runs from
-/// the edge's first vertex, where the stored carrier's origin is any point of
-/// its line. A reader that keeps a parameter for the edge's own carrier
-/// reads `curve`.
+/// **Its parameter is not the stored one.** A straight edge's runs from its
+/// first vertex, where the stored carrier's origin is any point of its line.
+/// So this is a type of its own, and no pair that an `EdgeCurve` hands out:
+/// a parameter goes back to the stored curve by [`stored_parameter`] alone.
+pub(crate) struct CarrierRead<T: Real> {
+    /// The carrier.
+    pub(crate) curve: geom::Curve3<T>,
+    /// The edge's interval on it.
+    pub(crate) params: (T, T),
+}
+
+impl<T: Decide> CarrierRead<T> {
+    /// The edge's span.
+    pub(crate) fn span(&self) -> Span<'_, T> {
+        Span::new(&self.curve, self.params)
+    }
+}
+
+/// **`edge` as a reader of its course takes it**: a straight edge's
+/// [`course`], and what a curved one stores. A reader that keeps a parameter
+/// for the edge's own carrier reads `curve`.
 pub(crate) fn carrier_read<T: Real>(
     body: &Body<T>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,
-) -> (geom::Curve3<T>, (T, T)) {
-    course(body, edge).map_or_else(
+) -> CarrierRead<T> {
+    let (curve, params) = course(body, edge).map_or_else(
         || (curve.carrier().clone(), curve.params()),
         |read| (geom::Curve3::Line(read.line), (T::zero(), read.length)),
-    )
+    );
+    CarrierRead { curve, params }
+}
+
+/// **The parameter `curve` stores for the point at `t`** of what
+/// [`carrier_read`] hands of its edge over `read`: a straight edge's place
+/// between its ends, and a curved one's `t` itself. What an edge keeps on its
+/// own parameter, as a half-edge's image on a chart is kept, is read there.
+pub(crate) fn stored_parameter<T: Real>(
+    curve: &geom_brep::EdgeCurve<T>,
+    read: &CarrierRead<T>,
+    t: T,
+) -> T {
+    if curve.carrier().as_line().is_none() {
+        return t;
+    }
+    let (t0, t1) = curve.params();
+    let (from, to) = read.params;
+    t0 + (t - from) * ((t1 - t0) / (to - from))
 }
 
 #[cfg(test)]
@@ -92,12 +156,16 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
         for (edge, _) in brick.edges() {
             let (a, b) = ends(&brick, edge).unwrap();
-            let dir = planes_direction(&brick, edge).expect("two planes cross at it");
+            let dir =
+                planes_direction::<AsStored, _>(&brick, edge).expect("two planes cross at it");
             assert!((b - a).cross(dir.get()).norm() < 1e-15, "{edge:?}");
         }
         let (pillow, _) = crate::tier3_tests::coplanar_pillow(tol);
         for (edge, _) in pillow.edges() {
-            assert!(planes_direction(&pillow, edge).is_none(), "{edge:?}");
+            assert!(
+                planes_direction::<AsStored, _>(&pillow, edge).is_none(),
+                "{edge:?}"
+            );
         }
     }
 }

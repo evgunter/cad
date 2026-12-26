@@ -71,7 +71,7 @@ impl Chart {
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(ALPHA),
+                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
             },
         }
     }
@@ -265,7 +265,7 @@ macro_rules! door_at {
                 EdgeCurve::certify(
                     EdgeCurveSpec {
                         description: EdgeDescriptionSpec::chart_image(key, image.at::<$t>()),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
@@ -315,7 +315,11 @@ fn ended(got: &Result<(), CertifyError>) -> Ended {
     match got {
         Ok(()) => Ended::Certified,
         Err(CertifyError::StatedImageMissed { .. }) => Ended::Missed,
-        Err(CertifyError::StatedImageUnsettled) => Ended::Unsettled,
+        Err(CertifyError::Escalated {
+            check: CertCheck::StatedImage,
+            cause,
+            ..
+        }) if cause.edge_reach().above => Ended::Unsettled,
         Err(CertifyError::Escalated {
             check: CertCheck::StatedImage,
             ..
@@ -517,7 +521,7 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
             },
             Chart::Cone => Surface::Cone {
                 frame: geom::Frame::new(origin, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(g.range(0.1, 1.2)),
+                slope: geom::ConeSlope::fixture_half_angle(g.range(0.1, 1.2)),
             },
         };
         let degree = 1 + g.below(3);
@@ -614,7 +618,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
                 -0.11361528996160745,
             ),
         ),
-        half_angle: geom::HalfAngle::fixture(0.8623104825780505),
+        slope: geom::ConeSlope::fixture_half_angle(0.8623104825780505),
     };
     let knots = vec![
         0.0,
@@ -828,7 +832,7 @@ fn certify_both(
             EdgeCurve::certify(
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::chart_image(key, $image),
-                    carrier,
+                    carrier: crate::StatedCurve::new(carrier),
                     param_start: c(0.0),
                     param_end: c(1.0),
                 },
@@ -847,19 +851,20 @@ fn certify_both(
     [at!(f64, image), at!(Interval, image_i)]
 }
 
-/// **A wrong image through its own pcurve door ends as the stated
-/// image's miss, as the patch's does**: a projected image of a ruling on
-/// a cylinder against a carrier moved a millimetre ALONG the ruling (so
-/// it stays on the chart, and only the image's fidelity sees it); an iso
+/// **A wrong image through its own pcurve door never certifies, and ends
+/// as the stated image's miss where a reading shows one**: a projected
+/// image of a ruling on a cylinder against a carrier moved a millimetre
+/// ALONG the ruling between the samples (so it stays on the chart, and
+/// only the image's fidelity bound sees it) is undecided past the band; an iso
 /// line and a curve in UV on a spline chart (a bilinear wall) against a
 /// carrier moved a millimetre along the line. Each certifies on its
 /// carrier.
 #[test]
-fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
+fn a_wrong_image_through_its_pcurve_door_never_certifies() {
     let fi = Interval::from_f64;
     let cylinder = tilted_cylinder();
     let ruling = |t: f64| [0.1, -1.0 + 2.5 * t];
-    for (h, want) in [(1e-3, Ended::Missed), (0.0, Ended::Certified)] {
+    for (h, want) in [(1e-3, Ended::Unsettled), (0.0, Ended::Certified)] {
         let (_, on) = polyline_under(&cylinder, ruling, [0.0, 0.0]);
         let (_, carrier) = polyline_under(&cylinder, ruling, [0.0, h]);
         let image = super::projected::project(&on, Some((0.0, 1.0)), &cylinder, band()).unwrap();
@@ -884,7 +889,7 @@ fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
                 assert!(
                     matches!(
                         e,
-                        CertifyError::StatedImageMissed {
+                        CertifyError::Escalated {
                             sample: crate::certify::NOT_A_SAMPLE,
                             ..
                         }

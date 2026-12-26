@@ -44,8 +44,8 @@ gate() {
   if [ -z "$checker" ]; then
     gate_error "the default-eps step does not run check-fast-set-times.py, so no fast-set test is timed"
     bad=1
-  elif ! printf '%s\n' "$checker" | grep -qF '"$SCOPE"' \
-    || ! printf '%s\n' "$step" | grep -qE '^ +SCOPE: \$\{\{ matrix\.scope \}\}'; then
+  elif [[ "$checker" != *'"$SCOPE"'* ]] \
+    || ! grep -qE '^ +SCOPE: \$\{\{ matrix\.scope \}\}' <<< "$step"; then
     gate_error "the default-eps step does not hand check-fast-set-times.py its own cargo scope (\"\$SCOPE\" from matrix.scope), so its re-runs alone are not of the binaries the step built"
     bad=1
   elif [ -n "$failures" ] && [ "${checker%%:*}" -gt "${failures%%:*}" ]; then

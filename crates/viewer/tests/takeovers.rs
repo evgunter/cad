@@ -172,13 +172,7 @@ fn takeovers(
                 relates: Vec::new(),
             },
         ),
-        (
-            "union",
-            SessionOp::AddBoolean {
-                spec: viewer::session::BooleanSpec::Union(vec![block.into(), block.into()]),
-                relates: Vec::new(),
-            },
-        ),
+        ("union", united_with_itself(block)),
         ("split", split_at_half_height(session, block)),
         (
             "shell opening the -x wall",
@@ -189,6 +183,15 @@ fn takeovers(
             },
         ),
     ]
+}
+
+/// The block united with itself: the same body, each of whose names the
+/// union wraps, where a fillet would pass them on.
+fn united_with_itself(block: RecipeNodeId) -> SessionOp {
+    SessionOp::AddBoolean {
+        spec: viewer::session::BooleanSpec::Union(vec![block.into(), block.into()]),
+        relates: Vec::new(),
+    }
 }
 
 /// The split tool's committed op on `block`, by the level plane at half
@@ -270,7 +273,8 @@ fn on_the_body(face: FaceSelection, body: RecipeNodeId) -> FaceSelection {
 /// and a split, each re-pointed**: each re-point moves the block's drawn copy
 /// to the result — for the split, `above ⊔ below` — and rebinds the
 /// mate's face to the result's name for the top, so the small block is
-/// drawn where it stood and every row is well. One undo restores the
+/// drawn where it stood and every row is well. The fillet passes on the
+/// top's name, so there nothing is rebound. One undo restores the
 /// document the gesture left. Goes red if the re-point stops writing the
 /// rebind, or reads no successor through a split's half: the mate's face
 /// then no longer resolves and the small block's placement fails.
@@ -283,8 +287,8 @@ fn a_mate_on_the_taken_copys_face_stays_seated() {
 
 /// **The same through a shell opening the block's `−x` wall**, the sixth
 /// row of [`takeovers`], run on its own so each test stays under the
-/// suite's time bar: the shell's outer top is the top's successor, so
-/// the re-point rebinds the mate onto it and the small block stays put.
+/// suite's time bar: the shell's outer top is the block's, under its
+/// name, so the mate holds as it is and the small block stays put.
 #[test]
 fn a_mate_on_the_shelled_copys_face_stays_seated() {
     stays_seated_through(5);
@@ -325,18 +329,22 @@ fn stays_seated_through(at: usize) {
     let (before, outcome) = taken_over(&mut session, op);
     assert!(outcome.refusal.is_none(), "{name}: {:?}", outcome.refusal);
     session.pump();
+    // A fillet and a shell pass on the top's name, so there is nothing to
+    // rebind.
+    let moves = !matches!(name, "fillet" | "shell opening the -x wall");
     assert_eq!(
         rebinds(&outcome.committed).len(),
-        1,
-        "{name}: one rebind, the mate's face: {:?}",
+        usize::from(moves),
+        "{name}: a rebind of the mate's face where its name moved: {:?}",
         outcome.committed
     );
     let Selection::Face(now) = session.selection().clone() else {
         panic!("{name}: a face is held")
     };
     assert_eq!(now.node, copy, "{name}: on the same drawn copy");
-    assert_ne!(
-        now.name, held.name,
+    assert_eq!(
+        now.name != held.name,
+        moves,
         "{name}: the held top followed, at the commit"
     );
     assert_eq!(
@@ -398,8 +406,8 @@ fn a_face_the_result_consumes_stays_stale() {
 /// **A face of `C ∪ D` read through the copy `C` is re-seated too**: the
 /// block's drawn copy and a second copy of it, apart, unioned, and the
 /// small block rested on the union's face that is the first copy's top.
-/// The block filleted and its placements re-pointed onto the fillet
-/// moves both copies; the union's face for the first copy's top is
+/// The block united with itself, and its placements re-pointed onto that
+/// union, moves both copies; the union's face for the first copy's top is
 /// rebound to its name under the result, so the small block stays
 /// seated. Goes red if the re-point re-seats only the selections of the
 /// copy itself.
@@ -481,15 +489,7 @@ fn a_face_of_a_union_of_the_copy_is_rebound() {
         },
     );
     let seated_at = drawn::extent(&mut session, small_copy);
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let rebound: Vec<_> = rebinds(&outcome.committed)
@@ -565,9 +565,9 @@ fn the_mirrors_merged_top_keeps_the_old_tops_frame() {
 
 /// **A gesture on a held pick, committed before the takeover's run
 /// lands, reads the pick where the takeover moved it**: the top held, a
-/// fillet committed, and with no landing between, a profile drawn on
-/// the held top. The held top followed the fillet at its commit, so the
-/// profile reads the fillet's name for the top and every row is well.
+/// union committed, and with no landing between, a profile drawn on
+/// the held top. The held top followed the union at its commit, so the
+/// profile reads the union's name for the top and every row is well.
 /// Goes red if held picks follow a takeover any later than its commit:
 /// the profile then reads the old name, which the copy no longer holds.
 #[test]
@@ -576,17 +576,9 @@ fn a_gesture_on_a_held_pick_before_the_landing_reads_it_moved() {
         mut session, block, ..
     } = seated(top);
     session.perform(SessionOp::Select(Selection::Face(top(&session))));
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    // No pump: the fillet's run has not landed.
+    // No pump: the union's run has not landed.
     let Selection::Face(held) = session.selection().clone() else {
         panic!("a face is held")
     };
@@ -599,9 +591,9 @@ fn a_gesture_on_a_held_pick_before_the_landing_reads_it_moved() {
 }
 
 /// **A held pick that followed a takeover stays followed when a later
-/// edit is undone**: the top held, a fillet committed, a label set and
-/// undone before any run lands. The fillet is still committed, so the
-/// held top keeps the fillet's name, and resolves. Goes red if an undo
+/// edit is undone**: the top held, a union committed, a label set and
+/// undone before any run lands. The union is still committed, so the
+/// held top keeps the union's name, and resolves. Goes red if an undo
 /// takes back a follow it did not undo.
 #[test]
 fn undoing_a_later_edit_keeps_the_held_pick_followed() {
@@ -610,15 +602,7 @@ fn undoing_a_later_edit_keeps_the_held_pick_followed() {
     } = seated(top);
     let held = top(&session);
     session.perform(SessionOp::Select(Selection::Face(held.clone())));
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let later = session.perform(SessionOp::SetLabel {
         node: block,
@@ -633,7 +617,7 @@ fn undoing_a_later_edit_keeps_the_held_pick_followed() {
     };
     assert_ne!(
         now.name, held.name,
-        "the still-committed fillet's move holds"
+        "the still-committed union's move holds"
     );
     let eval = session.evaluation().expect("landed");
     let verdict = viewer::nodes::pick_resolution(
@@ -688,8 +672,8 @@ fn a_fused_patterns_takeover_rebinds_the_mate_on_the_copys_top() {
 }
 
 /// **A selection that followed a takeover at its commit stands live
-/// before the landing**: the top selected, a fillet committed, no
-/// landing yet. The selection names the fillet's top, which only the
+/// before the landing**: the top selected, a union committed, no
+/// landing yet. The selection names the union's top, which only the
 /// newer document holds, so it is judged by the door's run of that
 /// document (`DocSession::name_run`), not by the older landed one, and
 /// the chrome keeps offering its rows. Goes red if a name is judged by
@@ -702,15 +686,7 @@ fn rv2_a_followed_selection_stands_live_before_the_landing() {
     session.perform(SessionOp::Select(Selection::Face(top(&session))));
     let live_before = session.standing().live();
     let rows_before = session.slot_rows().len();
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(session.busy(), "not landed");
     let standing = session.standing();
@@ -726,7 +702,7 @@ fn rv2_a_followed_selection_stands_live_before_the_landing() {
     );
 }
 
-/// **A redo moves no pick, and never resolves one wrongly**: a fillet
+/// **A redo moves no pick, and never resolves one wrongly**: a union
 /// committed and landed, undone, the top picked afresh (the block's
 /// name), then redone. A redo replays edits and runs no door, so the
 /// pick is not followed; it reads stale, typed, never as another face
@@ -736,15 +712,7 @@ fn rv2_a_pick_made_after_undo_through_a_redo() {
     let Seated {
         mut session, block, ..
     } = seated(top);
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     session.perform(SessionOp::Undo);
@@ -773,7 +741,7 @@ fn rv2_a_pick_made_after_undo_through_a_redo() {
 /// **A face clicked while a takeover's run is owed is read off the
 /// older picture**, and a gesture on it writes a stale reference: open,
 /// `work/doors/a-fresh-pick-off-the-older-picture-commits-a-stale-reference.md`.
-/// A fillet committed, and before it lands the top picked afresh off the
+/// A union committed, and before it lands the top picked afresh off the
 /// landed picture, then a profile drawn on it.
 #[test]
 #[ignore = "work/doors/a-fresh-pick-off-the-older-picture-commits-a-stale-reference.md"]
@@ -781,15 +749,7 @@ fn rv2_a_fresh_pick_off_the_older_picture() {
     let Seated {
         mut session, block, ..
     } = seated(top);
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(session.busy());
     let fresh = top(&session);
@@ -808,7 +768,7 @@ fn rv2_a_fresh_pick_off_the_older_picture() {
 }
 
 /// **A pick made after an unlanded takeover is undone is judged by the
-/// undone document's run, and stands**: a fillet committed and its
+/// undone document's run, and stands**: a union committed and its
 /// re-point accepted (the re-point's door evaluated, so a run of its
 /// document is in hand), both undone before they land, and the top
 /// picked afresh. The shown document is the
@@ -821,15 +781,7 @@ fn rv3_a_fresh_pick_after_undoing_an_unlanded_takeover() {
     let Seated {
         mut session, block, ..
     } = seated(top);
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     for _ in 0..2 {
         let undone = session.perform(SessionOp::Undo);
@@ -901,10 +853,10 @@ fn a_selection_keeps_its_verdict_while_no_run_answers_the_shown_document() {
 
 /// **A pick downstream of a rebound reader survives the window**: the
 /// small block mated on the copy's top, a placement editor holding the small
-/// block's top, and the selection on it. A fillet takes the copy over;
+/// block's top, and the selection on it. A union takes the copy over;
 /// its door evaluated once and then rebound the mate, so its run is of
 /// the document before the rebind, in which the small block's placement
-/// fails. That run answers no name of the shown document (`Seed::answers`),
+/// fails. That run answers no name of the shown document,
 /// so before the landing names abstain: the tool keeps its pick and the
 /// selection's verdict stands, and after the landing both stand on the
 /// run that answers. Goes red if the door's run is asked of a document
@@ -929,15 +881,7 @@ fn rv4_a_pick_downstream_of_a_rebound_reader_while_seeded() {
         Err(viewer::pickcache::NotIndexed::Absent),
         &[SessionOp::Select(Selection::Face(small_top.clone()))],
     );
-    let lateral = a_lateral_edge(&session, block);
-    let (_, outcome) = taken_over(
-        &mut session,
-        SessionOp::AddFillet {
-            target: block,
-            radius: len(0.002),
-            selection: vec![lateral],
-        },
-    );
+    let (_, outcome) = taken_over(&mut session, united_with_itself(block));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(session.busy());
     let dropped = tools.reconcile(session.doc(), session.name_run());
@@ -1059,7 +1003,7 @@ fn assert_reads_the_halves(
         panic!("{what} reads a `⊔`: {read:?}")
     };
     let reads: Vec<_> = members
-        .rows()
+        .seated()
         .into_iter()
         .map(|(_, read)| read.read)
         .collect();

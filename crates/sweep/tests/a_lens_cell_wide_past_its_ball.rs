@@ -74,10 +74,7 @@ fn rod<T: Scalar>(h: f64) -> Body<T> {
     topo::LeafBody::into_body(
         extrude(
             &profile,
-            Extrusion::Distance {
-                depth: at(2.0 * h),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(at(2.0 * h), ExtrudeSide::Along),
             tol(),
         )
         .unwrap()

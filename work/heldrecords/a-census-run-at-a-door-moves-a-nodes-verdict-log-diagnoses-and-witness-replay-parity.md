@@ -59,7 +59,7 @@ rows move at each ε for this class alone:
   (`pm_census_ee_span`, `pm_census_ef_residual` without words);
 - `m4_pr4_ci::diagnosis_corpus_is_golden` (digest drifted),
   `m4_pr4_resolve::a_vanished_join_diagnoses_honestly_with_tombstone`,
-  `resolve_piece_ladder::a_vanished_rim_piece_whose_union_parts_at_its_candidates_names_the_query`
+  `resolve_piece_ladder::a_vanished_rim_piece_whose_union_parts_at_a_pair_names_the_search`
   (diagnose `Parted` where they pinned another rung);
 - `shell8_r1_probes::r1_the_roles_read_is_per_hollow_solid` (a count
   of reads, 302 → 420);

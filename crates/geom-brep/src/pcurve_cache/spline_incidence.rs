@@ -119,12 +119,14 @@ mod rows;
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
 /// quarterings, `CELL_VISITS` 8192): one home for both is
 /// `work/splice/the-spline-chart-cell-walk-is-written-twice.md`.
+// work-bound: cap — the sample is undecided: a certificate refuses, and a mint goes on to the image that it fits either way
 const CELL_DEPTH: usize = 96;
 /// The levels past the one where the chart's own diagonal, halved at
 /// each, is below half the band's zero: a cell's geometric size halves
 /// only on average with its parameters'.
 const DEPTH_HEADROOM: f64 = 8.0;
 /// The kept cells one sample's walk may visit.
+// work-bound: cap — the sample is undecided: a certificate refuses, and a mint goes on to the image that it fits either way
 const CELL_VISITS: usize = 1 << 12;
 
 /// **The spline chart's incidence test of `carrier` over `[t0, t1]`**
@@ -570,6 +572,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     /// chart, whose distance from the sample bounds the sample's from
     /// above. `None` where the iteration leaves the reals.
     fn foot(&self, q: Point3<T>, start: (f64, f64)) -> Option<(f64, f64)> {
+        // work-bound: cap — the sample is left to the cell walk, which decides the same incidence
         const STEPS: usize = 12;
         let [u0, u1, v0, v1] = self.domain?;
         let q = [middle(q.x), middle(q.y), middle(q.z)];

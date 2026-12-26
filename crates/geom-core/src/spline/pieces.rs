@@ -15,17 +15,20 @@ use crate::real::Real;
 /// `C(56, 28) < 2⁵³`, and `C(57, 25)` is the first that is not
 /// representable. It names a representation and no limit: a row past it
 /// is held as exact sums of `f64`s ([`BinomialRow`]).
+// work-bound: unspendable — no loop: past it the same row is held as exact sums
 pub const BINOMIAL_EXACT_MAX: usize = 56;
 
 /// The largest `n` whose every binomial is below the greatest `f64`:
 /// `C(1029, 514) ≈ 1.4·10³⁰⁸`. No scalar here holds the middle of a row
 /// past it, so such a row is poison and refuses what reads it.
+// work-bound: unspendable — no loop: the last degree whose row an `f64` holds
 const BINOMIAL_FINITE_MAX: usize = 1029;
 
 /// Pascal's triangle through [`BINOMIAL_EXACT_MAX`], summed in integers,
 /// so every entry is the exact binomial: `C(n, k)` at `[n][k]`, `0` for
 /// `k > n`.
 static BINOMIALS: [[f64; BINOMIAL_EXACT_MAX + 1]; BINOMIAL_EXACT_MAX + 1] = {
+    // work-bound: unspendable — no loop: the size of a table
     const N: usize = BINOMIAL_EXACT_MAX + 1;
     let mut exact = [[0_u64; N]; N];
     let mut table = [[0.0; N]; N];
@@ -50,6 +53,7 @@ static BINOMIALS: [[f64; BINOMIAL_EXACT_MAX + 1]; BINOMIAL_EXACT_MAX + 1] = {
 
 /// The 64-bit words that hold every binomial of row
 /// [`BINOMIAL_FINITE_MAX`], least significant first.
+// work-bound: unspendable — no loop: the size of an integer
 const WORDS: usize = 17;
 
 /// Row `n` for `BINOMIAL_EXACT_MAX < n ≤ BINOMIAL_FINITE_MAX`, every
@@ -231,11 +235,13 @@ pub fn blossom<T: Real, V: Copy + Add<Output = V> + Sub<Output = V> + Mul<T, Out
 /// threefold per level: `3¹¹` ulps at this degree, under a part in
 /// `10¹⁰`, and a third of the value at 33. Through this degree the
 /// difference form's cost and bits stand.
+// work-bound: construction — a row past it is read by convex steps, with other bits
 const DIFFERENCE_STEP_MAX: usize = 11;
 
 /// The greatest degree [`super::SpanLocate::restrict_windows`] reads by
 /// whole triangles of levels, one a coefficient: its cost is the degree's
 /// cube, and through this degree its bits stand.
+// work-bound: construction — windows past it are read by convex steps, with other bits
 pub(super) const LEVELS_DEGREE_MAX: usize = 28;
 
 /// The span's Bernstein row of degree `active.len() − 1` on

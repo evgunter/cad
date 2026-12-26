@@ -120,7 +120,7 @@ fn torus_wall(h: &AtRestBody<f64>, c: &AtRestBody<f64>) -> Vec<String> {
 #[test]
 fn the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop() {
     let h = half_donut();
-    refuses_on_the_lens(&h, &rod(0.5, FRAC_PI_2), "Err(Loop)", &[]);
+    refuses_on_the_lens(&h, &rod(0.5, FRAC_PI_2), "Err(Loop)");
 }
 
 /// **The same lens on a wall whose seam passes beside it** (spin 2.5) is
@@ -128,14 +128,12 @@ fn the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop() {
 /// reads undecided, and the two faces do not clear it.
 #[test]
 fn the_lens_beside_the_rods_seam_refuses_every_op() {
-    refuses_on_the_lens(&half_donut(), &rod(0.5, 2.5), "Err(Undecided)", &["c ∖ h"]);
+    refuses_on_the_lens(&half_donut(), &rod(0.5, 2.5), "Err(Undecided)");
 }
 
 /// Every op refuses at the guard, on one torus × rod-wall pair that reads
-/// `lens`, every other clearing; but `unsorted`, which the sort of the built
-/// body's pieces stops first ([`finest`]).
-fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>, lens: &str, unsorted: &[&str]) {
-    let mut stops = Vec::new();
+/// `lens`, every other clearing.
+fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>, lens: &str) {
     for (op, rod_first, what, r) in every_op(h, c) {
         let (kind, other) = if rod_first {
             (SurfaceKind::Cylinder, SurfaceKind::Torus)
@@ -154,13 +152,9 @@ fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>, lens: &str, uns
                 (topo::PairRefusalSite::InteriorLoopGuard, op, kind, other),
                 "{what}"
             ),
-            // The guard's refusal is raised on the built body, so the sort
-            // of that body's pieces can stop first.
-            r if stops_at_a_spline_chord(&r) => stops.push(what),
             r => panic!("{what}: not refused at the certificate: {}", outcome(&r)),
         }
     }
-    assert_eq!(stops, finest(unsorted), "the ops the piece sort stops");
     let verdicts = torus_wall(h, c);
     let loops = verdicts.iter().filter(|v| *v == lens).count();
     assert!(
@@ -201,8 +195,7 @@ fn the_rod_short_of_the_inner_equator_answers_every_op() {
                 (Op::Subtract, true) => (vc - vo, [true, false, false]),
             };
             let probes: Vec<_> = probes.into_iter().zip(inside).collect();
-            let unread = holds(&format!("{what} at {pose}"), r, (want, 0.0), &probes);
-            assert_eq!(unread, None, "left unread");
+            holds(&format!("{what} at {pose}"), r, (want, 0.0), &probes);
         }
         let verdicts = torus_wall(&h, &c);
         assert!(
@@ -213,19 +206,14 @@ fn the_rod_short_of_the_inner_equator_answers_every_op() {
 }
 
 /// `r` answered a body valid at tier 3 whose volume is `want` to within the
-/// lane's slack and `off`, and in which each of `probes` lies as it says;
-/// and what of that point-in-solid left unread, a probe or the whole body.
+/// lane's slack and `off`, and in which each of `probes` lies as it says.
 fn holds(
     at: &str,
     r: Result<BooleanResult<f64>, BooleanError>,
     (want, off): (f64, f64),
     probes: &[(Point3<f64>, bool)],
-) -> Option<String> {
+) {
     let tol = Tol::witness();
-    if stops_at_a_spline_chord(&r) {
-        return Some(at.to_string());
-    }
-    let mut unread = Vec::new();
     let r = r.unwrap_or_else(|e| panic!("{at}: {e:?}"));
     let b = r.body().unwrap_or_else(|| panic!("{at}: empty"));
     assert_eq!(
@@ -241,47 +229,18 @@ fn holds(
         "{at}: volume {} against {want}",
         m.volume
     );
-    for (i, &(q, inside)) in probes.iter().enumerate() {
-        match in_solid(&b.body, q) {
-            None => unread.push(i.to_string()),
-            got => assert_eq!(got, Some(inside), "{at}, {q:?}"),
-        }
+    for &(q, inside) in probes {
+        assert_eq!(in_solid(&b.body, q), Some(inside), "{at}, {q:?}");
     }
-    if unread.is_empty() {
-        return None;
-    }
-    Some(format!("{at}: probes {}", unread.join(" ")))
-}
-
-/// What point-in-solid leaves unread of a torus face that a spline chord
-/// bounds, `at` the least ε and nothing at any wider: there the chord has
-/// more spans than one walk of it may read
-/// (`work/inside/a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query.md`).
-fn finest<'a>(at: &[&'a str]) -> Vec<&'a str> {
-    if Tol::witness().eps() <= test_utils::least_eps() {
-        at.to_vec()
-    } else {
-        Vec::new()
-    }
-}
-
-/// Whether `r` is the piece sort's refusal of such a face, by name.
-fn stops_at_a_spline_chord(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
-    let Err(e @ BooleanError::Pieces(_)) = r else {
-        return false;
-    };
-    let stop = format!("{e:?}");
-    stop.contains("Uncrossable") && stop.contains("carrier: Spline")
 }
 
 /// **A rod past the inner equator builds under every op** at `spins`: each
 /// volume is the closed forms' and the rod's part outside the half donut,
 /// read line by line ([`donut_lines`], which reads no body), and each probe
-/// lies as the two operands hold it, but for `unread`, the bodies and the
-/// probes that point-in-solid leaves unread ([`finest`]). No loop of the torus wall and the
+/// lies as the two operands hold it. No loop of the torus wall and the
 /// rod's lies inside both, which the interior-loop guard reads on the two
 /// faces, whose surfaces' section it refuses to read.
-fn past_the_inner_equator(beta: f64, spins: &[f64], unread: &[&str]) {
+fn past_the_inner_equator(beta: f64, spins: &[f64]) {
     use core::f64::consts::PI;
     let h = half_donut();
     let axis = |t: f64| Point3::new(1.8, 0.0, 0.0) + dir(beta) * t;
@@ -299,7 +258,6 @@ fn past_the_inner_equator(beta: f64, spins: &[f64], unread: &[&str]) {
         Point3::new(-2.0, 0.0, -0.1),
         Point3::new(1.3, 0.0, -0.3),
     ];
-    let mut stops = Vec::new();
     for &spin in spins {
         let c = rod(beta, spin);
         let held = probes.map(|q| {
@@ -321,48 +279,24 @@ fn past_the_inner_equator(beta: f64, spins: &[f64], unread: &[&str]) {
             });
             let probes: Vec<_> = probes.into_iter().zip(inside).collect();
             let at = format!("{what} at spin {spin:.2}");
-            stops.extend(holds(&at, r, (want, donut_lines::OFF), &probes));
+            holds(&at, r, (want, donut_lines::OFF), &probes);
         }
     }
-    assert_eq!(stops, finest(unread), "what is left unread");
 }
 
 #[test]
 fn a_rod_whose_seam_crosses_the_lens_builds_under_every_op() {
-    past_the_inner_equator(
-        0.5,
-        &[0.0, 0.5, 1.0],
-        &[
-            "h ∪ c at spin 0.00: probes 0 1 2",
-            "c ∖ h at spin 0.00",
-            "h ∪ c at spin 0.50: probes 0 1 2",
-            "c ∖ h at spin 0.50",
-            "h ∪ c at spin 1.00: probes 0 1 2",
-            "h ∩ c at spin 1.00: probes 0 1 2 3",
-            "c ∩ h at spin 1.00: probes 0 1 2 3",
-            "h ∖ c at spin 1.00: probes 0 1 2",
-            "c ∖ h at spin 1.00",
-        ],
-    );
+    past_the_inner_equator(0.5, &[0.0, 0.5, 1.0]);
 }
 
 #[test]
 fn a_steeper_rod_builds_under_every_op() {
-    past_the_inner_equator(0.6, &[0.0, FRAC_PI_2], &[]);
+    past_the_inner_equator(0.6, &[0.0, FRAC_PI_2]);
 }
 
 #[test]
 fn the_steepest_rod_builds_under_every_op() {
-    past_the_inner_equator(
-        0.7,
-        &[0.0, FRAC_PI_2],
-        &[
-            "h ∪ c at spin 0.00: probes 0 1 2",
-            "c ∖ h at spin 0.00",
-            "h ∪ c at spin 1.57: probes 0 1 2",
-            "c ∖ h at spin 1.57",
-        ],
-    );
+    past_the_inner_equator(0.7, &[0.0, FRAC_PI_2]);
 }
 
 /// **The lens is real.** At the rod axis's closest approach to the

@@ -11,7 +11,8 @@ use crate::fixture;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, PathFault, ProfileDoc,
-    ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply,
+    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId,
+    ValuePayload, apply,
 };
 use fixture::{ang, insert, len, len2};
 use geom_core::test_support::RawEnds as _;
@@ -25,7 +26,9 @@ fn bent_steps() -> Vec<ProgramStep<editor_core::Formula>> {
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([4.0, 2.0]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([4.0, 2.0])),
+        }),
         ProgramStep::Tangent,
         ProgramStep::Line(len(1.0)),
     ]
@@ -252,6 +255,7 @@ fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
+        ProgramStep::Tangent,
         ProgramStep::Fillet(len(0.5)),
     ];
     for (name, steps) in [
@@ -294,6 +298,7 @@ fn a_path_drawn_on_a_frame_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let frame = editor_core::test_support::frame_on(
@@ -315,5 +320,61 @@ fn a_path_drawn_on_a_frame_refuses() {
             assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::DrawnOn));
         }
         other => panic!("expected the path door's refusal, got {other:?}"),
+    }
+}
+
+/// **A path that fails keeps the legs before the step that fails**
+/// (`Evaluation::written`), whether that step's number does not resolve
+/// or its replay refuses, and a path that evaluates keeps none.
+///
+/// Red if either refusal drops what the steps before it draw, or if an
+/// unresolved one draws a leg of a step it did not reach.
+#[test]
+fn a_failed_path_keeps_the_legs_before_the_step_that_fails() {
+    use editor_core::{Dimension, Formula, WrittenLoop, WrittenPlace};
+    let (doc, whole) = bent();
+    let with_last = |last: ProgramStep<Formula>| {
+        let mut steps = bent_steps();
+        steps[6] = last;
+        steps
+    };
+    let zero_over = Formula::div(
+        len(1.0),
+        Formula::literal(0.0, Dimension::Scalar).expect("a number"),
+    )
+    .expect("a length over a number");
+    let (doc, unresolved) = insert(
+        doc,
+        path_of(vec![LoopProgram::Chain(with_last(ProgramStep::Line(
+            zero_over,
+        )))]),
+    );
+    let (doc, refused) = insert(
+        doc,
+        path_of(vec![LoopProgram::Chain(with_last(ProgramStep::Line(len(
+            -1.0,
+        ))))]),
+    );
+    let ev = crate::corpus::eval::<f64>(&doc);
+    assert!(ev.written(whole).is_none(), "its value is what is drawn");
+    for (node, by_replay) in [(unresolved, false), (refused, true)] {
+        let kind = &fixture::own_failure(&ev, node).expect("it fails").kind;
+        assert_eq!(
+            matches!(kind, editor_core::NodeErrorKind::ProfileReplay { .. }),
+            by_replay,
+            "the premise: {kind:?}"
+        );
+        let written = ev.written(node).expect("what it wrote is kept");
+        assert!(written.frame.is_none(), "a path stands on no frame");
+        assert_eq!(written.named, [WrittenPlace::Stop(0)]);
+        let drawn = match &written.loops[..] {
+            [WrittenLoop::Unresolved { drawn, .. }] if !by_replay => drawn,
+            [WrittenLoop::Cut { drawn, .. }] if by_replay => drawn,
+            other => panic!("one chain, cut short: {other:?}"),
+        };
+        let drawn = &drawn.as_ref().expect("two legs draw").drawn;
+        let ends: Vec<_> = drawn.vertices().iter().map(|p| [p.x, p.y]).collect();
+        assert_eq!(ends, [[0.0, 0.0], [2.0, 0.0], [4.0, 2.0]], "{kind:?}");
+        assert!(drawn.arcs()[1].is_some(), "the second leg is the arc");
     }
 }

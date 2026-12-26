@@ -137,6 +137,7 @@
 
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::spline::pieces::{binomial_pairs, binomials};
@@ -167,36 +168,44 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most.
+/// How many times an undecided cell is halved at most.
 ///
-/// **On an undecided cell, a cap**, whose spending refuses: a chart's
-/// parameters are told apart some twenty halvings further each way, so a
-/// patch more than about 2³² floors across comes here with its cells still
-/// narrowing. **On a found crossing (`narrowed`), part of the construction,
-/// and no cap**: the cell reached holds the crossing and is the rectangle
-/// placed against the trim, and the band ends the narrowing first, at
-/// about 40. The chart's cell walks'
-/// knobs differ by what each walk asks: this one halves until a crossing
-/// reads or a region is within the band, and narrows a found one to the
-/// band's escalation, about forty halvings below a metre-sized cell at
-/// ε 1e-9, before it closes on it ([`CLOSE_DEPTH`]); `spline_incidence`'s (96, with 4096 visits) halves toward one
-/// sample's foot, past the band's zero with headroom; `topo`'s spline
-/// face placement's (48 quarterings, 8192 visits) quarters, each level
-/// two halvings.
+/// Spending it refuses: a chart's parameters are told apart some twenty
+/// halvings further each way, so a patch more than about 2³² floors across
+/// comes here with its cells still narrowing. A crossing once found is
+/// narrowed under a number of its own ([`NARROW_DEPTH`]). The chart's cell
+/// walks' knobs differ by what each walk asks: this one halves until a
+/// crossing reads or a region is within the band; `spline_incidence`'s (96,
+/// with 4096 visits) halves toward one sample's foot, past the band's zero
+/// with headroom; `topo`'s spline face placement's (48 quarterings, 8192
+/// visits) quarters, each level two halvings.
+// work-bound: cap — the cell is left undecided as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_DEPTH: usize = 64;
-/// How many times a found crossing's cell is halved at most, on proved
-/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
-/// way, so the scalar's own resolution stops it first.
+
+/// How many times a found crossing's cell is halved at most toward the
+/// band's escalation (the walk's `narrowed`). The band ends the narrowing
+/// first, about forty halvings below a metre-sized cell at ε 1e-9.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// every region returned holds the crossing, and the parameter stored for it
+/// The cell reached holds the crossing, and is the rectangle placed against
+/// the trim.
+// work-bound: construction — the cell reached is the rectangle placed against the trim
+const NARROW_DEPTH: usize = 64;
+
+/// How many times a found crossing's cell is halved at most, on proved
+/// signs (the walk's `closed`): 64 each way, past an `f64`'s resolution of
+/// a cell, so the scalar's own resolution stops it first.
+///
+/// Every region returned holds the crossing, and the parameter stored for it
 /// is read off the region where the closing stopped.
-const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
+// work-bound: construction — the parameter stored is read off the region reached
+const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+// work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_DEPTH`, as its refusal holds it
 const DEPTH_CAP: Cap = Cap::new(
     &Counted {
         name: "patch_halvings",
@@ -205,6 +214,7 @@ const DEPTH_CAP: Cap = Cap::new(
     CELL_DEPTH,
 );
 /// [`CELL_VISITS`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_VISITS`, as its refusal holds it
 const VISITS_CAP: Cap = Cap::new(
     &Counted {
         name: "patch_cells",
@@ -224,10 +234,10 @@ const CUTS: [(Fraction, bool); 4] = [
 
 /// How many times a boundary row is halved at most.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a row not read there leaves its cell to another ray or to be halved, and
+/// A row not read there leaves its cell to another ray or to be halved, and
 /// the region that a crossing is then found in, whose rectangle is placed
 /// against the face's trim, is another.
+// work-bound: construction — the crossing is found by another ray or in a halved cell, whose region is the one placed
 const ROW_DEPTH: usize = 48;
 
 /// **One crossing of the line with the chart** ([`read`]).
@@ -368,13 +378,25 @@ impl Read {
         proved: P,
         x: T,
     ) -> OneSided {
-        const WHY: &str = "a region whose sides are not shown is cut, or refused";
         match self {
-            Self::Past(band) => one_sided(name, Margin::of(x), band, WHY),
-            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), WHY),
+            Self::Past(band) => one_sided(name, Margin::of(x), band, CUT),
+            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), CUT),
         }
     }
 }
+
+/// Why a region whose sides are not shown is cut. That a crossing found is
+/// there is a proof. That no member of the box is refused is none: one that
+/// reads a wider region whole may find it over a claim, and is a stretch where
+/// the overlap is not shown empty.
+const CUT: &str = "what is shown of a region is true of its parts, and a region refused rests on \
+                   what it was not shown; a member refused for an overlap is drawn for in \
+                   `a_boxs_crossings_are_every_members`";
+
+/// Why a found crossing's region is cut no further where its ends are not
+/// shown apart. What it claims is its rectangle before the cutting.
+const HELD: &str = "a member that cuts on has a smaller region about the same crossing; that it is \
+                    refused for none is drawn for in `a_boxs_crossings_are_every_members`";
 
 /// **What a region was not shown**, off the record until the region is
 /// refused ([`stretch`]).
@@ -411,8 +433,9 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
     let mut side = None;
     for x in values {
         let at = read.side_as(name, proved, x);
-        match at.shows() {
-            Some(s @ (Sign::Positive | Sign::Negative)) if side.is_none_or(|k| k == s) => {
+        let shown = at.prunes(SizedPass::NonZero);
+        match shown {
+            Some(s) if side.is_none_or(|k| k == s) => {
                 side = Some(s);
             }
             Some(_) => return None,
@@ -693,10 +716,10 @@ impl<T: Decide> Walk<T> {
                     SplineFaceRead::PastTheBand,
                     Margin::of(x.dot(n)),
                     self.band,
-                    "a region with no coefficient shown past the band is refused",
+                    "a proof: a region with no coefficient shown past the band is refused on it",
                 );
                 wanting.note(&at);
-                matches!(at.shows(), Some(Sign::Positive | Sign::Negative))
+                at.prunes(SizedPass::NonZero).is_some()
             });
             if !past {
                 pending.sides = pending.sides.then(wanting);
@@ -726,16 +749,10 @@ impl<T: Decide> Walk<T> {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        let side = prove_one_sided(
-                            LinePatchRead::Cone,
-                            Margin::sign_of(det),
-                            "a region not shown one-to-one is cut, or refused",
-                        );
+                        let side = prove_one_sided(LinePatchRead::Cone, Margin::sign_of(det), CUT);
                         wanting.note(&side);
-                        match side.shows() {
-                            Some(s @ (Sign::Positive | Sign::Negative))
-                                if sign.is_none_or(|k| k == s) =>
-                            {
+                        match side.prunes(SizedPass::NonZero) {
+                            Some(s) if sign.is_none_or(|k| k == s) => {
                                 sign = Some(s);
                             }
                             _ => return None,
@@ -867,14 +884,9 @@ impl<T: Decide> Walk<T> {
         let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
-            let wide = one_sided(
-                LinePatchRead::Narrow,
-                Margin::of(hi - lo),
-                self.band,
-                "a region cut no further holds the crossing still",
-            );
+            let wide = one_sided(LinePatchRead::Narrow, Margin::of(hi - lo), self.band, HELD);
             pending.route.note(&wide);
-            if !wide.shows_positive() || region.depth() >= CELL_DEPTH {
+            if wide.prunes(SizedPass::Positive).is_none() || region.depth() >= NARROW_DEPTH {
                 return Ok(region);
             }
             let mut next = None;
@@ -927,13 +939,10 @@ impl<T: Decide> Walk<T> {
     ) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            let apart = prove_one_sided(
-                LinePatchRead::NarrowSpread,
-                Margin::sign_of(hi - lo),
-                "a region cut no further holds the crossing still",
-            );
+            let apart =
+                prove_one_sided(LinePatchRead::NarrowSpread, Margin::sign_of(hi - lo), HELD);
             wanting.note(&apart);
-            if !apart.shows_positive() {
+            if apart.prunes(SizedPass::Positive).is_none() {
                 return (region, Closing::Spread);
             }
             if region.depth() >= CLOSE_DEPTH {
@@ -1118,7 +1127,7 @@ fn row_parity<T: Decide>(
                 h[1] / h[2],
             );
             wanting.note(&at);
-            at.shows()
+            at.prunes(SizedPass::NonZero)
         };
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {
@@ -2201,8 +2210,10 @@ mod rows {
     }
 
     /// Fuzz: a box of lines the patch reads whole reads as every member
-    /// does, and a box it refuses with nothing on the record claims no
-    /// more than that it did not settle.
+    /// does, none of them refused where the box leaves nothing, and a box it
+    /// refuses with nothing on the record claims no more than that it did not
+    /// settle. No member drawn so far has reached the claimed-rectangle overlap
+    /// rule, the one step that no proof covers.
     #[test]
     fn a_boxs_crossings_are_every_members() {
         std::thread::scope(|scope| {
@@ -2226,7 +2237,7 @@ mod rows {
             (s >> 11) as f64 / (1u64 << 53) as f64
         };
         let on = |x: f64| <Interval as Real>::from_f64(x);
-        let (mut read_whole, mut refused, mut wrong) = (0, 0, 0);
+        let (mut read_whole, mut refused, mut wrong, mut stopped) = (0, 0, 0, 0);
         {
             let boxed_chart = chart.fixture_at(on);
             for _ in 0..80 {
@@ -2262,9 +2273,14 @@ mod rows {
                         for _ in 0..4 {
                             let mut m = |x: f64| x + (2.0 * unit() - 1.0) * r;
                             let l = line([m(o[0]), m(o[1]), m(o[2])], d);
-                            if let Ok(own) = read(&l, span, chart, band()) {
-                                let own: Vec<Sign> = own.iter().map(|c| c.incidence).collect();
-                                wrong += usize::from(signs(&own) != signs(&have));
+                            match read(&l, span, chart, band()) {
+                                Ok(own) => {
+                                    let own: Vec<Sign> = own.iter().map(|c| c.incidence).collect();
+                                    wrong += usize::from(signs(&own) != signs(&have));
+                                }
+                                Err(_) => {
+                                    stopped += usize::from(rec.recorded().escalations.is_empty());
+                                }
                             }
                         }
                     }
@@ -2284,6 +2300,6 @@ mod rows {
             }
         }
         assert!(read_whole > 10 && refused > 5);
-        assert_eq!(wrong, 0);
+        assert_eq!((wrong, stopped), (0, 0), "members read otherwise, refused");
     }
 }
