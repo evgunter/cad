@@ -4092,11 +4092,8 @@ fn into_corner_apart(
             return None;
         }
         let psi = Psi::Carrier(implicit_of(sep, band)?);
-        let toward = if sep.boundary.sense.same_sense() {
-            fact.side()
-        } else {
-            fact.side().flip()
-        };
+        // MUTANT m1: the fact's side read about the carrier with no sense.
+        let toward = fact.side();
         let at_v = *other.boundary.vertices.get(&v)?;
         let Ok(presented) = presented else {
             return None;
