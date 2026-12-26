@@ -42,11 +42,13 @@ fn bored_square_doc(chamfer: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeN
             at(1.0, 1.0),
             at(0.0, 1.0),
             ProgramStep::LineTo(ProgramTarget::Start),
-        ]),
+        ])
+        .into(),
         LoopProgram::Circle {
             centre: [len(0.988), len(0.988)],
             radius: len(A),
-        },
+        }
+        .into(),
     ];
     let doc = ProfileDoc::empty_derived("bored_square", tol());
     let (doc, profile) = fixture::insert(

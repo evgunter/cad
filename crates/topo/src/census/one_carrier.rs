@@ -15,18 +15,21 @@
 //!   ([`crate::separating::apart`], [`super::faces_apart`], and between two
 //!   spline faces [`super::spline_faces_apart`]), or, on a carrier that does
 //!   not cross itself, where no edge of one meets an edge of the other and
-//!   each loop of either has a vertex placed outside the other. Then no point is common to the two. Each loop
-//!   is connected and misses the other face's boundary, so it lies wholly
-//!   outside the other face. Were the common part not empty, it would be
-//!   closed, and it would have a boundary point on the carrier, since each
-//!   face has a boundary; that point is on one face's boundary and in the
-//!   other face, which no loop is. A spline carrier may cross itself, and
-//!   there a loop can run through the inside of the other face and meet no
-//!   edge of it, so that argument is not made of one. *Not yet*: two spline
-//!   faces that no plane parts are left undecided. (`super::in_plane` parts two faces on one
-//!   plane by this argument too. It reads each edge pair by directions, and
-//!   all of them in one reading; here each pair is an attempt of its own,
-//!   which can also answer that the two meet.)
+//!   each loop of either has a vertex placed outside the other.
+//!   Then no point is common to the two. Each loop is connected and misses
+//!   the other face's boundary, so it lies wholly outside the other face.
+//!   Were the common part not empty, it would be closed, and it would have a
+//!   boundary point on the carrier, since each face has a boundary; that
+//!   point is on one face's boundary and in the other face, which no loop
+//!   is. (`super::in_plane` parts two faces on one plane by this argument
+//!   too. It reads each edge pair by directions, and all of them in one
+//!   reading; here each pair is an attempt of its own, which can also answer
+//!   that the two meet.)
+//!
+//! **A spline carrier may cross itself**, and there a loop of one face can
+//! run through the inside of the other and meet no edge of it, so the
+//! boundaries part no two spline faces ([`may_cross_itself`]). *Not yet*: two
+//! of them that no direction parts are left undecided.
 //!
 //! Each reading is the band's: a gap within its zero is a touch, and a gap
 //! that no reading decides leaves the question undecided, and on the record
@@ -188,10 +191,28 @@ fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report
         ending: AttemptEnd::Undecided(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: Some(OneCarrierRead::Apart.erased()),
             terminal_sliver: false,
         }),
         report: Report::Nothing,
+    }
+}
+
+/// **Whether a carrier of this kind may pass through one point of space at
+/// two of its chart's.** A spline may. Each other kind is stored so that it
+/// does not: a torus is a ring ([`geom::Surface::Torus`]), and a spindle one
+/// sheet, cut where the torus would cross itself
+/// ([`geom::Surface::Spindle`]). A cone's two nappes, and a horn's two ends,
+/// meet at the apex alone. A face that holds it has it as a vertex
+/// ([`crate::ValidationError::ChartSingularityNotAVertex`]), so the readings
+/// of vertices and edges reach it.
+fn may_cross_itself(kind: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{
+        Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
+    match kind {
+        Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle => false,
+        Nurbs | Approx => true,
     }
 }
 
@@ -234,11 +255,15 @@ pub(crate) fn stand<T: crate::props::AtRestPolicy>(
     let spline = (sides.iter()).any(|&(body, face)| {
         (body.proven_face(face).surface()).is_ok_and(|s| s.spline_chart().is_some())
     });
+    // A face whose carrier does not read is taken for one that may.
+    let embedded = (sides.iter()).all(|&(body, face)| {
+        crate::readback::face_carrier_kind(body, face).is_ok_and(|kind| !may_cross_itself(kind))
+    });
     let readings = core::iter::once(Probe::Axis)
         .chain(spline.then_some(Probe::Nets))
         .chain(vertices)
         .chain(edges)
-        .chain((!spline).then_some(Probe::Boundaries))
+        .chain(embedded.then_some(Probe::Boundaries))
         .chain([Probe::Directions, Probe::Limit]);
     let pad = sweep_pad(band);
     let read = read_in_turn_after(OneCarrierRead::Apart, readings, |reading, earlier| {

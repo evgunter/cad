@@ -129,8 +129,8 @@ fn show(what: &str, got: Result<AtRestBody<f64>, String>, want: (f64, f64)) {
     match got {
         Ok(b) => {
             let p = topo::test_support::pinned_volume("u", &b, tol());
-            let mesh = mesh::tessellate(&b, 1e-2, tol())
-                .map(|m| mesh::validate::check_mesh(&m).is_ok());
+            let mesh =
+                mesh::tessellate(&b, 1e-2, tol()).map(|m| mesh::validate::check_mesh(&m).is_ok());
             println!(
                 "{what}: {} faces dv {:e} da {:e} mesh {mesh:?}",
                 b.faces().count(),
@@ -144,7 +144,11 @@ fn show(what: &str, got: Result<AtRestBody<f64>, String>, want: (f64, f64)) {
 
 fn orders(name: &str, shape: Shape) {
     let loft = shape.loft();
-    show(&format!("{name} whole"), Ok(between(&loft, -5.0, 5.0)), shape.measures(0.0, 2.0));
+    show(
+        &format!("{name} whole"),
+        Ok(between(&loft, -5.0, 5.0)),
+        shape.measures(0.0, 2.0),
+    );
     let p = [
         between(&loft, -5.0, 0.6),
         between(&loft, 0.6, 1.3),
@@ -163,7 +167,11 @@ fn ends(name: &str, shape: Shape) {
         let hi = 0.7 + gap * eps;
         let (low, high) = (between(&loft, -5.0, 0.7), between(&loft, hi, 5.0));
         let ((v, a), (w, b)) = (shape.measures(0.0, 0.7), shape.measures(hi, 2.0));
-        let want = if gap < 1.0 { shape.measures(0.0, 2.0) } else { (v + w, a + b) };
+        let want = if gap < 1.0 {
+            shape.measures(0.0, 2.0)
+        } else {
+            (v + w, a + b)
+        };
         for (way, x, y) in [("up", &low, &high), ("down", &high, &low)] {
             let got = match topo::union(x, y, tol()) {
                 Ok(BooleanResult::Body(b)) => Ok(b.body),
@@ -184,7 +192,11 @@ fn ends(name: &str, shape: Shape) {
         for order in ORDERS {
             let p = [&low, &middle, &high];
             let got = nary(&order.map(|i| p[i])).map_err(|e| format!("{e:?}"));
-            show(&format!("{name} middle {gap} {order:?}"), got, shape.measures(0.0, 2.0));
+            show(
+                &format!("{name} middle {gap} {order:?}"),
+                got,
+                shape.measures(0.0, 2.0),
+            );
         }
     }
 }
