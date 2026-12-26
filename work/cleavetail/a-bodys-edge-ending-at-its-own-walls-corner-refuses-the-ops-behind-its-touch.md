@@ -2,10 +2,11 @@
 id: a-bodys-edge-ending-at-its-own-walls-corner-refuses-the-ops-behind-its-touch
 kind: issue
 title: A body's edge that ends at a corner of its own wall refuses some ops at the carry, in one operand order
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: cleavetail/edge-at-own-wall-corner
 ---
 
 Found while closing
