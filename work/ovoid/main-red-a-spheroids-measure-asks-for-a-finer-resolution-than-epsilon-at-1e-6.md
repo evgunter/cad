@@ -18,4 +18,4 @@ is red at ε 1e-6 (hosted run 51992622532, topo and sweep's fast set, one red of
 The row measures the body to a fixed resolution of 1e-9 m, and the door refuses one finer than ε. It
 passes at the default ε and at the least.
 
-**Closes when** the resolution goes with ε, as `topo::test_support::resolution` is for.
+**Closes when** the row measures to a resolution that ε allows.
