@@ -85,6 +85,16 @@ impl M {
     }
     fn vol(&self) -> f64 { self.tri.iter().map(|(_, t)| dot(t[0], cross(t[1], t[2])) / 6.).sum() }
 }
+/// The most faces of the mesh that cover one place of the plane `x[ax] = c`.
+fn covers(m: &M, ax: usize, c: f64, lo: f64, hi: f64, step: f64) -> usize {
+    let (u, w) = ((ax + 1) % 3, (ax + 2) % 3);
+    let flat: Vec<_> = m.tri.iter().filter(|t| t.1.iter().all(|p| (p[ax] - c).abs() < 1e-7)).collect();
+    let mut most = 0; let mut a = lo + step * 0.503;
+    while a < hi { let mut b = lo + step * 0.497; while b < hi {
+        let mut on: Vec<FaceKey> = flat.iter().filter(|t| inside(&[(t.1[0][u], t.1[0][w]), (t.1[1][u], t.1[1][w]), (t.1[2][u], t.1[2][w])], (a, b))).map(|t| t.0).collect();
+        on.sort(); on.dedup(); most = most.max(on.len()); b += step; } a += step; }
+    most
+}
 fn volume(b: &B) -> Result<(f64, f64), String> {
     let e = quiet(|| topo::mass_properties(b, Tol::witness(), topo::test_support::pinned_resolution(Tol::witness())))?.map_err(|e| format!("mass: {}", cut(&format!("{e:?}"), 200)))?.enclosure;
     Ok((e.volume * 1e9, e.volume_pad * 1e9))
@@ -219,6 +229,11 @@ fn main() {
     match a.get(1).map(String::as_str) {
         Some("fixed") => fixed(),
         Some("poly") => polys(num(2, 1), num(3, 200) as usize, num(4, 0) != 0),
+        Some("more") => more(),
+        Some("bosses") => bosses(num(2, 1), num(3, 200) as usize, num(4, 0)),
+        Some("wedges") => wedges(num(2, 1), num(3, 200) as usize, num(4, 0)),
+        Some("use") => usable(),
+        Some("time") => timed(),
         Some("vox") => vox(num(2, 1), num(3, 100) as usize, num(4, 0)),
         _ => println!("fixed | poly seed n step | vox seed n mode"),
     }
@@ -244,6 +259,31 @@ fn fixed() {
     for w in [0.5, 1., 1.5, 1.99, 2., 2.01, 3., 4., 5.] {
         let o = [(0., 0.), (15. + w, 0.), (15. + w, 15.), (15., 15.), (15., 40.), (0., 40.)];
         println!("{}", prism_case(&format!("narrow step {w}, t 2"), &o, &[2], 2., 20., false, rng));
+    }
+    // An arm that comes back to the plate's side, its foot nearer to the plate's
+    // edge than the wall is thick: the hollow's outer outline runs over the hole.
+    for d in [5., 2.5, 2.01, 1.99, 1.5, 1., 0.5] {
+        for t in [1., 2.] {
+            let plate = blk([0., 0., 0.], [60., 40., 10.]);
+            let arm = [([40., d, 5.], [50., 30., 30.]), ([40., d, 20.], [80., 30., 30.]), ([70., d, 2.], [80., 30., 30.]), ([55., d, 2.], [80., 30., 8.])];
+            let mut b = Ok(plate);
+            for (p, q) in arm { b = b.and_then(|b| with(&b, &blk(p, q))); }
+            let b = match b { Ok(b) => b, Err(e) => { println!("arm {d}: operand {e}"); continue } };
+            let f = faces_at(&b, [5., 5., 10.]);
+            let dep = 30. - d;
+            let inn = 10. - 2. * t;
+            let armh = inn * (10. + t) + (40. - 2. * t) * inn + inn * 18. + (10. + 2. * t) * (6. - 2. * t);
+            let hol = (60. - 2. * t) * (40. - 2. * t) * (10. - t) + armh * (dep - 2. * t);
+            let want = 24_000. + 740. * dep - hol;
+            for via in [false, true] {
+                let (b, f) = if via { match step(&b) { Ok(k) => { let f = faces_at(&k, [5., 5., 10.]); (k, f) } Err(e) => { println!("step {e}"); continue } } } else { (b.clone(), f.clone()) };
+                match open(&b, &f, t) {
+                    Err(e) => println!("arm foot {d} from the edge, t {t}, step {via}: REFUSED {e}"),
+                    Ok(k) => { let ov = mesh_of(&k, 1e-5).map(|m| covers(&m, 2, 10., 0., 60., 0.25));
+                        println!("arm foot {d} from the edge, t {t}, step {via}: faces over one place {ov:?} {}", judge(&k, Some(want), None, rng, 1e-5, 0)); }
+                }
+            }
+        }
     }
     // A Z: one side falls, the other rises; and a step between two rises of unlike height.
     for r in [0.5, 1., 1.5, 2., 2.5, 5.] {
@@ -371,7 +411,9 @@ fn vox(seed: u64, n: usize, mode: u64) {
                     match mesh_of(&k, 1e-5) { Err(e) => bads.push(e), Ok(mm) => {
                         let mut wr = 0;
                         for _ in 0..800 { let p = [rng.i(0, 29), rng.i(0, 29), rng.i(0, 29)]; let x = [f64::from(p[0]) + 0.51, f64::from(p[1]) + 0.47, f64::from(p[2]) + 0.53]; if (mm.wind(x) - f64::from(u8::from(want.at(p)))).abs() > 0.01 { wr += 1; } }
-                        if wr > 0 { bads.push(format!("MEMBERSHIP {wr}")); } } }
+                        if wr > 0 { bads.push(format!("MEMBERSHIP {wr}")); }
+                        let ov = covers(&mm, ax, f64::from(c), 0., f64::from(G as i32), 0.5);
+                        if ov > 1 { bads.push(format!("OVERLAP {ov} faces cover one place of the opened plane")); } } }
                     if mode & 4 == 4 { match step(&k) { Err(e) => bads.push(format!("STEP {e}")), Ok(z) => match volume(&z) { Ok((v, _)) if (v - vol).abs() < 1e-5 => {} o => bads.push(format!("STEPVOL {o:?}")) } } }
                     if bads.is_empty() { format!("OK risen{} {refr}", u8::from(risen)) } else { format!("BAD {refr} {}", short(&bads.join(" | "))) }
                 }
@@ -380,4 +422,224 @@ fn vox(seed: u64, n: usize, mode: u64) {
         }
     }
     tab.show();
+}
+
+fn posed(b: &B) -> Result<B, String> {
+    use geom_core::{RigidMotion, UnitVec3, Vec3};
+    let turn = |b: &B, u, a: f64| b.moved_by(&topo::Isometry::Proper(RigidMotion::rotation(u, a).unwrap()), Tol::witness()).map_err(|e| cut(&format!("{e:?}"), 200));
+    let b = turn(b, UnitVec3::exact_z(), 0.7)?;
+    let b = turn(&b, UnitVec3::exact_x(), 1.1)?;
+    b.moved_by(&topo::Isometry::Proper(RigidMotion::translation(Vec3::new(10., -10., 10.)).unwrap()), Tol::witness()).map_err(|e| cut(&format!("{e:?}"), 200))
+}
+
+fn more() {
+    let rng = &mut Rng(11);
+    use core::f64::consts::PI;
+    // Counterbores whose shoulder is narrower than the wall is thick.
+    for (w, t) in [(5., 2.), (3., 2.), (2.01, 2.), (2., 2.), (1.99, 2.), (1.5, 2.), (1., 2.), (0.5, 2.), (0.5, 1.), (1.5, 1.)] {
+        for via in [false, true] {
+            let r = 5.; let rr = r + w;
+            let b = less(&blk([0., 0., 0.], [60., 40., 30.]), &rod(30., 20., r, (-5., 35.))).and_then(|b| less(&b, &rod(30., 20., rr, (20., 40.))));
+            let b = if via { b.and_then(|b| step(&b)) } else { b };
+            let b = match b { Ok(b) => b, Err(e) => { println!("counterbore {w}: operand {e}"); continue } };
+            let f = faces_at(&b, [30. + r + w / 2., 20., 20.]);
+            let hol = (60. - 2. * t) * (40. - 2. * t) * (30. - 2. * t) - PI * (rr + t).powi(2) * (10. - t) - PI * (r + t).powi(2) * (20. - t);
+            let want = 72_000. - PI * r * r * 20. - PI * rr * rr * 10. - hol;
+            match open(&b, &f, t) { Err(e) => println!("counterbore shoulder {w}, t {t}, step {via}: REFUSED {e}"),
+                Ok(k) => { let c = mesh_of(&k, 1e-5).map(|m| covers(&m, 2, 20., 0., 60., 0.25));
+                    println!("counterbore shoulder {w}, t {t}, step {via}: faces over one place {c:?} {}", judge(&k, Some(want), None, rng, 1e-5, 0)); } }
+        }
+    }
+    // Several designated faces on one plane: a turned part's caps and steps, each order.
+    let cup = [(0., 0.), (20., 0.), (20., 30.), (0., 30.)];
+    let tube = [(8., 0.), (20., 0.), (20., 30.), (8., 30.)];
+    let step_ = [(0., 0.), (20., 0.), (20., 10.), (10., 10.), (10., 30.), (0., 30.)];
+    let flange = [(5., 0.), (20., 0.), (20., 10.), (10., 10.), (10., 30.), (5., 30.)];
+    for (what, o, y) in [("cup", &cup[..], 30.), ("tube", &tube[..], 30.), ("shaft step", &step_[..], 10.), ("flange step", &flange[..], 10.)] {
+        for via in [false, true] {
+            let b = turned(o, Revolution::Full);
+            let b = if via { match step(&b) { Ok(b) => b, Err(e) => { println!("{what}: {e}"); continue } } } else { b };
+            let f: Vec<FaceKey> = b.faces().map(|(f, _)| f).filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Plane { frame }) if (frame.origin().y / MM - y).abs() < 1e-6 && frame.axis().y.abs() > 0.9)).collect();
+            let mut back = f.clone(); back.reverse();
+            for g in [f, back] { for t in [1., 2.] {
+                println!("{what}, {} faces, step {via}, t {t}: {}", g.len(), match open(&b, &g, t) { Ok(k) => judge(&k, None, None, rng, 1e-5, 0), Err(e) => format!("REFUSED {e}") });
+            } }
+        }
+    }
+    // Both undersides of a T, natively and read back.
+    let tee = [(20., -30.), (40., -30.), (40., 0.), (60., 0.), (60., 15.), (0., 15.), (0., 0.), (20., 0.)];
+    let cross_ = [(20., 0.), (40., 0.), (40., 20.), (60., 20.), (60., 40.), (40., 40.), (40., 60.), (20., 60.), (20., 40.), (0., 40.), (0., 20.), (20., 20.)];
+    for via in [false, true] { for t in [1., 2.] {
+        println!("{}", prism_case(&format!("T both, step {via}, t {t}"), &tee, &[2, 6], t, 20., via, rng));
+        println!("{}", prism_case(&format!("T one, step {via}, t {t}"), &tee, &[2], t, 20., via, rng));
+        println!("{}", prism_case(&format!("cross, two arms, step {via}, t {t}"), &cross_, &[4, 10], t, 20., via, rng));
+        println!("{}", prism_case(&format!("cross, one side twice, step {via}, t {t}"), &cross_, &[4, 8], t, 20., via, rng));
+    } }
+    // A plate with a hole through it and a wall that rises at its edge.
+    for d in [12., 5., 3.9, 3., 2.5] { for via in [false, true] { for t in [1., 2.] {
+        let b = with(&blk([0., 0., 0.], [60., 40., 10.]), &blk([0., 0., 0.], [15., 40., 30.])).and_then(|b| less(&b, &rod(15. + d + 4., 20., 4., (-5., 15.))));
+        let b = if via { b.and_then(|b| step(&b)) } else { b };
+        let b = match b { Ok(b) => b, Err(e) => { println!("operand {e}"); continue } };
+        let f = faces_at(&b, [55., 5., 10.]);
+        let hol = (60. - 2. * t) * (40. - 2. * t) * (10. - t) + (15. - 2. * t) * (40. - 2. * t) * (20. - t) - PI * f64::powi(4. + t, 2) * (10. - t);
+        let want = 24_000. + 12_000. - PI * 160. - hol;
+        println!("plate, hole {d} from the wall, step {via}, t {t}: {}", match open(&b, &f, t) { Ok(k) => { let c = mesh_of(&k, 1e-5).map(|m| covers(&m, 2, 10., 0., 60., 0.25)); format!("over one place {c:?} {}", judge(&k, Some(want), None, rng, 1e-5, 0)) } Err(e) => format!("REFUSED {e}") });
+    } } }
+}
+
+#[derive(Clone)]
+enum S { Disc((f64, f64), f64), Poly(Vec<(f64, f64)>) }
+impl S {
+    fn moved(&self, t: f64) -> S { match self { S::Disc(c, r) => S::Disc(*c, r - t), S::Poly(o) => S::Poly(moved(o, &vec![t; o.len()])) } }
+    /// The span at height `y`.
+    fn at(&self, y: f64) -> Option<(f64, f64)> { match self {
+        S::Disc(c, r) => { let h = r * r - (y - c.1).powi(2); (h > 0. && *r > 0.).then(|| (c.0 - h.sqrt(), c.0 + h.sqrt())) }
+        S::Poly(o) => { let n = o.len(); let mut x: Vec<f64> = (0..n).filter_map(|i| { let (a, b) = (o[i], o[(i + 1) % n]); ((a.1 > y) != (b.1 > y)).then(|| (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0) }).collect(); x.sort_by(f64::total_cmp); (x.len() == 2).then(|| (x[0], x[1])) } } }
+    fn has(&self, p: (f64, f64)) -> bool { self.at(p.1).is_some_and(|(a, b)| a < p.0 && p.0 < b) }
+    fn body(&self, z: (f64, f64)) -> B { match self { S::Disc(c, r) => rod(c.0, c.1, *r, z), S::Poly(o) => poly(o, z) } }
+}
+fn union_area(s: &[S]) -> f64 {
+    let n = 40_000; let (lo, hi) = (-60., 120.); let h = (hi - lo) / n as f64; let mut a = 0.;
+    for i in 0..n { let y = lo + (i as f64 + 0.5) * h; let mut v: Vec<_> = s.iter().filter_map(|s| s.at(y)).collect(); v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut e = f64::MIN; for (p, q) in v { a += (q - p.max(e)).max(0.) * h; e = e.max(q); } }
+    a
+}
+/// A plate with convex bosses through its rim or on it, the plate opened at its top.
+fn bosses(seed: u64, n: usize, mode: u64) {
+    let mut rng = Rng(seed); let mut tab = Tab(BTreeMap::new()); let mut done = 0;
+    while done < n {
+        let plate = if rng.f() < 0.5 { S::Poly(vec![(0., 0.), (60., 0.), (60., 40.), (0., 40.)]) } else { S::Disc((30., 20.), rng.r(18., 28.)) };
+        let k = rng.i(1, 3); let mut f = Vec::new();
+        for _ in 0..k { let c = (rng.r(0., 60.), rng.r(-3., 43.));
+            f.push(if rng.f() < 0.6 { S::Disc(c, rng.r(6., 14.)) } else { let (a, w, h) = (rng.r(0., 1.57), rng.r(5., 14.), rng.r(5., 14.)); let (s, q) = a.sin_cos();
+                S::Poly([(-w, -h), (w, -h), (w, h), (-w, h)].iter().map(|&(x, y)| (c.0 + x * q - y * s, c.1 + x * s + y * q)).collect()) }); }
+        let t = [0.5, 1., 2., rng.r(0.3, 3.)][rng.i(0, 3) as usize];
+        let (h, top) = (12., 30.);
+        let mut b = plate.body((0., h)); let mut bad = false;
+        for x in &f { match with(&b, &x.body((0., top))) { Ok(c) => b = c, Err(_) => { bad = true; break } } }
+        if bad { continue; }
+        // a place on the plate's top clear of the bosses
+        let mut at = None; for _ in 0..200 { let p = (rng.r(0., 60.), rng.r(0., 40.)); if plate.has(p) && !f.iter().any(|x| x.has(p)) { at = Some(p); break; } }
+        let Some(at) = at else { continue };
+        let b = if mode & 1 == 1 { match step(&b) { Ok(b) => b, Err(e) => { tab.add(&format!("operand {}", short(&e)), ""); continue } } } else { b };
+        let Ok(m) = mesh_of(&b, 1e-5) else { tab.add("operand does not mesh", ""); continue };
+        let tops: Vec<FaceKey> = { let mut v: Vec<_> = m.tri.iter().filter(|t| t.1.iter().all(|p| (p[2] - h).abs() < 1e-7)).map(|t| t.0).collect(); v.sort(); v.dedup(); v };
+        if tops.len() != 1 { tab.add("the top is more than one face", ""); continue; }
+        done += 1;
+        let ex = format!("t {t} plate {} bosses {}", show(&plate), f.iter().map(show).collect::<Vec<_>>().join(" "));
+        let _ = at;
+        match open(&b, &tops, t) {
+            Err(e) => tab.add(&format!("REFUSED {}", short(&e)), &ex),
+            Ok(c) => {
+                let pt = plate.moved(t); let ft: Vec<S> = f.iter().map(|x| x.moved(t)).collect();
+                let mut all = vec![plate.clone()]; all.extend(f.iter().cloned()); let mut low = vec![pt.clone()]; low.extend(ft.iter().cloned());
+                let want = union_area(&all) * h + union_area(&f) * (top - h) - union_area(&low) * (h - t) - union_area(&ft) * (top - t - h);
+                let mem = |p: P3| { let q = (p[0], p[1]); let z = p[2];
+                    let inn = if z < h { z > 0. && all.iter().any(|x| x.has(q)) } else { z < top && f.iter().any(|x| x.has(q)) };
+                    let hol = if z < h { z > t && low.iter().any(|x| x.has(q)) } else { z < top - t && ft.iter().any(|x| x.has(q)) };
+                    inn && !hol };
+                let mut r = judge(&c, None, Some((&mem, [[-15., -20., -1.], [75., 60., 31.]])), &mut rng, 2e-5, 1500);
+                if let Ok((v, _)) = volume(&c) { if (v - want).abs() > 2e-5 * want { r = format!("BAD VOL {v} want {want} {r}"); } }
+                if let Ok(m) = mesh_of(&c, 2e-5) { let k = covers(&m, 2, h, -20., 80., 0.4); if k > 1 { r = format!("BAD OVERLAP {k} faces over one place {r}"); } }
+                if mode & 2 == 2 { match step(&c) { Err(e) => r = format!("BAD STEP {e} {r}"), Ok(z) => if let (Ok((a, _)), Ok((b, _))) = (volume(&z), volume(&c)) { if (a - b).abs() > 1e-5 * b { r = format!("BAD STEPVOL {a} {b}"); } } } }
+                tab.add(&if r.starts_with("ok") { "OK".to_string() } else { cut(&short(&r), 200) }, &format!("{ex} :: {}", cut(&r, 400)));
+            }
+        }
+    }
+    tab.show();
+}
+fn show(s: &S) -> String { match s { S::Disc(c, r) => format!("disc({:.4},{:.4};{:.4})", c.0, c.1, r), S::Poly(o) => format!("poly{:?}", o.iter().map(|p| ((p.0 * 1e4).round() / 1e4, (p.1 * 1e4).round() / 1e4)).collect::<Vec<_>>()) } }
+
+/// Part turns of a stepped outline, opened at a round wall or a step.
+fn wedges(seed: u64, n: usize, mode: u64) {
+    let mut rng = Rng(seed); let mut tab = Tab(BTreeMap::new()); let mut done = 0;
+    while done < n {
+        let k = rng.i(2, 4) as usize; let bore = if rng.f() < 0.5 { 0. } else { rng.r(3., 8.) };
+        let mut o = vec![(bore, 0.)]; let mut y = 0.; let mut last = 0.;
+        for _ in 0..k { let mut r = rng.r(bore + 8., 30.); while (r - last).abs() < 1. { r = rng.r(bore + 8., 30.); } o.push((r, y)); y += if mode & 4 == 4 { rng.r(0.5, 6.) } else { rng.r(6., 14.) }; o.push((r, y)); last = r; }
+        o.push((bore, y)); let nn = o.len();
+        let t = [0.5, 1., 2., rng.r(0.3, 2.5)][rng.i(0, 3) as usize]; let th = rng.r(0.8, 3.14);
+        let s = rng.i(1, nn as i32 - 3) as usize;
+        let d: Vec<f64> = (0..nn).map(|i| if i == s || (i == nn - 1 && bore == 0.) { 0. } else { t }).collect();
+        let hh = moved(&o, &d); if !hollow_ok(&o, &hh) { continue; }
+        let b = match quiet(|| turned(&o, Revolution::Partial(th))) { Ok(b) => b, Err(e) => { tab.add(&format!("operand {}", short(&e)), ""); continue } };
+        let b = if mode & 1 == 1 { match step(&b) { Ok(b) => b, Err(e) => { tab.add(&format!("operand {}", short(&e)), ""); continue } } } else { b };
+        done += 1;
+        let ex = format!("{o:?} turn {th} side {s} t {t}");
+        let want_face = side_mid(&o, s); let flat = (o[s].1 - o[(s + 1) % nn].1).abs() < 1e-9;
+        let f: Vec<FaceKey> = b.faces().map(|(f, _)| f).filter(|&f| match b.face_surface(f) {
+            Ok(geom::Surface::Cylinder { radius, .. }) if !flat => (radius.get() / MM - want_face.0).abs() < 1e-7,
+            Ok(geom::Surface::Plane { frame }) if flat => frame.axis().y.abs() > 0.9 && (frame.origin().y / MM - want_face.1).abs() < 1e-7,
+            _ => false }).collect();
+        if f.is_empty() { tab.add("no face", &ex); continue; }
+        match open(&b, &f, t) {
+            Err(e) => tab.add(&format!("REFUSED flat{} {}", u8::from(flat), short(&e)), &ex),
+            Ok(c) => {
+                // which way the turn goes is read off the operand's own mesh
+                let m = mesh_of(&b, 1e-5).unwrap(); let (mut lo, mut hi) = (0f64, 0f64);
+                for q in &m.tri { for p in q.1 { if p[0].hypot(p[2]) > 1e-3 { let a = p[2].atan2(p[0]); lo = lo.min(a); hi = hi.max(a); } } }
+                let sg = if hi > -lo { 1. } else { -1. };
+                let hol = |p: P3| { let r = p[0].hypot(p[2]); let z = p[2] * sg; inside(&hh, (r, p[1])) && z > t && p[0] * th.sin() - z * th.cos() > t };
+                let mem = |p: P3| { let r = p[0].hypot(p[2]); let a = (p[2] * sg).atan2(p[0]); inside(&o, (r, p[1])) && a > 0. && a < th && !hol(p) };
+                let mut r = judge(&c, None, Some((&mem, [[-31., -1., -31.], [31., y + 1., 31.]])), &mut rng, 2e-5, 2500);
+                let high = |o: &[(f64, f64)], r: f64| { let nn = o.len(); let mut y: Vec<f64> = (0..nn).filter_map(|i| { let (a, b) = (o[i], o[(i + 1) % nn]); ((a.0 > r) != (b.0 > r)).then(|| (b.1 - a.1) * (r - a.0) / (b.0 - a.0) + a.1) }).collect(); y.sort_by(f64::total_cmp); y.chunks(2).map(|c| c[1] - c[0]).sum::<f64>() };
+                let nn2 = 300_000; let h = 31. / nn2 as f64; let mut want = 0.;
+                for i in 0..nn2 { let r = (i as f64 + 0.5) * h; want += th * r * high(&o, r) * h; let g = th - 2. * (t / r).min(1.).asin(); if r > t && g > 0. { want -= g * r * high(&hh, r) * h; } }
+                if let Ok((v, _)) = volume(&c) { if (v - want).abs() > 1e-4 * want { r = format!("BAD VOL {v} want {want} {r}"); } }
+                if mode & 2 == 2 { match step(&c) { Err(e) => r = format!("BAD STEP {e} {r}"), Ok(z) => if let (Ok((a, _)), Ok((b, _))) = (volume(&z), volume(&c)) { if (a - b).abs() > 1e-5 * b { r = format!("BAD STEPVOL {a} {b}"); } } } }
+                tab.add(&if r.starts_with("ok") { format!("OK flat{}", u8::from(flat)) } else { cut(&short(&r), 200) }, &format!("{ex} :: {}", cut(&r, 400)));
+            }
+        }
+    }
+    tab.show();
+}
+
+/// What a user does next with an opened part.
+fn usable() {
+    let rng = &mut Rng(5);
+    let ell = [(0., 0.), (40., 0.), (40., 15.), (15., 15.), (15., 40.), (0., 40.)];
+    let chan = [(0., 0.), (60., 0.), (60., 40.), (45., 40.), (45., 15.), (15., 15.), (15., 40.), (0., 40.)];
+    let pocket = less(&blk([0., 0., 0.], [60., 40., 30.]), &blk([20., 10., 10.], [40., 30., 40.])).unwrap();
+    let mut arm = Ok(blk([0., 0., 0.], [60., 40., 10.])); let d = 1.;
+    for (p, q) in [([40., d, 5.], [50., 30., 30.]), ([40., d, 20.], [80., 30., 30.]), ([70., d, 2.], [80., 30., 30.]), ([55., d, 2.], [80., 30., 8.])] { arm = arm.and_then(|b| with(&b, &blk(p, q))); }
+    let cases = [("L", poly(&ell, (0., 20.)), [30., 15., 10.]), ("channel", poly(&chan, (0., 20.)), [30., 15., 10.]), ("pocket", pocket, [30., 20., 10.]), ("near arm", arm.unwrap(), [5., 5., 10.])];
+    for (what, b, at) in &cases {
+        for t in [1., 2.] {
+            let f = faces_at(b, *at);
+            let k = match open(b, &f, t) { Ok(k) => k, Err(e) => { println!("{what} t {t}: REFUSED {e}"); continue } };
+            let v = volume(&k).unwrap().0;
+            println!("{what} t {t}: {}", judge(&k, None, None, rng, 1e-5, 0));
+            // posed first, then opened; and opened, then posed
+            match posed(&k) { Ok(p) => println!("   moved after: {} (was {v})", judge(&p, None, None, rng, 1e-5, 0)), Err(e) => println!("   moved after: {e}") }
+            match posed(b) { Ok(p) => { let ks: Vec<FaceKey> = b.faces().map(|(f, _)| f).zip(p.faces().map(|(f, _)| f)).filter(|(a, _)| f.contains(a)).map(|(_, c)| c).collect();
+                match open(&p, &ks, t) { Ok(c) => println!("   moved before: {} (was {v})", judge(&c, None, None, rng, 1e-5, 0)), Err(e) => println!("   moved before: REFUSED {e}") } } Err(e) => println!("   {e}") }
+            // a box through the rim, near the crossing
+            let near = match *what { "L" => [15., 15., 2.], "channel" => [15., 15., 2.], "pocket" => [20., 10., 10.], _ => [45., 1., 10.] };
+            let tool = blk([near[0] - 3.3, near[1] - 3.1, near[2] - 3.7], [near[0] + 3.9, near[1] + 3.7, near[2] + 4.1]);
+            let (cutb, both, join) = (less(&k, &tool), topo::intersect(&k, &tool, Tol::witness()).map_err(|e| cut(&format!("{e:?}"), 160)), with(&k, &tool));
+            let vv = |r: &Result<B, String>| r.as_ref().map_err(Clone::clone).and_then(|b| volume(b).map(|v| v.0));
+            let iv = both.and_then(|r| r.body().map(|b| Body::clone(&b.body)).ok_or_else(|| "none".to_string())).and_then(|b| quiet(|| finished("i", b, Tol::witness()))).and_then(|b| volume(&b).map(|v| v.0));
+            let tv = volume(&tool).unwrap().0;
+            println!("   cut {:?} meet {:?} sum-off {:?} join-off {:?}", vv(&cutb), iv, vv(&cutb).ok().zip(iv.clone().ok()).map(|(a, c)| a + c - v), vv(&join).map(|j| iv.clone().map(|c| j - (v + tv - c))));
+            if let Ok(c) = &cutb { println!("   cut body: {}", judge(c, None, None, rng, 1e-5, 0)); }
+            // round each edge that ends the rim
+            let mut ok = 0; let mut no: BTreeMap<String, usize> = BTreeMap::new();
+            for (e, _) in k.edges() { match quiet(|| sweep::blend::fillet_edges(&k, &[e], 0.3 * MM, Tol::witness())) {
+                Ok(Ok(r)) => match quiet(|| finished("r", Body::clone(&r.body), Tol::witness())) { Ok(r) if mesh_of(&r, 1e-5).is_ok() => ok += 1, Ok(_) => *no.entry("no mesh".into()).or_default() += 1, Err(e) => *no.entry(short(&e)).or_default() += 1 },
+                Ok(Err(e)) => *no.entry(cut(&short(&format!("{e:?}")), 90)).or_default() += 1, Err(e) => *no.entry(short(&e)).or_default() += 1 } }
+            println!("   rounds: {ok} edges round, not: {no:?}");
+            println!("   shelled again at 0.2: {}", match open(&k, &[], 0.2) { Ok(c) => judge(&c, None, None, rng, 1e-5, 0), Err(e) => format!("REFUSED {e}") });
+        }
+    }
+}
+
+fn timed() {
+    let ell = poly(&[(0., 0.), (40., 0.), (40., 15.), (15., 15.), (15., 40.), (0., 40.)], (0., 20.));
+    let bx = blk([0., 0., 0.], [40., 30., 20.]);
+    let holed = less(&blk([0., 0., 0.], [60., 40., 20.]), &rod(30., 20., 6., (-5., 25.))).unwrap();
+    for (what, b, at) in [("box", &bx, [20., 15., 20.]), ("holed top", &holed, [5., 5., 20.]), ("L at its foot's end", &ell, [40., 7., 10.]), ("L inner", &ell, [30., 15., 10.])] {
+        let f = faces_at(b, at); let mut v = Vec::new(); let mut r = String::new();
+        for _ in 0..60 { let s = std::time::Instant::now(); let k = open(b, &f, 2.); v.push(s.elapsed().as_secs_f64() * 1e3); r = match k { Ok(_) => "ok".into(), Err(e) => cut(&e, 60) }; }
+        v.sort_by(f64::total_cmp); println!("{what}: median {:.3} ms, least {:.3} ms ({r})", v[30], v[0]);
+    }
 }
