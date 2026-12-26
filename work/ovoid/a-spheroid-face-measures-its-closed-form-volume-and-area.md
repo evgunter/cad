@@ -7,6 +7,7 @@ opened: 2026-11-22
 priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
+branch: ovoid/spheroid-measure
 ---
 
 
@@ -49,3 +50,14 @@ certifies at `Sym`, **stop and report**.
   Difficulty **M**.
 
 - 2026-12-26 — **P0, and ahead of the bodies at rest.** Tier 3's check 7 reads each solid's volume from its faces, and a face that no door measures is `VolumeUncomputable`. So a spheroid body is not at rest until this unit is in, and it goes first, on faces made by test support.
+- 2026-12-26 — **The check first, answered.** `Real` has an arctangent and
+  an arcsine at every scalar and no logarithm, so the prolate form has an
+  enclosure and the oblate one has none. The area is read by neither: by one
+  form at every pair of radii (`props::curved::spheroid`'s `mean_stretch`),
+  of roots and rational steps with its cut series' remainder bounded
+  (`Real::left_out`), which divides by nothing that vanishes at equal radii.
+  It is enclosed at `Interval` and at `Sym` over it, and a `Dual` carries its
+  derivative through equal radii. The quadrature lane is not used.
+- 2026-12-26 — The revolve's own bodies, the lily-shaped meridian against
+  Pappus among them, wait on the revolve and go to the lane that lands last.
+  Here the bodies are spheres' stretched by test support.

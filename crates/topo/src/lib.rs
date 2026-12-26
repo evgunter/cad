@@ -891,8 +891,6 @@ pub mod test_support {
         barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
         barrel_solid_windowed, barrel_volume, straight_barrel,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
@@ -910,6 +908,8 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -1538,9 +1538,11 @@ pub mod test_support {
     /// # Errors
     ///
     /// The door's refusal, as text, or a tolerance that forms no band.
-    pub fn measure_to(
-        body: &Body<f64>,
-        settle: crate::Settle<f64>,
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+    // bracket; the bound carries the body to `props::measure_to`, which reads it
+    pub fn measure_to<T: crate::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        settle: crate::Settle<T>,
         tol: geom_core::Tol,
     ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
