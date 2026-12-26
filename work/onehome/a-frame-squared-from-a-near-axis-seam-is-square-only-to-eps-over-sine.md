@@ -46,3 +46,13 @@ threshold to an exact Gram test. PR 9006 squares the seam as
 width (`mint_rows::the_squaring_mints_store_a_rotation_at_every_width`),
 which the 400ε case above would fail. Whether that closes this row is for
 ONEHOME to judge on a re-measure of its table.
+
+## Read 2026-12-26 (nothing run)
+
+Is the one-pass difference form still what a point scalar takes? No.
+`square_part` in `crates/geom-core/src/linalg/rigid_motion.rs` is posed as
+`a × (x × a)` at a point scalar, and `Axes::squared`, `squared_about`,
+`seamed` and `aimed` all reach it through `Axes::seamed_about`. The
+`x − a(a·x)` form is kept only at an enclosure scalar. So the `ε / sin`
+growth in the table has no source left in these mints; the table itself is
+not re-measured. Next step: re-measure the −0.999999 row, and close on it.
