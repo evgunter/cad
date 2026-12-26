@@ -102,7 +102,7 @@ pub(crate) use role::{
 pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{
-    edge_line, fragment_tail_start, joined_lines, name_free_seg, side_line, wrapped_edge,
+    edge_line, fragment_tail_start, lines_of_side, name_free_seg, side_line, wrapped_edge,
 };
 pub use select::{
     NamePat, OpGroup, SegPat, SegTag, Selector, Side, TagPat, one_body, select, select_member,

@@ -261,7 +261,9 @@ author wrote one thing, the loop, and the body says what is in it.
   several sides on one carrier is said by all of them, as a set in name
   order, since nobody wrote an order. A side whose edge an operation joined
   from several is said by each of those (N3), so joining them renames no
-  wall that stood over them all. Two corners between the same edges in the
+  wall that stood over them all. A corner cites a joined side as joined, since
+  no record says which of the edges came to the corner's end of it, so joining
+  a side renames the corner at each of its ends. Two corners between the same edges in the
   same order are a tie, and so are the two halves that a circle is swept as.
   *Not yet:* a mirror turns the walk round and marks no name, so on a loop of
   two sides each corner's name is the other's on the mirrored face
@@ -679,7 +681,9 @@ from, to }`, a recorded edit: with a body it rewrites that body's
 selections, and without one the names no selection holds. Nothing
 rebinds automatically. The wall over a side of a face's own loop (N1) is
 offered the walls over the other parts of that side's edge, so a selection
-made before the side was divided is offered what it became.
+made before the side was divided is offered what it became. What stands over
+a corner of one is offered likewise, where each of its two sides shares a line
+with the old corner's.
 
 ## N6 — A cell's construction is read from the document
 

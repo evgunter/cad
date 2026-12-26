@@ -2292,7 +2292,7 @@ pub fn face_loop_fault_tag(fault: &pncad::document::FaceLoopFault) -> &'static s
         F::Unfollowed => "unfollowed",
         F::Curve { .. } => "curve",
         F::Unread(_) => "unread",
-        F::Joint(_) => "joint",
+        F::Joint { .. } => "joint",
         F::Winding(_) => "winding",
         F::AllCusps => "all_cusps",
         F::AnotherWalk => "another_walk",

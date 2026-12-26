@@ -629,14 +629,19 @@ fn line_through(name: &NameRef, cuts: bool) -> NameRef {
     line.unwrap_or_else(|| name.clone())
 }
 
-/// **The lines that the line `line` joined** (N3), each as it would be
+/// **The lines that a side of a face's own loop is on**, `line` being its
+/// [`side_line`]: those that an operation joined it out of (N3), or itself.
+pub(crate) fn lines_of_side(line: &NameRef) -> Vec<NameRef> {
+    joined_lines(line).unwrap_or_else(|| vec![line.clone()])
+}
+
+/// The lines that the line `line` joined (N3), each as it would be
 /// spelled there alone: for an edge that an operation merged from several,
 /// those, under every wrapper that `line` has over the set
 /// ([`wrapped_edge`]). `None` for a line of one edge.
 ///
-/// `line` is a [`side_line`], and so is each. Iterative, as [`edge_line`]
-/// is.
-pub(crate) fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
+/// `line` is a [`side_line`], and so is each. Iterative, as it is.
+fn joined_lines(line: &NameRef) -> Option<Vec<NameRef>> {
     let mut wrappers: Vec<&NameRef> = Vec::new();
     let mut at = line;
     let set = loop {
@@ -795,7 +800,7 @@ pub enum ProfileEdgeRef {
     Edge {
         /// The id of the loop's one step.
         step: StepId,
-        /// The edge, by its line ([`edge_line`]), and by its ends too
+        /// The edge, by its line ([`side_line`]), and by its ends too
         /// where the face holds more of that line.
         edge: NameRef,
     },
@@ -805,7 +810,8 @@ pub enum ProfileEdgeRef {
 /// "Swept walls over a run"): the run of pieces an extrude or a revolve
 /// built one wall over, their locators in authored order, never empty. The
 /// sides of a face's own loop have no authored order: they are a set, in
-/// name order ([`PieceRun::ordered`]).
+/// name order ([`PieceRun::ordered`]). A wall is over one loop, which is
+/// drawn or a face's, so no run holds pieces of both kinds.
 ///
 /// A one-piece run is spelled as that one locator, on the wire and in
 /// words, so a name minted before runs existed reads back unchanged; a
@@ -839,14 +845,15 @@ impl PieceRun {
     /// name order, each once, and one of authored pieces as it is.
     #[must_use]
     pub(crate) fn ordered(mut self) -> Self {
-        if matches!(self.0.as_slice(), [ProfileEdgeRef::Edge { .. }, ..]) {
+        let side = |piece: &ProfileEdgeRef| matches!(piece, ProfileEdgeRef::Edge { .. });
+        if self.0.iter().all(side) {
             self.0.sort();
             self.0.dedup();
         }
         self
     }
 
-    /// The pieces, in authored order.
+    /// The pieces, in authored order, and a face's own sides in name order.
     #[must_use]
     pub fn pieces(&self) -> &[ProfileEdgeRef] {
         &self.0
@@ -967,7 +974,7 @@ pub enum ProfileVertexRef {
         /// The id of the loop's one step.
         step: StepId,
         /// The side that ends here as the face's walk goes, by its line
-        /// ([`edge_line`]).
+        /// ([`side_line`]), one that an operation joined as joined.
         from: NameRef,
         /// The side that starts here, likewise.
         to: NameRef,

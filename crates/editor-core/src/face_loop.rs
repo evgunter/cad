@@ -7,8 +7,9 @@
 //! ([`FaceSide`]).
 
 use crate::doc::Doc;
-use crate::names::{ProfileEdgeRef, ProfileVertexRef};
+use crate::names::{NameRef, ProfileEdgeRef, ProfileVertexRef};
 use crate::pose::PoseDef;
+use crate::spoken::Said;
 use crate::var::VarDef;
 use crate::{OperandSlot, VarId};
 use profile::Step;
@@ -102,7 +103,14 @@ pub enum FaceLoopFault {
     Unread(topo::readback::ReadbackError),
     /// A joint of the loop does not read as a corner, a smooth joint or a
     /// cusp.
-    Joint(topo::LoopJointRefusal),
+    Joint {
+        /// The face's body, whose names the two sides' are.
+        read: VarId,
+        /// The side that arrives at the joint, and the one that leaves it.
+        between: [NameRef; 2],
+        /// Why it does not read.
+        why: topo::LoopJointRefusal,
+    },
     /// Which way a round side turns cannot be told.
     Winding(geom_core::Indeterminate),
     /// Every joint of the loop is a cusp, and a profile's loop starts at
@@ -123,20 +131,86 @@ impl core::fmt::Display for FaceLoopKind {
     }
 }
 
+impl crate::Say for FaceLoopRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
+        crate::say!(
+            f,
+            format_args!("loop {} step 0 ({}): ", self.loop_, self.of),
+            Said(&self.fault, by)
+        )
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
 impl core::fmt::Display for FaceLoopRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "loop {} step 0 ({}): {}",
-            self.loop_, self.of, self.fault
-        )
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
 impl core::error::Error for FaceLoopRefusal {}
 
-impl core::fmt::Display for FaceLoopFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+/// What a joint that does not read is, between the sides `a` and `b` of the
+/// loop, and the way on.
+fn say_joint(
+    f: &mut crate::Sentence,
+    (a, b): (crate::SaidName<'_>, crate::SaidName<'_>),
+    why: &topo::LoopJointRefusal,
+) -> &'static str {
+    use topo::LoopJointRefusal as J;
+    let clearly = "take a loop whose sides meet clearly at a corner or clearly smoothly";
+    let corner = |f: &mut crate::Sentence, a, b| {
+        let _ = crate::say!(f, "where ", a, " meets ", b, ", ");
+    };
+    match *why {
+        J::Valence { valence, .. } if valence > 3 => {
+            corner(f, a, b);
+            let _ = f.write_str(
+                "another edge, often a fillet's, ends at that corner, so how the loop turns does \
+                 not read",
+            );
+            "draw this loop's sides, or draw on the body before that edge was made"
+        }
+        J::Valence { valence, .. } => {
+            corner(f, a, b);
+            let _ = write!(
+                f,
+                "the body has {valence} edges and not 3, so no edge between the two walls says \
+                 whether the loop turns"
+            );
+            "draw this loop's sides"
+        }
+        J::PassedTwice { .. } => {
+            let _ = crate::say!(f, "the loop runs along ", a, " both ways");
+            "take a loop that runs along each of its sides once"
+        }
+        J::Undecided { class, .. } => {
+            corner(f, a, b);
+            let _ = f.write_str(match class {
+                geom_brep::WedgeClass::End { .. } => {
+                    "the two walls close on each other, in a cusp or a slit"
+                }
+                geom_brep::WedgeClass::Lamina => "the two walls lie on each other",
+                geom_brep::WedgeClass::Crease
+                | geom_brep::WedgeClass::Seam { .. }
+                | geom_brep::WedgeClass::Mixed(_)
+                | geom_brep::WedgeClass::InBand(_) => {
+                    "the two walls meet neither clearly at a crease nor clearly smoothly"
+                }
+            });
+            clearly
+        }
+        J::Unread { .. } => {
+            corner(f, a, b);
+            let _ = f.write_str("the edge between the two walls has no curve or no reach to read");
+            clearly
+        }
+        J::NoFace { .. } => unreachable!("the loop was read off the face"),
+    }
+}
+
+impl crate::Say for FaceLoopFault {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
         let recourse = match self {
             Self::NotOnAFace => {
@@ -191,10 +265,13 @@ impl core::fmt::Display for FaceLoopFault {
                 write!(f, "a side's curve cannot be read back: {why}")?;
                 "rebuild the body the face is on"
             }
-            Self::Joint(why) => {
-                write!(f, "a joint of the loop does not read: {why}")?;
-                "take a loop whose sides meet two by two, each pair clearly at a corner or \
-                 clearly smoothly"
+            Self::Joint {
+                read,
+                between: [a, b],
+                why,
+            } => {
+                let by = by.through(*read);
+                say_joint(f, (by.name(a), by.name(b)), why)
             }
             Self::Winding(why) => {
                 write!(
@@ -216,6 +293,13 @@ impl core::fmt::Display for FaceLoopFault {
             }
         };
         write!(f, ". {}", Recourse(recourse))
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for FaceLoopFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 

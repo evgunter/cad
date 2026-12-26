@@ -1782,7 +1782,7 @@ impl crate::Say for ProgramRefusal {
                  inside the braces, or read another value"
             ),
             Self::NotAPath(fault) => write!(f, "{fault}"),
-            Self::FaceLoop(refusal) => write!(f, "{refusal}"),
+            Self::FaceLoop(refusal) => say!(f, crate::spoken::Said(refusal, by)),
         }
     }
 }
@@ -2585,7 +2585,7 @@ impl LoopEntry {
     }
 
     /// **Whether a step of this entry reads a trace**
-    /// ([`ProfileProgram::reads_a_trace`]).
+    /// ([`ProfileProgram::reads_a_face`]).
     #[must_use]
     pub fn reads_a_trace(&self) -> bool {
         match self {
@@ -2596,7 +2596,7 @@ impl LoopEntry {
     }
 
     /// **Whether a step of this entry lowers against the pen**
-    /// ([`ProfileProgram::runs_from_the_pen`]).
+    /// ([`ProfileProgram::resolves_in_an_evaluation`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         match self {
@@ -3235,13 +3235,13 @@ impl LoopProgram {
     }
 
     /// **Whether a step of this loop reads a trace**
-    /// ([`ProfileProgram::reads_a_trace`]).
+    /// ([`ProfileProgram::reads_a_face`]).
     fn reads_a_trace(&self) -> bool {
         self.any_step(crate::trace::step_reads_a_trace)
     }
 
     /// **Whether a step of this loop lowers against the pen**
-    /// ([`ProfileProgram::runs_from_the_pen`]).
+    /// ([`ProfileProgram::resolves_in_an_evaluation`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         self.any_step(crate::trace::step_runs_from_the_pen)
@@ -3728,20 +3728,12 @@ impl ProfileProgram {
         out
     }
 
-    /// **Whether a step of this program reads a face's trace**: such a
-    /// program reads the faces it traces at evaluation, and its first
-    /// pass reads them off the nominal document's.
-    #[must_use]
-    pub fn reads_a_trace(&self) -> bool {
-        self.loops.iter().any(LoopEntry::reads_a_trace)
-    }
-
-    /// **Whether this program reads a face's body at evaluation**: a
-    /// trace ([`Self::reads_a_trace`]), or a loop of the face it is drawn
-    /// on ([`FaceLoop`]). Its first pass reads the nominal document's.
+    /// **Whether this program reads a face's body at evaluation**: a step
+    /// of it reads a face's trace, or it holds a loop of the face it is
+    /// drawn on ([`FaceLoop`]). Its first pass reads the nominal document's.
     #[must_use]
     pub fn reads_a_face(&self) -> bool {
-        self.reads_a_trace() || self.holds_a_face_loop()
+        self.loops.iter().any(LoopEntry::reads_a_trace) || self.holds_a_face_loop()
     }
 
     /// Whether it holds a loop of the face it is drawn on.
@@ -3772,23 +3764,17 @@ impl ProfileProgram {
         })
     }
 
-    /// **Whether only an evaluation resolves this program**: one with a
-    /// step that lowers against the pen ([`Self::runs_from_the_pen`]), or
-    /// a loop of a face.
+    /// **Whether only an evaluation resolves this program**: it holds a
+    /// loop of a face, whose body an evaluation reads, or a step of it lowers
+    /// against the pen ([`crate::pen_run`]), whose prefix an evaluation
+    /// replays: one that reads a trace, or ends an arc at a written
+    /// coordinate, which no run does. The doors, which resolve nothing, judge
+    /// only that the profile holds each trace it reads
+    /// ([`ProfileProgram::trace_fault`]) and is drawn on the face whose loop
+    /// it holds.
     #[must_use]
     pub fn resolves_in_an_evaluation(&self) -> bool {
-        self.runs_from_the_pen() || self.holds_a_face_loop()
-    }
-
-    /// **Whether a step of this program lowers against the pen**
-    /// ([`crate::pen_run`]): it reads a trace, or ends an arc at a written
-    /// coordinate, which no run does. Such a program resolves only in an
-    /// evaluation, which replays the prefix; the doors, which resolve
-    /// nothing, judge only that the profile holds each trace it reads
-    /// ([`ProfileProgram::trace_fault`]).
-    #[must_use]
-    pub fn runs_from_the_pen(&self) -> bool {
-        self.loops.iter().any(LoopEntry::runs_from_the_pen)
+        self.loops.iter().any(LoopEntry::runs_from_the_pen) || self.holds_a_face_loop()
     }
 
     /// **Which profile edges one authored step became** (DM8): the
@@ -6086,5 +6072,71 @@ mod partition_tests {
             !partition.denotes(&Referent::Corner(other.start().expect("a drawn piece"))),
             "nor its start the corner"
         );
+    }
+
+    /// **A face's loop that the lane reads apart from the first pass
+    /// refuses**: other sides, or the same in another order. The passes
+    /// read one structure of one document's bodies, so no document is known
+    /// to make them differ, and the maps are written here.
+    #[test]
+    fn a_loop_of_a_face_read_apart_by_the_two_passes_refuses() {
+        use crate::face_loop::{FaceLoopFault, FaceLoopKind, FaceSide};
+        use crate::names::{CapEnd, EntityKind, ProfileVertexRef, RoleSeg, StableName};
+        let step = crate::StepId::new(0, 1);
+        let line = |end| -> crate::names::NameRef {
+            StableName {
+                kind: EntityKind::Edge,
+                node: crate::RecipeNodeId::new(0, 1),
+                path: vec![RoleSeg::Cap(end)],
+            }
+            .into()
+        };
+        let side = |of: CapEnd, before: CapEnd| {
+            let edge = ProfileEdgeRef::Edge {
+                step,
+                edge: line(of),
+            };
+            Some(FaceSide {
+                edge: edge.clone(),
+                corner: ProfileVertexRef::Between {
+                    step,
+                    from: line(before),
+                    to: line(of),
+                },
+                of: vec![edge],
+            })
+        };
+        let (a, b) = (
+            side(CapEnd::Start, CapEnd::End),
+            side(CapEnd::End, CapEnd::Start),
+        );
+        let program = ProfileProgram {
+            loops: vec![
+                super::LoopEntry::OfFace(crate::FaceLoop::Outline),
+                super::LoopEntry::OfFace(crate::FaceLoop::Outline),
+            ],
+            ids: Vec::new(),
+            on: None,
+        };
+        let map = |sides: Vec<Option<FaceSide>>| {
+            let n = sides.len();
+            let mut at = super::WrittenAt::once(vec![1, 1], &[1, 1]);
+            for (lp, sides) in at.loops.iter_mut().zip([vec![a.clone()], sides]) {
+                lp.sides = sides;
+            }
+            at.loops[1].steps = vec![0; n];
+            at
+        };
+        let first = map(vec![a.clone(), b.clone()]);
+        assert_eq!(program.face_loop_walked_apart(&first, &first), None);
+        for lane in [vec![b.clone(), a.clone()], vec![a.clone()], vec![b, None]] {
+            let refusal = program
+                .face_loop_walked_apart(&first, &map(lane))
+                .expect("the lane reads another loop");
+            assert_eq!(
+                (refusal.loop_, refusal.of, refusal.fault),
+                (1, FaceLoopKind::Outline, FaceLoopFault::AnotherWalk)
+            );
+        }
     }
 }
