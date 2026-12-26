@@ -26,6 +26,9 @@ joint (a seam crossed whole) keeps its gap of a whole `u` range.
 `spline_gap_closes` then decides that gap a definite
 `PinMiss::Discontinuity`, i.e. `PcurveMintError::LoopDiscontinuity`,
 where the honest answer is an escalation: the net may close.
+The joint's step is measured on the chart it is given
+(`decision::JointStep`), so the step from the last `u` to the first of
+such a net runs round the whole sheet and reads as the body's gap.
 
 **The `v` channel too (PCERT unit C).** `chart_u_period` and
 `chart_v_period` now share one closure rule, `net_closes`
@@ -42,8 +45,8 @@ admit no other.) The fix below covers `v` with `u`.
 
 **What such a net does past its seam.** A certificate reads a chart that
 closes by this rule in its cover, so a net whose boundary rows agree in
-points and not in weights reaches it. Nothing accepts on that agreement: the
-composite (`geom_core::spline::compose::tensor`) bounds a span on both
+points and not in weights reaches it. The certificate accepts nothing on that
+agreement: the composite (`geom_core::spline::compose::tensor`) bounds a span on both
 sides of every seam its coefficients leave it on, whatever the rows' weights,
 so the bound holds the rows' own distance
 (`pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused`).
@@ -52,6 +55,15 @@ stays in the domain reads its own side and asks no closure. The volume lane
 refuses a face past the seam, and the wedge's stations decide their own
 distance across it. What the missing weight test costs is therefore a
 refusal later than it might be, by a bound and not by name.
+
+**A joint does accept on it.** `decide_plain_joint` folds the step from an
+exit at `u = 1` to an entry at `u = 0` by the period, so it answers that the
+joint closes. On a ring whose last row has other weights than its first, that
+is said across 0.25 m of the model at `v = 0.5`, at `f64` and at an interval,
+at ε 1e-6, 1e-9 and 1.37e-12 (run, PR 11299's review, and the same before that
+PR). A body whose wall is torn so along its seam passes tier 3 and finishes:
+[`a-wall-torn-at-its-seam-by-its-weights-alone-finishes`](../scalar/a-wall-torn-at-its-seam-by-its-weights-alone-finishes.md),
+P0, which takes the weights out of this row.
 
 **Pinned** by `pcurves::net_period_rows::a_seam_a_near_band_offset_apart`
 (`crates/topo/src/pcurves.rs`): a prism net closed in `v` whose last row

@@ -521,13 +521,17 @@ pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decisio
 
 /// Whether `margin` (metres) is definitely positive on `name` — a
 /// [`decide`] whose every other outcome, an escalation included, is
-/// read as "not definitely positive" by a caller with a fallback.
+/// read as "not definitely positive" by a caller with a fallback. So a zero
+/// says no more than an undecided reading does, and at `Sym` no proof of one
+/// is asked ([`Margin::zero_as_read`]); what is undecided is recorded as
+/// [`decide`] records it.
 pub(crate) fn definitely_positive<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: T,
     band: Band,
 ) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(Sign::Positive))
+    let margin = Margin::of(margin).zero_as_read();
+    matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
 /// [`decide`] gated on a definitely positive margin
@@ -1775,60 +1779,50 @@ pub enum ValidationError {
     /// comparand, no new margin: the derived side reuses the flux
     /// lanes' already-length-metered named decides, and on a spline chart
     /// the winding round a point whose clearance is a distance in space
-    /// (`SplineSideRead::Clearance`). Posture inherited
-    /// from check 7: only a DEFINITE disagreement refuses; an
-    /// escalated/degenerate/out-of-inventory derivation is exempt. A spline
-    /// face's side refuses where it is not read, and the other kinds' passes:
-    /// whether it should refuse too is open
-    /// (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+    /// (`CurvedSideRead::Clearance`). Where neither the closed form, the
+    /// seam region nor the lane reads an analytic face, it is read as a
+    /// spline one is, by that same point. Only a DEFINITE disagreement
+    /// refuses so; a side that is not read refuses as
+    /// [`Self::CurvedSideUnread`].
     ///
-    /// **What is exempt, in full**:
+    /// **What passes with its bit unheld, in full**: a face whose loops
+    /// encode no side, each for a cause that the check names.
     ///
-    /// * a one-loop sphere face with **both chart poles on its loop**
-    ///   (a lune, a hemisphere split at its poles), or within the band
-    ///   of it, whose own boundary encodes no side, where its SEAM
-    ///   REGION encodes none either. The region is the face and the
-    ///   faces of its surface it reaches across shared edges, and its
-    ///   boundary encodes a side by its Gauss–Bonnet area when it has
-    ///   two loops or more, and by a pole on an edge interior to it
-    ///   (`geom_brep::props::sphere_region_material_sign`). Unread: a
-    ///   region with no boundary, whose members close the sphere (a
-    ///   shell whose orientation checks 7 and 10 read); a one-loop
-    ///   boundary with no pole on an interior edge, among them one
-    ///   carrying both poles; a boundary that touches itself at a
-    ///   vertex. A region of one face unread so is no defect: its
-    ///   flipped bit describes the complement, another valid body. Where
-    ///   a region's faces overlap instead, the cover census refuses it
+    /// * **The whole of a closed surface**: no loop of it bounds area, and
+    ///   its bit alone signs it. Check 7 reads the bit;
+    /// * **a face of a ring torus**: the rest of the torus is as good a face.
+    ///   One whose loop runs a seam is the exception, and is read: both sides
+    ///   of the seam are inside the loop, so the rest has no such edge. What
+    ///   else its bit can get wrong is that it overlaps its neighbours, which the
+    ///   cover census refuses ([`Self::SeamRegionOvercovered`]). Two regions
+    ///   of one torus that share no edge are not counted together
+    ///   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`);
+    /// * **a one-loop face with both singular points of its sphere or
+    ///   spindle sheet on its loop** (a lune, a hemisphere split at its
+    ///   poles), where a sphere's SEAM REGION encodes no side either. The
+    ///   region is the face and the faces of its surface it reaches across
+    ///   shared edges, and its boundary encodes a side by its Gauss–Bonnet
+    ///   area when it has two loops or more, and by a pole on an edge
+    ///   interior to it (`geom_brep::props::sphere_region_material_sign`).
+    ///   Unread: a region with no boundary, whose members close the sphere
+    ///   (a shell whose orientation checks 7 and 10 read); a one-loop
+    ///   boundary with no pole on an interior edge, among them one carrying
+    ///   both poles; a boundary that touches itself at a vertex. A region
+    ///   of one face unread so is no defect: its flipped bit describes the
+    ///   complement, another valid body. Where a region's faces overlap
+    ///   instead, the cover census refuses it
     ///   ([`Self::SeamRegionOvercovered`]): it reads every seam region of
     ///   two faces or more, whatever its members' own boundaries encode,
     ///   except a pinched one and one whose loops do not parse;
-    /// * a one-loop sphere face with a chart pole off its loop on EACH
-    ///   side, neither at a tip its chart image drops — a rim-only cap
-    ///   or a tilted cap holding a pole. Under either sense it holds a
-    ///   pole that is not its vertex, so its loop says nothing about
-    ///   the bit; the chart-singularity arm refuses the face
-    ///   ([`Self::ChartSingularityNotAVertex`]);
-    /// * a sphere face whose trims no closed form parses and which holds
-    ///   no pole as a wrap tip off its loops: no datum says its side, and
-    ///   where its bit is flipped it describes the complement, which
-    ///   holds a pole that is no vertex of it or bounds another valid
-    ///   body (check 7 reads an inside-out one);
-    /// * a face of a ring torus: its loops encode no side, since the rest of
-    ///   the torus is as good a face. One whose loop runs a seam is the
-    ///   exception, and is read: both sides of the seam are inside the loop,
-    ///   so the rest has no such edge. What else its bit can get wrong
-    ///   is that it overlaps its neighbours, which the cover census refuses
-    ///   ([`Self::SeamRegionOvercovered`]). Two regions of one torus that
-    ///   share no edge are not counted together
-    ///   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`);
-    /// * a face the rotational lane does not read either (a refusal or an
-    ///   escalation of the lane).
-    ///   A cylinder or sphere face whose trims no closed form parses (a
-    ///   section curve, an ellipse) is otherwise read through the lane;
-    /// * a spline face whose loops encode no side: they wind one channel of
-    ///   a chart closed in both, and bound two bands of it, the one under
-    ///   either bit. A spline face whose side is not read for any other
-    ///   cause refuses ([`Self::SplineSideUnread`]).
+    /// * **a spline face whose loops wind one channel of a chart closed in
+    ///   both**: they bound two bands of it, the one under either bit.
+    ///
+    /// A face with a chart pole off its loop on EACH side, neither at a tip
+    /// its chart image drops (a rim-only cap, a tilted cap holding a pole),
+    /// holds a pole that is not its vertex under either sense, so its loop
+    /// says nothing about the bit: the chart-singularity arm refuses it
+    /// ([`Self::ChartSingularityNotAVertex`]), and this one only where that
+    /// one does not.
     ///
     /// S11's honest `sense: false` faces (a washer's bore, a die's
     /// dimples) PASS: their traversals already place the material on
@@ -1839,20 +1833,21 @@ pub enum ValidationError {
         /// material side its boundary traversal encodes.
         face: FaceKey,
     },
-    /// Tier 3 (check 6, curved arm): **which side of a spline face its loops
+    /// Tier 3 (check 6, curved arm): **which side of a curved face its loops
     /// bound is not read** (`crate::spline_trim::chart_side`), so whether
-    /// the face is inside-out is undecided. An outline that is one point, or
-    /// that holds a self-loop with no curve yet, is tier 2's, and a face
-    /// with no surface yet check 1's.
+    /// the face is inside-out is undecided. A face whose loops encode no
+    /// side passes, and [`Self::CurvedSenseInverted`] lists them. An outline
+    /// that is one point, or that holds a self-loop with no curve yet, is
+    /// tier 2's, and a face with no surface yet check 1's.
     ///
     /// The search for the point that a side is read at is not proved to find
-    /// one, so a sound face can refuse as [`crate::SplineSideWhy::NotFound`]
+    /// one, so a sound face can refuse as [`crate::CurvedSideWhy::NotFound`]
     /// (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
-    SplineSideUnread {
+    CurvedSideUnread {
         /// The face.
         face: FaceKey,
         /// Why.
-        why: crate::SplineSideWhy,
+        why: crate::CurvedSideWhy,
     },
     /// Tier 3, check 6 — **a sphere's or a torus's seam region's faces
     /// overlap**: under their sense bits its members claim the region
@@ -5998,7 +5993,7 @@ impl ValidationError {
                  swapped, or the face is inside-out){defect}"
             ),
             Self::LoopTurnUndecided { unread, .. } => write!(f, "{}", unread.written(None, at)),
-            Self::SplineSideUnread { why, .. } => write!(f, "{}", why.written(at)),
+            Self::CurvedSideUnread { why, .. } => write!(f, "{}", why.written(at)),
             Self::LoopTurnUncertified { .. } => write!(
                 f,
                 "which way a loop of a flat face turns cannot be read: the area beside one of \
@@ -6832,7 +6827,7 @@ impl ValidationError {
             Self::LoopTurnUndecided { unread, .. } => {
                 unread.why.end(&unread.gap, None).standing(rest)
             }
-            Self::SplineSideUnread { why, .. } => why.end().standing(rest),
+            Self::CurvedSideUnread { why, .. } => why.end().standing(rest),
             Self::RingContactEscalated { source, .. } => {
                 hole_inside_end(&source.margin).standing(rest)
             }
@@ -7563,7 +7558,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    curved face's
 ///    stored `sense` bit against the material side its own boundary
 ///    traversal encodes ([`ValidationError::CurvedSenseInverted`], and on a
-///    spline face [`ValidationError::SplineSideUnread`] where that is not
+///    spline face [`ValidationError::CurvedSideUnread`] where that is not
 ///    read).
 ///    Beside them, **chart singularities as vertices**: every chart
 ///    singularity in a face's closure is a vertex of it, so a sphere's
@@ -8551,6 +8546,59 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
         ))
     } else {
         Err(errors)
+    }
+}
+
+/// **Why a curved face's loops encode no side**, whatever reads them: under
+/// either sense bit they bound a region of the surface, and each of the two
+/// is a face as good as the other. What reads such a face's bit is named at
+/// each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoSide {
+    /// No loop bounds area on a surface that closes on itself: the face is
+    /// the whole of it, signed by its bit alone (`docs/DESIGN.md`
+    /// `[topology.tiers]`), which check 7 reads.
+    Whole,
+    /// The surface is a torus, closed both ways with no singular point: its
+    /// loops bound a region on each side. The cover census reads its bits, and
+    /// [`crate::one_region::torus_rest_finding`] a loop that runs a seam.
+    ClosedBothWays,
+    /// The one loop passes each of the two singular points of a sphere or of
+    /// a spindle sheet once (a lune, a hemisphere split at its poles): it is
+    /// one closed curve through both, and neither side of it holds one. A
+    /// horn's two are the two ends of its chart, at one cusp. A
+    /// loop that passes one of them again bounds more than two regions, and
+    /// encodes a side. A sphere's seam region is asked first, and the census
+    /// reads the faces of it together.
+    BothPoles,
+}
+
+impl NoSide {
+    /// Which of them a face on `surface` is, whose loops with area are
+    /// `loops`; `None` where the loops encode a side. A pole in band of a
+    /// vertex is not shown to be on the loop.
+    pub(crate) fn of<T: Decide>(
+        surface: &Surface<T>,
+        loops: &[&[geom_brep::props::LoopEdge<T>]],
+        band: Band,
+    ) -> Option<Self> {
+        match (surface, loops) {
+            (Surface::Torus { .. }, _) => Some(Self::ClosedBothWays),
+            (Surface::Sphere { .. } | Surface::Spindle { .. }, []) => Some(Self::Whole),
+            (Surface::Sphere { .. } | Surface::Spindle { .. }, [one]) => {
+                let mut times = [0; 2];
+                for edge in one.iter() {
+                    let corner = edge.traversal_ends().1;
+                    let v = || edge.lifted.map(|end| end.exit);
+                    let at = crate::spline_trim::at_poles(surface, corner, v, band)?;
+                    for (times, at) in times.iter_mut().zip(at) {
+                        *times += usize::from(at == Some(true));
+                    }
+                }
+                (times == [1; 2]).then_some(Self::BothPoles)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -10028,33 +10076,30 @@ pub(crate) fn tier3_local_checks_marked<
     // keeps its POSITIVE volume (this arm refuses their walls; the
     // planar arm above, their arc-bounded caps).
     //
-    // Posture inherited (check 7), on the analytic kinds: only a DEFINITE
-    // disagreement refuses, and whether an unread side should is open
-    // (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
-    // A spline face whose side is not read refuses as that
-    // (`SplineSideUnread`). A failed derivation (escalated classification,
-    // degenerate/out-of-inventory boundary, an uncertifiable loop) is
-    // EXEMPT here — corrupt structure is tier 1/2's job, an
-    // uncomputable volume is check 7's. A cylinder or sphere face whose
-    // trims no closed form parses (a section curve, an ellipse) is read
-    // instead through the rotational quadrature lane's Green form
-    // (`quad_lane::material_sign`): its signed chart area on the
-    // cylinder, and on the sphere that area with the poles its wrap tips
-    // hold; it is exempt only where the lane refuses or escalates too
-    // (`step-export`'s `m6_6_sense_gate` rows pin the ellipse-trimmed
-    // walls). A one-loop sphere
-    // face with both poles on its loop encodes no side alone
-    // (`Unencoded`), and is read through its SEAM REGION: the faces on
-    // its surface entity it reaches across shared edges
-    // ([`seam_region`]), whose boundary encodes a side by its area or
-    // by a pole on an interior edge (`sphere_region_material_sign`).
-    // Exempt: the regions that reader leaves unread, listed on
-    // `CurvedSenseInverted`. A tip the face's chart image drops is
-    // handed to the reader as a point the face holds, so a wrap-tip cap
-    // lies on the side of its loop holding its tip's pole and not the
-    // other. A face with a pole off its loop on each side and neither
-    // at such a tip holds a pole under either sense, and is exempt: the
-    // chart-singularity arm below refuses it.
+    // Posture: a DEFINITE disagreement refuses as `CurvedSenseInverted`, a
+    // side that is not read as `CurvedSideUnread`, and what passes unheld
+    // is a face whose loops encode no side, for a cause that `NoSide`
+    // names. The readers of an analytic face, in order, the first that
+    // decides answering for the face:
+    // 1. the closed form above. Where it says that the loops alone encode
+    //    no side, the face's SEAM REGION: the faces on its surface entity
+    //    it reaches across shared edges ([`seam_region`]), whose boundary
+    //    encodes a side by its area or by a pole on an interior edge
+    //    (`sphere_region_material_sign`). A tip the face's chart image
+    //    drops is handed to the reader as a point the face holds, so a
+    //    wrap-tip cap lies on the side of its loop holding its tip's pole
+    //    and not the other;
+    // 2. on a cylinder or a sphere, for trims that no closed form parses (a
+    //    section curve, an ellipse), the rotational quadrature lane's Green
+    //    form (`quad_lane::material_sign`): its signed chart area on the
+    //    cylinder, and on the sphere that area with the poles its wrap tips
+    //    hold (`step-export`'s `m6_6_sense_gate` rows pin the
+    //    ellipse-trimmed walls);
+    // 3. the point clear of every edge that a spline face is read at
+    //    (`crate::spline_trim::chart_side`).
+    // A refusal of a reader before the last is no finding: a face that
+    // refuses for a cause the volume needs refuses there too, and check 7
+    // reports it cause-carrying as `VolumeUncomputable { source }`.
     // ------------------------------------------------------------------
     // Every seam region of a sphere or a torus, read once: the cover
     // census here, and on a sphere the pole read below for a member whose
@@ -10067,14 +10112,19 @@ pub(crate) fn tier3_local_checks_marked<
     // Each sphere, cone and spindle face's loops as this arm flattens
     // them, and each spline face's with a collapsed side, kept for the
     // chart-singularity arm below. A sphere or cone
-    // face is kept once its side is read (a face whose images refuse is
-    // exempt there, as here); a spindle face as soon as its loops
+    // face is kept once its images are read (one whose images refuse is
+    // left to the point reader); a spindle face as soon as its loops
     // flatten, since its apex must be shown clear whatever this arm
     // reads, and one whose loops do not flatten is kept in `unflattened`
     // and refused there unshown, as a spline face with a collapsed side
     // whose loops do not flatten is.
     let mut flattened: SecondaryMap<FaceKey, FlatLoops<T>> = SecondaryMap::new();
     let mut unflattened: Vec<FaceKey> = Vec::new();
+    // The analytic faces whose side is not read, held until the
+    // chart-singularity arm has said what it finds: loops with a pole off
+    // them on each side wind the chart and close nothing in it, and that arm
+    // names the pole.
+    let mut sides_unread: Vec<(FaceKey, crate::CurvedSideWhy)> = Vec::new();
     for region in &mut regions {
         entered.keep(region.take_entered());
         if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
@@ -10106,7 +10156,7 @@ pub(crate) fn tier3_local_checks_marked<
                     errors.extend(
                         unread
                             .refused()
-                            .map(|why| ValidationError::SplineSideUnread {
+                            .map(|why| ValidationError::CurvedSideUnread {
                                 face: face_key,
                                 why,
                             }),
@@ -10130,114 +10180,93 @@ pub(crate) fn tier3_local_checks_marked<
         // Every loop's chart image: a cylinder face reads its side off
         // its whole boundary's chart Green form, rings included, as its
         // flux does, each loop that bounds area.
-        let sheet = matches!(surface, Surface::Spindle { .. });
-        let Ok(full) = flatten_area(body, face_key) else {
-            if sheet {
-                unflattened.push(face_key);
+        let full = flatten_area(body, face_key).ok();
+        if matches!(surface, Surface::Spindle { .. }) {
+            match &full {
+                Some(full) => {
+                    flattened.insert(face_key, full.clone());
+                }
+                None => unflattened.push(face_key),
             }
-            continue; // derivation exempt (posture above)
-        };
-        if sheet {
-            flattened.insert(face_key, full.clone());
         }
         // The tips the images drop are the face's own: the datum of its
         // side.
-        let Ok((images, held)) = full
-            .iter()
-            .map(|(_, cycle)| crate::props::image_with_tips(body, cycle))
-            .collect::<Result<(FlatLoops<T>, Vec<Vec<geom_core::Point3<T>>>), _>>()
-        else {
-            continue; // derivation exempt (posture above)
-        };
-        let held: Vec<geom_core::Point3<T>> = held.into_iter().flatten().collect();
-        // The loops that bound area on the chart, read by the closed
-        // form and by the lane alike.
-        let flat: Vec<crate::props::FlatLoop<T>> = images
-            .iter()
-            .filter(|(edges, _)| geom_brep::chart_image::bounds_area(edges))
-            .cloned()
-            .collect();
-        let loops: Vec<&[geom_brep::props::LoopEdge<T>]> =
-            flat.iter().map(|(edges, _)| edges.as_slice()).collect();
-        let side = geom_brep::props::boundary_material_sign_holding(surface, &loops, &held, band);
-        errors.extend(crate::one_region::torus_rest_finding(
-            body, face_key, surface, &loops, face.sense, band,
-        ));
-        // A cylinder or sphere face whose trims no closed form reads is
-        // read through the rotational lane, over the same chart images
-        // and wrap tips (`quad_lane::material_sign`). A sphere face none
-        // of whose loops bounds area is the whole surface, signed by its
-        // sense (DESIGN `[topology.tiers]`): there is nothing to read
-        // against the bit. A refusal or escalation of the lane leaves
-        // the face exempt, as a closed form's does (the posture above;
-        // the arm is outside `escalation-discards.sh`'s shape).
-        let mut lane_side = || {
-            if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
-                return None;
+        let images = full.as_ref().and_then(|full| {
+            full.iter()
+                .map(|(_, cycle)| crate::props::image_with_tips(body, cycle))
+                .collect::<Result<(FlatLoops<T>, Vec<Vec<geom_core::Point3<T>>>), _>>()
+                .ok()
+        });
+        let mut read = None;
+        let mut encodes_none = None;
+        if let Some((images, held)) = images {
+            let held: Vec<geom_core::Point3<T>> = held.into_iter().flatten().collect();
+            // The loops that bound area on the chart, read by the closed
+            // form and by the lane alike.
+            let flat: Vec<crate::props::FlatLoop<T>> = images
+                .iter()
+                .filter(|(edges, _)| geom_brep::chart_image::bounds_area(edges))
+                .cloned()
+                .collect();
+            let loops: Vec<&[geom_brep::props::LoopEdge<T>]> =
+                flat.iter().map(|(edges, _)| edges.as_slice()).collect();
+            encodes_none = NoSide::of(surface, &loops, band);
+            errors.extend(crate::one_region::torus_rest_finding(
+                body, face_key, surface, &loops, face.sense, band,
+            ));
+            if matches!(surface, Surface::Sphere { .. } | Surface::Cone { .. })
+                && let Some(full) = full
+            {
+                flattened.insert(face_key, full);
             }
-            // A torus's loops encode no side: the cover census above is
-            // what reads its faces' bits.
-            if matches!(surface, Surface::Torus { .. }) {
-                return None;
-            }
-            let lane = lane?;
-            let side = entered.side(face_key, |body| {
-                crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
-            });
-            match side {
-                Ok(geom_brep::props::MaterialSign::Encoded(side)) => Some(side),
-                Ok(geom_brep::props::MaterialSign::Unencoded) => None,
+            // The closed form, then for a face whose own boundary encodes
+            // no side its seam region's, one read serving every member;
+            // then the lane, over the same chart images and wrap tips.
+            use geom_brep::props::MaterialSign::{Encoded, Unencoded};
+            read = match geom_brep::props::boundary_material_sign_holding(
+                surface, &loops, &held, band,
+            ) {
+                Ok(Encoded(side)) => Some(side),
+                Ok(Unencoded) => regions
+                    .iter_mut()
+                    .find(|r| r.members.contains(&face_key))
+                    .and_then(|region| match region.side(band) {
+                        Some(Encoded(side)) => Some(side),
+                        Some(Unencoded) | None => None,
+                    }),
                 Err(_) => None,
+            };
+            // What the lane would read of loops that encode no side is
+            // whatever the bit says.
+            if read.is_none()
+                && encodes_none.is_none()
+                && let Some(lane) = lane
+            {
+                let side = entered.side(face_key, |body| {
+                    crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
+                });
+                read = match side {
+                    Ok(Encoded(side)) => Some(side),
+                    Ok(Unencoded) | Err(_) => None,
+                };
             }
-        };
-        if matches!(surface, Surface::Sphere { .. } | Surface::Cone { .. }) {
-            flattened.insert(face_key, full);
         }
-        match side {
-            Ok(geom_brep::props::MaterialSign::Encoded(side)) => {
-                // Two exact ±1s: the derived side is definite by
-                // construction, the sense bit is stored — a discrete
-                // comparison, no scalar, no band.
-                if (side == Sign::Positive) != face.sense.same_sense() {
-                    errors.push(ValidationError::CurvedSenseInverted { face: face_key });
+        // Neither decides: a point clear of every edge does.
+        let side = match (read, encodes_none) {
+            (Some(side), _) => side,
+            (None, Some(NoSide::Whole | NoSide::ClosedBothWays | NoSide::BothPoles)) => continue,
+            (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
+                Ok(side) => side,
+                Err(unread) => {
+                    sides_unread.extend(unread.refused().map(|why| (face_key, why)));
+                    continue;
                 }
-            }
-            // The face's own boundary encodes no side: its seam region's
-            // does, where the region has a boundary with a pole off it,
-            // and one read serves every member. A region read that
-            // refuses is exempt, as a face's is below.
-            Ok(geom_brep::props::MaterialSign::Unencoded) => {
-                let Some(region) = regions.iter_mut().find(|r| r.members.contains(&face_key))
-                else {
-                    continue; // derivation exempt (posture above)
-                };
-                let region = match region.side(band) {
-                    Some(geom_brep::props::MaterialSign::Encoded(side)) => Some(side),
-                    _ => lane_side(),
-                };
-                if let Some(side) = region
-                    && (side == Sign::Positive) != face.sense.same_sense()
-                {
-                    errors.push(ValidationError::CurvedSenseInverted { face: face_key });
-                }
-            }
-            // A REFUSED closed form is read through the rotational lane
-            // instead, whose reading, where it gives one, is held
-            // against the bit as the closed form's is. Where the lane
-            // refuses too the face is exempt, never a disagreement (the
-            // posture above, and the contract on `boundary_material_sign`
-            // itself): a face that refuses here for a cause the volume
-            // needs refuses there, and check 7 reports it cause-carrying
-            // as `VolumeUncomputable { source }`, a report an error
-            // pushed here would pre-empt, check 7 being gated on
-            // `errors.is_empty()`.
-            Err(_) => {
-                if let Some(side) = lane_side()
-                    && (side == Sign::Positive) != face.sense.same_sense()
-                {
-                    errors.push(ValidationError::CurvedSenseInverted { face: face_key });
-                }
-            }
+            },
+        };
+        // Two exact ±1s: the derived side is definite by construction, the
+        // sense bit is stored — a discrete comparison, no scalar, no band.
+        if (side == Sign::Positive) != face.sense.same_sense() {
+            errors.push(ValidationError::CurvedSenseInverted { face: face_key });
         }
     }
 
@@ -10462,6 +10491,25 @@ pub(crate) fn tier3_local_checks_marked<
             }
         }
     }
+    // The side of an analytic face whose stored images do not lift, whose
+    // cause check 8 may name.
+    let mut unlifted: Vec<FaceKey> = Vec::new();
+    for (face, why) in sides_unread {
+        let named = errors.iter().any(|error| {
+            matches!(error, ValidationError::ChartSingularityNotAVertex { face: at, .. }
+                | ValidationError::ChartSingularityUndecided { face: at, .. }
+                | ValidationError::SheetApexReached { face: at, .. } if *at == face)
+        });
+        if !named {
+            if matches!(
+                why,
+                crate::CurvedSideWhy::Unlifted | crate::CurvedSideWhy::Chain(_)
+            ) {
+                unlifted.push(face);
+            }
+            errors.push(ValidationError::CurvedSideUnread { face, why });
+        }
+    }
 
     // ------------------------------------------------------------------
     // Tier 3, check 7: the +V global orientation invariant (M2 PR 7).
@@ -10539,6 +10587,17 @@ pub(crate) fn tier3_local_checks_marked<
     // face's chart singularity, read by the incidence the joint's turn
     // is decided by (`crate::pcurves::pcurve_pass`).
     let pass = crate::pcurves::pcurve_pass(body, band);
+    // A face whose images this pass refuses has its side unread for that
+    // cause, so the finding here is the one that says it. The side's own
+    // stood until now, since check 7 reads no body with a side unread.
+    unlifted.retain(|&face| {
+        pass.findings
+            .iter()
+            .any(|finding| finding.on_face(body) == Some(face))
+    });
+    errors.retain(|error| {
+        !matches!(error, ValidationError::CurvedSideUnread { face, .. } if unlifted.contains(face))
+    });
     for finding in pass.findings {
         errors.push(ValidationError::Pcurve { finding });
     }
@@ -11173,7 +11232,7 @@ fn one_way_from_a_corner<T: Real>(body: &Body<T>, a: HalfEdgeKey, b: HalfEdgeKey
 /// whose loops or sense say its region is the other side, which a reading
 /// of its region would refuse again under another name. Pinch corners and
 /// the region arm read past them. A face whose side is not read
-/// (`SplineSideUnread`) is not one of these: the region arm often names the
+/// (`CurvedSideUnread`) is not one of these: the region arm often names the
 /// loop at fault, which that finding does not, so both are kept.
 fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceKey> + '_ {
     errors.iter().filter_map(|e| match e {
@@ -17267,6 +17326,7 @@ mod tests {
                     finding: crate::pcurves::PcurveMintError::Escalated {
                         half_edge: crate::entity::HalfEdgeKey::default(),
                         cause: in_band,
+                        asks: crate::UndecidedPcurve::Gap,
                     },
                 },
                 "the boundary is undecided. There is no way through yet".to_owned(),
@@ -17277,6 +17337,7 @@ mod tests {
                     finding: crate::pcurves::PcurveMintError::Escalated {
                         half_edge: crate::entity::HalfEdgeKey::default(),
                         cause: diag(MarginDiag::INVALID),
+                        asks: crate::UndecidedPcurve::Gap,
                     },
                 },
                 format!(
