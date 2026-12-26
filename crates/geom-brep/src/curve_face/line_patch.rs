@@ -1508,8 +1508,11 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 /// about an end, so a reader may not take it as one: `topo`'s region
 /// landing reader, which skips an `Escalated` window off a leg by its
 /// centre, crosses an edge with a plane alone and never reaches this
-/// arm, and point containment refuses the ray on any window
-/// (`topo::solid_contain`'s `spline_crossing_rows`).
+/// arm. It has no width where the region is met at one parameter, and it
+/// is not widened. Point containment passes over a window whose stretch of
+/// the ray it proves far from the face, and refuses the ray on any other
+/// (`topo::solid_contain`'s `spline_crossings`), so where the window
+/// stands is part of the answer.
 fn stretch<T: Decide>(
     walk: &Walk<T>,
     region: &Region<T>,
@@ -1722,6 +1725,32 @@ mod rows {
         assert!(lo - 1e-6 <= x && x <= hi + 1e-6, "{found:?} against {x}");
         // `S_u × S_v` points out of the cylinder: the line leaves it.
         assert_eq!(found[0].incidence, Sign::Positive);
+    }
+
+    /// **A line through a patch's own side is met where it is**: from the
+    /// cylinder's axis through the quarter's side at `+x`, and through its
+    /// side at `+y`, the crossing is at parameter one, and what
+    /// [`crate::curve_face::cross()`] could not read of it stands there and
+    /// not at an end of the span. Red where the span's clip moves a window
+    /// of no width.
+    #[test]
+    fn a_line_through_a_patchs_side_is_unread_where_the_side_is() {
+        use crate::curve_face::cross;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let wall = geom::Surface::Nurbs(std::sync::Arc::new(quarter()));
+        for to in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {
+            let carrier = geom::Curve3::Line(line([0.0, 0.0, 0.5], to));
+            let span = crate::curve_pair::Span::new(&carrier, (0.0, 4.25_f64.sqrt()));
+            let refused = cross(&span, &wall, band).expect_err("a side is not crossed whole");
+            assert!(refused.found.is_empty(), "{to:?}: {refused:?}");
+            for w in &refused.windows {
+                let (lo, hi) = w.window;
+                assert!(
+                    (lo - 1.0).abs() < 1e-6 && (hi - 1.0).abs() < 1e-6,
+                    "{to:?}: {refused:?}"
+                );
+            }
+        }
     }
 
     #[test]

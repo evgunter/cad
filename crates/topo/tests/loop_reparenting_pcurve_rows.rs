@@ -2002,9 +2002,9 @@ fn outer_cycle(body: &Body<f64>, face: FaceKey) -> Vec<topo::HalfEdgeKey> {
 /// face.** The site mint re-mints no face it finds half-minted, so the
 /// swap the row above reads re-mints the mate's face alone, which stores
 /// nothing once the line leaves the chart. On the half-minted face the
-/// swapped edge's own row goes with the curve it was stated over, and
-/// `validate_pcurves` finds it missing beside the face's other gap. Each
-/// face re-derives, and refuses the line's row.
+/// swapped edge's own row goes with the curve it was stated over. Each
+/// face re-derives, and refuses the line's row; the face's gaps are not
+/// named beside that refusal, which is why no row can be put there.
 #[test]
 fn a_carrier_swap_on_a_half_minted_face_leaves_no_stale_row() {
     let mut s = sheet();
@@ -2053,11 +2053,7 @@ fn a_carrier_swap_on_a_half_minted_face_leaves_no_stale_row() {
         PcurveMintError::MissingCache { half_edge } => Some(*half_edge),
         _ => None,
     });
-    let mut gaps = vec![he, victim];
-    gaps.sort();
-    let mut absent = absent;
-    absent.sort();
-    assert_eq!(absent, gaps, "{findings:?}");
+    assert!(absent.is_empty(), "{findings:?}");
     // Each face's re-derivation: the half-minted one's, whose walk lifts
     // every joint, and the mate's, which the swap left rowless.
     assert_eq!(

@@ -517,7 +517,7 @@ pub enum SingularMiss {
     /// stays itself): the turn about that point and the face's side of it
     /// have no reading on a spline chart yet, so the case refuses as
     /// unbuilt
-    /// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+    /// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
     ClosedSide,
 }
 
@@ -2399,6 +2399,16 @@ pub(super) struct JointStep<'c, T: Real> {
     pub(super) free: [bool; 2],
 }
 
+/// The least share of the whole net's stretch that a step's own box is read
+/// at ([`JointStep::near`]). **A loop's step may stand open in the chart by
+/// no more than 16 times what the whole chart's stretch allows**, because the
+/// chart's readers (the winding, a point's side, the trim, the area) take the
+/// loop as closed. It is a choice about the chart's shape, below which the
+/// chart is nearer to collapsing there than to being uneven, and pads no
+/// rounding. What those readers make of a loop open by the most it lets
+/// through is held by `spline_region_rows`.
+const LEAST_OF_WHOLE: f64 = 1.0 / 16.0;
+
 impl<T: Decide> JointStep<'_, T> {
     /// The gap on each channel.
     fn gaps(&self) -> [T; 2] {
@@ -2459,13 +2469,90 @@ impl<T: Decide> JointStep<'_, T> {
     /// whichever channel makes it. The shares are not summed, so a step
     /// closes where each is within the band. A margin printed can so be less
     /// than the step, where the step is longer than the share.
+    ///
+    /// **The chart's stretch is read over the whole net first, and over the
+    /// step's own box where that leaves the step open** ([`Self::near`]).
+    /// Both are upper bounds, and a definite gap is measured without either,
+    /// so the second read can only close a step that the first left open:
+    /// which is read first changes no answer.
     pub(super) fn decide(
         &self,
         name: PcurveJointRead,
         rounding: T,
         band: Band,
     ) -> Result<Sign, Indeterminate> {
-        let (sup_u, sup_v) = geom_brep::stretch_ends(self.net);
+        let whole = geom_brep::stretch_ends(self.net);
+        let read = self.decide_by(name, rounding, band, whole);
+        #[cfg(test)]
+        if super::mint::mutants::joint_box_unread() {
+            return read;
+        }
+        match read {
+            Ok(sign) => Ok(sign),
+            Err(open) => match self.near(whole) {
+                Some(near) => self.decide_by(name, rounding, band, near),
+                None => Err(open),
+            },
+        }
+    }
+
+    /// The chart's stretch over the box that the exit and the entry span,
+    /// which holds the way between them, `whole` being the net's.
+    ///
+    /// **No less than [`LEAST_OF_WHOLE`] of the whole net's on a channel**,
+    /// so the gap that closes in the chart is at most so many times the one
+    /// that the whole net's stretch closes. Beside a side that has nearly
+    /// collapsed the chart has next to no speed, and a step across all of it
+    /// is within the band in the model while the loop stands open in the
+    /// chart, where its readers walk it: that joint stays undecided.
+    ///
+    /// A channel the net does not close in is held to the net's side, as an
+    /// evaluation past it is. `None`, and the whole net's stretch stands, for
+    /// a step past a seam, which runs on more than one lap of the chart, and
+    /// where a bound is not read over the net or over the box
+    /// ([`geom::NurbsSurface::stretch_sup_over`]).
+    fn near(
+        &self,
+        whole: (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
+    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
+        let side = |axis: usize, (exit, entry): (T, T), (lo, hi): (T, T)| {
+            let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+            let ((a0, a1), (b0, b1)) = (ends(exit)?, ends(entry)?);
+            let ((_, lo), (hi, _)) = (ends(lo)?, ends(hi)?);
+            let (from, to) = (a0.min(b0), a1.max(b1));
+            if self.closed[axis] && !(lo <= from && to <= hi) {
+                return None;
+            }
+            #[cfg(test)]
+            let to = if super::mint::mutants::joint_box_at_its_foot() {
+                from
+            } else {
+                to
+            };
+            Some((from.clamp(lo, hi), to.clamp(lo, hi)))
+        };
+        let (exit, entry) = (self.exit, self.entry);
+        let u = side(0, (exit.x, entry.x), self.net.knot_values_u().domain())?;
+        let v = side(1, (exit.y, entry.y), self.net.knot_values_v().domain())?;
+        let (near_u, near_v) = self.net.stretch_sup_over(u, v)?;
+        let held = |near: geom_core::SupSpeedEnds, whole: geom_core::SupSpeedEnds| {
+            let least = whole.greatest().get() * LEAST_OF_WHOLE;
+            least
+                .is_finite()
+                .then(|| geom_core::SupSpeed::new(near.greatest().get().max(least)).into())
+        };
+        Some((held(near_u, whole.0)?, held(near_v, whole.1)?))
+    }
+
+    /// [`Self::decide`] at one pair of upper bounds on the chart's stretch
+    /// along the step.
+    fn decide_by(
+        &self,
+        name: PcurveJointRead,
+        rounding: T,
+        band: Band,
+        (sup_u, sup_v): (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
+    ) -> Result<Sign, Indeterminate> {
         let mut open = None;
         for (axis, sup) in [sup_u, sup_v].into_iter().enumerate() {
             if self.free[axis] {
