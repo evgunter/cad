@@ -678,25 +678,23 @@ fn runs_cover<T: geom::StoresFoot>(
 ) -> Result<bool, AttemptEnd> {
     use crate::LoopTurnRead;
     use geom_core::k_stats::{Ended, decide, prove, read_in_turn};
-    let contact = |s: &Span<'_, T>, p: Point3<T>| {
-        let (t0, t1) = s.params();
-        s.contact(p, geom::mid_param(t0, t1), band).map_err(|why| {
-            why.escalation()
-                .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-        })
-    };
+    let contact = |s: &Span<'_, T>, p| contact_of(s, p, band);
     // Whether `run` leaves its end `end` along `own`, whose parameter there
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
-        let (t0, t1) = run.params();
-        let at = if end == SpanEnd::Start { t0 } else { t1 };
+        let straight = |s: &Span<'_, T>| s.carrier().kind() == geom::CurveKind::Line;
+        if !(straight(&own.0) && straight(run)) {
+            return runs_ahead((&own.0, t), (run, end), band);
+        }
+        // A line goes the way it is held to go, all along it.
+        let (at, _) = run.params();
         let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
-        let forward = match prove(LoopTurnRead::Along, Margin::sign_of(along))? {
+        let alike = match prove(LoopTurnRead::Along, Margin::sign_of(along))? {
             Sign::Positive => true,
             Sign::Negative => false,
             Sign::Zero => return Err(AttemptEnd::Unread),
         };
-        Ok(forward == (end == SpanEnd::Start))
+        Ok(alike == (end == SpanEnd::Start))
     };
     let carries = |run: &Span<'_, T>, hit: Hit<T>, t: T| match hit {
         Hit::On { .. } => Ok(true),
@@ -723,32 +721,36 @@ fn runs_cover<T: geom::StoresFoot>(
         let (own, run) = joined(own, run, band);
         // Of a place that is an end of both, the run's end is counted.
         let mut places = 0;
-        let mut starts = false;
-        let mut its = Vec::new();
+        let mut start = None;
+        let mut inside = Vec::new();
         // An endless span has no ends: any place on it is a start.
         let (t0, _) = own.params();
         let whole = (own.ends().next().is_none()).then(|| (t0, own.carrier().eval(t0)));
         for (nth, (t, p)) in own.ends().chain(whole).enumerate() {
             let hit = contact(&run, p)?;
             places += usize::from(matches!(hit, Some(Hit::On { .. })));
-            if let (Some(hit), true) = (hit, nth == 0) {
-                starts = carries(&run, hit, t)?;
+            if nth == 0 {
+                start = hit.map(|hit| (hit, t));
             }
         }
         for (end, (_, p)) in [SpanEnd::Start, SpanEnd::Stop].into_iter().zip(run.ends()) {
             let hit = contact(&own, p)?;
             places += usize::from(hit.is_some());
-            if let Some(Hit::On { t, .. }) = hit
-                && !leaves(&run, end, t)?
-            {
-                its.push((k, end, t));
+            if let Some(Hit::On { t, .. }) = hit {
+                inside.push((end, t));
             }
         }
         // Two spans with no ends are one whole curve.
         let endless = whole.is_some() && run.ends().next().is_none();
         if places >= 2 || endless {
-            started |= starts;
-            stops.extend(its);
+            if let Some((hit, t)) = start {
+                started |= carries(&run, hit, t)?;
+            }
+            for (end, t) in inside {
+                if !leaves(&run, end, t)? {
+                    stops.push((k, end, t));
+                }
+            }
             along.push(k);
         }
     }
@@ -771,6 +773,113 @@ fn runs_cover<T: geom::StoresFoot>(
         matches!(read, Ok(Ok(Sign::Positive)))
     };
     Ok(started && stops.iter().all(carried))
+}
+
+/// How many stretches of a run [`runs_ahead`] tries, each three quarters of
+/// the next.
+// work-bound: cap — a run whose way none of them tells is left undecided, and covers nothing
+const STRETCHES: i32 = 128;
+
+/// **Whether `run` goes on from its end `end` the way `own` runs from its
+/// parameter `t`**, which is at that end. The two are one curve within a
+/// movement, as [`runs_cover`]'s are.
+///
+/// The way is read off a place of the run a stretch on from the end, against
+/// where `own` has that place, and never off a slope: a spline is certified
+/// to lie within ε of its curve, and nothing is certified of its slope. The
+/// shortest stretch that tells is the one read.
+///
+/// With `z` the band's zero, `P` the end, `q` the place and `t'` where `own`
+/// has it:
+///
+/// - `|q − P| > 2z`. Each of the two is within `z` of `own` at its own
+///   parameter, so along `q − P` the point at `t'` lies past the one at `t`,
+///   and which of the two parameters is greater is the way.
+/// - That holds of the part of `own` between them that the run goes along.
+///   On a closed curve it may be the other part. Two parts that together are
+///   shorter than `3|q − P|` are one part: a closed curve is longer, but one
+///   that is folded flat within the stretch. Where the way from `P` to `q`
+///   by the middle of `own`'s part is longer than the run's, with what the
+///   ends and that middle can stand off by, `own`'s part is the other one,
+///   and the way is turned about.
+///
+/// A run whose place `own` does not have, past the band, does not go along
+/// it from there: it stops.
+///
+/// # Errors
+///
+/// No stretch tells: the run comes back to within `2z` of its end, or bends
+/// too much over every stretch, or the readings on `own` are in band.
+fn runs_ahead<T: geom::StoresFoot>(
+    (own, t): (&Span<'_, T>, T),
+    (run, end): (&Span<'_, T>, SpanEnd),
+    band: Band,
+) -> Result<bool, AttemptEnd> {
+    use crate::LoopTurnRead;
+    use geom::carrier_speed::length_hi;
+    use geom_core::k_stats::{Ended, Unanswered, param_order, read_in_turn};
+    use geom_core::structure_ascends;
+    let mut ends = run.ends();
+    let (Some(first), Some(last)) = (ends.next(), ends.next()) else {
+        unreachable!("`end` is an end of the run")
+    };
+    let ((from, p), (far, other)) = match end {
+        SpanEnd::Start => (first, last),
+        SpanEnd::Stop => (last, first),
+    };
+    let zero = band.zero_width().at::<T>();
+    let times = |x: T, n: f64| x * T::from_f64(n);
+    let stretches = (0..STRETCHES).rev().filter_map(|k| {
+        let (to, q) = if k == 0 {
+            (far, other)
+        } else {
+            let to = from + times(far - from, 0.75_f64.powi(k));
+            (to, run.carrier().eval(to))
+        };
+        structure_ascends(times(zero, 2.0), (q - p).norm()).then_some((to, q))
+    });
+    let read = read_in_turn(LoopTurnRead::Along, stretches, |(to, q)| {
+        let ended = |ending| Ok::<_, core::convert::Infallible>(Err(Ended { ending, report: () }));
+        let there = match contact_of(own, q, band) {
+            Ok(Some(hit)) => own.at(hit),
+            Ok(None) => return Ok(Ok(Sign::Negative)),
+            Err(ending) => return ended(ending),
+        };
+        let way = match param_order(LoopTurnRead::Along, there, t) {
+            Ok(way) => way,
+            Err(open) => return ended(open.into()),
+        };
+        let ran = length_hi(run.carrier(), from, to);
+        let both = ran + length_hi(own.carrier(), t, there);
+        if structure_ascends(both, times((q - p).norm(), 3.0)) {
+            return Ok(Ok(way));
+        }
+        let middle = own.carrier().eval(geom::mid_param(t, there));
+        let by_it = (middle - p).norm() + (middle - q).norm();
+        if structure_ascends(ran + times(zero, 6.0), by_it) {
+            return Ok(Ok(way.flip()));
+        }
+        ended(AttemptEnd::Unsettled)
+    });
+    let Ok(read) = read;
+    match read {
+        Ok(way) => Ok(way == Sign::Positive),
+        Err(Unanswered::Escalated { escalation, .. }) => Err(AttemptEnd::Undecided(escalation)),
+        Err(Unanswered::Unrecorded { .. }) => Err(AttemptEnd::Unsettled),
+    }
+}
+
+/// Where `s` has the point `p` ([`Span::contact`]).
+fn contact_of<T: geom::StoresFoot>(
+    s: &Span<'_, T>,
+    p: Point3<T>,
+    band: Band,
+) -> Result<Option<Hit<T>>, AttemptEnd> {
+    let (t0, t1) = s.params();
+    s.contact(p, geom::mid_param(t0, t1), band).map_err(|why| {
+        why.escalation()
+            .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
+    })
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
