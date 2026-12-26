@@ -4258,3 +4258,182 @@ not carry it, by reading, and PR 11299's lane was asked to try one. It did:
 the lane has it now, before its follow-up. A verdict that a row calls covered
 "by reading" is run when the row is written: this is the second time that it
 was not covered.
+
+### 2026-12-26 05:36Z: a second P0, from PR 11204, and the bend's cause (SCALAR orchestrator)
+
+- **PR 11204 refuses a simple sound body**: a ball drilled across its seam,
+  less a wedge past both poles
+  ([the row](a-ball-drilled-through-its-seam-less-a-wedge-over-both-poles-refuses-since-check-6-reads-its-side.md),
+  filed from the review of PR 11306). The PR stated the limit, for a loop that
+  passes a pole twice, and held it for one that only a body built by hand has.
+  A seam piece that the face has on both sides makes one of every drilled ball.
+  Its lane is back on it, with a count by a generator of poses on the seam.
+- **The bend's cause** is PR 11092's census: it enters torus faces at plain
+  intervals, where a junction that the symbols close reads as a gap over the
+  box, and its refusal goes to every member. The closed form measures those
+  faces. The lane has the mend.
+- **PR 11325** (the torus that a groove only touches) is in review.
+- **The face read from every cell** stays P1: in 2,310 assemblies the reading
+  that is wrong was never the one that answered.
+- **The torn wall**: the rule is built on `scalar/a-seam-closes-as-a-curve`,
+  the rows' distance bounded as curves with their weights.
+
+### 2026-12-26 06:04Z: PR 11319 merged, Ev keeps the caps, and a turned torus passes on PR 11325 (SCALAR orchestrator)
+
+- **PR 11319 is merged** (05:59Z, `02e2b622d81`): a disc, a ball or a leaning
+  ring that rests beside a corner on record is sound again. The escape line for
+  PR 11219 went with it. Main took PR 10888 seconds before; clippy over the
+  workspace without `viewer` is clean on the two together.
+- **Ev on PR 11000 (05:56Z): "it does seem more convenient to keep the caps. can
+  we at least estimate how long each step will take?"** The caps stay. The
+  spread that the PR's body claims, hundreds of times, rests on two readings of
+  one search from two harnesses, in one of which each step ran a refinement that
+  nothing counted. So it is measured first, on a machine of its own
+  (`briefs/what-a-step-of-each-cap-costs.md` on `scalar/briefs`). If a step can
+  track time within about ten times, two of the four reasons against a shared
+  limit fall, and that question is weighed again. `[ev]` is off meanwhile.
+- **PR 11325 is held by its review.** A turned pair of torus faces passes tier 3
+  at ε 1e-6: two bands without a seam, beside 12.6 m of touching rim and two rod
+  holes of 0.5 mm radius, read as the whole torus, since the mean width of what is left
+  over the whole rim is under ε. The rim has to say itself that nothing lies
+  between its sides. The same class as
+  `a-mean-width-or-thickness-is-not-a-distance-margin`.
+- **The P0 of the torn wall has a way in:** a STEP file torn at its seam by one
+  weight times 3 imports as a solid on main.
+
+### 2026-12-26 06:45Z: handing over, for a new session to resume (SCALAR orchestrator)
+
+Ev, 06:29Z: finish what is started, start nothing new, resume in a new
+session. No review was dispatched after that. Later entries correct this one as
+the lanes report.
+
+**Under way, by urgency. None of these is merged.**
+
+1. **P0, a wall torn at its seam** (row
+   `a-wall-torn-at-its-seam-by-its-weights-alone-finishes`): PR 11332, draft,
+   frozen at `3783159db84`, its body up to date. The `geom-brep` change was
+   read by the orchestrator at `aea1fb5b60b` and is sound; rows changed since.
+   **Take the rest of its count before it merges**: does a builder of ours store
+   two seam rows whose weights differ by a rounding, so that a sound wall now
+   reads open? 303 nets in `geom-brep`, `topo`'s integration rows and
+   `step-import` gave none; `sweep`, `editor-core` and `topo`'s unit rows were not
+   run, for the count or at all. The patch and `r15.sh` are in `notes/` on
+   `scalar/what-is-left-of-the-bounds-fixes`. Also not run: the proportional wall at
+   ε 1.37e-12, the slow rows, clippy of the workspace. Beside it: a single full
+   review by `briefs/review-a-seam-closes-as-a-curve.md` (branch
+   `scalar/briefs`), claims 1 and 3 above all. Then merge, with the row closed.
+2. **P0, a drilled ball less a wedge refused as `BothPoles`** (row
+   `a-ball-drilled-through-its-seam-less-a-wedge-…`), a regression of PR 11204:
+   PR 11362, draft, branch `scalar/an-edge-on-both-sides-bounds-nothing`, head
+   `8a617d4ba29`. Built. Its body has the count by scenes against the parent of
+   PR 11204: 287 of 290 results build again, the three being one shape that is
+   still refused and has its own P1 row there
+   (`a-union-face-with-one-pole-inside-it-and-two-corners-at-the-other-refuses-its-side`).
+   Not run: the rest of `topo` and `sweep`, other ε, the interval lane, gates,
+   the workspace's clippy, and a build of bare main (so how many sound bodies
+   PR 11204 refuses there is not counted). Next: those, a single full review,
+   merge, and a line for PR 11204 under "Later escapes, single reviews" in
+   `docs/OPUS-FIRST-LOG.md`.
+3. **P1, a torus that a groove only touches**: PR 11325 is **not to be merged as
+   it is**. The review's report is `briefs/reports/review-pr-11325.md` on
+   `scalar/briefs`: eight findings, five of them wanted in the mend. The worst: a
+   turned body passes tier 3 at ε 1e-6 with a wrong volume (7.538 for 7.266). Its
+   seams were taken out in a test; with seams every turned body was refused, but
+   by check 6 or the pinch check and not by the count, which read one for two on
+   an ordinary seamed body too. A zero *mean width* over the whole rim does not
+   say that nothing lies between its sides. Wanted: the region is the whole torus
+   only where each edge of its rim runs, within the band, along other edges of
+   that rim the other way, end to end; an edge pair that does not decide leaves
+   the count unresolved. The review's row on its branch
+   (`scalar/review-a-torus-that-a-groove-only-touches`) was not yet seen red.
+4. **P1, a bend refused at `Sym` ± 1e-6**, the second red of PR 11092: PR 11343,
+   draft, head `1ba9d8716bb`. The census takes the area that the closed form
+   read, and the lane's for the rest. Over `sweep`'s fast set and 588 of its slow
+   rows no other body was refused so. The 23 rows about it pass at three ε, and
+   the gates are green; its body says which runs were before the last small
+   change. For the review: a new `// bounds: quadrature` marker on `torus_claim`,
+   of the class that its neighbours cite, so nothing new to ratify if its
+   reason holds. Next: single full review, merge, and an escape line for
+   PR 11092 that covers 3 and 4 (its slow rows were not run before it merged).
+5. **P1, a face is read at a point from every cell of it there** (row
+   `a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it`): branch
+   `scalar/a-face-read-from-every-cell`, pushed at `0549081d7c3`; its lane was
+   asked for a draft PR that says what ran. Known at 07:42Z: its new rows pass, a
+   coin row is red and not explained, and one seed of the pose battery (seed 3)
+   has 12 wrong volumes *under the old reading too*, so on main: find what
+   they are first, since a wrong volume that passes is a P0. Next: single full review,
+   merge.
+6. **PR 11000, caps.** Ev, 2026-12-26: the caps stay, and can a cap correspond
+   to time, at least to an order of magnitude? First numbers, posted there:
+   within a kind of body a step is even to 2-12 times over the middle 80% of
+   questions, and not across kinds (the embedding walk, 42 times), since a pair
+   hides work that nothing counts and part of each search runs under no cap.
+   Next, by `stepcost/README.md` on `scalar/what-a-step-costs` ("What is
+   left of the brief") and the brief `what-a-step-of-each-cap-costs.md`: the
+   same on a quiet machine, the other caps, a finer unit. Then weigh a shared limit
+   again (its second and fourth counter-reasons rest on a step not tracking
+   time), answer on the PR, and put `[ev]` back on the title if a question is
+   left. The volume's first reading and `rederive` run under no cap: a gap in
+   the rule that every search is bounded or says so, to check and file. Before
+   PR 11000 merges: the second half of row 11000 in
+   `docs/DESIGN-FORK-LOG.md`, from `analysis/design-fork/scalar-what-a-bound-on-work-belongs-to`
+   and with token counts, first report and total in context: A 170,765 / 252,223,
+   B 177,027 / 265,434, C 187,448 / 214,584. After it: the bands of DOCTAIL's
+   stop row and of VSEAM's row on allowing more work.
+7. **Small**: `scalar/a-lap-is-numbered-once` @ `456e433489f` (follow-up of
+   PR 11299; its tests were not run), for the orchestrator's own read once
+   PR 11332 is in. After PR 11299, `sweep`'s slow set was run to 396 of 5,460 (three
+   reds, all on file), and `topo`'s two other ε not at all.
+
+**Parked or waiting:** `a-mean-width-or-thickness-is-not-a-distance-margin`
+waits on EMBEDGATE's gate; `a-torus-face-outside-its-loops-…`,
+`two-regions-of-one-surface-…` and `the-pcurve-door-…` are parked.
+
+**`topo`'s slow set on main** (`02e2b622d81`), as far as it got (about 720 of
+897 rows by 07:45Z): nine reds, all on file. One is SCALAR's to mend, and easy:
+`main-red-topos-own-code-reads-a-faces-surface-through-the-public-door`. The
+others have open rows of GREEN's, GERM's or EMBEDCORNER's by the tests' names:
+`every_withdrawn_tolerance_stays_withdrawn`,
+`the_square_wall_arm_agrees_with_the_traced_section` (seed `0x3c56888f1693264b`),
+`production_reads_an_edges_curve_only_through_the_view`,
+`every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_…` and
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex_…` at `Interval` (one cause),
+`a_post_in_band_of_its_holes_wall_is_not_shown_apart`, and the two slit rows of
+`a_keel_on_the_floor_subtracts_as_a_slit`. `every_door_s_slit_…` now stops on
+`Refused(Sliver { predicate: "topo::ClearanceRead::SelfGap" })`, and its row
+says `Budget`.
+
+**What this sitting learnt, for briefs.** A PR that makes the kernel refuse
+more was wrong about sound bodies four times (PRs 11092, 11129, 11204, 11219):
+each time the count by a generator of poses came after the merge, or never.
+Take it before. A door that reads a mean (area over length) is no reading of a
+distance.
+
+### 2026-12-26 07:50Z: the last reports, which correct the entry above (SCALAR orchestrator)
+
+Every lane of the handover has reported, is pushed and is archived; none of
+SCALAR's lanes or check-ins runs. The numbers are the handover's.
+
+- **2, the drilled ball**: PR 11362 is at `e5496689414`, its row closed on the
+  branch. Clippy of `topo` and `sweep`, the gates and the doc gate are green
+  there. Not run: the rest of `topo` and `sweep`, the interval lane, other ε,
+  the workspace's clippy. In 560 random scenes no side is refused and nothing
+  that built is lost. The shape that still refuses is one that a user can reach (a
+  hole on the seam, a notch at one pole, a wedge united at that pole).
+- **5, a face read from every cell**: PR 11369, draft, head `be4f065672f`.
+  **Nothing in it is known to be red, and the 12 wrong volumes of seed 3 are the
+  battery's own error** (it samples `x` to 3.5 and a ramp reaches 3.6), so
+  they are no P0. Not run on this head: clippy, the gates, the doc gate, the
+  fast and slow sets, two ε, the parity rows; main is to be merged in first.
+  All that PR 11305 owed on the merged main has run, with GREEN's one known red at 1e-6.
+- **To trace and file, from the same lane**: on main, the union of two
+  full-circle discs that touch, then a plate, returns a body that
+  `validate_pseudomanifold` refuses with two
+  `BoundaryCrossesItselfUndecided { why: Curved(Unreadable) }` and that
+  `topo::finish` passes. It may be of the family of HELDRECORDS' rows on
+  tier 3′. The scene is in PR 11369's body.
+- **`topo`'s slow set** was stopped at 751 of 897 rows, with ten reds. The
+  tenth, `partners_along_the_face_build_sound_against_the_germ`, is GREEN's open P0
+  `main-red-partners-along-the-face-reads-an-edge-out-where-its-germ-is-on`,
+  not bisected: whether a PR of SCALAR's did it is not known. The 146 rows left and
+  `viewer`'s tests were not run.
