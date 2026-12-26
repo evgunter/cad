@@ -78,9 +78,9 @@ fn loft(
     square: Vec<LoopProgram<Formula>>,
     round: Vec<LoopProgram<Formula>>,
 ) -> RecipeNodeId {
-    let mut profile = |loops| {
+    let mut profile = |loops: Vec<LoopProgram<Formula>>| {
         let drawn = ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(Into::into).collect(),
             ids: Vec::new(),
             on: None,
         };

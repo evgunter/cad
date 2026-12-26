@@ -251,7 +251,7 @@ fn pipped_node(
     // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
     // neither a profile nor a revolve has a constructor.
     let ball_p = rec.insert(Node::Profile(ProfileProgram {
-        loops: vec![half_disc()],
+        loops: vec![half_disc().into()],
         ids: Vec::new(),
         on: None,
     }))?;

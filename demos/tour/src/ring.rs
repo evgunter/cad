@@ -171,7 +171,7 @@ fn build_doc(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Er
     let profile = rec.insert(Node::Profile(ProfileProgram {
         // Outer first, then the holes: the list IS the hole
         // vocabulary, and nothing else here mentions one.
-        loops: vec![circle(RO_MM), circle(RI_MM)],
+        loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
         ids: Vec::new(),
         on: None,
     }))?;

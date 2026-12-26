@@ -29,8 +29,8 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::finished;
 use sweep::test_support::{block, corners, prism, tube_frame};
+use sweep::test_support::{extruded, finished, revolved_about_y, sketch_at};
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc_hollow,
 };
@@ -120,8 +120,8 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// so a reroute through `subtract` would genuinely run the pipeline and
 /// this row would see it.
 ///
-/// **The validator's own `bool_` predicates are allowed, and naming
-/// them is the point.** The verb ends in a tier-3 validation, whose check
+/// **The validator's own `bool_` predicates and the offset door's pruning
+/// are allowed, and naming them is the point.** The verb ends in a tier-3 validation, whose check
 /// 10 (shell winding) probes a vertex of each shell of a multi-shell solid
 /// against the other shells through
 /// `topo::solid_contain::point_in_solid_faces`, the boolean's containment
@@ -132,9 +132,13 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// (`topo::ray_walk::walk` records nothing of a ray). It is a containment
 /// read, never a crossing.
 ///
-/// That the validator shares these names is exactly why a silent prefix
-/// filter would be the wrong shape here. Allowing them by name keeps
-/// the claim exact.
+/// The offset door reads each moved face's edges against each other
+/// (`topo`'s `edges_apart`) and passes over a pair that
+/// `topo::SeparatingRead` finds apart, the pruning that the pipeline uses
+/// too. On these bodies it finds every pair apart or joined.
+///
+/// These names are shared, which is why a silent prefix filter would be
+/// the wrong shape here. Allowing them by name keeps the claim exact.
 ///
 /// **What this pin does and does not cover.** It reads the log for
 /// `bool_`-prefixed predicates, which is the crossing pipeline's own
@@ -142,9 +146,11 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// says nothing of the section march (`ssi_*`), which a shell runs for an
 /// edge whose two moved walls meet in no closed form
 /// (`shell_pipe_tee`'s rows); none of the bodies here has one.
-const VALIDATOR_SHARED: &[geom_core::Predicate] = &[
+const SHARED_READS: &[geom_core::Predicate] = &[
     topo::SolidPointRead::OnPlane.erased(),
     topo::SolidPointRead::Read.erased(),
+    topo::SeparatingRead::Axis.erased(),
+    topo::SeparatingRead::Gap.erased(),
 ];
 
 #[test]
@@ -164,9 +170,7 @@ fn shell_runs_no_intersection_machinery() {
     let crossing: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|&p| {
-            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(&p)
-        })
+        .filter(|&p| crate::common::crossing::decided_by_crossing(p) && !SHARED_READS.contains(&p))
         .collect();
     assert!(
         crossing.is_empty(),
@@ -628,12 +632,10 @@ fn the_clearance_gate_takes_a_tilted_gap_short_by_its_drift() {
     );
 }
 
-/// `body` shelled at `t` refuses `OffsetsCross`, naming the arm's wall
-/// `x = 3` and one of the two walls its moved copy crosses, the notch
-/// wall or the shelf (both cross it along the same line, so which pair
-/// is reported first follows the face arena); returns the reported
-/// overlap.
-fn assert_the_tilted_arm_walls_cross(body: &Body<f64>, t: f64, why: &str) -> f64 {
+/// `body` shelled at `t` refuses [`topo::ReplaceFaceError::MovedEdgesMeet`]
+/// at one of the two end faces, whose moved outline crosses itself where
+/// the arm's two moved walls do.
+fn assert_the_tilted_arm_walls_cross(body: &Body<f64>, t: f64, why: &str) {
     let e = topo::shell(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
@@ -641,36 +643,24 @@ fn assert_the_tilted_arm_walls_cross(body: &Body<f64>, t: f64, why: &str) -> f64
         geom_core::WorkAllowance::ONE,
     )
     .expect_err(why);
-    let ShellError::OffsetsCross {
-        face,
-        other,
-        overlap,
-        thickness,
-    } = e
-    else {
+    let ShellError::Face { face, error } = &e else {
         panic!(
             "{why}: expected the moved walls to cross, got {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
         );
     };
-    assert_eq!(thickness, t, "{why}: the refusal quotes the wall");
-    let normal = |f: FaceKey| match body.face_surface(f) {
-        Ok(geom::Surface::Plane { frame, .. }) => frame.axis(),
-        _ => panic!("{f:?} is planar"),
-    };
-    let (wall, crossed) = if normal(face).x.abs() > normal(other).x.abs() {
-        (normal(face), normal(other))
-    } else {
-        (normal(other), normal(face))
-    };
-    let notch = crossed.x.abs() < 1.0 - 1e-9 && crossed.x.abs() > 0.5;
-    let shelf = crossed.y.abs() > 1.0 - 1e-12;
     assert!(
-        wall.x.abs() > 1.0 - 1e-12 && (notch || shelf),
-        "{why}: the refusal names the wall x = 3 and the notch wall or the shelf, \
-         got normals {wall:?} and {crossed:?}"
+        matches!(**error, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+        "{why}: {error:?}"
     );
-    overlap
+    let normal = match body.face_surface(*face) {
+        Ok(geom::Surface::Plane { frame, .. }) => frame.axis(),
+        _ => panic!("{face:?} is planar"),
+    };
+    assert!(
+        normal.z.abs() > 1.0 - 1e-12,
+        "{why}: the outline that crosses is an end face's, got normal {normal:?}"
+    );
 }
 
 /// The foot width at which the notch wall's moved foot corner reaches
@@ -695,20 +685,14 @@ fn arm_volume(s: f64, len: f64, w_top: f64, w_foot: f64, h: f64, t: f64) -> f64 
 /// arm is `0.5` wide at its top and `0.2` at its foot, its notch wall
 /// leaning `0.54` rad off antiparallel to the wall `x = 3`: outside
 /// both of the squarely-facing windows, so no gap is read. At
-/// `t = 0.15` the two moved walls meet below `y ≈ 0.75`, and the two
-/// moved faces overlap along the whole cavity height `1 − 2t` of the
-/// vertical line their planes share. Before the tilted read this built
-/// a body whose volume, `1.3197…`, counted the crossed lobe negative.
+/// `t = 0.15` the two moved walls meet below `y ≈ 0.75`, and with them the
+/// outlines of the cavity's two ends.
 #[test]
 fn two_tilted_walls_whose_offsets_cross_refuse_typed() {
-    let overlap = assert_the_tilted_arm_walls_cross(
+    assert_the_tilted_arm_walls_cross(
         &arm_prism(0.5, 0.5, 0.2, 1.0),
         0.15,
         "a 0.2 foot under a 0.54 rad lean cannot hold two 0.15 walls",
-    );
-    assert!(
-        (overlap - 0.7).abs() < 1e-9,
-        "the moved walls overlap over the cavity height 0.7, got {overlap}"
     );
 }
 
@@ -716,13 +700,89 @@ fn two_tilted_walls_whose_offsets_cross_refuse_typed() {
 /// and `0.0015` at its foot, at `t = 0.001`: the lean is `0.01` rad,
 /// whose drift across the part is far over one wall and whose cosine is
 /// far outside the band, so neither squarely-facing window reads it.
-/// It used to build with a wrong volume.
 #[test]
 fn a_long_thin_tilted_arm_refuses_typed() {
     assert_the_tilted_arm_walls_cross(
         &arm_prism(100.0, 1.0, 0.0015, 1.0),
         0.001,
         "a 0.0015 foot cannot hold two 0.001 walls",
+    );
+}
+
+/// **A cut corner that a thick wall moves past its neighbour refuses, on a
+/// solid about one axis.** A disc of radius 10 mm about `(60, 0)` in radius
+/// and height, cut flat at a height of 8 and with the corner cut from
+/// `(64, 8)` to the disc's rim at 40°, is revolved through a part of a turn.
+/// The flat, the cut and the rim each move in by the wall. The flat and the
+/// cut end on one point of the moved rim at 7.49 mm, and past that the cut's
+/// two corners have changed places: the moved rim and the moved flat cross
+/// before either reaches its corner. The finished body then passes tier 3,
+/// and its volume is wrong. Under it the shell is sound, its cavity's
+/// corners in the order they stood in. Red where the door for one axis does
+/// not ask whether two edges meet.
+#[test]
+fn a_turned_cut_corner_the_wall_moves_past_its_neighbour_refuses() {
+    let tol = Tol::witness();
+    let cut = 40.0_f64.to_radians();
+    let turn = 2.0 * core::f64::consts::PI + cut - f64::atan2(0.008, -0.006);
+    let rim = (0.06 + 0.01 * cut.cos(), 0.01 * cut.sin());
+    for part in [0.4, 1.0, 2.0] {
+        let section = vec![
+            (Point2::new(rim.0, rim.1), 0.0),
+            (Point2::new(0.064, 0.008), 0.0),
+            (Point2::new(0.054, 0.008), (turn / 4.0).tan()),
+        ];
+        let body = revolved_about_y(section, Revolution::Partial(part), tol);
+        let body = finished("the turned part", body, tol);
+        let shell = |t: f64| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
+        for t in [0.0070, 0.0074] {
+            let out = shell(t).unwrap_or_else(|e| panic!("turned {part}, wall {t}: {e}"));
+            let records = topo::ContactRecords::default();
+            let sound = topo::validate_pseudomanifold(&out.body, &records, tol);
+            assert!(sound.is_ok(), "turned {part}, wall {t}: {sound:?}");
+        }
+        for t in [0.0076, 0.0080, 0.0085] {
+            let refused = shell(t).map(|_| ()).unwrap_err();
+            let ShellError::Face { face, error } = &refused else {
+                panic!("turned {part}, wall {t}: {refused:?}");
+            };
+            assert!(
+                matches!(&**error, topo::ReplaceFaceError::MovedEdgesMeet { face: named, .. }
+                    if named == face),
+                "turned {part}, wall {t}: {refused:?}"
+            );
+            assert!(refused.to_string().contains("use a thinner wall"));
+        }
+    }
+}
+
+/// **A cavity too small to read refuses, and is not passed as clear.** A
+/// rod of two half-round walls, whose cavity is a rod 1.5 escalations in
+/// radius: whether a wall's seam meets the rim again, beside the corner that
+/// they share, is less than the band tells apart, and the door says that it
+/// has no answer. At ten escalations it builds. Red where a pair with no
+/// answer is passed.
+#[test]
+fn a_cavity_too_small_to_read_refuses() {
+    let tol = Tol::witness();
+    let (e, t) = (band().escalate(), 0.001);
+    let shell = |radius: f64| {
+        let r = t + radius * e;
+        let rim = vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+        let long = 2.0 * t + 30.0 * e;
+        let rod = extruded(sketch_at(0.0), vec![bulge_loop(rim)], long, tol);
+        let rod = finished("the rod", rod, tol);
+        topo::shell(&rod, t, tol, geom_core::WorkAllowance::ONE).map(|_| ())
+    };
+    shell(10.0).unwrap_or_else(|e| panic!("ten escalations: {e}"));
+    let refused = shell(1.5).unwrap_err();
+    let ShellError::Face { face, error } = &refused else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        matches!(&**error, topo::ReplaceFaceError::MovedEdgesUnread { face: named, .. }
+            if named == face),
+        "{refused:?}"
     );
 }
 
@@ -1416,9 +1476,7 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
     let crossing: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|&p| {
-            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(&p)
-        })
+        .filter(|&p| crate::common::crossing::decided_by_crossing(p) && !SHARED_READS.contains(&p))
         .collect();
     assert!(
         crossing.is_empty(),

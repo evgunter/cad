@@ -168,6 +168,8 @@ fn build_doc(
     let mut size = |name: &'static str, value: f64, distribution: Distribution| {
         let size = FreeVar::continuous_with(Dimension::Length, value, distribution);
         let id = rec.declare(VarName::from_static(name), VarDecl::Free(size))?;
+        // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+        // a declared variable has to be told its dimension to be read.
         Ok::<_, EditError>(Formula::var(id, Dimension::Length))
     };
     // The hole spacing: a UNIFORM tolerance, the machinist's ±.

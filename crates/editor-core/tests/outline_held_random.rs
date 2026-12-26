@@ -47,9 +47,9 @@ test_utils::gated_to![
 use crate::corpus::eval;
 use crate::fixture::{self, ang, insert, len, len2};
 use editor_core::{
-    AuthoredNode, Dimension, DocEdit, DrawnOn, Formula, LoopProgram, Node, NodeErrorKind,
-    NodeStanding, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepId,
-    TraceCrossing, TracePassage, TraceSense, VarId, load, save,
+    AuthoredNode, Dimension, DocEdit, DrawnOn, Formula, LoopEntry, LoopProgram, Node,
+    NodeErrorKind, NodeStanding, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, StepId, TraceCrossing, TracePassage, TraceSense, VarId, load, save,
 };
 use geom_core::{Interval, Point2, Tol};
 use profile::path::prefix::{Short, read_loop, read_path};
@@ -285,23 +285,26 @@ fn base() -> Base {
 }
 
 impl Base {
-    fn loops(&self, shape: Shape, chains: &Chains) -> Vec<LoopProgram<Formula>> {
-        let mut loops: Vec<_> = (chains.iter())
-            .map(|steps| LoopProgram::Chain(steps.iter().map(|s| s.0.clone()).collect()))
+    fn loops(&self, shape: Shape, chains: &Chains) -> Vec<LoopEntry<Formula>> {
+        let mut loops: Vec<_> = (chains.iter().enumerate())
+            .map(|(at, steps)| {
+                let body = LoopProgram::Chain(steps.iter().map(|s| s.0.clone()).collect());
+                if shape.block && at == 0 {
+                    let index = Formula::var(self.index, Dimension::Count);
+                    LoopEntry::Each { index, body }
+                } else {
+                    body.into()
+                }
+            })
             .collect();
-        if shape.block {
-            let body = Box::new(loops[0].clone());
-            let index = Formula::var(self.index, Dimension::Count);
-            loops[0] = LoopProgram::Each { index, body };
-        }
-        loops.extend(
-            (shape.circles.iter()).map(|&centre| LoopProgram::CircleSplit {
+        loops.extend((shape.circles.iter()).map(|&centre| {
+            LoopEntry::Drawn(LoopProgram::CircleSplit {
                 centre: len2(centre),
                 radius: len(1.0),
                 n: 3,
                 phase: ang(0.0),
-            }),
-        );
+            })
+        }));
         loops
     }
 
@@ -559,7 +562,13 @@ fn shelled(
     let Some(Node::Profile(held)) = doc.node(outline) else {
         panic!("the outline is a profile")
     };
-    let pieces: Vec<_> = held.structure().ok()?.into_iter().flatten().collect();
+    let pieces: Vec<_> = held
+        .partition()
+        .ok()?
+        .possible_pieces()
+        .iter()
+        .cloned()
+        .collect();
     if pieces.is_empty() {
         return None;
     }

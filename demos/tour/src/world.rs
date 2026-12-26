@@ -40,7 +40,7 @@
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     BodyRead, CancelToken, Coord, Doc, DocEdit, EditError, EvalOptions, Evaluation, Formula,
-    LoopProgram, Mate, Node, Operand, Placed as Answer, ProfileProgram, RecipeNodeId, Recording,
+    LoopEntry, Mate, Node, Operand, Placed as Answer, ProfileProgram, RecipeNodeId, Recording,
     TargetAxis, apply, evaluate, stand, straight,
 };
 use pncad::geom_core::Tol;
@@ -113,9 +113,9 @@ pub fn replace_product(
     set_product(&doc, bodies, tol)
 }
 
-/// **A prism**: `loops`, an outline and any holes in it, drawn on their
-/// own `xy` and swept `distance` along `z`, or down where `distance` is
-/// negative. Answers the node whose body the prism is.
+/// **A prism**: the profile `loops` (an outline, and any holes in it)
+/// drawn on its own `xy` and swept `distance` along `z`, or down where
+/// `distance` is negative. Answers the node whose body the prism is.
 ///
 /// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
 /// neither a profile nor an extrude has a constructor.
@@ -125,11 +125,11 @@ pub fn replace_product(
 /// The insert door's refusal.
 pub fn prism(
     rec: &mut Recording<'_, ProfileProgram>,
-    loops: impl Into<Vec<LoopProgram<Formula>>>,
+    loops: impl IntoIterator<Item = impl Into<LoopEntry<Formula>>>,
     distance: Formula,
 ) -> Result<RecipeNodeId, EditError> {
     let profile = rec.insert(Node::Profile(ProfileProgram {
-        loops: loops.into(),
+        loops: loops.into_iter().map(Into::into).collect(),
         ids: Vec::new(),
         on: None,
     }))?;
