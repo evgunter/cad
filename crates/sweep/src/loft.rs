@@ -118,10 +118,8 @@
 //!   placements that are points are a family of one, built the same
 //!   way, so its walls enclose the `f64` loft by the rounding of their
 //!   own arithmetic. The skin's structure is what every value of the
-//!   family shares, and a carrier's weights and knots are points, so
-//!   an arc section (its weight `cos(Δ/2)` is an enclosure from
-//!   rounding alone), or an interior knot wider than a point, refuses
-//!   typed
+//!   family shares, and a carrier's knots are points, so an interior
+//!   knot wider than a point refuses typed
 //!   (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 //!   A loft's interior v knots are averages of chord-length parameters
 //!   read from its sections, so they are such knots; a path sweep's are

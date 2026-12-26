@@ -2807,6 +2807,35 @@ fn a_cell_with_a_coordinate_of_no_value_is_a_leaf() {
     );
 }
 
+/// **A cell of interval coordinates has the size of its members'**, both
+/// ends counted, so the walk quarters it as it does a cell of numbers; one
+/// with no bound is a leaf.
+#[test]
+fn a_cell_of_interval_coordinates_has_an_extent() {
+    use geom_core::Interval;
+    let at = <Interval as geom_core::Real>::from_f64;
+    let cell = |far: Interval| super::Patch::<Interval> {
+        rect: super::Rect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        },
+        pu: 1,
+        pv: 1,
+        net: [
+            [at(0.0), at(0.0)],
+            [far, at(0.0)],
+            [at(0.0), at(4.0)],
+            [far, at(4.0)],
+        ]
+        .map(|[x, y]| [x, y, at(0.0), at(1.0)])
+        .to_vec(),
+        centre: Vec3::new(at(0.0), at(0.0), at(0.0)),
+    };
+    assert_eq!(cell(Interval::from_bounds(2.5, 3.0)).extent(), 5.0);
+    let unbounded = cell(Interval::from_bounds(2.5, f64::INFINITY)).extent();
+    assert!(unbounded.is_nan(), "{unbounded}");
+}
+
 /// **A spline face's stations read on its own chart, never off its
 /// carrier** (`crate::cell_region`'s held door). The twisted bilinear
 /// patch `(u, v, u·v)`, a sheet over `[0.1, 0.9]²` of it: every station

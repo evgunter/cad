@@ -285,10 +285,9 @@ pub enum ConicArcError {
     /// not read under what [`MAX_SPANS`] spans hold: infinite, or an
     /// enclosure reaching that far.
     SpansUnsettled,
-    /// The NURBS constructor refused the minted net: at a point scalar a
-    /// fault of the closed form, and at an enclosure a weight wider than
-    /// a point, which a carrier does not hold yet
-    /// ([`SplineError::CarrierWeightNotAPoint`]).
+    /// The NURBS constructor refused the minted net: a fault of the closed
+    /// form, or, at an enclosure, a weight not shown positive for every
+    /// member ([`SplineError::WeightSignUndecided`]).
     Carrier(Built<SplineError>),
 }
 
@@ -318,14 +317,7 @@ impl core::fmt::Display for ConicArcError {
                 "the open conic's window is too long for its spans to be counted: how far \
                  apart its ends stand on the branch did not read as a finite ratio"
             ),
-            Self::Carrier(e) => match e.refusal() {
-                SplineError::CarrierWeightNotAPoint { .. } => write!(
-                    f,
-                    "a weight of its arc is an enclosure wider than a point, and a curve holds \
-                     its weights as single numbers"
-                ),
-                _ => write!(f, "its arc refused as a NURBS curve: {e}"),
-            },
+            Self::Carrier(e) => write!(f, "its arc refused as a NURBS curve: {e}"),
         }
     }
 }
@@ -344,7 +336,7 @@ impl ConicArcError {
             | Self::NotFinite
             | Self::SpansUnsettled => geom_core::KERNEL_LIMIT_RECOURSE,
             Self::Carrier(e) => match e.refusal() {
-                SplineError::CarrierWeightNotAPoint { .. } => geom_core::NOT_YET_ENDING,
+                SplineError::WeightSignUndecided { .. } => geom_core::KERNEL_LIMIT_RECOURSE,
                 _ => geom_core::KERNEL_DEFECT_ENDING,
             },
         }

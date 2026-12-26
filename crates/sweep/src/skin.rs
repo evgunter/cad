@@ -68,13 +68,11 @@
 //! points, tangents and station frames are minted in the sections'
 //! scalar from the path read there (`PathCarry`).
 //!
-//! A carrier's weights and knots are points at every scalar for now, so
-//! at an enclosure scalar an arc whose weight `cos(Δ/2)` is wider than a
-//! point refuses at the carrier's door
-//! (`SplineError::CarrierWeightNotAPoint`, until C6's S4/S5), as does an
-//! interior averaged knot wider than a point (`CarrierKnotNotAPoint`:
-//! the fit encloses over it, C6 S5c, and the wall's carrier refuses it
-//! until S5z). An arc's sweep structure
+//! A wall holds an arc's weight `cos(Δ/2)` as the scalar does, an interval
+//! at an enclosure scalar. Its knots are points at every scalar for now, so
+//! an interior averaged knot wider than a point refuses at the carrier's
+//! door (`SplineError::CarrierKnotNotAPoint`: the fit encloses over it, C6
+//! S5c, and the wall's carrier refuses it until S5z). An arc's sweep structure
 //! (non-zero, its sub-arc count, a turn) is certified for every value
 //! it stands for ([`SegmentError::ArcSweepUndecided`]). The knot algebra
 //! that makes sections compatible runs homogeneous at an enclosure
@@ -222,9 +220,7 @@ pub enum SegmentError {
     /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
     /// the profile may be valid.
     EllipseUnbuilt,
-    /// The curve's spline refused validated construction
-    /// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
-    /// interim until S4/S5).
+    /// The curve's spline refused validated construction.
     Structure(Built<SplineError>),
 }
 
@@ -515,7 +511,6 @@ const fn scalar_limit(e: &SplineError) -> bool {
     matches!(
         e,
         SplineError::CarrierKnotNotAPoint { .. }
-            | SplineError::CarrierWeightNotAPoint { .. }
             | SplineError::KnotRunsUndecided { .. }
             | SplineError::WeightSignUndecided { .. }
     )
@@ -818,9 +813,7 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Vec<(f64, usize
 /// converts); [`SegmentError::ArcSweepUndecided`] for an arc whose sweep
 /// or endpoints leave one of those decisions, or its sub-arc count,
 /// undecided over the values they stand for;
-/// [`SegmentError::Structure`] if validated construction refuses
-/// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
-/// interim until S4/S5).
+/// [`SegmentError::Structure`] if validated construction refuses.
 // `!(x > 0)` and `!(a < b)` are deliberate NaN-catching (the
 // geom-core::spline::algebra note): a poisoned coordinate must take
 // the refusal arm, not slip through a negated comparison.
@@ -875,9 +868,8 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             }
             let delta = theta / T::integer(m);
             let half = T::from_f64(0.5);
-            // The weight `cos(Δ/2)` is held in `T`; where it is no point
-            // (at an enclosure scalar, by rounding alone), the carrier's
-            // door refuses it (`CarrierWeightNotAPoint`) until C6's S4/S5.
+            // The weight `cos(Δ/2)` is held in `T`, an interval at an
+            // enclosure scalar by rounding alone.
             let (_, half_w) = (delta * half).sin_cos();
             // An arc that ends where it starts lands there after whole
             // turns, and converts only as ONE (D1's full turn): its
@@ -1002,11 +994,9 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
 /// They are the knot algebra, at every scalar: projective at an
 /// evaluation scalar, homogeneous at an enclosure scalar (C6 S4: the
 /// net as `(w·P, w)`, no weight quotient formed). At an enclosure
-/// scalar the result enters through the carrier's door, so a rational
-/// section, whose refined weights are enclosures from rounding alone,
-/// refuses there ([`SplineError::CarrierWeightNotAPoint`], C6's interim
-/// until S5), while a polynomial one keeps its unit weights exactly and
-/// is admitted.
+/// scalar the result enters through the carrier's door: a rational
+/// section's refined weights are enclosures, and a polynomial one keeps
+/// its unit weights exactly.
 ///
 /// # Errors
 ///
@@ -3071,7 +3061,7 @@ mod ending_tests {
     /// passes the payload's caller recourse on.
     #[test]
     fn a_refusal_of_what_the_skin_built_ends_on_its_payload() {
-        let no_point = SplineError::CarrierWeightNotAPoint { index: 1 };
+        let no_point = SplineError::CarrierKnotNotAPoint { index: 1 };
         let other = SplineError::DomainInvalid { lo: 1.0, hi: 0.0 };
         let rows = [
             (

@@ -970,7 +970,7 @@ macro_rules! nurbs_curve {
             /// ([`spline::CurvePlan::apply_rational`]), points via
             /// `lerp(x, y, λ)`, the fixed association. The weights are
             /// points at a projective scalar, so their value channel is
-            /// read off them ([`Weights::points`]), the plans' own
+            /// read off them ([`Weights::new`]), the plans' own
             /// computed by the same operations; every written weight the
             /// plan admitted
             /// (`geom_core::spline::algebra`'s written-weight check:
@@ -1003,7 +1003,7 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                let weights = Weights::points(weights).map_err(KnotAlgebraError::Structure)?;
+                let weights = Weights::new(weights).map_err(KnotAlgebraError::Structure)?;
                 Ok($Curve::from_validated_parts(knots, control, weights))
             }
 
@@ -1013,11 +1013,8 @@ macro_rules! nurbs_curve {
             /// de-homogenized once. No weight quotient `λ` is formed. The
             /// result enters through the carrier's door: written weights
             /// certified positive for every member
-            /// ([`SplineError::WeightSignUndecided`] where some are not),
-            /// and refused as [`SplineError::CarrierWeightNotAPoint`]
-            /// where one is wider than a point (C6's interim until S5). A
-            /// polynomial net keeps its unit weights exactly, so it is
-            /// admitted.
+            /// ([`SplineError::WeightSignUndecided`] where some are not).
+            /// A polynomial net keeps its unit weights exactly.
             fn enclosure(self) -> Self::Out {
                 let PlanChain { curve, plans, fresh } = self;
                 if plans.is_empty() {

@@ -1270,7 +1270,7 @@ impl<T: Real> NurbsSurface<T> {
             knots_v,
             control,
             (
-                Weights::points(weights).unwrap_or_else(|e| {
+                Weights::new(weights).unwrap_or_else(|e| {
                     unreachable!("a column's weights are points the plan admitted: {e}")
                 }),
                 // Weights here are numbers, which are compared.

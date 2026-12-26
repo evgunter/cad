@@ -137,11 +137,11 @@ fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
     holds_its_members("the body less its void", hollow, hollow);
 }
 
-/// **A block apart from it**, a tenth past the wall's farthest reach.
+/// **A block apart from it**, a tenth past the wall's control points.
 #[test]
 fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members() {
     fn both<T: Scalar>(body: &AtRestBody<T>) -> Interval {
-        let apart = block::<T>([(1.6, 2.0), (-0.5, 0.5), (0.25, 0.75)]);
+        let apart = block::<T>([(2.1, 2.5), (-0.5, 0.5), (0.25, 0.75)]);
         let made = topo::union(body, &*apart, tol())
             .unwrap_or_else(|e| panic!("the two are gathered: {e:?}"));
         volume(&made.body().expect("two bodies").body)
@@ -166,4 +166,24 @@ fn a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it() {
             "the {what} body cut across: {cut:?}"
         );
     }
+}
+
+/// **A block beside the wall and within its control points' reach is the
+/// march's question too**: its edges are placed off the wall, whose
+/// coordinates are intervals, and the section of its near face with the wall
+/// is what is not listed at `Interval`. The `f64` build finds it empty.
+#[test]
+fn a_block_within_the_control_points_reach_is_left_to_the_march() {
+    fn gathered<T: Scalar>() -> Result<(), topo::BooleanError> {
+        let beside = block::<T>([(1.6, 2.0), (-0.5, 0.5), (0.25, 0.75)]);
+        let arched = arched([0.4, 0.4].map(T::from_f64));
+        topo::union(&*arched, &*beside, tol()).map(|_| ())
+    }
+    assert!(gathered::<f64>().is_ok(), "{:?}", gathered::<f64>());
+    let got = gathered::<Interval>();
+    assert!(
+        matches!(&got, Err(topo::BooleanError::FallbackExtentUnsupported { what, .. })
+            if what.contains("the march that lists them is written at f64")),
+        "{got:?}"
+    );
 }
