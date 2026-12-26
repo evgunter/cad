@@ -55,8 +55,9 @@
 //!   opposite sides of the shared carrier).
 //! - **Refused as UNDECIDABLE** (the conservative loudness backstop,
 //!   [`sweep_cross_solid_backstop`]): cross-solid face pairs with a
-//!   curved side within reach and no gap in depth between them
-//!   (`depth_gap`) — curved × curved (the conformal cradle, a boss
+//!   curved side within reach, no gap in depth between them (`depth_gap`)
+//!   and no reading that every touch of theirs is on record (`stands_on`)
+//!   or asked for by the sweeps (`seat_between`) — curved × curved (the conformal cradle, a boss
 //!   touching its hole) and curved × planar (the embedded ball cap,
 //!   F5). Cone, torus and NURBS sides are reach-tested like any
 //!   other — every surface kind has a sound cheap reach bound
@@ -8324,9 +8325,9 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     let spot = Spot::of_edges((a, b), met);
     // As pass 5's overlap: a record or a confirmed pair answers for the
     // run, never for its sides (D1); an aligned pair holding it is that
-    // overlap, reported once as the pair's interference. No row reaches
-    // the confirmed-pair branch on a curved run: the cross-solid curved
-    // face pairs that would answer one read `CensusUndecidable`
+    // overlap, reported once as the pair's interference. A seat of two flat
+    // faces answers a run of their round rims, whose sides lie apart; no row
+    // reaches the confirmed-pair branch on a curved run whose sides overlap
     // (`work/embedcorner/a-confirmed-face-pair-answers-no-curved-run-so-the-sides-it-would-send-are-unpinned.md`).
     // It is kept because dropping it would skip the sides wherever a pair
     // does answer.
@@ -15059,10 +15060,11 @@ pub(crate) fn answered_in_band(
 ///    meeting the point twice over, an escalation, and anything a curved
 ///    face takes part in — arm 1 refuses every cross-solid pair with a
 ///    curved side it cannot prove apart BEFORE this arm runs, and what
-///    it clears (a box gap, a turned direction, a gap in depth) is a
-///    proof that the two faces share no point. That is the PRECONDITION
-///    of the clear for curved instances: with every curved pair proved
-///    disjoint or refused, a clear's boundaries meet only where the
+///    it clears is proved to share no point (a box gap, a turned
+///    direction, a gap in depth), or none but touches on record or asked
+///    for by the sweeps ([`stands_on`], [`seat_between`]). That is the
+///    PRECONDITION of the clear for curved instances: with every curved
+///    pair so proved or refused, a clear's boundaries meet only where the
 ///    exact sweeps and the touch analysis read them, so each shell lies
 ///    wholly in or wholly out of the other's material, and one probed
 ///    vertex of it decides which.
@@ -16175,10 +16177,11 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // a finding or a record — which is why `blocks` refuses on
                 // an escalation of the pair, or inside one of its solids, or
                 // an unexamined entity. A curved pair is
-                // arm 1's: it refuses every one it cannot prove disjoint,
-                // and its clears (box, direction and depth gaps, and the
-                // reading in a plane) are such proofs, so no curved meeting
-                // goes unseen. (4) Every shell
+                // arm 1's: it refuses every one it cannot prove disjoint
+                // (box, direction and depth gaps, and the reading in a
+                // plane) or to touch only where a touch is on record or
+                // asked for ([`stands_on`], [`seat_between`]), so no curved
+                // meeting goes unseen. (4) Every shell
                 // has a vertex the probe reads: tier 1 refuses a shell with
                 // no face (`ShellWithoutFaces`), every face has an outer
                 // loop, and tier 2 refuses a lone-vertex loop at rest
@@ -32797,23 +32800,39 @@ mod decided_meeting_rows {
         );
     }
 
-    /// Whether one face of the pair is of a seat that `findings` name, and
-    /// the other stands on the outward side of its plane, by its corners:
-    /// every wall here is straight up its height. Arm 1 clears such a pair.
+    /// Whether arm 1 clears the pair by a seat that `findings` name, read by
+    /// corners, since every wall here is straight up its height: one face is
+    /// the seat's and the other stands on the outward side of its plane, or
+    /// that plane lies between the two.
     fn stands(body: &Body<f64>, findings: &[ValidationError], (a, b): (FaceKey, FaceKey)) -> bool {
         let seats = rests(findings);
-        [(a, b), (b, a)].into_iter().any(|(w, f)| {
-            let Some(up) = crate::separating::planar_axis(body, f, band()) else {
-                return false;
-            };
+        let side = |w: FaceKey, f: FaceKey, sign: f64| {
+            let up = crate::separating::planar_axis(body, f, band()).expect("flat");
             let Ok(&geom::Surface::Plane { frame }) = body.proven_face(f).surface() else {
-                return false;
+                panic!("flat");
             };
-            seats.iter().any(|&(x, y)| x == f || y == f)
-                && super::face_points(body, w)
-                    .iter()
-                    .all(|&p| (p - frame.origin()).dot(up.get()) > -1e-12)
-        })
+            (super::face_points(body, w).iter())
+                .all(|&p| sign * (p - frame.origin()).dot(up.get()) > -1e-12)
+        };
+        let between = |(w, v): (FaceKey, FaceKey)| {
+            seats
+                .iter()
+                .any(|&(f, _)| side(w, f, 1.0) && side(v, f, -1.0))
+        };
+        between((a, b))
+            || between((b, a))
+            || [(a, b), (b, a)].into_iter().any(|(w, f)| {
+                let Some(up) = crate::separating::planar_axis(body, f, band()) else {
+                    return false;
+                };
+                let Ok(&geom::Surface::Plane { frame }) = body.proven_face(f).surface() else {
+                    return false;
+                };
+                seats.iter().any(|&(x, y)| x == f || y == f)
+                    && super::face_points(body, w)
+                        .iter()
+                        .all(|&p| (p - frame.origin()).dot(up.get()) > -1e-12)
+            })
     }
 
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
@@ -32831,15 +32850,24 @@ mod decided_meeting_rows {
         }
     }
 
-    /// **A touch that a confirmed pair answers for still asks the
-    /// search**: beside the block the confirmed pair answers for the
-    /// touches on its boundary, so no finding names them, and arm 1 reads
-    /// the curved pairs there though they touch.
+    /// **Where a confirmed pair answers for the touches on its boundary, the
+    /// walls that meet there are clear**: beside the block no finding names
+    /// those touches, and the seat's plane lies between the walls. With no
+    /// region door there is no seat, each touch is a finding, and the walls
+    /// are asked nothing and stay undecided.
     #[test]
-    fn a_touch_a_confirmed_pair_answers_for_still_asks_the_search() {
+    fn the_walls_about_a_confirmed_pair_are_clear() {
         let body = block_and_post((0.5, 1.0, 0.5));
-        assert_eq!(gaps_read(|| drop(census_through(&body, None))), 0);
-        assert!(gaps_read(|| drop(census(&body))) > 0);
+        let mut findings = Vec::new();
+        assert_eq!(
+            gaps_read(|| findings = census_through(&body, None)),
+            0,
+            "{findings:?}"
+        );
+        assert!(!undecided(&findings).is_empty(), "{findings:?}");
+        let findings = census(&body);
+        assert_eq!(undecided(&findings), BTreeSet::new(), "{findings:?}");
+        assert_eq!(rests(&findings).len(), 1, "{findings:?}");
     }
 
     /// A half-disc post standing on a half-disc of radius 0.5, and their
@@ -32875,20 +32903,19 @@ mod decided_meeting_rows {
     }
 
     /// **Two curved walls whose rims cross, and which touch nowhere else,
-    /// are still asked**: that crossing's verdicts are off the log, so it
-    /// excuses no search ([`super::decided_meetings`]). The seat under them
-    /// answers for the crossing, so it is a finding only where no region
-    /// door finds the seat.
+    /// are clear with a seat between them, and still asked without one**: that
+    /// crossing's verdicts are off the log, so it excuses no search
+    /// ([`super::decided_meetings`]). The seat answers for the crossing, so it
+    /// is a finding only where no region door finds the seat.
     #[test]
-    fn two_curved_walls_whose_rims_cross_are_still_asked() {
+    fn two_curved_walls_whose_rims_cross_are_clear_over_a_seat_alone() {
         let (body, walls) = post_on_a_round(0.3, (0.45, 0.1));
-        let mut findings = Vec::new();
-        let read = gaps_read(|| findings = census(&body));
+        let mut bare = Vec::new();
+        let read = gaps_read(|| bare = census_through(&body, None));
         let of_walls = |e: crate::EdgeKey| {
             let (x, y) = crate::readback::edge_sides(&body, e).unwrap().faces();
             [walls.0, walls.1].iter().any(|w| [x, y].contains(w))
         };
-        let bare = census_through(&body, None);
         assert!(
             bare.iter().any(|e| matches!(
                 e,
@@ -32900,10 +32927,11 @@ mod decided_meeting_rows {
             "the premise: the rims cross: {bare:?}"
         );
         assert!(!met(&body, &bare).contains(&walls), "{bare:?}");
-        assert!(!met(&body, &findings).contains(&walls), "{findings:?}");
         assert!(read > 0);
-        let left = undecided(&findings);
-        assert!(left.contains(&walls) || left.contains(&(walls.1, walls.0)));
+        let holds = |left: BTreeSet<_>| left.contains(&walls) || left.contains(&(walls.1, walls.0));
+        assert!(holds(undecided(&bare)), "{bare:?}");
+        let findings = census(&body);
+        assert_eq!(undecided(&findings), BTreeSet::new(), "{findings:?}");
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
