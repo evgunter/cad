@@ -2571,7 +2571,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 /// On a curve or a surface that is none of these.
 #[cfg(feature = "test-support")]
 #[allow(clippy::panic)] // a fixture's own misuse
-pub fn stretched_along<T: geom_core::Decide + geom_core::Bounds>(
+pub fn stretched_along<T: geom_core::Decide>(
     body: &Body<T>,
     (o, k): (Point3<f64>, Vec3<f64>),
     ratio: f64,
@@ -2579,10 +2579,10 @@ pub fn stretched_along<T: geom_core::Decide + geom_core::Bounds>(
 ) -> Body<T> {
     use geom::Curve3;
     use geom_core::test_support::RawEnds as _;
-    let at = |x: f64| T::from_f64(x);
+    let at = geom_core::test_support::fixture::<T>;
     let o = Point3::new(at(o.x), at(o.y), at(o.z));
     let k = Vec3::new(at(k.x), at(k.y), at(k.z));
-    let ratio = T::from_f64(ratio);
+    let ratio = at(ratio);
     let mut out = body.clone();
     let lift = |p: Point3<T>| k * ((ratio - T::one()) * (p - o).dot(k));
     let off = |x: T, at: f64| (x.lo().abs() - at).abs().max((x.hi().abs() - at).abs());
