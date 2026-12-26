@@ -6088,6 +6088,35 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         (!self.bounds_another_real() && self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
+    /// `read` where the scalar wrapped would read it, and `exact`
+    /// elsewhere: over a scalar with a tangent `exact`'s node would write
+    /// a constant for a value that moves.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut reads = false;
+        T::read_exactly([T::zero()], || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let by: Vec<T> = by.iter().map(|x| x.own_number()).collect();
+        let mut reads = false;
+        T::moving_as([T::zero()], &by, || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::SymArm(arm))
     }
