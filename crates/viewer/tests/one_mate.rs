@@ -213,6 +213,17 @@ impl Scene {
         tool
     }
 
+    /// The first mate landed, the second made one with it as it is offered.
+    fn joined(&mut self, mates: [Asked; 2]) -> PlacementEditor {
+        let [first, second] = mates;
+        let mut tool = self.editor();
+        self.mated(&mut tool, first.0, first.1, first.2);
+        assert!(self.offered(&mut tool), "{:?}", tool.pending());
+        self.mated(&mut tool, second.0, second.1, second.2);
+        joins(self, &mut tool);
+        tool
+    }
+
     /// Where the right copy stands.
     fn stands(&self) -> Affine3<f64> {
         let (doc, ev) = self.session.landed_pair().expect("landed");
@@ -224,7 +235,11 @@ impl Scene {
     /// The kinds of the right copy's mates and how many values it holds,
     /// as a fresh editor reads the document.
     fn holds(&self) -> (Vec<VarKind>, usize) {
-        let mates = self.editor().rows().iter().map(|row| row.kind()).collect();
+        let editor = self.editor();
+        let mates = (editor.rows().iter().enumerate())
+            .filter(|(at, _)| editor.numbered(*at).pair.is_none_or(|pair| pair == 1))
+            .map(|(_, row)| row.mate_kind().unwrap_or(row.kind()))
+            .collect();
         let doc = self.session.committed_doc();
         let values = doc
             .node(self.copies[RIGHT])
@@ -256,18 +271,18 @@ fn near(a: Point3<f64>, b: [f64; 3]) -> bool {
     (a - Point3::from_array(b)).norm() < 1e-9
 }
 
-/// The kind of the mate written in place of two, where one is.
-fn kind(one: &OneMate) -> Option<VarKind> {
-    match &one.says {
-        Says::One(written) => Some(written.kind),
-        Says::Row(_) => None,
-    }
+/// The draft as it is, its last pair made one with the mate before it: one
+/// step, and nothing refused on the way.
+fn joins(scene: &mut Scene, tool: &mut PlacementEditor) {
+    let states = scene.session.history().len();
+    assert!(scene.offered(tool), "the pair joins: {:?}", tool.pending());
+    assert_eq!(scene.session.history().len(), states + 1, "in one step");
 }
 
 /// The offer taken: put in the draft, landed as one step.
 fn taken(scene: &mut Scene, tool: &mut PlacementEditor, one: &OneMate) {
     let states = scene.session.history().len();
-    one.put(scene.session.committed_doc(), tool);
+    one.put(tool);
     assert!(
         scene.offered(tool),
         "the one mate lands: {:?}",
@@ -358,18 +373,7 @@ fn an_axis_and_a_plane_square_to_it_become_one_pivot_mate() {
                 .position(|row| row.kind() == VarKind::Plane);
             tool.set_offset(plane.expect("the plane mate"), Some(len(gap)));
         }
-        assert!(!scene.offered(&mut tool), "{said}: refused");
-        let one = scene
-            .session
-            .way_out(&tool)
-            .one
-            .unwrap_or_else(|| panic!("{said}: one mate is offered"));
-        assert_eq!(
-            one.label(),
-            "replace mates 1 and 2 with one pivot mate",
-            "{said}"
-        );
-        taken(&mut scene, &mut tool, &one);
+        joins(&mut scene, &mut tool);
 
         assert_eq!(scene.holds(), (vec![VarKind::Pivot], 1), "{said}");
         let at = scene.stands();
@@ -407,10 +411,10 @@ fn an_axis_and_a_plane_square_to_it_become_one_pivot_mate() {
     }
 }
 
-/// **The pivot written keeps the editor's offset**, so the row it leaves
-/// still holds the number the plane mate stood off by.
+/// **A pair keeps its own offset in the one mate**, so its row still holds
+/// the number the plane mate stood off by.
 #[test]
-fn the_pivot_mate_keeps_the_plane_mates_offset_as_its_own() {
+fn a_pair_keeps_its_offset_in_the_one_mate() {
     let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     let axis = scene.axes(EVEN);
@@ -419,10 +423,8 @@ fn the_pivot_mate_keeps_the_plane_mates_offset_as_its_own() {
     assert!(scene.offered(&mut tool));
     scene.mated(&mut tool, VarKind::Plane, true, plane);
     tool.set_offset(1, Some(len(0.003)));
-    assert!(!scene.offered(&mut tool));
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
-    let offset = scene.editor().rows()[0]
+    joins(&mut scene, &mut tool);
+    let offset = scene.editor().rows()[1]
         .offset()
         .and_then(pncad::document::Formula::literal_value);
     assert_eq!(offset, Some(0.003));
@@ -438,10 +440,7 @@ fn an_axis_and_a_point_off_it_become_one_frame_mate() {
         scene.vertex(RIGHT, [0.02, 0.02, 0.0]),
         scene.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
     ];
-    let mut tool = scene.refused([(VarKind::Axis, false, axis), (VarKind::Point, false, point)]);
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    assert_eq!(kind(&one), Some(VarKind::Frame), "{one:?}");
-    taken(&mut scene, &mut tool, &one);
+    scene.joined([(VarKind::Axis, false, axis), (VarKind::Point, false, point)]);
     assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
     let at = scene.stands();
     let corner = at.transform_point(Point3::new(MATING_AT[RIGHT] + 0.02, 0.02, 0.0));
@@ -465,7 +464,7 @@ fn a_direction_the_other_mate_already_fixes_is_offered_struck() {
         (VarKind::Axis, false, axis),
     ]);
     let one = scene.session.way_out(&tool).one.expect("offered");
-    assert_eq!(one.says, Says::Row(1));
+    assert_eq!(one.says, Says::One(1));
     assert_eq!(one.label(), "keep only mate 2");
     taken(&mut scene, &mut tool, &one);
     assert_eq!(scene.holds().0, [VarKind::Axis]);
@@ -559,9 +558,7 @@ fn a_spin_that_reads_a_variable_reads_it_beside_the_pivot() {
     tool.type_value(pncad::document::Coord::SPIN, by);
     assert!(scene.offered(&mut tool), "a lands");
     scene.mated(&mut tool, VarKind::Plane, true, ends);
-    assert!(!scene.offered(&mut tool), "refused");
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     let was = scene.stands().linear.c0;
     let doc = scene.session.committed_doc();
     let var = doc.var_named("a").expect("declared");
@@ -589,10 +586,7 @@ fn a_turn_typed_beside_the_pair_lands_with_the_pivot() {
     let by = pncad::document::Formula::literal(0.3, Dimension::Angle).expect("an angle");
     tool.type_value(pncad::document::Coord::SPIN, by);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
-    assert!(!scene.offered(&mut tool), "refused");
-    overconstrained(&tool);
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     let is = scene.stands().linear.c0;
     let turned = was.cross(is).z.atan2(was.dot(is)).abs();
     assert!((turned - 0.3).abs() < 1e-9, "turned by {turned}");
@@ -623,18 +617,7 @@ fn two_pairs_of_faces_become_a_flag_and_a_third_a_frame() {
         })
     };
     let (side, front) = (wall(&scene, 1.0, 0.0), wall(&scene, 0.0, -1.0));
-    let mut tool = scene.refused([(VarKind::Plane, true, rest), (VarKind::Plane, false, side)]);
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    assert_eq!(one.label(), "replace mates 1 and 2 with one flag mate");
-    // An offset goes into the flag's cut, and its row has no number for it.
-    let hides = "its row does not show it";
-    assert!(!one.hover().contains(hides), "{}", one.hover());
-    let mut raised = tool.clone();
-    raised.set_offset(0, Some(len(0.003)));
-    assert!(!scene.offered(&mut raised), "refused too");
-    let raised = scene.session.way_out(&raised).one.expect("offered");
-    assert!(raised.hover().contains(hides), "{}", raised.hover());
-    taken(&mut scene, &mut tool, &one);
+    let mut tool = scene.joined([(VarKind::Plane, true, rest), (VarKind::Plane, false, side)]);
     assert_eq!(scene.holds(), (vec![VarKind::Flag], 1));
     let foot = |scene: &Scene| {
         let at = Point3::new(MATING_AT[RIGHT] - 0.02, -0.02, 0.0);
@@ -646,10 +629,7 @@ fn two_pairs_of_faces_become_a_flag_and_a_third_a_frame() {
         "on the top and level with its side: {at:?}"
     );
     scene.mated(&mut tool, VarKind::Plane, false, front);
-    assert!(!scene.offered(&mut tool), "refused");
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    assert_eq!(kind(&one), Some(VarKind::Frame), "{one:?}");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
     let at = foot(&scene);
     assert!(near(at, [-0.02, -0.02, MATING_HEIGHT[LEFT]]), "{at:?}");
@@ -684,13 +664,10 @@ fn two_tubes_picked_by_their_walls_are_offered_the_pivot() {
             let axes = [round(RIGHT), round(LEFT)];
             let copy_end = if opposed { CapEnd::Start } else { CapEnd::End };
             let ends = [scene.cap(RIGHT, copy_end), scene.cap(LEFT, CapEnd::End)];
-            let mut tool = scene.refused([
+            scene.joined([
                 (VarKind::Axis, false, axes),
                 (VarKind::Plane, opposed, ends),
             ]);
-            let one = scene.session.way_out(&tool).one.expect("offered");
-            assert_eq!(kind(&one), Some(VarKind::Pivot), "{one:?}");
-            taken(&mut scene, &mut tool, &one);
             let foot = scene
                 .stands()
                 .transform_point(Point3::new(MATING_AT[RIGHT], 0.0, 0.0));
@@ -721,9 +698,9 @@ fn a_mate_said_twice_is_offered_the_first() {
         let mate = (kind, flip, picks(&scene));
         let mut tool = scene.refused([mate.clone(), mate]);
         let one = scene.session.way_out(&tool).one.expect("offered");
-        assert_eq!(one.says, Says::Row(0), "{kind:?}");
+        assert_eq!(one.says, Says::One(0), "{kind:?}");
         // The landed bundle stands: the press takes the refusal away.
-        one.put(scene.session.committed_doc(), &mut tool);
+        one.put(&mut tool);
         assert!(!scene.offered(&mut tool), "{kind:?}: nothing to write");
         assert!(tool.pending().is_none(), "{kind:?}: {:?}", tool.pending());
         assert_eq!(scene.holds().0, [kind]);
@@ -787,10 +764,7 @@ fn an_instances_axis_and_plane_become_one_pivot_mate() {
         true,
         [post_top.into(), shelf_bottom.into()],
     );
-    assert!(!scene.offered(&mut tool), "refused");
-    overconstrained(&tool);
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     assert_eq!(scene.holds(), (vec![VarKind::Pivot], 1));
     let top = scene
         .stands()
@@ -848,9 +822,7 @@ fn a_pattern_members_axis_and_plane_become_one_pivot_mate() {
     };
     let axes = [scene.upright(RIGHT, SIDE), target];
     let planes = [scene.cap(RIGHT, CapEnd::Start), top.into()];
-    let mut tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, planes)]);
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    scene.joined([(VarKind::Axis, false, axes), (VarKind::Plane, true, planes)]);
     assert_eq!(scene.holds(), (vec![VarKind::Pivot], 1));
     let foot = Point3::new(MATING_AT[RIGHT] - corner, -corner, 0.0);
     let foot = scene.stands().transform_point(foot);
@@ -903,8 +875,8 @@ fn rv_two_frame_mates_that_disagree_are_offered_nothing() {
 }
 
 /// **Every agreeing pair of ends, senses, turn, offset and order is
-/// offered the pivot, and stands as the two ask; every contradicting
-/// one is offered the pivot with the plane mate turned**, which keeps
+/// one mate as it is picked, and stands as the two ask; every contradicting
+/// one is offered the plane mate turned**, which keeps
 /// the copy the way round the axis mate stands it. Judged here from the geometry, not from the
 /// module's own reading.
 #[test]
@@ -957,20 +929,26 @@ fn sweep(end: CapEnd) {
                         if gap != 0.0 {
                             tool.set_offset(1, Some(len(gap)));
                         }
-                        assert!(!scene.offered(&mut tool));
+                        let joined = scene.offered(&mut tool);
                         // The copy's end's outward normal, turned as the
                         // axis mate stands it, against the target's.
                         let sign = |end| if end == CapEnd::End { 1.0 } else { -1.0 };
                         let outward = sign(end) * before.c2.z;
                         let agrees = (outward * sign(onto) < 0.0) == plane_flip;
-                        let one = scene.session.way_out(&tool).one;
-                        let turns = one.as_ref().map(|one| one.turned.map(|t| (t.row, t.flip)));
-                        if turns != Some((!agrees).then_some((1, !plane_flip))) {
-                            wrong.push(format!("{said}: offered {one:?}"));
+                        if joined != agrees {
+                            wrong.push(format!("{said}: joined {joined}"));
                             continue;
                         }
-                        let Some(one) = one else { continue };
-                        taken(&mut scene, &mut tool, &one);
+                        if !agrees {
+                            let one = scene.session.way_out(&tool).one;
+                            let turns = one.as_ref().and_then(|one| one.turned);
+                            if turns.map(|t| (t.row.row, t.flip)) != Some((1, !plane_flip)) {
+                                wrong.push(format!("{said}: offered {one:?}"));
+                                continue;
+                            }
+                            let Some(one) = one else { continue };
+                            taken(&mut scene, &mut tool, &one);
+                        }
                         let at = scene.stands();
                         let height = if end == CapEnd::End {
                             MATING_HEIGHT[RIGHT]
@@ -1057,9 +1035,7 @@ fn widened(turned: f64) -> [f64; 2] {
         if take {
             let ends = scene.ends();
             scene.mated(&mut tool, VarKind::Plane, true, ends);
-            assert!(!scene.offered(&mut tool));
-            let one = scene.session.way_out(&tool).one.expect("offered");
-            taken(&mut scene, &mut tool, &one);
+            joins(&mut scene, &mut tool);
         }
         let was = scene.stands().linear;
         resized(&mut scene, LEFT, [-SIDE / 2.0; 2], 0.06, SIDE);
@@ -1089,10 +1065,10 @@ fn rv_widening_the_target_keeps_a_turned_copys_turn() {
     assert!(off.is_empty(), "(turn, without, with): {off:?}");
 }
 
-/// **The rows are named by their numbers past a struck one**: an axis
-/// mate, a direction mate struck out, and a plane mate.
+/// **Two new pairs join past a struck row**: a direction mate struck out,
+/// an axis mate and a plane mate, none of the two landed before.
 #[test]
-fn rv_the_rows_are_numbered_past_a_struck_one() {
+fn rv_two_new_pairs_join_past_a_struck_row() {
     let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     let axes = scene.axes(EVEN);
@@ -1102,11 +1078,7 @@ fn rv_the_rows_are_numbered_past_a_struck_one() {
     tool.strike(0, true);
     scene.mated(&mut tool, VarKind::Axis, false, axes);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
-    assert!(!scene.offered(&mut tool));
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    assert_eq!(one.label(), "replace mates 2 and 3 with one pivot mate");
-    // Neither has landed, so each row goes as it is struck.
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     assert_eq!(scene.holds().0, [VarKind::Pivot]);
 }
 
@@ -1136,9 +1108,7 @@ fn rv_an_offset_reading_a_variable_still_drives() {
         let by = viewer::placement::typed_offset(scene.session.committed_doc(), "gap")
             .expect("it parses");
         tool.set_offset(1, by);
-        assert!(!scene.offered(&mut tool));
-        let one = scene.session.way_out(&tool).one.expect("offered");
-        taken(&mut scene, &mut tool, &one);
+        joins(&mut scene, &mut tool);
         let was = scene.stands().translation.z;
         let var = scene
             .session
@@ -1180,12 +1150,12 @@ fn rv_keep_only_is_the_row_that_implies_the_other() {
     assert_eq!(
         said,
         [
-            Some(Says::Row(0)),
-            Some(Says::Row(1)),
-            Some(Says::Row(0)),
-            Some(Says::Row(1)),
-            Some(Says::Row(0)),
-            Some(Says::Row(1)),
+            Some(Says::One(0)),
+            Some(Says::One(1)),
+            Some(Says::One(0)),
+            Some(Says::One(1)),
+            Some(Says::One(0)),
+            Some(Says::One(1)),
         ]
     );
 }
@@ -1253,19 +1223,17 @@ fn rv_a_target_in_another_space_is_offered_the_pivot() {
     assert!(scene.offered(&mut tool), "{:?}", tool.pending());
     spun(&mut scene, &mut tool, 0.4);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
-    assert!(!scene.offered(&mut tool), "refused");
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     let foot = scene
         .stands()
         .transform_point(Point3::new(MATING_AT[RIGHT] - 0.02, -0.02, 0.0));
     assert!(near(foot, [-0.02, -0.02, MATING_HEIGHT[LEFT]]), "{foot:?}");
 }
 
-/// **A slide the person drives by a variable is not dropped unsaid**:
-/// where the offer takes it, the draft said so before the press.
+/// **A slide the person drives by a variable is not dropped unsaid**: what
+/// lands lists it among what it lets go of.
 #[test]
-fn rv_a_driven_slide_is_said_dropped_before_the_offer() {
+fn rv_a_driven_slide_that_goes_is_said() {
     let mut scene = Scene::blocks(EVEN);
     let declared = scene.session.perform(SessionOp::DeclareVar {
         name: VarName::new("lift").expect("a name"),
@@ -1294,14 +1262,15 @@ fn rv_a_driven_slide_is_said_dropped_before_the_offer() {
     tool.type_value(coord, by);
     assert!(scene.offered(&mut tool));
     scene.mated(&mut tool, VarKind::Plane, true, ends);
-    assert!(!scene.offered(&mut tool));
-    let dropped = rows(&scene, &tool).dropped.len();
-    let one = scene.session.way_out(&tool).one;
-    if let Some(one) = one {
-        taken(&mut scene, &mut tool, &one);
-        assert_eq!(scene.holds(), (vec![VarKind::Pivot], 1), "the slide went");
-        assert_eq!(dropped, 1, "and its loss was said before the press");
-    }
+    let proposed = rows(&scene, &tool);
+    let goes: Vec<_> = proposed
+        .lets_go(scene.session.committed_doc())
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    joins(&mut scene, &mut tool);
+    assert_eq!(scene.holds(), (vec![VarKind::Pivot], 1), "the slide went");
+    assert_eq!(goes, ["slide along z"], "and its loss is said as it lands");
 }
 
 /// **Small bodies, and bodies far from the origin.** Rounding turns a
@@ -1364,10 +1333,7 @@ fn rv_small_and_far_bodies_are_offered_the_pivot() {
         );
         spun(&mut scene, &mut tool, 0.3);
         scene.mated(&mut tool, VarKind::Plane, true, ends);
-        assert!(!scene.offered(&mut tool));
-        let one = scene.session.way_out(&tool).one;
-        assert!(one.is_some(), "scale {scale} at {at}: offered");
-        taken(&mut scene, &mut tool, &one.expect("offered"));
+        joins(&mut scene, &mut tool);
         let foot = scene
             .stands()
             .transform_point(Point3::new(centres[RIGHT] - c, -c, 0.0));
@@ -1395,7 +1361,7 @@ fn rv_what_the_offer_costs() {
     let mut tool = scene.editor();
     scene.mated(&mut tool, VarKind::Axis, false, axes);
     assert!(scene.offered(&mut tool));
-    scene.mated(&mut tool, VarKind::Plane, true, ends);
+    scene.mated(&mut tool, VarKind::Plane, false, ends);
     let time = |f: &mut dyn FnMut()| {
         let at = std::time::Instant::now();
         f();
@@ -1449,20 +1415,23 @@ fn rv_a_turned_pivots_row_shows_its_offset_and_what_it_reads() {
     spun(&mut scene, &mut tool, 0.3);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     tool.set_offset(1, Some(len(0.003)));
-    assert!(!scene.offered(&mut tool));
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     let editor = scene.editor();
-    let offset = editor.rows()[0]
+    let offset = editor.rows()[1]
         .offset()
         .and_then(pncad::document::Formula::literal_value);
     assert_eq!(offset, Some(0.003));
-    let said = editor.seats(
-        0,
-        pncad::document::Speaker::of(scene.session.committed_doc()),
-    );
-    let said = format!("{said:?}");
-    assert!(said.contains("cut by"), "the two picks are said: {said}");
+    let speaker = pncad::document::Speaker::of(scene.session.committed_doc());
+    for pair in [0, 1] {
+        let picked = editor.seats(pair, speaker);
+        let held = |seat: &viewer::placement::SeatSaid| {
+            matches!(seat.holds, viewer::placement::SeatHolds::This(..))
+        };
+        assert!(
+            picked.len() == 2 && picked.iter().all(held),
+            "the pair's two picks are said: {picked:?}"
+        );
+    }
 }
 
 /// **A mirrored body's copy**: the image of the right block across its
@@ -1545,9 +1514,7 @@ fn rv_a_mirrored_copy_is_offered_the_pivot() {
     assert!(scene.offered(&mut tool), "{:?}", tool.pending());
     spun(&mut scene, &mut tool, 0.3);
     scene.mated(&mut tool, VarKind::Plane, true, ends);
-    assert!(!scene.offered(&mut tool), "refused");
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    joins(&mut scene, &mut tool);
     let foot = scene
         .stands()
         .transform_point(Point3::new(MATING_AT[RIGHT] - c, -c, height));
@@ -1646,9 +1613,7 @@ fn a_chamfered_end_picked_by_its_wall_is_offered_the_pivot() {
     let axes = [walls(RIGHT), walls(LEFT)];
     let ends = [end(RIGHT, false), end(LEFT, true)];
     let mut scene = scene;
-    let mut tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, ends)]);
-    let one = scene.session.way_out(&tool).one.expect("offered");
-    taken(&mut scene, &mut tool, &one);
+    scene.joined([(VarKind::Axis, false, axes), (VarKind::Plane, true, ends)]);
     let foot = scene
         .stands()
         .transform_point(Point3::new(MATING_AT[RIGHT], 0.0, 0.0));
@@ -1693,6 +1658,17 @@ impl Scene {
     fn up(&self) -> f64 {
         self.stands().linear.c2.z
     }
+}
+
+/// The contradiction the panel says of `tool`'s draft, offered but not
+/// landed.
+fn opposite(scene: &Scene, tool: &mut PlacementEditor) -> Option<viewer::one_mate::Opposite> {
+    let session = &scene.session;
+    tool.offer_proposed(
+        |tool| session.placement_proposal(tool),
+        |op| session.bundle_door(op),
+    );
+    session.way_out(tool).opposite
 }
 
 /// **A new mate opens in the sense that agrees with the mate before it**:
@@ -1740,8 +1716,7 @@ fn opens_the_way_round_it_stands_the_copy(first: VarKind) {
                                  flip {first_flip}: opens {opens}"
                             ));
                         }
-                        assert!(!scene.offered(&mut tool), "two directions never land");
-                        assert_eq!(scene.session.way_out(&tool).opposite, None);
+                        assert_eq!(opposite(&scene, &mut tool), None);
                     }
                 }
             }
@@ -1877,10 +1852,7 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
          flush, mate 2 asks it to face the way mate 1 does"
     );
     let one = way.one.expect("offered");
-    assert_eq!(
-        one.label(),
-        "replace mates 1 and 2 with one pivot mate, mate 2 flush"
-    );
+    assert_eq!(one.label(), "make mate 2 flush");
     taken(&mut scene, &mut tool, &one);
     assert_eq!(scene.holds(), (vec![VarKind::Pivot], 1));
     assert!((scene.up() - up).abs() < 1e-9, "the way mate 1 stands it");
@@ -1906,7 +1878,7 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
         "mate 2 asks the copy to face the other way: removes mate 2"
     );
     // Mate 1 is what the document holds, so nothing is left to land.
-    one.put(scene.session.committed_doc(), &mut tool);
+    one.put(&mut tool);
     assert!(!scene.offered(&mut tool));
     assert!(tool.pending().is_none(), "{:?}", tool.pending());
     assert_eq!(tool.rows().len(), 1);
@@ -2012,7 +1984,7 @@ fn rv_the_sense_named_is_one_that_agrees() {
                 let Some(named) = opposite.turned else {
                     continue;
                 };
-                turned.set_sense(named.row, named.flip);
+                turned.set_sense(named.row.row, named.flip);
                 assert!(!scene.offered(&mut turned));
                 if let Some(still) = scene.session.way_out(&turned).opposite {
                     wrong.push(format!(

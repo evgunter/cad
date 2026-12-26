@@ -17608,28 +17608,24 @@ mod properties_pane_tests {
         (driven, pick, [first, second])
     }
 
-    /// **Two tubes mated coaxial and butted, by an axis mate and then a
-    /// plane mate, are offered the one pivot mate that says both, and
-    /// its button stands them so in one undo step**: picks and buttons
-    /// alone, through the real panel. The second mate is refused as
-    /// overconstrained and the button arrives under the refusal; clicked,
-    /// the refusal goes, the placement holds one pivot mate, the tube
-    /// stands on the target's end about the target's axis, and one undo
-    /// gives the axis mate back.
+    /// **Two tubes mated coaxial, and then their ends picked, are one mate of
+    /// two pairs in one undo step**: picks and buttons alone, through the
+    /// real panel. Nothing is refused on the way, the panel lists both pairs
+    /// under the one mate, the tube stands on the target's end about the
+    /// target's axis, one undo gives the axis mate back, and the second
+    /// pair's `remove` does too.
     ///
-    /// *Breaks if* the panel draws no offer (the button is not found),
-    /// the offer strikes a row without writing the pivot or writes it
-    /// without striking both (the kinds), it lands as two edits (the
-    /// history), or the pivot is read off other picks (the pose).
+    /// *Breaks if* the second pair is held or written as a mate of its own
+    /// (the bundle), it lands as two edits (the history), or the mate is read
+    /// off other picks (the pose).
     #[test]
-    fn two_tubes_refused_an_axis_and_a_plane_are_offered_one_pivot_mate() {
+    fn two_tubes_mated_by_their_axes_and_then_their_ends_hold_one_mate() {
         use crate::placement::PlacementEditor;
         use crate::session::{EdgeSelection, FaceSelection};
         use crate::test_support::{MATING_AT, MATING_HEIGHT, tube_section, two_mating_bodies};
         use pncad::document::VarKind;
         use pncad::geom_core::Point3;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        const BUTTON: &str = "replace mates 1 and 2 with one pivot mate";
         let tol = pncad::tolerance::witness();
         let (doc, bodies, copies) = two_mating_bodies([&tube_section, &tube_section], tol);
         let mut session = crate::session::DocSession::inline(doc, tol);
@@ -17682,10 +17678,6 @@ mod properties_pane_tests {
         driven.click("axis");
         driven.click_through(rims);
         assert_eq!(kinds(&driven), [VarKind::Axis], "the axis mate lands");
-        assert!(
-            driven.each(BUTTON).is_empty(),
-            "one mate is offered nothing"
-        );
         let states = driven.app.session.history().len();
 
         driven.click("add a mate");
@@ -17694,25 +17686,29 @@ mod properties_pane_tests {
         let plane = driven.each("plane")[1];
         driven.click_at(plane);
         driven.click_through(vec![copy_end, target_end]);
-        assert!(
-            driven
-                .quiet()
-                .iter()
-                .any(|(run, _)| run.contains("already fix")),
-            "premise: the plane mate is refused over the axis mate"
-        );
-        assert_eq!(
-            kinds(&driven),
-            [VarKind::Axis],
-            "and is not in the document"
-        );
-
-        driven.click(BUTTON);
-        assert!(
-            driven.each(BUTTON).is_empty(),
-            "the offer went with the refusal"
-        );
-        assert_eq!(kinds(&driven), [VarKind::Pivot], "one pivot mate alone");
+        assert_eq!(kinds(&driven), [VarKind::Axis, VarKind::Plane]);
+        let mates = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            let bundle = crate::session::held_bundle(doc, copies[1]);
+            bundle.iter().filter(|c| c.mate().is_some()).count()
+        };
+        assert_eq!(mates(&driven), 1, "one mate says both");
+        let painted = driven.quiet();
+        for line in [
+            "mate 1: 2 pairs, held together",
+            "mate 1 pair 1",
+            "mate 1 pair 2",
+        ] {
+            Driven::only(&painted, line);
+        }
+        let lit = driven.app.tools.placement().expect("open").lit_pairs();
+        let faces = (lit.iter())
+            .filter(|pair| {
+                matches!(&pair.what, crate::marks::Referent::Entity(name, _)
+                    if name.kind == EntityKind::Face)
+            })
+            .count();
+        assert_eq!((lit.len(), faces), (4, 2), "both pairs are lit: {lit:?}");
         assert_eq!(
             driven.app.session.history().len(),
             states + 1,
@@ -17732,6 +17728,12 @@ mod properties_pane_tests {
         }
         driven.perform(SessionOp::Undo);
         assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
+        driven.perform(SessionOp::Redo);
+        let _ = driven.quiet();
+        let remove = driven.each(crate::pane::properties::REMOVE_CONSTRAINT)[1];
+        driven.click_at(remove);
+        let _ = driven.quiet();
+        assert_eq!(kinds(&driven), [VarKind::Axis], "and so does its remove");
     }
 
     /// **The refusal of a door's target change names the button that the
@@ -17854,8 +17856,9 @@ mod properties_pane_tests {
         }
     }
 
-    /// Reviewer (9796): the tubes scene with the pair refused and the
-    /// offer drawn, the target a pattern's member where `member`.
+    /// Reviewer (9796): the tubes scene with a direction mate landed, an axis
+    /// mate that says it too refused over it and the offer to keep that one
+    /// drawn, the target a pattern's member where `member`.
     /// Answers the app and where the pattern's copy is mated.
     fn rv_refused_tubes(member: bool) -> (Driven, RecipeNodeId) {
         use crate::session::{EdgeSelection, FaceSelection};
@@ -17923,18 +17926,18 @@ mod properties_pane_tests {
         driven.click("add a mate");
         // The row grows above the button while the pointer rests on it.
         driven.hovered(Driven::ELSEWHERE);
-        driven.click("axis");
-        driven.click_through(rims);
+        driven.click("direction");
+        driven.click_through(ends);
         driven.click("add a mate");
         // The row grows above the button while the pointer rests on it.
         driven.hovered(Driven::ELSEWHERE);
-        let plane = driven.each("plane")[1];
-        driven.click_at(plane);
-        driven.click_through(ends);
+        let axis = driven.each("axis")[1];
+        driven.click_at(axis);
+        driven.click_through(rims);
         (driven, copies[1])
     }
 
-    const RV_BUTTON: &str = "replace mates 1 and 2 with one pivot mate";
+    const RV_BUTTON: &str = "keep only mate 2";
 
     /// The kinds of the mates `copy` holds in the document.
     fn rv_kinds(driven: &Driven, copy: RecipeNodeId) -> Vec<pncad::document::VarKind> {
@@ -17947,7 +17950,7 @@ mod properties_pane_tests {
     }
 
     /// **A mate on a pattern's member comes off as any other does**: by the
-    /// offer, which puts one pivot mate in the place of two, and by
+    /// offer, which keeps one of two, and by
     /// `remove`, which lets the mate it was refused over land. Red if there
     /// is no button, or the draft is held.
     #[test]
@@ -17956,10 +17959,10 @@ mod properties_pane_tests {
         let (mut driven, copy) = rv_refused_tubes(true);
         driven.click(RV_BUTTON);
         let _ = driven.quiet();
-        assert_eq!(rv_kinds(&driven, copy), [VarKind::Pivot]);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis]);
 
         let (mut driven, copy) = rv_refused_tubes(true);
-        assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis], "the premise");
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Direction], "the premise");
         let remove = driven.each(crate::pane::properties::REMOVE_CONSTRAINT)[0];
         driven.click_at(remove);
         let mut frames = Vec::new();
@@ -17972,7 +17975,7 @@ mod properties_pane_tests {
         let tool = driven.app.tools.placement().expect("open");
         assert!(tool.pending().is_none(), "held: {:?}", tool.pending());
         assert!(!frames[5], "it is not landing for ever: {frames:?}");
-        assert_eq!(rv_kinds(&driven, copy), [VarKind::Plane]);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis]);
     }
 
     /// **The button stays through a drag, and the control under it stays
@@ -18032,8 +18035,8 @@ mod properties_pane_tests {
     }
 
     /// **The offer pressed while a value is dragged lands, once the drag
-    /// ends, as it would have before it**: one pivot mate, the copy's end
-    /// on the target's where the drag left it, or nothing pressed at all.
+    /// ends, as it would have before it**: the axis mate alone, the copy on
+    /// the target's axis, or nothing pressed at all.
     #[test]
     fn rv2_the_offer_pressed_mid_drag_lands_true() {
         for settle in [false, true] {
@@ -18074,13 +18077,13 @@ mod properties_pane_tests {
                     .iter()
                     .map(crate::placement::MateRow::kind)
                     .collect();
-            let up = pncad::document::SolvedPoses::of(doc, ev)
+            let at = pncad::document::SolvedPoses::of(doc, ev)
                 .relative_map(copy)
-                .expect("stands")
-                .translation
-                .z;
-            assert_eq!(kinds, [pncad::document::VarKind::Pivot]);
-            assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
+                .expect("stands");
+            let foot = pncad::geom_core::Point3::new(crate::test_support::MATING_AT[1], 0.0, 0.0);
+            let foot = at.transform_point(foot);
+            assert_eq!(kinds, [pncad::document::VarKind::Axis]);
+            assert!(foot.x.hypot(foot.y) < 1e-9, "coaxial: {foot:?}");
         }
     }
 
@@ -18801,6 +18804,218 @@ mod properties_pane_tests {
             }
         }
 
+        impl Mated {
+            /// Block `at`'s side whose outward normal is `dir`, picked on its
+            /// copy.
+            fn side(&self, at: usize, dir: [f64; 3]) -> Selection {
+                let (_, ev) = self.driven.app.session.landed_pair().expect("landed");
+                let (node, tol) = (self.blocks[at], self.driven.app.session.tol());
+                let dir = pncad::geom_core::linalg::Vec3::from_array(dir);
+                let name = pncad::select::all_faces(ev, node)
+                    .into_iter()
+                    .find(|name| {
+                        let read = pncad::select::entity_pose(ev, node, name, VarKind::Plane, tol);
+                        matches!(
+                            read,
+                            Ok(Ok(Some(pncad::document::pose::PoseValue::Plane { normal, .. })))
+                                if (normal.get() - dir).norm() < 1e-9
+                        )
+                    })
+                    .expect("a side that way");
+                Selection::Face(crate::session::FaceSelection {
+                    name,
+                    node: self.copies[at],
+                    body: 0,
+                })
+            }
+
+            /// The two blocks' sides along `dir` picked as the next pair.
+            fn level(&mut self, dir: [f64; 3]) {
+                let sides = [1, 0].map(|at| self.side(at, dir));
+                self.driven.click_through(sides.to_vec());
+                self.driven.quiet();
+            }
+
+            /// `text` typed over the field after the `nth` run reading
+            /// `label`, and entered.
+            fn type_after(&mut self, label: &str, nth: usize, text: &str) {
+                let painted = self.painted();
+                let at = (painted.iter().filter(|(run, _)| run == label).nth(nth))
+                    .unwrap_or_else(|| panic!("{label} {nth}: {painted:?}"))
+                    .1;
+                let key = |key, modifiers| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                };
+                let field = egui::pos2(at.right() + 30.0, at.center().y);
+                self.driven.click_at(field);
+                (self.driven).frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+                self.driven.frame(vec![egui::Event::Text(text.to_owned())]);
+                (self.driven).frame(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+                self.driven.settle();
+            }
+
+            fn says(&mut self, words: &str) -> bool {
+                self.painted().iter().any(|(run, _)| run.contains(words))
+            }
+        }
+
+        const RIGHTWARDS: [f64; 3] = [1.0, 0.0, 0.0];
+
+        /// **Text that a pair's offset refused stays with that pair**: it
+        /// goes, said, as the pair is removed, with the variable offered for
+        /// it, and stands in its field as the pair before it is.
+        #[test]
+        fn refused_text_stays_with_the_pair_it_was_typed_for() {
+            for typed in [0, 1] {
+                let mut mated = Mated::new();
+                mated.level(RIGHTWARDS);
+                assert_eq!(mated.rows().len(), 2, "premise: one mate of two pairs");
+                mated.type_after("offset = ", typed, "standoff");
+                let key = mated.editor().rows()[typed].key();
+                assert_eq!(mated.driven.app.drafts.new_variable_name, "standoff");
+                mated.click(crate::pane::properties::REMOVE_CONSTRAINT, 0);
+                mated.driven.quiet();
+                assert_eq!(mated.rows().len(), 1, "premise: the first pair is gone");
+                let field = |key| crate::drafts::PlacementField::Offset(key);
+                let left = mated.editor().rows()[0].key();
+                let drafts = &mated.driven.app.drafts;
+                let refused = &drafts.placement_fields.refused;
+                if typed == 0 {
+                    assert_ne!(left, key);
+                    assert!(refused.is_empty(), "{refused:?}");
+                    assert!(drafts.asker().is_none(), "the offer goes with its text");
+                } else {
+                    assert_eq!(left, key);
+                    assert_eq!(refused.text(&field(key)), Some("standoff"));
+                    mated.click(crate::pane::properties::NEW_VARIABLE_COMMIT, 0);
+                    mated.driven.quiet();
+                    assert!(
+                        mated.editor().rows()[0].offset().is_some(),
+                        "entered where it was typed"
+                    );
+                }
+            }
+        }
+
+        /// **What a finer mate lets go of is said in the status line as it
+        /// lands**, and a pair that is refused says of no number that it goes.
+        #[test]
+        fn what_a_change_lets_go_of_is_said_as_it_lands() {
+            use pncad::document::Coord;
+            let gone = "these no longer set where the copy stands: ";
+            let mut mated = Mated::new();
+            type_value(&mut mated, &Coord::SPIN, "0.2 rad");
+            // The two tops, which nothing holds beside the rest.
+            let tops = [1, 0].map(|at| mated.cap(at, CapEnd::End));
+            mated.driven.click_through(tops.to_vec());
+            mated.driven.quiet();
+            assert!(mated.editor().pending().is_some(), "premise: it is refused");
+            assert!(!mated.says("number(s) on freedoms"));
+            assert!(!mated.says(gone));
+            mated.click(crate::pane::properties::REMOVE_CONSTRAINT, 1);
+            mated.driven.quiet();
+            mated.level(RIGHTWARDS);
+            assert_eq!(mated.rows().len(), 2, "premise: it landed");
+            let runs: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
+            assert!(
+                runs.iter()
+                    .any(|run| run.contains(gone) && run.contains("0.2 rad")),
+                "{runs:?}"
+            );
+        }
+
+        /// **The offset of a whole mate is a field over its pairs.**
+        #[test]
+        fn a_whole_mates_offset_is_a_field_over_its_pairs() {
+            let mut mated = Mated::new();
+            mated.level(RIGHTWARDS);
+            let copy = mated.copies[1];
+            // The flag stood off whole, as a document may hold it.
+            let base = mated.editor().door().expect("open").base.clone();
+            let mut constraints = base.constraints.clone();
+            let doc = mated.driven.app.session.committed_doc();
+            for constraint in &mut constraints {
+                if let pncad::document::ConstraintKind::Mate(mate) = &mut constraint.kind {
+                    let to = crate::placement::written_side(doc, &mate.to.read);
+                    let role = crate::placement::offset_role(VarKind::Flag).expect("a role");
+                    let by = crate::test_support::len(0.004);
+                    mate.to = pncad::document::pose::RoleRead::plain(
+                        crate::placement::offset_side(to, role, by),
+                    );
+                }
+            }
+            let target = mated.editor().target().expect("open").clone();
+            mated.driven.app.perform_batch(vec![SessionOp::SetBundle {
+                placement: copy,
+                base,
+                target,
+                constraints,
+            }]);
+            mated.driven.quiet();
+            mated.reopen();
+            assert_eq!(mated.rows().len(), 2, "{:?}", mated.rows());
+            let off = |mated: &Mated| {
+                let by = mated.editor().whole_offset(0).flatten();
+                by.and_then(pncad::document::Formula::literal_value)
+                    .or_else(|| {
+                        let doc = mated.driven.app.session.committed_doc();
+                        by.and_then(|by| crate::placement::typed_number(doc, by))
+                            .map(|(_, by)| by)
+                    })
+            };
+            assert_eq!(off(&mated), Some(0.004), "premise");
+            mated.type_after("offset of the whole mate = ", 0, "7 mm");
+            mated.driven.quiet();
+            mated.reopen();
+            assert_eq!(off(&mated), Some(0.007));
+        }
+
+        /// **A pair that its parts have since turned off says by how much**,
+        /// on its row.
+        #[test]
+        fn a_parted_pair_says_its_angle_on_its_row() {
+            let mut mated = Mated::new();
+            mated.level([0.0, -1.0, 0.0]);
+            mated.level(RIGHTWARDS);
+            assert_eq!(mated.rows().len(), 3, "premise");
+            assert!(!mated.says("these two stand"));
+            // The right block's sides leant by 3 degrees.
+            let doc = mated.driven.app.session.committed_doc();
+            let [profile] = doc.upstream(mated.blocks[1])[..] else {
+                panic!("one profile")
+            };
+            let Some(Node::Profile(program)) = doc.node(profile) else {
+                panic!("a profile")
+            };
+            let base = crate::sketch::written_program(doc, program);
+            let side = crate::test_support::CLEARANCE_SIDE;
+            let x = side + crate::test_support::STEP_GAP;
+            let out = side * 3.0_f64.to_radians().tan();
+            let lean = pncad::document::LoopProgram::polygon([
+                (x, 0.0),
+                (x + side, 0.0),
+                (x + side + out, side),
+                (x + out, side),
+            ])
+            .expect("finite corners");
+            mated.driven.app.perform_batch(vec![SessionOp::EditSteps {
+                node: profile,
+                ids: base.kept_in_place(),
+                base,
+                loops: vec![lean],
+            }]);
+            mated.driven.quiet();
+            assert!(
+                mated.says("these two stand 3° apart"),
+                "{:?}",
+                mated.painted()
+            );
+        }
+
         /// **A name typed as a mate's offset is joined to it**, an empty
         /// field standing for no offset, so the variable starts at zero.
         #[test]
@@ -19114,17 +19329,17 @@ mod properties_pane_tests {
             );
         }
 
-        /// **Every control of a mate row focuses it, and so does a click
-        /// anywhere else in the row**; the focus outlasts the landing of
-        /// the change that made it, so the next pick fills the row rather
-        /// than starting another mate, and focusing moves nothing.
+        /// **A click in a mate row focuses it, on its kind too, but its sense
+        /// and its offset leave the focus where it is**: worked on a mate that
+        /// holds all it reads, they are no word that the next pick is for it.
+        /// The focus outlasts a landing, and focusing moves nothing.
         ///
-        /// Red if a control changes its row and leaves `active` at `None`
-        /// or at another row, a landing drops the loaded row's focus, the
-        /// focused row's frame is wider than another's, or the row's name
-        /// is a radio again.
+        /// Red if the row's name, its kind or its picks leave `active` at
+        /// another row, its sense or its offset takes it, a landing drops the
+        /// loaded row's focus, or the focused row's frame is wider than
+        /// another's.
         #[test]
-        fn any_control_in_a_mate_row_focuses_it() {
+        fn a_click_in_a_mate_row_focuses_it_and_its_sense_and_offset_do_not() {
             let mut mated = Mated::new();
             assert_eq!(mated.editor().active(), None, "premise: nothing focused");
             let unfocused = mated.painted();
@@ -19166,14 +19381,13 @@ mod properties_pane_tests {
             };
             for sense in ["flush", "opposed"] {
                 mated.click(sense, 0);
-                assert_eq!(mated.editor().active(), Some(0), "{sense}");
+                assert_eq!(mated.editor().active(), Some(1), "{sense}");
                 mated.driven.quiet();
                 assert_eq!(
                     mated.editor().active(),
-                    Some(0),
-                    "{sense}: the row stays focused once its change lands"
+                    Some(1),
+                    "{sense}: a mate that holds all it reads takes no picks for being touched"
                 );
-                elsewhere(&mut mated);
             }
             mated.click("plane", 0);
             assert_eq!(mated.editor().active(), Some(0), "the kind it already has");
@@ -19197,7 +19411,7 @@ mod properties_pane_tests {
             mated
                 .driven
                 .click_at(egui::pos2(offset.right() + 5.0, offset.center().y));
-            assert_eq!(mated.editor().active(), Some(0), "the offset field");
+            assert_eq!(mated.editor().active(), Some(1), "the offset field");
 
             // Text typed there and taken by a click on the other row: the
             // commit leaves the focus with the click.
@@ -19213,9 +19427,10 @@ mod properties_pane_tests {
             assert!(mated.editor().rows()[0].offset().is_some(), "committed");
             mated.driven.quiet();
 
-            // The next pick fills the row last touched.
+            // The next pick fills the row pressed by its name.
             mated.click("flush", 0);
             mated.driven.quiet();
+            mated.click("mate 1", 0);
             let side = mated.cap(0, CapEnd::Start);
             mated.driven.click_through(vec![side.clone()]);
             assert_eq!(mated.rows().len(), 2, "the pick starts no row");
@@ -19230,8 +19445,46 @@ mod properties_pane_tests {
             ));
             assert!(
                 said.contains("to: the start cap"),
-                "the pick of {side:?} fills the touched row's far side: {said}"
+                "the pick of {side:?} fills the pressed row's far side: {said}"
             );
+        }
+
+        /// **With no row focused, a complete mate's sense or offset worked
+        /// leaves none focused**, so the next pick starts another pair and
+        /// takes nothing from that mate; the picture lights the one touched.
+        #[test]
+        fn a_mate_touched_does_not_take_the_next_picks() {
+            for control in ["flush", "opposed", "offset = "] {
+                let mut mated = Mated::new();
+                assert_eq!(mated.editor().active(), None, "premise: nothing focused");
+                if control == "offset = " {
+                    let offset = (mated.painted().into_iter())
+                        .find(|(run, _)| run == control)
+                        .expect("the offset row")
+                        .1;
+                    let at = egui::pos2(offset.right() + 5.0, offset.center().y);
+                    // Twice: the caret enters it, and then is in it.
+                    mated.driven.click_at(at);
+                    mated.driven.click_at(at);
+                } else {
+                    mated.click(control, 0);
+                }
+                mated.driven.quiet();
+                assert_eq!(mated.editor().active(), None, "{control}");
+                assert_eq!(mated.editor().lit_row(), Some(0), "{control}: it is lit");
+                let held = mated.editor().rows()[0].clone();
+                let side = mated.cap(0, CapEnd::Start);
+                mated.driven.click_through(vec![side]);
+                assert_eq!(mated.rows().len(), 2, "{control}: the pick starts a row");
+                for side in [pncad::document::MateSide::On, pncad::document::MateSide::To] {
+                    let now = &mated.editor().rows()[0];
+                    assert_eq!(
+                        format!("{:?}", now.side(side)),
+                        format!("{:?}", held.side(side)),
+                        "{control}: the mate keeps its picks"
+                    );
+                }
+            }
         }
 
         /// **A mate row is removed by a button that reads as the
@@ -19664,13 +19917,22 @@ mod properties_pane_tests {
                 );
             }
 
-            /// **A caret Tab brings into a row's field focuses the row.**
+            /// **A caret Tab brings into a complete row's offset leaves the
+            /// focus where it is**, as a click into it does.
             #[test]
-            fn a_tab_into_the_offset_field_focuses_its_row() {
+            fn a_tab_into_the_offset_field_focuses_no_row() {
                 let mut mated = Mated::new();
                 mated.click("add a mate", 0);
                 assert_eq!(mated.editor().active(), Some(1));
-                let mut entered = None;
+                // The field, by the caret a click puts in it.
+                let offset = mated.at("offset = ", 0);
+                let at = egui::pos2(offset.right() + 30.0, offset.center().y);
+                mated.driven.click_at(at);
+                let field = mated.driven.ctx.memory(|m| m.focused());
+                assert!(field.is_some(), "premise: a click enters it");
+                mated.click("mate 2", 0);
+                assert_ne!(mated.driven.ctx.memory(|m| m.focused()), field);
+                let mut entered = false;
                 for _ in 0..60 {
                     let tab = |pressed| egui::Event::Key {
                         key: egui::Key::Tab,
@@ -19681,12 +19943,13 @@ mod properties_pane_tests {
                     };
                     let events = vec![tab(true), tab(false)];
                     mated.step(0.1, events);
-                    if mated.editor().active() == Some(0) {
-                        entered = mated.driven.ctx.memory(|m| m.focused());
+                    entered = mated.driven.ctx.memory(|m| m.focused()) == field;
+                    if entered {
                         break;
                     }
                 }
-                assert!(entered.is_some(), "Tab reaches mate 1's field");
+                assert!(entered, "Tab reaches mate 1's field");
+                assert_eq!(mated.editor().active(), Some(1), "the new row keeps it");
             }
 
             /// **An offset stands again under a kind that takes one**, and
@@ -19728,10 +19991,10 @@ mod properties_pane_tests {
                 }
             }
 
-            /// **A drag of the offset focuses its row**, as any control
-            /// that changes the row does, and moves the offset.
+            /// **A drag of a complete row's offset moves it, and leaves the
+            /// focus where it is.**
             #[test]
-            fn a_drag_in_the_offset_field_focuses_its_row() {
+            fn a_drag_in_the_offset_field_focuses_no_row() {
                 let mut mated = Mated::new();
                 mated.click("add a mate", 0);
                 assert_eq!(mated.editor().active(), Some(1));
@@ -19744,7 +20007,7 @@ mod properties_pane_tests {
                 mated.step(0.1, vec![Mated::button(to, false)]);
                 mated.step(0.1, Vec::new());
                 let moved = mated.editor().rows()[0].offset().is_some();
-                assert_eq!((moved, mated.editor().active()), (true, Some(0)));
+                assert_eq!((moved, mated.editor().active()), (true, Some(1)));
             }
 
             /// A drag that starts and ends between a row's controls changes
@@ -19805,10 +20068,9 @@ mod properties_pane_tests {
             }
 
             /// **An offer raised by a new row's offset is that row's once it
-            /// lands**, and the landing names it anew.
+            /// lands.**
             ///
-            /// *Red if* the offer is held under the key the row had while
-            /// it was new.
+            /// *Red if* a row takes another key as it lands.
             #[test]
             fn an_offset_offer_follows_its_row_through_a_landing() {
                 let mut mated = Mated::new();
@@ -31532,31 +31794,6 @@ mod properties_pane_tests {
                     "{said:?}"
                 );
                 assert_eq!(tool.rows(), rows, "and nothing is seated");
-            }
-
-            /// **The mate the button writes is drawn as what it was made
-            /// of**: the axis picked on each side, and the face it is cut
-            /// by.
-            ///
-            /// *Red if* the button's row draws nothing.
-            #[test]
-            fn the_mate_a_button_writes_is_drawn_like_any_other() {
-                let (mut driven, _) = rv_refused_tubes(false);
-                driven.click(RV_BUTTON);
-                driven.quiet();
-                assert_eq!(editor(&mut driven).lit_row(), Some(0), "the landed row");
-                let pairs = editor(&mut driven).pairs(0);
-                assert_eq!(pairs.len(), 4, "an axis and a face a side: {pairs:?}");
-                let axes = in_lane(&driven, EdgeLane::GivenFirst);
-                assert_eq!(axes.len(), 2 * AXIS_ENDS, "both axes: {axes:?}");
-                let faces = pairs
-                    .iter()
-                    .filter(|pair| {
-                        matches!(&pair.what, Referent::Entity(name, _)
-                        if name.kind == pncad::prelude::EntityKind::Face)
-                    })
-                    .count();
-                assert!(faces >= 2, "both faces: {pairs:?}");
             }
 
             /// Every vertex an open point seat asks for once some rim of its

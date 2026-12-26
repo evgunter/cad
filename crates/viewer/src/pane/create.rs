@@ -443,7 +443,7 @@ pub(crate) fn boolean_prompt(op: BooleanOp, turns: bool) -> &'static str {
 /// line's is the copy the panel is about.
 ///
 /// The swatch is on a plate while the row is the one lit
-/// ([`PlacementEditor::lit_row`]). A hold block of its own, as every held-picks line is
+/// ([`PlacementEditor::lights_row`]). A hold block of its own, as every held-picks line is
 /// ([`picks_line_ui`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_picks_row(
@@ -457,7 +457,7 @@ pub(crate) fn mate_picks_row(
     ops: &mut Vec<SessionOp>,
 ) {
     let seats = tool.seats(row, by);
-    let focused = tool.lit_row() == Some(row);
+    let focused = tool.lights_row(row);
     super::hold::block(ui, ("tool_picks", ("mate", key)), |ui| {
         for side in [MateSide::On, MateSide::To] {
             if !seats.iter().any(|seat| seat.side == side) {
@@ -708,6 +708,16 @@ fn pair_swatch(
         }
     }
     response
+}
+
+/// What was pressed of a mate row, beside what focuses it itself.
+enum RowPress {
+    /// Nothing, or a control that focuses the row.
+    None,
+    /// Its `remove`, which focuses nothing: the caller strikes it.
+    Remove,
+    /// Its sense or its offset.
+    Touch,
 }
 
 /// **The place a removed mate row stood, held empty** while the pointer
@@ -1124,6 +1134,30 @@ pub(crate) fn dropped_equation(
     }
 }
 
+/// **What `proposal` lets go of, said as it lands**
+/// ([`crate::placement::PlacementProposal::lets_go`]): each number or
+/// formula by the name of what it set, and each variable that a side read
+/// by name; `None` where nothing goes.
+fn goes_said(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    notation: Notation,
+    proposal: &crate::placement::PlacementProposal,
+) -> Option<String> {
+    let said: Vec<String> = (proposal.lets_go(doc).into_iter())
+        .map(|(name, by)| {
+            let written = crate::placement::value_text(doc, by);
+            crate::props::formula_equation(doc, by, Some(name), &written, notation).to_string()
+        })
+        .chain((proposal.names_gone.iter()).filter_map(|&var| Some(doc.var_name(var)?.to_string())))
+        .collect();
+    let said = said.join(", ");
+    (!said.is_empty()).then(|| {
+        ToolKind::Place.says(&format_args!(
+            "these no longer set where the copy stands: {said}"
+        ))
+    })
+}
+
 /// Whether the reading at `nth` is the last of `off_target` in its space,
 /// the panel's order: where what is said of the space stands.
 fn last_in_its_space(
@@ -1156,6 +1190,32 @@ pub(crate) fn mate_offset_row(
     let Some(role) = row.offset_role() else {
         return (None, false);
     };
+    let field = PlacementField::Offset(row.key());
+    offset_number(
+        ui,
+        held,
+        reads,
+        (field, "offset", role, row.offset()),
+        again,
+        notices,
+    )
+}
+
+/// An offset's number, `by`, along `role` of what it stands off
+/// ([`mate_offset_row`]).
+fn offset_number(
+    ui: &mut egui::Ui,
+    held: &mut PlacementFields,
+    reads: PlacementReads<'_>,
+    (field, name, role, by): (
+        PlacementField,
+        &'static str,
+        pncad::document::pose::PoseRole,
+        Option<&Formula>,
+    ),
+    again: Option<String>,
+    notices: &mut Vec<frame::Message>,
+) -> (Option<Result<Option<Formula>, RefusedNumber>>, bool) {
     let hover = match role {
         pncad::document::pose::PoseRole::Normal | pncad::document::pose::PoseRole::Plane => {
             "how far `to` stands off along its face's outward normal"
@@ -1170,9 +1230,9 @@ pub(crate) fn mate_offset_row(
         ui,
         held,
         PlacementNumber {
-            field: PlacementField::Offset(row.key()),
-            name: "offset",
-            by: row.offset().unwrap_or(&none),
+            field,
+            name,
+            by: by.unwrap_or(&none),
             dimension: Dimension::Length,
             hover: Some(hover),
             again,
@@ -2023,6 +2083,7 @@ impl ViewerBehavior<'_> {
                     continue;
                 }
             }
+            self.whole_mate_ui(ui, &tool, &mut edited, at);
             let drawn = mate_row_frame(ui, tool.active() == Some(at)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 self.mate_row_ui(
@@ -2034,14 +2095,15 @@ impl ViewerBehavior<'_> {
                     relating.as_ref(),
                 )
             });
-            // A click anywhere in the row, on a control of it or between
-            // them, focuses it.
-            if drawn.inner {
-                removing = Some((at, drawn.response.rect));
-            } else if ui.rect_contains_pointer(drawn.response.rect)
-                && ui.input(|input| input.pointer.primary_clicked())
-            {
-                edited.focus(at);
+            // A click anywhere in the row focuses it, but on its sense or
+            // its offset, which only touches it.
+            let clicked = ui.rect_contains_pointer(drawn.response.rect)
+                && ui.input(|input| input.pointer.primary_clicked());
+            match drawn.inner {
+                RowPress::Remove => removing = Some((at, drawn.response.rect)),
+                RowPress::Touch => edited.touch(at),
+                RowPress::None if clicked => edited.focus(at),
+                RowPress::None => {}
             }
         }
         if let Some(removed) = removed.filter(|_| empty == Some(tool.rows().len())) {
@@ -2179,11 +2241,13 @@ impl ViewerBehavior<'_> {
                     });
                 }
                 super::hold::block(ui, "place retired", |ui| {
-                    if !proposal.retired.is_empty() {
-                        ui.weak(format!(
-                            "{} number(s) on freedoms the mates now fix go",
-                            proposal.retired.len()
-                        ));
+                    // Of a change that waits to land: one refused lets go of
+                    // nothing.
+                    let goes = (proposal.retired.iter())
+                        .filter(|row| !crate::placement::constant_zero(doc, &row.by))
+                        .count();
+                    if goes > 0 && edited.pending().is_none() {
+                        ui.weak(format!("{goes} number(s) on freedoms the mates now fix go"));
                     }
                 });
             }
@@ -2191,7 +2255,7 @@ impl ViewerBehavior<'_> {
             Some(Err(
                 crate::placement::PlacementError::KindDoesNotRead { row, .. }
                 | crate::placement::PlacementError::SeatEmpty { row, .. },
-            )) if edited.let_go(*row).is_some() => {}
+            )) if edited.let_go(row.row).is_some() => {}
             Some(Err(error)) => {
                 let error = landed.as_ref().map_or_else(
                     || error.clone(),
@@ -2219,6 +2283,19 @@ impl ViewerBehavior<'_> {
                 |op| self.session.bundle_door(op),
             )
         };
+        // What the change lets go of is said as it lands: the rows that said
+        // it are gone with it.
+        if formed.is_some()
+            && let Some(landed) = self.session.placement_proposal(&edited)
+            && let Ok(proposal) = &*landed.proposed
+            && let Some(said) = goes_said(landed.doc, *self.notation, proposal)
+        {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                said,
+                frame::Retold::Never,
+            ));
+        }
         // The viewport draws the draft off the same value; where the
         // draft draws nothing it draws the document, a committed change
         // still landing included (`ViewerApp::placement_preview`).
@@ -2246,9 +2323,10 @@ impl ViewerBehavior<'_> {
             // and the door refuses nothing else of a draft that holds one.
             crate::placement::HeldDraft::Refused(_) if !off_target.is_empty() => None,
             crate::placement::HeldDraft::Refused(refusal) => Some((
-                pending(match &way_out.opposite {
-                    Some(opposite) => Sentence::from(opposite.to_string()),
-                    None => refusal.said(Speaker::of(self.session.doc()), None),
+                pending(match (&way_out.opposite, &way_out.why) {
+                    (Some(opposite), _) => Sentence::from(opposite.to_string()),
+                    (None, Some(why)) => Sentence::from(why.to_string()),
+                    (None, None) => refusal.said(Speaker::of(self.session.doc()), None),
                 }),
                 Tone::Actionable,
             )),
@@ -2284,7 +2362,7 @@ impl ViewerBehavior<'_> {
             if let Some(one) = &way_out.one
                 && ui.button(one.label()).on_hover_text(one.hover()).clicked()
             {
-                one.put(self.session.committed_doc(), &mut edited);
+                one.put(&mut edited);
                 // The draft it leaves is offered by the next frame.
                 ui.ctx().request_repaint();
             }
@@ -2325,16 +2403,80 @@ impl ViewerBehavior<'_> {
         ui.separator();
     }
 
+    /// **What a mate that says several pairs says over them**, drawn before
+    /// its first: its number and kind, and the offset of the whole of it,
+    /// where it was written with one. Nothing for any other row.
+    fn whole_mate_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: &PlacementEditor,
+        edited: &mut PlacementEditor,
+        at: usize,
+    ) {
+        let rows = tool.rows();
+        let (row, numbered) = (&rows[at], tool.numbered(at));
+        let Some(kind) = row.mate_kind().filter(|_| numbered.pair == Some(1)) else {
+            return;
+        };
+        let (Some(id), Some(door)) = (row.loaded(), tool.door()) else {
+            return;
+        };
+        super::hold::block(ui, ("mate whole", id), |ui| {
+            let pairs = rows.iter().filter(|other| other.loaded() == Some(id));
+            ui.label(format!(
+                "mate {}: {} pairs, held together",
+                numbered.mate,
+                pairs.count()
+            ))
+            .on_hover_text(format!(
+                "One {kind} mate. The first pair is held exactly, and each one after it says only \
+                 what is still open. Pick two more to add a pair; remove one to let go of what it \
+                 says."
+            ));
+        });
+        let (Some(role), Some(by)) = (crate::placement::offset_role(kind), tool.whole_offset(at))
+        else {
+            return;
+        };
+        let field = PlacementField::WholeOffset(id);
+        let entry = crate::drafts::EntryField::Placed {
+            placement: door.placement,
+            field: field.clone(),
+        };
+        let again = self.drafts.reenter(&entry);
+        let reads = PlacementReads {
+            placement: door.placement,
+            doc: self.session.committed_doc(),
+            landed: self.session.landed_pair().map(|(doc, _)| doc),
+            notation: *self.notation,
+            theme: &self.theme,
+        };
+        let (change, _) = super::hold::block(ui, ("mate whole offset", id), |ui| {
+            offset_number(
+                ui,
+                &mut self.drafts.placement_fields,
+                reads,
+                (field, "offset of the whole mate", role, by),
+                again,
+                self.notices,
+            )
+        });
+        match change {
+            Some(Ok(by)) => edited.set_whole_offset(at, by),
+            Some(Err(refused)) => self.typed_refused(entry, refused),
+            None => {}
+        }
+    }
+
     /// **One mate row of the placement editor**, `row` at `at` in the
     /// draft: its kind; its `remove` and its sense; its offset; its picks;
     /// and what the draft says of it. A row struck out and not yet landed
     /// reads as removed, its button putting it back and no other control
     /// drawn. Each line a hold block of its own
     /// (`pane::hold`), keyed by the row: a line that arrives or leaves
-    /// moves nothing under a resting pointer. A control that changes the
-    /// row focuses it, however it is worked, and so does the caret
-    /// entering its field. Answers whether the row's `remove` was
-    /// clicked, which focuses nothing: the caller strikes it.
+    /// moves nothing under a resting pointer. Its kind focuses it, and its
+    /// sense and its offset touch it ([`PlacementEditor::touch`]), however
+    /// they are worked. Answers what was pressed.
     fn mate_row_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -2343,11 +2485,12 @@ impl ViewerBehavior<'_> {
         (at, row): (usize, &crate::placement::MateRow),
         off_target: &[(crate::placement::Reading, pncad::document::VarId)],
         relating: Option<&(std::sync::Arc<crate::session::Relating>, bool)>,
-    ) -> bool {
+    ) -> RowPress {
         let key = row.key();
+        let mut touched = false;
         super::hold::block(ui, ("mate kind", key), |ui| {
             crate::widgets::row(ui, |ui| {
-                let name = format!("mate {}", at + 1);
+                let name = tool.numbered(at).to_string();
                 if row.struck() {
                     let kind = MATE_KINDS
                         .iter()
@@ -2388,12 +2531,27 @@ impl ViewerBehavior<'_> {
                 removing = crate::widgets::losing(ui, "remove row", key, |ui| {
                     ui.small_button(crate::pane::properties::REMOVE_CONSTRAINT)
                 });
-                if let Some(senses) = crate::placement::senses(row.kind()) {
+                // A flag's line and a frame's point go alone, the faces or
+                // the axes staying mated.
+                if let Some(second) = row.second() {
+                    let does = format!(
+                        "Keeps the {}s mated, and lets go of the {second}s.",
+                        row.first()
+                    );
+                    let button = ui.small_button(format!("remove {second}"));
+                    if button.on_hover_text(does).clicked() {
+                        edited.focus(at);
+                        edited.take_second(at);
+                    }
+                }
+                if let Some(senses) =
+                    crate::placement::senses(row.kind()).filter(|_| tool.chooses_sense(at))
+                {
                     for (label, flip) in senses {
                         let does = crate::placement::sense_does(row.kind(), flip);
                         let radio = ui.radio(row.flip() == flip, label);
                         if radio.on_hover_text(does).clicked() {
-                            edited.focus(at);
+                            touched = true;
                             edited.set_sense(at, flip);
                         }
                     }
@@ -2401,7 +2559,7 @@ impl ViewerBehavior<'_> {
             });
         });
         if row.struck() {
-            return false;
+            return RowPress::None;
         }
         if let Some(door) = tool.door() {
             let field = crate::drafts::EntryField::Placed {
@@ -2416,21 +2574,27 @@ impl ViewerBehavior<'_> {
                 notation: *self.notation,
                 theme: &self.theme,
             };
-            let (change, entered) = super::hold::block(ui, ("mate offset", key), |ui| {
-                mate_offset_row(
+            let (change, pressed) = super::hold::block(ui, ("mate offset", key), |ui| {
+                let above = ui.next_widget_position().y;
+                let (change, entered) = mate_offset_row(
                     ui,
                     &mut self.drafts.placement_fields,
                     reads,
                     row,
                     again,
                     self.notices,
-                )
+                );
+                let line = egui::Rect::from_x_y_ranges(
+                    ui.max_rect().x_range(),
+                    above..=ui.next_widget_position().y,
+                );
+                let pressed = ui.rect_contains_pointer(line)
+                    && ui.input(|input| input.pointer.primary_clicked());
+                (change, entered || pressed)
             });
-            // A commit focuses nothing: the click that made it may be on
+            // A commit touches nothing: the click that made it may be on
             // another row.
-            if entered {
-                edited.focus(at);
-            }
+            touched |= pressed;
             match change {
                 Some(Ok(by)) => edited.set_offset(at, by),
                 Some(Err(refused)) => self.typed_refused(field, refused),
@@ -2452,6 +2616,21 @@ impl ViewerBehavior<'_> {
                 crate::widgets::message_toned(ui, unused, &self.theme, Tone::Advisory);
             }
         });
+        super::hold::block(ui, ("mate apart", key), |ui| {
+            let landed = self.session.placement_proposal(tool);
+            let apart = landed.and_then(|landed| {
+                let proposal = (*landed.proposed).as_ref().ok()?;
+                proposal.apart.iter().find(|(row, _)| *row == at).copied()
+            });
+            if let Some((_, by)) = apart {
+                crate::widgets::message_toned(
+                    ui,
+                    crate::one_mate::said_apart_by(by),
+                    &self.theme,
+                    Tone::Advisory,
+                );
+            }
+        });
         super::hold::block(ui, ("mate incomplete", key), |ui| {
             if tool.incomplete(at) {
                 crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
@@ -2462,11 +2641,15 @@ impl ViewerBehavior<'_> {
             .position(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
         {
             let of = (off_target[nth].1, last_in_its_space(off_target, nth));
-            let what = format!("mate {}'s to", at + 1);
+            let what = format!("{}'s to", tool.numbered(at));
             let what = (&*what, format!("mate {key:?}"));
             self.off_target_row(ui, tool, relating, edited, what, of);
         }
-        removing
+        match (removing, touched) {
+            (true, _) => RowPress::Remove,
+            (_, true) => RowPress::Touch,
+            _ => RowPress::None,
+        }
     }
 
     /// **What the Place tool asks before it opens** ([`crate::placement::PlaceAsk`],
@@ -2685,7 +2868,7 @@ impl ViewerBehavior<'_> {
                 body = crate::placement::said_body(doc, here.body.node, &here.body.read)
             );
             if super::hold::block(ui, key("here"), |ui| press(ui, place)) {
-                edited.land(here.op.clone());
+                edited.land(here.op.clone(), here.wrote.clone());
                 self.ops.push(here.op.clone());
             }
             if let Some(leaves) = &here.leaves {
@@ -4790,7 +4973,7 @@ mod tests {
                 mate_picks_row(
                     ui,
                     tool,
-                    (0, Err(0)),
+                    (0, crate::placement::RowKey::nth(1)),
                     by,
                     &shown,
                     theme,

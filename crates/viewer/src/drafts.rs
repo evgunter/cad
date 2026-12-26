@@ -198,6 +198,8 @@ pub(crate) enum PlacementField {
     /// ([`crate::placement::MateRow::key`]), which stays the row's as the
     /// rows before it leave.
     Offset(crate::placement::RowKey),
+    /// The offset of a whole mate that says several pairs.
+    WholeOffset(pncad::document::ConstraintId),
 }
 
 /// **The texts the fields `Of` names refused**, at most one a field,
@@ -1893,10 +1895,10 @@ impl Drafts {
             let bundle = doc.node(placement).and_then(Node::bundle);
             let stands = |field: &PlacementField| match (bundle, field) {
                 (None, _) => false,
-                // A new row's is in no document yet, and a value's freedom
-                // is the draft's to list ([`Self::retain_placement_values`]).
-                (Some(_), PlacementField::Value(_) | PlacementField::Offset(Err(_))) => true,
-                (Some(held), PlacementField::Offset(Ok(id))) => held.iter().any(|at| at.id == *id),
+                // The draft's to list ([`Self::retain_placement_values`],
+                // [`Self::retain_placement_offsets`]).
+                (Some(_), PlacementField::Value(_) | PlacementField::Offset(_)) => true,
+                (Some(held), PlacementField::WholeOffset(id)) => held.iter().any(|at| at.id == *id),
             };
             for (_, text) in self.placement_fields.refused.take_gone(stands) {
                 gone(said.clone(), text, bundle.is_some());
@@ -2714,7 +2716,7 @@ impl Drafts {
     ) -> Vec<TextGone> {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
-            PlacementField::Offset(_) => true,
+            PlacementField::Offset(_) | PlacementField::WholeOffset(_) => true,
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -2803,33 +2805,13 @@ impl Drafts {
 
     /// **Drop what is held for an offset no row of `tool` draws**, and
     /// answer the text to be said, `doc` naming the placement: its row
-    /// removed, or of a kind that stands off by nothing. A row that landed
-    /// since keeps its own.
+    /// removed, or of a kind that stands off by nothing.
     pub(crate) fn retain_placement_offsets(
         &mut self,
         tool: &crate::placement::PlacementEditor,
         doc: &Doc<ProfileProgram>,
     ) -> Vec<TextGone> {
         let rows = tool.rows();
-        for &(was, now) in tool.landed_as() {
-            let held = &mut self.placement_fields;
-            let fields = held.refused.fields_mut();
-            let dragged = held.dragged.iter_mut().map(|(field, _)| field);
-            let asked = (self.new_variable_offer.iter_mut())
-                .filter_map(|offer| offer.asked.as_mut())
-                .map(|asked| &mut asked.field);
-            let asked = asked
-                .chain(self.reentry.iter_mut())
-                .filter_map(|field| match field {
-                    EntryField::Placed { field, .. } => Some(field),
-                    EntryField::Slot { .. } | EntryField::Variable(_) => None,
-                });
-            for field in fields.chain(dragged).chain(asked) {
-                if *field == PlacementField::Offset(was) {
-                    *field = PlacementField::Offset(now);
-                }
-            }
-        }
         let drawn = |key| {
             rows.iter()
                 .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
@@ -2837,6 +2819,8 @@ impl Drafts {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
             PlacementField::Offset(key) => drawn(*key),
+            PlacementField::WholeOffset(id) => (rows.iter().enumerate())
+                .any(|(at, row)| row.loaded() == Some(*id) && tool.whole_offset(at).is_some()),
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -4227,7 +4211,7 @@ mod tests {
     #[test]
     fn an_offer_enters_only_a_text_that_stands_where_it_was_typed() {
         use super::{Asked, EntryField, PlacementField};
-        use crate::placement::PlaceDoor;
+        use crate::placement::{PlaceDoor, RowKey};
         use pncad::document::{Coord, Operand, SlotId, TargetAxis, VarId, VarName};
 
         let empty = Doc::empty(
@@ -4273,8 +4257,8 @@ mod tests {
             ),
             (placed(node, value.clone()), placed(other, value.clone())),
             (
-                placed(node, PlacementField::Offset(Err(0))),
-                placed(node, PlacementField::Offset(Err(1))),
+                placed(node, PlacementField::Offset(RowKey::nth(1))),
+                placed(node, PlacementField::Offset(RowKey::nth(2))),
             ),
         ] {
             let asked = Asked {

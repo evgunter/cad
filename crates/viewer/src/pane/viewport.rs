@@ -1924,7 +1924,7 @@ mod composed {
         };
         let editor = tools.placement();
         let pairs = editor
-            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
+            .map(crate::placement::PlacementEditor::lit_pairs)
             .unwrap_or_default();
         let mut faces = [
             tools

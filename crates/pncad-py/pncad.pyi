@@ -4905,10 +4905,14 @@ class Doc:
         mate. `held` is held whole, and `by` places only what `held`
         leaves open. A pivot mate keeps `held`'s sense; in a flag or a
         frame mate, a `to` pose is flipped where its mate is opposed.
-        Three plane mates are one frame mate, asked twice.
+        Three plane mates are one frame mate, asked twice. A plane mate and
+        an axis mate read off an edge of each plane's own face are a flag
+        mate.
 
         It evaluates the document and writes the mate only where every
-        place it leaves the copy holds both. `resolver=` reads an
+        place it leaves the copy holds both. The one exception is that
+        flag where the plane mate stands off: its two edges stand off by
+        as much, one over the other, and are not on one line. `resolver=` reads an
         instance's part. Raises NoFinerMate."""
 
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:

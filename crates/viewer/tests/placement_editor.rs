@@ -329,7 +329,7 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     assert!(matches!(
         &events[0],
         PlacementEvent::PickLost {
-            row: 0,
+            row: viewer::placement::RowAt { row: 0, .. },
             side: MateSide::To,
             seat: MateSeat::One,
             ..
@@ -1783,7 +1783,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let refused = tool.proposal(doc, ev, tol);
-    let Err(PlacementError::KindDoesNotRead { row: 0, side, .. }) = refused else {
+    let Err(PlacementError::KindDoesNotRead { row, side, .. }) = refused else {
         panic!("its empty seat holds the draft: {refused:?}")
     };
     let seat = viewer::placement::MateSeat::One;
@@ -1793,7 +1793,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
         None => side.name().to_owned(),
     };
     assert_eq!(
-        PlacementError::SeatEmpty { row: 0, side, seat }.to_string(),
+        PlacementError::SeatEmpty { row, side, seat }.to_string(),
         format!("no mate 1 {role} picked yet")
     );
     // While the picture is behind, the draft waits and writes no bundle
@@ -2129,7 +2129,12 @@ fn a_change_made_while_a_strike_lands_follows_its_row() {
         "the kind chosen while it landed is on the old row 2"
     );
     assert!(
-        matches!(&dropped[..], [PlacementEvent::ChangeDropped { row: 0 }]),
+        matches!(
+            &dropped[..],
+            [PlacementEvent::ChangeDropped {
+                row: viewer::placement::RowAt { row: 0, .. }
+            }]
+        ),
         "the un-strike of the dropped mate is said: {dropped:?}"
     );
 }

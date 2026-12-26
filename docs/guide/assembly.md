@@ -192,8 +192,12 @@ block's, as `top` does here. If a side is later drafted, the block stays
 seated with its edge on the line.
 
 `doc.finer_mate(held, by)` writes the one mate from two that you would
-otherwise state apart, or raises `NoFinerMate` where no one mate says
-both. Its `variant` says why:
+otherwise state apart: two plane mates make a flag, a plane and an axis
+that crosses it make a pivot, and a plane and an axis read off an edge of
+its own face make a flag. It raises `NoFinerMate` where no one mate says
+both. The one exception is a face with its edge where the plane mate
+stands off: the two edges then stand off by as much, one over the other,
+and are not on one line. The refusal's `variant` says why:
 
 - `mates_opposite`: the two face opposite ways. Write the other sense in
   one of them.

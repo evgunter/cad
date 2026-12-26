@@ -1597,3 +1597,305 @@ fn a_moved_flags_line_is_enclosed_as_closely_as_the_line_moved() {
         }
     }
 }
+
+/// **A cut mate comes apart into the mates it was made of**, each with its
+/// sense where the one mate reads it, and what those make in turn is the
+/// mate again: a flag of two planes in either sense of each, a pivot in
+/// either order, and a frame of three planes. A flag turned over whole is
+/// its held plane turned over. What is no cut of planes and axes comes back
+/// as it is.
+#[test]
+fn a_cut_mate_comes_apart_into_the_mates_it_says() {
+    use editor_core::mate::{finer_written, said_apart};
+    let (doc, base, stood) = stood_base(empty("cut_apart"));
+    let (doc, body, _) = block(doc);
+    let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let own = |n| plane(body, &over.face([0.0; 3], n));
+    let ([down, near, left], rim) = (
+        [[0.0, 0.0, -1.0], [0.0, -1.0, 0.0], [-1.0, 0.0, 0.0]].map(own),
+        axis(body, &over.edge([0.0; 3], [0.0, 0.0, 1.0])),
+    );
+    let mate = |opposed, on: &Operand, to: Operand| {
+        let mate = match opposed {
+            true => fixture::opposed(on.clone(), to),
+            false => fixture::same(on.clone(), to),
+        };
+        Mating::from(mate)
+    };
+    let foot = |o| mate(o, &down, plane(stood, &at.top));
+    let front = |o| mate(o, &near, plane(stood, &at.front));
+    let end = |o| mate(o, &left, plane(stood, &at.riser));
+    let pin = |o| mate(o, &rim, axis(stood, &at.back));
+    let sense = |of: &Mating| of.sensed.map(|s| s.sense);
+    let both = [false, true];
+    let mut cases = Vec::new();
+    for (a, b) in both.into_iter().flat_map(|a| both.map(|b| (a, b))) {
+        cases.push((vec![foot(a), front(b)], 2));
+        cases.push((vec![foot(a), front(b), end(false)], 2));
+        cases.push((vec![foot(a), pin(false)], 1));
+        cases.push((vec![pin(a), foot(false)], 1));
+    }
+    for (mates, sensed) in cases {
+        let one = |mates: &[Mating]| {
+            let (first, rest) = mates.split_first().expect("a mate");
+            rest.iter().fold(first.clone(), |held, by| {
+                finer_written(&doc, &held, by).expect("their kinds make one")
+            })
+        };
+        let made = one(&mates);
+        let parts = said_apart(&doc, &made);
+        assert_eq!(parts.len(), mates.len(), "{made:?}");
+        for (nth, (part, mate)) in parts.iter().zip(&mates).enumerate() {
+            assert_eq!((&part.on, &part.to), (&mate.on, &mate.to), "part {nth}");
+            let read = (nth < sensed).then(|| sense(mate)).flatten();
+            assert_eq!(sense(part), read, "part {nth} of {made:?}");
+        }
+        assert_eq!(one(&parts), made, "made again");
+    }
+    let over = |mate: Mating| Mating {
+        to: fixture::flip(mate.to.read).into(),
+        ..mate
+    };
+    let flag_of = |a, b| finer_written(&doc, &foot(a), &front(b)).expect("a flag");
+    let turned = said_apart(&doc, &over(flag_of(false, false)));
+    assert_eq!(turned, said_apart(&doc, &flag_of(true, false)));
+    let frame = finer_written(&doc, &flag_of(true, false), &end(false)).expect("a frame");
+    let edge = Mating::from(fixture::mate(
+        flag(body, &foot_face(&doc, body), &foot_edge(&doc, body)),
+        flag(stood, &at.top, &at.low),
+    ));
+    for whole in [over(frame), edge, foot(true)] {
+        assert_eq!(said_apart(&doc, &whole), std::slice::from_ref(&whole));
+    }
+}
+
+/// The block's bottom.
+fn foot_face(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
+    Cells::of(doc, body).face([0.0; 3], [0.0, 0.0, -1.0])
+}
+
+/// The bottom's near edge, along x.
+fn foot_edge(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
+    Cells::of(doc, body).edge([0.0; 3], [1.0, 0.0, 0.0])
+}
+
+/// **A face, and an edge of it, are one flag mate**, in either order, stood
+/// off as the plane is: an edge along a face cuts it nowhere. An edge that
+/// the face does not have is refused as that, and one that the two parts run
+/// opposite ways as opposite.
+#[test]
+fn a_plane_and_an_edge_of_its_face_are_one_flag() {
+    let (doc, base, stood) = stood_base(empty("cut_edge"));
+    let (doc, body, copy) = block(doc);
+    let (at, cells) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let bottom = foot_face(&doc, body);
+    let gap = pose(PoseDef::Slide {
+        pose: plane(stood, &at.top).into(),
+        along: RoleRead::through(plane(stood, &at.top), PoseRole::Normal),
+        by: len(0.25),
+    });
+    let rest = Mating::from(fixture::opposed(plane(body, &bottom), gap));
+    let level = |edge: &StableName, opposed| {
+        let (on, to) = (axis(body, edge), axis(stood, &at.low));
+        Mating::from(match opposed {
+            true => fixture::opposed(on, to),
+            false => fixture::same(on, to),
+        })
+    };
+    let near = foot_edge(&doc, body);
+    let answers = [false, true].map(|opposed| {
+        let level = level(&near, opposed);
+        [(&rest, &level), (&level, &rest)].map(|(held, by)| said_as_one(&doc, held, by))
+    });
+    let mut made = 0;
+    for answer in answers.iter().flatten() {
+        match answer {
+            Err(refused) => assert!(matches!(refused, NoFinerMate::Opposite), "{refused:?}"),
+            Ok(one) => {
+                made += 1;
+                let mate = one.clone().oriented(Orientation::IDENTITY);
+                let doc = written(&doc, copy, vec![mate], vec![(Coord::Slide(None), len(0.0))])
+                    .expect("one flag mate");
+                let (copy, target) = (stands(&doc, copy), stands(&doc, stood));
+                let foot = copy.transform_point(Point3::origin())
+                    - target.transform_point(p([0.0, 0.0, 1.25]));
+                let across =
+                    [v([0.0, 0.0, 1.0]), v([0.0, 1.0, 0.0])].map(|n| foot.dot(target.linear * n));
+                assert!(across.iter().all(|off| off.abs() < 1e-9), "{across:?}");
+            }
+        }
+    }
+    assert_eq!(made, 2, "one sense, either order");
+    let top = cells.edge([0.0, 0.0, 0.5], [1.0, 0.0, 0.0]);
+    let refused = said_as_one(&doc, &rest, &level(&top, false)).expect_err("no edge of it");
+    assert!(
+        refused.to_string().contains("does not bound the face"),
+        "{refused}"
+    );
+}
+
+/// **A flag of a face and its edge does not hold the two edges on one line
+/// where the plane mate stands off**: they stand off by as much, one over the
+/// other, since a flag's line lies in its plane. Asked for no offset, they
+/// are on one line. An offset on the edge's own side has no place in a flag,
+/// and is refused.
+#[test]
+fn an_offset_beside_an_edge_stands_the_edge_off_too() {
+    let (doc, base, stood) = stood_base(empty("cut_edge_off"));
+    let (doc, body, copy) = block(doc);
+    let at = Base::of(&doc, base);
+    let (bottom, near) = (foot_face(&doc, body), foot_edge(&doc, body));
+    let slid = |pose_: Operand, along: RoleRead<Operand>, by: f64| {
+        pose(PoseDef::Slide {
+            pose: pose_.into(),
+            along,
+            by: len(by),
+        })
+    };
+    let normal = |of: &StableName| RoleRead::through(plane(stood, of), PoseRole::Normal);
+    let rest = |by: Option<f64>| {
+        let to = plane(stood, &at.top);
+        let to = by.map_or(to.clone(), |by| slid(to, normal(&at.top), by));
+        Mating::from(fixture::opposed(plane(body, &bottom), to))
+    };
+    let level = |to: Operand| {
+        // The one of the two senses that the faces allow.
+        [false, true].map(|opposed| {
+            let on = axis(body, &near);
+            Mating::from(match opposed {
+                true => fixture::opposed(on, to.clone()),
+                false => fixture::same(on, to.clone()),
+            })
+        })
+    };
+    let one_of = |rest: &Mating, level: [Mating; 2]| {
+        level.map(|level| [(rest, &level), (&level, rest)].map(|(a, b)| said_as_one(&doc, a, b)))
+    };
+    for by in [0.0, 0.25] {
+        let answers = one_of(
+            &rest((by != 0.0).then_some(by)),
+            level(axis(stood, &at.low)),
+        );
+        let made: Vec<&Mating> = answers
+            .iter()
+            .flatten()
+            .filter_map(|a| a.as_ref().ok())
+            .collect();
+        assert_eq!(made.len(), 2, "one sense, either order, off by {by}");
+        for one in made {
+            let mate = one.clone().oriented(Orientation::IDENTITY);
+            let doc = written(&doc, copy, vec![mate], vec![(Coord::Slide(None), len(0.0))])
+                .expect("one flag mate");
+            let (copy, target) = (stands(&doc, copy), stands(&doc, stood));
+            // From a point of the target's edge to one of the copy's.
+            let apart =
+                copy.transform_point(Point3::origin()) - target.transform_point(p([0.0, 0.0, 1.0]));
+            let [over, across] =
+                [v([0.0, 0.0, 1.0]), v([0.0, 1.0, 0.0])].map(|n| apart.dot(target.linear * n));
+            assert!(across.abs() < 1e-9, "one over the other: {across}");
+            assert!((over - by).abs() < 1e-9, "{over} apart, not {by}");
+        }
+    }
+    let raised = slid(axis(stood, &at.low), normal(&at.top), 0.25);
+    for answer in one_of(&rest(None), level(raised)).iter().flatten() {
+        assert!(
+            matches!(answer, Err(NoFinerMate::NoFinerPose { .. })),
+            "{answer:?}"
+        );
+    }
+}
+
+/// **A face that a variable names is read through the name**, for the flag it
+/// makes with an edge of its own.
+#[test]
+fn an_edge_of_a_named_face_makes_a_flag_too() {
+    let (doc, base, stood) = stood_base(empty("cut_edge_named"));
+    let (doc, body, copy) = block(doc);
+    let at = Base::of(&doc, base);
+    let (bottom, near) = (foot_face(&doc, body), foot_edge(&doc, body));
+    let rest = fixture::opposed(plane(body, &bottom), plane(stood, &at.top));
+    let (doc, _) = fixture::constrain_at(doc, copy, rest);
+    let to = |doc: &ProfileDoc| {
+        let held = fixture::bundle(doc, copy);
+        held.iter()
+            .find_map(|c| Some(c.mate()?.to))
+            .expect("a mate")
+    };
+    let rename = editor_core::DocEdit::RenameVar {
+        var: to(&doc).read.into(),
+        name: Some(editor_core::VarName::from_static("deck")),
+    };
+    let doc = editor_core::apply(&doc, &rename, Tol::witness())
+        .unwrap()
+        .doc;
+    let deck = Operand::Var(to(&doc).read);
+    let rest = Mating::from(fixture::opposed(plane(body, &bottom), deck));
+    let made = [false, true]
+        .map(|opposed| {
+            let (on, to) = (axis(body, &near), axis(stood, &at.low));
+            Mating::from(match opposed {
+                true => fixture::opposed(on, to),
+                false => fixture::same(on, to),
+            })
+        })
+        .iter()
+        .filter(|level| said_as_one(&doc, &rest, level).is_ok())
+        .count();
+    assert_eq!(made, 1, "one sense");
+}
+
+/// **Two directions can be brought together beside a mate where they stand
+/// at one angle to what it holds**, whichever way about that they lie: a
+/// plane's normal held leaves the turn about it, and a flag leaves none.
+#[test]
+fn directions_stand_alike_where_their_angles_agree() {
+    use editor_core::mate::{mate_implies, stand_alike};
+    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+    let unit = |v: Vec3<f64>| {
+        geom_core::UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a direction")
+    };
+    let held = PoseValue::Plane {
+        normal: unit(v([0.0, 0.0, 1.0])),
+        offset: 0.0,
+    };
+    let at = |lean: f64, about: f64| {
+        let (out, up) = lean.sin_cos();
+        unit(v([out * about.cos(), out * about.sin(), up]))
+    };
+    let alike = |a, b| stand_alike((&held, &held), (a, b), band);
+    assert_eq!(alike(at(1.1, 0.3), at(1.1, 2.0)), Some(true), "one angle");
+    assert_eq!(alike(at(1.1, 0.3), at(1.2, 0.3)), Some(false), "two angles");
+    assert_eq!(
+        alike(at(0.0, 0.0), at(0.0, 0.0)),
+        Some(true),
+        "the normal's"
+    );
+    assert_eq!(
+        alike(at(0.0, 0.0), at(0.1, 0.0)),
+        Some(false),
+        "one of them"
+    );
+    // As the kernel says of the mates themselves, with no turn left.
+    let frame = PoseValue::Frame(geom_core::RigidMotion::identity());
+    let (a, b) = (at(1.1, 0.3), at(1.1, 2.0));
+    let asks = [a, b].map(|dir| PoseValue::Direction { dir });
+    assert_eq!(
+        stand_alike((&frame, &frame), (a, b), band),
+        mate_implies((&frame, &frame), (&asks[0], &asks[1]), band)
+    );
+}
+
+/// **Whether mates repeat an equation is what the door says of them**: every
+/// pair of kinds that hold.
+#[test]
+fn what_repeats_an_equation_is_off_the_kinds() {
+    use VarKind::{Axis, Direction, Flag, Frame, Pivot, Plane, Point};
+    use editor_core::mate::repeat_an_equation;
+    for kind in [Axis, Direction, Flag, Frame, Pivot, Plane, Point] {
+        assert!(!repeat_an_equation(&[kind]));
+        for other in [Axis, Direction, Flag, Frame, Pivot, Plane, Point] {
+            let apart = matches!((kind, other), (Point, Direction) | (Direction, Point));
+            assert_eq!(repeat_an_equation(&[kind, other]), !apart, "{kind} {other}");
+        }
+    }
+}

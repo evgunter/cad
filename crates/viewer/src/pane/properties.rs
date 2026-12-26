@@ -1077,6 +1077,12 @@ impl ViewerBehavior<'_> {
                         let none = Formula::zero(Dimension::Length);
                         Some(formula(row.offset().unwrap_or(&none), Dimension::Length))
                     }
+                    PlacementField::WholeOffset(id) => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        let none = Formula::zero(Dimension::Length);
+                        let by = editor.whole_offset(row?)?.unwrap_or(&none);
+                        Some(formula(by, Dimension::Length))
+                    }
                 }
             }
         }
@@ -1121,6 +1127,10 @@ impl ViewerBehavior<'_> {
                 match field {
                     PlacementField::Offset(key) if by.dim() == Dimension::Length => {
                         editor.set_offset(editor.live_row(*key)?, Some(by));
+                    }
+                    PlacementField::WholeOffset(id) if by.dim() == Dimension::Length => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        editor.set_whole_offset(row?, Some(by));
                     }
                     PlacementField::Value(coord) if by.dim() == coord.dimension() => {
                         editor.type_value(coord.clone(), by);
