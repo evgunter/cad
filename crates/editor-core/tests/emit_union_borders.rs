@@ -1309,11 +1309,20 @@ impl CutAndUnion {
         }
     }
 
-    /// What `node` holds of the face `of`, as [`splits`] gives it.
+    /// What `node` holds of the face `of`, as [`splits`] gives it, a wall
+    /// merged of several told as each of them: the cut merges the two halves
+    /// of a rod's wall, and the union cites each.
     fn pieces(&self, ev: &Evaluation<f64>, node: RecipeNodeId, of: &str) -> Vec<Vec<String>> {
         assert!(failure(ev, node).is_none(), "{:?}", failure(ev, node));
         let mut found = splits(ev, &self.doc, node, &self.labels);
-        found.remove(of).unwrap_or_default()
+        let mut pieces = found.remove(of).unwrap_or_default();
+        for walls in &mut pieces {
+            let each = walls.iter().flat_map(|w| w.split('+').map(str::to_owned));
+            *walls = each.collect();
+            walls.sort();
+        }
+        pieces.sort();
+        pieces
     }
 }
 
@@ -1417,6 +1426,23 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
         &["mid:y=0.05", "right:y=0.20", west, east],
     ];
     check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
+}
+
+/// **A round part divides as a bar does.** A post stands on the plate, and the
+/// block is a slot narrower than it: what the post took of the top and all of
+/// the top beyond the block are one obstacle, and each piece cites the post's
+/// wall, both halves of it.
+#[test]
+fn a_tools_face_round_a_post_is_divided_by_it() {
+    let parts = [plate_of_a_tool(), ("post", Mem::Rod(0.3, 0.2, 0.2))];
+    let post = "post:curved";
+    let sides = ["block:y=-0.10", "block:y=0.10"];
+    let want: [&[&str]; 2] = [
+        &[post, post, "block:x=-0.70", sides[0], sides[1]],
+        &[post, post, "block:x=0.80", sides[0], sides[1]],
+    ];
+    let block = [(-0.7, 0.8), (-0.1, 0.1), (0.1, 0.3)];
+    check_cut_by_parts("a post", &parts, block, &want);
 }
 
 /// **A strip that comes to a point.** The bar's end is a point, and the block

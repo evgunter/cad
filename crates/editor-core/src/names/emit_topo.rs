@@ -7311,27 +7311,20 @@ mod a_fused_tools_losses {
     }
 
     /// **A loss of the fusing that the record leaves out refuses.** A bar
-    /// lies right across a plate, and a block that holds the plate's width is
-    /// cut by the two. The plate's top is left in two pieces with nothing but
-    /// what the fusing took between them, so the names stand on that record
-    /// alone.
+    /// lies along a plate from end to end, and a block that holds the plate's
+    /// length is cut by the two. The plate's top is left in two pieces with
+    /// nothing but what the fusing took between them, so the names stand on
+    /// that record alone.
     #[test]
     fn left_out_of_the_record_refuse() {
         let tol = Tol::witness();
         let doc = ProfileDoc::empty(DocumentId::derive("a-fused-tools-losses"), tol);
         let (doc, plate) = oblong(doc, (1.0, 0.5), 0.2);
-        let mut nodes = vec![plate];
-        let mut doc = doc;
-        for (size, dz, z) in [((2.0, 0.2), 0.2, 0.2), ((1.5, 0.4), 0.2, 0.1)] {
-            let (d, node) = oblong(doc, size, dz);
-            let at = axes_at([0.0, 0.0, z], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-            let (d, placed) = against(d, plate, node, &at, tol);
-            doc = d;
-            nodes.push(placed);
-        }
-        let [plate, bar, block] = nodes[..] else {
-            unreachable!("three parts")
-        };
+        let (doc, bar) = oblong(doc, (1.0, 0.2), 0.2);
+        let on_top = axes_at([0.0, 0.0, 0.2], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let (doc, bar) = against(doc, plate, bar, &on_top, tol);
+        // Drawn where it stands: a placed body's value is in its own frame.
+        let (doc, block) = oblong(doc, (1.5, 0.4), 0.3);
         let (doc, seat) = ins(
             doc,
             Node::Assemble {
