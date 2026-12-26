@@ -12,7 +12,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Point2, Point3, Tol, Vec3};
-use profile::{End, Open, ProfileLoop, Start};
+use profile::{End, ProfileLoop, Start, start};
 use sweep::Revolution;
 use sweep::test_support::{at_rest, extruded, revolved_about_y_at, sketch_from_axes};
 use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy};
@@ -83,7 +83,7 @@ fn off(r: f64, h: f64) -> f64 {
 /// that leaves the top of that line along it, and across the foot.
 fn fin(r: f64, h: f64, x0: f64) -> ProfileLoop<f64> {
     let x = off(r, h);
-    Open.at(Point2::new(x0 + x, 0.8 + h))
+    start(Point2::new(x0 + x, 0.8 + h))
         .angle(PI, tol())
         .unwrap()
         .line(x, tol())
@@ -101,7 +101,7 @@ fn fin(r: f64, h: f64, x0: f64) -> ProfileLoop<f64> {
 /// **The crescent** between a circle of radius 0.1 and one of 0.2 that
 /// touches it from outside.
 fn crescent() -> ProfileLoop<f64> {
-    Open.at(Point2::new(0.0, 0.4))
+    start(Point2::new(0.0, 0.4))
         .angle(-FRAC_PI_2, tol())
         .unwrap()
         .line(0.2, tol())
