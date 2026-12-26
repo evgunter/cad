@@ -6904,11 +6904,19 @@ fn ring_side<T: geom_brep::ScalarLanes>(
     plane: geom::Frame<T>,
     band: Band,
 ) -> Result<RingSide, JoinError> {
+    // The ring is one of the face's own loops, so its vertices are held on the
+    // plane that the run was cut in: the one that [`point_in_loop`] reads,
+    // through the run's first vertex.
+    let face = (body.loop_vertices(run).as_deref())
+        .and_then(<[_]>::first)
+        .map(|&v| geom::Surface::Plane {
+            frame: plane.with_origin(body.resolve_vertex_point(v, Proven)),
+        });
     let read = |v: VertexKey| {
         let q = body.resolve_vertex_point(v, Proven);
-        // The ring is one of the face's own loops, so its vertices are on the
-        // plane that the run was cut in.
-        crate::held::Held::in_band(q).check(&geom::Surface::Plane { frame: plane }, band);
+        if let Some(face) = &face {
+            crate::held::Held::in_band(q).check(face, band);
+        }
         side_rung(point_in_loop(body, run, plane, q, band))
     };
     let vertices = body.loop_vertices(ring).ok_or_else(|| corrupt_loop(ring))?;
