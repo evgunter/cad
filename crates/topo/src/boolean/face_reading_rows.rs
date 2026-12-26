@@ -1473,7 +1473,7 @@ fn line_through_the_wall(z: f64) -> (Curve3<f64>, Point3<f64>) {
 /// **A line's closed crossing of a spline chart that lands on the
 /// face's trim edge reads the edge**, as
 /// [`a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge`] reads
-/// a circle's. The line arm closes on the crossing to a few scalars, so
+/// a circle's. The line arm closes on the crossing to its last scalars, so
 /// its reach is far inside the band's zero and the boundary reading at
 /// its point is every candidate's: `OnEdge`.
 ///
@@ -1486,7 +1486,7 @@ fn line_through_the_wall(z: f64) -> (Curve3<f64>, Point3<f64>) {
 ///
 /// Mutant: the advance read off the cell the walk found the crossing in
 /// rather than the region its closing kept, the bracket is the cell's
-/// (`6·10⁻⁸` here), not a few scalars.
+/// (`6·10⁻⁸` here), not its last scalars.
 #[test]
 fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     use crate::boolean::reduce::Placed;
@@ -1507,9 +1507,20 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
         "inside the span: {m:?}"
     );
     let (lo, hi) = proposal.bracket();
+    // How far a closing goes turns on the last digits of the planes that a
+    // region is read by: of 2,000 lines through this chart a few in a
+    // hundred close to more than four scalars, with the region's own planes
+    // and without them. The bound is what tells a closing from the mutant's
+    // bracket, some million times as long, and the crossing at `t = 1` is
+    // within a few scalars of it.
     assert!(
-        hi.to_bits() - lo.to_bits() <= 4,
-        "closed to a few scalars: [{lo}, {hi}]"
+        hi.to_bits() - lo.to_bits() <= 64,
+        "closed to the last scalars: [{lo}, {hi}]"
+    );
+    let few = 4.0 * f64::EPSILON;
+    assert!(
+        lo - few <= 1.0 && 1.0 <= hi + few,
+        "about the crossing: [{lo}, {hi}]"
     );
     let (t, p, candidates) = m
         .place
