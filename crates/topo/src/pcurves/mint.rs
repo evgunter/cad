@@ -235,7 +235,10 @@ pub enum UndecidedPcurve {
     /// that tells the two apart decides it.
     Side,
     /// Whether the row's interval ends where its edge's vertices are. It
-    /// passes on a zero alone, and the interval is the edge's own.
+    /// passes on a zero alone. Every writer of a row copies its edge's
+    /// interval or restricts it, so an end off its vertex is the edge's own.
+    /// A row stated by hand a hair off a sound edge's interval reads so too,
+    /// and no builder writes one.
     Interval,
 }
 

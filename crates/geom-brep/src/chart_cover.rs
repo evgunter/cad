@@ -410,13 +410,14 @@ pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band)
 // work-bound: unspendable — every part is measured, and which places are shown apart turns on how many
 pub const MEASURED_PARTS: u32 = 4;
 
-/// **`path`, points of `chart`'s cover, evaluated and grouped by lap**: each
-/// group the points that lie on one lap, in the path's order. `closed` says
+/// **`path`, points of one straight segment of `chart`'s cover, evaluated
+/// and grouped by lap**: each group the points that lie on one lap, in the
+/// path's order. `closed` says
 /// which channels (`[u, v]`) the reader has decided closed.
 ///
-/// **Two points of one group are joined by the path's own chart**: between
-/// them it stays in the knot domain, so their distance is no longer than the
-/// path. Of two groups nothing is said. That a net closes says its two
+/// **Between two points of one group the segment stays on their lap**, which
+/// is a rectangle, so their distance is no longer than the segment is in the
+/// model. Of a path that is not straight that would not hold. Of two groups nothing is said. That a net closes says its two
 /// sides' control points are within the band ([`crate::spline_net_closes`]),
 /// and nothing of their weights, so the same point of two sides can stand
 /// apart by a jump that is no part of the path.
