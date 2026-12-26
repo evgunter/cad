@@ -853,6 +853,28 @@ pub mod counts {
         });
     }
 
+    std::thread_local! {
+        static EVERY_CONTACT: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// `op`, every contact read again where an edge holds it: the reference
+    /// that a held one's log is compared with.
+    pub fn reading_every_contact<R>(op: impl FnOnce() -> R) -> R {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                EVERY_CONTACT.set(self.0);
+            }
+        }
+        let _restore = Restore(EVERY_CONTACT.replace(true));
+        op()
+    }
+
+    /// Whether [`reading_every_contact`] runs.
+    pub(crate) fn every_contact() -> bool {
+        EVERY_CONTACT.get()
+    }
+
     /// This thread's `(reads, derivations)` of `kind` so far.
     #[must_use]
     pub fn of(kind: Certified) -> (u64, u64) {

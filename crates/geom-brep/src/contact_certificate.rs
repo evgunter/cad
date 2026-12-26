@@ -189,6 +189,12 @@ impl<T: Decide> ContactCertificate<T> {
         kept: &[&Self],
         asked: ContactSupport<'_, '_, T>,
     ) -> (ContactRead<T>, Option<Self>) {
+        #[cfg(any(test, feature = "read-pins-testing"))]
+        let kept = if crate::locus_certificate::counts::every_contact() {
+            &[]
+        } else {
+            kept
+        };
         let held = kept
             .iter()
             .find(|held| held.covers(&asked) && held.0.recorded.here().is_some());
@@ -235,5 +241,240 @@ impl<T: Decide> ContactCertificate<T> {
                 (read, certificate)
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::locus_certificate::counts;
+    use crate::reach::ReadAbove;
+    use geom::Frame;
+    use geom_core::{Lever, Point3, Size, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn at_height(z: f64) -> Point3<f64> {
+        Point3::new(0.0, 0.0, z)
+    }
+
+    /// The plane `z = z`, its seam along `u`.
+    fn floor(z: f64, u: Vec3<f64>) -> Surface<f64> {
+        let frame = Frame::new(at_height(z), Vec3::unit_z(), u);
+        Surface::Plane { frame }
+    }
+
+    fn pipe(radius: f64) -> Surface<f64> {
+        Surface::Cylinder {
+            frame: Frame::new(at_height(0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        }
+    }
+
+    fn rim(radius: f64) -> Curve3<f64> {
+        let size = Size::fixture(radius);
+        Curve3::circle(at_height(0.0), Vec3::unit_z(), size, Vec3::unit_x())
+    }
+
+    fn lever(x: f64) -> Lever<f64> {
+        geom_core::test_support::fixture_lever(x)
+    }
+
+    /// A cover that reaches so far, and how often it was asked.
+    struct Far(f64, core::cell::Cell<u32>);
+
+    impl ReadAbove<f64> for Far {
+        fn above(&self) -> Option<Lever<f64>> {
+            self.1.set(self.1.get() + 1);
+            Some(lever(self.0))
+        }
+    }
+
+    /// Reads `support`, offered `kept`: whether the answer came off it, and
+    /// the certificate handed back.
+    fn read(
+        kept: &[&ContactCertificate<f64>],
+        support: ContactSupport<'_, '_, f64>,
+    ) -> (bool, Option<ContactCertificate<f64>>) {
+        let reads = || counts::of(Certified::Contact).0;
+        let before = reads();
+        let (_, certificate) = ContactCertificate::read_or_derive(kept, support);
+        (reads() > before, certificate)
+    }
+
+    /// **A held contact is read for its own support and no other**: a rim
+    /// of a pipe on a floor, and that edge with one field of the support
+    /// changed, each field in turn, the least a number can change by.
+    /// *Breaks if* `covers` leaves a field out: the edge changed there
+    /// reads the other's contact.
+    #[test]
+    fn a_held_contact_covers_its_own_support_alone() {
+        let (plane, wall, circle) = (floor(0.0, Vec3::unit_x()), pipe(1.0), rim(1.0));
+        let own = ContactSupport {
+            faces: [&plane, &wall],
+            carrier: &circle,
+            span: (0.0, 1.0),
+            reach: ReachBounds::below_only(lever(0.5)),
+            band: band(),
+        };
+        let (read_off, held) = read(&[], own);
+        let held = held.unwrap();
+        assert!(!read_off);
+        let (read_off, again) = read(&[&held], own);
+        assert!(read_off && Arc::ptr_eq(&held.0, &again.unwrap().0));
+
+        let next = 1.0 + f64::EPSILON;
+        let (raised, turned) = (floor(1e-300, Vec3::unit_x()), floor(0.0, Vec3::unit_y()));
+        let (wide, wide_rim) = (pipe(next), rim(next));
+        let cover = Far(0.5, core::cell::Cell::new(0));
+        let least = ReachBounds::below_only(lever(0.5));
+        let wider = Band::linear_at(Tol::witness(), 2.0 * Tol::witness().eps()).unwrap();
+        let others = [
+            (
+                "the faces' order",
+                ContactSupport {
+                    faces: [&wall, &plane],
+                    ..own
+                },
+            ),
+            (
+                "a plane's origin",
+                ContactSupport {
+                    faces: [&raised, &wall],
+                    ..own
+                },
+            ),
+            (
+                "a plane's seam",
+                ContactSupport {
+                    faces: [&turned, &wall],
+                    ..own
+                },
+            ),
+            (
+                "a wall's radius",
+                ContactSupport {
+                    faces: [&plane, &wide],
+                    ..own
+                },
+            ),
+            (
+                "the carrier",
+                ContactSupport {
+                    carrier: &wide_rim,
+                    ..own
+                },
+            ),
+            (
+                "the span's start",
+                ContactSupport {
+                    span: (1e-300, 1.0),
+                    ..own
+                },
+            ),
+            (
+                "the span's end",
+                ContactSupport {
+                    span: (0.0, next),
+                    ..own
+                },
+            ),
+            (
+                "the points' reach",
+                ContactSupport {
+                    reach: ReachBounds::below_only(lever(0.5 * next)),
+                    ..own
+                },
+            ),
+            (
+                "an arm",
+                ContactSupport {
+                    reach: least.folded(lever(0.7)),
+                    ..own
+                },
+            ),
+            (
+                "a reach known exactly",
+                ContactSupport {
+                    reach: ReachBounds::exact(lever(0.5)),
+                    ..own
+                },
+            ),
+            ("the band", ContactSupport { band: wider, ..own }),
+        ];
+        for (what, other) in others {
+            assert!(!read(&[&held], other).0, "{what}");
+        }
+        let two_arms = [0.7, 0.8].map(|arm| ContactSupport {
+            reach: least.folded(lever(arm)),
+            ..own
+        });
+        let (_, armed) = read(&[], two_arms[0]);
+        assert!(!read(&[&armed.unwrap()], two_arms[1]).0, "the arm's length");
+        // A cover is no part of the support, and a contact that read none
+        // says as much whichever bounds the reach.
+        let covered = ContactSupport {
+            reach: ReachBounds::lazy(lever(0.5), &cover),
+            ..own
+        };
+        assert!(read(&[&held], covered).0, "the cover's reach");
+    }
+
+    /// **What is not a proof over the support is not held**: a contact that
+    /// is no crossing and no touch along the whole edge, one left undecided,
+    /// and one that asked how far a cover reaches.
+    #[test]
+    fn only_a_proof_that_read_no_cover_is_held() {
+        let (plane, wall, circle) = (floor(0.0, Vec3::unit_x()), pipe(1.0), rim(1.0));
+        let cover = Far(2.0, core::cell::Cell::new(0));
+        let support = |faces, reach| ContactSupport {
+            faces,
+            carrier: &circle,
+            span: (0.0, 1.0),
+            reach,
+            band: band(),
+        };
+        let below = ReachBounds::below_only(lever(0.5));
+        // A plane against itself, wherever it stands, is no edge.
+        let kinds = |s: ContactSupport<'_, '_, f64>| {
+            let (read, certificate) = ContactCertificate::read_or_derive(&[], s);
+            (Met::of(&read), certificate.is_some())
+        };
+        assert!(kinds(support([&plane, &wall], below)).1);
+        let ball = Surface::Sphere {
+            frame: Frame::new(at_height(0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let lazy = ReachBounds::lazy(lever(0.5), &cover);
+        let (met, held) = kinds(support([&ball, &wall], lazy));
+        assert_eq!(met, Some(Met::Touching));
+        assert_eq!(held, cover.1.get() == 0, "held where no cover was asked");
+        assert!(cover.1.get() > 0, "the premise: a touch asks the cover");
+        let (met, held) = kinds(support([&ball, &wall], below));
+        assert!(!held, "no cover bounds it, and it was asked: {met:?}");
+        // Sines in the band's undecided part, and planes that turn.
+        let eps = Tol::witness().eps();
+        let lean = |k: f64| {
+            let sine = k * eps / 0.5;
+            let normal = Vec3::new(0.0, sine, (1.0 - sine * sine).sqrt());
+            let frame = Frame::new(at_height(0.0), normal, Vec3::unit_x());
+            Surface::Plane { frame }
+        };
+        let line = Curve3::line(at_height(0.0), geom::stated_direction(Vec3::unit_x()));
+        let mut undecided = 0;
+        for k in [1.5, 2.0, 3.0, 5.0, 8.0] {
+            let leaning = lean(k);
+            let edge = ContactSupport {
+                carrier: &line,
+                ..support([&plane, &leaning], below)
+            };
+            let (met, held) = kinds(edge);
+            undecided += usize::from(met.is_none());
+            assert!(!(held && met.is_none()), "{k}");
+        }
+        assert!(undecided > 0, "the premise: a lean in the band");
     }
 }
