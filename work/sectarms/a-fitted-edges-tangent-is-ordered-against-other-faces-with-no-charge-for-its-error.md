@@ -36,6 +36,22 @@ reader of faces about a shared line reads the edge in its own face's plane
   of the cone, so it would have to lie in both planes at once for the cone
   to close.
 
+**What the cone of a vertex could answer wrongly.** An edge that lies on
+the other solid's wall, `On` by the record, could be published `Out` or
+`In`, where its tangent measures past the band off the wall. `editor-core`
+would then say that the edge enters or leaves the other solid at that
+vertex. None was found: two halves of a loft share no more than the cut, so
+an edge is `On` where it runs along the cut and `Out` elsewhere, and every
+class published for the unions of the cut loft's table (three lofts, three
+cuts, both orders, and two cuts of a rod) is that one at ε = 1e-9, 1e-6
+and 1.37e-12.
+
+What was found is vertices with no class (`BooleanNaming::unread_partners`).
+At 1e-9 the notch cuts, and the round loft cut in y, leave 4 to 16 rows
+unread each, and the ones looked at all name an edge whose side of a face
+the cone reads in band (`LinkRead::Plane`). A name that needs a class there
+refuses, saying so.
+
 So a face that leaves the edge at an angle below that error could be put on
 the wrong side of it. The reader about a line did so on hand-built wedges
 before it read the edge in its plane, with another face about 12 ε off the
