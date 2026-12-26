@@ -127,7 +127,7 @@ fn sharp_lid_in(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lid_meridian(bore)],
+            loops: vec![lid_meridian(bore).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -138,12 +138,12 @@ fn sharp_lid_in(
         Node::Revolve {
             profile: profile.into(),
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
+                pncad::document::SketchAxis::Y,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::turn_over(4).expect("a quarter turn"),
+                Formula::zero(Dimension::Angle),
             )
             .into(),
             angle: ang(TAU),
@@ -681,7 +681,8 @@ fn a_split_carries_a_held_slits_band() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,

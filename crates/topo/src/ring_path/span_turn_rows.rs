@@ -82,7 +82,7 @@ fn a_parameter_in_an_arcs_gap_is_recorded_alike_in_every_lane() {
         let span = (k(t0), k(t1));
         let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         // Named as every reader of an arc names it.
-        let t = carrier.branch_near(k(t), geom::mid_param(span.0, span.1));
+        let t = carrier.turn_near(k(t), geom::mid_param(span.0, span.1));
         let bracket = Bracket::open();
         let got = span_reading(&carrier, t, span, k(1.0), k(0.0), band).map_err(|_| ());
         let log = bracket.finish();

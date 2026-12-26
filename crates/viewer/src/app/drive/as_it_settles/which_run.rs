@@ -515,7 +515,11 @@ fn a_curved_face_is_not_latched_while_its_body_is_worked_out() {
     let tol = Tol::witness();
     let doc = bench.driver.session().doc().clone();
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![pncad::document::LoopProgram::circle(0.02, 0.1, 0.02).expect("a circle")],
+        loops: vec![
+            pncad::document::LoopProgram::circle(0.02, 0.1, 0.02)
+                .expect("a circle")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });

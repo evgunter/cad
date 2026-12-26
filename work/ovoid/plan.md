@@ -23,7 +23,7 @@ here, with the touch kind:
 
 ## The slate, in dependency order
 
-1. **`a-spheroid-is-a-surface-kind-that-nothing-mints-yet`** (H, open):
+1. **`a-spheroid-is-a-surface-kind-that-nothing-mints-yet`** (H, landed):
    the variant, its chart core and poles, every other arm refusing
    typed, nothing minting it. Settles the riskiest unknown first: which
    sphere readers compose with the stretch and which do not.
