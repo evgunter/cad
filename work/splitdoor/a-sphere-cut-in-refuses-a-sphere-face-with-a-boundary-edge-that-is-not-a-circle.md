@@ -89,14 +89,16 @@ roster.
 reads a circle's, by the curve × face table
 (`geom_brep::curve_pair::on_surface::OnSurface::across`), and splits the
 edge at the crossing's stored parameter
-(`geom_brep::curve_face::Place::stored`). A slab on either side of its
-plane, a second ball and the side of a rod build at their volumes in every
+(`geom_brep::curve_face::Place::stored`). A slab, a second ball and the side of a rod build at their volumes in every
 op and order (`a_cut_in_runs_to_a_spline_edge_of_its_sphere_face`).
 
-Two refusals stand beside it, neither about an edge's kind:
+Three refusals stand beside it, none about an edge's kind:
 
 - a meridian that runs from one loop of the face to another:
   `a-sphere-cut-in-refuses-where-its-meridian-runs-between-two-loops-of-the-face`;
-- a small ring on a cap that one spline loop bounds, whose winding the
-  volume does not decide at its first round:
+- a hole's mouth that is a ring of the face and lies beyond the cut
+  (`SectionLoopMixed`):
+  `work/orbit/a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune.md`;
+- a small ring, whose winding the volume does not decide at its first
+  round:
   `work/quad/a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk.md`.

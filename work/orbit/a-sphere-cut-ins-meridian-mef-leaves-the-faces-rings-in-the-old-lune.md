@@ -81,3 +81,26 @@ seam as the case where two thin pieces tie. `rehome_rings` leaves such a ring
 pending until a later division; `apply_cut_ins` has no joiner and no pending
 list. `path_ring_side` is private to `chord_join`, so a call from the cut-in
 needs a door there. Not read: which answer the die's ring gets.
+
+## A ball with one hole reaches it (2026-12-26, SPLITDOOR, PR 11525)
+
+The unit ball poled on `y` (seam on `z = 0, x > 0`), less the radius-0.3
+cylinder about the line `x = 0.1, y = −0.4`, `z ∈ [0.2, 2]`, builds, its
+mouth a ring of the one sphere face. Less the half-space `p·d ≥ cos 0.14`
+it refuses `Join(BooleanJoin(SectionLoopMixed { face }))` for `d` at
+(latitude, azimuth from the seam) = (0.6, 2.2), (−0.2, 3), (0.9, 4) and
+(−0.7, 5), and builds at (0.35, 0.2). So a cut beyond the mouth in azimuth
+refuses, wherever it is.
+
+**Traced to this row.** In a prototype, discarded, each ring of the cut face
+was read against the new face after the mef, by one vertex of it in
+`sphere_region::sphere_face_region` of `created.face`, and moved there by
+`ring_move_minting` where it lies inside. At the four spots that refuse the
+ring lies in the new lune, and at the fifth it does not. With the move all
+five build at their volumes. Half angles 0.06 and 0.10 refuse at the same
+four spots, and with the move leave only the ring-winding refusal of
+`work/quad/a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk.md`.
+
+That reading answers the fork above for a cut between any two hits: the new
+face has no ring when it is made, so its region is its outline's. It was
+tried on these balls and not on the die.
