@@ -61,6 +61,7 @@ pub fn node_kind<P>(node: &Node<P>) -> &'static str {
         Node::Fillet { .. } => "fillet",
         Node::Chamfer { .. } => "chamfer",
         Node::Shell { .. } => "shell",
+        Node::Draft { .. } => "draft",
         Node::Split { .. } => "split",
         Node::Mirror { .. } => "mirror",
         Node::Union { .. } => "union",

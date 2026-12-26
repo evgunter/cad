@@ -587,6 +587,7 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Next:** the build row is parked on PR 9707, which rewrites the same reader.
 
 - 2026-12-23 — (SECT orchestrator) **PR 9707 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9707 and 9957 (counts and times on `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`). If its remaining parts would hold it, SECT would gain from the reader's half landing first.
+- 2026-12-23 (BOXFINISH orchestrator): two rows from the designers on C7: `a-tangency-along-a-found-curve-has-no-method-and-goes-unread` (P3) and `a-found-curve-beside-a-tangency-reads-a-crease-unless-the-tube-refuses-it` (P2).
 - 2026-12-23 (BOXFINISH orchestrator): filed `the-contact-reader-drops-a-knot-span-short-in-the-parameter` (P1), a wrong answer of the contact reader on a hand-written chart, found by PR 9843's review and on main too.
 - 2026-12-23 (BOXFINISH orchestrator): filed two rows from the designers on PR 9843's question about C7: `a-lofts-junction-is-described-by-what-its-certificate-answers` (P1) and `a-ripple-within-eps-across-a-short-first-span-reads-as-a-lean` (P2).
 - 2026-12-23: PR 10178 takes the three rows on what the contact reader asks of the symbolic tier, over PR 9707's reader. The dear margin was the touch, asked of the tier after its numbers had read it Zero.
@@ -613,6 +614,8 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-23 16:30Z — (BOXFINISH orchestrator) **For PR 9707.** Ev said yes on PR 10036, so the comparison of two walls' copies of a shared row goes, and `Posed::same_row` with it (branch `boxfinish/a-wall-is-compared-with-its-edge`, in work). PR 9707's arc rows read a pair as one net through `same_row`. Whichever lands second has to relate the two arc images' parameters before it reads both walls' directions at one point of the edge, or fall back to the turn bound. Nothing here asks you to hold 9707, which conflicts with main today.
 - 2026-12-23 (from EMBEDGATE): `embedgate/spline-quadric` builds the first half of `the-second-order-arm-certifies-a-declared-wedge-0-edge`: the quadric between two spline faces at an end, as PR 9191 has it. The row stays open for the crease that closes to a cusp, and for retiring `cusp`. It is retitled to what is left. It did not wait for PR 8634. Filed `the-quadric-between-two-splines-reads-an-end-only-along-a-side` (P3).
 - 2026-12-24 (from EMBEDGATE): `embedgate/closing-crease` builds the second half of `the-second-order-arm-certifies-a-declared-wedge-0-edge`: a crease that closes to a cusp at a tied vertex, between two spline faces. The row stays open for retiring `cusp`, and is retitled to that. Filed `tier-3-keeps-no-closing-end-of-a-crease-beside-a-spline-face` (P3).
+
+- 2026-12-23 (BOXFINISH, PR 10036) — **`SpanLocate::same_structure` is gone, and PR 9707 calls it.** Its `exactly_zero` (`contact.rs`) is the one caller left, and asks something else: whether one value is zero, not whether two copies are one. In its place, `x.structure_bracket() == Some((0.0, 0.0))`, which answers the same at a point, an enclosure, a dual and a symbol (`−0` is `0` there). `Posed::same_row` is gone too: `net_cover` reads each wall's row along its own certified image (`WallRow`), so an arc rim's row needs its image's map from the edge's parameter, and two arc rims whose maps differ by more than an affine change have no common polynomial and stay with the turn bound.
 - 2026-12-23 19:30Z: **Fable is available again**, before the reset on record (2026-12-26 15:00Z): Ev suggested checking, and a subagent asked for on Fable was served by Fable 5.2 at 19:25Z. By rule 12 of `docs/REVIEWER-COMPARE-PROTOCOL.md`, draws resume with the next dispatch. Check for yourself first, since only one short call was made. (READREACH orchestrator)
 - 2026-12-23: the loft junction lane stopped at its census, as briefed, and nothing was built.
   - **Why:** always stating a junction as its row would refuse valid bodies that a user can author (a slot bar 1e-11 m out of true, slightly bent rods, a side leaving as `0.05·v²`). None of them is in the tests or the tour. PR 9707 empties none of the list.
@@ -712,6 +715,131 @@ Next: the donut and general-pose rows are timed on main, to close or keep
 - **Dispatched**: `a-touch-over-a-box-wider-than-its-first-order-read-…`
   on `embedsmooth/wide-touch`. **Tier: single, full**, on Opus: it chooses
   when a piece stops being asked, where a wrong choice moves a verdict.
+
+- 2026-12-24: the curved cuts' cost is back (donut row 36 s, general pose 490 s, hosted probe 51518629069 on main). The row closes once nightly 51517239357 shows its 1e-12 legs no longer stopped by it.
 - 2026-12-24 (GREEN, lane B, PR 10421) Closed `main-red-a-cover-records-the-piece-closest-to-the-band-at-1e-12`: the touch case's two spans shared their greatest lean (the middle point's), so they read apart only by rounding, and not at all at 1e-12. Re-blessed with leans that give each span its own greatest; not the leans' size.
+
+## 2026-12-24 — main is red at the contact reader's record; dispatched
+
+- **`revalue-declared-tangency-…`** (eight slow `revalue` rows, filed by
+  EMBEDGATE and SCALAR) goes to P1 and to `embedsmooth/revalue-red`. My
+  reading, not checked: `closest` (PR 10178) picks which piece's decision is
+  recorded by comparing values, so two builds may record two pieces.
+  **Tier: single, full**, on Opus: what a cover records is read by every
+  replay door, and a wrong cure would hide a real laundering.
+- **Next for a free slot**: `a-boxed-loft-section-refuses-a-flip-crossing-…`
+  (P1), held only for the machine.
+- BOXFINISH's two filings (the chart arm's whole-span cells; a crossing split
+  to the budget at a pole) are passed to the `corner-arms` lane.
 - 2026-12-24 (from BOXFINISH): PR 10036 closes `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677` and `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`; it waits for PR 10099. (BOXFINISH orchestrator)
+
+- 2026-12-24: closed `the-whole-edge-contact-readers-turn-bound-…`: nightly 51517239357's 1e-12 legs all ran to their end. BOXFINISH's PR 10036 takes the boxed-loft flip row, so that is not mine to dispatch. The nightly's attribution of new reds is still running, and is read next.
+- 2026-12-24: read nightly 51517239357's new reds by their messages (its attribution named no merge: 603 commits, over its cap of 200). Ours are the eight `revalue` rows, in hand, and `the_lanes_record_alike…::loft_prism`, which rides on PR 10036. I saw no sign of the contact reader in the others whose messages I found. I found none for `the_lanes_record_alike…::cut_cylinder`, and `a_tilted_cut_with_a_pocket_…` counts its parted and budget leaves otherwise for a cause not traced. The sorting is GREEN's.
+
+## 2026-12-24 — corner-arms handed back, in review (PR 10554)
+
+Tier: single, full. The bounds it adds would certify silently if wrong,
+so it gets claims to falsify; no decision in it is hard to change later.
+Its first row holds at `f64` only: at `Interval` the struts' rows wait
+on PR 10036, so whoever merges second runs
+`a_twisted_loft_holds_along_its_seams_at_both_scalars`.
+
+## 2026-12-24 — wide-touch is in review (PR 10606)
+
+Tier: single, full. It changes what proves a touch, which would certify
+silently if wrong; the both-ways reading moved no verdict. It and
+crease-ends (PR 10403) both work in the contact reader's end logic, so
+whoever merges second re-reads that seam.
+
+## 2026-12-24 — corner-arms' review found no unsound bound
+
+One full review of PR 10554: no major finding. Back with the lane for a
+fix pass: two guards of the divided frame had no test that could go red,
+and its search for a direction copied geom-core's min-norm search, more
+weakly. The class, for other lanes: a certified floor read along a
+searched direction has a home in `geom_core::linalg::min_norm`.
+
+## 2026-12-24 — wide-touch's review found a false touch (PR 10606)
+
+An identity asked at a free point whose expression does not hold that
+point was read as a number: the read door intersected a bound with the
+enclosure of another real and got a zero. Two planes hinged up to 22°
+apart read as touching over a box. Main refuses them. The fix goes at
+the door (`Decide::free_identity`): only a zero that the identity test
+proves may settle such a margin. The class: a margin whose number and
+expression are two different reals must never reach the read door.
+Expected order: wide-touch lands before crease-ends.
+- 2026-12-24: PR 10606 (`embedsmooth/wide-touch`): the contact reader asks a touch's identity once, of the sine's numerator at a free point, so a curved touch over a wide box reads in under 2 s and 90 MB where it took a minute and 1.2 GB. No part through the public API reaches that read yet: `a-revolved-drawn-fillet-refuses-its-tangent-circle-over-any-box`.
 - 2026-12-24 (from BOXFINISH, PR 10533): `CreaseCloses` says whether a crease's faces close at each end, and no longer at which order; `CloseOrder`, added on 2026-12-23 (`3c4a092471`), is gone. The order is how the reader proved its sign and no fact of the edge: a box may halve an end piece that its member reads whole, and the slope halves with it, so the two answered at two orders. Only tests read it. A reader that needs the order at the vertex has to decide it there.
+
+## 2026-12-24 — revalue-red in review (PR 10642); the order of landing
+
+Tier: single, full. A cover now records one combined decision, so no
+value picks which piece speaks for the edge. Seven of the eight rows are
+green; `revalue_boss_union_apart_to_its_parting` stays red on a count
+that main moved and that differs at each ε, filed on GREEN.
+BOXFINISH's PR 10533 rewrote what a closing crease records, on the same
+code as three of our branches. Order: revalue-red, wide-touch,
+crease-ends; each merges main by meaning before its last runs.
+
+## 2026-12-24 — a P0 on main: a line below its plane read as on it (PR 10688)
+
+wide-touch's false touch was live on main in one more reader: a line
+parallel to a plane, at a height over `[-1e-4, 0]`, read `Within` with a
+margin of `[0, 0]` at `Sym<Interval>`. No whole body was run. The fix is
+its own PR, at the read door. Tier: single, full. The review: sound for
+every margin that main makes. Back for a fix pass: a value computed from
+such a margin must not be settled by the identity either, and
+`register_equal` must refuse one. It turns some right answers for a
+spline edge on a parallel plane into refusals; filed there.
+
+## 2026-12-24 — revalue-red's review found nothing unsound (PR 10642)
+
+Its small fixes are in, and it is on hosted CI, to merge on green. Order
+of landing now: 10642 and 10688 (independent), wide-touch on 10688, then
+crease-ends; corner-arms whenever it is ready.
+
+ONEROUND filed `a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph`
+(P1): dispatched on 2026-12-24 as `embedsmooth/seam-ulp`. Tier: single,
+full, since the fix lets a separator be used where it was refused.
+- 2026-12-24 — **From LOFTMATCH:** `a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease` went from P3 to P1. A square lofted to a circle and back to a square, at v-degree 2, is a body that needs it; the measurement is on the row. (LOFTMATCH orchestrator)
+
+## 2026-12-24 — revalue-red merged (PR 10642)
+
+The re-valuing defect is off main. Two `revalue` rows stay red on a pinned
+count of checks that main moves: `boss_union` and, since the last merge,
+`plate_param`. Both belong on GREEN's
+`boss-unions-checks-pair-to-another-count-at-each-eps`.
+
+## 2026-12-24 — the P0 at the read door is off main (PR 10688)
+
+A `Sym` says which real its number is a reading of: its node's; another
+that is zero with the node (the margin as `free_identity` returned it); or
+unrelated (anything computed from one), which no identity settles. So an
+identity has to be minted on the margin that is decided, and not on one
+that is levered afterwards: wide-touch did the latter and is changing.
+Order now: wide-touch, then crease-ends; corner-arms and seam-ulp when
+ready.
+- 2026-12-24 19:49Z (from BOXFINISH): `an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge` is taken by BOXFINISH, on `boxfinish/an-arc-rim-is-read-on-its-edge`: the arc rim read on the edge's own circle, so the comparison of two copies (`same_structure`) goes. It stays here and closes with that PR. (BOXFINISH orchestrator)
+- 2026-12-24T19:50Z (from BOXFINISH): `an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge` now sits in work/boxfinish, since we build it. (BOXFINISH orchestrator)
+- 2026-12-24T23:11Z — **PR 10606 (wide-box touches) is back from its fix pass** and I read the whole source diff against main. The identity is minted on the margin that is decided, lever and all; a norm not bounded off zero makes the margin's number invalid, so nothing is proved beside it. A doubled paragraph in `sym/scalar.rs`, left by merging the door's branch, is out. Main merged (a99813d8a86, clean) and the PR is marked ready; hosted CI stands in for topo and sweep, last run by the lane before PR 10862. Then PR 10403.
+- 2026-12-24T23:24Z — **PR 10554 (collapsed corners) is back from its fix pass**, and I read its whole source diff against main. All eight review items are done; the divided frame is now the existing quotient statement read on another block, with no numerator of its own, and a hull's certified floor has one home (`linalg::min_norm::hull_norm_inf`). Marked ready. Unread by the lane: slow rows of mesh and editor-core that pin digits read off `certified_inf`; if the nightly finds one, it is this PR's.
+- 2026-12-24T23:51Z — Main's lint was red from PR 10887 (a test file under `src`, mounted by a plain `mod` in a `#[cfg(test)]` module, which the gates' reader takes for production code). Fixed by PR 10893 at once, with BOXFINISH's row closed. PR 10606's first hosted run: the fuzz row 10887 repaired, ten of main's rows over the fast bar (now on the slow list), and one finding of its own, a logged outcome discarded with `.ok()`. **A gate with a base compares nothing unless `GATE_BASE` is set:** run them locally with `GATE_BASE=origin/main`.
+- 2026-12-25T00:35Z — **PR 10554 merged** (collapsed corners, and a twisted wall's rim) at 25bdd8834a4. Hosted: kernel 8,912 passed, lint and mesh meter green; the closure run of the head before passed all 15,005 and was red on three slow rows, since listed; the slow set red only on the frustum wedge row (SHELL's, main's since 2026-12-07). Whoever merges PR 10036 runs `a_twisted_loft_holds_along_its_seams_at_both_scalars`. Next: PR 10606, then the crease rule.
+- 2026-12-25T01:05Z — PR 10808 (a cut loft's seam side) handed back; one full Opus review dispatched, on its soundness: a side now said to lie on its edge, by a wedge at the vertex. The row's cause was wrong (the side runs half a cell past the vertex, not an ulp).
+- 2026-12-25T01:27Z — **PR 10606 merged** (a touch proved over a box of any width) at 383514a8972: hosted kernel tests, lint, slow set and mesh meter green there. The sym instrument was still running (green on a9cfc117cf8, before the last merge of main, which met `sym/read.rs`), and the closure run had not finished on any head since the lane's own topo, sweep and editor-core runs. The failing fuzz seed was not replayed on the branch: PR 10887 mended that row on main.
+- 2026-12-25T03:40Z — **PR 10606 holds on main.** The sym rows pass there (hosted probe 51701857676, and 24 of 24 locally with the revalue rows), and the closure run at c9d91309217, which contains it, passed its 16,621 tests; its one red is a SMOOTH sweep row over the fast bar. One slow row moved after our two merges: `an_elbow_reads_alike_from_every_spelling` now sees the elbow's crease turn at the default eps, which its doc had measured and only the least eps proved. The refusal is right, so the row is restated on `embedsmooth/elbow-turn-decided`, run at three eps.
+- 2026-12-25 (from BOXFINISH, `boxfinish/a-crossing-arm-bounds-the-cells-near-its-edge`): `chart_arm_over` reads a rational wall's arm at two cuts (`ChartArmCells::beside_edge`): one cell per span cell first, and the 256 pieces only where the reading over those is no crossing. An integral chart is read as before. So `an-edges-chart-arm-is-bounded-over-whole-knot-spans-so-a-wide-or-polar-span-gives-none` is not answered: its poles that are apexes still give no arm, and the arm is still read once per edge. (BOXFINISH lane)
+- 2026-12-25 — **PR 11025 merged**: the elbow row expects the refusal at ε ≤ 1e-9 and a build above it, as measured at three ε. Main is clear of what our two merges moved, as far as is known. In flight: the review of PR 10808, and PR 10403.
+- 2026-12-25 — **PR 10808 (a cut loft's seam side) reviewed: merge after fixes.** Nothing unsound (random corners and folded pairs, none certified falsely). One MAJOR: across a cut wedge-0 seam of two spline walls, a pair that the quadric proved now refuses `SecondOrder`, since the wedge is an affine map and the quadric reads only a chart. Back with its implementer. The class to remember: a new presentation owes a sweep of every reader that asks what kind of map it is.
+- 2026-12-25 — **PR 10403 (the crease rule) handed back; dual review dispatched** on the frozen head 42b0fae60c7. Tier dual, as fixed when it was specified: it changes what every edge is called. Both reviewers are Opus on Ev's order for this program, so the second is not drawn and the unit gets no row in the Opus-first experiment. PR 10808 (a cut loft's seam side) is back with its regression mended, read by me, and merges once it is built over current main.
+- 2026-12-25 — **PR 10808 merged** (a cut loft's seam side) as b5d787f46bf, on a full hosted gate. Dispatched CI by hand: marking a PR ready over the API raises no `ready_for_review` run, so a push made while it was a draft leaves an empty green. PR 10403: review B is in, approve with fixes; the fix pass waits for review A.
+- 2026-12-25 — **PR 10403 (the crease rule): review A is in, not mergeable as it stands.** Neither review found a false crease. But a box certifies a crease that its own member refuses (main does not), and a knot inserted changes the verdict: an approach ends where the cover first *decides* a crossing, which depends on the cut. A rule that reads the same however the edge is cut is a design question, and it touches what Ev agreed on PR 9884 (a dip into the band between the ends still refuses), so two designers weigh it (both Opus, on Ev's order; no row in the fork log, as for this program's earlier forks). The rows on the dip and on a joint a hair off tangent are the same ground. The fixes that do not depend on the answer went back to the implementer now. The class to remember: a reading that stops where something is *decided* stops elsewhere for a box, so what it concedes must not depend on where it stopped.
+- 2026-12-25 — `a-lofts-walls-meeting-at-a-vertex-a-leaning-cut-makes-on-a-section-refuse-departure` (P1) dispatched as `embedsmooth/loft-vertex`. Tier: single, full, since it admits a separator where one was refused.
+- 2026-12-25 — **The dip fork went to Ev as `[ev]` PR 11142.** Both designers, apart, gave one rule: the class is read from two lengths of the whole edge (the most the faces part on each side), and where they come close, for how long and at what order they leave decide nothing. Both keep one exception for folded faces, whose thickness check 4 does not read yet: a folded stretch counts only where it opens steadily from an end. They agreed, so no round was run. It retires the order at an end (PR 9374 question 4), PR 9884's exception for dips, and what was left of PR 4907's refusal. **PR 10403 is reworked to it before the answer:** a "no" builds the same reader with the steady opening asked of flat faces too, so little is thrown away. It merges after the answer. `CreaseCloses` and `Tier3Facts::closes` go: neither designer found a use, and the lens node reads its side at the vertex.
+- 2026-12-25 — **PR 11171 (`embedsmooth/loft-vertex`) handed back; one full Opus review dispatched** at 7f909847d7a. A leaning cut through a middle section leaves slivers whose corner is a chart line and a row, which no spline chart read as a quadrant. Four of the five pairs now hold. The fifth, two sheets tangent over a whole sector at a vertex, needs the tier-3 fact that Ev ruled on PR 9909 (`embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`, raised to P1 by the PR as its first witness). EMBEDCORNER is to be told when it merges. PR 11142 waits for Ev.
+- 2026-12-25 — **PR 11171 (`embedsmooth/loft-vertex`) reviewed: merge after fixes.** No pair that a finished body can hold is certified while it crosses. Back with its implementer: two new rows red at ε 1e-6 (a fixture not scaled to the band, and a body pair that spends its budget there); a guard for a spline chart whose slope jumps inside the cell, which check 1 refuses today and the reader did not ask; and `tangent_sheets` refusing pairs of constant lean that a smaller cell parts. The class to remember: a reader that bounds a second derivative owes the question whether the first is continuous there.
+- 2026-12-25 — The sheath's read count, red on main (40 against its pin's 56), dispatched as `embedsmooth/sheath-count`. Tier: single, since a check that went may be one that nobody makes now.
+- 2026-12-26 — **Ev agreed to the two-length crease rule, and PR 11142 merged** ("i think this is good"). C7 marks what the reader does not do yet until PR 10403 lands, whose implementer has the go-ahead. The refusal of a fold that thins between an edge's ends is a P1 row on RESTFRONT.
+- 2026-12-26 — **PR 11298 merged** (the sheath's read count), on my own read and a hosted gate. No check was lost: PR 10503 made the interior-loop guard's walk a search, which keeps no record of a pair read clear, so 16 checks left the record and still run. The row counts the rims' certificates now. The class to remember: a count over the record moves when a reader becomes a search, so a row counts a reading that means one thing.
+- 2026-12-26 — **PR 11171 merged** (`embedsmooth/loft-vertex`) at 5c650f2c6ce, on a hosted gate whose one red was a test over the fast bar, since listed as slow, and on my read of the fix pass, which only adds a guard and narrows a refusal. EMBEDGATE and EMBEDCORNER have a note on the pair that waits for the tier-3 fact. Left: a tied pair that spends its budget at ε 1e-6 (P3). In flight: PR 10403.

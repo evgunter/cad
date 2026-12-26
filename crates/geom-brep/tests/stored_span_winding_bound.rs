@@ -85,7 +85,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Cone => Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(f(HALF)),
+            slope: geom::ConeSlope::fixture_half_angle(f(HALF)),
         },
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
@@ -226,22 +226,24 @@ fn rim_refusal<V: core::fmt::Debug>(
 }
 
 /// The consumers that read a curved face's rim spans, on one loop: the
-/// flux lane, the material sign, the shape door.
-fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> [(&'static str, Result<(), PropsError>); 3] {
+/// flux lane, the shape door, and the material sign but on a torus, whose
+/// loops encode none.
+fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> Vec<(&'static str, Result<(), PropsError>)> {
     let s = surface::<f64>(kind);
     let bd = band();
-    [
+    let mut all = vec![
         (
             "flux lane",
             curved_face(&s, edges, geom_brep::FaceSense::ALONG, bd)
                 .map(|_: FaceContribution<f64>| ()),
         ),
-        (
-            "material sign",
-            boundary_material_sign(&s, edges, bd).map(|_| ()),
-        ),
         ("shape door", require_iso_rectangle(&s, edges, bd)),
-    ]
+    ];
+    if !matches!(kind, Kind::Torus) {
+        let side = boundary_material_sign(&s, edges, bd).map(|_| ());
+        all.push(("material sign", side));
+    }
+    all
 }
 
 // ---------------------------------------------------------------------

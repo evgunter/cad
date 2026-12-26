@@ -2,10 +2,11 @@
 id: a-plane-horn-of-two-arcs-is-read-by-no-corner
 kind: issue
 title: A plane face's horn of two arcs (curves leaving a vertex along one ray, one inside the other) is refused Structural by curve_onward; tier 3's tie is not read for it
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: M
+branch: embedcorner/two-arc-horn
 ---
 
 

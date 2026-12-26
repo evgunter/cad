@@ -10,8 +10,8 @@
 use std::sync::{Arc, Mutex};
 
 use editor_core::{
-    AssertionVerdict, EvalOptions, EvalOutcome, Evaluation, ResolveFailure, ResolveFault, Stand,
-    ValuePayload, VarDecl, VarRef,
+    AssertionVerdict, EvalOptions, Evaluation, ResolveFailure, ResolveFault, Stand, ValuePayload,
+    VarDecl, VarRef,
 };
 use pncad::analysis::{ClearanceAnswer, ClearanceMemo, ClearanceOutcome, clearances_at_nominal};
 use pncad::document::{
@@ -70,19 +70,21 @@ fn asserted(doc: &ProfileDoc) -> Vec<RecipeNodeId> {
         .collect()
 }
 
-/// The clearances as the whole document's own run from nothing has them.
-fn whole(
+/// The clearances as the whole document's own run from nothing has them. It
+/// asks what the door asks: no size that builds in a refused blend's place
+/// ([`Stop::options`]).
+pub(crate) fn whole(
     doc: &ProfileDoc,
     resolver: Option<Arc<dyn PartResolver>>,
     tol: Tol,
 ) -> Vec<ClearanceAnswer> {
     let opts = EvalOptions {
         resolver,
+        remedies: false,
         ..EvalOptions::default()
     };
     let ev: Evaluation<Interval> =
-        editor_core::evaluate(doc, None, &CancelToken::new(), &opts, tol);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
+        editor_core::test_support::evaluate(doc, None, &CancelToken::new(), &opts, tol);
     asserted(doc)
         .into_iter()
         .map(|assertion| {
@@ -170,6 +172,7 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: h,
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -488,7 +491,13 @@ fn an_undone_delete_answers_as_before_it() {
     let mut landed: Option<Evaluation<f64>> = None;
     let mut lands = |doc: &ProfileDoc, store: &crate::fixture::resolver::PartStore| {
         let opts = crate::fixture::resolver::with_resolver(store.clone());
-        let run = editor_core::evaluate(doc, landed.as_ref(), &CancelToken::new(), &opts, tol);
+        let run = editor_core::test_support::evaluate(
+            doc,
+            landed.as_ref(),
+            &CancelToken::new(),
+            &opts,
+            tol,
+        );
         let parts = run.parts_as_read();
         landed = Some(run);
         ask(doc, memo, parts, &Stop::default(), tol).expect("runs")
@@ -531,7 +540,7 @@ fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
         tol,
     );
     let run = |prior: Option<&Evaluation<Interval>>, opts: &EvalOptions| {
-        editor_core::evaluate::<Interval>(&doc, prior, &CancelToken::new(), opts, tol)
+        editor_core::test_support::evaluate::<Interval>(&doc, prior, &CancelToken::new(), opts, tol)
     };
     let violated = |ev: &Evaluation<Interval>| {
         matches!(
@@ -706,6 +715,7 @@ fn an_unread_edit_costs_a_failed_cone_its_failed_node() {
     let stray = Node::Extrude {
         profile: profile.into(),
         distance: len(0.01),
+        slide: pncad::document::straight(),
     };
     let (mut doc, stray) = inserted(&doc, stray, tol);
     for x in [b, bad] {

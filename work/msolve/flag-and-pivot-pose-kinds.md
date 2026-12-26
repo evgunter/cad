@@ -2,8 +2,9 @@
 id: flag-and-pivot-pose-kinds
 kind: unit
 title: the Flag and Pivot pose kinds: reads, charts, folds, persistence, picks, and the rung-1 composition through each part's construction
-status: open
+status: closed
 opened: 2026-10-22
+closed: 2026-12-24
 priority: P1
 cost: H
 ---
@@ -65,3 +66,14 @@ both together.
 ## Released (INTENT, 2026-10-27)
 
 The value chart (PR 5742) merged, with ruling (b) built: the spin is about the target's own direction, with any `Flip` undone. The pivot and flag kinds' mates fit that chart now. Open for MSOLVE.
+
+## Closed (2026-12-24): the kernel half is built, and the rest is two rows
+
+`Flag` and `Pivot` are pose kinds with their reads, their mates, the one
+value each leaves, their persistence and their content keys, in Rust and
+in Python (PR 10782). The page is `crates/editor-core/ASSEMBLY.md`; the
+rows are `crates/editor-core/tests/flag_and_pivot_mates.rs`.
+
+- The rung-1 composition, with the rows on findings and the drafted wall:
+  `a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes`.
+- The viewer's pick, snap and marks: `the-viewer-picks-a-flag-and-a-pivot`.

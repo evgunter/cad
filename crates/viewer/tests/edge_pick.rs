@@ -1271,7 +1271,7 @@ fn with_prism(
     let (doc, profile) = common::inserted(
         doc,
         pncad::document::Node::Profile(pncad::document::ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1282,6 +1282,7 @@ fn with_prism(
         pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(height),
+            slide: pncad::document::straight(),
         },
         tol,
     );

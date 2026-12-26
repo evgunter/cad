@@ -35,7 +35,7 @@ pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -103,6 +103,7 @@ pub(crate) fn brick_toward(
         Node::Extrude {
             profile: p.into(),
             distance: len(t),
+            slide: editor_core::straight(),
         },
     );
     (doc, brick, axes_at(n.map(|x| x * s), u, v))

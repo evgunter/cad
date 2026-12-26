@@ -12,13 +12,13 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, Surface};
 use geom_core::spline::{Knots, SpanLocate};
-use geom_core::{Band, Decide, Point2, Real};
+use geom_core::{Band, Decide, Held, Point2, Real};
 
 use super::closed_bound::ClosedForm;
 use super::patch::{PatchClass, PatchImage};
 use super::{
-    CertifyingDoor, EnvelopeStatement, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError,
-    PcurveCheck, Record,
+    CertifyingDoor, EnvelopeStatement, Pcurve, PcurveCache, PcurveCertifyError, PcurveVerdict,
+    Record,
 };
 use crate::certify::CERT_SAMPLES;
 
@@ -197,7 +197,7 @@ impl<T: Decide> PcurveCache<T> {
         surface: &Surface<T>,
         band: Band,
         lane: crate::FittedLane<T>,
-    ) -> Result<PcurveCertificate<T>, PcurveCertifyError>
+    ) -> Result<PcurveVerdict<T>, PcurveCertifyError>
     where
         T: geom_core::Certifies,
     {
@@ -213,7 +213,7 @@ impl<T: Decide> PcurveCache<T> {
                 let placed = crate::chart_cover::placed_on_net(image, span.params, surface, band)?;
                 let image = placed.as_ref().unwrap_or(image);
                 return Self::stated_record(image, span.params, carrier, surface, band, Some(lane))
-                    .map(|record| record.certificate);
+                    .map(|record| record.verdict);
             }
             StatedDoor::Closed(image, form) => {
                 return super::closed_bound::certify((image, form), span, carrier, surface, band);
@@ -244,12 +244,12 @@ impl<T: Decide> PcurveCache<T> {
             &mut max_residual,
         )?;
         let chart = super::FittedChart::Patch(surface, class);
-        let sup = lane.fitted_certificate(carrier, &net, chart, span.params, band)?;
-        super::envelope_verdict(sup, band, || PcurveCheck::Envelope)?;
-        Ok(PcurveCertificate::closed(
+        let sup = Held::bound(lane.fitted_certificate(carrier, &net, chart, span.params, band)?);
+        let envelope = super::hull_verdict(sup, (T::zero(), T::zero()), band)?;
+        Ok(PcurveVerdict::closed(
             CERT_SAMPLES,
             max_residual,
-            sup,
+            envelope,
             EnvelopeStatement::MapResidualComposite,
         ))
     }
@@ -282,7 +282,7 @@ fn sampled<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
     let mut max_residual = T::zero();
     super::schedule_residuals(
         Record::Verdict,
@@ -293,10 +293,10 @@ fn sampled<T: Decide>(
         band,
         &mut max_residual,
     )?;
-    Ok(PcurveCertificate::closed(
+    Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
-        T::zero(),
+        super::hull_verdict(Held::read(T::zero()), (T::zero(), T::zero()), band)?,
         EnvelopeStatement::MapResidualComposite,
     ))
 }

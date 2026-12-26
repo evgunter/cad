@@ -2,8 +2,9 @@
 id: a-pair-with-a-mouth-on-each-sheet-is-unread
 kind: issue
 title: Two tangent sheets that each run on past the other's edge are not paired, so a foot less a rod steeper than the rod's ellipses is unread where the seams stand at the nodes
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -48,3 +49,10 @@ mouths: `a-pair-is-found-only-from-an-edge-of-the-running-sheet`.
 
 Done when the pin reads as a pass, with a sheet across the lune, and across
 each remainder, a crossing.
+
+## 2026-12-24: read (EMBEDGATE)
+
+`second_order::overlap` finds the wedge from an end of each fan and cuts both
+sheets, so the lune leaves two remainders. The argument is in
+`crates/topo/src/link/README.md`, "A mouth on each sheet". The foot less the
+rod passes tier 3′ with the seams at the nodes.

@@ -100,10 +100,7 @@ fn extruded<T: Decide + AtRestPolicy<Finished = topo::AtRestBody<T>>>(
     let profile = Profile::new(SketchPlane::<T>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: f(h),
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(f(h), ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(f(0.0), f(0.0), f(z0)));
     moved(&body, &up)
@@ -286,7 +283,7 @@ fn a_boss_on_a_plate_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
             assert!(
                 v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-9,
                 "{what}: [{}, {}] against {want}",
@@ -479,7 +476,7 @@ enum Reads {
     /// Two shells at the closed form, the boss and the plate touching at
     /// a point, whose tier 3′ fails only on curved pairs it cannot
     /// decide
-    /// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+    /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
     Undecided,
     /// `Join(SectionLoopUndecided)`.
     LoopsUndecided,
@@ -1988,10 +1985,7 @@ fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::CurvedPierceEscalated {
-                    decision: topo::BooleanDecision::ArcCylinderRoots,
-                    ..
-                })
+                Err(BooleanError::CurvedPierceEscalated { asked, .. }) if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
             ),
             "{op}: {:?}",
             got.map(|_| "a body")
@@ -2464,7 +2458,7 @@ fn review3_a_meeting_off_the_carrier_says_so() {
 /// `SOUND`, and the intersections at their closed form in two shells,
 /// the pocket's floor ring and the peg touching at the point, whose tier
 /// 3′ reads curved pairs it cannot decide
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// The differences build with two-arc rims and refuse at the join with
 /// one-segment rims, `UnpairedLooseEnds`: the join's one-site rim lane
 /// closes a one-vertex rim only where its two germs share a null edge,

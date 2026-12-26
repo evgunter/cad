@@ -12,7 +12,7 @@
 
 use geom_core::Tol;
 use sweep::test_support::finished;
-use topo::{Body, ReplaceFaceError, ShellError};
+use topo::{Body, ReplaceFaceError};
 
 use crate::common::approx::box_with_bumped_cap;
 
@@ -215,15 +215,14 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
     assert_eq!(corners, 8, "eps {eps:e}: the moved box has eight corners");
 }
 
-/// **The sealed shell builds through the door, and the opened shell
-/// refuses its lift.** The sealed shell builds the cavity through the
-/// general door, its cap's edges the cavity fit's own isos as the moved
-/// body's above are, and the thin solid weighs the box less the cavity,
-/// `4 − (2 − 2T)² (1 − 2T)`. The opened shell lifts the cavity's fitted
-/// cap back onto the designated spline cap, which is an offset of a fit,
-/// and that is not built.
+/// **A box under a spline cap shells sealed, and open at the cap.** The
+/// sealed shell builds the cavity through the general door, its cap's
+/// edges the cavity fit's own isos as the moved body's above are, and the
+/// thin solid weighs the box less the cavity, `4 − (2 − 2T)² (1 − 2T)`.
+/// Opened, the walls run up to the cap, which stays where it is with a
+/// hole in it: `4 − (2 − 2T)² (1 − T)`.
 #[test]
-fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
+fn a_spline_capped_box_shells_sealed_and_open() {
     let eps = Tol::witness().eps();
     let (body, cap) = box_with_bumped_cap(0.0);
     let at_rest = finished("the spline-capped box", body, Tol::witness());
@@ -240,28 +239,19 @@ fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let e = topo::shell_open(
+    let opened = topo::shell_open(
         &at_rest,
         T,
         &[cap],
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     )
-    .expect_err("an offset of a fit is not built");
+    .unwrap_or_else(|e| panic!("eps {eps:e}: the box opens at its cap, got {e}"));
+    let (volume, pad) = volume_of("the opened shell", &opened.body);
+    let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - T);
     assert!(
-        matches!(
-            &e,
-            ShellError::Lift { face, error }
-                if *face == cap
-                    && matches!(
-                        error.as_ref(),
-                        ReplaceFaceError::Offset {
-                            error: geom_brep::OffsetError::ApproxNesting,
-                            ..
-                        }
-                    )
-        ),
-        "expected the lift to refuse offsetting the cavity's fit, got {e:?}"
+        (volume - want).abs() <= pad + 10.0 * eps,
+        "eps {eps:e}: the opened shell weighs {volume} against its closed form {want}"
     );
 }
 
@@ -426,10 +416,7 @@ fn stadium_prism() -> Body<f64> {
     .expect("the stadium validates");
     sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .expect("the stadium extrudes")

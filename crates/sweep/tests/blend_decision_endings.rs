@@ -69,10 +69,6 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
     (
-        BlendDecision::ContactCapRing,
-        sweep::blend::CONTACT_CAP_RING_RECOURSE,
-    ),
-    (
         BlendDecision::ContactCapsOnePlane,
         sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
     ),
@@ -114,6 +110,12 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_TURN_RECOURSE,
     ),
     (BlendDecision::TurnFeet, sweep::blend::FILLET3_TURN_RECOURSE),
+    (BlendDecision::TurnTrims, sweep::blend::BANDS_APART_RECOURSE),
+    (
+        BlendDecision::TurnWallsLean,
+        sweep::blend::WALLS_LEAN_APART_RECOURSE,
+    ),
+    (BlendDecision::FaceTrims, sweep::blend::FACE_CLOSES_RECOURSE),
     (
         BlendDecision::MitreSection,
         sweep::blend::FILLET3_TURN_RECOURSE,
@@ -121,6 +123,10 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::CarrierFrame,
         sweep::blend::FILLET3_CARRIER_FRAME_RECOURSE,
+    ),
+    (
+        BlendDecision::EdgeRun,
+        sweep::blend::FILLET3_EDGE_RUN_RECOURSE,
     ),
 ];
 
@@ -220,8 +226,9 @@ fn in_band_readings() -> Vec<(MarginDiag, bool)> {
 /// (i)), the contact edge's first-order wedge among them; the contact
 /// edge's arm, whose deciding tolerance decides the wedge it meters
 /// transverse unless that wedge reads zero; the contact edge's span, a
-/// limit of the kernel no tolerance moves; and the mitre's section,
-/// which relays three readings, two passing only at zero.
+/// limit of the kernel no tolerance moves; the mitre's section, which
+/// relays three readings, two passing only at zero; and a new edge's run,
+/// which a box holds both ways round at any tolerance.
 const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ChainG1,
     BlendDecision::SupportCoaxiality,
@@ -229,12 +236,13 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactWedge,
     BlendDecision::ContactSpan,
     BlendDecision::CapTransverse,
-    BlendDecision::ContactCapRing,
     BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,
+    BlendDecision::TurnWallsLean,
     BlendDecision::MitreSection,
+    BlendDecision::EdgeRun,
 ];
 
 /// The decisions that pass on a negative sign as well as a positive one:

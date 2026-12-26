@@ -85,6 +85,7 @@ fn rich() -> Rich {
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_copy) = fixture::insert(
@@ -96,7 +97,8 @@ fn rich() -> Rich {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -107,6 +109,7 @@ fn rich() -> Rich {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, revolve) = fixture::insert(
@@ -379,7 +382,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
         &scene.doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(boss_steps())],
+                loops: vec![LoopProgram::Chain(boss_steps()).into()],
                 ids: Vec::new(),
                 on: None,
             })),

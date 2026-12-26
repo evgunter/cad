@@ -13,8 +13,9 @@ mended (branch `embed/a-torus-faces-side-is-read-in-milliseconds`), on the donut
 parted at its top and bottom circles with a rod off the tube's centre, 2 m,
 release.
 
-**What is left there.** The rest ask takes 27.4 s against 13.3 s without it, and
-the sides that heads and rests ask are nearly all of the difference. 26 of its
+**What is left there.** The rest ask takes 30 to 36 s against 13 to 15 s
+without it, over several runs, and the sides that heads and rests ask are
+nearly all of the difference. 26 of its
 120 sides take over 0.1 s, 10 s in all, the dearest 1.0 s on the rod's wall and
 0.76 s on a torus face. Each is decided, after 13 to 50 paths, at a station
 beside a corner of the trim.

@@ -3,7 +3,7 @@
 //! leaves a vertex along a given tangent.
 
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Margin, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, VertexKey};
@@ -17,6 +17,18 @@ geom_core::decisions! {
         Along,
         /// An arc's end is ahead of its start.
         Ahead,
+    }
+}
+
+/// Both ask whether the chain of arcs lies along the edge on the face.
+impl super::refusal_routes::OneQuestion for ArcOrderRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::Along | Self::Ahead => super::BooleanDecision::Coincidence(
+                super::Coincide::EdgeOnCurvedFace,
+                super::DeclarationRead::Moot,
+            ),
+        }
     }
 }
 
@@ -48,7 +60,7 @@ pub(super) fn arcs_along<T: Decide>(
     u: VertexKey,
     dir: Vec3<T>,
     band: Band,
-) -> Result<Vec<ArcStep<T>>, Indeterminate> {
+) -> Result<Vec<ArcStep<T>>, Escalation<ArcOrderRead>> {
     let orbit = body.vertex_orbit_linked(u);
     let at = body.resolve_vertex_point(u, Proven);
     let d = dir.normalize();
@@ -91,9 +103,9 @@ pub(super) fn arcs_along<T: Decide>(
         ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Negative | Sign::Zero) => continue,
-            Err(diag) => return Err(diag.erased()),
+            Err(why) => return Err(why),
         }
-        off.map_err(Escalation::erased)?;
+        off?;
         if found.iter().all(|f| f.edge != e) {
             found.push(ArcStep {
                 edge: e,

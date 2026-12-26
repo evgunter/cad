@@ -29,10 +29,7 @@ fn d_rod(z0: f64, z1: f64) -> topo::Body<f64> {
     let profile = Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)), vec![lp])
         .validate(tol)
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: z1 - z0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(z1 - z0, ExtrudeSide::Along);
     extrude(&profile, depth, tol).unwrap().body.into_body()
 }
 

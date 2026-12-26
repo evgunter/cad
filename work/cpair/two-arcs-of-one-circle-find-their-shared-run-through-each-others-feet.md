@@ -41,3 +41,10 @@ the pair, read once off the two frames, and no point of space.
 
 **What done is.** The turned pin's rim pairs cost about what the upright
 one's do, with the same meetings at every scalar.
+
+**2026-12-25.** The run is read by its length now
+(`crates/geom-brep/src/curve_pair/arcs_run.rs`): between the
+nearest points of the second arc's two ends on the first's circle, in closed form,
+and one foot of the run's own point, where there is a run. The feet of the
+middles, and of the first arc's ends, are gone from it. The turned
+pin takes 0.70 to 0.79 s, for 1.35 to 1.41 s before (three runs each).

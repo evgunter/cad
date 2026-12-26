@@ -428,16 +428,16 @@ fn placed_edge<T: Decide>(
 ) -> Result<geom_brep::EdgeCurve<T>, crate::TransformError> {
     let (carrier, stretch) = crate::transform::map_carrier_stretched(iso, curve.stored_carrier())?;
     Ok(curve.carried(
-        carrier,
+        geom_brep::StatedCurve::new(carrier),
         stretch,
         curve.description().clone(),
         curve.authority(),
     ))
 }
 
-/// **One edge's cover where it stands**: its carrier's cover over its
-/// span hulled with its two ends as they stand (`cover::edge_cover_over`,
-/// the image's `Body::edge_cover`).
+/// **One edge's cover where it stands**, off its two ends as they stand:
+/// a line's segment between them, a curve's carrier over its span hulled
+/// with them (`cover::edge_cover_over`, the image's `Body::edge_cover`).
 fn edge_cover_where<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     ends: (Point3<T>, Point3<T>),
@@ -1159,7 +1159,12 @@ mod tests {
                 geom_core::Size::fixture(1.0),
                 geom_core::Vec3::unit_x(),
             );
-            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(arc.clone(), t0, t1).unwrap();
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(arc.clone()),
+                t0,
+                t1,
+            )
+            .unwrap();
             let span = geom_brep::EdgeCurve::certify(
                 spec,
                 arc.eval(t0),
@@ -1171,7 +1176,7 @@ mod tests {
             )
             .unwrap_or_else(|e| panic!("span {k} certifies: {e:?}"));
             let curve = span.carried(
-                carrier.clone(),
+                geom_brep::StatedCurve::new(carrier.clone()),
                 1.0,
                 span.description().clone(),
                 span.authority(),
@@ -1203,7 +1208,12 @@ mod tests {
             let imaged = reach(image);
             assert_eq!(placed, imaged, "span {k}");
             let viewed = crate::transform::map_carrier(&iso, curve.carrier()).unwrap();
-            let viewed = curve.carried(viewed, 1.0, curve.description().clone(), curve.authority());
+            let viewed = curve.carried(
+                geom_brep::StatedCurve::new(viewed),
+                1.0,
+                curve.description().clone(),
+                curve.authority(),
+            );
             if reach(&viewed) != imaged {
                 view_differs += 1;
             }
@@ -1543,10 +1553,10 @@ mod tests {
         let behind = geom_core::tolerance::stored_extent_bound(band.zero(), band.k()) - 400.0;
         let length = (b - a).norm();
         let spec = EdgeCurveSpec {
-            carrier: geom::Curve3::Line(geom::Line {
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line {
                 origin: a - dir.get() * behind,
                 dir,
-            }),
+            })),
             param_start: behind,
             param_end: behind + length,
             ..EdgeCurveSpec::line_between(a, b)

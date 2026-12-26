@@ -376,52 +376,6 @@ pub fn split_multiplicity<T: SpanLocate>(
     Ok(proxy.multiplicity_of(u).map_or(0, |(m, _)| m))
 }
 
-/// The two children's knots of a split at `u`, over knots saturated
-/// there (`u` at full interior multiplicity, the degree): the first
-/// holds every knot below `u` and `degree + 1` copies of `u`, the second
-/// one copy of `u` and every knot from `u` on. With them, `f`, the first
-/// index of `u`, at which the control points part: the first child takes
-/// `0..f`, the second `f − 1..`. Each child's breakpoints are the
-/// saturated knots' own, so each keeps its held value
-/// ([`Knots::restructure`]); `fresh` is the carrier's entry of a value,
-/// which no breakpoint here needs. The children's structure is decided
-/// against the stand-in, which does not leave this module.
-///
-/// # Errors
-///
-/// As [`split_multiplicity`] where `u`'s place is not one for every
-/// member; [`KnotAlgebraError::KnotNotPresent`] where `u` is not a
-/// breakpoint of `saturated`; [`KnotAlgebraError::Structure`] where a
-/// child is no clamped vector.
-#[allow(clippy::type_complexity)]
-pub fn split_knots<T: SpanLocate>(
-    saturated: &Knots<T>,
-    u: f64,
-    fresh: impl Fn(f64) -> T,
-) -> Result<(usize, Knots<T>, Knots<T>), KnotAlgebraError> {
-    certify_parameter(saturated, u, outside_domain)?;
-    let p = saturated.degree();
-    let proxy = saturated
-        .plan_proxy()
-        .map_err(KnotAlgebraError::Structure)?;
-    let knots = proxy.knots();
-    let f = knots
-        .iter()
-        .position(|k| *k == u)
-        .ok_or(KnotAlgebraError::KnotNotPresent { u })?;
-    let mut k1: Vec<f64> = knots[..f + p].to_vec();
-    k1.push(u);
-    let mut k2: Vec<f64> = vec![u];
-    k2.extend_from_slice(&knots[f..]);
-    let k1 = KnotVector::clamped(k1, p).map_err(KnotAlgebraError::Structure)?;
-    let k2 = KnotVector::clamped(k2, p).map_err(KnotAlgebraError::Structure)?;
-    Ok((
-        f,
-        saturated.restructure(k1, &fresh),
-        saturated.restructure(k2, &fresh),
-    ))
-}
-
 /// A carrier's held knots as a reader of their `f64` vector takes them:
 /// a knot-vector merge, which decides which breakpoints of two vectors
 /// are one, and the surface's column builds. At a wide run that is a
@@ -447,7 +401,7 @@ mod tests {
     use core::num::NonZeroUsize;
 
     use super::{
-        breakpoint_at, elevate_plan, insert_knot_plan, refine_plan, remove_knot_plan, split_knots,
+        breakpoint_at, elevate_plan, insert_knot_plan, refine_plan, remove_knot_plan,
         split_multiplicity,
     };
     use crate::interval::Interval;
@@ -762,12 +716,12 @@ mod tests {
             split_multiplicity(&start, 0.0).unwrap_err(),
             KnotAlgebraError::ParameterOutsideDomain { u: 0.0 }
         );
-        // A split's children are decided for every member too: at the
-        // stand-in's own value inside the bracket it refuses, rather than
-        // cut the knots at a value no member has.
+        // A split is decided for every member too: at the stand-in's own
+        // value inside the bracket it refuses, rather than cut the knots at
+        // a value no member has.
         let proxy = f64::midpoint(0.4, 0.45);
         assert!(matches!(
-            split_knots(&knots, proxy, Interval::from_f64),
+            split_multiplicity(&knots, proxy),
             Err(KnotAlgebraError::ParameterUndecided { run: 1, .. })
         ));
     }
@@ -1040,7 +994,8 @@ mod tests {
         add: &[f64],
         label: &str,
     ) -> bool {
-        let fresh = |v: f64| T::from_computed(v);
+        // The caller's constant: the two paths enter a value alike.
+        let fresh = |v: f64| T::from_f64(v);
         let ours = super::refine_in_place(knots, row, add, &fresh, T::homogeneous_step)
             .map(|r| r.expect("point knots run in place"));
         let theirs = refined_by_plans(knots, row, add, &fresh);
@@ -1199,7 +1154,7 @@ mod tests {
     fn one_unknown_per_entered_value<T>(label: &str)
     where
         T: Real,
-        crate::Sym<T>: SpanLocate,
+        crate::Sym<T>: SpanLocate<Value = crate::Sym<T>>,
     {
         use crate::Sym;
         let knots =

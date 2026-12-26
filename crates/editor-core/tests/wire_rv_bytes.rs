@@ -58,6 +58,7 @@ fn every_spec() -> Vec<ProgramArcData<Formula>> {
                 target: target.clone(),
             });
         }
+        out.push(ProgramArcData::End { target });
     }
     out
 }
@@ -96,8 +97,9 @@ fn steps() -> Vec<ProgramStep<Formula>> {
         point(3.0, 0.0),
     ] {
         steps.push(ProgramStep::LineTo(target.clone()));
-        steps.push(ProgramStep::ContinueTo(target.clone()));
-        steps.push(ProgramStep::TangentArcTo(target.clone()));
+        steps.push(ProgramStep::ArcTo(ProgramArcData::End {
+            target: target.clone(),
+        }));
         steps.push(ProgramStep::ArcOnto(target.clone()));
     }
     for spec in every_spec() {
@@ -116,15 +118,32 @@ fn steps() -> Vec<ProgramStep<Formula>> {
             spec2: spec.clone(),
         });
     }
+    for (winding, target) in [
+        (profile::ArcSweep::Ccw, ProgramTarget::Start),
+        (profile::ArcSweep::Cw, point(5.0, 1.0)),
+    ] {
+        steps.push(ProgramStep::EllipseTo {
+            c: len2([5.0, 2.0]),
+            along: [scl(0.0), scl(1.0)],
+            factor: scl(1.6),
+            winding,
+            target,
+        });
+    }
     steps
 }
 
 fn program() -> ProfileProgram<Formula> {
     ProfileProgram {
         loops: vec![
-            LoopProgram::Chain(steps()),
-            LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
-            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
+            LoopProgram::Chain(steps()).into(),
+            LoopProgram::circle(1.0, 1.0, 0.5).unwrap().into(),
+            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2)
+                .unwrap()
+                .into(),
+            LoopProgram::ellipse([3.0, 3.0], [3.0, 4.0], 0.25, 0.75)
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

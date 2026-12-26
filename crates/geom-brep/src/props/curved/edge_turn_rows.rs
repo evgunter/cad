@@ -18,7 +18,7 @@ use geom::Curve3;
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
 use super::closure::{VERTEX_SLACK, closed_form_windings};
-use super::{TorusPiece, TorusRim, TorusStep, cylinder_windings, torus_chart_loop};
+use super::{CylinderRecord, TorusPiece, TorusRim, TorusStep, cylinder_windings, torus_chart_loop};
 use crate::props::{LoopEdge, PropsError};
 
 fn band() -> Band {
@@ -65,11 +65,15 @@ fn cylinder_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 1]>, Props
         (T::zero(), T::tau() + T::from_f64(off)),
         (T::one(), -T::tau()),
     ];
-    cylinder_windings(
+    let record = CylinderRecord::stored(
         p(0.0, 0.0, 0.0),
-        v(0.0, 0.0, 1.0),
+        geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
         T::one(),
+    );
+    cylinder_windings(
+        record,
         &[&lower, &upper],
+        &[record.edges(&lower), record.edges(&upper)],
         &rims,
         &[(0, T::zero()), (1, T::zero())],
         band,
@@ -221,7 +225,16 @@ fn far_patch<T: Decide>(
             [(T::zero(), d), (T::one(), -T::from_f64(span))],
         )
     };
-    cylinder_windings(o, n, r, &[&edges], &rims, &[(0, T::from_f64(2.0))], band)
+    let record = CylinderRecord::stored(o, geom_core::UnitVec3::checked(n), r);
+    let reads = [record.edges(&edges)];
+    cylinder_windings(
+        record,
+        &[&edges],
+        &reads,
+        &rims,
+        &[(0, T::from_f64(2.0))],
+        band,
+    )
 }
 
 /// **A far partial rim's carried turn off its ends refuses**, walked
@@ -249,6 +262,66 @@ fn a_far_partial_rims_carried_turn_off_its_ends_refuses() {
                 }
             }
         }
+    }
+    rows::<f64>("f64");
+    rows::<geom_core::Interval>("the interval scalar");
+}
+
+/// **A junction's turn counts the way it goes.** A cylinder of twenty
+/// zero bands' radius, its lower rim in forty arcs, each short of the
+/// next one's start by a tenth of a radian: two zero bands, so every
+/// junction closes, and together four radians, so the rim is one turn only
+/// with its junctions counted forward. Counted the other way it is eight
+/// radians short of that and winds nothing.
+#[test]
+fn a_junctions_turn_counts_the_way_it_goes() {
+    const ARCS: u32 = 40;
+    fn rows<T: Decide>(scalar: &str) {
+        let band = band();
+        let (radius, short) = (20.0 * band.zero(), 0.1);
+        let arc = |z: f64, u0: f64, u1: T, up: bool| {
+            LoopEdge::hand_built(
+                Curve3::circle(
+                    p(0.0, 0.0, z),
+                    v(0.0, 0.0, 1.0),
+                    geom_core::Size::fixture(T::from_f64(radius)),
+                    v(1.0, 0.0, 0.0),
+                ),
+                T::from_f64(u0),
+                u1,
+                up,
+                0,
+                0,
+            )
+        };
+        let step = TAU / f64::from(ARCS);
+        let lower: Vec<LoopEdge<T>> = (0..ARCS)
+            .map(|i| f64::from(i) * step)
+            .map(|u| arc(0.0, u, T::from_f64(u + step - short), true))
+            .collect();
+        let upper = [arc(1.0, 0.0, T::tau(), false)];
+        let rims: Vec<(T, T)> = lower
+            .iter()
+            .map(|e| (T::zero(), e.t1 - e.t0))
+            .chain([(T::one(), -T::tau())])
+            .collect();
+        let record = CylinderRecord::stored(
+            p(0.0, 0.0, 0.0),
+            geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
+            T::from_f64(radius),
+        );
+        assert_eq!(
+            cylinder_windings(
+                record,
+                &[&lower, &upper],
+                &[record.edges(&lower), record.edges(&upper)],
+                &rims,
+                &[(0, T::zero()), (lower.len(), T::zero())],
+                band,
+            ),
+            Ok(vec![[1], [-1]]),
+            "at {scalar}"
+        );
     }
     rows::<f64>("f64");
     rows::<geom_core::Interval>("the interval scalar");

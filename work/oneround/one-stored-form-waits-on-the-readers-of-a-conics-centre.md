@@ -105,7 +105,6 @@ be held on its arc.
   `crates/sweep/src/blend/junction.rs`,
   `crates/sweep/src/blend/open/end_face.rs`.
 - From an ellipse's derived centre frame, a different conic:
-  `crates/topo/src/ring_path.rs` (`ConicArc::distance_floor`),
   `crates/sweep/src/blend/surgery.rs` (`piece_along`).
 
 - Brought by `main` since, on the import's path only:

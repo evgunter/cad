@@ -1,0 +1,42 @@
+---
+id: a-loft-cut-level-over-a-box-runs-out-of-memory
+kind: issue
+title: A loft cut by a level plane over a box runs past 6.5 GB, where f64 cuts it
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+Row 5 of `a-loft-certifies-as-it-stands-and-nothing-cut-from-it-or-joined-to-it-does`, which has the harness.
+
+**The document.** A 2 m square, lofted straight up 1 m to a square of 1.2 m whose size is the variable,
+split by the plane `z = 0.4`. The same with a unit square whose far corner is drawn out to 1.3 m.
+
+**Measured.** At ±0.05, ±1e-3 and ±1e-7 the drive runs out of a 5 GB limit. One evaluation at
+`Sym<Interval>` over the leaf that holds the nominal, at ±1e-3 / 16, runs out of 6.5 GB. The allocation
+that fails in the drive is of 679,477,264 bytes, the same at every width and for both documents. At
+6e-11 the drive answers: one leaf, refused, since the `f64` cut leaves readings open. At `f64` the cut
+succeeds.
+
+**Not traced:** what holds the memory. A cut across the same walls on a slant refuses instead, in under
+a minute.
+
+**Done** when the cut answers over a box, or refuses, in a bounded memory.
+
+## Read 2026-12-26 (nothing run)
+
+**What holds the memory is likely a table of expression nodes, by the size of the allocation that fails.** The
+symbolic tier keeps `nodes: IdMap<SymNode>` (`crates/geom-core/src/sym/memo.rs`, in `DriveMemo`'s `Inner` and again in
+each leaf's `Warm`). A `SymId` is a `u128` and a `SymNode` an op, a `u64` and three ids, so an entry is likely 80
+bytes, and 81 with the map's control byte. 679,477,264 is exactly 2^23 × 81 + 16: that map growing to 2^23 slots,
+which it does past about 3.67 million nodes.
+
+The same arithmetic fits a trace already made. In
+`after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing` the failing allocation is
+2,717,909,008 bytes, exactly 2^25 × 81 + 16, and its stack names `DriveMemo::record_node`.
+
+So what is likely growing is a search that writes its arithmetic as new expressions, and one size at every width
+fits that. **Not known:** which search it is. Nothing here shows that it is the one of that row.
+
+**Next step:** a stack at the failing allocation, as that row has, to name the search.

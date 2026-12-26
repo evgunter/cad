@@ -2,11 +2,14 @@
 id: split-section-area-spells-the-planar-winding-sum-a-third-time
 kind: issue
 title: the planar-region signed-area sum (Newell / shoelace + conic correction, 2A/P) has several spellings outside crate::loop_winding — split_section_area, chart_region, and geom-brep's loop_vector_area among them
-status: open
+status: closed
 opened: 2026-10-02
 priority: P3
 cost: M
 refs: [unclaimed-half-edge-read-as-a-minus-half-in-reach]
+closed: 2026-12-24
+pr: 10664
+branch: scalar/the-sections-area-is-the-readers
 ---
 
 Found by JOIN's `ring-run-winding-is-a-second-spelling-of-the-loop-winding-sum`
@@ -47,8 +50,9 @@ some metered by `P`) — candidates for one home:**
   `loop_winding` doc "no closed form exists" for a spline (corrected in
   #3771: non-rational has one, here).
 - `crates/topo/src/chart_region.rs`, `loop_measures` and the
-  `chart_region_orientation` / `chart_region_area` /
-  `chart_region_cyl_band_area` decisions — the 2-D `perp_dot` form of
+  `ChartRegionRead::Area` / `ChartRegionRead::CylinderBandArea` decisions
+  (an outer loop is ordered by its face's sense since PR 11137, and its turn
+  is read off this sum by `loop_winding::turn::turn_of_polygon`) — the 2-D `perp_dot` form of
   the same `2A/P` over a chart polygon. Its own comment argues the
   accumulator could be shared one way (embedding `Point2` as
   `(x, y, 0)`, `n̂ = ẑ`, reduces `a×b·n̂` to `perp_dot` bit for bit) but
@@ -109,3 +113,24 @@ the two carriers with it.
 plane's `(u, v)`: the corners' shoelace plus `chord_bulge` per arc, on a
 polygon whose edges are lines and conic arcs alone (a spiric or spline
 half is `HalfCarrier::Unread`).
+
+## Answered (2026-12-24)
+
+The home is the reader, `crates/topo/src/loop_winding.rs`, which takes each
+edge's term from `geom_brep`'s `props` (`closed_segment_term`,
+`segment_kind`), the table that `loop_vector_area` reads too. Of the
+spellings above:
+
+- `certify_section_area` is gone, its centre-levered conic term and its
+  skipped carriers with it. The split's join asks topology alone what a
+  section bounds, and `section_loops::loop_sense` asks the reader which way
+  its loops turn. So a
+  section with a spline or spiric edge is read as any other is.
+- The sweep's contact cap had one more, over a sampled polygon
+  (`blend::open::contact`'s `loop_turn`). It is gone, and asks the reader.
+- `chart_region`'s sums are over a sampled chart polygon. What they decide
+  on a mean width is SCALAR's, in
+  `work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md` and
+  `work/scalar/whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width.md`.
+- `SectionPolygon::area` measures an answer for its caller, decides nothing,
+  and shares the arc's bulge with `geom_brep` (`props::chord_bulge`).

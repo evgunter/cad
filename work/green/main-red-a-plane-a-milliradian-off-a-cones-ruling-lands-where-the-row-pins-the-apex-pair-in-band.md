@@ -2,8 +2,9 @@
 id: main-red-a-plane-a-milliradian-off-a-cones-ruling-lands-where-the-row-pins-the-apex-pair-in-band
 kind: issue
 title: Main red: the plane a milliradian off a cone's ruling through its apex lands at the default ε, where a_plane_through_a_cones_apex pins SectionGermsEscalated
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -36,3 +37,8 @@ The pin follows what main does, judged: where the split lands, the
 sides meet their closed forms and tier 3′ (the row reads them once the
 pin says `None`), and GERM's row is updated or closed to match.
 
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`): done.** `near_tangent`
+pins what each ε reads. At 1e-9 every pose lands, and its sides meet their
+closed forms and tier 3′. At 1e-6 the seam's poses at 30° and 45° refuse
+`ConsecutiveOnSectors`. The least ε's refusals stay with
+`work/germ/a-plane-a-milliradian-off-a-cones-ruling-through-its-apex-reads-its-section-off-the-apex.md`.

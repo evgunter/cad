@@ -41,12 +41,13 @@
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
+use geom_core::work::RanOut;
 use geom_core::{
     Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2,
-    Vec3, rounding_charge,
+    Vec3,
 };
 
-use super::gap::{Core, Gap, GapRows, Spine, critical_gap};
+use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
 use super::{
@@ -79,9 +80,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the wall and the tube's
         /// gap disagree.
         CylinderGapStraddle,
-        /// The sweep's cells are spent before any cell of the wall and the tube's gap
-        /// is at the narrowest.
-        CylinderGapBudget,
         /// The gap between the two tubes closes.
         ToriGap,
         /// A cell of the two tubes' gap stands past the band.
@@ -93,13 +91,8 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the two tubes' gap
         /// disagree.
         ToriGapStraddle,
-        /// The sweep's cells are spent before any cell of the two tubes' gap
-        /// is at the narrowest.
-        ToriGapBudget,
         /// The sphere touches the tube.
         SphereGap,
-        /// The sphere stands off a touch, past the rounding.
-        SphereGapFloor,
         /// The sphere's centre is on the torus's axis.
         SphereCoaxial,
         /// A coaxial sphere touches the tube circle.
@@ -265,13 +258,29 @@ pub enum TorusPoseRefusal {
         /// Its diagnostics.
         diag: Indeterminate,
     },
+    /// The farthest distance from the sphere's centre to the torus's core
+    /// circle, the longest length the pose reads, is no size: past what
+    /// the representation carries, by the torus's own size as well as by
+    /// the two standing far apart. Nothing read off it is an answer.
+    PastRange {
+        /// The mint's refusal.
+        refusal: geom_core::SizeRefusal,
+    },
+    /// The critical gap's sweep spent the cells it may read with one still
+    /// open that it could halve: the kernel's limit, and no reading.
+    Spent(RanOut),
 }
 
 impl From<TorusPoseRefusal> for SectionError {
     fn from(refusal: TorusPoseRefusal) -> Self {
         match refusal {
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
-            TorusPoseRefusal::Undecided { diag, .. } => Self::Escalated(diag),
+            TorusPoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
+            TorusPoseRefusal::PastRange { refusal } => Self::Size {
+                what: "farthest distance from the sphere's centre to the torus's core circle",
+                refusal,
+            },
+            TorusPoseRefusal::Spent(cap) => Self::Spent(cap),
         }
     }
 }
@@ -361,13 +370,6 @@ impl<T: Real> Ring<T> {
         ExtentBall::of_covered(Cover::tube(&self.frame(), self.big_r(), self.r()).as_ref())
     }
 
-    /// The size of the torus's coordinates: its centre's distance from
-    /// the origin and its reach from it, what a reading's rounding is a
-    /// charge of.
-    pub(super) fn size(self) -> T {
-        (self.center - Point3::origin()).norm() + self.big_r() + self.r()
-    }
-
     /// The parallel of radius `rho` at height `z`: the torus's own frame
     /// moved up its axis, so nothing is decided or re-squared.
     fn parallel(self, rho: geom_core::Size<T>, z: T) -> Curve3<T> {
@@ -382,9 +384,6 @@ impl<T: Real> Ring<T> {
 pub(super) const CT_GAP: GapRows<crate::pair_section::torus::TorusPairRead> = crate::rows::CT_GAP;
 /// The torus × torus gap's rows.
 pub(super) const TT_GAP: GapRows<crate::pair_section::torus::TorusPairRead> = crate::rows::TT_GAP;
-/// The sphere × torus gap's row: the closed form's, read across its
-/// rounding.
-const ST_GAP: [TorusPairRead; 2] = [TorusPairRead::SphereGap, TorusPairRead::SphereGapFloor];
 
 /// The sweep's verdict as the pose holds it.
 pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
@@ -401,10 +400,8 @@ pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
             margin,
             at: None,
         }),
-        Err(diag) => Err(TorusPoseRefusal::Undecided {
-            question: TorusQuestion::Gap,
-            diag,
-        }),
+        Err(GapRefusal::Undecided(diag)) => Err(undecided_gap(diag)),
+        Err(GapRefusal::Spent(cap)) => Err(TorusPoseRefusal::Spent(cap)),
     }
 }
 
@@ -499,7 +496,7 @@ fn arm_refused(refusal: ArmRefusal) -> SectionError {
         ArmRefusal::Unordered {
             undecided: Some(diag),
             ..
-        } => SectionError::Escalated(diag),
+        } => SectionError::undecided_on(diag),
         ArmRefusal::Unordered {
             predicate,
             undecided: None,
@@ -509,7 +506,7 @@ fn arm_refused(refusal: ArmRefusal) -> SectionError {
 
 fn pinched(p: Pinch) -> SectionError {
     match p.undecided {
-        Some(diag) => SectionError::Escalated(diag),
+        Some(diag) => SectionError::undecided_on(diag),
         None => SectionError::Pinched { predicate: p.name },
     }
 }
@@ -637,7 +634,7 @@ impl<T: Decide> SphereTorusPose<T> {
     /// order. In order:
     /// `TorusPairRead::SphereCoaxial`, the centre's distance from the torus axis; then the
     /// coaxial tube row (`TorusPairRead::SphereTube`) or the closed-form critical
-    /// gap (`TorusPairRead::SphereGap`).
+    /// gap (`TorusPairRead::SphereGap`), each on lengths read as sizes.
     ///
     /// # Errors
     ///
@@ -662,18 +659,22 @@ impl<T: Decide> SphereTorusPose<T> {
             let (perp, s, h) = off_the_core(center, ring.center, ring.axis.get());
             let coaxial = decide_reported(TorusPairRead::SphereCoaxial, Margin::of(s), band)
                 .map_err(|e| undecided_symmetry(e.erased()))?;
+            // The farthest core point's distance, the longest length the
+            // tube and gap rows read: past the range, their margins are
+            // definite of no length.
+            geom_core::Size::new(Vec2::new(s + ring.big_r(), h).norm())
+                .map_err(|refusal| TorusPoseRefusal::PastRange { refusal })?;
             let (stance, gap) = if coaxial.sign == Sign::Zero {
                 // The centre's distance from every core point as the
                 // coaxial reading has it, and the sphere against the tube
                 // circle there, read across the offset `s` the reading
                 // dropped: each core point's true distance is within `s`
                 // of it.
-                let (d, cut) = coaxial_tube_cut(ring.big_r(), ring.r(), radius.get(), h);
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+                let cut = coaxial_tube_cut(ring.big_r(), ring.r(), radius.get(), h);
                 let tube = decide_across_reported(
                     [TorusPairRead::SphereTube, TorusPairRead::SphereTubeFloor],
                     cut,
-                    s + rounding_charge(ring.size() + radius.get() + d),
+                    s,
                     band,
                 )
                 .map_err(|e| undecided_gap(e.erased()))?;
@@ -799,8 +800,7 @@ impl<T: Decide> SphereTorusPose<T> {
 /// h²)`, to the core points in its half-plane and opposite (the sweep's
 /// one-variable `D` has its critical points there and nowhere else). The
 /// gap is the least of their distances from the levels `r + r_s` and
-/// `|r − r_s|`, read across its rounding (the coordinates' size). A
-/// `Zero` is read at the core point whose distance it was.
+/// `|r − r_s|`. A `Zero` is read at the core point whose distance it was.
 fn sphere_gap<T: Decide>(
     ring: Ring<T>,
     (perp, rho, h): (Vec3<T>, T, T),
@@ -809,13 +809,15 @@ fn sphere_gap<T: Decide>(
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
     let (near, far) = critical_gaps(ring.big_r(), ring.r(), radius, (rho, h));
     let gap = near.min(far);
-    let size = ring.size() + radius + rho + h.abs();
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let read = decide_across_reported(ST_GAP, gap, rounding_charge(size), band)
+    let read = decide_reported(TorusPairRead::SphereGap, Margin::of(gap), band)
         .map_err(|e| undecided_gap(e.erased()))?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
     let at = ring.center + perp / rho * (ring.big_r() * side);
-    Ok(closed_gap(ST_GAP[0], read, Some(at)))
+    Ok(closed_gap(
+        TorusPairRead::SphereGap,
+        (read.sign, read.margin),
+        Some(at),
+    ))
 }
 
 /// **A point against a torus's core** (`TorusPairRead::SphereCoaxial`, and the chains of
@@ -849,10 +851,10 @@ pub(crate) fn critical_gaps<T: Real>(big_r: T, r: T, radius: T, (rho, h): (T, T)
 
 /// **A coaxial sphere against the tube circle** (`TorusPairRead::SphereTube`): the
 /// core's distance `d = ‖(R, h)‖` from a centre `h` along the axis, and
-/// `min(d + r − R_s, R_s − |d − r|)`, as `(d, cut)`.
-pub(crate) fn coaxial_tube_cut<T: Real>(big_r: T, r: T, radius: T, h: T) -> (T, T) {
+/// `min(d + r − R_s, R_s − |d − r|)`.
+pub(crate) fn coaxial_tube_cut<T: Real>(big_r: T, r: T, radius: T, h: T) -> T {
     let d = Vec2::new(big_r, h).norm();
-    (d, (d + r - radius).min(radius - (d - r).abs()))
+    (d + r - radius).min(radius - (d - r).abs())
 }
 
 /// The sphere × torus section over its decided pose.
@@ -1392,8 +1394,19 @@ fn floor_of(row: TorusPairRead) -> TorusPairRead {
 /// first sweep decides finds what the other order's sweeps find, one of
 /// them deciding.
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band)
-        .or_else(|first| swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|_| first))
+    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band).or_else(|first| {
+        swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|second| said(first, second))
+    })
+}
+
+/// What two walks of one question that both stopped say: the first's
+/// refusal, but where it spent its cells and the second met its floor, the
+/// floor.
+fn said(first: TorusPoseRefusal, second: TorusPoseRefusal) -> TorusPoseRefusal {
+    match first {
+        TorusPoseRefusal::Spent(_) => second,
+        first => first,
+    }
 }
 
 fn circle<T: Real>(ring: Ring<T>) -> Spine<T> {
@@ -1460,10 +1473,27 @@ pub(super) fn torus_torus<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod unordered_rows {
-    use super::{SectionError, arm_refused};
+    use super::{SectionError, TorusPoseRefusal, arm_refused, said, undecided_gap};
     use crate::pair_section::torus_arms::{TorusArmRead, ordered_side_as};
     use geom_core::Band;
+
+    /// **Of a pair's two orders, one at its floor speaks for one that spent
+    /// its cells**, whichever ran first. Mutant: the first's word kept.
+    #[test]
+    fn a_floor_in_either_order_is_said_over_a_spent_cap() {
+        let floor = undecided_gap(geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            terminal_sliver: false,
+        });
+        let spent = TorusPoseRefusal::Spent(crate::SpanCap::Halvings.ran_out());
+        assert_eq!(said(spent.clone(), floor.clone()), floor);
+        assert_eq!(said(floor.clone(), spent.clone()), floor);
+        assert_eq!(said(spent.clone(), spent.clone()), spent);
+    }
 
     /// **An unordered crossing reads by its side's margin**: decided
     /// `Zero` it is the crossing unordered, in band; undecided it is the

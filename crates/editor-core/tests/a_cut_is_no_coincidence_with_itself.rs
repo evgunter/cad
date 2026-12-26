@@ -27,7 +27,7 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> (ProfileDoc, Recip
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -46,6 +46,7 @@ fn extruded(
         Node::Extrude {
             profile: p.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }

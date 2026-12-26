@@ -25,3 +25,6 @@ the default ε.
 Replay: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p geom-brep --test all --ignore-default-filter --no-fail-fast -E 'test(probe_scale_extremes) | test(probe_sphere_octant)'`.
 Met by SCALAR's PR 10086, whose head gives the same two widths to the last
 digit and changes nothing in the quadrature.
+
+A third row of the file is red there too, at `CAD_TOLERANCE_EPS=1.37e-12` on main at `a1af15a715a` (2026-12-25), and reads
+wider than its pin: `probe_quarter_torus`, 2.5900780201102973e-8 against 2.47593377735e-8. It stops sound at the work wall.

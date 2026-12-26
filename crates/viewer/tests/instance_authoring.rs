@@ -1265,10 +1265,9 @@ fn the_posts_head(bench: &asm::Bench, tol: Tol) -> pncad::document::ContentPin {
 
 /// **An outside save under deleted instances is offered when their undo
 /// lands**: both posts deleted, the post re-saved from outside, both
-/// deletes undone. The restored references re-resolve against the new
-/// file and fail on their pins, which the read called current. Red if
-/// they do not then read behind and offer the accept, or if accepting
-/// does not resolve them.
+/// deletes undone. The restored posts stand on the version they pin, whose
+/// build the session holds still. Red if they do not read behind the file
+/// and offer the accept, or if accepting does not resolve them.
 #[test]
 fn an_outside_save_under_deleted_instances_is_offered_when_their_undo_lands() {
     let tol = Tol::witness();
@@ -1289,8 +1288,8 @@ fn an_outside_save_under_deleted_instances_is_offered_when_their_undo_lands() {
     for post in posts {
         assert_eq!(
             row_of(&session, post).status.badge(),
-            "FAILED",
-            "the premise"
+            "ok",
+            "the version it pins is held"
         );
         assert!(
             offers_the_accept(&session, &bench, post),

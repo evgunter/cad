@@ -1,5 +1,5 @@
 //! **The junction verdict at the public doors.** A blend support is its
-//! stored surface record: two consecutive links of a chain lie on one
+//! stored surface record: two consecutive chain links lie on one
 //! support pair when their four supports are two records, and on two
 //! otherwise (`battery::SupportPairs`). Each row here is a finished body
 //! on which reading the verdict the other way, or not at all, changes
@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
+use sweep::blend::{BlendError, UnbuiltEnd, chamfer_edges, fillet_edges};
 use sweep::test_support::{
     at_rest, brick, cylinder_of_arcs_at, extruded, realized, slot_on_a_post, stadium_on_a_post,
 };
@@ -95,9 +95,9 @@ fn both(
 /// stadium's whole closed rim each build under both verbs with one band
 /// face over the post's two arcs, the cut's two links
 /// (`band_mixed_chain_across_a_cut` holds them to their closed forms). A
-/// cylinder notched across its `0` cut keeps its cuts at `±2π/3`, inside
-/// its remaining top arcs, which both verbs then refuse at the open
-/// door's arm test, which takes no band of revolution at a chain's end.
+/// cylinder less a wedge through its axis over its `0` cut keeps its cuts
+/// at `±2π/3` inside its remaining top arc, and builds under one band
+/// face too; less a slot off the axis there, it refuses its end face.
 #[test]
 fn a_band_crossing_a_period_cut_carries_on_as_one_face() {
     let cut = |p: Point3<f64>| near(p.x, 1.0) && near(p.y, 0.0) && near(p.z, 1.0);
@@ -143,17 +143,43 @@ fn a_band_crossing_a_period_cut_carries_on_as_one_face() {
     }
 
     let post = cylinder_of_arcs_at(3, 1.0, Point2::new(0.0, 0.0), 0.0, 1.0, t());
-    let notch: Body<f64> = brick((0.5, 2.0), (-0.2, 0.2), (0.5, 1.5), t());
-    let notched = realized(BooleanOp::Subtract, &post, &notch, t());
     let on_circle = |p: Point3<f64>, q: Point3<f64>| {
         near(p.x * p.x + p.y * p.y, 1.0) && near(q.x * q.x + q.y * q.y, 1.0)
     };
+    // A wedge out of the post's upper half, its walls through the axis,
+    // which cut the band off.
+    let slice = extruded(
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.5)),
+        vec![ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(2.0, -0.5),
+            Point2::new(2.0, 0.5),
+        ])],
+        2.0,
+        t(),
+    );
+    let sliced = realized(BooleanOp::Subtract, &post, &slice, t());
+    let mut arcs = edges_at(&sliced, 1.0, &on_circle);
+    arcs.sort_unstable();
+    assert_eq!(arcs.len(), 3, "the wedge leaves the cuts at ±2π/3");
+    for (verb, got) in both(&sliced, &arcs, 0.1) {
+        assert_eq!(
+            got.unwrap_or_else(|e| panic!("sliced {verb}: builds, got {e:?}")),
+            std::slice::from_ref(&arcs),
+            "sliced {verb}: one band face over the three arcs"
+        );
+    }
+    // A slot across the rim, whose walls do not hold the axis.
+    let notch: Body<f64> = brick((0.5, 2.0), (-0.2, 0.2), (0.5, 1.5), t());
+    let notched = realized(BooleanOp::Subtract, &post, &notch, t());
     let arcs = edges_at(&notched, 1.0, &on_circle);
     for (verb, got) in both(&notched, &arcs, 0.1) {
         assert!(
-            matches!(&got, Err(BlendError::UnsupportedChain { detail, .. })
-                if detail.starts_with("an open chain link is not plane–plane, ruled")),
-            "notched {verb}: the end link's arm refuses at the open door, got {got:?}"
+            matches!(
+                &got,
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { .. }))
+            ),
+            "notched {verb}: the end face is off the axis, got {got:?}"
         );
     }
 }

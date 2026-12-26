@@ -135,7 +135,7 @@ let tol = Tol::witness();
 #         .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #         .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 let lower = slab((0.0, 1.0))?;   // z from 0 to 1
 let upper = slab((1.0, 2.0))?;   // z from 1 to 2 — they meet exactly at z = 1
@@ -175,7 +175,7 @@ Here an extrude is given a body where it reads a profile:
 
 ```
 use pncad::prelude::*;
-use pncad::document::EditError;
+use pncad::document::{EditError, straight};
 
 let tol = Tol::witness();
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
@@ -186,18 +186,18 @@ let doc = Doc::<ProfileProgram>::empty_derived("guide", tol);
 // The profile is a dependency of the extrude: the square in the
 // profile's own plane, and the extrude up its own +z.
 let applied = apply(&doc, &DocEdit::InsertNode {
-    node: Box::new(Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None })),
+    node: Box::new(Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None })),
     fresh: Vec::new(),
 }, tol)?;
 let (doc, profile) = (applied.doc, applied.record.minted.expect("minted"));
 let applied = apply(&doc, &DocEdit::InsertNode {
-    node: Box::new(Node::Extrude { profile: profile.into(), distance: len(1.0) }),
+    node: Box::new(Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() }),
     fresh: Vec::new(),
 }, tol)?;
 let (doc, body) = (applied.doc, applied.record.minted.expect("minted"));
 
 let refused = apply(&doc, &DocEdit::InsertNode {
-    node: Box::new(Node::Extrude { profile: body.into(), distance: len(1.0) }),
+    node: Box::new(Node::Extrude { profile: body.into(), distance: len(1.0), slide: straight() }),
     fresh: Vec::new(),
 }, tol);
 assert!(matches!(refused, Err(EditError::SlotVarKind { .. })));
@@ -390,7 +390,7 @@ let tol = Tol::witness();
 # let rect: ClosedLoop<f64> = Open
 #     .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #     .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
-# let body = extrude(&validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol)?, Extrusion::Distance { depth: real(1.0), side: ExtrudeSide::Along }, tol)?.body;
+# let body = extrude(&validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol)?, Extrusion::straight(real(1.0), ExtrudeSide::Along), tol)?.body;
 match validate_geometric(&body, tol) {
     Ok(()) => { /* the body is sound at tier 3 */ }
     Err(failures) => {

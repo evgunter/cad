@@ -13,12 +13,13 @@
 use crate::fixture;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AttrKind, CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node,
     ProfileDoc, RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx,
     SlotId, StableName, appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8,
-    evaluate, resolve::Diagnosis, resolve::appearance_rebind_suggestions,
-    resolve::enrich_appearance_loss, resolve::enrich_appearance_loss_with_prior,
+    resolve::Diagnosis, resolve::appearance_rebind_suggestions, resolve::enrich_appearance_loss,
+    resolve::enrich_appearance_loss_with_prior,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -27,16 +28,6 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
         doc,
         None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
-
-fn rerun(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
@@ -79,6 +70,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -123,6 +115,7 @@ fn tie_fixture() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = crate::fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -336,7 +329,7 @@ fn vanished_loss_with_prior_enriches_diagnosis_and_tombstone() {
 
     let edit = crate::fixture::recount_edit(&doc, k, editor_core::Formula::count(2));
     let (doc, _) = step(doc, edit);
-    let ev = rerun(&doc, &prior_ev);
+    let ev = fixture::run_with_prior(&doc, &prior_ev);
     assert_eq!(ev.appearance.losses.len(), 1);
     let loss = &ev.appearance.losses[0];
     assert_eq!(
@@ -439,41 +432,6 @@ fn indeterminate_losses_enrich_to_the_matching_indeterminate_arm() {
             loss
         ),
         Resolution::Indeterminate(ResolveIndeterminate { standing: poisoned })
-    );
-
-    // Canceled: the not-evaluated arm, with the node made explicit.
-    let (doc2, ext) = block(
-        ProfileDoc::empty_derived("m4_pr4_appearance_hook", Tol::witness()),
-        (0.0, 1.0),
-        (0.0, 1.0),
-        1.0,
-    );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
-    let doc2 = set(doc2, cap, red());
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let ev2 = evaluate::<f64>(
-        &doc2,
-        None,
-        &cancel,
-        &EvalOptions::default(),
-        Tol::witness(),
-    );
-    assert_eq!(ev2.appearance.losses.len(), 1);
-    let loss2 = &ev2.appearance.losses[0];
-    let unevaluated = NodeStanding::NotEvaluated { node: ext };
-    assert_eq!(loss2.cause, AppearanceLossCause::Indeterminate(unevaluated));
-    assert_eq!(
-        enrich_appearance_loss(
-            RunCtx {
-                doc: &doc2,
-                eval: &ev2
-            },
-            loss2
-        ),
-        Resolution::Indeterminate(ResolveIndeterminate {
-            standing: unevaluated
-        })
     );
 }
 
@@ -744,7 +702,7 @@ fn a_named_count_shrinking_is_the_indexs_count() {
     let prior_doc = doc.clone();
     let prior_ev = run(&prior_doc);
     let doc = declare(doc, 2);
-    let ev = rerun(&doc, &prior_ev);
+    let ev = fixture::run_with_prior(&doc, &prior_ev);
     assert_eq!(ev.appearance.losses.len(), 1);
     let r = enrich_appearance_loss_with_prior(
         RunCtx {

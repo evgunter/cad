@@ -289,13 +289,20 @@ fn certified_reads<T: CertifiedPolicy + CertifiedBounds>(body: &Body<T>) -> (usi
 fn a_body_and_its_interval_lift_record_check_seven_alike() {
     use sweep::test_support::{PRISM_Z, loft_prism_sections, stacked_at};
     let (sections, places) = (loft_prism_sections(), stacked_at(&PRISM_Z));
-    let at_f64 = sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the prism lofts at f64")
-        .body
-        .into_body();
+    let at_f64 = sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the prism lofts at f64")
+    .body
+    .into_body();
     let at_interval = sweep::loft_body::<Interval>(
         &sweep::test_support::lift_sections::<Interval>(&sections),
         &sweep::test_support::lift_places::<Interval>(&places, Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

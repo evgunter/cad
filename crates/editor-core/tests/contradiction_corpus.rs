@@ -36,7 +36,8 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, SymbolicDials, drive};
-use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
 use geom_core::sym::contradiction::{self, Report};
 use geom_core::sym::point::{self, Refuted};
 use geom_core::sym::revalue::record;

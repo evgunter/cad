@@ -2,10 +2,12 @@
 id: a-rational-rims-power-form-reads-binomials-past-the-exact-degree
 kind: issue
 title: A rational rim's power form reads binomials of the carrier's degree with no cap: inexact past degree 56, a panic from 126
-status: open
+status: closed
 opened: 2026-12-20
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10431
 ---
 
 
@@ -20,3 +22,12 @@ Found by `splice/binomial-row`'s sweep (2026-12-20), closing `work/splice/the-co
 ## What it asks
 
 A typed refusal (`PropsError::QuadratureUnsupported`) for a carrier past `BINOMIAL_EXACT_MAX`, or binomials formed as enclosures. A row at degree 57.
+
+## Closed
+
+PR 10431. The power form, its shift and `piece_form`'s re-expansion read
+`geom_core::spline::pieces::binomial_at` at `Interval`, which is the exact
+point where an `f64` holds the integer and its enclosure where none does.
+No carrier is refused for its degree. Held by
+`props::rational_rim::tests::the_power_form_of_one_holds_at_every_degree`
+(degrees 7, 56, 57, 58 and 130).

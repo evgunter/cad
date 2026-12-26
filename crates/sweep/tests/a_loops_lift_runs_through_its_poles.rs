@@ -16,9 +16,9 @@
 //!   again, reads the sum clean; `kef` of a meridian sums the two faces'
 //!   turns into the whole turn of a sphere slit pole to pole.
 //! - **The stored lift bounds the face's own region**: on every sphere
-//!   face of the fixtures whose loop passes a pole, the chain's
-//!   equal-area shoelace, turned by the face's sense, lies in `(0, 4π)`:
-//!   no run between two poles sits a whole turn off.
+//!   face of the fixtures whose loop passes a pole, the chain winds as
+//!   the face's sense says and its equal-area shoelace is under `4π` in
+//!   size: no run between two poles sits a whole turn off.
 //! - **A move to the opposite side decides again**: a face's rows go
 //!   with its bit, the re-minted loop reads the complement, and
 //!   `kfmrh_minting` back onto a face of the first sense decides the
@@ -29,7 +29,7 @@
 use core::f64::consts::{PI, TAU};
 
 use geom::{Curve3, Surface};
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{EdgeCurveSpec, PolygonOrientation};
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_y, revolved_about_y_at};
@@ -68,7 +68,7 @@ fn meridian(from: Vec3<f64>, phi: f64) -> Curve3<f64> {
 }
 
 fn arc(curve: Curve3<f64>, to: f64) -> EdgeCurveSpec<f64> {
-    EdgeCurveSpec::arc_of_circle(curve, 0.0, to).unwrap()
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(curve), 0.0, to).unwrap()
 }
 
 /// The unit sphere about `z` cut by the meridians at azimuth 0 and
@@ -249,13 +249,22 @@ fn a_kills_sum_at_a_pole_equals_a_fresh_decision() {
     );
 }
 
-/// The equal-area shoelace of `face`'s outer loop's stored lift, turned
-/// by the face's sense, and whether the loop passes a pole. `None` for a
-/// loop that does not close in the chart (it winds, and bounds no
-/// polygon).
-fn region_area(body: &Body<f64>, face: FaceKey) -> Option<(f64, bool)> {
-    let record = body.get_face(face).unwrap();
-    let lift = body.loop_lift(record.outer).unwrap();
+/// The polygon a loop's stored lift draws in the equal-area chart
+/// `(u, sin v)`.
+struct EqualArea {
+    /// The way it winds.
+    orientation: Option<PolygonOrientation>,
+    /// The size of its area, whichever way it winds.
+    area: f64,
+    /// Whether the loop passes a pole.
+    polar: bool,
+}
+
+/// The equal-area polygon of `face`'s outer loop. `None` for a loop that
+/// does not close in the chart (it winds, and bounds no polygon).
+fn equal_area(body: &Body<f64>, face: FaceKey) -> Option<EqualArea> {
+    let outer = body.get_face(face).unwrap().outer;
+    let lift = body.loop_lift(outer).unwrap();
     if !lift.closes_in_chart() {
         return None;
     }
@@ -267,16 +276,19 @@ fn region_area(body: &Body<f64>, face: FaceKey) -> Option<(f64, bool)> {
             (0..=64).map(move |k| row.image.eval(entry + (exit - entry) * f64::from(k) / 64.0))
         })
         .collect();
-    let n = polygon.len();
-    let area = 0.5
-        * (0..n)
-            .map(|i| {
-                let (a, b) = (polygon[i], polygon[(i + 1) % n]);
-                a.x * b.y.sin() - b.x * a.y.sin()
-            })
-            .sum::<f64>();
-    let polar = polygon.iter().any(|p| (PI / 2.0 - p.y.abs()) < 1e-12);
-    Some((record.sense.signed(area), polar))
+    let points: Vec<[f64; 2]> = polygon.iter().map(|p| [p.x, p.y.sin()]).collect();
+    let n = points.len();
+    let twice = (0..n)
+        .map(|i| {
+            let ([au, av], [bu, bv]) = (points[i], points[(i + 1) % n]);
+            au * bv - bu * av
+        })
+        .sum::<f64>();
+    Some(EqualArea {
+        orientation: PolygonOrientation::of_polygon(&points),
+        area: 0.5 * twice.abs(),
+        polar: polygon.iter().any(|p| (PI / 2.0 - p.y.abs()) < 1e-12),
+    })
 }
 
 #[test]
@@ -304,13 +316,19 @@ fn the_stored_lift_bounds_the_faces_own_region_through_its_poles() {
     ];
     let mut polar = 0;
     for (name, body) in &fixtures {
-        for (face, _) in body.faces() {
+        for (face, record) in body.faces() {
             if !matches!(body.face_surface(face), Ok(Surface::Sphere { .. })) {
                 continue;
             }
-            let Some((area, at_pole)) = region_area(body, face) else {
+            let Some(drawn) = equal_area(body, face) else {
                 continue;
             };
+            let area = drawn.area;
+            assert_eq!(
+                drawn.orientation,
+                Some(PolygonOrientation::of_face(record.sense)),
+                "{name}, face {face:?}: the chain winds as the face's sense says ({area})"
+            );
             // The one-face ball's chain is its seam out and back: the
             // chart's whole rectangle, the whole sphere.
             let whole = *name == "the ball";
@@ -321,9 +339,9 @@ fn the_stored_lift_bounds_the_faces_own_region_through_its_poles() {
                     area > 0.0 && area < 4.0 * PI
                 },
                 "{name}, face {face:?}: the chain bounds an area of {area}, not a region of \
-                 the sphere on the face's side"
+                 the sphere"
             );
-            polar += usize::from(at_pole);
+            polar += usize::from(drawn.polar);
         }
     }
     assert!(polar >= 6, "the fixtures' faces pass their poles: {polar}");

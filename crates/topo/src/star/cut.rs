@@ -3,13 +3,13 @@
 //! direction the datum's section leaves the vertex along inside each such
 //! sector.
 
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Lever, Margin, Real, Sign, Vec3};
 
 use super::Star;
 use crate::bound_side::BoundSupport;
 
 geom_core::decisions! {
-    /// Whether a corner's plane cuts the datum in a line.
+    /// Whether a corner's plane cuts the split's in a line.
     pub enum StarCutRead {
         /// The two planes meet in a line.
         Line,
@@ -135,11 +135,11 @@ impl<T: Real> Leaned<T> {
 
 /// Why a cut's sector has no section line ([`germ_line`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum GermLineFault {
+pub(crate) enum GermLineFault<E> {
     /// The sector's tangent plane is the datum's, decided so: no line.
     Coplanar,
-    /// The tilt reads in the band.
-    Undecided(Indeterminate),
+    /// The tilt reads in the band, as the caller's family carries it.
+    Undecided(E),
 }
 
 /// **A cut's germ in a tangent-plane sector, the one rule**: the section
@@ -166,26 +166,28 @@ pub(crate) enum GermLineFault {
 /// `L·|n_s × n_d|` plus the departures of the vertices it is taken
 /// between from the sector's own plane, each up to `zero`. So this gate
 /// reads at least `(K − 2)·zero`, in the band only where the sector's
-/// tilt against the datum is undecided.
+/// tilt against the datum is undecided. What that asks is the caller's
+/// `name`: the split's, or one of the Boolean's two.
 ///
 /// # Errors
 ///
 /// [`GermLineFault`].
-pub(crate) fn germ_line<T: Decide>(
+pub(crate) fn germ_line<N: geom_core::Names, T: Decide>(
+    name: N,
     face: Vec3<T>,
     datum: Vec3<T>,
     above: CutEnd,
     span: Lever<T>,
     band: Band,
-) -> Result<Leaned<T>, GermLineFault> {
+) -> Result<Leaned<T>, GermLineFault<N::Escalation>> {
     let int = face.cross(datum);
-    match crate::validate::decide(StarCutRead::Line, Margin::levered(int.norm(), span), band) {
+    match crate::validate::decide(name, Margin::levered(int.norm(), span), band) {
         Ok(Sign::Positive) => Ok(Leaned::of_line(match above {
             CutEnd::Start => int,
             CutEnd::End => -int,
         })),
         Ok(_) => Err(GermLineFault::Coplanar),
-        Err(diag) => Err(GermLineFault::Undecided(diag.erased())),
+        Err(why) => Err(GermLineFault::Undecided(why)),
     }
 }
 
@@ -246,7 +248,9 @@ mod tests {
                         continue;
                     }
                     let above = if s > 0.0 { CutEnd::Start } else { CutEnd::End };
-                    let g = germ_line(n_s, datum, above, span, band).unwrap().dir;
+                    let g = germ_line(StarCutRead::Line, n_s, datum, above, span, band)
+                        .unwrap()
+                        .dir;
                     let t = g.y.atan2(g.x).rem_euclid(std::f64::consts::TAU);
                     let inside = (t - t0).rem_euclid(std::f64::consts::TAU) <= t1 - t0 + 1e-12;
                     assert!(

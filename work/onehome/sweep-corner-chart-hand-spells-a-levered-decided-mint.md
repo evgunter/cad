@@ -19,3 +19,16 @@ That is `RigidMotion::from_aim_and_reference` with the residual decided levered 
 
 A levered decided mint in geom-core: `from_aim_and_reference` taking a `Lever`, deciding the residual with `UnitVec3::levered` and mapping its refusal under `OrthoAxis::V` as `corner_chart` does. `corner_chart` then calls it, and its frame is the door's bit for bit, with a row over the corner battery's feet pinning that.
 
+## Read 2026-12-26 (nothing run)
+
+Still so, and what the two spellings differ by is one step.
+`RigidMotion::from_aim_and_reference`
+(`crates/geom-core/src/linalg/rigid_motion.rs`) decides the residual, calls
+`squared_about_stated`, then puts the aim back as `w` with
+`axes.about_at_an_enclosure(aim)`. `corner_chart`
+(`crates/sweep/src/blend/arms.rs`) stops at `squared_about_stated`, so its
+comment "the same arithmetic the decided door mints by" does not hold at
+stated points at an enclosure. The new door differs from
+`from_aim_and_reference` only in how `Self::residual` decides.
+`corner_chart` also maps `LeveredUnitError::Arm` (an arm undecided or not
+positive) into `UnitVec3Error`, so the door has to answer for the arm too.

@@ -41,3 +41,18 @@ Rows owed:
   moves;
 - a profile with a decided `ProfileJunction`, extruded and filleted
   along it, carries that row as the joint's, reported once.
+
+## Read 2026-12-26 (nothing run)
+
+The mapping back is partly there. `chain_turns`
+(`crates/sweep/src/blend/battery.rs`) already writes its `BatteryJoint` row
+over `RowCell::edge(Operand::A, e)`, and `coincide::name_rows`
+(`crates/editor-core/src/coincide.rs`) names each cell in the input's own
+table. So a named joint row already carries the operand's two edges by name.
+
+What is not there: the operand's `ProfileJunction` row is stated over profile
+pieces and not over edges (the table on `at_rest::saying` in
+`crates/editor-core/src/checks/at_rest.rs`: "`Tangent`, over pieces"). The
+step left is likely from a named rim edge to the profile piece it was swept
+from, and it needs a second answer for a junction built tangent, which leaves
+no row to find.

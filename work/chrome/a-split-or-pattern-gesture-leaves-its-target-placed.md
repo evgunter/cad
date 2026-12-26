@@ -13,7 +13,7 @@ the question is with the INTENT orchestrator.
 
 Residue 1 of #4220: a feature gesture (combine, fillet, …) re-points the
 target's world placement to the result in the same action
-(`feature_over` and `combine_in_world` in `crates/viewer/src/session.rs`).
+(then `feature_over` and `combine_in_world` in `crates/viewer/src/session.rs`; what a gesture takes over is `lists::Plan`'s now, in `crates/viewer/src/lists.rs`).
 A split's result is two `Body` ports and a pattern's one `Bodies`, so
 there is no one body to re-point to. As built, Split and Pattern leave
 the world untouched (the target stays placed) and AddPart, a creation,

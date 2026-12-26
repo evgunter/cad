@@ -102,7 +102,8 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
                 (4.0e-3, 2.0e-3),
                 (-4.0e-3, 2.0e-3),
             ])
-            .expect("finite plate corners"),
+            .expect("finite plate corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -110,20 +111,25 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
 
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [centre, len(0.0)],
-                radius: param(radius),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [centre, len(0.0)],
+                    radius: param(radius),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0e-3),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(
@@ -138,7 +144,7 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
 
     // The wall of each hole, through the selection door the tour uses.
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),

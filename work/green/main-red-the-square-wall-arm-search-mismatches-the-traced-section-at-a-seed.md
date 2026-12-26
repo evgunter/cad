@@ -101,6 +101,12 @@ Two more seeds from PR 9303's hosted slow set (2026-12-15), one mismatch each: `
 
 HELDRECORDS' `heldrecords/bridge-touch-end` ran its merge base locally (default profile, dev build) and hit one mismatch at `CAD_FUZZ_SEED=0xf91815bd54db9adc CAD_FUZZ_EFFORT=1`: "a strip crossing at a tube circle's top", R 0.2543131041088019, r 0.07918989965409631, tilt 0, R-tan at `Degeneracy`. The branch's own run used another seed and passed.
 
+Another seed red on main (2026-12-12, ONEROUND PR 9031's slow set, run 48920018932): `CAD_FUZZ_SEED=0x293b127ea9deabc7`, one mismatch, a strip crossing at a tube circle's top (R 0.2413, r 0.0944, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8` and on PR 9006's head with that seed.
+
+And `CAD_FUZZ_SEED=0xe4ca0d63dceee613` (2026-12-12, PR 9031's second slow set, run 48922818001): one mismatch, a strip crossing at a tube circle's top (R 27.88, r 6.071, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8`.
+
+Two more seeds, 2026-12-18 (ONEROUND, PR 9031 at `d54f9ad9a9`): `CAD_FUZZ_SEED=0x093f7c988ee751b3 CAD_FUZZ_EFFORT=1` (the hosted slow set, run 50363150550) gives 1 mismatch, and `CAD_FUZZ_SEED=0x6fc8b8c8b6deab1e CAD_FUZZ_EFFORT=1` (a local slow-job run) gives 2. Each replays red on clean main `71ff35a37c` with the same count. And `CAD_FUZZ_SEED=0xc4bb7bc77bb290d1 CAD_FUZZ_EFFORT=1` (PR 9031 at `70823886a1`, a local slow-job run): 1 mismatch, red on clean main `8beac7043f` with the same count. And `CAD_FUZZ_SEED=0x396016c1d78389ad CAD_FUZZ_EFFORT=1` (PR 9031's hosted slow set at `a56458d7f2`, run 50387660173): 3 mismatches, red on clean main `8beac7043f` with the same count. And `CAD_FUZZ_SEED=0x767bcdd1799112b2 CAD_FUZZ_EFFORT=1` (PR 9031's hosted slow set at `106b1caa67`, run 50392117656): 4 mismatches, red on clean main `8beac7043f` and on `59a5012296` with the same count.
+
 ## 2026-12-20 — another seed (SECTCONE PR 9603's slow set)
 
 `CAD_FUZZ_SEED=0x2fd268734349318a CAD_FUZZ_EFFORT=1` gives one mismatch, "a strip crossing at a tube circle's top", R 0.69726204137724, r 0.2629759376527413, tilt 0, read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`). PR 9603's head reports it (CI run 50653915259), and main `12dd46912b` reports it identically with the seed pinned (hosted probe run 50659590374). PR 9603 touches `section_cert.rs` only in a comment, which is why the slow set ran the row.

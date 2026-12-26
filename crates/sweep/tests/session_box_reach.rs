@@ -105,10 +105,7 @@ fn quarter_arc_cylinder(
         .expect("a valid circle");
     sweep::extrude(
         &pf,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|built| built.body.into_body())
@@ -521,10 +518,7 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
             .expect("a valid circle");
         sweep::extrude(
             &pf,
-            sweep::Extrusion::Distance {
-                depth: 1.0,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
             tol,
         )
     };
@@ -657,7 +651,9 @@ fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_cover_pokes_out() {
     let x = Vec3::new(1.0, 0.0, 0.0);
     for (face, _) in home.faces() {
         let kind = topo::readback::face_carrier_kind(&home, face).unwrap();
-        let (lo, hi) = topo::face_cover(&home, face, band).unwrap().range_along(x);
+        let (lo, hi) = topo::face_cover(&home, face, band)
+            .unwrap()
+            .range_along(geom_core::Point3::origin(), x);
         match kind {
             geom::SurfaceKind::Torus => assert!(
                 (80.0..=100.0).contains(&lo) && (460.0..470.0).contains(&hi),
@@ -824,7 +820,7 @@ fn an_approximated_cap_reads_its_fits_net() {
     let band = geom_core::Band::linear(tol).unwrap();
     let (lo, hi) = topo::face_cover(&home, cap, band)
         .unwrap()
-        .range_along(Vec3::new(1.0, 0.0, 0.0));
+        .range_along(geom_core::Point3::origin(), Vec3::new(1.0, 0.0, 0.0));
     assert!(
         lo.abs() < 1e-6 && (hi - 2.0).abs() < 1e-6,
         "the fit's net: [{lo}, {hi}]"
@@ -1206,10 +1202,7 @@ fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
         .map_err(|e| format!("the sketch: {e:?}"))?;
     sweep::extrude(
         &pf,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .map(|made| made.body.into_body())
@@ -1340,7 +1333,7 @@ fn a_slender_tank_whose_apex_stands_past_the_reach_builds() {
             "only at the least ε, and only by its chart residual: {e:?}"
         ),
     }
-    let far = frustum(1.0, -0.5 / tol.rounding_reach(), 1.0)
+    let far = frustum(1.0, -0.5 / tol.rounding_reach().get(), 1.0)
         .expect("a frustum whose apex stands twice the reach off builds");
     assert!(
         topo::validate_geometric(&far, tol).is_ok(),

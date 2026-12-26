@@ -2,7 +2,7 @@
 id: an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses
 kind: issue
 title: A spline edge that touches a plane, and a line that touches a spline face, refuse, where a circle touching a plane is recorded
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
@@ -77,3 +77,5 @@ touches its belly from outside at x = 1.4. Union, intersection and
 subtraction all refuse, `Escalated` on `CompositeRead::PastTheBand`. The
 same loft with a waist, and a block whose side touches the waist, refuses
 the same way.
+
+- 2026-12-24 — dispatched: SECTARMS builds it as "the belly touch" (its log, 14:10Z and 17:03Z), after PR 10531. (SPLICE orchestrator)

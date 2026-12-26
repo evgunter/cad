@@ -9,9 +9,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, evaluate, names::EntityKey, names::Entry,
+    StableName, ValuePayload, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::{Point3, Tol};
@@ -71,6 +72,7 @@ fn a_turn_is_named_by_its_mitre_and_feet() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);

@@ -24,6 +24,7 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
     Pose2Def,
@@ -857,6 +858,8 @@ class TestStepExport(unittest.TestCase):
         # is `None` rather than absent — a read never raises.
         for absent in ("occurrence", "relationship", "transform", "placement"):
             self.assertIsNone(getattr(instance, absent))
+        self.assertEqual(instance.within, [], "and nothing holds it")
+        self.assertIn("relationship=None, within=[])", repr(instance))
         self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
 
     def test_the_report_is_frozen(self):
@@ -1641,7 +1644,7 @@ class TestTheEditDoorsPayload(unittest.TestCase):
             for _ in range(2)
         )
         return doc.insert(
-            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1))
+            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], LoftMatch.in_order(), Formula.count(1))
         )
 
     def test_a_parameter_binding_names_the_node_the_slot_and_the_param(self):

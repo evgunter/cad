@@ -25,6 +25,7 @@
 //! infinity, and the reading is `None` (the interval readings stand
 //! alone).
 
+use geom_core::canonical_form::{Constants, FormTerm};
 use geom_core::exact::Dd;
 use geom_core::{Bounds as _, Interval};
 
@@ -99,13 +100,6 @@ impl ErrorBounded {
         up(self.value.hi().abs() + self.value.lo().abs())
     }
 
-    fn neg(self) -> Self {
-        Self {
-            value: -self.value,
-            err: self.err,
-        }
-    }
-
     /// The sum ([`Dd`]'s, at most `3u² + 13u³` relative).
     pub(crate) fn add(self, y: Self) -> Self {
         let z = Self::checked(self.value + y.value, 0.0);
@@ -114,7 +108,7 @@ impl ErrorBounded {
     }
 
     pub(crate) fn sub(self, y: Self) -> Self {
-        self.add(y.neg())
+        self.add(-y)
     }
 
     /// The product ([`Dd`]'s, at most `4u²` relative).
@@ -171,6 +165,47 @@ impl ErrorBounded {
         let hi = self.value.hi();
         let (lo, hi) = ((hi - r).next_down(), (hi + r).next_up());
         (lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
+    }
+}
+
+impl core::ops::Neg for ErrorBounded {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        Self {
+            value: -self.value,
+            err: self.err,
+        }
+    }
+}
+
+/// A coordinate at a point: a canonical form over it is the form's value
+/// there, with its bound.
+impl FormTerm<Self> for ErrorBounded {
+    fn plus(&self, other: &Self) -> Self {
+        self.add(*other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.sub(*other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        self.mul(*other)
+    }
+
+    fn squared(&self) -> Self {
+        self.mul(*self)
+    }
+
+    fn scaled(&self, c: Self) -> Self {
+        c.mul(*self)
+    }
+}
+
+impl Constants<Self> for ErrorBounded {
+    fn raised(&self, c: Self) -> Self {
+        self.add(c)
     }
 }
 

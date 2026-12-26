@@ -80,14 +80,14 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let p = apex + axis * (v * ca) + radial * (v * sa);
             // ∂u×∂v = v·sinα·(radial·cosα − axis·sinα): normal flips
@@ -210,7 +210,7 @@ fn rim_edge(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -218,9 +218,9 @@ fn rim_edge(
                 carrier_frame.u_ref(),
             );
             (
-                apex + axis * (v * half_angle.cos()),
+                apex + axis * (v * slope.cos()),
                 axis,
-                (v * half_angle.sin()).abs(),
+                (v * slope.sin()).abs(),
                 // Lower nappe: the chart point at azimuth u lies along
                 // −radial(u) from the axis (v·sinα < 0), so the carrier's
                 // seam frame is negated to keep carrier param t ≡ chart u.
@@ -309,14 +309,14 @@ fn meridian_edge(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             let (radial, _) = frame(axis, u_ref);
             let dir = axis * ca + radial * sa; // unit generator; p(v) = apex + dir·v
             (
@@ -431,7 +431,7 @@ fn cone_s() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_3 * 0.7),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_3 * 0.7),
     }
 }
 

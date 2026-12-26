@@ -431,10 +431,7 @@ pub fn leaf_histogram(
                 ..crate::eval::LeafRequest::default()
             },
             tol,
-        );
-        if let Some(stopped) = enclosure.stopped {
-            return Err(stopped);
-        }
+        )?;
         // A measure that refused, or that does not certify, encloses
         // nothing to tabulate.
         let enclosure = enclosure.measure.and_then(Result::ok).flatten();

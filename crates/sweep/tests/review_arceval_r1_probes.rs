@@ -80,7 +80,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             vol.lo() <= closed && closed <= vol.hi(),
             "volume enclosure [{}, {}] must contain {closed}",

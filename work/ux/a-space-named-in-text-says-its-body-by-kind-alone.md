@@ -2,10 +2,12 @@
 id: a-space-named-in-text-says-its-body-by-kind-alone
 kind: issue
 title: Six copies in spaces of their own are six rows of "The space of Place" in the View pane, where the graph numbers them
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-24
+pr: 10594
 ---
 
 
@@ -45,3 +47,7 @@ document at hand. `placement.rs` already does this for
 with `nodes::said` from a sentence that mentions a node of the document
 on screen. `viewer-pane-lines-spell-their-nodes-as-text` is about the
 same texts being no links, which is a different fault.
+
+## Closed (2026-12-24)
+
+PR 10594: a space is said in text as the graph says it ("The space of copy 2 of Tube 1"), and two that read alike are told further by what stands in them, in the View pane, the relations list, the editors' sentences and the viewer's own faults. The kernel says a space by one door too (`Speaker::space` is `SpokenSpace`). What is left is `a-kernel-refusal-names-two-spaces-alike`.

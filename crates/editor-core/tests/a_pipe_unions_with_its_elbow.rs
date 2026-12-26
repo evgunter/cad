@@ -26,11 +26,12 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
+use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, evaluate,
+    Formula, LoopEntry, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram,
+    RecipeNodeId, RoleSeg, StableName, ValuePayload,
 };
 use geom_core::Tol;
 use topo::ContactRecords;
@@ -89,11 +90,11 @@ fn circle(r: f64) -> LoopProgram<Formula> {
     }
 }
 
-fn loops(hollow: bool) -> Vec<LoopProgram<Formula>> {
+fn loops(hollow: bool) -> Vec<LoopEntry<Formula>> {
     if hollow {
-        vec![circle(OUTER), circle(INNER)]
+        vec![circle(OUTER).into(), circle(INNER).into()]
     } else {
-        vec![circle(OUTER)]
+        vec![circle(OUTER).into()]
     }
 }
 
@@ -128,7 +129,7 @@ fn join_drawn(
     length: f64,
     end: CapEnd,
     off: OffCap,
-    drawn: Vec<LoopProgram<Formula>>,
+    drawn: Vec<LoopEntry<Formula>>,
 ) -> Joined {
     let doc = ProfileDoc::empty_derived("a_pipe_and_its_elbow", Tol::witness());
     let (doc, section) = insert(
@@ -144,6 +145,7 @@ fn join_drawn(
         Node::Extrude {
             profile: section.into(),
             distance: len(length),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -181,6 +183,7 @@ fn join_drawn(
         OffCap::Extrude(d) => Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     };
     let (doc, built) = insert(drawn.doc, built);
@@ -585,10 +588,7 @@ fn an_edge_ending_near_a_neutral_point_stops_where_its_distance_says() {
     assert!(
         matches!(
             e,
-            topo::BooleanError::CurvedPierceEscalated {
-                decision: topo::BooleanDecision::JunctionEndOrder,
-                ..
-            }
+            topo::BooleanError::CurvedPierceEscalated { asked, .. } if matches!(asked.decision(), topo::BooleanDecision::JunctionEndOrder)
         ),
         "ε off it, the order in band: {e:?}"
     );
@@ -749,10 +749,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
             assert!(
                 matches!(
                     e,
-                    topo::BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::JunctionEndOrder,
-                        ..
-                    }
+                    topo::BooleanError::CurvedPierceEscalated { asked, .. } if matches!(asked.decision(), topo::BooleanDecision::JunctionEndOrder)
                 ),
                 "{what}: past the glue door, the end's order in band: {e:?}"
             );
@@ -771,7 +768,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
 }
 
 /// The ring split in two with its first vertex `phase` round from `+x`.
-fn split_loops(hollow: bool, phase: f64) -> Vec<LoopProgram<Formula>> {
+fn split_loops(hollow: bool, phase: f64) -> Vec<LoopEntry<Formula>> {
     let split = |r: f64| LoopProgram::CircleSplit {
         centre: [len(0.0), len(0.0)],
         radius: len(r),
@@ -779,9 +776,9 @@ fn split_loops(hollow: bool, phase: f64) -> Vec<LoopProgram<Formula>> {
         phase: ang(phase),
     };
     if hollow {
-        vec![split(OUTER), split(INNER)]
+        vec![split(OUTER).into(), split(INNER).into()]
     } else {
-        vec![split(OUTER)]
+        vec![split(OUTER).into()]
     }
 }
 
