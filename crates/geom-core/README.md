@@ -560,14 +560,15 @@ by its length, at `Interval` by each component's range over the box.
 An operation that moves a direction keeps its length over the reals, so
 the moved direction is the unit vector nearest the image: at `f64` the
 image over its length, and at `Interval` and in symbols the image's own
-box or form. So no read divides. A direction that took the root of its
+box or form. Where the motion only permutes the axes, the image is unit
+as it stands and nothing is divided. So no read divides. A direction that took the root of its
 image's length in symbols would part a moved line from its moved vertex,
 since the symbolic tier does not know that a frame's axes are
 orthonormal.
 
 A frame is not three directions. It means the rotation nearest its axes,
 which are corrected together (above), and it hands an axis out as a
-direction.
+direction, as it stands.
 
 **A line's point at `t` is its origin plus `t` times that unit vector**,
 so `t` is arc length. A rigid motion keeps arc length, so moving a line
