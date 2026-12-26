@@ -321,8 +321,8 @@ fn a_part_of_a_region_is_the_pieces_that_it_lies_in() {
 
 /// **Where no way between two loops is read they are taken for one piece.** Two
 /// arms reach into the region from its sides, and a spike from below stands
-/// between them, on a wide foot. Where its shaft is as thin as the band, every way
-/// from one arm to the other is in band there, and the arms are one piece: a way
+/// between them, on a wide foot. Where the width of its shaft is in band, every way
+/// from one arm to the other is too, and the arms are one piece: a way
 /// to the foot is read, so the spike is another. The band is wide, since no body
 /// so thin is made at its own. The region and the face say the same in either
 /// place.
@@ -345,8 +345,7 @@ fn loops_with_no_way_read_between_them_are_one_piece() {
             points.extend([
                 (4.5, 0.0),
                 (4.0 + width, 1.0),
-                (4.0 + width, 9.0),
-                (4.0, 9.0),
+                (4.0 + width / 2.0, 9.0),
                 (4.0, 1.0),
                 (3.0, 0.0),
             ]);
@@ -366,11 +365,11 @@ fn loops_with_no_way_read_between_them_are_one_piece() {
     let (body, face) = at_one(&rect((0.0, 8.0), (0.0, 10.0)), true);
     let region =
         super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
-    for (shaft, count) in [(None, 2), (Some(0.5), 3), (Some(0.05), 2)] {
+    for (shaft, count) in [(None, 2), (Some(0.5), 3), (Some(0.08), 2)] {
         let frame = frame(shaft);
         for (region, face) in [(&region, &frame), (&frame, &region)] {
             let pieces = HeldPart::of(region, face, wide).unwrap();
-            assert_eq!(pieces.len(), count, "a shaft {shaft:?} wide");
+            assert_eq!(pieces.len(), count, "a shaft {shaft:?} wide at its foot");
         }
     }
 }
