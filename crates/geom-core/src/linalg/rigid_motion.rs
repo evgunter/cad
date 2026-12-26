@@ -789,8 +789,20 @@ fn over_its_length<T: Real>(v: Vec3<T>) -> Vec3<T> {
     Vec3::new(x, y, z)
 }
 
+/// **An isometry's image of a direction**, `m` its linear part, which the
+/// caller's type holds: exactly as computed where `m` only permutes and
+/// signs the axes, and otherwise the unit vector nearest it.
+pub(super) fn image_of<T: Real>(m: &Mat3<T>, d: UnitVec3<T>) -> UnitVec3<T> {
+    let image = *m * d.get();
+    if permutes_axes(m) {
+        UnitVec3::as_it_stands(image)
+    } else {
+        UnitVec3::image(image)
+    }
+}
+
 /// Whether every entry of `m`'s value channel is exactly `0` or `±1`: for
-/// a rotation, whether it permutes the axes and signs them.
+/// an isometry, whether it permutes the axes and signs them.
 fn permutes_axes<T: Real>(m: &Mat3<T>) -> bool {
     [m.c0, m.c1, m.c2]
         .iter()
@@ -1196,13 +1208,7 @@ impl<T: Real> RigidMotion<T> {
     /// own numbers.
     #[must_use]
     pub fn turn(self, d: UnitVec3<T>) -> UnitVec3<T> {
-        let m = self.linear();
-        let image = m * d.get();
-        if permutes_axes(&m) {
-            UnitVec3::as_it_stands(image)
-        } else {
-            UnitVec3::image(image)
-        }
+        image_of(&self.linear(), d)
     }
 
     /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
@@ -3594,7 +3600,7 @@ mod tests {
     /// spelling the frame out by hand gets, for BOTH families of mint.
     ///
     /// For the Gram–Schmidt mint the hand spelling is `from_cols(u, v,
-    /// u × v normalized)`. For the aim mints it is
+    /// u × v made unit)`. For the aim mints it is
     /// `from_cols(x, aim × x normalized, aim)` — the arithmetic the retired
     /// aiming frame constructor spelled, its `v` normalized — where `w` is the aim
     /// and `u × v` is a rounding away from it, which is the
@@ -3605,7 +3611,7 @@ mod tests {
         for (o, u_raw, v_raw) in decided_corpus() {
             let f = RigidMotion::gram_schmidt(o, u_raw, v_raw, SITE, band()).unwrap();
             let (u, v) = (f.linear().c0, f.linear().c1);
-            let w = u.cross(v).normalize();
+            let w = UnitVec3::along(u.cross(v)).get();
             let hand = Affine3::from_parts(Mat3::from_cols(u, v, w), o - Point3::origin());
             assert_eq!(
                 bits12(&f.to_affine()),
@@ -3619,7 +3625,7 @@ mod tests {
             // The seam's arithmetic is `mint_rows`' to hold; here the
             // placement is the stored seam, the aim and their cross,
             // normalized (the squaring stores `v` so).
-            let (aim, x) = (axis_raw.normalize(), f.linear().c0);
+            let (aim, x) = (UnitVec3::along(axis_raw).get(), f.linear().c0);
             let v = UnitVec3::along(aim.cross(x)).get();
             let hand = Affine3::from_parts(Mat3::from_cols(x, v, aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
@@ -3640,7 +3646,7 @@ mod tests {
             let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
             assert_eq!(
                 bits(f.linear().c2),
-                bits(axis_raw.normalize()),
+                bits(UnitVec3::along(axis_raw).get()),
                 "the stored w is the decided axis verbatim, at {o:?}"
             );
             if bits(f.linear().c2) != bits(f.linear().c0.cross(f.linear().c1)) {

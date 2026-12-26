@@ -39,18 +39,15 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 /// `x = (aim × (x₀ × aim)) / |…|`, then `y = aim × x`, columns
 /// `(x, y, aim)`, translation `origin − O`. The retired recipe stopped at
 /// `x₀`, whose cross with the aim stands off square by its rounding over
-/// the roll's sine. Every column is taken over its own length.
+/// the roll's sine. Every column is made unit as a direction is.
 fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
-    let w = aim / aim.norm();
+    let unit = |v: Vec3<f64>| geom_core::UnitVec3::along(v).get();
+    let w = unit(aim);
     let perp = reference.cross(w);
     let x0 = perp / perp.norm();
-    let x = w.cross(x0.cross(w)) + Vec3::zero();
-    let x = x / x.norm();
-    let y = w.cross(x);
-    Affine3::from_parts(
-        Mat3::from_cols(x, y / y.norm(), w),
-        origin - Point3::origin(),
-    )
+    let x = unit(w.cross(x0.cross(w)) + Vec3::zero());
+    let y = unit(w.cross(x));
+    Affine3::from_parts(Mat3::from_cols(x, y, w), origin - Point3::origin())
 }
 
 /// **The aiming door returns its recipe bit for bit.** It is

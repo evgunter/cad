@@ -12,7 +12,10 @@
 //! from unit they are, and [`UnitVec3::get`], the only way to them, divides
 //! nothing. Per scalar:
 //!
-//! - at `f64`, making and moving both divide by the length;
+//! - at `f64`, making and moving both divide by the length, and divide
+//!   again only while that brings the length nearer one. So what is
+//!   stored is what storing it again gives, bit for bit: a direction
+//!   written to a file and read back does not move;
 //! - at `Interval`, making gives each component's range over the vector's
 //!   box, found at two of its corners, which is narrower than the quotient
 //!   of the component's box by the length's; a move keeps the image's box,
@@ -39,14 +42,20 @@
 //!   plane, a cross product). [`UnitVec3::chord`] is a chord's spelling of
 //!   it, beside the chord's length, and [`UnitVec3::stated`] is a file's:
 //!   `None` where the numbers name no direction.
-//! - A direction moved: [`RigidMotion::turn`](super::RigidMotion::turn)
-//!   and [`Reflection::turn`](super::Reflection::turn) take its image,
-//!   [`RigidMotion::swing`](super::RigidMotion::swing) one frame's
-//!   combination of its axes. A turn that only permutes and signs the
-//!   coordinate axes moves the numbers and rounds nothing, so it divides
-//!   nothing, and a frame hands out an axis as the column it holds, which
-//!   its mint made unit. No door takes a bare matrix, so no map that shears
-//!   reaches a direction.
+//! - **What stores an image undivided at an enclosure or as a form**, and
+//!   why each keeps length over the reals: a motion
+//!   ([`RigidMotion::turn`](super::RigidMotion::turn)), whose matrix is a
+//!   rotation; a reflection
+//!   ([`Reflection::turn`](super::Reflection::turn)); and one frame's
+//!   combination `w·cos + u·sin` of two square axes
+//!   ([`RigidMotion::swing`](super::RigidMotion::swing)). No door takes a
+//!   bare matrix, so no map that shears reaches a direction.
+//! - **What stores numbers as they stand at every scalar**: a move that
+//!   rounds nothing, whose matrix only permutes and signs the coordinate
+//!   axes (a translation, a quarter turn about an axis held exactly, a
+//!   mirror in a coordinate plane), leaves the numbers as they are up to
+//!   order and sign; and a frame hands out an axis as the column it holds,
+//!   which its mint made unit.
 //! - `-u`, [`UnitVec3::reversed`], [`UnitVec3::turned_toward`] and
 //!   [`UnitVec3::signed_permutation`]: exact at every scalar.
 //! - The exact basis axes ([`UnitVec3::exact_x`], [`UnitVec3::exact_y`],
@@ -1485,6 +1494,130 @@ mod stored_rows {
             }
             assert!(worst > 8.0 * f64::EPSILON, "the row's reach: {worst:e}");
         }
+    }
+
+    /// **A stored direction stored again is the same direction, bit for
+    /// bit**: over drawn vectors, each made, printed to ten digits and made,
+    /// turned, and reflected. Red with the plain quotient taken once, under
+    /// which about a third of them move at each reading and some for ever.
+    #[test]
+    fn a_direction_stored_again_keeps_every_bit() {
+        let bits = |d: UnitVec3<f64>| d.get().to_array().map(f64::to_bits);
+        let mut rng = test_utils::fuzz::start("unit_vec::stored_again");
+        let (mut moved_plain, mut asked) = (0, 0);
+        for _ in 0..test_utils::fuzz::scaled(5_000) {
+            let mut draw = || {
+                let s = rng.range(-9.0, 9.0).exp();
+                Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                ) * s
+            };
+            let (v, axis) = (draw(), UnitVec3::along(draw()));
+            let made = UnitVec3::along(v);
+            let printed = made.get().map(|x| (x * 1e10).round() / 1e10);
+            let turn = RigidMotion::rotation(axis, v.x).unwrap();
+            for d in [
+                made,
+                UnitVec3::along(printed),
+                turn.turn(made),
+                Reflection::across_unit(Point3::origin(), axis).turn(made),
+            ] {
+                asked += 1;
+                let again = UnitVec3::along(d.get());
+                assert_eq!(
+                    bits(again),
+                    bits(d),
+                    "{d:?}; {}",
+                    test_utils::fuzz::replay()
+                );
+                assert!((d.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON, "{d:?}");
+                let once = v.normalize();
+                moved_plain += usize::from(!once.equals_exactly(once.normalize()));
+            }
+        }
+        assert!(
+            moved_plain * 10 > asked,
+            "the row's reach: {moved_plain} of {asked}"
+        );
+    }
+
+    /// **A move that rounds nothing leaves the numbers as they are, up to
+    /// order and sign**: a translation, a half turn, the axes relabelled,
+    /// and a mirror in each coordinate plane. Red under an exact move that
+    /// divides.
+    #[test]
+    fn an_exact_move_keeps_a_directions_numbers() {
+        let magnitudes = |d: UnitVec3<f64>| {
+            let mut m = d.get().to_array().map(|x| x.abs().to_bits());
+            m.sort_unstable();
+            m
+        };
+        let o = Point3::<f64>::origin();
+        for k in 1..500_u32 {
+            let t = f64::from(k);
+            let d = UnitVec3::along(Vec3::new((1.3 * t).sin(), (0.7 * t).cos(), (2.1 * t).sin()));
+            let shifted = RigidMotion::translation(Vec3::new(t, 0.1, -3.0)).unwrap();
+            assert!(
+                shifted.turn(d).get().equals_exactly(d.get()),
+                "shifted {d:?}"
+            );
+            for turn in [
+                RigidMotion::half_turn_x(),
+                RigidMotion::axes_yz(o),
+                RigidMotion::axes_zx(o),
+            ] {
+                assert_eq!(magnitudes(turn.turn(d)), magnitudes(d), "turned {d:?}");
+            }
+            for n in [
+                UnitVec3::exact_x(),
+                UnitVec3::exact_y(),
+                UnitVec3::exact_z(),
+            ] {
+                let got = Reflection::across_unit(o, n).turn(d);
+                assert_eq!(magnitudes(got), magnitudes(d), "mirrored {d:?}");
+            }
+        }
+    }
+
+    /// **A moved line's end is its moved vertex as a form**: a line from a
+    /// point along a direction, its length a parameter, turned by an angle
+    /// that is a parameter: the moved line's point at that length less the
+    /// moved end decides `Zero` in each component by its form, with no
+    /// numeric decision. Red where a move or a read divides by the image's
+    /// length: the root of that length does not fold to one, since the
+    /// symbolic tier does not know a frame's axes orthonormal.
+    #[test]
+    fn a_moved_lines_end_is_its_moved_vertex_as_a_form() {
+        use crate::predicate::{Band, Decide, Sign};
+        use crate::sym::with_session_rules;
+        use crate::{ParamSymbol, Sym, SymRules};
+        type S = Sym<Interval>;
+        let budget = crate::SymBudget {
+            max_terms: 512,
+            max_degree: 16,
+        };
+        let (signs, count) = with_session_rules(budget, SymRules::shipped(), || {
+            let lit = |x: f64| S::from_f64(x);
+            let param = |name, lo, hi| {
+                S::param(
+                    ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(lo, hi),
+                )
+            };
+            let (length, angle) = (param("length", 1.9, 2.1), param("angle", 0.6, 0.7));
+            let p = Point3::new(lit(0.3), lit(-1.2), lit(0.8));
+            let d = UnitVec3::along(Vec3::new(lit(1.0), lit(2.0), lit(-0.5)));
+            let axis = UnitVec3::along(Vec3::new(lit(0.2), lit(-0.3), lit(1.0)));
+            let turn = RigidMotion::rotation(axis, angle).unwrap();
+            let on = turn.transform_point(p) + turn.turn(d).get() * length;
+            let off = on - turn.transform_point(p + d.get() * length);
+            let band = Band::linear(crate::Tol::witness()).unwrap();
+            [off.x, off.y, off.z].map(|m| m.sign_within(band).map(|s| s.sign).ok())
+        });
+        assert_eq!(signs, [Some(Sign::Zero); 3], "{count:?}");
+        assert_eq!(count.numeric, 0, "{count:?}");
     }
 
     /// **A direction's lift, per target**: at `Interval` it encloses the

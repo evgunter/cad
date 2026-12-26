@@ -59,6 +59,6 @@ impl<T: Real> Reflection<T> {
     /// through a rotation.
     #[must_use]
     pub fn turn(&self, direction: UnitVec3<T>) -> UnitVec3<T> {
-        UnitVec3::image(self.map.linear * direction.get())
+        super::rigid_motion::image_of(&self.map.linear, direction)
     }
 }

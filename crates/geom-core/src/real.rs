@@ -263,6 +263,37 @@ pub(crate) fn plain_unit_along<T: Real>([x, y, z]: [T; 3]) -> [T; 3] {
     [d.x, d.y, d.z]
 }
 
+/// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
+/// over its length ([`plain_unit_along`]), taken again where that brings
+/// the length nearer one by at least a float's spacing at 1: where `1 + d`
+/// falls, `d = |v·v − 1|`. It is the rule a stated frame's axes are
+/// corrected by, on one column. What falls is a float at that spacing, so
+/// the corrections end; and what is stored is its own answer, so a
+/// direction written and read again keeps every bit. A plain quotient
+/// does not: about a third of drawn directions move under a second one,
+/// and some go back and forth between two vectors for ever.
+///
+/// It picks between stored forms of one direction, and decides nothing.
+/// Poison whole where `v` has no direction: an infinite entry leaves the
+/// finite ones at zero.
+fn corrected_unit(v: [f64; 3]) -> [f64; 3] {
+    let off = |[x, y, z]: [f64; 3]| 1.0 + (x * x + y * y + z * z - 1.0).abs();
+    let mut held = v;
+    let mut held_off = off(held);
+    while held_off != 1.0 {
+        let next = plain_unit_along(held);
+        if (next[0] + next[1] + next[2]).is_nan() {
+            return [f64::NAN; 3];
+        }
+        let next_off = off(next);
+        if next_off >= held_off {
+            break;
+        }
+        (held, held_off) = (next, next_off);
+    }
+    held
+}
+
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
 /// the reading a scalar falls back to where its posed one
 /// ([`Real::difference_dot`]) does not apply.
@@ -1054,7 +1085,7 @@ pub trait Real:
     /// **The unit vector nearest `v`, which is a unit vector over the
     /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
     /// another length over the reals has no reading here. At a value scalar
-    /// `v` over its length; at an enclosure `v` itself; at a scalar that
+    /// [`Real::unit_along`]'s answer; at an enclosure `v` itself; at a scalar that
     /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
     /// form. There is no default, as for [`Real::difference_dot`].
     #[must_use]
@@ -1062,8 +1093,10 @@ pub trait Real:
 
     /// **The unit vector along `v`**, `v/|v|` of a `v` of any length:
     /// how a direction is made ([`UnitVec3::along`](crate::UnitVec3::along)).
-    /// At a value scalar the plain quotient, read at an exact power of two
-    /// that keeps the squares in the format. At an enclosure each
+    /// At a value scalar the quotient, read at an exact power of two
+    /// that keeps the squares in the format and taken again only while
+    /// that brings the length nearer one, so the answer's own answer is
+    /// itself, bit for bit. At an enclosure each
     /// component's own range over the box: `x/√(x² + q)`, `q` the other
     /// two's squares, rises with `x` and is monotone in `q`, so its two
     /// ends stand at two corners, where the plain quotient would count the
@@ -3553,21 +3586,15 @@ impl Real for f64 {
         ]
     }
 
-    /// `v` over its length.
+    /// [`Real::unit_along`]'s answer.
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
-        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        v.map(|x| x / n)
+        Self::unit_along(v)
     }
 
-    /// The plain quotient, poison whole where one entry is: an infinite
-    /// entry leaves the finite ones at zero.
+    /// The quotient, corrected while that brings its length nearer one
+    /// ([`corrected_unit`]).
     fn unit_along(v: [Self; 3]) -> [Self; 3] {
-        let u = plain_unit_along(v);
-        if (u[0] + u[1] + u[2]).is_nan() {
-            [f64::NAN; 3]
-        } else {
-            u
-        }
+        corrected_unit(v)
     }
 
     /// The double-double reading where it already holds the belly
