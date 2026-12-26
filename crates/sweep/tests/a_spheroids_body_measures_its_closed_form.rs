@@ -113,11 +113,6 @@ fn each_body<T: Decide + AtRestPolicy + Bounds>(
 fn a_spheroids_body_is_enclosed_with_its_closed_form() {
     each_body::<Interval>(|name, _, (lo, hi), want, _| {
         let ulps = 4.0 * f64::EPSILON * want;
-        println!(
-            "I {name}: out {:e} wide {:e}",
-            (lo - want).max(want - hi) / want,
-            (hi - lo) / want
-        );
         assert!(
             lo - ulps <= want && want <= hi + ulps,
             "{name}: [{lo}, {hi}] against {want}"
@@ -128,13 +123,17 @@ fn a_spheroids_body_is_enclosed_with_its_closed_form() {
 
 /// **At `f64` every body's volume is its closed form's**, and the area of
 /// the whole spheroid the oracle's. This is a number and no enclosure: a
-/// closed form's ends at `f64` are the one value, which rounds.
+/// closed form's ends at `f64` are the one value, which rounds: it is held to
+/// what an ulp of a coordinate at the body's place moves the boundary of a
+/// body of its size by.
 #[test]
 fn a_spheroids_body_measures_its_closed_form() {
     each_body::<f64>(|name, ratio, (value, _), want, surface| {
-        println!("F {name}: {:e}", (value - want).abs() / want);
+        let size = ratio.max(1.0);
+        let reach = size + if name.ends_with("moved") { 640.0 } else { 0.0 };
+        let miss = (value - want).abs();
         assert!(
-            (value - want).abs() <= 2e-14 * want,
+            miss <= f64::EPSILON * reach * size,
             "{name}: {value} against {want}"
         );
         // The oracle's areas of the two slenderest, whole
@@ -146,7 +145,6 @@ fn a_spheroids_body_measures_its_closed_form() {
         };
         if name.starts_with("whole") {
             let miss = (surface - TAU * area).abs() / (TAU * area);
-            println!("A {name}: {miss:e}");
             assert!(miss <= 2e-14, "{name}: the area is {miss} off");
         }
     });
