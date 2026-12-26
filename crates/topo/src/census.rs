@@ -12603,6 +12603,12 @@ mod stand_clear_rows;
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
 mod undecided_pair_rows;
+#[cfg(test)]
+mod review_oracle;
+#[cfg(test)]
+mod review_scenes;
+#[cfg(test)]
+mod review_delta;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
