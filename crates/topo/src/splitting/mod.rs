@@ -72,7 +72,6 @@ mod lens_rest_rows;
 pub mod levers;
 pub(crate) mod neighborhood;
 pub use classify::SplitClassifyRead;
-pub use finish::SplitFinishRead;
 pub use join::SplitJoinRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use levers::SplitLeverRead;
@@ -312,6 +311,18 @@ pub enum PlaneSide {
     On,
     /// Definitely on the positive side.
     Above,
+}
+
+impl geom_core::k_stats::Answer for PlaneSide {
+    /// The sign [`PlaneSide::of_sign`] reads it from.
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Below => geom_core::Sign::Negative,
+            Self::On => geom_core::Sign::Zero,
+            Self::Above => geom_core::Sign::Positive,
+        }
+        .says()
+    }
 }
 
 impl PlaneSide {
@@ -940,6 +951,7 @@ impl SplitReduceError {
                     geom::SurfaceKind::Approx => "an approximated spline face",
                     geom::SurfaceKind::Cone => "a cone face",
                     geom::SurfaceKind::Sphere => "a sphere face",
+                    geom::SurfaceKind::Spheroid => "a spheroid face",
                     geom::SurfaceKind::Torus => "a torus face",
                     geom::SurfaceKind::Spindle => "a spindle face",
                     geom::SurfaceKind::Plane => "a plane face",
@@ -1600,7 +1612,7 @@ where
         let Some(body) = part else {
             return Ok((finish::SplitPart::Empty, crate::MadeRead::default()));
         };
-        let made = crate::Made::of(pieces, &lineage, &body, rows);
+        let made = crate::Made::of(pieces, &lineage, &body, rows, crate::AddedMaterial::Nothing);
         let built = crate::Built::of(body).recording(records).recording(minted);
         <F::Scalar as crate::props::AtRestPolicy>::finish_made(built, &made, tol)
             .map(|crate::FinishedMade { body, read }| (finish::SplitPart::Body(body), read))

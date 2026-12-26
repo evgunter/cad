@@ -7068,14 +7068,19 @@ pub(super) mod tests {
             .map(|t| (pa.x + t * (pb.x - pa.x), pa.y + t * (pb.y - pa.y)))
             .map(|(x, y)| (x.atan2(y) / sin_alpha, x.hypot(y)))
             .collect();
+        assert!(samples.is_sorted_by(|p, q| p.0 <= q.0));
         // A quarter of a step, whatever the lane ships: the row is about
         // which plane the box is read in.
         let c = 0.25;
         let step = (0.11, 0.03);
         let holds = |n: &Node, grow: f64| {
             let half = (c * step.0 * grow, c * step.1 * grow);
-            samples
+            // The samples run in order of `u`: those a step either side of the
+            // rectangle hold every one in it.
+            let from = samples.partition_point(|&(u, _)| u < n.u - step.0);
+            samples[from..]
                 .iter()
+                .take_while(|&&(u, _)| u <= n.u + step.0)
                 .any(|&(u, v)| (u - n.u).abs() <= half.0 && (v - n.v).abs() <= half.1)
         };
         let (mut met, mut bowed) = (0, 0);

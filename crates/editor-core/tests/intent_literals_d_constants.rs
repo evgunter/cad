@@ -184,7 +184,7 @@ fn revolved(doc: ProfileDoc, angle: Formula) -> (ProfileDoc, RecipeNodeId) {
 fn theorems(
     run: impl Fn() -> geom_core::Sym<Interval>,
 ) -> (
-    Option<Result<geom_core::predicate::Sign, geom_core::predicate::Indeterminate>>,
+    Option<Result<geom_core::predicate::Sign, geom_core::predicate::OpenSign>>,
     u64,
 ) {
     use geom_core::predicate::{Band, Decide};
@@ -492,7 +492,7 @@ fn a_snapshot_holding_a_float_literal_is_unreadable() {
     );
     let h = doc.var_named("h").unwrap();
     let text = save(&doc, Tol::witness()).unwrap();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
     body["snapshot"]["vars"][h.0.to_string()]["def"] = serde_json::json!({
         "Defined": { "Literal": { "value": 0.125, "dim": "Length", "unit": "m" } }
