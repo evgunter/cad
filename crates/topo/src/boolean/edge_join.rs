@@ -5650,7 +5650,7 @@ mod carried_apart {
 
     use geom::Curve3;
     use geom_core::spline::{KnotVector, Knots};
-    use geom_core::{Decide, Dual64, Dual64x4, Point3, Real, Size, TangentSlot, UnitVec3, Vec3};
+    use geom_core::{Decide, Dual64, Dual64x4, Point3, Size, TangentSlot, UnitVec3, Vec3};
 
     use super::carried_by_bits;
 

@@ -3145,7 +3145,7 @@ mod tests {
         let base = swaying();
         // Weight `j` and the third control point's `x`, at `at(value, rates)`,
         // a rate for each move.
-        fn moved<U: SpanLocate>(
+        fn moved<U: geom_core::spline::SpanLocate>(
             base: &NurbsCurve3<f64>,
             at: impl Fn(f64, [f64; 3]) -> U,
         ) -> NurbsCurve3<U> {

@@ -1,8 +1,7 @@
 //! **`Curve3::same_content` reads every value that states a carrier**:
 //! for each kind, the carrier is its own content, and a twin with any
 //! one stated value one ulp off is not. Two kinds are never one carrier,
-//! and a value that carries more than its constant (a derivative) is
-//! no answer, so not the same.
+//! and a dual answers as its values do.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

@@ -58,7 +58,7 @@
 //! not a bounded number is skipped (or, for a round carrier's enclosure,
 //! the whole segment stands in for it), and a dual reads no tangent for a
 //! candidate past the least. `Round::reach_from_axis` reads a
-//! point exactly on the axis as structure, by whether the scalar moves it.
+//! point exactly on the axis as structure, on its value at a dual.
 //! `link::tests::the_link_decides_only_through_its_doors` holds the signs
 //! to the doors by reading this file's source, the census's touch
 //! analysis beside it, the boolean's gathering of its cone, and the
@@ -7612,7 +7612,7 @@ mod tests {
     ///   `Round::lowest_on` (the same skip, the whole segment standing in
     ///   where an enclosure has no bounded least, and a point scalar then
     ///   reading its ends), two in `Round::reach_from_axis`
-    ///   (a point exactly on the axis, and whether the scalar moves it),
+    ///   (a point exactly on the axis by its number, and by its literal),
     ///   two in `either` (a hull where the scalar holds one), one in
     ///   `Distance::clearance` (a segment whose length may be zero), and
     ///   two in `Distance::of_dirs` (a lesser reach exactly zero, and one
