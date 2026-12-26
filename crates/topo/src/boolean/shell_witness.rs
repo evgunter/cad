@@ -81,17 +81,15 @@
 //! orientations, no partner covered back — the boolean refuses
 //! [`BooleanError::CoincidentShell`].
 //!
-//! A shell whose faces off the other boundary are all curved reaches
-//! the `On` question too, since the ladder takes an interior witness on
-//! a planar face only: on a curved face its witnesses are the face's
-//! vertices and its edges' midpoints. Such a shell reads `On` where each
-//! of its faces is settled one carrier with a face of the other (by the
-//! glue door's margin, a declaration or the recipe) and every one of
-//! those witnesses lies on the other's boundary. Two faces on one
-//! carrier whose patches differ read `On` only where their edges
-//! coincide as well; where an edge of one leaves the other solid's
-//! boundary, its midpoint sides the shell. Any other such shell refuses
-//! typed.
+//! A shell may reach the `On` question with a face off the other
+//! boundary: one that offers no interior witness, or whose one lies on
+//! that boundary or could not be read against it ([`crate::stands`],
+//! rungs 3 and 4). Such a shell reads `On` where each of its faces is
+//! settled one carrier with a face of the other (by the glue door's
+//! margin, a declaration or the recipe). Two faces on one carrier whose
+//! patches differ read `On` only where their edges coincide as well;
+//! where an edge of one leaves the other solid's boundary, its midpoint
+//! sides the shell. Any other such shell refuses typed.
 
 use geom_core::k_stats;
 use geom_core::{Band, Decide, Tol};
@@ -124,10 +122,11 @@ pub(super) enum Against {
     /// Off it, on this side: a witness of the complex reads it.
     Off(Strict),
     /// No witness found a side, and none was refused. Each point the
-    /// complex offers lies on the boundary; it may offer none (a closed
-    /// curved face), or a face of it none (a curved one, or a flat one where
-    /// no point tried is certified in it: [`crate::stands`]). A point tried
-    /// and left undecided is said beside the answer ([`complex_side`]). So it
+    /// complex offers lies on the boundary; a face of it may offer none of
+    /// its inside, where no point tried is certified in it
+    /// ([`crate::stands`]). A point tried and left undecided, or a curved
+    /// face's that was refused, is said beside the answer
+    /// ([`complex_side`]). So it
     /// is no claim that the complex lies on the boundary: a caller that needs
     /// that asks it ([`on_verdict`]).
     NoSide,

@@ -4319,6 +4319,39 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
             .map(RoleLane::Decided)
             .ok_or(desync("every chord arc separates a loose scaffolding pair"));
     }
+    // Halves either side of the segment's own edge, `x → edge → y`: the
+    // joiner mints one chord in either order — the first in `(x, y)`,
+    // the second in `(y, x)`, whose first the adjacency skip drops — so
+    // the order moves nothing, and the run, the edge closed by its
+    // copy, is a sliver no winding orients. That is read off the
+    // joiner's own plans, not assumed: the two orders must mint the one
+    // same site, or the match is refused, and the run the minted
+    // chord's `mef` walls off must rank [`Capture::Clean`].
+    for (x, y) in [(ea, ra), (ra, ea)] {
+        let sites = |order| {
+            JoinPlan::of(body, order, SegmentEdge::Locus(segment), band)
+                .map(|plan| plan.sites())
+                .map_err(BooleanError::from)
+        };
+        let across = match (sites((x, y))?, sites((y, x))?) {
+            ((Some(a), None), (None, Some(b))) if a == b => true,
+            ((Some(_), None), _) | (_, (None, Some(_))) => {
+                return Err(desync(
+                    "the two role orders of a match across its segment's edge mint different \
+                     chords",
+                ));
+            }
+            _ => false,
+        };
+        if across {
+            return match capture_rank(body, (x, y), loose)? {
+                Capture::Clean => Ok(RoleLane::Decided((x, y))),
+                Capture::RingHeld | Capture::Separates => Err(desync(
+                    "a match across its segment's edge separates a loose scaffolding pair",
+                )),
+            };
+        }
+    }
     // Ring lane: decided by the run's winding. A planar, sphere, cone or
     // torus face's run is closed by the segment's curve, so it waits on
     // that curve ([`RoleLane::resolve`]), and so does a carried chord's
@@ -4328,7 +4361,8 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     // that the chord will be trimmed to, decided here, before the curve is
     // computed in the order it decides. An along-edge
     // segment reads no section: a curved face there refuses typed,
-    // before any chord is computed.
+    // before any chord is computed. It is asked past the halves above,
+    // whose order no winding orients, on a curved face as on a plane.
     enum RingFace<T: geom_core::Real> {
         Plane(Vec3<T>),
         Wall((Point3<T>, UnitVec3<T>)),
@@ -4373,39 +4407,6 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
             }
         },
     };
-    // Halves either side of the segment's own edge, `x → edge → y`: the
-    // joiner mints one chord in either order — the first in `(x, y)`,
-    // the second in `(y, x)`, whose first the adjacency skip drops — so
-    // the order moves nothing, and the run, the edge closed by its
-    // copy, is a sliver no winding orients. That is read off the
-    // joiner's own plans, not assumed: the two orders must mint the one
-    // same site, or the match is refused, and the run the minted
-    // chord's `mef` walls off must rank [`Capture::Clean`].
-    for (x, y) in [(ea, ra), (ra, ea)] {
-        let sites = |order| {
-            JoinPlan::of(body, order, SegmentEdge::Locus(segment), band)
-                .map(|plan| plan.sites())
-                .map_err(BooleanError::from)
-        };
-        let across = match (sites((x, y))?, sites((y, x))?) {
-            ((Some(a), None), (None, Some(b))) if a == b => true,
-            ((Some(_), None), _) | (_, (None, Some(_))) => {
-                return Err(desync(
-                    "the two role orders of a match across its segment's edge mint different \
-                     chords",
-                ));
-            }
-            _ => false,
-        };
-        if across {
-            return match capture_rank(body, (x, y), loose)? {
-                Capture::Clean => Ok(RoleLane::Decided((x, y))),
-                Capture::RingHeld | Capture::Separates => Err(desync(
-                    "a match across its segment's edge separates a loose scaffolding pair",
-                )),
-            };
-        }
-    }
     match ring {
         RingFace::Plane(normal) => Ok(RoleLane::Ring { face, normal }),
         RingFace::Quadric => Ok(RoleLane::QuadricRing { face }),
@@ -5959,13 +5960,10 @@ impl HoldingUnread {
 /// [`JoinError::SectionLoopUndecided`]: every witness of both
 /// loops' regions read the other boundary or too near it, and no chord
 /// read a germ ([`seam_germ_side`]). A crossing's two flanks can both do
-/// that only where no region face offers an interior witness off it.
-/// One such face is curved
-/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
-/// Another is planar, with an inward line from each edge's midpoint that
-/// meets no line or conic carrier beyond the band (`crate::stands`,
-/// rung 3), such as one whose nearest boundary there is a spline or a
-/// spiric.
+/// that only where no region face offers an interior witness off it: a
+/// planar one, say, whose nearest boundary along the inward line from each
+/// edge's midpoint is a spline or a spiric (`crate::stands`, rung 3), or a
+/// spline one too narrow for its chart's grid (rung 4).
 /// No in-band reading is named as the cause: it is about one point. A
 /// witness refused near a face the door cannot read is, as it is for a
 /// shell ([`super::shell_witness`]).

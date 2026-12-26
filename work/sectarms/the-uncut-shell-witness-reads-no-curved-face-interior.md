@@ -4,7 +4,7 @@ kind: issue
 title: The uncut-shell witness reads no curved face's interior, so a shell whose vertices and edges all lie on the other boundary and whose other faces are curved refuses ShellWitnessExhausted
 status: open
 opened: 2026-10-01
-priority: P3
+priority: P1
 cost: M
 ---
 

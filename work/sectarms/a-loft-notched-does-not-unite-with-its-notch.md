@@ -56,7 +56,7 @@ the loft's volume, area, 6 faces, 12 edges and 8 vertices.
    the notch's and read no side. Its spline patch stands in the notch's mouth,
    off the notched body, but its corners and edges all lie on that body, and
    no witness is taken inside a curved face
-   (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+   (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 3. **The last edge of the rim, in the merge**, in `Body::plan_strut_prune`
    (`crates/topo/src/strut.rs`, `StrutRefusal::Curved`). Three of the four
    edges go, and the last has both ends free, which is pruned on a plane alone.

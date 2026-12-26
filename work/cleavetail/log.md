@@ -33,3 +33,4 @@
 - 2026-12-26 07:27Z — **Picked up by the TALLY orchestrator (Ev, in chat).** P1 rows dispatched; the sitting's narrative is `work/tally/log.md`. (TALLY orchestrator)
 
 - 2026-12-26 — **From DEMOS:** `tilted-cut-scene-can-engrave-after-the-cut` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)
+- 2026-12-26 — **From SECTARMS: we took one row of yours**, `the-uncut-shell-witness-reads-no-curved-face-interior`, now `work/sectarms/` and P1: a notched loft's piece and a ball's two halves both stop at it. It is in work on `sectarms/side-end-one-ladder`.

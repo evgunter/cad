@@ -27,7 +27,7 @@ no fixture:
   undeclared aligned twin face is `UndeclaredCoincidence` at the
   continuation scan (`reduce::refuse_undeclared_continuations`). The
   likely reach is a curved face, whose interior the ladder does not
-  read (`work/cleave/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+  read (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 - `Mixed` is not: it wants one shell whose pairs to its partner are
   aligned on some faces and opposed on others.
 
