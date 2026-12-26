@@ -20,8 +20,8 @@ use crate::common;
 use common::{session_insert, shape};
 use pncad::document::{Dimension, Doc, FreeVar, VarName};
 use pncad::document::{
-    DocEdit, Formula, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    SlotId, StepArg, StepId, apply,
+    DocEdit, Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, SlotId, StepArg, StepId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind, Verb};
@@ -133,17 +133,21 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
 }
 
 /// The held loops as the program a change the editor offers sends.
-fn lowered(held: &[Vec<HeldStep>]) -> Vec<LoopProgram<Formula>> {
+fn lowered(held: &[Vec<HeldStep>]) -> Vec<LoopEntry<Formula>> {
     held.iter()
         .map(|steps| HeldStep::program(steps).expect("a program's shape"))
         .collect()
 }
 
 /// Loops of steps lowered in `notation`, as an insert writes them.
-fn templated(loops: &[Vec<Step<f64>>], notation: Notation) -> Vec<LoopProgram<Formula>> {
+fn templated(loops: &[Vec<Step<f64>>], notation: Notation) -> Vec<LoopEntry<Formula>> {
     loops
         .iter()
-        .map(|steps| sketch::path_program(steps, notation, &|_, _| None).expect("finite numbers"))
+        .map(|steps| {
+            sketch::path_program(steps, notation, &|_, _| None)
+                .expect("finite numbers")
+                .into()
+        })
         .collect()
 }
 
@@ -214,7 +218,11 @@ fn with_profile(loops: &[Vec<Step<f64>>], notation: Notation) -> (DocSession, Re
     let mut session = session(Tol::witness());
     let loops = loops
         .iter()
-        .map(|loop_| sketch::path_program(loop_, notation, &|_, _| None).expect("a finite loop"))
+        .map(|loop_| {
+            sketch::path_program(loop_, notation, &|_, _| None)
+                .expect("a finite loop")
+                .into()
+        })
         .collect();
     let profile = session_insert(&mut session, SessionOp::AddProfile { loops });
     (session, profile)
@@ -230,11 +238,7 @@ fn program(session: &DocSession, node: RecipeNodeId) -> &ProfileProgram {
 
 /// The op the editor forms for `loops` over `node`'s committed
 /// program, every step kept where it is.
-fn edit_of(
-    session: &DocSession,
-    node: RecipeNodeId,
-    loops: Vec<LoopProgram<Formula>>,
-) -> SessionOp {
+fn edit_of(session: &DocSession, node: RecipeNodeId, loops: Vec<LoopEntry<Formula>>) -> SessionOp {
     let base = sketch::written_program(session.committed_doc(), program(session, node));
     SessionOp::EditSteps {
         node,
@@ -319,7 +323,7 @@ fn every_verb_the_editor_offers_loads_back_as_itself() {
         let program = editor_core::test_support::stored_program(
             &mut doc,
             &ProfileProgram {
-                loops: vec![shape(&[step])],
+                loops: vec![shape(&[step]).into()],
                 ids: Vec::new(),
                 on: None,
             },
@@ -544,14 +548,14 @@ fn a_kept_driven_argument_is_written_over_only_when_written_anew() {
         text: "side".to_owned(),
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
-    let committed = |session: &DocSession| -> Vec<LoopProgram<Formula>> {
+    let committed = |session: &DocSession| -> Vec<LoopEntry<Formula>> {
         program(session, profile)
             .loops
             .iter()
-            .map(LoopProgram::authored)
+            .map(LoopEntry::authored)
             .collect()
     };
-    let written = |loops: Vec<LoopProgram<Formula>>, slot: SlotId, value: f64| {
+    let written = |loops: Vec<LoopEntry<Formula>>, slot: SlotId, value: f64| {
         let mut probe = Node::Profile(ProfileProgram {
             loops,
             ids: Vec::new(),
@@ -736,7 +740,12 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let mut session = session(Tol::witness());
-    let profile = session_insert(&mut session, SessionOp::AddProfile { loops: vec![chain] });
+    let profile = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![chain.into()],
+        },
+    );
     let mut held = held(&session, profile);
     let to_x = |at| Step::LineToCoordinate {
         axis: CoordinateAxis::X,
@@ -773,7 +782,7 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         out.committed
     );
     let written = sketch::written_program(session.committed_doc(), program(&session, profile));
-    let LoopProgram::Chain(steps) = &written.loops[0] else {
+    let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &written.loops[0] else {
         panic!("a chain")
     };
     assert!(

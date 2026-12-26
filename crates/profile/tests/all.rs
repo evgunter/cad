@@ -232,6 +232,8 @@ mod review_s2_probe;
 mod review_s6_probe;
 #[path = "review_s8_probe.rs"]
 mod review_s8_probe;
+#[path = "round_leg.rs"]
+mod round_leg;
 #[path = "scalar_channels.rs"]
 mod scalar_channels;
 #[path = "scalar_channels_probe.rs"]
