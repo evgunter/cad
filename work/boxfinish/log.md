@@ -7566,3 +7566,19 @@ answers at `f64` at the least tolerance, against main.
   row was wrong and the kernel right. In the other a reference that was
   read in band stays open though the next one answers (PR 10991); that goes
   to ATTEMPTS.
+
+## 2026-12-26 (20:59Z)
+
+- **Merged**: PR 11728 (two reds of main in `sweep`).
+- **The ring stack's hold is off.** The shelled lip is a union, the stack
+  mints its cells in another order, and the shell names the first edge that
+  it meets: same body, same four edges, same cause at each. The row takes
+  either cause, and a P3 row goes to SHELL. The re-read of PR 11263 raised
+  no MAJOR. The three land together after PR 11693, which is under review.
+- **PR 11208** is reviewed, with no MAJOR. Its fixes are with the lane.
+- **PR 11730** (new): a touch is one question whose record is its answer. A
+  fillet of 0.5 m on a corner of 45° certifies at ± 1e-2, where main stops
+  at ± 2e-5. Under review.
+- **PR 11677** meets CIW's `decide_apart` (PR 11703): its rule for when a
+  refusal is final has to know the new kind of question, for which zero and
+  negative are one answer.
