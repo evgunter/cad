@@ -3,7 +3,8 @@ import glob, os, re, sys
 import numpy as np
 
 HZ = 2.1  # ticks of the counter in a nanosecond; each log's Z line says it too
-LEAF = ['decide', 'spline', 'coeff', 'ival', 'sym', 'alloc', 'hit', 'miss', 'bytes']
+LEAF = ['decide', 'spline', 'coeff', 'ival', 'sym', 'alloc', 'hit', 'miss', 'bytes',
+        'isum', 'iprod', 'iquot', 'itrig']  # the last four from a `step_ops` build
 
 
 class Q:
@@ -33,9 +34,9 @@ def load(dir):
                 q.cap, q.spent, q.end = int(p[6]), int(p[7]), p[8]
                 q.ns, q.child, q.counted = (int(x) / HZ for x in p[9:12])
                 q.w = int(p[12])
-                q.leaf = dict(zip(LEAF, map(int, p[13:22])))
+                q.leaf = dict(zip(LEAF, map(int, p[13:-1])))
                 q.attrs = dict((k, int(v)) for k, v in
-                               (a.split('=') for a in p[22].split(';') if a))
+                               (a.split('=') for a in p[-1].split(';') if a))
                 q.test, q.file = test, f
                 out.append(q)
             elif p[0] == 'S':

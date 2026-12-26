@@ -12,6 +12,8 @@ use crate::round::{add_hi, add_lo, div_hi, div_lo, mul_hi, mul_lo, sub_hi, sub_l
 impl Add for DInterval {
     type Output = Self;
     fn add(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(0);
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }
@@ -23,6 +25,8 @@ impl Add for DInterval {
 impl Sub for DInterval {
     type Output = Self;
     fn sub(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(0);
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }
@@ -50,6 +54,8 @@ impl Mul for DInterval {
     /// either operand is a one-signed non-point interval
     /// ([`DInterval::signed_corners`]), bit for bit the fold.
     fn mul(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(1);
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }
@@ -163,6 +169,8 @@ impl DInterval {
     /// product everywhere else.
     #[must_use]
     pub fn scale_pow2(self, k: f64) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(1);
         self * Self::point(k)
     }
 }
@@ -211,6 +219,8 @@ impl DInterval {
     ///   `5e-324`, a bare selection's `0`).
     #[must_use]
     pub fn mul_nonneg(self, w: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(1);
         if Self::propagate2(&self, &w).is_some() || w.lo < 0.0 || w.lo == w.hi || self.lo == self.hi
         {
             return self * w;
@@ -316,6 +326,8 @@ impl Div for DInterval {
     /// A divisor touching zero is a domain violation: decoration drops to
     /// `Trv`; a divisor identically `[0,0]` yields Empty.
     fn div(self, rhs: Self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(2);
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }

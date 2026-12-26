@@ -139,6 +139,20 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+#[cfg(step_ops)]
+pub mod steps {
+    //! Scratch, never merged: operations by kind, for the step log.
+    use std::cell::Cell;
+    thread_local! {
+        /// Sums and differences; products; quotients and roots; the rest.
+        pub static OPS: [Cell<u64>; 4] = const { [const { Cell::new(0) }; 4] };
+    }
+    #[inline]
+    pub(crate) fn op(k: usize) {
+        let _ = OPS.try_with(|c| c[k].set(c[k].get().wrapping_add(1)));
+    }
+}
+
 mod algebraic;
 mod arith;
 mod consts;

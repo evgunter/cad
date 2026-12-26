@@ -33,7 +33,10 @@ pub const HIT: usize = 6;
 pub const MISS: usize = 7;
 /// Bytes allocated (with `--cfg step_ops`).
 pub const BYTES: usize = 8;
-pub const LEAVES: usize = 9;
+/// Interval operations by kind (`--cfg step_ops`): sums, products, quotients
+/// and roots, transcendentals. [`IVAL`] is their sum.
+pub const KINDS: usize = 9;
+pub const LEAVES: usize = 13;
 
 thread_local! {
     static LEAF: [Cell<u64>; LEAVES] = const { [const { Cell::new(0) }; LEAVES] };
@@ -43,10 +46,20 @@ thread_local! {
 /// Adds `n` to a leaf counter.
 #[inline]
 pub fn leaf(k: usize, n: usize) {
+    #[cfg(not(step_none))]
     let _ = LEAF.try_with(|c| c[k].set(c[k].get().wrapping_add(n as u64)));
 }
 
 fn leaves() -> [u64; LEAVES] {
+    #[cfg(step_ops)]
+    interval_transcendentals::steps::OPS.with(|ops| {
+        LEAF.with(|c| {
+            for (i, k) in ops.iter().enumerate() {
+                c[KINDS + i].set(k.get());
+            }
+            c[IVAL].set(ops.iter().map(Cell::get).sum());
+        });
+    });
     LEAF.with(|c| std::array::from_fn(|i| c[i].get()))
 }
 

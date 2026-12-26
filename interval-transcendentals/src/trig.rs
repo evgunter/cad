@@ -92,11 +92,15 @@ impl DInterval {
     /// Enclosure of `sin` over the interval: maxima on the grid
     /// `π/2 + 2πk`, minima on `−π/2 + 2πk`.
     pub fn sin(self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(3);
         self.sinusoid(libm::sin, Grid::SinMax, Grid::SinMin)
     }
 
     /// Enclosure of `cos`: maxima on the grid `2πk`, minima on `π + 2πk`.
     pub fn cos(self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(3);
         self.sinusoid(libm::cos, Grid::CosMax, Grid::CosMin)
     }
 
@@ -114,6 +118,8 @@ impl DInterval {
     /// longer be proven. A proven pole-free interval is a monotone
     /// branch: padded endpoint values, decoration up to `Com`.
     pub fn tan(self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(3);
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }

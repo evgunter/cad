@@ -60,6 +60,7 @@ budget = ["pncad/budget"]
 # so the entry is gone rather than commented.
 [dependencies]
 pncad = { path = "../../crates/pncad" }
+geom-core = { path = "../../crates/geom-core" }
 
 # The budget meter's consumer half: the CSV schema and the
 # counterfactual arithmetic the `tess-budget` mode writes. Not gated

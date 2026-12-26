@@ -33,13 +33,19 @@ fn a_twisted_loft_is_shelled() {
     );
 }
 
-/// The wall's fit alone, over what is asked of it.
+/// The wall's fit alone, over what is asked of it: the angles and the
+/// distances of the environment's lists, else all.
 #[test]
 fn a_twisted_wall_is_fitted() {
-    for theta in [0.05, 0.3, 0.6, 1.2] {
+    let list = |name: &str, or: &[f64]| {
+        std::env::var(name).map_or(or.to_vec(), |s| {
+            s.split(',').map(|x| x.parse().unwrap()).collect()
+        })
+    };
+    for theta in list("STEP_THETAS", &[0.05, 0.3, 0.6, 1.2]) {
         let walls = nurbs_walls(&twisted_lofted(theta).body.into_body());
-        for d in [0.01, 0.05, 0.2] {
-            for tolerance in [1e-6, 1e-8, 1e-9, 1e-10] {
+        for d in list("STEP_DS", &[0.01, 0.05, 0.2]) {
+            for tolerance in list("STEP_EPS", &[1e-6, 1e-8, 1e-9, 1e-10]) {
                 let _ = geom_brep::offset_fit::fit_offset_at(
                     &walls[0].1,
                     d,

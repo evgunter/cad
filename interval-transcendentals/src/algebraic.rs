@@ -15,6 +15,8 @@ impl DInterval {
     /// suffices (Lemma P1); endpoints that are provably exact squares
     /// (FMA witness, or zero) take no pad at all.
     pub fn sqrt(self) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(2);
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }
@@ -44,6 +46,8 @@ impl DInterval {
     /// - `n < 0`: reciprocal of the positive power (division supplies the
     ///   pole semantics: `Trv` + unbounded when 0 is inside).
     pub fn powi(self, n: i32) -> Self {
+        #[cfg(step_ops)]
+        crate::steps::op(2);
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }

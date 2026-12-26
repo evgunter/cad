@@ -807,6 +807,8 @@ fn run_stop(
     dumps: &mut Vec<uvdump::FaceDump>,
     tol: Tol,
 ) {
+    // Scratch: what was asked since the last such mark was this scene's.
+    drop(geom_core::steplog::scene(&format!("scene:{}", stop.name)));
     println!("\n== {} ==", stop.name);
     println!("   {}", stop.story);
     println!("   built by: {}", stop.ops);
