@@ -116,11 +116,10 @@ fn nearest(on: &Surface<f64>, p: Point3<f64>) -> f64 {
 const RATIOS: [f64; 5] = [1.0, 1.3, 3.0, 10.0, 40.0];
 
 /// **The certificate's bound holds of the wall, and is tight on it**: over
-/// walls of any size and pose and curves that stray by up to a tenth of the
-/// section's lesser semi-axis, the image's point on the wall is never farther
-/// from the curve than the incidence read, and the reading is no more than a
-/// quarter over the farthest, once its parts are small beside the section's
-/// bends.
+/// walls of any size and pose and curves that stray by up to the section's
+/// sharpest bend, the image's point on the wall is never farther from the curve
+/// than the incidence read, and the reading is no more than a quarter over the
+/// farthest.
 ///
 /// Mutants: the parts' miss kept at the round image's fails the second half,
 /// ten times over at 10 to 1; every part's share read as the ratio of the
@@ -135,7 +134,7 @@ fn the_incidence_read_bounds_the_wall_and_is_tight() {
         let on = wall(&mut g, size, ratio);
         let turn = g.range(0.05, 0.5) * if g.below(2) == 0 { 1.0 } else { -1.0 };
         let from = g.range(-TAU, TAU);
-        let off = size * 10_f64.powf(g.range(-6.0, -1.0));
+        let off = parts(&on).1.sharpest() * 10_f64.powf(g.range(-6.0, 0.0));
         let curve = along(&mut g, &on, (from, turn), off);
         let (image, read, whole) = incidence(&curve, &on, 64);
         let far = (0..=2048)
@@ -164,7 +163,7 @@ fn a_section_written_as_a_spline_is_its_closed_form() {
     let mut g = fuzz::start("pcurve_cache::stretched_net::section");
     for case in 0..fuzz::scaled(40) {
         let ratio = RATIOS[g.below(5)];
-        let on = wall(&mut g, g_size(case), ratio);
+        let on = wall(&mut g, longer(case) / ratio, ratio);
         let (frame, section) = parts(&on);
         let (a, b) = (section.semi_u(), section.semi_v());
         let (rise, lean) = (g.range(-1.0, 1.0) * a, g.range(-1.0, 1.0) * b);
@@ -195,8 +194,9 @@ fn a_section_written_as_a_spline_is_its_closed_form() {
     }
 }
 
-/// The sizes of [`a_section_written_as_a_spline_is_its_closed_form`]'s walls.
-fn g_size(case: usize) -> f64 {
+/// The longer semi-axes of [`a_section_written_as_a_spline_is_its_closed_form`]'s
+/// walls: at the least tolerance a longer one rounds past the band.
+fn longer(case: usize) -> f64 {
     [0.03, 1.0, 20.0][case % 3]
 }
 
