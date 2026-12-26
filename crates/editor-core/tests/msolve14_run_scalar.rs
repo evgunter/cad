@@ -950,6 +950,11 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// the same. An evaluation's digest moves too, since it ranks ids of one
 /// ordinal by their digests.
 ///
+/// RE-PINNED when an overconstrained fault came to carry the one mate
+/// that says what its mates say: the corpus's one such bundle has none,
+/// so its `Debug` gains `finer: None`. With that text struck out, the old
+/// pin holds at each of the three ε.
+///
 /// RE-PINNED when an instance came to mark every name of its copy: the
 /// marks are fed, and an edit that writes one moves the ids after it. All
 /// that the digest feeds, the evaluations' own feed too, was dumped on both
@@ -2465,7 +2470,12 @@ fn a_part_instancing_document_is_admitted_to_the_range_search() {
 /// *Red where* a point scalar takes a shortcut an enclosure cannot:
 /// bit-equal planes on one chart, bit-equal trims as one region, a
 /// carrier read at a span's end, or a reach placed at its own point
-/// decided at one bound.
+/// decided at one bound. Of what the region door reads for a pair at rest,
+/// the record holds the answer alone
+/// (`topo::CensusRead::RestsOverArea`), so a shortcut within the door shows
+/// here only where it moves that answer. `topo`'s
+/// `two_copies_of_a_planar_face_log_alike_over_a_box` holds the door's own
+/// readings to one log.
 #[test]
 fn a_gathers_finish_logs_alike_over_a_box() {
     let b = bolted("msolve14-lanes");
@@ -2493,8 +2503,9 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     assert!(
         witness
             .iter()
-            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.erased()),
-        "the census reads a declared pair"
+            .any(|v| v.predicate == topo::CensusRead::RestsOverArea.erased()
+                && v.sign == geom_core::Sign::Positive),
+        "the census finds a pair at rest over an area"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);
     let leaf = crate::fixture::in_session(|| finished!(Boxed, &boxed));

@@ -530,7 +530,7 @@ fn a_carried_level_says_the_parts_labels_where_the_outer_document_holds_its_ids(
     let (inner, _) = overconstrained(&store, cube, cube_body, "speak-c-inner", "inner top");
     let inner = fixture::assemble_world_copies(inner);
     let inner_ref = store.insert(inner.clone(), Tol::witness());
-    let (outer, [held, _added]) =
+    let (outer, [held, added]) =
         overconstrained(&store, cube, cube_body, "speak-c-outer", "outer top");
     let outer = fixture::assemble_world_copies(outer);
     assert_eq!(
@@ -555,6 +555,8 @@ fn a_carried_level_says_the_parts_labels_where_the_outer_document_holds_its_ids(
                 .split_once(" fixes an equation ")
                 .expect("the pair's sentence")
                 .1
+                .replace(&held.id.to_string(), "1")
+                .replace(&added.id.to_string(), "5")
         ),
         "the outer placement's own failure speaks the constraints it holds, and names itself \
          once"

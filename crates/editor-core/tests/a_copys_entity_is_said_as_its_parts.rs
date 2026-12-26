@@ -1,7 +1,6 @@
 //! **An entity of an instance's copy is said as the part's, on the
-//! copy**: a name is read where it is held
-//! ([`editor_core::Doc::spelled_at`]), and goes on in the part's own
-//! document where that is at hand. A part and its host mint the same ids
+//! copy**: what stands under the instance's mark goes on in the part's own
+//! document, where that is at hand. A part and its host mint the same ids
 //! where their first edits are alike, so no id answers whose a name is.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

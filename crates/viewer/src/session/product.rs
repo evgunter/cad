@@ -325,7 +325,7 @@ impl Door {
                 None => Self::IntoWorld { placement, copy },
             });
         }
-        super::placeable(doc, &Operand::Var(body))?;
+        super::repeatable(doc, &Operand::Var(body))?;
         Ok(Self::Place(body))
     }
 
