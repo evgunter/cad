@@ -1874,6 +1874,12 @@ FAMILIES: dict[str, str] = {
     # which the table keeps unique, so every door answers; what Python
     # cannot hold is the IDENTITY a rename will keep, and that is the
     # unit's PR 3 (readers read ids, the `Var` handle of spec row 13).
+    "B-FACE-LOOP": (
+        "a profile drawn on a face may hold that face's outline or one of its "
+        "holes, and no Python door writes such a loop "
+        "(work/pydoor/a-faces-loop-has-no-python-spelling.md). Its refusals "
+        "cross, as `inner_kind`."
+    ),
     "B-VAR-ID": (
         "a variable's minted identity in Python — `VarId`, its `VarKind`, "
         "its `VarDef`, the `Var` entry and the `VarRef` a door takes. "
@@ -3319,6 +3325,11 @@ NOT_BOUND = {
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
     "LoopEntry": INTERIOR,
+    # A loop of the face a profile is drawn on, and which one a refusal
+    # says it is. No Python door writes one yet
+    # (`work/pydoor/a-faces-loop-has-no-python-spelling.md`).
+    "FaceLoop": f"{GAP}: B-FACE-LOOP the outline or a hole of the face a profile is drawn on",
+    "FaceLoopKind": f"{GAP}: B-FACE-LOOP which of the two a refusal is about",
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
