@@ -713,3 +713,6 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The debug panic of PR 11053 hides no wrong body.** With that one assertion taken out of main 816dc7d28a3, a pipe, a cup, a cone and a rod less a round pin have the volume of a quadrature within 2e-7, at every seam. So its two rows are P1; the ladders lane has the cure since 00:23Z (its queue had gone unread since 20:57Z), and the assertion alone may land first. Whether the same rung is read rightly over a box of parameters is still open.
 - **PR 11268, the ladders' group 3 in the census, is out for its one full review**, frozen at ace478667e4. Group 4's plan is approved, in three PRs, after PR 11125.
+2026-12-25, 23:45Z (from BOXFINISH)
+
+- **The cross pin's panic is the assertion's own fault, and P1**: a build without debug assertions builds all four poses, with the right volumes. The reading is `MeetRead::Stretch`, a `k_stats::straddle` of two bounds on one number, which `over_a_box()` takes for a box of members. Poses as code, and a slow `sweep` row that shows it, are in `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading`.
