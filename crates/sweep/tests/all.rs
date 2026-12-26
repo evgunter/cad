@@ -318,6 +318,8 @@ mod a_rim_cut_in_two_on_a_turned_sphere;
 mod a_rim_in_a_face_beside_a_resting_ridge;
 #[path = "a_rim_notch_in_a_lofted_wall_holds_its_volume.rs"]
 mod a_rim_notch_in_a_lofted_wall_holds_its_volume;
+#[path = "a_rim_vertex_on_a_balls_meridian.rs"]
+mod a_rim_vertex_on_a_balls_meridian;
 #[path = "a_ring_on_a_cone_face.rs"]
 mod a_ring_on_a_cone_face;
 #[path = "a_ring_on_a_sphere_face.rs"]
