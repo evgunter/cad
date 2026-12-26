@@ -790,14 +790,15 @@ fn keyed() -> (ProfileDoc, Vec<VarId>) {
         Spell::One(member(xs.into(), &[2, 1])),
         Spell::One(member(v.into(), &[1, 2])),
         Spell::all(member(grid.into(), &[1])),
-        Spell::less(xs, vec![key(&[0, 2])]),
         Spell::less(xs, vec![key(&[2])]),
         Spell::One(member(u.into(), &[2])),
     ] {
         doc = insert(doc, listing(vec![entry])).0;
     }
-    for source in [u, v] {
-        doc = insert(doc, less_through(source, key(&[1]))).0;
+    // No list leaves out a member of `xs` by both its indices: taking one
+    // out of its binder would be refused for it.
+    for (source, at) in [(u, &[1][..]), (v, &[1]), (v, &[0, 2])] {
+        doc = insert(doc, less_through(source, key(at))).0;
     }
     let space = fixture::space(&doc, block);
     for read in [member(xs.into(), &[1, 0]), member(u.into(), &[0])] {
