@@ -1,47 +1,43 @@
 ---
 id: a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is
 kind: issue
-title: A sphere face read in a re-posed chart takes a boundary line as past a cell where any point of the line's hull is, and as the cell's side where the hull holds it
+title: A sphere face read in a re-posed chart takes a boundary line as the side of a cell that lies whole inside the line's hull, though its edge may run through the cell
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 cost: M
 ---
 
 ## Finding
 
 Found by ONEROUND's orchestrator (2026-12-23), reading the
-corner-readings unit's code (`oneround/corner-readings-cand` @
-`7f6ae9ded1`) against the rule it lands under
+corner-readings unit's code against the rule it lands under
 (`crates/geom-core/README.md`, "What an enclosure lets a reader claim").
 By reading only: no body is known to be read wrongly.
 
 A sphere face is also presented in a chart whose axis is turned to a
 circle of its boundary (`present_posed`, `crates/topo/src/injective.rs`).
 A boundary line there is a hull of what its edge's points read in that
-chart, and not an enclosure of one value. Two readers take a claim from
-it that is true of some of those values only:
+chart, and not an enclosure of one value.
 
-- `present_chart_in` puts the line in `outside` where its hull's FAR
-  bound is at or past the cell's far side (`p.max(q) >= 0`). The cell may
-  then be read as holding none of the face (`vacuous`), though the edge
-  may run through it. A crossing confined to that part of the cell would
-  be presented nowhere.
-- `line_on_side` reads the line as the cell's side wherever the hull
-  holds the side, though part of the edge may lie inside the cell.
+Two claims true of some of those values only are gone: such a line is past
+a cell, and is a cell's side at its own near bound, by the rule a stored
+line is read by, true of every value. The slow rows of the two crates pass
+so at the default ε, with no body lost.
 
-A stored line is read by its near bound at both sites. What is dropped is
-as wide as the hull; how wide that gets on a body is not measured. Main
-reads both the same way, so the unit does not make this.
+What is left is the rule's other half. `line_on_side` reads a line as a
+cell's side where the cell lies whole inside its enclosure. For one value
+that says the line and the side are one to the enclosure's width. A hull's
+edge may instead run from one side of the cell to the other.
 
 ## Not known
 
-Whether the joint concession, or the pose's own conditions
-(`posed_extent`), already cover what is dropped, and which bodies refuse
-if the near bound is read in a pose too.
+How wide such a hull gets on a body against the least cell the walk
+reaches, and whether the pose's own conditions (`posed_extent`) keep a
+cell out of it.
 
 ## Done when
 
-A posed line is past a cell, or its side, only where that is true of
-every point of its hull, with the rows that rest on the poses still
-green; or the README says what makes today's reading true.
+A cell inside a posed line's hull has it as a side only where that is
+true of every point of the hull, with the rows that rest on the poses
+still green; or the README says what makes today's reading true.

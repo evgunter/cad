@@ -454,17 +454,17 @@ the cells it cuts:
 
 *Not yet* read this way, each with its row:
 
-- a line of a face whose window is a whole turn that starts at no seam,
-  where the line lies in the strip by which the window's end overlaps its
-  start, is read at both ends, and whether that is sound is not shown
+- on a face that spans a whole turn with no seam, a line in the strip by
+  which the window's end overlaps its start is read at both ends, and
+  whether that is sound is not shown
   ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
 - the touch of a cell read as empty allows a few roundings (`vacuous`;
   [row](../../work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md));
 - the ask of an edge's cover allows a few roundings at each end
   (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
-- a line in a sphere's re-posed chart is a hull, and is read as past a
-  cell where any point of it is, and as the cell's side where it holds
-  the side ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
+- a line in a sphere's re-posed chart is a hull, and is read as the side
+  of a cell that lies whole inside it, though part of its edge may run
+  through the cell ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
 - on a sphere, a box that ends a few roundings to either side of a pole's
   latitude is read as ending at the pole, and boxes of one meridian a few
   roundings apart as one; on a spindle's sheet, a face a few roundings

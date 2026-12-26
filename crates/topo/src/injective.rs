@@ -1226,8 +1226,9 @@ pub(crate) struct Boundary {
     pub(crate) facts: Option<Facts>,
     /// **Whether this is a pose's boundary** ([`posed_boundary`]): its
     /// values are the pose's lift of the stored ones, so a line of it is a
-    /// hull of many values and not one value's enclosure
-    /// ([`line_on_side`]), and a side of it carries no parameters.
+    /// hull of many values and not one value's enclosure: a side of it
+    /// carries no parameters, and it touches a cell by its far bound
+    /// ([`vacuous`]).
     pub(crate) posed: bool,
 }
 
@@ -8563,7 +8564,7 @@ fn sides_are_the_faces(
             let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
                 covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
             });
-            match (covers, on_cell_side(c, cell, b.posed)) {
+            match (covers, on_cell_side(c, cell)) {
                 (true, _) => Some(false),
                 (false, true) => Some(true),
                 (false, false) => None,
@@ -8580,23 +8581,19 @@ fn sides_are_the_faces(
 /// known to be past the line and the two are one to the enclosure's
 /// width. Any other line a value of which may lie inside the cell is a
 /// clip in it, read as its enclosure; one wholly outside it is apart
-/// from it. A posed line, `hull` (a hull of many
-/// values, not one value's enclosure), is the side where its enclosure
-/// holds the side.
-fn on_cell_side(c: &Clip, cell: ChartRect, hull: bool) -> bool {
-    line_on_side(c.at, c.side, cell, hull)
+/// from it. A pose's line, a hull of what its edge's points read there, is
+/// read by the same rule.
+fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
+    line_on_side(c.at, c.side, cell)
 }
 
 /// [`on_cell_side`] for a line `line` on `side` of `cell`.
-fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool {
+fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
     let (lo, hi) = side.axis().of(cell);
     let at = if side.low() { lo } else { hi };
     let Some((a, b)) = line.ends().map(geom_core::Ends::pair) else {
         return false;
     };
-    if hull {
-        return a <= at && at <= b;
-    }
     // The bound nearest the cell: the high one beside its low side.
     let near = if side.low() { b } else { a };
     near == at || a <= lo && hi <= b
@@ -8925,15 +8922,13 @@ fn present_chart<'a>(
             let side = Side::of(iso.held, sigma > 0.0);
             // A cell whose far side the line's whole enclosure lies at or
             // past, off the face side, lies outside it: no value of the
-            // line is inside the cell. A posed line (a hull of many
-            // values) is past where any point of it is.
+            // line is inside the cell.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
             let (p, q) = (
                 (certified_lo(line) - far) * out,
                 (certified_hi(line) - far) * out,
             );
-            let past = if b.posed { p.max(q) } else { p.min(q) };
-            if past >= 0.0 {
+            if p.min(q) >= 0.0 {
                 outside.push((side, line, ei));
                 continue;
             }
@@ -10580,7 +10575,7 @@ fn rect_corners(
         }
         let on: Vec<Side> = [Side::of(iso.held, false), Side::of(iso.held, true)]
             .into_iter()
-            .filter(|&side| line_on_side(line, side, rect, b.posed))
+            .filter(|&side| line_on_side(line, side, rect))
             .collect();
         match on.as_slice() {
             [one] => Some((*one, line)),
@@ -30611,6 +30606,24 @@ mod presentation_rows {
         );
     }
 
+    /// **A pose's line touches a cell by its far bound** ([`vacuous`]): the
+    /// L-shape's notch, its lines a tenth wide away from it. A stored line
+    /// is one value and touches the cell by the bound nearest it. A
+    /// pose's is a hull of what its edge's points read, and touches only
+    /// where every point of it does. Red if a pose's near bound is read.
+    #[test]
+    fn a_poses_line_touches_a_cell_by_its_far_bound() {
+        let notch = ((1.0, 2.0), (0.5, 1.0));
+        let wide = |hi: f64| Interval::from_bounds(hi - 0.1, hi);
+        let outside = [(Side::YHi, wide(0.5), 2), (Side::XHi, wide(1.0), 3)];
+        let read = |posed: bool| {
+            let b = Boundary { posed, ..l_shape() };
+            vacuous(&b, &floor(), notch, &outside, &[], band())
+        };
+        assert!(read(false), "a stored line, by its near bound");
+        assert!(!read(true), "a pose's, by its far one");
+    }
+
     /// **The face's own clips leaving an axis no width refuse**: a
     /// cylinder face whose two lines `u = 3/2` have it above one and below
     /// the other, each with room in its extent `u ∈ [1, 2]`, so the
@@ -31735,6 +31748,26 @@ mod presentation_rows {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **An edge the pair does not share is not named at its joint**: the
+    /// bottom edge of [`bottom_into`], stored a rounding past its corner
+    /// `(1, 0)`, and the cell inside that rounding, left of the edge
+    /// `u = 1`. Shared, the bottom edge is named there, in the joint's own
+    /// concession. Not shared, there is nothing to name, and the cell reads
+    /// empty. Red if every joint is named.
+    #[test]
+    fn a_joint_names_a_shared_edge_alone() {
+        let into = 4.0 * few_ulps(3.0 + TURN);
+        let b = bottom_into(into, true, true, true);
+        let cell = ((1.0 - into / 2.0, 1.0), (-0.25, 0.5));
+        let empty = |near: &[usize]| {
+            presented_near(&cylinder(), &b, &[0, 3], (near, &[]), cell, |p| {
+                matches!(p, Ok(Presentation::Vacuous))
+            })
+        };
+        assert!(empty(&[3]), "the bottom edge is not shared");
+        assert!(!empty(&[0, 3]), "shared, it is named");
     }
 
     /// **An edge whose near end does not reach a cell reaches it a turn

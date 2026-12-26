@@ -6195,8 +6195,8 @@ fn measured_allowance<T: geom_core::Certifies>(
 }
 
 /// **A face's window on a periodic axis, started off the face's lines**:
-/// one whole turn whose ends lie inside no line's enclosure, so the strip
-/// by which its end overlaps its start holds none of the face twice. Any
+/// one whole turn whose ends lie inside no line's enclosure, so no line of
+/// the face lies in the strip by which its end overlaps its start. Any
 /// whole turn holds the face, so the start concedes nothing.
 ///
 /// The current means, where the window `w` on `axis` is the canonical turn
@@ -6205,10 +6205,11 @@ fn measured_allowance<T: geom_core::Certifies>(
 /// - on a face with a seam on the axis (an edge it uses twice, a line of
 ///   the axis whose first use certifies), the turn from the seam's far
 ///   bound;
-/// - on a face whose stored extent ([`Boundary::extent`]) leaves a gap
-///   round the turn and is not already inside the window off both its
-///   ends, the turn from inside the gap, which holds the extent as stored.
-///   It starts `1/√2` of the gap below the extent: an irrational part, so
+/// - on a face whose outer loop's stored hull ([`Boundary::extent`])
+///   leaves a gap round the turn and is not already inside the window off
+///   both its ends, the turn from inside the gap, which holds the hull as
+///   stored.
+///   It starts `1/√2` of the gap below the hull: an irrational part, so
 ///   on a face whose ends are a rational part of a turn apart no halving
 ///   of the window lands on one of its lines, as from the gap's middle a
 ///   half-turn face's does. Where it starts moves the walk's grid and no
@@ -6240,7 +6241,8 @@ pub(crate) fn turn_start(
     });
     let gap = || {
         let (lo, hi) = boundary.extent?[axis.index()];
-        let inside = w.0 < lo && hi < w.1;
+        // Its end overlaps its start from `TURN` on.
+        let inside = w.0 < lo && hi < injective::TURN;
         let gap = injective::TURN - (hi - lo);
         (!inside && gap > 0.0).then(|| lo - gap * core::f64::consts::FRAC_1_SQRT_2)
     };
@@ -14506,6 +14508,11 @@ mod seated_windows {
 
     use super::{Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which};
 
+    /// Whether `w` is a whole turn, wherever it starts.
+    fn whole_turn((lo, hi): (f64, f64)) -> bool {
+        (lo, hi) == crate::injective::turn_from(lo)
+    }
+
     /// **A torus face's window is its loop's chart rectangle only on the
     /// loop's bounded side.** The patch `[0.3, 1.9] × [−0.7, 0.8]` and its
     /// complement have one loop and the same images; the patch's window
@@ -14545,10 +14552,11 @@ mod seated_windows {
         );
         let (body, face) = patch(true);
         let w = super::window_of(&body, face, Which::First, None).unwrap();
-        assert_eq!(
-            (w.u, w.v),
-            (crate::injective::full_turn(), crate::injective::full_turn()),
-            "the complement's window is the whole tube"
+        assert!(
+            whole_turn(w.u) && whole_turn(w.v),
+            "the complement's window is the whole tube: {:?} × {:?}",
+            w.u,
+            w.v
         );
     }
 
@@ -14563,7 +14571,6 @@ mod seated_windows {
     #[test]
     fn a_torus_windows_side_reads_alike_reverted_and_across_the_seam() {
         let at = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let full = (crate::injective::full_turn(), crate::injective::full_turn());
         let turn = core::f64::consts::TAU;
         for us in [(0.3, 1.9), (5.8, 6.9), (-0.4, 0.4)] {
             let vs = (-0.7, 0.8);
@@ -14590,7 +14597,12 @@ mod seated_windows {
                             w.v
                         );
                     } else {
-                        assert_eq!((w.u, w.v), full, "complement {us:?} rev={rev}");
+                        assert!(
+                            whole_turn(w.u) && whole_turn(w.v),
+                            "complement {us:?} rev={rev}: {:?}x{:?}",
+                            w.u,
+                            w.v
+                        );
                     }
                 }
             }
