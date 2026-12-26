@@ -119,6 +119,8 @@ mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
+mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 #[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
@@ -133,6 +135,8 @@ mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
 mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
+#[path = "bands_of_one_round_wall_come_back.rs"]
+mod bands_of_one_round_wall_come_back;
 #[path = "cert1_r1_import_probes.rs"]
 mod cert1_r1_import_probes;
 #[path = "cert_n2r2_consumer_probes.rs"]

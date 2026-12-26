@@ -526,9 +526,10 @@ mod tests {
     }
 
     /// **A wall with unequal weights is repeated where its knots move
-    /// exactly, and refuses where they round, or where its seam's two rows
-    /// differ in weight.** *Breaks if* its weights are dropped by the cut
-    /// into cells, or one side's weights are taken for the other's.
+    /// exactly.** It refuses where they round, and where its last row's
+    /// weights are its first's times a factor: the wall closes there, and no
+    /// one net holds both laps. *Breaks if* its weights are dropped by the
+    /// cut into cells, or one side's weights are taken for the other's.
     #[test]
     fn a_weighted_wall_whose_knots_round_refuses() {
         let read = |period: f64| {
@@ -549,7 +550,10 @@ mod tests {
         assert!(refused(read(1.1)));
         let even = wall(1.0, 0.0, 1.0);
         let mut weights = even.weights().to_vec();
-        weights[16] = 2.0;
+        for weight in &mut weights[15..] {
+            *weight *= 2.0;
+        }
+        // In one proportion, so the wall closes.
         let parted = NurbsSurface::new(
             even.knot_values_u().clone(),
             even.knot_values_v().clone(),
@@ -557,6 +561,7 @@ mod tests {
             weights,
         )
         .unwrap();
+        assert!(crate::spline_net_closes(&parted, ChartAxis::U, band()));
         assert!(refused(trim_in_cover(
             vec![chord(0.9, 1.4)],
             &parted,
