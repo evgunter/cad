@@ -451,14 +451,13 @@ fn a_flat_sphere_touching_a_curved_wall_is_not_transverse_at_the_walls_curvature
 enum StandOff {
     /// Within the band's zero: the arc certifies.
     Certifies,
-    /// Between the band's zero and its escalation bound: undecided, on the
-    /// on-locus residual off the partner and at a break of limb 2's
-    /// composite off the wall.
+    /// Between the band's zero and its escalation bound: undecided on
+    /// the on-locus residual.
     Escalates,
     /// Past the escalation bound: off the locus, definitely.
     Refuses,
     /// Past the escalation bound on a moved wall: definitely off where a
-    /// station shows the miss, and otherwise limb 2's own
+    /// station's best iterate reads as a foot, and otherwise limb 2's own
     /// refusal, which blames neither the carrier nor its image.
     PastTheBand,
 }
@@ -470,7 +469,7 @@ impl StandOff {
             Self::Escalates => matches!(
                 read,
                 Err(CertifyError::Escalated {
-                    check: CertCheck::PlaneNurbsOnLocus | CertCheck::PlaneNurbsHullValue,
+                    check: CertCheck::PlaneNurbsOnLocus,
                     ..
                 })
             ),
@@ -501,10 +500,9 @@ impl StandOff {
 
 /// **The band the stand-off is decided on is the run's**: a carried arc
 /// against a partner swollen, or a wall pushed out, by a multiple of ε
-/// certifies up to ε, escalates from there to ten ε, on the on-locus
-/// residual off the partner and at limb 2 off the wall, and refuses past
-/// that: definitely, or on a moved wall where no station shows the miss, at
-/// limb 2
+/// certifies up to ε, escalates on the on-locus residual from there to
+/// ten ε, and refuses on it past that: definitely, or on a moved wall
+/// where no station's best iterate is a foot, at limb 2
 /// ([`StandOff::PastTheBand`], DESIGN `[tolerance.recourse]` (iv)). The cylinder's arc is
 /// read at seven multiples either side of both bounds; the sphere's at
 /// `s = 0.01`, whose certificates are the dearer,

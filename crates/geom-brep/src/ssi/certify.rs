@@ -904,11 +904,15 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> ImageOnChart<'a, T> {
 /// limb 1's samples too and nothing is asked there of a carrier that it
 /// clears.
 ///
-/// **Where it does not clear, limb 1 names the refusal** if it shows a miss
-/// ([`off_the_chart`]): the bound is on the carrier's miss and the image's
-/// together, and only the carrier's own distance from the chart, measured,
-/// tells one from the other. The name is all that it gives: what the refusal
-/// left refinement in `at` is limb 2's.
+/// **Where it does not clear, limb 1 names the refusal** if a station of its
+/// schedule reads the carrier off the chart ([`off_the_chart`]): the bound is
+/// on the carrier's miss and the image's together, and only the carrier's own
+/// distance from the chart, measured, tells one from the other. The name is
+/// all that it gives: what the refusal left refinement in `at` is limb 2's.
+///
+/// **The log carries the decision that the refusal names**: where limb 1
+/// names it, that station's distance, and nothing of limb 2's, which the name
+/// replaces; otherwise limb 2's whole record.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate
 pub(crate) fn chart_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
@@ -920,13 +924,30 @@ pub(crate) fn chart_limbs<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<f64, SsiError> {
     let span = crate::carrier_net::carrier_span(carrier, params);
     let read = ImageOnChart::of(carrier, pcurve, surface, span.domain, band)?;
-    read.sup(|tb| carrier_on_chart(&read, &span, tb, band), band, at)
-        .map_err(|refused| match refused {
-            SsiError::CertificateLimb { .. } | SsiError::CertificateEscalated { .. } => {
-                off_the_chart(&read, &span, band).unwrap_or(refused)
+    let mut off = None;
+    let sup = geom_core::k_stats::step(
+        "limb 1 reads the carrier itself off the chart, and that distance, decided below, is what the refusal names",
+        || read.sup(|tb| carrier_on_chart(&read, &span, tb, band), band, at),
+        |sup| {
+            if let Err(SsiError::CertificateLimb { .. } | SsiError::CertificateEscalated { .. }) =
+                sup
+            {
+                off = off_the_chart(&read, &span, band);
             }
-            refused => refused,
-        })
+            off.is_some()
+        },
+    );
+    let Some(distance) = off else {
+        return sup;
+    };
+    let decided = decide_reported(SectionLimbRead::OnLocusFoot, Margin::of(distance), band);
+    limb_verdict(
+        SsiLimb::OnLocus,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(distance.ends().map_or(f64::NAN, Ends::hi)),
+        &mut Refused::default(),
+    )
+    .and(sup)
 }
 
 /// What `read` finds of a refusal that limb 2 has already made, off the log:
@@ -967,37 +988,41 @@ fn carrier_on_chart<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
-/// **Limb 1 on a spline chart: the first station of the schedule that shows
-/// the carrier off the chart**, as the refusal it names, or `None` where no
-/// station shows it. Limb 2 has refused already, so this only names the
-/// refusal and is read off the log, as its tell is (ledger row F21).
+/// **Limb 1 on a spline chart: how far the carrier itself stands off the
+/// chart**, at the first station of the schedule that shows a miss, or else
+/// at the first whose distance is in the band; `None` where every station is
+/// on the chart or reads no foot. Limb 2 has refused already, so this only
+/// finds what names the refusal, and is read off the log (ledger row F21).
 ///
-/// A station shows a miss where its foot from the image's point decides past
-/// the band and the nearest foot of the whole chart does too
+/// A station stands off where its foot from the image's point does and the
+/// nearest foot of the whole chart does too
 /// ([`crate::stopped_foot::nearest_foot`]): a far foot beside a nearer one is
-/// the image's, and a distance in the band shows neither.
+/// the image's.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a refusal's name
 fn off_the_chart<T: Decide + Bounds + CertifiedEnclosure>(
     read: &ImageOnChart<'_, T>,
     span: &crate::carrier_net::CarrierSpan<T>,
     band: Band,
-) -> Option<SsiError> {
-    let past = |distance: T| {
-        crate::stopped_foot::stopped_past(SectionLimbRead::OnLocusFoot, distance, band)
+) -> Option<T> {
+    use crate::stopped_foot::{Off, nearest_foot, stopped_off};
+    let name = SectionLimbRead::OnLocusFoot;
+    let nearest = |i| {
+        let station = span.station(i, CERT_SAMPLES);
+        stopped_off(name, read.foot(station).best?.distance, band)?;
+        let run = read.chart.project(station.on(read.carrier));
+        let foot = nearest_foot(run, band, name).ok()?;
+        let distance = foot.iterate().distance;
+        Some((distance, stopped_off(name, distance, band)?))
     };
-    let margin = naming(|| {
-        (0..CERT_SAMPLES).find_map(|i| {
-            let station = span.station(i, CERT_SAMPLES);
-            past(read.foot(station).best?.distance)?;
-            let run = read.chart.project(station.on(read.carrier));
-            let foot =
-                crate::stopped_foot::nearest_foot(run, band, SectionLimbRead::OnLocusFoot).ok()?;
-            past(foot.iterate().distance)
-        })
-    })?;
-    Some(SsiError::CertificateLimb {
-        limb: SsiLimb::OnLocus,
-        margin,
+    naming(|| {
+        let mut in_band = None;
+        for (distance, off) in (0..CERT_SAMPLES).filter_map(nearest) {
+            match off {
+                Off::Past => return Some(distance),
+                Off::InBand => in_band = in_band.or(Some(distance)),
+            }
+        }
+        in_band
     })
 }
 
@@ -9015,29 +9040,41 @@ mod tests {
         assert!(!at.spans.is_empty(), "the miss is located: {at:?}");
     }
 
-    /// **Limb 1 names a chart refusal and steers nothing**: off the tube's
-    /// wall the refusal is limb 1's by name, and what it leaves refinement is
-    /// what limb 2 alone leaves. On the wall's foot path with an image that
-    /// is off it, no station shows a miss and limb 2's own refusal stands.
+    /// **Limb 1 names a chart refusal and steers nothing**: off the wall the
+    /// refusal is limb 1's by name, a miss past the band and undecided in it,
+    /// and the log ends on that station's decision, with no escalation but the
+    /// refusal's own. What it leaves refinement is what limb 2 alone leaves.
+    /// On the wall, with an image that is off it, no station stands off and
+    /// limb 2's own refusal and log stand.
     ///
-    /// Red against: a reading of limb 1 that records its limb, its margin or
-    /// a station's span.
+    /// Red against: a reading of limb 1 that records its limb, its margin or a
+    /// station's span; an in-band station named and not logged, or logged
+    /// behind limb 2's own escalation.
     #[test]
     #[allow(clippy::unwrap_used)]
     fn limb_one_names_a_chart_refusal_and_steers_nothing() {
-        use super::{ImageOnChart, Refused, SsiError, SsiLimb};
+        use super::{ImageOnChart, Refused, SectionLimbRead, SsiError, SsiLimb};
         use crate::pcurve_cache::closed_seam_rows::{band, line, off_the_wall, on_wall, tube};
-        let wall = tube();
-        let both = |carrier: &geom::Curve3<f64>, image: &geom::NurbsCurve2<f64>, on: bool| {
+        use geom_core::k_stats::{Bracket, Recorded};
+        type Named = (SsiError, SsiError, Recorded);
+        let both = |wall: &geom::NurbsSurface<f64>,
+                    carrier: &geom::Curve3<f64>,
+                    image: &geom::NurbsCurve2<f64>,
+                    on: bool|
+         -> Named {
             let (mut named, mut alone) = (Refused::default(), Refused::default());
-            let limbs = super::chart_limbs(carrier, (0.0, 1.0), image, &wall, band(), &mut named);
-            let read = ImageOnChart::of(carrier, image, &wall, (0.0, 1.0), band()).unwrap();
+            let bracket = Bracket::open();
+            let limbs = super::chart_limbs(carrier, (0.0, 1.0), image, wall, band(), &mut named);
+            let log = bracket.finish();
+            let read = ImageOnChart::of(carrier, image, wall, (0.0, 1.0), band()).unwrap();
             let sup = read.sup(|_| on, band(), &mut alone);
             assert_eq!(format!("{named:?}"), format!("{alone:?}"));
-            (limbs.unwrap_err(), sup.unwrap_err())
+            (limbs.unwrap_err(), sup.unwrap_err(), log)
         };
+        let foot = SectionLimbRead::OnLocusFoot.erased();
+        let wall = tube();
         let (carrier, image) = off_the_wall(&wall);
-        let (limbs, _) = both(&carrier, &image, false);
+        let (limbs, _, log) = both(&wall, &carrier, &image, false);
         assert!(
             matches!(
                 limbs,
@@ -9048,9 +9085,39 @@ mod tests {
             ),
             "{limbs:?}"
         );
+        assert!(log.escalations.is_empty(), "{log:?}");
+        assert_eq!(log.verdicts.last().unwrap().predicate, foot);
+
         let (a, b) = ((0.2, 0.2), (0.6, 0.8));
-        let (limbs, sup) = both(&on_wall(&wall, a, b), &line(a, (0.6, 0.7)), true);
+        let (limbs, sup, log) = both(&wall, &on_wall(&wall, a, b), &line(a, (0.6, 0.7)), true);
         assert_eq!(format!("{limbs:?}"), format!("{sup:?}"));
+        assert!(log.verdicts.iter().all(|v| v.predicate != foot), "{log:?}");
+
+        // A line half the band above a flat wall, its image right under it.
+        let (flat, ..) = flat_unit_patch();
+        let z = 0.5 * (band().zero() + band().escalate());
+        let above = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            [a, b]
+                .map(|(x, y)| geom_core::Point3::new(x, y, z))
+                .to_vec(),
+            vec![1.0; 2],
+        )
+        .unwrap();
+        let above = geom::Curve3::Nurbs(std::sync::Arc::new(above));
+        let (limbs, _, log) = both(&flat, &above, &line(a, b), false);
+        assert!(
+            matches!(
+                &limbs,
+                SsiError::CertificateEscalated {
+                    limb: SsiLimb::OnLocus,
+                    cause,
+                } if cause.predicate == Some(foot)
+            ),
+            "{limbs:?}"
+        );
+        let logged: Vec<_> = log.escalations.iter().map(|e| e.predicate()).collect();
+        assert_eq!(logged, [foot], "the log's one escalation is the refusal's");
     }
 
     /// **An escape in the band is located as one past it is**: a dip of

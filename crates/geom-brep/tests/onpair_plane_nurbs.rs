@@ -469,8 +469,9 @@ fn the_lane_refuses_an_arc_rim_off_its_wall_with_both_causes() {
 /// **A pick read in band takes the fitted image.** The rim `2ε` off the
 /// wall sits in the band at the pick's probe. The pick is a lane choice
 /// (D3), so the rim reads its fitted image as a definite miss does, and
-/// records nothing; that image's own limb 2 then reads the rim off the
-/// wall in band at a break, and the lane's escalation is that limb's.
+/// records nothing; that image's own limb 1 then reads the rim's
+/// distance from the wall in band, and the lane's escalation is that
+/// limb's.
 #[test]
 fn an_arc_rim_whose_pick_is_in_band_reads_its_fitted_image() {
     let b = band();
@@ -482,10 +483,10 @@ fn an_arc_rim_whose_pick_is_in_band_reads_its_fitted_image() {
     );
     match arc_lane(&carrier, None) {
         Err(PlaneNurbsRefusal::Escalated {
-            limb: geom_brep::SsiLimb::HullValueChart,
+            limb: geom_brep::SsiLimb::OnLocus,
             ..
         }) => {}
-        other => panic!("the fitted image's limb 2 reads the rim in band: {other:?}"),
+        other => panic!("the fitted image's limb 1 reads the rim in band: {other:?}"),
     }
 }
 

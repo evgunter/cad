@@ -4401,8 +4401,8 @@ fn half_cylinder(r: f64) -> NurbsSurface<f64> {
 /// its length.** The plane `z = ½` cuts the half cylinder of radius `r`
 /// in a semicircle whose ends, on its two `u` sides, are `2r` apart. The
 /// Hermite cubic through the ends and their antiparallel tangents runs
-/// half a radius inside the arc at its middle: limb 1 shows the miss, or
-/// it lies in the band and limb 2 cannot call it. The march's step is `r/5`, the relative rung
+/// half a radius inside the arc at its middle, and limb 1 refuses it or
+/// cannot call it. The march's step is `r/5`, the relative rung
 /// `2·SSI_STEP_RELATIVE/κ` on the carrier. At `r = 1.25Kε` and `r = 2Kε`
 /// it falls in the band, so the march cannot progress either, and the
 /// ends' distance over five, `2r/5`, falls in the band too: the answer is
@@ -4456,11 +4456,11 @@ fn a_semicircle_too_short_to_march_whose_cubic_misses_refuses_by_its_length() {
                     limb: SsiLimb::OnLocus,
                     ..
                 } | SsiError::CertificateEscalated {
-                    limb: SsiLimb::HullValueChart,
+                    limb: SsiLimb::OnLocus,
                     ..
                 }
             ),
-            "{at}: the cubic misses the arc: {limb:?}"
+            "{at}: limb 1 refuses the cubic: {limb:?}"
         );
         let shown = err.render(Reading::Build);
         assert!(

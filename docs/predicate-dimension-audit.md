@@ -1524,11 +1524,16 @@ Flagged, NOT fixed here (dispositions):
   the logged doors is WHAT it decides:
   - It states nothing. Limb 2 has already refused.
   - It only names the refusal: `SsiLimb::OnLocus` at the first station
-    whose nearest foot decides past the band; and where none does, limb
-    2's own, `ImageMiss` where the foot at the break decides Zero,
-    `HullValueChart` otherwise. It steers nothing: what limb 2 left
-    refinement stands.
-  - Logged, it would put a verdict, or in band an escalation, beside the
+    whose nearest foot decides past the band, or else at the first whose
+    is in it; and where none is either, limb 2's own, `ImageMiss` where
+    the foot at the break decides Zero, `HullValueChart` otherwise. It
+    steers nothing: what limb 2 left refinement stands.
+  - The decision that the refusal names is on the log: `chart_limbs`
+    decides that station's distance again through the logged door, in
+    place of limb 2's record (`k_stats::step`). So a refusal undecided at
+    a station has that one escalation on the log, and a definite one has
+    none.
+  - The other stations' and the tell's are not. Logged, one would put a verdict, or in band an escalation, beside the
     certificate's own. A reader that lets the first escalation speak
     for a leaf (`editor_core`'s drive `log_read`) would then charge
     limb 2's refusal to the tell (executed by PR 5160's review: two
