@@ -110,3 +110,4 @@ PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's 
 - **How it merges**: the lane's local suites cover `20f46413c7`. After its last push (the `same_frame` refusal and six topo rows to the slow set) I need the sweep crate, a compile and lint on the new head, and not a second whole gate.
 - **Unit 4, a selection's arm** (`readreach/a-selections-arm`), stacked on PR 9980. Tier: single, full, since believing an enclosure takes more than reading it. It finds out first which makers still matter now that every read of ends is the door's.
 - It is the last P1 on the slate. The two lane rows are P2: they are opened, and a successor's unless the arm unit makes one cheap.
+- 11:25Z: the account's container limit refused unit 4's session (now archived; it never ran). The lane runs as an agent of this session instead, clone `/root/.local/share/cad-work/rr-arm`.
