@@ -74,7 +74,6 @@ row.
    states a witness for a moved wall. 243 shell runs on the PR gave no row refusal.
 5. **An existing red, not the PR's** (sure): the mirrored `three-l` pipe of my
    draw does not validate, on main and on the PR alike. I did not look into it.
-6. The body names `geom-brep`'s suite as not run; see "What I ran".
 
 ## The claims
 
@@ -107,13 +106,19 @@ back, and shelled.
 | ε | cases on both trees | equal | refused, now builds | built, now refuses | volume moved | census moved |
 |---|---|---|---|---|---|---|
 | 1e-9 | 2256 | 1952 | 248 | 0 | 0 | 4 |
-@@ROWS@@
+| 1e-6 | 720 | 583 | 95 | 0 | 0 | 4 |
+| 1.37e-12 | 714 | 587 | 103 | 0 | 0 | 4 |
 
 The rest differ in what an edge stores or in which refusal they give. 522 sums of
-parts against wholes on the PR at 1e-9 agree to 2e-6 m³. At 1e-9 the hollow
-pipe's shard hit my time limit on the PR, so its last cases were not compared.
+parts against wholes on the PR at 1e-9 agree to 2e-6 m³, as do 180 and 187 at the
+other two. The other two ε ran on the elbow, one three-leg pipe, the slot and the
+rounded bar, without the shells. My 25-minute limit cut short the hollow pipe's
+draw at 1e-9 and, at 1.37e-12, the elbow's and three-leg pipe's on the PR and the
+rounded bar's on main; their last cases were not compared.
 
-@@GB@@
+**`geom-brep`'s own tests** of the certificate, descriptions, row contact and
+images, which the PR had not run: 710 pass, none fails. The rest of its suite was
+not run. The author's four tests pass on the PR at 1e-9.
 
 **Not run**: topo's and sweep's suites, other scalars (`Interval`, duals), the
 demos, and the author's suite at 1e-6 and 1.37e-12.
