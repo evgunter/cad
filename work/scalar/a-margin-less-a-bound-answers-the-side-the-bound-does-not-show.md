@@ -2,10 +2,12 @@
 id: a-margin-less-a-bound-answers-the-side-the-bound-does-not-show
 kind: issue
 title: A reading less an upper bound is decided on both sides, though a bound shows only one
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11299
 ---
 
 `Margin::less` (`crates/geom-core/src/predicate.rs`) subtracts one `f64`
@@ -17,11 +19,12 @@ Each caller outside tests that is left, by reading and not by running:
 
 **The other side is asked too, so the pair is sound.**
 
-- `replace_face::within_eps_along` and `props::settle::relation_step`: a
-  gap is within ε where its farther end reads `Zero` or `Positive`, and past
-  it where its nearer end reads `Negative`. That is no one sign over two
-  ends: `Margin::less_between` would leave undecided a gap whose ends read
-  `Zero` and `Positive`, which is within ε at both.
+- `props::settle::relation_step`: a relation holds where its worse end reads
+  `Zero` or `Positive`, and fails where its better end reads `Negative`. That
+  is no one sign over two ends: `Margin::less_between` would leave undecided
+  one whose ends read `Zero` and `Positive`, which holds at both.
+  `k_stats::decide_whether_negative` answers such a question over a `Reach`
+  (`replace_face::within_eps_along`), and this one's change is a bare `f64`.
 - `pair_section`'s `within_span`: less `along`, then plus it, but only to
   refuse. `clear_of`: less `along`, then plus it and twice the zero, at two
   meters, so it is no one quantity's two ends.
@@ -146,7 +149,68 @@ levers, and the sup stretch's table.
 `lower_bound` or `upper_bound`: which way the bound goes is the caller's to
 say, and a default cannot know it.
 
+### Whether anyone can tell, site by site
+
+- **`contact::bound_or_identity`: no.** Its two callers read a definite
+  sign past the band as they read an open one. `touch`'s readers ask for
+  `Zero` and go on to the crossing otherwise, and the piece is undecided
+  where the crossing is; what differs is the cause it quotes. `on_plane`
+  answers `unread` for both.
+- **`IsoImageRead::Domain`, and `Boundary` at a side and at an arc rim's
+  knots: no.** The refusal, `IsoUnsupported`, speaks of the parameter,
+  which a definite sign does show off the domain's end or off the uniform
+  knot, and it stands as a lane not built, not as a defect of the body.
+- **`IsoRow::AtDomainEnd`: in the words.** `Interior` is said too of a
+  parameter past the domain's end, and of a row within the band of the
+  boundary row on a chart slow at that side.
+- **`PcurveJointRead::Continuity` and `FitGap`: yes.** On the net of
+  degree 2 by 1 whose `u` rows stand at `x = 0, 0.01, 1`, two images that
+  meet at `u = 0` with a gap of `2e-8` in `u` are `4e-10` m apart at ε
+  `1e-9`, and `decide_plain_joint` answers `Discontinuity`: at rest a
+  defect of the body (`LoopDiscontinuity`), and a torn face to a Boolean.
+  With the second row at `x = 0` a gap of `1e-6` is `1e-12` m, and answers
+  the same.
+
+- **`projected.rs`'s sectors: yes, at the default ε.** `refine` stops at
+  `MAX_REFINE` halvings, a piece `2⁻²⁰` of its span, and reads the last
+  piece's hull. A great-circle arc of 1.77 rad on the unit sphere that
+  passes the pole on a diagonal of the frame, `1e-7` m clear of the axis
+  at ε `1e-9`, is refused as `Pose { channel: Azimuth }`: its last piece
+  is longer than its clearance, so the hull reaches the axis and the arc
+  does not. The same at `2e-8`, and at ε `1e-12` from `2e-11` to `1e-8`;
+  along a frame axis the same arcs have an image. The constant's doc, "a
+  carrier the band clears of the singular set does not need" more, is
+  false there, and a tighter ε does not help. In band of the pole
+  (`3e-9` at ε `1e-9`) it answers the same `Pose`, where along the axis
+  it escalates.
+- **The levers: none built.** A ruling from the apex's band outward is
+  read as a `Harmonic` image and certifies, so it never meets the walk of
+  `line_off_cone_sup`. That walk has a cap of the same kind
+  (`LEVER_DEPTH`), so its refusal is a cap's too.
+
+### What was done with each
+
+- `bound_or_identity`, `Domain` and `Boundary`: a sentence beside each.
+- `Continuity` and `FitGap`: the joint's gap is the length in the model of
+  the chart's straight step from the exit to the entry. The sup stretch
+  bounds it from above, and the distance from the exit to an evaluated
+  point of the step from below, in one decision
+  (`decision::JointStep`, `k_stats::decide_measured`).
+- `AtDomainEnd`: the same, over the chart's rows at the two parameters, and
+  the refusal says "at neither end".
+- The sectors: a row of their own,
+  [the cap's](a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md).
+
 ## Done when
 
 No caller takes a definite answer from the side that its bound does not
 show, and a caller that has both ends decides once over them.
+
+## Closed by PR 11299 (2026-12-26)
+
+The last of the sites. A spline joint's gap and an iso row's coincidence are
+decided once over a bound from above and a distance measured at places of the
+chart, and one that neither shows is undecided. The sectors' cap has its own
+row. Nothing that main accepted is refused: 12,781 decisions of the fast sets
+of `sweep` and `topo` were asked both ways, and the 25 that moved are refusals
+before and after.

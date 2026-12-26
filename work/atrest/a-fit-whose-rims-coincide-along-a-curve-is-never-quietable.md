@@ -18,13 +18,16 @@ has none, so `localize` (`crates/editor-core/src/checks/at_rest.rs`) takes
 it for a touch that no overlap holds, and the finding carries no pair,
 however well a `Gap` states the fit.
 
-The fixture is "rims coincide" of
-`intent_s5_c_quietable::a_disc_sunk_in_a_chamfered_top_is_loud_today`: a
-disc sunk 0.1 into the top of a tube whose chamfer starts at 0.9, so that
-the disc's lower rim and the chamfer's are one circle. Placing the run
-will not quiet it alone. With the rims apart the same bodies are loud too,
-for `an-undecided-pair-off-the-overlap-keeps-a-fit-loud` (P1), which has
-to land as well.
+The fixture is
+`intent_s5_c_quietable::a_disc_whose_rim_lies_on_the_chamfers_is_loud_today`:
+a disc sunk 0.1 into the top of a tube whose chamfer starts at 0.9, so that
+the disc's lower rim and the chamfer's are one circle. With the rims apart
+the same fit is quietable
+(`a_disc_sunk_in_a_chamfered_top_is_quietable`). Placing the run will not
+quiet it alone: the faces beside the shared circle that bound no overlap
+(the tube's outer wall and the disc's flared one) meet there, so the census
+leaves them undecided. They would have to be read as meeting only along
+the run.
 
 About a circle on planes, spheres, and the cylinders and cones coaxial
 with it, the faces keep one angle to the circle's plane all the way round,

@@ -286,6 +286,16 @@ would rename everything after an insertion.
     two that change places is another name.
   - A reference to a name that went is refused, and is not bound to what is
     there now.
+- **A loft's edge that turns.** Where a seam or a rim ends because its
+  faces turn from convex to concave there (DESIGN
+  `[topology.conventions]`), the vertex is the edge's name and the way it
+  turns, `Turn(Convex)` or `Turn(Concave)`: a seam's from the first
+  section on, a rim's as its loop is walked. Its pieces are pieces of the
+  edge, named by their ends (N2). So neither says how many turns there
+  are, and a turn that slides along the edge renames nothing. A seam that
+  does not turn keeps its name, and a reference to it fails once it does,
+  with both pieces offered (N5). Two turns the same way along one edge
+  tie.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece
@@ -354,12 +364,18 @@ lines.
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
   side lying on the face counts as inside. The split's `CrossingVertex`
-  says the same against its half.
+  says the same against its half, and **reads it at the vertex**: where the
+  half holds one point as several vertices, each reads its own part of the
+  material. So a bore's rim that the plane touches enters the half at one
+  cusp and leaves it at the other. A boolean reads the crossed edge whole,
+  against the other operand's body, so at the same touch its two vertices
+  say one thing and tie.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
-  its faces bound none of those edges. A face that bounds no line there
-  is not cited.
+  its faces bound none of those edges. So is a seam along which a cut
+  united its tool's parts (`[topo.cut-material]`). A face that bounds no
+  line there is not cited.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward
@@ -430,11 +446,6 @@ and mostly in some member orders only. It happens
   side. On straight edges the kernel says which edges share a line, and the
   wall is found
   (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
-- where several tools together divide a face along a line, each touching the
-  face there without taking area from it. Only the cut that completes the
-  division records the line, so the pieces cite that tool's walls alone, and
-  the tools' order decides which tool that is
-  (`work/borders/a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only.md`);
 - where tops a fraction of ε apart stand under a leaning wall, since the
   finished body itself then differs by member order
   (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).

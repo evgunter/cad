@@ -303,7 +303,12 @@ fn runs<T: Bounds>(core: &[Bound<T>], a: Point3<T>, b: Point3<T>, set: f64) -> V
             Bound::Tube { axis, r, inside } => from(&|x| x - axis.foot(x), *r, *inside),
             Bound::OutsideBall { o, r } => from(&|x| x - *o, *r, false),
             Bound::InsideBall { o, r } => from(&|x| x - *o, *r, true),
-            Bound::Sheet { .. } | Bound::Side { .. } => continue,
+            // None of these cuts the chord. What is left can then run on past
+            // the material, and past a corner's wall, whose bound says nothing
+            // of what lies farther from the corner than it reaches. So a run
+            // certifies nothing: a place on it is asked of every bound
+            // ([`within`]).
+            Bound::Sheet { .. } | Bound::Side { .. } | Bound::SideNear { .. } => continue,
         };
         runs = match (round, inside) {
             (Some(within), true) => keep(runs, within),
@@ -407,7 +412,7 @@ where
 }
 
 #[cfg(test)]
-mod tests {
+mod rows {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom::Surface;
@@ -511,6 +516,30 @@ mod tests {
         };
         let at = |t: f64| -1.0 + 3.0 * t;
         assert!(at(from) > 0.5 * set && at(to) < 1.0 - 0.5 * set);
+    }
+
+    /// **A wall that bounds a reach near a corner alone cuts no chord**: a
+    /// segment through the cube, past such a wall at its middle, keeps its whole
+    /// run, on the wall's near side and on its far side. Red where the wall ends
+    /// the run or takes all of it, and a place in the material beside the corner
+    /// is then not looked for.
+    #[test]
+    fn a_wall_near_a_corner_cuts_no_chord() {
+        let mut reach = material(&[]);
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let frame = geom::Frame::new(Point3::new(0.5, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), x);
+        reach.core.push(Bound::SideNear {
+            s: Surface::Plane { frame },
+            w: 1.0,
+            o: Point3::new(0.5, 0.0, 0.0),
+            r: 0.75,
+        });
+        let ends = [-1.0, 2.0].map(|x| Point3::new(x, 0.5, 0.5));
+        let [(from, to)] = runs(&reach.core, ends[0], ends[1], 0.0)[..] else {
+            panic!("the segment is in the cube once")
+        };
+        let at = |t: f64| -1.0 + 3.0 * t;
+        assert!(at(from).abs() < 1e-12 && (at(to) - 1.0).abs() < 1e-12);
     }
 
     /// **A face's windows are read as its outline is**: a wide plate with a
