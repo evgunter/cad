@@ -26,9 +26,9 @@ drawn, turned 45° about `y`, and turned 0.7 rad about `(0.3, −0.5, 0.81)`:
 
 | placed | poses | carried | out of cells |
 |---|---|---|---|
-| as drawn | 79 | 64 | 5 |
-| 45° about `y` | 83 | 67 | 8 |
-| 0.7 rad, no axis kept | 79 | 38 | 34 |
+| as drawn | 93 | 76 | 7 |
+| 45° about `y` | 93 | 73 | 8 |
+| 0.7 rad, no axis kept | 93 | 47 | 37 |
 
 The rest refuse for reasons that are not this row's (a graze, a loop smaller
 than the search's floor, two arcs that do not part).
