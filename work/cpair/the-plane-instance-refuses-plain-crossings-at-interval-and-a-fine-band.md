@@ -2,10 +2,11 @@
 id: the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band
 kind: issue
 title: At a band of 1e-12 the plane instance refuses joints, ends and crossings that the reader in space decides
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: cpair/plane-instance-fine-band
 ---
 
 ## What

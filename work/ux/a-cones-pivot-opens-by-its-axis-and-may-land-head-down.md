@@ -32,3 +32,21 @@ faces on its two sides could say as much.
 
 `an-axis-mate-between-two-rims-opens-by-their-axes` is the axis mate's own
 form of the question.
+
+## Read 2026-12-26 (nothing run)
+
+Is what would decide it already within reach of the draft? Mostly.
+`readback::face_pose` (`crates/topo/src/readback.rs`) gives a cone's apex,
+axis and sense. The axis is documented as the way "the `v > 0` nappe opens"
+(`Surface::Cone`, `crates/geom/src/surfaces.rs`), so it is an opening
+direction only for a face on that nappe: a face on `v < 0` opens the other
+way, and the pose does not say which nappe a face is on.
+For a rim, `edge_facing` (`crates/editor-core/src/names/interrogate.rs`)
+already gets both faces and returns `None` unless exactly one is a plane, so
+the cone beside a cylinder is in hand there and dropped.
+In the viewer the answer enters by `Carriers::facing`, which
+`pivot_faces` (`crates/viewer/src/placement.rs`) reads for every side that is
+not a plane. `rim_faces` fills it for edges only and returns `None` for a face.
+`faces_meet` turns the mate where the two sides agree, which is right for
+normals set against each other. Two cones that open the same way when seated
+need the opposite rule, so the opening cannot go in as another `facing`.

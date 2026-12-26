@@ -32,3 +32,31 @@ decide, and should say so at the least ε) or the reader's (then narrow it). Unp
 
     CAD_TOLERANCE_EPS=1.37e-12 cargo test -p sweep --test all -- --exact \
       self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose
+
+## Two more rows of the same loop (GREEN, lane B, 2026-12-26)
+
+The same loop on `FaceKey(8v3)`, parts `EdgeKey(10v5)` and `EdgeKey(14v1)`, is left undecided at
+1.37e-12 (margins about ±3.8e-12) in two more rows of
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`, both green at 1e-12 on main
+`a3c1da3fa4f`, and both pinned at the least ε on this row:
+
+- `a_section_seam_is_chosen_without_refusing_at_interval` (`:12111`, from CONIC's PR 9138): the pencil's cut toward −π/4 at `Interval`;
+- `a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds` (`:12688`): "the cut splits".
+
+The fix here unpins all three.
+
+## Read 2026-12-26 (nothing run)
+
+- Question: is the width the pose's? Not only. Both sibling rows refuse on
+  the cut as built, with no pose applied: the flap row's pin is
+  `the cut splits: Finish(ResultNotAtRest ...`, raised by
+  `pencil_cut((1.0, 0.4, 0.7), false)`, and the section-seam row asks
+  `pencil_cut` alone, at `Interval` for the leg this row names. So a fix or
+  a re-pin aimed at the moved pose would leave those two red.
+- Whether each fails at `f64` or `Interval` is not said by the pins of the
+  first and third rows. That is the first thing to print.
+- The refusal is recorded by `Arm::pair` (`crates/topo/src/loop_crossing.rs`),
+  through `meet_unlogged_past`: a fault of `geom_brep::curve_pair::meet` stands
+  unless `apart_past_ends` shows the two arcs apart past the ends they share.
+  `apart_past_ends` answers `false` for "not shown", so either of the two may
+  be the reader to narrow.

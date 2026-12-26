@@ -52,3 +52,19 @@ Related: `a-refusal-offers-no-action-in-the-viewer` (a recourse shown
 as prose), and CHROME's
 `a-long-cascades-maintenance-crowds-the-status-line`, which points at
 this list as where the per-row sentences belong.
+
+## Read 2026-12-26 (nothing run)
+
+Is there a kernel query for every name the document holds? Yes for the names,
+though not for which are gone, and it is not public: `Doc::name_carriers`
+(`editor-core/src/doc.rs`, `pub(crate)`) walks every payload, selection and
+appearance name; its doc calls the edit's strand report "this walk filtered".
+Its item `NameCarrier` is what `Maintenance::stranded_name` answers.
+For one name whose minting node is gone there is a public door,
+`resolve::stranded_at`, which the viewer already asks for a pick
+(`pick_resolution` in `nodes.rs`). So a reopened document's stranded list could
+likely be that walk filtered by whether the minting node is live, with no
+evaluation. A name whose node lives but whose entity has gone needs a run.
+`DocEdit::Rebind` takes `body` (the variable holding the body, or `None` for
+sites no selection holds, appearance keys included), `from` and `to`, so a row
+has to keep its carrier as well as its name.
