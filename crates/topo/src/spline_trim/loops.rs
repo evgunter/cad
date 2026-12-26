@@ -43,8 +43,8 @@ const PAIR_VISITS: usize = 1 << 16;
 // work-bound: unspendable — no loop: a price on `PAIR_VISITS`
 const WINDOW_VISITS: usize = 1 << 6;
 
-/// How many windows [`LoopsApart::way`] may read early, for one pair of
-/// loops: on pairs of pieces not yet halved to their way's own size, which
+/// How many windows [`LoopsApart::way`] may read early in one walk of
+/// two loops ([`LoopsApart::clear`]): on pairs of pieces not yet halved to their way's own size, which
 /// a chart whose speeds vary leaves far short. They are not charged to
 /// [`PAIR_VISITS`], so they only ever spare it halvings: loops that clear
 /// without them clear with them.
@@ -488,8 +488,9 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
 
     /// The least way read between `a` and `b`, where every pair of their
     /// pieces has one past `need` within `visits` readings and `early`
-    /// windows ([`EARLY_WINDOWS`]); `None` where one was not found. The pairs wait on a list of their own: loops that
-    /// touch halve as deep as their coordinates resolve.
+    /// windows ([`EARLY_WINDOWS`]); `None` where one was not found. The
+    /// pairs wait on a list of their own: loops that touch halve as deep as
+    /// their coordinates resolve.
     fn clear(
         &self,
         need: f64,

@@ -275,7 +275,8 @@ fn arcs_that_run_side_by_side_clear() {
 
 /// **Arcs side by side a few bands apart clear**, though a window reads no
 /// more there than the whole even chart does, and the halvings take most of
-/// [`PAIR_VISITS`]; and so on an uneven sheet.
+/// [`PAIR_VISITS`]; and so on an uneven sheet, where arcs 30 ε apart in the chart
+/// stand some 280 ε apart on the wall.
 ///
 /// *Breaks if* early windows are charged to the pair's readings with nothing
 /// to cap them.
@@ -291,9 +292,10 @@ fn arcs_at_gaps_of_a_few_bands_clear() {
 
 /// **Whatever clears without a window read early clears with them**, in as
 /// many readings: arcs side by side and a ring by the outline, over sheets
-/// even and uneven, at caps from a few readings to thousands.
+/// even and uneven, each at the fewest readings that clear it without.
 ///
-/// *Breaks if* an early window is charged to the pair's readings.
+/// *Breaks if* an early window is charged to the pair's readings at a
+/// window's price.
 #[test]
 fn windows_read_early_cost_the_walk_nothing() {
     let sheets = [
@@ -314,21 +316,61 @@ fn windows_read_early_cost_the_walk_nothing() {
                     band: band(),
                     whole: trim.domain_arms(&cells, band()),
                 };
-                for visits in (2..13).map(|k| 1 << k) {
-                    let clears = |early| {
-                        let spent = (visits, early);
-                        (apart.clear(band().escalate(), &trees[0], &trees[1], spent)).is_some()
-                    };
-                    if clears(0) {
-                        cleared += 1;
-                        let what = "sheet, gap, readings";
-                        assert!(clears(EARLY_WINDOWS), "{what}: {k}, {gap:e}, {visits}");
+                let clears = |visits, early| {
+                    let spent = (visits, early);
+                    (apart.clear(band().escalate(), &trees[0], &trees[1], spent)).is_some()
+                };
+                let (mut short, mut enough) = (0, 1 << 12);
+                if !clears(enough, 0) {
+                    continue;
+                }
+                while enough - short > 1 {
+                    let half = usize::midpoint(short, enough);
+                    if clears(half, 0) {
+                        enough = half;
+                    } else {
+                        short = half;
                     }
                 }
+                cleared += 1;
+                let what = "sheet, gap, readings";
+                assert!(
+                    clears(enough, EARLY_WINDOWS),
+                    "{what}: {k}, {gap:e}, {enough}"
+                );
             }
         }
     }
-    assert!(cleared > 50, "{cleared} compared");
+    assert!(cleared > 12, "{cleared} compared");
+}
+
+/// **An early window is charged to its own allowance and to nothing
+/// else**: two sides of loops by each other on an uneven sheet, whole.
+///
+/// *Breaks if* it costs the pair's readings one, or its allowance none.
+#[test]
+fn a_window_read_early_is_no_reading_of_the_pairs() {
+    let chart = grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]);
+    let (trim, cells, _) = trimmed_on(chart, &[outline()]);
+    let apart = LoopsApart {
+        trim: &trim,
+        cells: &cells,
+        band: band(),
+        whole: trim.domain_arms(&cells, band()),
+    };
+    let need = band().escalate();
+    let side = |u: f64| {
+        Tree::leaf(Piece::segment(
+            Piece::vertex([u, 0.4]),
+            Piece::vertex([u, 0.6]),
+        ))
+    };
+    let (a, b) = (side(0.9).unwrap(), side(0.9 - need).unwrap());
+    let (mut visits, mut early) = (100, 2);
+    for left in [1, 0, 0] {
+        apart.way(need, &a, &b, (&mut visits, &mut early));
+        assert_eq!((visits, early), (100, left));
+    }
 }
 
 /// **A chart that stands still along one side** has no arms over its
@@ -482,24 +524,34 @@ fn an_upper_bound_on_a_way_is_no_less_than_the_chord() {
 
 /// **The upper bound on a way is by the fastest cell that its window
 /// holds**: on a tube whose first side is slow and the sides about it ten
-/// times as fast, for ways beside the knot between two sides and ways that
+/// times as fast, and on it run the other way, for ways beside the knot between two sides and ways that
 /// cross the seam, wherever on the cover they lie.
 ///
 /// *Breaks if* the bound is by the slowest cell, by the first one, or by
-/// the cells on one side of the seam.
+/// the cells on either side of the seam alone.
 #[test]
 fn an_upper_bound_on_a_way_reads_every_cell_of_its_window() {
-    let chart = tube(0.1, 0.0);
-    let (trim, cells, _) = trimmed_on(chart.clone(), &[outline()]);
-    for (from, to) in [(0.2494, 0.2499), (0.2501, 0.2506), (-9e-4, 1e-4)] {
-        for lap in [-1.0, 0.0, 1.0] {
-            let about = Rect::point(from + lap, 0.5).hull(Rect::point(to + lap, 0.5));
-            let most = trim.way_at_most(&cells, about).unwrap();
-            let at = |u: f64| chart.eval(u.rem_euclid(1.0), 0.5);
-            let chord = at(from).distance(at(to));
-            // A place a lap on is rounded there.
-            let most = most + 1e-15;
-            assert!(chord <= most, "{from} to {to}, {lap}: {chord} past {most}");
+    let slow_first = [(0.0, 0.0), (0.1, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)];
+    let mut slow_last = slow_first;
+    slow_last.reverse();
+    for (corners, last) in [(slow_first, false), (slow_last, true)] {
+        let chart = walled(corners, 1.0);
+        let (trim, cells, _) = trimmed_on(chart.clone(), &[outline()]);
+        for (from, to) in [(0.2494, 0.2499), (0.2501, 0.2506), (-9e-4, 1e-4)] {
+            let (from, to) = if last {
+                (1.0 - to, 1.0 - from)
+            } else {
+                (from, to)
+            };
+            for lap in [-1.0, 0.0, 1.0] {
+                let about = Rect::point(from + lap, 0.5).hull(Rect::point(to + lap, 0.5));
+                let most = trim.way_at_most(&cells, about).unwrap();
+                let at = |u: f64| chart.eval(u.rem_euclid(1.0), 0.5);
+                let chord = at(from).distance(at(to));
+                // A place a lap on is rounded there.
+                let most = most + 1e-15;
+                assert!(chord <= most, "{from} to {to}, {lap}: {chord} past {most}");
+            }
         }
     }
 }
@@ -664,6 +716,11 @@ fn tube(first: f64, gap: f64) -> NurbsSurface<f64> {
 /// [`tube`], narrowed to `top` of its width at `v = 1`.
 fn narrowing(first: f64, gap: f64, top: f64) -> NurbsSurface<f64> {
     let corners = [(0.0, 0.0), (first, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, gap)];
+    walled(corners, top)
+}
+
+/// The walls over `corners`, a metre high, `top` of their width there.
+fn walled(corners: [(f64, f64); 5], top: f64) -> NurbsSurface<f64> {
     NurbsSurface::new(
         KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1).unwrap(),
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
