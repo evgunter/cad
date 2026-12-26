@@ -2568,6 +2568,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::PathOffTree { .. }
             | EditError::Dimension(_)
             | EditError::NameStepNeverMinted { .. }
+            | EditError::NameFileNeverMinted { .. }
             | EditError::ReadSiteMissingNode { .. }
             | EditError::NonFiniteVar { .. }
             | EditError::InvalidDistribution { .. }

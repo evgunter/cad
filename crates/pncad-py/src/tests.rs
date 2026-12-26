@@ -2601,7 +2601,8 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
+        FileId, Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault,
+        VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -3018,6 +3019,10 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         E::NameStepNeverMinted {
             name: named(),
             step: StepId::new(0, 9),
+        },
+        E::NameFileNeverMinted {
+            name: named(),
+            file: FileId::new(0, 9),
         },
         E::RebindTargetMissingNode { name: named() },
         E::RebindUnknownName { name: named() },

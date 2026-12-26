@@ -3824,7 +3824,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 "the file does not import: {}",
                 // reads-at: file — the import's own reading, in its payload
-                e.render()
+                e.reason()
             ),
             Self::ImportNotOneSolid { solids: 0 } => f.write_str(
                 "the file holds curves and no solid, and an import builds a solid. Recourse: \
@@ -10241,7 +10241,8 @@ where
         Node::Tube { .. } => 28,
         Node::HollowTube { .. } => 29,
         // The file's content and how it is read are payload, fed below.
-        Node::Import { .. } => 48,
+        // A fresh word: 48 is the draft's.
+        Node::Import { .. } => 49,
         // 30 was the in-plane axis datum's, which a revolve's own
         // axis line replaced: a retired tag is never reused.
         // The union's tag, and the intersect's fresh word. The member

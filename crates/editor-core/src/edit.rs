@@ -3733,6 +3733,17 @@ pub enum EditError {
         /// The step it spells.
         step: StepId,
     },
+    /// A name written into the document spells an imported file's id that
+    /// the document never minted: [`EditError::NameStepNeverMinted`]'s rule
+    /// for the id an imported cell is named under. (A file that a
+    /// `ReplaceImportFile` took was minted, so a name on it is ALLOWED — it
+    /// strands.)
+    NameFileNeverMinted {
+        /// The name.
+        name: SpokenName,
+        /// The file it spells.
+        file: FileId,
+    },
     /// A reference's READ SITE — the operand a mate is authored
     /// against ([`Node::payload_read_sites`]) — names a node that does
     /// not exist at edit time. The name half's rule, applied to the
@@ -4606,6 +4617,7 @@ impl EditError {
                 **var = var.respoken(doc);
             }
             Self::NameStepNeverMinted { name, step: _ }
+            | Self::NameFileNeverMinted { name, file: _ }
             | Self::RebindUnknownName { name }
             | Self::RebindIdentity { name }
             | Self::RebindNoReferences { name }
@@ -5816,6 +5828,19 @@ impl EditError {
                 tail.recourse(
                     f,
                     format_args!("name a piece of a step this document minted"),
+                )
+            }
+            Self::NameFileNeverMinted { name, file } => {
+                say!(
+                    f,
+                    Said(&name, by),
+                    " spells ",
+                    crate::ByTag::File(*file),
+                    ", which this document never minted (its mint log does not hold it)"
+                )?;
+                tail.recourse(
+                    f,
+                    format_args!("name a cell of a file this document imports"),
                 )
             }
             Self::DeclareNamesMissingNode { name } => {
@@ -7985,9 +8010,11 @@ pub struct Recorded<P: crate::program::ProfilePayload> {
     pub minted: Vec<Option<RecipeNodeId>>,
 }
 
-/// A name written into the document spells only steps the document
-/// minted ([`EditError::NameStepNeverMinted`]) — the edit door's half
-/// of the load door's `SnapshotError::NameStepNotMinted`, so a
+/// A name written into the document spells only steps and imported files
+/// the document minted ([`EditError::NameStepNeverMinted`],
+/// [`EditError::NameFileNeverMinted`]) — the edit door's half
+/// of the load door's `SnapshotError::NameStepNotMinted` and
+/// `SnapshotError::NameFileNotMinted`, so a
 /// document this door accepts is one the load door reads back. `doc`
 /// is the document being written, `before` the one the door was handed.
 ///
@@ -8005,16 +8032,26 @@ fn check_name_steps<P: crate::program::ProfilePayload>(
     read: crate::doc::ReadIn<'_, P>,
     name: &StableName,
 ) -> Result<(), EditError> {
-    match read
-        .spells(name)
+    let spelled = read.spells(name);
+    if let Some(step) = spelled
         .steps()
         .into_iter()
         .find(|&step| !read.mint().has_step(step))
     {
-        None => Ok(()),
-        Some(step) => Err(EditError::NameStepNeverMinted {
+        return Err(EditError::NameStepNeverMinted {
             name: before.spoken_name(name),
             step,
+        });
+    }
+    match spelled
+        .files
+        .into_iter()
+        .find(|&file| !read.mint().has_file(file))
+    {
+        None => Ok(()),
+        Some(file) => Err(EditError::NameFileNeverMinted {
+            name: before.spoken_name(name),
+            file,
         }),
     }
 }

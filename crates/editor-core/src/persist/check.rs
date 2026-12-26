@@ -1476,6 +1476,14 @@ pub enum SnapshotError {
         /// The step it spells.
         step: crate::node::StepId,
     },
+    /// A name the document holds spells an imported file's id its mint log
+    /// does not hold — one the document never minted.
+    NameFileNotMinted {
+        /// The name.
+        name: SpokenName,
+        /// The file it spells.
+        file: crate::FileId,
+    },
     /// An operand reads a variable the mint log does not hold — one
     /// the document never minted. A read of a variable minted and since
     /// deleted is legal: it is that output's stranded reader (D10),
@@ -1991,6 +1999,13 @@ impl crate::Say for SnapshotError {
                 Said(&name, by),
                 " spells ",
                 crate::ByTag::Step(*step),
+                ", which the document's mint log does not hold — the document never minted it"
+            ),
+            Self::NameFileNotMinted { name, file } => say!(
+                f,
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::File(*file),
                 ", which the document's mint log does not hold — the document never minted it"
             ),
             // A document written before operands were reads holds a
@@ -2685,7 +2700,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
         // level as the edit doors hold it (`edit::check_name_steps`).
         let spelled = doc.read_of(carrier).spells(carrier.name());
         let steps = spelled.steps();
-        let reads = spelled.reads;
+        let (reads, files) = (spelled.reads, spelled.files);
         // Every read it carries, against the mint log: the entity
         // derives from that input, and a read is an id no embedded name
         // states.
@@ -2718,6 +2733,14 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             return Err(SnapshotError::NameStepNotMinted {
                 name: doc.spoken_name(carrier.name()),
                 step,
+            });
+        }
+        // And the file of every imported cell it names: a file a
+        // `ReplaceImportFile` took stays in the log.
+        if let Some(file) = files.into_iter().find(|f| !doc.mint.has_file(*f)) {
+            return Err(SnapshotError::NameFileNotMinted {
+                name: doc.spoken_name(carrier.name()),
+                file,
             });
         }
     }
@@ -2902,6 +2925,7 @@ mod tests {
             NameReadNotMinted,
             AppearanceReadNotABody,
             NameStepNotMinted,
+            NameFileNotMinted,
             OperandUnminted,
             PlacementReadsNoSource,
             SourceReadKind,
@@ -2996,6 +3020,7 @@ mod tests {
             | SnapshotError::NameReadNotMinted { .. }
             | SnapshotError::AppearanceReadNotABody { .. }
             | SnapshotError::NameStepNotMinted { .. }
+            | SnapshotError::NameFileNotMinted { .. }
             | SnapshotError::ReadCycle { .. }
             | SnapshotError::WitnessSite { .. }
             | SnapshotError::WitnessOnMissingNode { .. }
@@ -3080,6 +3105,10 @@ mod tests {
             SnapshotError::NameStepNotMinted {
                 name: crate::SpokenName::absent(face()),
                 step: crate::node::StepId::new(0, 9),
+            },
+            SnapshotError::NameFileNotMinted {
+                name: crate::SpokenName::absent(face()),
+                file: crate::FileId::new(0, 9),
             },
             SnapshotError::OperandUnminted {
                 node: node(),

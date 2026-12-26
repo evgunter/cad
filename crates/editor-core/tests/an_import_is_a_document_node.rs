@@ -127,6 +127,44 @@ fn opened_cube_in(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, S
     (doc, node, shell, top)
 }
 
+/// **A name under a file id the document never minted is refused**, where
+/// an edit writes one and where a saved document holds one.
+#[test]
+fn a_name_under_a_file_nobody_minted_is_refused() {
+    let (doc, node, _, top) = opened_cube();
+    let stray = FileId::new(99, 7);
+    let mut name = top;
+    let RoleSeg::Imported(cell) = &mut name.path[0] else {
+        panic!("an imported cell: {name:?}")
+    };
+    cell.file = stray;
+    let shell = DocEdit::InsertNode {
+        node: Box::new(Node::Shell {
+            thickness: len(0.125),
+            open: Operand::select(Operand::output(node, 0), vec![name]),
+        }),
+    };
+    assert!(matches!(
+        apply(&doc, &shell, Tol::witness()),
+        Err(EditError::NameFileNeverMinted { file, .. }) if file == stray
+    ));
+
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let held = serde_json::to_string(&file_id(&doc, node)).expect("an id's text");
+    let bent = text.replace(
+        &format!("\"file\": {held},"),
+        &format!(
+            "\"file\": {},",
+            serde_json::to_string(&stray).expect("an id's text")
+        ),
+    );
+    assert_ne!(bent, text, "the premise: a saved name spells the file's id");
+    assert!(matches!(
+        load(&bent, Tol::witness()),
+        Err(PersistError::Snapshot(SnapshotError::NameFileNotMinted { file, .. })) if file == stray
+    ));
+}
+
 fn faces_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> usize {
     let value = ev
         .usable(node)
