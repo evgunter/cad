@@ -385,6 +385,42 @@ fn a_wedge_flush_with_a_balls_holes_cuts_alike() {
     }
 }
 
+/// **A ball with a hole flush with one wedge of a tool of two is cut**: the
+/// hole's chord is minted while the other wedge's section still stands open on
+/// the same face, held by a null edge. That wedge stands near the axis, or
+/// cuts the ball's far side from the hole. The parts add up to the ball and the
+/// tool. *Breaks if* that null edge is asked for its curve where the face's
+/// extent is read at a pole: it has none, and the operation panics.
+#[test]
+fn a_hole_flush_with_one_of_two_wedges_is_cut() {
+    let near = (0.3, 200.0);
+    let far = (0.85, 217.0);
+    for (turn, (radius, azimuth)) in [(23.0, near), (0.0, near), (-40.0, near), (23.0, far)] {
+        let hole = sector([34.0 + turn, 40.0 + turn], [0.07, 0.19], [0.3, 1.6]);
+        let drilled = less("a ball", &ball(), &hole);
+        let edge = (radius, turn + azimuth);
+        let beside = wedge_past_the_ball(edge, turn + azimuth - 10.0, 20.0);
+        let both = topo::union(&past_both_poles(turn, 40.0), &beside, tol());
+        let Ok(BooleanResult::Body(tool)) = both else {
+            panic!("two wedges apart are one body");
+        };
+        let tool = tool.body;
+        let own = |what, solid| topo::test_support::pinned_volume(what, solid, tol()).volume;
+        let (a, t) = (own("the ball", &drilled), own("the tool", &tool));
+        let of = |what: &str, op, x: &Solid, y: &Solid| {
+            volume(&format!("{what}, turned {turn}"), op, x, y)
+        };
+        for (x, y) in [(&drilled, &tool), (&tool, &drilled)] {
+            let common = of("the common part", BooleanOp::Intersect, x, y);
+            let united = of("the union", BooleanOp::Union, x, y);
+            assert!((united + common - a - t).abs() < 1e-6, "turned {turn}");
+            let first = of("the first alone", BooleanOp::Subtract, x, y);
+            let second = own("the second", y);
+            assert!((first + second - united).abs() < 1e-6, "turned {turn}");
+        }
+    }
+}
+
 /// The volumes of the halves of `solid` on either side of the plane through
 /// the axis at azimuth `turn`.
 fn halves(what: &str, solid: &Solid, turn: f64) -> [f64; 2] {
