@@ -1506,28 +1506,6 @@ fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     });
 }
 
-/// **A shell's rim re-chart re-keys stored edges** (`[failure]`): a
-/// stored arc past a full turn on the loop panics at the re-chart's
-/// call site.
-#[test]
-fn a_rim_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
-    let other = other_face(&body, &split);
-    let dead = body.get_face(split.face).unwrap().surface;
-    let live = body.get_face(other).unwrap().surface;
-    let outer = body.get_face(split.face).unwrap().outer;
-    panics_as_a_kernel_bug_at(KernelSite::RimRechart, || {
-        let _ = crate::shell::rechart_rekeyed(
-            &mut body,
-            (split.face, outer),
-            (dead, live),
-            geom_brep::FaceSense::ALONG,
-            tol,
-        );
-    });
-}
-
 /// **`describe_at_rest` restates the stored edge** (`[failure]`): a
 /// stored arc past a full turn, resting on the pair of the pillow's two
 /// records, panics at its call site.

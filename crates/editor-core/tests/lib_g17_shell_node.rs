@@ -1051,7 +1051,7 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
             );
             match &name.path[..] {
                 [RoleSeg::Rim(of)] if *of.name() == open => found.0 += 1,
-                [RoleSeg::RimPiece(_)] => found.1 += 1,
+                [RoleSeg::RimStrip(_)] => found.1 += 1,
                 [RoleSeg::RimCrossing { .. }] => found.2 += 1,
                 _ => {}
             }

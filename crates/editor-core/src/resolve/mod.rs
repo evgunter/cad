@@ -3186,7 +3186,7 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
                 visit(a, partners, f);
                 visit(b, partners, f);
             }
-            RoleSeg::BandFace(names) | RoleSeg::RimPiece(names) => {
+            RoleSeg::BandFace(names) | RoleSeg::RimStrip(names) | RoleSeg::WallEnd(names) => {
                 for n in names {
                     visit(n, partners, f);
                 }

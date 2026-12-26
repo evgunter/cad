@@ -240,10 +240,11 @@ pub(super) enum RoleSeg {
     },
     ConventionalVertex(NameRef),
     Copy(NameRef),
-    RimPiece(Vec<StableName>),
+    RimStrip(Vec<StableName>),
     RimCrossing {
         edge: NameRef,
         hollow: NameRef,
         enters: bool,
     },
+    WallEnd(Vec<StableName>),
 }

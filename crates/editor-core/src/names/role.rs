@@ -1773,18 +1773,23 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The annular rim a designated chart became**, named for the
+    /// **The part of the opened face that its rim is**, named for the
     /// FIRST face designated on that chart — the face the chart's
     /// members merged onto, whose own name vanishes with the merge.
-    /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    /// `Rim(mouth)` is what a selector says for "the mouth's rim". It is the
+    /// part at the face's outer boundary, whole or cut short by a wall that
+    /// rises beside it. Where such walls leave several parts each is a
+    /// [`RoleSeg::RimStrip`], and where they leave none there is no `Rim`;
+    /// their own ends are [`RoleSeg::WallEnd`]s.
     Rim(NameRef),
-    /// **The promoted rim of a designated face's HOLE**: the annulus
-    /// between a hole's boundary and its cavity twin, one per hole, in
-    /// the kernel's pairing order.
+    /// **The part of the opened face at its hole**, all of the way round,
+    /// where the face has just one: the annulus between the hole's boundary
+    /// and its cavity twin. On a chart that wraps between two boundaries it
+    /// is the band at the second.
     HoleRim {
         /// The first designated face of the chart the hole is in.
         of: NameRef,
-        /// The hole's index in the kernel's pairing order.
+        /// The hole's index: zero, as there is one.
         hole: u32,
     },
 
@@ -1830,13 +1835,12 @@ pub enum RoleSeg {
     Copy(NameRef),
 
     // ---- Shell (appended: a variant's index feeds a name's hash) ----
-    /// **One of several faces a rim is in, where the opened face's outline
-    /// crosses the hollow's** beside a wall that rises from the opened
-    /// face's edge: that wall's end, which looks into the hollow, or one of
-    /// several parts of the opened face. It is named for the edges that
-    /// bound it, a sorted set: an edge of the opened face by its own name,
-    /// and an edge of the hollow by its [`RoleSeg::Inner`].
-    RimPiece(Vec<StableName>),
+    /// **One of several parts of the opened face that its rim is in**, away
+    /// from a hole that is its only one: the walls that rise beside the face
+    /// divide it, or it has several holes. It is named for the edges that
+    /// bound it, a sorted set: an edge of the opened face by its own name, and
+    /// an edge of the hollow by its [`RoleSeg::Inner`].
+    RimStrip(Vec<StableName>),
     /// **A vertex where the opened face's outline crosses the hollow's.**
     RimCrossing {
         /// The opened face's edge there.
@@ -1848,6 +1852,14 @@ pub enum RoleSeg {
         /// twice.
         enters: bool,
     },
+    /// **The end of a wall that rises from the opened face's edge**, which
+    /// looks into the hollow: named as a [`RoleSeg::RimStrip`] is, for the
+    /// edges that bound it, whether the wall stands all the way round, a
+    /// pocket's, or along a part of the edge. It is no part of the opened
+    /// face, and so no [`RoleSeg::Rim`]. On a void, whose hollow is round it,
+    /// the two change places: the rim is what the hollow covers past the
+    /// opened face, and this is what is left of the face itself.
+    WallEnd(Vec<StableName>),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1973,8 +1985,9 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::RimPiece(_)
+        | RoleSeg::RimStrip(_)
         | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
         | RoleSeg::Copy(_) => None,
     }
 }
@@ -2310,8 +2323,9 @@ impl RoleSeg {
             | Self::Inner(..)
             | Self::Rim(..)
             | Self::HoleRim { .. }
-            | Self::RimPiece(..)
+            | Self::RimStrip(..)
             | Self::RimCrossing { .. }
+            | Self::WallEnd(_)
             | Self::Member { .. }
             | Self::HostFoot { .. }
             | Self::ConventionalVertex(..)
@@ -2854,7 +2868,8 @@ impl RoleSeg {
                 of: rewrite_ref(of, w)?,
                 hole: *hole,
             },
-            R::RimPiece(v) => R::RimPiece(rewrite_set(v, w)?),
+            R::RimStrip(v) => R::RimStrip(rewrite_set(v, w)?),
+            R::WallEnd(v) => R::WallEnd(rewrite_set(v, w)?),
             R::RimCrossing {
                 edge,
                 hollow,
@@ -3126,8 +3141,9 @@ impl RoleSeg {
             | R::HoleRim { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_)
-            | R::RimPiece(_)
+            | R::RimStrip(_)
             | R::RimCrossing { .. }
+            | R::WallEnd(_)
             | R::Copy(_) => Vec::new(),
         }
     }
@@ -3213,8 +3229,9 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
-            | $crate::names::RoleSeg::RimPiece(_)
+            | $crate::names::RoleSeg::RimStrip(_)
             | $crate::names::RoleSeg::RimCrossing { .. }
+            | $crate::names::RoleSeg::WallEnd(_)
             | $crate::names::RoleSeg::Copy(_)
     };
 }

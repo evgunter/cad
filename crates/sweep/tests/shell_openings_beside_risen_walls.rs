@@ -12,11 +12,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, RigidMotion, Tol, UnitVec3, Vec3};
 use sweep::Revolution;
 use sweep::blend::fillet_edges;
 use sweep::test_support::{finished, prism_at, revolved_about_y};
-use topo::{AtRestBody, Body, EdgeKey, FaceKey, RimOutline, Shelled};
+use topo::{AtRestBody, Body, EdgeKey, FaceKey, RimOutline, RimPlace, ShellError, Shelled};
 
 /// Two thicknesses.
 const WALLS: [f64; 2] = [1.0, 2.0];
@@ -143,19 +143,165 @@ fn opens_in(
         Ok(()),
         "{what}: the mesh"
     );
+    let operand = mesh::tessellate(body, 1e-4, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    for rim in &made.naming.rims {
+        covers_once(&what, rim, body, &operand, &mesh);
+    }
     made
+}
+
+/// A triangle flattened onto a rim's surface, in millimetres.
+type Flat = [(f64, f64); 3];
+
+/// The triangles of `faces`, flattened: a plane as it is, and a cylinder
+/// unrolled about its axis from the way that `about` lies.
+fn flattened(
+    mesh: &mesh::Mesh,
+    faces: &[FaceKey],
+    on: &geom::Surface<f64>,
+    about: f64,
+) -> Vec<Flat> {
+    let flat = |i: u32| {
+        let p = mesh.positions[i as usize];
+        match on {
+            geom::Surface::Plane { frame } => {
+                let (d, u) = (p - frame.origin(), frame.u_ref());
+                (d.dot(u) * 1e3, d.dot(frame.v_ref()) * 1e3)
+            }
+            geom::Surface::Cylinder { frame, radius } => {
+                let (d, u) = (p - frame.origin(), frame.u_ref());
+                let (x, y) = (d.dot(u), d.dot(frame.v_ref()));
+                let turn = (y.atan2(x) - about + PI).rem_euclid(2. * PI) - PI;
+                (turn * radius.get() * 1e3, d.dot(frame.axis()) * 1e3)
+            }
+            other => panic!("no rim here is on {other:?}"),
+        }
+    };
+    let patches = mesh
+        .patches
+        .iter()
+        .filter(|patch| faces.contains(&patch.face));
+    let triangles = patches.flat_map(|patch| &patch.triangles);
+    triangles.map(|corners| corners.map(flat)).collect()
+}
+
+fn under(at: (f64, f64), triangles: &[Flat]) -> usize {
+    let holds = |t: &&Flat| {
+        let turn =
+            |a: (f64, f64), b: (f64, f64)| (b.0 - a.0) * (at.1 - a.1) - (b.1 - a.1) * (at.0 - a.0);
+        let sides = [turn(t[0], t[1]), turn(t[1], t[2]), turn(t[2], t[0])];
+        sides.iter().all(|&s| s > 0.) || sides.iter().all(|&s| s < 0.)
+    };
+    triangles.iter().filter(holds).count()
+}
+
+/// **The rim is one sheet**, read off the mesh over a grid of points of its
+/// surface: a part of the opened face lies on the face, a rising wall's end
+/// off it, and no two parts lie over each other. Two sheets that lie over
+/// each other and face opposite ways pass tier 3, the volume and the mesh's
+/// own checks.
+fn covers_once(
+    what: &str,
+    rim: &topo::RimNaming,
+    body: &AtRestBody<f64>,
+    operand: &mesh::Mesh,
+    made: &mesh::Mesh,
+) {
+    let on = body.face_surface(rim.sources[0]).expect("the opened face");
+    let about = match on {
+        geom::Surface::Cylinder { frame, .. } => {
+            let bounds = operand
+                .patches
+                .iter()
+                .filter(|p| rim.sources.contains(&p.face));
+            let corners = bounds.flat_map(|p| p.triangles.iter().flatten());
+            let (x, y) = corners.fold((0., 0.), |(x, y), &i| {
+                let (d, u) = (
+                    operand.positions[i as usize] - frame.origin(),
+                    frame.u_ref(),
+                );
+                (x + d.dot(u), y + d.dot(frame.v_ref()))
+            });
+            y.atan2(x)
+        }
+        _ => 0.,
+    };
+    let face = flattened(operand, &rim.sources, on, about);
+    let parts = |of| -> Vec<Vec<Flat>> {
+        let its = rim.parts.iter().filter(|part| part.of == of);
+        its.map(|part| flattened(made, &[part.face], on, about))
+            .collect()
+    };
+    let (opened, ends) = (parts(RimOutline::Opened), parts(RimOutline::Hollow));
+    let corners = || {
+        face.iter()
+            .chain(opened.iter().chain(&ends).flatten())
+            .flatten()
+    };
+    let span = |along: fn(&(f64, f64)) -> f64| {
+        let all = corners().map(along);
+        all.fold((f64::MAX, f64::MIN), |(l, h), c| (l.min(c), h.max(c)))
+    };
+    let (across, up) = (span(|c| c.0), span(|c| c.1));
+    // Off a round edge by more than the mesh is, a reading is the same all
+    // round a point.
+    let near = [(0., 0.), (0.2, 0.2), (-0.2, 0.2), (0.2, -0.2), (-0.2, -0.2)];
+    let mut read = [0; 2];
+    for i in 0..60 {
+        for j in 0..60 {
+            let part =
+                |(low, high): (f64, f64), k: i32| low + (high - low) * (f64::from(k) + 0.47) / 60.;
+            let at = (part(across, i), part(up, j));
+            let readings = near.map(|(x, y)| {
+                let at = (at.0 + x, at.1 + y);
+                let on = |parts: &[Vec<Flat>]| -> usize {
+                    parts.iter().map(|part| under(at, part).min(1)).sum()
+                };
+                (under(at, &face) > 0, on(&opened), on(&ends))
+            });
+            if readings.iter().any(|r| *r != readings[0]) {
+                continue;
+            }
+            let (on_face, opened, ends) = readings[0];
+            let right = if on_face {
+                ends == 0 && opened <= 1
+            } else {
+                opened == 0 && ends <= 1
+            };
+            assert!(
+                right,
+                "{what}: at {at:?} mm, on the opened face: {on_face}; {opened} of its parts and \
+                 {ends} walls' ends lie there"
+            );
+            read[0] += opened;
+            read[1] += ends;
+        }
+    }
+    assert!(read != [0; 2], "{what}: no point read is on the rim");
 }
 
 fn opens(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64, want: f64) -> Shelled<f64> {
     opens_in(what, body, faces, t, (want, 1))
 }
 
-/// How many faces the first rim is in: parts of the opened face, and ends of
+/// How many faces the first rim has: parts of the opened face, and ends of
 /// the walls that rise beside it.
 fn parts(made: &Shelled<f64>) -> (usize, usize) {
     let rim = &made.naming.rims[0];
-    let of = |outline| rim.pieces.iter().filter(|p| p.of == outline).count();
+    let of = |outline| rim.parts.iter().filter(|p| p.of == outline).count();
     (of(RimOutline::Opened), of(RimOutline::Hollow))
+}
+
+/// The opened face's outer frame, and a pocket's wall all of the way round.
+const FRAME: (RimOutline, RimPlace) = (RimOutline::Opened, RimPlace::Round);
+const WALL: (RimOutline, RimPlace) = (RimOutline::Hollow, RimPlace::Round);
+
+/// Which region each of the first rim's parts is in, and where.
+fn kinds(made: &Shelled<f64>) -> Vec<(RimOutline, RimPlace)> {
+    let parts = &made.naming.rims[0].parts;
+    let mut kinds: Vec<_> = parts.iter().map(|part| (part.of, part.place)).collect();
+    kinds.sort_by_key(|(_, place)| *place != RimPlace::Round);
+    kinds
 }
 
 const ELL: [(f64, f64); 6] = [
@@ -386,8 +532,7 @@ fn a_pocket_opens_at_its_floor() {
                 (60. - 2. * t) * (40. - 2. * t) * (30. - 2. * t) - area(10. + t) * (20. - t);
             let want = 72_000. - area(10.) * 20. - hollow;
             let made = opens(what, &body, &[floor], t, want);
-            assert_eq!(made.naming.rims[0].around, RimOutline::Hollow, "{what}");
-            assert!(made.naming.rims[0].pieces.is_empty(), "{what}");
+            assert_eq!(kinds(&made), [WALL], "{what}");
         }
     }
 }
@@ -443,39 +588,7 @@ fn a_pocket_opens_at_its_round_floor() {
         let hollow = (40. - 2. * t).powi(3) - round;
         let want = 64_000. - deep(8.) * 20. - hollow;
         let made = opens("the round floor", &body, &[floor], t, want);
-        assert_eq!(made.naming.rims[0].around, RimOutline::Hollow);
-    }
-}
-
-/// Where no point of the hollow's outline is placed, the walls beside the
-/// opening are taken to move in. Beside walls that rise that is wrong, and
-/// the closing checks refuse the body: the ring nesting on a plane, and the
-/// face's side on a cylinder. Where it is right the opening builds.
-#[test]
-fn a_rim_taken_the_wrong_way_round_refuses() {
-    let whole = block((0., 60.), (0., 40.), (0., 30.));
-    let flat = less(&whole, &block((20., 40.), (10., 30.), (10., 40.)));
-    let floor = face(&flat, [30., 20., 10.], [0., 0., 1.]);
-    let (round, round_floor) = round_floored();
-    for t in WALLS {
-        for (what, body, at, finding) in [
-            ("a flat floor", &flat, floor, "RingOutsideOuter"),
-            ("a round floor", &round, round_floor, "CurvedSenseInverted"),
-        ] {
-            assert!(open(body, &[at], t).is_ok(), "{what} at {t} mm, as read");
-            let Err(refused) = topo::test_support::with_rim_sides_unread(|| open(body, &[at], t))
-            else {
-                panic!("{what} at {t} mm: it opens the wrong way round");
-            };
-            let topo::ShellError::NotValid { findings } = &refused else {
-                panic!("{what} at {t} mm: {refused}");
-            };
-            let found = format!("{findings:?}");
-            assert!(found.contains(finding), "{what} at {t} mm: {found}");
-        }
-        let top = face(&whole, [30., 20., 30.], [0., 0., 1.]);
-        let made = topo::test_support::with_rim_sides_unread(|| open(&whole, &[top], t));
-        assert!(made.is_ok(), "a box's top at {t} mm");
+        assert_eq!(kinds(&made), [WALL]);
     }
 }
 
@@ -498,7 +611,7 @@ fn a_round_wall_past_half_way_round_opens() {
         for t in WALLS {
             let want = below(20. * x) * 30. - below(20. * x - t) * (30. - 2. * t);
             let made = opens("the round wall", &body, &[wall], t, want);
-            assert_eq!(made.naming.rims[0].around, RimOutline::Opened);
+            assert_eq!(kinds(&made), [FRAME]);
         }
     }
 }
@@ -557,9 +670,7 @@ fn a_plate_opens_round_the_foot_of_an_arm() {
         let hollow = (60. - 2. * t) * (40. - 2. * t) * (10. - t) + arm * (20. - 2. * t);
         let whole = 24_000. + (100. + 400. + 180. + 60.) * 20.;
         let made = opens("the plate", &body, &[top], t, whole - hollow);
-        let rim = &made.naming.rims[0];
-        assert_eq!(rim.around, RimOutline::Opened);
-        assert_eq!(rim.holes[0].of, RimOutline::Hollow);
+        assert_eq!(kinds(&made), [FRAME, (RimOutline::Hollow, RimPlace::Hole)]);
     }
 }
 
@@ -600,9 +711,7 @@ fn a_counterbore_opens_at_its_shoulder() {
             - PI * (5. + t).powi(2) * (20. - t);
         let want = 72_000. - PI * 25. * 20. - PI * 100. * 10. - hollow;
         let made = opens("the shoulder", &body, &[shoulder], t, want);
-        let rim = &made.naming.rims[0];
-        assert_eq!(rim.around, RimOutline::Hollow);
-        assert_eq!(rim.holes[0].of, RimOutline::Opened);
+        assert_eq!(kinds(&made), [WALL, (RimOutline::Opened, RimPlace::Hole)]);
     }
 }
 
@@ -645,5 +754,307 @@ fn an_l_with_a_rounded_corner_opens_at_its_inner_side() {
         let hollow = (40. - 2. * t) * (15. - t) + (15. - 2. * t) * (25. - t) - off(4. - t);
         let want = (975. - off(4.)) * 20. - hollow * (20. - 2. * t);
         opens("the low side", &body, &[side], t, want);
+    }
+}
+
+/// Why `body` does not open at `at`.
+fn refused(what: &str, body: &AtRestBody<f64>, at: FaceKey, t: f64) -> ShellError<f64> {
+    match open(body, &[at], t) {
+        Err(refused) => refused,
+        Ok(_) => panic!("{what} at {t} mm: it opens"),
+    }
+}
+
+/// An L with a bore through its foot, `x` along it, the bore's seams turned
+/// by `turn`; and the foot's inner side.
+fn bored_ell(x: f64, turn: f64) -> (AtRestBody<f64>, FaceKey) {
+    let drill = rod((0., 0.), 5., (-5., 20.));
+    // The drill along y, at `x` and half way up.
+    let lay = RigidMotion::rotation(UnitVec3::exact_z(), turn.to_radians()).expect("a turn");
+    let stand = RigidMotion::rotation(UnitVec3::exact_x(), -PI / 2.).expect("a quarter turn");
+    let go = RigidMotion::translation(Vec3::new(x * 1e-3, 0., 10e-3)).expect("a move");
+    let moved = [lay, stand, go]
+        .iter()
+        .fold(Body::clone(&drill), |drill, by| {
+            topo::transform_rigid(&drill, by).expect("the drill moves")
+        });
+    let drill = finished("the drill", moved, Tol::witness());
+    let body = less(&bar(&ELL, (0., 20.)), &drill);
+    let side = face(&body, [38., 15., 10.], [0., 1., 0.]);
+    (body, side)
+}
+
+/// A bore nearer to the rising wall than the wall is thick: the wall round
+/// the bore ends partly in the opened side and partly in the rising wall's
+/// end, wherever the bore's seams stand.
+#[test]
+fn an_l_opens_beside_a_bore_near_its_wall() {
+    for turn in [0., 45., 90.] {
+        let bores: [(f64, f64); 6] = [
+            (20.4, 1.),
+            (20.4, 2.),
+            (21.3, 2.),
+            (21.7, 2.),
+            (21.001, 1.),
+            (20.999, 1.),
+        ];
+        for (x, t) in bores {
+            let (body, side) = bored_ell(x, turn);
+            let base = (40. - 2. * t) * (15. - t) + (15. - 2. * t) * (25. - t);
+            let hollow = base * (20. - 2. * t) - PI * (5. + t).powi(2) * (15. - t);
+            let want = 975. * 20. - PI * 25. * 15. - hollow;
+            let made = opens(&format!("{x}, turned {turn}"), &body, &[side], t, want);
+            let crossings = made.naming.rims[0].crossings.len();
+            let through = 5. + t > x - 15.;
+            assert_eq!(crossings, if through { 4 } else { 2 }, "{x} at {t}");
+            // The bore's wall, the frame, and the end of the wall that rises.
+            assert_eq!(parts(&made), (2, 1), "{x} at {t}");
+        }
+        let (body, side) = bored_ell(21., turn);
+        let touch = refused("a bore just as far as the wall is thick", &body, side, 1.);
+        assert!(
+            matches!(touch, ShellError::OpeningTouched { .. }),
+            "{touch}"
+        );
+    }
+}
+
+/// A boss nearer to the plate's edge than the wall is thick: its wall and the
+/// plate's run into each other, so it does not float.
+#[test]
+fn a_plate_opens_round_a_boss_near_its_edge() {
+    let built = |d: f64| {
+        let body = with(
+            &block((0., 40.), (0., 40.), (0., 10.)),
+            &rod((5. + d, 20.), 5., (5., 25.)),
+        );
+        let top = face(&body, [38., 38., 10.], [0., 0., 1.]);
+        (body, top)
+    };
+    for (d, t) in [(0.4f64, 2.0f64), (1.999, 2.), (0.4, 1.), (0.999, 1.)] {
+        let (body, top) = built(d);
+        let hollow = (40. - 2. * t).powi(2) * (10. - t) + PI * (5. - t).powi(2) * (15. - t);
+        let want = 16_000. + PI * 25. * 15. - hollow;
+        let made = opens(&format!("a boss {d} in"), &body, &[top], t, want);
+        assert_eq!(parts(&made), (1, 1), "{d} at {t}");
+        assert_eq!(made.naming.rims[0].crossings.len(), 2, "{d} at {t}");
+    }
+    let (body, top) = built(1.);
+    let touch = refused("a boss just as far as the wall is thick", &body, top, 1.);
+    assert!(
+        matches!(touch, ShellError::OpeningTouched { .. }),
+        "{touch}"
+    );
+    let (body, top) = built(1.001);
+    let floats = refused("a boss clear of the edge", &body, top, 1.);
+    assert!(floats.to_string().contains("into 2 pieces"), "{floats}");
+}
+
+/// The arm's foot nearer to the plate's edge than the wall is thick, so the
+/// opened face's hole crosses the hollow's outer boundary.
+#[test]
+fn a_plate_opens_round_an_arms_foot_near_its_edge() {
+    let built = |d: f64| {
+        let arm = [
+            ((40., 50.), (5., 30.)),
+            ((40., 80.), (20., 30.)),
+            ((70., 80.), (2., 30.)),
+            ((55., 80.), (2., 8.)),
+        ];
+        let body = arm
+            .iter()
+            .fold(plate(), |body, &(x, z)| with(&body, &block(x, (d, 30.), z)));
+        let top = face(&body, [5., 5., 10.], [0., 0., 1.]);
+        (body, top)
+    };
+    for (d, t) in [
+        (1.5, 2.),
+        (1., 2.),
+        (0.5, 1.),
+        (0.5, 2.),
+        (0.999, 1.),
+        (1.001, 1.),
+    ] {
+        let (body, top) = built(d);
+        let within = 10. - 2. * t;
+        let arm = within * (10. + t)
+            + (40. - 2. * t) * within
+            + within * 18.
+            + (10. + 2. * t) * (6. - 2. * t);
+        let hollow = (60. - 2. * t) * (40. - 2. * t) * (10. - t) + arm * (30. - d - 2. * t);
+        let whole = 24_000. + 740. * (30. - d);
+        let made = opens(&format!("an arm {d} in"), &body, &[top], t, whole - hollow);
+        assert_eq!(parts(&made), (1, 1), "{d} at {t}");
+        assert_eq!(
+            made.naming.rims[0].crossings.len(),
+            if d < t { 2 } else { 0 }
+        );
+    }
+    let (body, top) = built(1.);
+    let touch = refused("an arm just as far as the wall is thick", &body, top, 1.);
+    assert!(
+        matches!(touch, ShellError::OpeningTouched { .. }),
+        "{touch}"
+    );
+}
+
+/// A counterbore whose bore is off its centre, so that the bore's wall runs
+/// under the wide one's.
+#[test]
+fn an_uneven_counterbore_opens_at_its_shoulder() {
+    let whole = block((0., 60.), (0., 40.), (0., 30.));
+    for off in [5.7, 6.5] {
+        let bored = less(&whole, &rod((30. + off, 20.), 3., (-5., 35.)));
+        let body = less(&bored, &rod((30., 20.), 10., (20., 40.)));
+        let shoulder = face(&body, [25., 20., 20.], [0., 0., 1.]);
+        for t in WALLS {
+            let hollow = (60. - 2. * t) * (40. - 2. * t) * (30. - 2. * t)
+                - PI * (10. + t).powi(2) * (10. - t)
+                - PI * (3. + t).powi(2) * (20. - t);
+            let want = 72_000. - PI * 9. * 20. - PI * 100. * 10. - hollow;
+            let made = opens(&format!("{off} off"), &body, &[shoulder], t, want);
+            let through = off + 3. + t > 10.;
+            assert_eq!(parts(&made), (1, 1), "{off} off, at {t}");
+            assert_eq!(
+                made.naming.rims[0].crossings.len(),
+                if through { 2 } else { 0 }
+            );
+        }
+    }
+}
+
+/// A foot that is longer than the leg by less than its walls are thick: the
+/// end wall fills the opening.
+#[test]
+fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
+    let built = |past: f64| {
+        let foot = 15. + past;
+        let outline = [
+            (0., 0.),
+            (foot, 0.),
+            (foot, 15.),
+            (15., 15.),
+            (15., 40.),
+            (0., 40.),
+        ];
+        let body = bar(&outline, (0., 20.));
+        let side = face(&body, [15. + past / 2., 15., 10.], [0., 1., 0.]);
+        (body, side)
+    };
+    for past in [0.3, 0.8, 0.999] {
+        let (body, side) = built(past);
+        let filled = refused(&format!("{past} past"), &body, side, 1.);
+        assert!(
+            matches!(filled, ShellError::OpeningFilled { .. }),
+            "{past}: {filled}"
+        );
+        assert!(
+            filled.to_string().contains("use a thinner wall"),
+            "{past}: {filled}"
+        );
+    }
+    let (body, side) = built(1.);
+    let touch = refused("as far past as the wall is thick", &body, side, 1.);
+    assert!(
+        matches!(touch, ShellError::OpeningTouched { .. }),
+        "{touch}"
+    );
+    // Past that, it opens by what the wall leaves.
+    let (body, side) = built(3.);
+    let hollow = 16. * 14. + 13. * 24.;
+    let made = opens(
+        "3 past",
+        &body,
+        &[side],
+        1.,
+        (18. * 15. + 15. * 25.) * 20. - hollow * 18.,
+    );
+    assert_eq!(parts(&made), (1, 1));
+}
+
+/// Half a stepped shaft with a slot by its step. Where the slot's wall runs
+/// into the step's, three outlines cross on a cylinder, and which way a loop
+/// of their arcs turns there is not read.
+#[test]
+fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
+    let outline = [
+        (0., 0.),
+        (20., 0.),
+        (20., 10.),
+        (10., 10.),
+        (10., 40.),
+        (0., 40.),
+    ];
+    let shaft = turned(&outline, Revolution::Partial(PI));
+    // Under the round wall and above the flat one moved in by `t`, across a
+    // slot of half-width `w`.
+    let under = |w: f64, t: f64| w * (100. - w * w).sqrt() + 100. * (w / 10.).asin() - 2. * w * t;
+    for (off, t) in [
+        (1.5, 1.),
+        (6., 1.),
+        (6., 2.),
+        (0.5, 1.),
+        (0.5, 2.),
+        (1.5, 2.),
+    ] {
+        let slot = block((-3., 3.), (10. + off, 18. + off), (-30., 30.));
+        let body = less(&shaft, &slot);
+        let wall = round_wall(&body, 10.);
+        if off < t {
+            let unread = refused(&format!("a slot {off} off"), &body, wall, t);
+            assert!(
+                unread.to_string().contains("which outlines bound"),
+                "{unread}"
+            );
+            continue;
+        }
+        let past = |r: f64| r * r * (t / r).acos() - t * (r * r - t * t).sqrt();
+        let hollow =
+            past(20. - t) * (10. - 2. * t) + past(10.) * 30. - under(3. + t, t) * (8. + 2. * t);
+        let whole = PI / 2. * (400. * 10. + 100. * 30.) - under(3., 0.) * 8.;
+        let made = opens(
+            &format!("a slot {off} off"),
+            &body,
+            &[wall],
+            t,
+            whole - hollow,
+        );
+        assert_eq!(parts(&made), (2, 1), "{off} at {t}");
+    }
+}
+
+/// An L whose top is stored as a spline, opened at an inner side: one of the
+/// hollow's edges there is on the spline's own carrier.
+#[test]
+fn an_l_under_a_spline_top_opens_at_its_inner_side() {
+    let tol = Tol::witness();
+    let ell = {
+        let (foot, leg) = (2., 2.);
+        [
+            (0., 0.),
+            (foot, 0.),
+            (foot, 0.75),
+            (0.75, 0.75),
+            (0.75, leg),
+            (0., leg),
+        ]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec()
+    };
+    let flat = sweep::test_support::prism(ell, 1.0, tol);
+    let top = crate::common::approx::top_face(&flat);
+    let patch = geom::Surface::Nurbs(std::sync::Arc::new(crate::common::approx::planar_patch(
+        1.0,
+    )));
+    let capped =
+        crate::common::approx::with_spline_cap(flat, top, crate::common::approx::plain(patch));
+    let body = finished("the L", capped, tol);
+    let side = face(&body, [1500., 750., 500.], [0., 1., 0.]);
+    for t in [50., 100.] {
+        let hollow = (2000. - 2. * t) * (750. - t) + (750. - 2. * t) * (1250. - t);
+        let want = 2_437_500. * 1000. - hollow * (1000. - 2. * t);
+        let made = opens("the L", &body, &[side], t, want);
+        assert_eq!(parts(&made), (1, 1));
+        assert_eq!(made.naming.rims[0].crossings.len(), 2);
     }
 }

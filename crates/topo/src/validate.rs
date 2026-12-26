@@ -12452,16 +12452,13 @@ fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdi
 /// same face, in the five shapes the arms below can decide
 /// ([`RingContact`]).
 ///
-/// Shared with the shell verb, which runs it as a PRECONDITION of the
-/// rim glue so the refusal names the shape rather than arriving as a
-/// generic at-rest report.
-///
 /// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
 /// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
-/// the walk. Check 9 and the shell verb treat it as a refusal; the
+/// the walk. Check 9 treats it as a refusal; the
 /// split's hole nesting (`splitting::finish`) reads it as "not decided
 /// disjoint" and leaves the hole its own face.
-pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
+#[cfg(test)]
+fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -12879,12 +12876,16 @@ impl<'a, T: Decide> RingEdge<'a, T> {
     /// on a carrier check 9 does not read
     /// ([`reads_carrier`]).
     fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
+        let edge = body.half_edges.get(he)?.edge;
+        reads_carrier(certified_carrier(body, edge)?.carrier().kind())
+            .then(|| Self::on_any_carrier(body, he, band))?
+    }
+
+    /// The edge under `he`, whatever its carrier; `None` on scaffolding.
+    fn on_any_carrier(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
         use geom_brep::curve_pair::{Span, SpanEnd};
         let edge = body.half_edges.get(he)?.edge;
         let curve = certified_carrier(body, edge)?;
-        if !reads_carrier(curve.carrier().kind()) {
-            return None;
-        }
         let (from, to) = body.edge_vertices(edge)?;
         let span = Span::new(curve.carrier(), curve.params())
             .joined(SpanEnd::Start, vertex_point(body, from)?, band)
@@ -12938,34 +12939,44 @@ pub(crate) struct LoopCrossing<T: Real> {
     pub(crate) on_b: (HalfEdgeKey, T),
 }
 
+/// Why two loops have no list of crossings ([`loop_crossings`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NoCrossings {
+    /// They meet some other way as well: at a vertex, along a run, or in a
+    /// touch.
+    Meet,
+    /// Whether two of their edges meet is in the band.
+    Undecided(Indeterminate),
+    /// Whether two of their edges meet is not read: the reading of the pair
+    /// gave out, or an edge has no curve to read.
+    Unread,
+}
+
 /// **Every place where loop `a` crosses loop `b`**, each inside both of
-/// its edges, in the order of `a`'s walk and then `b`'s. `None` is a pair
-/// that meets some other way as well: at a vertex, along a run, or in a
-/// touch.
-///
-/// The edges are read in space ([`spans_meet`]'s reader), so the face
-/// needs no plane; an edge on a carrier that [`reads_carrier`] leaves out
-/// is not read, which is check 9's residue.
+/// its edges, in the order of `a`'s walk and then `b`'s: every pair of their
+/// edges is read, on every carrier, and in space, so the face needs no
+/// plane. For a caller that cuts where they cross, so a pair that is not
+/// read refuses here, where check 9 passes over it ([`reads_carrier`]).
 ///
 /// # Errors
 ///
-/// The verdict of a pair that is not decided: never
-/// [`RingOuterVerdict::Disjoint`] or [`RingOuterVerdict::Contact`].
+/// [`NoCrossings`].
 pub(crate) fn loop_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     a: LoopKey,
     b: LoopKey,
     band: Band,
-) -> Result<Option<Vec<LoopCrossing<T>>>, RingOuterVerdict> {
+) -> Result<Vec<LoopCrossing<T>>, NoCrossings> {
     use geom_brep::curve_pair::{Hit, MeetingKind};
-    let read = |r#loop: LoopKey| -> Vec<(HalfEdgeKey, RingEdge<'_, T>)> {
+    let read = |r#loop: LoopKey| -> Result<Vec<(HalfEdgeKey, RingEdge<'_, T>)>, NoCrossings> {
         loop_cycle_of(body, r#loop)
-            .unwrap_or_default()
+            .ok_or(NoCrossings::Unread)?
             .into_iter()
-            .filter_map(|he| Some((he, RingEdge::of(body, he, band)?)))
-            .collect()
+            .map(|he| Some((he, RingEdge::on_any_carrier(body, he, band)?)))
+            .collect::<Option<_>>()
+            .ok_or(NoCrossings::Unread)
     };
-    let (a_edges, b_edges) = (read(a), read(b));
+    let (a_edges, b_edges) = (read(a)?, read(b)?);
     let mut crossings = Vec::new();
     for (a_he, x) in &a_edges {
         for (b_he, y) in &b_edges {
@@ -12973,20 +12984,23 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
             let met = match crate::census::meet_unlogged(&x.span, &y.span, whole, band) {
                 Ok(met) => met,
                 refused @ Err(_) => {
-                    return match met_contact(x, y, refused) {
-                        RingOuterVerdict::Contact(_) | RingOuterVerdict::Disjoint => Ok(None),
-                        undecided => Err(undecided),
-                    };
+                    return Err(match met_contact(x, y, refused) {
+                        RingOuterVerdict::Escalated(source) => NoCrossings::Undecided(source),
+                        RingOuterVerdict::Unread(_) => NoCrossings::Unread,
+                        RingOuterVerdict::Contact(_) | RingOuterVerdict::Disjoint => {
+                            NoCrossings::Meet
+                        }
+                    });
                 }
             };
             if met.shares_a_run() || !met.beside.is_empty() {
-                return Ok(None);
+                return Err(NoCrossings::Meet);
             }
             for at in &met.points {
                 let (MeetingKind::Crossing, Hit::On { t: s, .. }, Hit::On { t, .. }) =
                     (at.kind, at.on_a, at.on_b)
                 else {
-                    return Ok(None);
+                    return Err(NoCrossings::Meet);
                 };
                 crossings.push(LoopCrossing {
                     point: at.point,
@@ -12996,7 +13010,7 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
             }
         }
     }
-    Ok(Some(crossings))
+    Ok(crossings)
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.

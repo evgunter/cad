@@ -309,7 +309,7 @@ fn reading() -> bool {
 }
 
 /// A name a segment holds: through a shared handle, or by value (the
-/// sets of [`RoleSeg::Merged`], [`RoleSeg::BandFace`], [`RoleSeg::RimPiece`] and the bands,
+/// sets of [`RoleSeg::Merged`], [`RoleSeg::BandFace`], [`RoleSeg::RimStrip`], [`RoleSeg::WallEnd`] and the bands,
 /// and a `Borders` qualifier's walls).
 #[derive(Clone, Copy)]
 pub(crate) enum Hold<'a> {
@@ -393,9 +393,10 @@ impl RoleSeg {
                 f(Shared(&l.line));
                 sense_names(&l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) | RoleSeg::RimPiece(set) => {
-                set.iter().for_each(|n| f(Owned(n)))
-            }
+            RoleSeg::Merged(set)
+            | RoleSeg::BandFace(set)
+            | RoleSeg::RimStrip(set)
+            | RoleSeg::WallEnd(set) => set.iter().for_each(|n| f(Owned(n))),
             RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter().for_each(|n| f(Owned(n)));
@@ -462,7 +463,10 @@ impl RoleSeg {
                 f(Shared(&mut l.line));
                 sense_names_mut(&mut l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) | RoleSeg::RimPiece(set) => {
+            RoleSeg::Merged(set)
+            | RoleSeg::BandFace(set)
+            | RoleSeg::RimStrip(set)
+            | RoleSeg::WallEnd(set) => {
                 set.iter_mut().for_each(|n| f(Owned(n)));
             }
             RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
@@ -2015,7 +2019,8 @@ pub(super) mod tests {
                 R::Inner(r(a)),
                 R::Rim(r(b)),
                 R::HoleRim { of: r(a), hole: 4 },
-                R::RimPiece(vec![a.clone(), b.clone()]),
+                R::RimStrip(vec![a.clone(), b.clone()]),
+                R::WallEnd(vec![b.clone(), a.clone()]),
                 R::RimCrossing {
                     edge: r(a),
                     hollow: r(b),

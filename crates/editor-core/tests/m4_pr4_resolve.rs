@@ -921,7 +921,9 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .any(|l| under(&l.line) || sensed(&l.sense, &under)),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimPiece(v) => v.iter().any(under),
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimStrip(v) | RoleSeg::WallEnd(v) => {
+            v.iter().any(under)
+        }
         // A source edge (derivation) and the band that crossed or slit
         // it (a discriminator, like a piece's wall).
         RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {

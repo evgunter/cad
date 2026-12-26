@@ -1413,8 +1413,13 @@ fn role<'n, 's>(
         RoleSeg::HoleRim { of, hole } => {
             vec![text(format!("the rim of hole {hole} in ")), cites.one(of)]
         }
-        RoleSeg::RimPiece(edges) => {
-            let mut items = vec![text("the shell rim's piece on ")];
+        RoleSeg::RimStrip(edges) => {
+            let mut items = vec![text("the part of the shell rim on ")];
+            items.extend(cites.list(edges));
+            items
+        }
+        RoleSeg::WallEnd(edges) => {
+            let mut items = vec![text("the end of the shell wall on ")];
             items.extend(cites.list(edges));
             items
         }

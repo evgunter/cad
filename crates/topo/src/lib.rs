@@ -890,7 +890,6 @@ pub mod test_support {
     pub mod lens {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
-    pub use crate::shell::with_rim_sides_unread;
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
         barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam,
@@ -2238,7 +2237,7 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    HoleRim, RimCrossing, RimNaming, RimOutline, RimPiece, RimShell, ShellError, ShellNaming,
+    RimCrossing, RimNaming, RimOutline, RimPart, RimPlace, RimShell, ShellError, ShellNaming,
     ShellRetired, Shelled, ThicknessRefusal, ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
