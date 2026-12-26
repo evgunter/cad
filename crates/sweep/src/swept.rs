@@ -980,9 +980,8 @@ pub(crate) fn sketch_right_normal<T: Real>(stride: profile::Stride<T>) -> UnitVe
 /// radius included.
 ///
 /// The premise is that `radial` is a unit, which its type holds
-/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node.
-/// Where the placement is not rigid the door's own witness refuses
-/// typed.
+/// ([`UnitVec2`]): the frame mint keeps it as its `u` node for node. A
+/// placement is a rigid motion by its type.
 ///
 /// **Why they are stated.** A frame's axes are atoms to the symbolic
 /// tier, which does not know they are orthonormal, so the carrier at a
