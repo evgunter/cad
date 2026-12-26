@@ -13,7 +13,8 @@
 //! wall alone refuses it. Every lane of the door has a row: the plane pair
 //! (`Intersection`), a cylinder's pair, two spline walls', `OnPair` over a
 //! net and over an arc, with the wall's image derived and stated, and a
-//! shared row. Read at `f64` and at `Interval`.
+//! shared row. Read at `f64` and at `Interval`, with the wall's key the
+//! lower of the pair's and the higher.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -26,11 +27,11 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::recourse::{INCIDENCE_UNSHOWN, Reading};
 use geom_brep::{
     CertCheck, CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
-    IncidenceRead, NurbsLane, PlaneNurbsRefusal, SharedRow, SsiLimb, StatedImage, Structural,
-    SurfacePair, pick_arc_rim,
+    IncidenceRead, NurbsLane, Pcurve, RowRefusal, SharedRow, SplineChartRead, StatedImage,
+    Structural, SurfaceKey, SurfaceMiss, SurfacePair, pick_arc_rim,
 };
 use geom_core::lift::Embed;
-use geom_core::{CertifiedBounds, Certifies, FileCoincidence, Interval, Point3, Vec3};
+use geom_core::{CertifiedBounds, Certifies, Decide, FileCoincidence, Interval, Point3, Vec3};
 
 const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
 
@@ -100,10 +101,38 @@ enum Form {
     SharedRow,
 }
 
+/// Which surface of a pair has the lower key, and is so read first.
+const ORDERS: [Order; 2] = [Order::Stated, Order::Swapped];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Order {
+    Stated,
+    Swapped,
+}
+
+/// The pair's keys, in the order it is stated, and their lookup.
+fn keyed<T: Decide>(
+    [a, b]: [Surface<T>; 2],
+    order: Order,
+) -> (
+    [SurfaceKey; 2],
+    impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+) {
+    let (keys, lookup) = table(match order {
+        Order::Stated => vec![a, b],
+        Order::Swapped => vec![b, a],
+    });
+    let keys = match order {
+        Order::Stated => [keys[0], keys[1]],
+        Order::Swapped => [keys[1], keys[0]],
+    };
+    (keys, lookup)
+}
+
 /// `carrier` over `[0, end]`, stated as `form` on `pair`, whose second
 /// surface is [`wall`], through the edge door at `T`.
 fn door<T: Certifies + CertifiedBounds>(
-    form: Form,
+    (form, order): (Form, Order),
     pair: [Surface<f64>; 2],
     carrier: &Curve3<f64>,
     end: f64,
@@ -116,7 +145,7 @@ fn door<T: Certifies + CertifiedBounds>(
             .expect("the pick decides")
             .expect("the rim is a row of the wall")
     };
-    let (keys, lookup) = table(pair.to_vec());
+    let (keys, lookup) = keyed(pair.clone(), order);
     let named = SurfacePair::new(keys[0], keys[1]);
     let crossing = |selector| EdgeDescriptionSpec::Intersection {
         pair: named,
@@ -254,8 +283,11 @@ fn ends_as_its_read(what: &str, refusal: &CertifyError, in_band: bool) {
 
 fn every_lane<T: Certifies + CertifiedBounds>() {
     let b = band();
-    for (what, form, other, carrier, end) in LANES {
-        let at = |off: f64| door::<T>(form, [other(off), wall()], &carrier(off), end);
+    for ((what, form, other, carrier, end), order) in LANES
+        .into_iter()
+        .flat_map(|lane| ORDERS.map(|order| (lane, order)))
+    {
+        let at = |off: f64| door::<T>((form, order), [other(off), wall()], &carrier(off), end);
         at(0.0).unwrap_or_else(|e| panic!("{what}: on its wall it certifies: {e:?}"));
         for (off, in_band) in [
             (0.5 * (b.zero() + b.escalate()), true),
@@ -263,9 +295,8 @@ fn every_lane<T: Certifies + CertifiedBounds>() {
             (1e3 * eps(), false),
             (0.1, false),
         ] {
-            let what = format!("{what}, {off:e} off, at {}", T::NAME);
+            let what = format!("{what}, {order:?}, {off:e} off, at {}", T::NAME);
             let refusal = at(off).expect_err(&what);
-            println!("{what}: {refusal:?}");
             ends_as_its_read(&what, &refusal, in_band);
         }
     }
@@ -281,32 +312,51 @@ fn an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_interval() {
     every_lane::<Interval>();
 }
 
-/// **The lane's own refusal stands where the wall is not what refuses.**
-/// A carrier in band of its wall and far off its plane is off the plane,
-/// which limb 1 measures: the in-band read says less. A net that leaves
-/// the wall only past the edge's end is on the wall where the edge is, and
-/// the lane, which proves over the whole net, says so of the net.
-#[test]
-fn a_refusal_the_wall_does_not_make_stands() {
+/// A distance in the band, between its zero and its escalation.
+fn in_band() -> f64 {
     let b = band();
-    let on_plane = [transverse_plane(), wall()];
-    let (side, out) = (1e-3_f64, 0.5 * (b.zero() + b.escalate()));
+    0.5 * (b.zero() + b.escalate())
+}
+
+/// **A miss of either surface ends the edge, in band of the other or not.**
+/// Each carrier is in band of the wall and off the plane: a ruling a
+/// millimetre beside it, and a rim half a metre above it.
+#[test]
+fn a_wall_in_band_does_not_hide_a_miss_of_the_plane() {
+    let (side, out) = (1e-3_f64, in_band());
     let x = (1.0 - side * side).sqrt() + out;
     let at = |z| Point3::new(x, side, z);
     let beside = Curve3::Nurbs(Arc::new(segment(at(0.0), at(1.0))));
-    let refusal = door::<f64>(Form::Crossing, on_plane.clone(), &beside, 1.0)
-        .expect_err("the carrier is off the plane");
-    assert!(
-        matches!(
-            refusal,
-            CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
-                limb: SsiLimb::OnLocus,
-                ..
-            })
-        ),
-        "{refusal:?}"
+    let above = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.5),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0 + out),
+        Vec3::unit_x(),
     );
+    for order in ORDERS {
+        for (what, form, plane, carrier, end) in [
+            (
+                "a crossing",
+                Form::Crossing,
+                transverse_plane(),
+                &beside,
+                1.0,
+            ),
+            ("an arc on a pair", Form::OnPair, cap(), &above, QUARTER),
+        ] {
+            let what = format!("{what}, {order:?}");
+            let refusal =
+                door::<f64>((form, order), [plane, wall()], carrier, end).expect_err(&what);
+            ends_as_its_read(&what, &refusal, false);
+        }
+    }
+}
 
+/// **A net that leaves the wall only past the edge's end is on the wall
+/// where the edge is**, and the lane, which proves over the whole net, says
+/// so of the net.
+#[test]
+fn a_net_off_its_wall_past_the_edge_keeps_the_lanes_refusal() {
     let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
     let bent = vec![
         Point3::new(1.0, 0.0, 0.0),
@@ -316,7 +366,168 @@ fn a_refusal_the_wall_does_not_make_stands() {
     let bent = Curve3::Nurbs(Arc::new(
         NurbsCurve3::new(knots, bent, vec![1.0; 3]).unwrap(),
     ));
-    let refusal = door::<f64>(Form::Crossing, on_plane, &bent, 0.5)
-        .expect_err("the lane proves over the whole net");
-    assert!(refusal.incidence_read().is_none(), "{refusal:?}");
+    for order in ORDERS {
+        let on_plane = [transverse_plane(), wall()];
+        let refusal = door::<f64>((Form::Crossing, order), on_plane, &bent, 0.5)
+            .expect_err("the lane proves over the whole net");
+        assert!(refusal.incidence_read().is_none(), "{refusal:?}");
+    }
+}
+
+/// `carrier` over the quarter turn, a shared row of `pair` by `images`.
+fn shared(
+    pair: [Surface<f64>; 2],
+    images: [Pcurve<f64>; 2],
+    carrier: &Curve3<f64>,
+    order: Order,
+) -> Result<EdgeCurve<f64>, CertifyError> {
+    let (keys, lookup) = keyed(pair, order);
+    let named = SurfacePair::new(keys[0], keys[1]);
+    let [a, b] = images;
+    let row = SharedRow::new(named, (keys[0], a), (keys[1], b)).expect("two rows");
+    EdgeCurve::certify(
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: named,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            },
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
+            param_start: 0.0,
+            param_end: QUARTER,
+        },
+        carrier.eval(0.0),
+        carrier.eval(QUARTER),
+        lookup,
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        band(),
+        NurbsLane::certified(),
+    )
+}
+
+/// `spline`'s net moved by `by`.
+fn moved(spline: &Surface<f64>, by: Vec3<f64>) -> Surface<f64> {
+    let net = spline.spline_chart().expect("a spline wall");
+    Surface::Nurbs(Arc::new(net.map_points_indexed(|_, p| p + by)))
+}
+
+/// `wall`'s row image of `carrier` over the quarter turn.
+fn row(carrier: &Curve3<f64>, wall: &Surface<f64>) -> Pcurve<f64> {
+    pick_arc_rim(carrier, (0.0, QUARTER), wall, band())
+        .expect("the pick decides")
+        .expect("a row of the wall")
+}
+
+/// **A shared row is judged by both its walls, whichever is read first.**
+/// The first wall states a wrong image, its far row, a metre from the rim:
+/// that ends the edge where the second wall holds the rim or has it in
+/// band, and the second wall's miss ends it where the rim is off that one.
+#[test]
+fn a_wall_that_refuses_its_image_does_not_hide_the_other_walls_miss() {
+    let far = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(2.0),
+        Vec3::unit_x(),
+    );
+    let images = || [row(&far, &annulus()), row(&rim(0.0), &wall())];
+    let away = moved(&wall(), Vec3::new(0.0, 0.0, 0.1));
+    for order in ORDERS {
+        let got = |second: &Surface<f64>, off| {
+            shared([annulus(), second.clone()], images(), &rim(off), order)
+                .expect_err("the first wall's image is wrong")
+        };
+        for off in [0.0, in_band()] {
+            let refusal = got(&wall(), off);
+            assert!(
+                matches!(
+                    refusal,
+                    CertifyError::Row {
+                        refusal: RowRefusal::Image(Some(_)),
+                        ..
+                    }
+                ),
+                "{order:?}, {off:e} off: {refusal:?}"
+            );
+        }
+        ends_as_its_read(&format!("{order:?}"), &got(&away, 0.0), false);
+    }
+}
+
+/// **Two analytic walls are judged alike**: a cylinder the rim is in band of
+/// does not hide a sphere it is off.
+#[test]
+fn an_analytic_wall_in_band_does_not_hide_the_other_walls_miss() {
+    let frame = |z| geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
+    let tol = geom_core::Tol::witness();
+    let cylinder = Surface::Cylinder {
+        frame: frame(0.0),
+        radius: geom::Radius::fixture(1.0, tol),
+    };
+    let lean = 0.8_f64;
+    let sphere = |down: f64| Surface::Sphere {
+        frame: frame(-lean.tan() - down),
+        radius: geom::Radius::fixture(1.0 / lean.cos(), tol),
+    };
+    let walls = [cylinder.clone(), sphere(0.0)];
+    let (keys, _) = table(walls.to_vec());
+    let pair = SurfacePair::new(keys[0], keys[1]);
+    let stated = geom_brep::analytic_shared_row(
+        pair,
+        [(keys[0], &walls[0]), (keys[1], &walls[1])],
+        &rim(0.0),
+        (0.0, QUARTER),
+        band(),
+    );
+    let Some(CurveSelector::Structural(Structural::SharedRow(both))) = stated else {
+        panic!("the rim is a row of both");
+    };
+    let images = || [0, 1].map(|i| both.image_on(pair, keys[i]).unwrap().clone());
+    for order in ORDERS {
+        let got = |down, off| {
+            shared([cylinder.clone(), sphere(down)], images(), &rim(off), order)
+                .expect_err("off its walls")
+        };
+        ends_as_its_read(&format!("in band, {order:?}"), &got(0.0, in_band()), true);
+        ends_as_its_read(&format!("off, {order:?}"), &got(0.1, in_band()), false);
+    }
+}
+
+/// **The reads that name a refusal leave none of their escalations on the
+/// node's record**, where a subdivision takes an escalation for the reason
+/// the node did not decide.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, test: the record the door leaves is what the row reads"
+)]
+fn a_read_that_names_a_refusal_leaves_no_escalation() {
+    for (what, form, other, carrier, end) in LANES {
+        for (off, order) in [in_band(), 0.1]
+            .into_iter()
+            .flat_map(|off| ORDERS.map(|order| (off, order)))
+        {
+            let (got, record) = geom_core::k_stats::detached(|| {
+                door::<Interval>((form, order), [other(off), wall()], &carrier(off), end)
+            });
+            got.expect_err(what);
+            let reads = {
+                use SplineChartRead as R;
+                use geom_core::decision::Names as _;
+                [R::Hull, R::Foot, R::Straddle].map(|read| Some(read.predicate()))
+            };
+            let of_the_read: Vec<_> = record
+                .recorded()
+                .escalations
+                .iter()
+                .filter(|e| reads.contains(&e.source.predicate))
+                .collect();
+            // A shared row's certificate reads the carrier's incidence
+            // itself, and its refusal rests on that.
+            assert!(
+                form == Form::SharedRow || of_the_read.is_empty(),
+                "{what}, {order:?}, {off:e} off: {} escalations of the read",
+                of_the_read.len()
+            );
+        }
+    }
 }

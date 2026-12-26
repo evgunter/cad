@@ -624,79 +624,107 @@ impl core::fmt::Display for TubeRefusal {
     }
 }
 
-/// What a lane's refusal shows of where the carrier lies
-/// ([`PlaneNurbsRefusal::places`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Places {
-    /// Nothing: an upper bound past the band, a reading in the band, or an
-    /// image or a foot that never settled.
-    Unshown,
-    /// A distance measured past the band, on one surface or the other or
-    /// of an image from the carrier, or a second sheet of the wall.
-    Measured,
-    /// It refused something else: the crossing, the tube, the chart, the
-    /// carrier's own data or a class no lane takes.
-    Unasked,
+/// **What a refusal of an edge shows**, weakest first: of the refusals and
+/// incidence reads of one edge, the strongest ends it
+/// ([`crate::certify`]'s `Judged`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Shows {
+    /// Nothing decided: an upper bound past the band, which the geometry may
+    /// be under, a reading in band or straddling its edge, or a search that
+    /// stopped at its caps.
+    Unproved,
+    /// The carrier is read in the band of a surface, neither on it nor off
+    /// ([`crate::IncidenceRefusal::shown_in_band`]).
+    InBand,
+    /// A definite refusal: a distance measured past the band, a stated image
+    /// that misses the carrier, a crossing or a tube decided the wrong way,
+    /// or data no lane takes.
+    Refused,
+    /// The carrier is read off a surface.
+    Off,
 }
 
-impl Places {
-    /// What an image of the carrier on a wall shows where its certificate
-    /// refused it definitely at `check`: a measured miss of the image, a
-    /// bound that did not come down, or, at no check of the carrier's
-    /// distance from the image, nothing asked.
+impl Shows {
+    /// What an image the edge states on a wall shows where its certificate
+    /// refused it definitely at `check`. A sample's distance from the image
+    /// past the band is a wrong image, since the image is the edge's own
+    /// datum; in a lane's limb the same reading
+    /// ([`PlaneNurbsRefusal::shows`]) is through an image the kernel
+    /// derived, whose miss it may be. The bound between samples decides
+    /// nothing, and every other check refuses the image itself.
     pub(crate) fn of_image(check: Option<crate::pcurve_cache::PcurveCheck>) -> Self {
         match check.and_then(crate::pcurve_cache::PcurveCheck::incidence_limb) {
-            Some(SsiLimb::HullValueChart) => Self::Measured,
-            Some(_) => Self::Unshown,
-            None => Self::Unasked,
+            Some(SsiLimb::HullValueChart) | None => Self::Refused,
+            Some(_) => Self::Unproved,
+        }
+    }
+
+    /// What a definite refusal at a lane's `limb` shows. The limbs on a
+    /// chart read the carrier through the lane's own image of it, so their
+    /// numbers are the carrier's miss and the image's together; an image
+    /// the edge states is [`Self::of_image`]'s.
+    fn of_limb(limb: SsiLimb) -> Self {
+        match limb {
+            SsiLimb::OnLocus | SsiLimb::HullValue | SsiLimb::Tube => Self::Refused,
+            SsiLimb::HullSup
+            | SsiLimb::HullSupChart
+            | SsiLimb::HullValueChart
+            | SsiLimb::ImageMiss => Self::Unproved,
         }
     }
 }
 
 impl PlaneNurbsRefusal {
-    /// Whether the refusal is of the carrier's place on its surfaces, and
-    /// if so what it shows of it.
-    pub(crate) fn places(&self) -> Places {
+    /// What the refusal shows of the edge.
+    pub(crate) fn shows(&self) -> Shows {
         use crate::WallImageStop as Stop;
         match self {
-            Self::Limb { limb, .. } => match limb {
-                SsiLimb::OnLocus | SsiLimb::HullValue => Places::Measured,
-                SsiLimb::HullSup
-                | SsiLimb::HullSupChart
-                | SsiLimb::HullValueChart
-                | SsiLimb::ImageMiss => Places::Unshown,
-                SsiLimb::Tube => Places::Unasked,
-            },
-            Self::Escalated { limb, .. } => match limb {
-                SsiLimb::Tube => Places::Unasked,
-                _ => Places::Unshown,
-            },
+            Self::Limb { limb, .. } => Shows::of_limb(*limb),
+            // The fitted image's limb is what refused past the exact image.
+            Self::ArcRim(refusal) => Shows::of_limb(refusal.limb),
             Self::WallImage(stop) => match stop {
                 Stop::OffWall {
                     every_sheet: true, ..
                 }
-                | Stop::AmbiguousBranch { .. } => Places::Measured,
+                | Stop::AmbiguousBranch { .. } => Shows::Refused,
                 Stop::OffWall {
                     every_sheet: false, ..
                 }
-                | Stop::Spent(_) => Places::Unshown,
+                | Stop::Spent(_) => Shows::Unproved,
             },
-            Self::StatedImage { iso, .. } => Places::of_image(*iso),
-            Self::FootPointInconclusive { .. } | Self::ArcRim(_) => Places::Unshown,
+            Self::StatedImage { iso, .. } => Shows::of_image(*iso),
+            Self::Escalated { .. }
+            | Self::FootPointInconclusive { .. }
+            | Self::TubeNotOneArc { .. }
+            | Self::TransversalityEscalated { .. }
+            | Self::ReportedTransversalityPoisoned(_) => Shows::Unproved,
             Self::NotTransverse { .. }
             | Self::PcurveFit
             | Self::CarrierDomain(_)
             | Self::TubeStraddles { .. }
-            | Self::TubeNotOneArc { .. }
-            | Self::TransversalityEscalated { .. }
-            | Self::ReportedTransversalityPoisoned(_)
             | Self::ChartSpeed(_)
             | Self::CarrierEnclosure(_)
             | Self::Unsupported { .. }
             | Self::WrongLane { .. }
             | Self::Tube(_)
-            | Self::OutsideVocabulary => Places::Unasked,
+            | Self::OutsideVocabulary => Shows::Refused,
         }
+    }
+
+    /// Whether limb 3 refused, which is read only where limbs 1 and 2 hold
+    /// the carrier within the band of both surfaces.
+    pub(crate) fn of_tube(&self) -> bool {
+        matches!(
+            self,
+            Self::Limb {
+                limb: SsiLimb::Tube,
+                ..
+            } | Self::Escalated {
+                limb: SsiLimb::Tube,
+                ..
+            } | Self::TubeStraddles { .. }
+                | Self::TubeNotOneArc { .. }
+        )
     }
 
     /// The ending this refusal's decision gives it, read at `at`

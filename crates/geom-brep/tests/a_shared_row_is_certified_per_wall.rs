@@ -104,12 +104,13 @@ fn row(carrier: &Curve3<f64>, (t0, t1): (f64, f64), wall: &Surface<f64>) -> Pcur
 }
 
 /// **`got` is the refusal of `carrier` off wall `off` of `pair`**, and of
-/// that wall alone: the read of its incidence there, over the edge, and
-/// the other wall holds it.
+/// that wall alone: the read of its incidence there, over the edge, shown
+/// off it where `definite` and in its band otherwise, and the other wall
+/// holds it.
 fn assert_off_wall(
     got: Result<EdgeCurve<f64>, CertifyError>,
     pair: &Pair,
-    off: usize,
+    (off, definite): (usize, bool),
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     what: &str,
@@ -119,6 +120,11 @@ fn assert_off_wall(
     let Err(PcurveCertifyError::Incidence(read)) = on(off) else {
         panic!("{what}: the wall does not hold it");
     };
+    assert_eq!(
+        (read.read().is_definite(), read.shown_in_band()),
+        (definite, !definite),
+        "{what}: {read:?}"
+    );
     match got {
         Err(CertifyError::Incidence(refused)) => assert_eq!(refused, read, "{what}"),
         other => panic!("{what}: {other:?}"),
@@ -452,7 +458,7 @@ fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
         .expect("both images are rows on their walls' sides: the pick reads a shared row");
     let got = pair.certify(picked, &carrier, past);
     let what = "the annulus does not reach the span past its row";
-    assert_off_wall(got, &pair, 1, &carrier, past, what);
+    assert_off_wall(got, &pair, (1, true), &carrier, past, what);
 }
 
 /// **Both operand orders recover one description.** The cylinder and the
@@ -524,7 +530,7 @@ fn a_rim_off_the_row_is_picked_as_a_shared_row_its_certificate_refuses() {
         .expect("both images are rows on their walls' sides: the pick reads a shared row");
     let got = pair.certify(picked, &off, params);
     let what = "the off rim is off the cylinder";
-    assert_off_wall(got, &pair, 0, &off, params, what);
+    assert_off_wall(got, &pair, (0, true), &off, params, what);
 }
 
 /// The bilinear patch through `corners`, `[(u₀, v₀), (u₀, v₁), (u₁, v₀),
@@ -710,7 +716,7 @@ fn a_straight_rim_off_one_walls_row_by_more_than_eps_refuses_on_it() {
             got.unwrap_or_else(|e| panic!("{off} ε: within ε, the row certifies: {e}"));
         } else {
             let what = format!("{off} ε off the lower wall");
-            assert_off_wall(got, &pair, 1, &carrier, params, &what);
+            assert_off_wall(got, &pair, (1, off > 100.0), &carrier, params, &what);
         }
     }
 }

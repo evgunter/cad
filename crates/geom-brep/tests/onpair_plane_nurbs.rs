@@ -136,13 +136,12 @@ fn a_ruling_on_the_tangent_plane_certifies_incidence_alone() {
     assert_on_pair(&edge, "the tangent plane");
 }
 
-/// How far off the wall `refused` reads its carrier, `None` where it is
-/// no incidence read or read no distance.
+/// How far off the wall `refused` shows its carrier, `None` where it does
+/// not show it off.
 fn read_off(refused: &CertifyError) -> Option<f64> {
     match refused.incidence_read()? {
-        IncidenceRead::Off(Some(margin)) => Some(upper(margin)),
-        IncidenceRead::Undecided(cause) => Some(upper(cause.margin)),
-        _ => None,
+        IncidenceRead::Off(margin) => margin.map(upper),
+        IncidenceRead::AtPose(_) | IncidenceRead::Undecided(_) => None,
     }
 }
 
@@ -288,7 +287,10 @@ fn an_approx_wall_is_metered_against_its_fit() {
         // slice's miss.
         let refused = got.expect_err("the description's line is off the fit");
         assert!(
-            read_off(&refused).is_some_and(|d| d > band().zero() && d <= miss),
+            match read_off(&refused) {
+                Some(d) => d > band().zero() && d <= miss,
+                None => miss < 2.0 * band().escalate() && refused.incidence_read().is_some(),
+            },
             "the refusal reads a miss off the fit within {miss:e}: {refused:?}"
         );
     } else if miss < 0.5 * band().zero() {
