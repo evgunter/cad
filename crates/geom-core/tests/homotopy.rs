@@ -88,9 +88,13 @@ fn edits() -> Vec<Edit> {
 
 #[test]
 fn sketches_with_tangent_arcs_follow_their_edits() {
-    follow_their_edits(4, |name, _| {
-        matches!(name, "rounded rectangle" | "slot" | "bracket" | "chain")
-    });
+    let these = ["slot", "bracket", "chain"];
+    follow_their_edits(3, |name, _| these.contains(&name));
+}
+
+#[test]
+fn a_rounded_rectangle_follows_its_edits() {
+    follow_their_edits(1, |name, _| name == "rounded rectangle");
 }
 
 #[test]

@@ -1277,6 +1277,8 @@ failure-output = "immediate-final"
 # branch (0.47 s and 0.49 s locally, each in its own target; 1.00 s on
 # the hosted runner):
 #    1.00 s  geom-core::all m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes
+# A sketch of 99 unknowns followed to three times its size (locally, alone):
+#    0.30 s  geom-core::all homotopy::a_plate_of_holes_grows_three_times
 # The told number's sweeps over the whole format in every notation, each
 # spelling decided in exact arithmetic, and the unit door's sweep of every
 # fifth binade in every unit (a local run, the box shared with other lanes):
@@ -5651,6 +5653,7 @@ not (
   (binary_id(sweep::all) & test(=a_closed_conic_in_the_partners_face::a_boss_on_a_plate)) |
   (binary_id(sweep::all) & test(=a_closed_conic_in_the_partners_face::a_boss_on_a_plate_at_interval)) |
   (binary_id(geom-core::all) & test(=m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes)) |
+  (binary_id(geom-core::all) & test(=homotopy::a_plate_of_holes_grows_three_times)) |
   (binary_id(sweep::all) & (test(=blend_per_shell_carry::an_outer_blend_carries_the_void_shell) | test(=blend_recourse_followability::the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds) | test(=blend_recourse_followability::the_geometry_recourse_names_a_ring_and_an_order_that_builds) | test(=blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names) | test(=closed_chain_junctions::n_arc_discs_carve_the_annulus_at_the_convex_closed_form) | test(=closed_chain_junctions::n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form) | test(=review_m6_surgery_probes::p6_reversed_pip_walls_carry_through) | test(=review_pr12_probes::probe_e_hexagon_tier3_error) | test(=review_pr12_probes::probe_f_skinny_triangle_refusal_boundary) | test(=review_pr12_probes::probe_h_door_a_closed_tool) | test(=ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially))) |
   (binary_id(profile::all) & (test(=recorded_directions::each_arc_verbs_stored_arc_is_exact_over_a_box) | test(=recorded_directions::a_line_line_fillets_radials_are_its_legs_directors_turned) | test(=a_recorded_radial_points_at_its_own_vertex::a_recorded_radial_points_at_its_own_vertex_at_the_symbolic_scalar) | test(=recorded_directions::a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds))) |
   (binary_id(topo::all) & (test(=a_corrupted_row_is_never_read_as_its_carrier_off_the_face::a_corrupted_row_is_never_read_as_its_carrier_off_the_face) | test(=narrow_needle_containment::narrow_needles_read_by_point_containment) | test(=a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed) | test(=a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed))) |
