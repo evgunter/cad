@@ -1844,6 +1844,47 @@ fn an_edge_of_a_named_face_makes_a_flag_too() {
     assert_eq!(made, 1, "one sense");
 }
 
+/// **Two directions can be brought together beside a mate where they stand
+/// at one angle to what it holds**, whichever way about that they lie: a
+/// plane's normal held leaves the turn about it, and a flag leaves none.
+#[test]
+fn directions_stand_alike_where_their_angles_agree() {
+    use editor_core::mate::{mate_implies, stand_alike};
+    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+    let unit = |v: Vec3<f64>| {
+        geom_core::UnitVec3::new(v, topo::PoseQueryRead::UnitNorm, band).expect("a direction")
+    };
+    let held = PoseValue::Plane {
+        normal: unit(v([0.0, 0.0, 1.0])),
+        offset: 0.0,
+    };
+    let at = |lean: f64, about: f64| {
+        let (out, up) = lean.sin_cos();
+        unit(v([out * about.cos(), out * about.sin(), up]))
+    };
+    let alike = |a, b| stand_alike((&held, &held), (a, b), band);
+    assert_eq!(alike(at(1.1, 0.3), at(1.1, 2.0)), Some(true), "one angle");
+    assert_eq!(alike(at(1.1, 0.3), at(1.2, 0.3)), Some(false), "two angles");
+    assert_eq!(
+        alike(at(0.0, 0.0), at(0.0, 0.0)),
+        Some(true),
+        "the normal's"
+    );
+    assert_eq!(
+        alike(at(0.0, 0.0), at(0.1, 0.0)),
+        Some(false),
+        "one of them"
+    );
+    // As the kernel says of the mates themselves, with no turn left.
+    let frame = PoseValue::Frame(geom_core::RigidMotion::identity());
+    let (a, b) = (at(1.1, 0.3), at(1.1, 2.0));
+    let asks = [a, b].map(|dir| PoseValue::Direction { dir });
+    assert_eq!(
+        stand_alike((&frame, &frame), (a, b), band),
+        mate_implies((&frame, &frame), (&asks[0], &asks[1]), band)
+    );
+}
+
 /// **Whether mates repeat an equation is what the door says of them**: every
 /// pair of kinds that hold.
 #[test]

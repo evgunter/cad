@@ -145,7 +145,7 @@ use pncad::document::{
     RecipeNodeId, Said, Say, Sensed, Sentence, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode,
     Value, VarId, VarKind, member_of, pose, sentence,
 };
-use pncad::geom_core::{Band, Tol};
+use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -3296,6 +3296,11 @@ impl PlacementProposal {
     }
 }
 
+/// How far a number measured where the copy stands may be from the one that
+/// put it there by rounding alone, in metres or radians: far under any
+/// tolerance, so keeping the number moves nothing.
+const ROUNDING: f64 = 1e-12;
+
 /// `coord` as the panel names it, beside a flag mate or not.
 fn freedom_name(coord: &Coord, along_a_flag: bool) -> &'static str {
     match coord {
@@ -4244,7 +4249,7 @@ impl PlacementProposal {
         let fixed = self.retired.iter().filter(|_| self.values.len() < held);
         // A measured zero that rounding left is no number of a person's.
         let rounding =
-            |by: &Formula| typed_number(doc, by).is_some_and(|(_, value)| value.abs() < 1e-12);
+            |by: &Formula| typed_number(doc, by).is_some_and(|(_, value)| value.abs() < ROUNDING);
         (self.dropped.iter().chain(fixed))
             .map(|row| (freedom_name(&row.coord, along_a_flag), &row.by))
             .chain(self.offsets_gone.iter().map(|by| ("offset", by)))
@@ -7643,7 +7648,6 @@ impl PlacementEditor {
             .collect();
         let mut values = Vec::new();
         let mut landed: Vec<ConstraintId> = Vec::new();
-        let band = Band::linear(tol).ok();
         for (coord, measured) in coords.iter().zip(&measured) {
             if let Some((_, by)) = draft.typed.iter().find(|(c, _)| c == coord) {
                 values.push(ValueRow {
@@ -7672,8 +7676,8 @@ impl PlacementEditor {
                 // own place.
                 landed.push(same.0);
             }
-            // A loaded number the measure reads again, on this freedom or
-            // under another name, is kept as it was written.
+            // A loaded number the measure reads again to its rounding, on this
+            // freedom or under another name, is kept as it was written.
             let kept = measured.and_then(|by| {
                 let mut loaded = (loaded.iter()).filter(|(id, v)| {
                     (same.is_some_and(|same| same.0 == *id) || !landed.contains(id))
@@ -7681,12 +7685,8 @@ impl PlacementEditor {
                 });
                 loaded.find(|(id, v)| {
                     written_constant(doc, placement, *id)
-                        && typed_number(doc, &v.by).is_some_and(|(_, was)| {
-                            was != 0.0
-                                && band.is_some_and(|band| {
-                                    seat::same_number(was, by, coord.dimension(), band)
-                                })
-                        })
+                        && typed_number(doc, &v.by)
+                            .is_some_and(|(_, was)| was != 0.0 && (by - was).abs() < ROUNDING)
                 })
             });
             if let Some(&(id, v)) = kept {
