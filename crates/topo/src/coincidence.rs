@@ -241,8 +241,9 @@ pub enum DecisionSite {
     /// the most the one edge misses the other's carrier by.
     CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at
-    /// rest (two copies, two imported instances) decided one, or two
-    /// placed faces decided one carrier, opposed.
+    /// rest (two copies, two imported instances, two solids of what a
+    /// split or a shell made) decided one, or two placed faces decided one
+    /// carrier, opposed.
     CensusAtRest,
     /// A boolean's parting of an arc lying in a face it does not bound:
     /// the arc's carrier read on the face's surface over its span, in its
@@ -308,7 +309,10 @@ pub struct Coincidence<C = RowCell> {
     pub relation: Relation,
     /// Where it was decided.
     pub site: DecisionSite,
-    /// The margin that decision read, decided Zero.
+    /// The margin that decision read, decided Zero. A corner that a
+    /// boolean's glue puts on the other operand's face was decided by the
+    /// glue: its row quotes its own offset from that face, which decided
+    /// nothing and may read past the zero band.
     pub margin: MarginDiag,
     /// How that margin's Zero was discharged.
     pub discharge: Discharge,

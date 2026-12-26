@@ -16,7 +16,9 @@
 //!   cross: the operation's division (a cut, a chord run) is the
 //!   premise, so every vertex that places reads the loop alike and a
 //!   touch switches no side. [`side_of_a_loop_the_division_does_not_cross`]
-//!   takes the first vertex that places.
+//!   takes the first vertex that places. A site that places its loop on
+//!   a curved face reads the premise as well as the side
+//!   ([`side_every_vertex_agrees_on`]).
 //!
 //! Ordering two loops already known nested (the inner of a concentric
 //! pair, a hole whose outline is disjoint from it by proof) is not
@@ -28,6 +30,8 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
+use geom_core::Sign;
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Says, ask};
 use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
 
 use crate::entity::VertexKey;
@@ -114,16 +118,16 @@ pub(crate) enum EveryVertex<B, E> {
 /// whole question) is kept as a limit, so every vertex in `vertices`
 /// (every vertex of the loop) is read, and a loop placed inside at one
 /// vertex and outside at another is [`EveryVertex::Outside`] at the
-/// outside one, whichever comes first. A vertex kept in band beside a
-/// decided reading is superseded, as [`ladder::climb_agreeing`] records
-/// it.
-pub(crate) fn inside_at_every_vertex<B, E>(
+/// outside one, whichever comes first. A vertex left undecided beside a
+/// decided one is read past only where every member of the box leaves it so
+/// ([`ladder::climb_agreeing`]).
+pub(crate) fn inside_at_every_vertex<T: geom_core::Decide, B, E>(
     vertices: &[VertexKey],
     mut place: impl FnMut(VertexKey) -> Rung<Result<VertexPlaced<B>, E>, E>,
 ) -> EveryVertex<B, E> {
     let (mut no_answer, mut on) = (vertices.is_empty(), None);
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let read = ladder::climb_agreeing(
+    let read = ladder::climb_agreeing::<T, _, _, _>(
         vertices.iter().copied(),
         |v| match place(v) {
             Rung::Answers(Ok(placed)) | Rung::Aborts(Ok(placed)) => match placed {
@@ -164,10 +168,34 @@ pub(crate) fn inside_at_every_vertex<B, E>(
     }
 }
 
+/// Which side of a division a loop that it does not cross lies on
+/// ([`side_of_a_loop_the_division_does_not_cross`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DivisionSide {
+    Inside,
+    Outside,
+    /// Every vertex passes. What that means (a loop on the division, a loop
+    /// nothing placed) is the caller's.
+    Unsaid,
+}
+
+impl Answer for DivisionSide {
+    /// Positive inside, Negative outside, Zero where no vertex says.
+    fn says(self) -> Says {
+        match self {
+            Self::Inside => Sign::Positive,
+            Self::Outside => Sign::Negative,
+            Self::Unsaid => Sign::Zero,
+        }
+        .says()
+    }
+}
+
 /// **The side of a loop the operation's division does not cross**, read
 /// at the first vertex that places: `read` gives one vertex's rung
 /// (a vertex's placement through [`of_reading`] and [`sided`], answering
-/// `Ok(true)` inside).
+/// `Ok(true)` inside). One question, `name`, each caller's own, whose answer
+/// is the side ([`DivisionSide`]).
 ///
 /// The premise is the caller's: its own division (the cut that made the
 /// region, the chord run it joined) did not cross the loop, so the loop
@@ -175,15 +203,67 @@ pub(crate) fn inside_at_every_vertex<B, E>(
 /// vertex that places reads that one side ([`Answering::Any`]). It may
 /// touch the division at a vertex (a pinch), so a vertex on the boundary
 /// passes and the next is read; a kept refusal refuses only where no
-/// vertex places ([`ladder::climb`]). Where every vertex passes the
-/// ladder is [`Climb::Passed`], whose meaning (a loop on the division, a
-/// loop nothing placed) is the caller's.
-pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
+/// vertex places ([`ladder::climb`]).
+///
+/// **A second premise, the caller's too: each vertex lies on the face it is read
+/// against**, within the band's zero, as a finished body's vertices do. A
+/// vertex definitely off it aborts `read`. One left undecided over a box may be
+/// off it at a member, and the box would answer past that member's refusal.
+/// Each caller holds its vertices to this where debug assertions are on
+/// ([`crate::held::Held::check`]).
+///
+/// Over a box both premises are every member's, so a side read at one vertex is
+/// the loop's at each of them, whatever another vertex left undecided: that one
+/// reads there the same side, or the boundary, or nothing.
+///
+/// # Errors
+///
+/// No vertex places and one was kept: the refusal ranked first. Or a refusal
+/// `read` aborts on.
+pub(crate) fn side_of_a_loop_the_division_does_not_cross<E>(
+    name: impl geom_core::decision::Names,
     vertices: impl IntoIterator<Item = VertexKey>,
-    read: impl FnMut(VertexKey) -> Rung<A, E>,
-) -> Climb<A, E> {
-    // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
-    ladder::climb(Answering::Any, vertices, read)
+    read: impl FnMut(VertexKey) -> Rung<Result<bool, E>, E>,
+) -> Result<DivisionSide, E> {
+    let read = || {
+        // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
+        match ladder::climb(Answering::Any, vertices, read) {
+            Climb::Answered { answer, .. } => answer.map(|inside| match inside {
+                true => DivisionSide::Inside,
+                false => DivisionSide::Outside,
+            }),
+            Climb::Passed => Ok(DivisionSide::Unsaid),
+            Climb::Undecided(e) => Err(e),
+        }
+        .map(Answered::<DivisionSide, ()>::bare)
+    };
+    ask(name, read, |_| AttemptEnd::Unread).map(|side| side.answer)
+}
+
+/// What a climb whose answers have to agree ends as: its outcome, or two
+/// answers that differ.
+pub(crate) type Agreed<A, E> = Result<Climb<A, E>, Disagree<A>>;
+
+/// **The side every vertex of a loop that places agrees on**:
+/// [`side_of_a_loop_the_division_does_not_cross`] with its premise read.
+/// Every vertex is read, `read` giving its rung as there, and two decided
+/// sides that differ are a [`Disagree`]: a loop the division does cross,
+/// or a reading that is wrong at one of them. What stands for a boundary
+/// vertex, a kept refusal and an abort is the same.
+///
+/// # Errors
+///
+/// [`Disagree`] where two vertices place on different sides.
+pub(crate) fn side_every_vertex_agrees_on<T: geom_core::Decide, X, E>(
+    vertices: impl IntoIterator<Item = VertexKey>,
+    read: impl FnMut(VertexKey) -> Rung<Result<bool, X>, E>,
+) -> Agreed<Result<bool, X>, E> {
+    // any-climb: pin — a_ring_on_both_sides_of_the_run_is_refused_and_one_in_band_is_read_past
+    ladder::climb_agreeing::<T, _, _, _>(
+        vertices,
+        read,
+        |a, b| matches!((a, b), (Ok(a), Ok(b)) if a == b),
+    )
 }
 
 #[cfg(test)]
@@ -213,7 +293,7 @@ mod tests {
             .map(|r| {
                 let order: Vec<usize> = (r..sides.len()).chain(0..r).collect();
                 let walk: Vec<VertexKey> = order.iter().map(|&i| vs[i]).collect();
-                inside_at_every_vertex(&walk, |v| {
+                inside_at_every_vertex::<f64, _, _>(&walk, |v| {
                     let i = vs.iter().position(|&w| w == v).expect("a vertex");
                     rung(sides[i])
                 })
@@ -234,7 +314,7 @@ mod tests {
                 "a crossing reads outside: {verdict:?}"
             );
         }
-        let crossing = inside_at_every_vertex(&vs, |v| rung(Some(v != vs[2])));
+        let crossing = inside_at_every_vertex::<f64, _, _>(&vs, |v| rung(Some(v != vs[2])));
         assert_eq!(
             crossing,
             EveryVertex::Outside { at: vs[2] },
@@ -252,15 +332,16 @@ mod tests {
                 .all(|v| matches!(v, EveryVertex::OnBoundary { .. })),
             "on the boundary at every vertex"
         );
-        let silent =
-            inside_at_every_vertex(&vs, |v| if v == vs[1] { Rung::Passes } else { rung(None) });
+        let silent = inside_at_every_vertex::<f64, _, _>(&vs, |v| {
+            if v == vs[1] { Rung::Passes } else { rung(None) }
+        });
         assert_eq!(
             silent,
             EveryVertex::NoAnswer,
             "a vertex without an answer is not on the boundary"
         );
         assert_eq!(
-            inside_at_every_vertex::<(), ()>(&[], |_| Rung::Passes),
+            inside_at_every_vertex::<f64, (), ()>(&[], |_| Rung::Passes),
             EveryVertex::NoAnswer,
             "no vertex read"
         );
@@ -271,7 +352,7 @@ mod tests {
     #[test]
     fn an_aborting_vertex_does_not_hide_a_later_outside_one() {
         let vs = keys(2);
-        let got = inside_at_every_vertex(&vs, |v| {
+        let got = inside_at_every_vertex::<f64, _, _>(&vs, |v| {
             if v == vs[0] {
                 Rung::Aborts(Err(()))
             } else {

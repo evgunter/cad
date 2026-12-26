@@ -220,11 +220,11 @@ fn circle_at(d: &Draw) -> geom::Circle<f64> {
     )
 }
 
-/// **A circle within a few dozen floors of a meridian of the torus**
+/// **A circle close by a meridian of the torus**
 /// `circle_torus_meridian` reads (at `p`, axis `a`, radii `l0 > l1`):
 /// centred by the core circle along `b`'s part square to `a`, its plane
-/// tilted from the axis's, and its radius beside the tube's, each by up
-/// to twenty floors of point deviation.
+/// tilted from the axis's, and its radius beside the tube's, each moving
+/// the circle's points off the torus by up to `far`.
 fn circle_by_a_meridian(d: &Draw) -> geom::Circle<f64> {
     let far = 20.0 * floor().floor;
     let [big, small, _] = d.lengths;
@@ -244,8 +244,10 @@ fn circle_by_a_meridian(d: &Draw) -> geom::Circle<f64> {
 }
 
 /// **Two ruled cylinders' discriminant and its slope**
-/// ([`RuledCylinders`]'s, at the angle `(cos, sin)`), on the pose's own
-/// numbers: walls of radii `l0` and `l1`, their axes `|(q − p)·a|` apart.
+/// ([`RuledCylinders`]'s, at the angle `(cos, sin)`), of walls of radii
+/// `l0` and `l1` whose gap is given: `|(q − p)·a|` at `f64`, taken as
+/// exact in both lanes. So this holds the chain after the gap, and not
+/// the gap's own rounding, which is `crossing_gap`'s.
 fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
     let gap = (point::<f64>(d.q) - point::<f64>(d.p)).dot(vector::<f64>(d.a));
     let at = T::from_f64;
@@ -267,6 +269,7 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
         hi: 0.0,
         cos: Iv::point(at(d.cs.0)),
         sin: Iv::point(at(d.cs.1)),
+        half_width: T::zero(),
     };
     vec![ruled.discriminant(&cell), ruled.discriminant_slope(&cell)]
 }
@@ -389,7 +392,8 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         |d| by_a_meridian(d).into_iter().skip(3).collect(),
     );
     // Away from one, its rounding is a share of a deviation far past the
-    // band: printed, and definite wherever its enclosure is.
+    // band: printed, and what it reads is true of its enclosure, definite
+    // or `Zero`.
     let (zero, escalate) = (band().zero(), band().escalate());
     print("circle_torus_meridian deviation", radii, kept, |d| {
         let far: Vec<_> = meridian(d).into_iter().skip(3).collect();
@@ -397,6 +401,10 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
             assert!(
                 r.value < escalate || r.lo > zero,
                 "a deviation read definite is not: {r:?} on {d:?}"
+            );
+            assert!(
+                r.value > zero || r.hi < escalate,
+                "a circle read on the torus is not within the band of it: {r:?} on {d:?}"
             );
         }
         far
@@ -513,6 +521,7 @@ fn each_site_reads_its_exact_pose() {
             hi: 0.0,
             cos: Iv::point(at(0.5)),
             sin: Iv::point(at(0.75)),
+            half_width: at(0.0),
         };
         let (disc, slope) = (ruled.discriminant(&cell), ruled.discriminant_slope(&cell));
         for (what, v, want) in [("discriminant", disc, 4.5), ("its slope", slope, 1.125)] {

@@ -107,7 +107,14 @@ fn lofted(
     bottom: Vec<ProfileLoop<f64>>,
     top: Vec<ProfileLoop<f64>>,
 ) -> Result<AtRestBody<f64>, LoftError> {
-    loft_body::<f64>(&[bottom, top], &[at(0.0), at(2.0)], 1, tol()).map(|lofted| lofted.body)
+    loft_body::<f64>(
+        &[bottom, top],
+        &[at(0.0), at(2.0)],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .map(|lofted| lofted.body)
 }
 
 /// The plate both loft sections stand in.
@@ -157,11 +164,12 @@ fn the_embedding_question_names_lofted_holes_that_swap_sides() {
 
 /// The hole's one curved wall, moved onto another sheet through the same
 /// four corners `(±1, 0)`: the unit cylinder about `z`, or the quadratic
-/// sheet over the parabola `y = 1 − x²`. Both reach `y = 1` at `x = 0`.
+/// sheet over the parabola `y = 1 − x²`, its rims with one more knot at `knot`. Both
+/// reach `y = 1` at `x = 0`.
 #[derive(Clone, Copy, Debug)]
 enum Sheet {
     Cylinder,
-    Spline,
+    Spline { knot: Option<f64> },
 }
 
 /// The D-shaped hole: `(−1, 0) → (1, 0)` straight, back by a shallow arc
@@ -203,7 +211,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, tol()),
         },
-        Sheet::Spline => {
+        Sheet::Spline { .. } => {
             let (low, high) = (parabola(-0.5), parabola(0.5));
             let net = (0..3).flat_map(|i| [low[i], high[i]]).collect();
             let sheet = geom::NurbsSurface::new(knots(2), knots(1), net, vec![1.0; 6]).unwrap();
@@ -222,7 +230,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             .and_then(|c| c.certified())
             .unwrap();
         let mut spec = stored.restated_as(description);
-        if !matches!(spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+        if !matches!(*spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
             specs.push((edge, Redescription::KeepsCurve(spec.description)));
             continue;
         }
@@ -235,14 +243,15 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             -0.5
         };
         spec.carrier = match sheet {
-            Sheet::Spline => {
+            Sheet::Spline { knot } => {
                 let mut poles = parabola(cap).to_vec();
                 if !along {
                     poles.reverse();
                 }
                 (spec.param_start, spec.param_end) = (0.0, 1.0);
                 let rim = geom::NurbsCurve3::new(knots(2), poles, vec![1.0; 3]).unwrap();
-                Curve3::Nurbs(std::sync::Arc::new(rim))
+                let rim = knot.map_or(rim.clone(), |u| rim.insert_knot(u, 1).unwrap());
+                geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(rim)))
             }
             Sheet::Cylinder => {
                 // The parameter runs from `(1, 0)` over `y = 1` to
@@ -254,14 +263,19 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
                 let long = (1.0 + slope * slope).sqrt();
                 let axis = Vec3::new(-slope, 0.0, 1.0) / long * turn;
                 if slope == 0.0 {
-                    Curve3::circle(centre, axis, Size::fixture(1.0), Vec3::unit_x())
+                    geom_brep::StatedCurve::new(Curve3::circle(
+                        centre,
+                        axis,
+                        Size::fixture(1.0),
+                        Vec3::unit_x(),
+                    ))
                 } else {
                     let major = Vec3::new(1.0, 0.0, slope) / long;
-                    Curve3::Ellipse(geom::Ellipse::new(
+                    geom_brep::StatedCurve::new(Curve3::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(centre, axis, major),
                         Size::fixture(long),
                         Size::fixture(1.0),
-                    ))
+                    )))
                 }
             }
         };
@@ -375,13 +389,82 @@ fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_found() {
     ] {
         let plate = extruded(loops, 0.5);
         check(name, &bowed(&plate, Sheet::Cylinder, 0.0), want);
-        match bowed(&plate, Sheet::Spline, 0.0) {
+        match bowed(&plate, Sheet::Spline { knot: None }, 0.0) {
             Ok(body) => assert_eq!(
                 crosses(name, &body),
                 want != Finish::Embedded,
                 "{name}, spline"
             ),
             Err(e) => assert_ne!(want, Finish::Embedded, "{name}, spline: {e:?}"),
+        }
+    }
+}
+
+/// **A side bowed through its own outline's far side is refused**, on a
+/// circle and on a spline: each cap's one loop crosses itself, and tier 3
+/// says so of the two caps and of nothing else. Bowed short of it the plate
+/// finishes, down to a skin a tenth of a millimetre thick on a plate ten
+/// metres long. Red where the arm that reads a loop against itself leaves
+/// out a spline.
+#[test]
+fn a_side_bowed_through_its_own_outline_is_refused() {
+    let plate = |top: f64| {
+        let corners = [
+            (-5.0, 0.0),
+            (-1.0, 0.0),
+            (1.0, 0.0),
+            (5.0, 0.0),
+            (5.0, top),
+            (-5.0, top),
+        ];
+        let sides = corners.map(|(x, y)| {
+            let bulge = if (x, y) == (-1.0, 0.0) { -0.3 } else { 0.0 };
+            (Point2::new(x, y), bulge)
+        });
+        extruded(vec![bulge_loop(sides.to_vec())], 0.5)
+    };
+    for sheet in [Sheet::Cylinder, Sheet::Spline { knot: None }] {
+        for top in [1.4, 1.0001] {
+            let got = bowed(&plate(top), sheet, 0.0);
+            assert!(got.is_ok(), "far side at {top}: {got:?}");
+        }
+        let refused = bowed(&plate(0.6), sheet, 0.0).unwrap_err();
+        let crosses = |e: &ValidationError| matches!(e, ValidationError::LoopCrossesItself { .. });
+        assert!(
+            refused.as_slice().len() == 2 && refused.as_slice().iter().all(crosses),
+            "{refused:?}"
+        );
+    }
+}
+
+/// **Where a rim's knots fall does not refuse the plate**: the spline of the
+/// row above, clear of the far side, with one more knot in its rims a tenth
+/// of the zero band to a hundred bands past their start, or before their
+/// end. The rim bends by 127 degrees, so the piece past the knot turns too
+/// far for the one before it.
+///
+/// Red against: a first piece of a rim kept as a part of its own however
+/// short it is.
+#[test]
+fn a_rim_with_a_knot_beside_its_end_finishes() {
+    let corners = [
+        (-5.0, 0.0),
+        (-1.0, 0.0),
+        (1.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 3.0),
+        (-5.0, 3.0),
+    ];
+    let sides = corners.map(|(x, y)| {
+        let bulge = if (x, y) == (-1.0, 0.0) { -0.3 } else { 0.0 };
+        (Point2::new(x, y), bulge)
+    });
+    let plate = extruded(vec![bulge_loop(sides.to_vec())], 0.5);
+    let zero = tol().eps();
+    for bands in [0.1, 0.3, 1.0, 2.0, 5.0, 100.0] {
+        for knot in [bands * zero, 1.0 - bands * zero] {
+            let got = bowed(&plate, Sheet::Spline { knot: Some(knot) }, 0.0);
+            assert!(got.is_ok(), "knot at {knot:e}: {got:?}");
         }
     }
 }

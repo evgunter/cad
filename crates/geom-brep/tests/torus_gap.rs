@@ -71,7 +71,8 @@ fn gap_at(a: &Surface<f64>, b: &Surface<f64>, band: geom_core::Band) -> Option<b
         TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
             ..
-        } => None,
+        }
+        | TorusPoseRefusal::Spent(_) => None,
         other => panic!("refused before the gap: {other:?}"),
     };
     match (a, b) {
@@ -1088,8 +1089,11 @@ fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
 /// it. Exact arithmetic on the stored numbers puts the critical gap at
 /// `0.901ε` for the first radius (inside the zero band: tangent) and at
 /// `10.195ε` for the second, 28 ulps larger (past the escalation: not
-/// tangent). A refusal is allowed either side, a definite answer on the
-/// wrong side is not. Red against a gap read 1.1 floors off, either way.
+/// tangent). The first answers tangent, so a charge for the chain's
+/// rounding, which would widen it out of the zero band, reddens the row.
+/// The second may refuse, but not read tangent. The first gap's `f64`
+/// reading is `0.665ε`, so the row is red too against a gap read a fifth
+/// of a floor or more off, either way.
 #[test]
 fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
     let b = f64::from_bits;
@@ -1130,7 +1134,7 @@ fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
             .ok()
     };
     let (inside, past) = (read(0x40a9_b199_383a_14e2), read(0x40a9_b199_383a_14fe));
-    assert_ne!(inside, Some(false), "a gap of 0.901ε read definitely apart");
+    assert_eq!(inside, Some(true), "a gap of 0.901ε answers, uncharged");
     assert_ne!(past, Some(true), "a gap of 10.195ε read tangent");
 }
 
@@ -1354,8 +1358,10 @@ fn tubes_whose_cores_cross_read_the_nearest_of_close_values() {
 /// first's axis, so the spine distance moves by some tens of ε over the
 /// whole turn, and its level is crossed half way between its least and its
 /// greatest value, each `36 ε` off. Only a short cell shows a slope that
-/// small there. At ε 1e-6 the sweep has the budget for the cells that takes,
-/// and at 1e-12 it has not, and escalates naming the budget.
+/// small there. At ε 1e-6 the sweep has the cells that takes, and at 1e-12
+/// it has not: it spends them with no cell at its floor, and refuses on that
+/// cap, which no margin is read by. The section says the same. Mutant: the
+/// spent sweep told as a reading of the gap.
 #[test]
 fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one() {
     let tol = geom_core::Tol::witness();
@@ -1376,13 +1382,15 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
         pose.map(|pose| matches!(pose.gap(), TorusGap::Tangent { .. }))
     };
     assert_eq!(read(1e-6).ok(), Some(false));
+    let refused = read(1e-12).expect_err("the sweep runs out of cells");
+    let TorusPoseRefusal::Spent(cap) = refused.clone() else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(cap.cap().name(), "gap_cells");
+    let section = geom_brep::SectionError::from(refused);
     assert!(
-        matches!(
-            read(1e-12),
-            Err(TorusPoseRefusal::Undecided { diag, .. })
-                if diag.predicate == Some(geom_brep::TorusPairRead::ToriGapBudget.erased())
-        ),
-        "{:?}",
-        read(1e-12)
+        matches!(section, geom_brep::SectionError::Spent(got) if got == cap),
+        "{section:?}"
     );
+    assert_eq!(section.refusal(), Ok(geom_core::ladder::Refusal::Unsettled));
 }

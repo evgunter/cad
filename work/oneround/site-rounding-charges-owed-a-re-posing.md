@@ -567,3 +567,12 @@ The charge itself can pass the band, which has its own row:
 
 What does not wait for either: a gap proven zero is one curve, with no
 charge added (`pose::one_curve`).
+
+## 2026-12-25: an open conic's two (PR 10418)
+
+- `geom_brep::intersect::conic_arc`, `ConeTilt::parabolic` (class `pose`):
+  whether `K` is an exact parabola's zero, read at `8u·m²`. A `K` left at its
+  rounding gives a weight wider than a point at an enclosure, which a carrier
+  does not hold.
+- `topo::chord_join`, `cut_arc` (`re-pose`): whether a chord's end is at a
+  knot of its arc. A site that stated the knot it stands on would need none.

@@ -26,6 +26,7 @@ fn two_extrudes() -> (DocSession, RecipeNodeId, RecipeNodeId, VarId, VarId) {
     let extrude = |distance: f64| Node::Extrude {
         profile: profile.into(),
         distance: common::len(distance),
+        slide: pncad::document::straight(),
     };
     let (doc, a) = common::inserted(&doc, extrude(0.008), tol);
     let (doc, b) = common::inserted(&doc, extrude(0.010), tol);
@@ -103,6 +104,13 @@ fn a_typed_value_is_offered_the_variables_of_equal_value_and_kind() {
             viewer::nodes::spelled(&session.committed_doc().spoken(b))
         ),
         "an anonymous variable is said by the slot that reads it (VR2)"
+    );
+    let doc = session.committed_doc();
+    let mention = pncad::document::Speaker::of(doc).var(&doc.spoken_var(b_reads));
+    assert_eq!(
+        &viewer::nodes::said_in(doc, &pncad::document::sentence!(mention)),
+        said,
+        "a sentence over the document says it as the offer's button does"
     );
 }
 
@@ -690,6 +698,7 @@ fn a_spins_angle_is_offered_only_free_values() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

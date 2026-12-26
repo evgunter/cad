@@ -109,6 +109,30 @@ every reader of the contact class goes through it. Review tier **dual**,
 for its broad effect. The fit serves planes, cylinders and spheres first;
 cones and tori are to be a row.
 
+**From LOFTMATCH, 2026-12-24**
+(`open-rim-end-corner-of-a-partial-revolve-does-not-classify`): an open rim
+whose arm `BlendArm::is_coaxial` names is now cut off in an end face that
+holds its axis, fillet and chamfer. The reading is the band's alone
+(`battery::revolved_section`, `reach::ArcWindow`), so the arms of
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses` get open rims with
+no more than `is_coaxial`, once their supports have a strip meter
+(`surgery::StripLevel`). An end off the axis is a new tag,
+`UnbuiltEnd::ObliqueEndFace`: a fitted band's end section may serve it.
+## 2026-12-24 — from BAND: rims that share a face now carve in one call
+
+(The annulus-beside-mixed lane, on dispatch from BAND's orchestrator.)
+Neither PR 10442 nor PR 10408 touches `crates/sweep/src/blend/`, so there
+is no conflict today. The carve unit meets one thing. BAND removed the
+gate that refused an annulus rim beside another on one face, and what
+stands in its place is three facts about a carve, on
+`surgery::RimPlan`'s doc: outside the faces that it mints it changes only
+its own rim's edges and vertices, the cycles that held them, and the
+edges that run off its vertices, each cut through
+`surgery::split_fragment` so that a later rim finds the piece that is
+left. A closed rim with a fitted band (a tee's) that is carved as a rim
+has to keep them. It also needs its trims read by
+`surgery::co_requested_trim`, which today reads an arc's trim as its whole
+circle.
 The growth's type is on `canal/growth` (`geom_brep::growth::Growth`), so
 the reach is dispatched on top of it (`canal/reach`). Difficulty M, review
 tier **single, full**: which faces the reading may leave out is an
@@ -287,3 +311,5 @@ the filed row about a crossing of two degrees names a wrong cause. The
 author measures again after the cure. Slow hosted probes wait hours, since
 all programs share five places; the runners are past their number at the
 peak, so the places stay as they are, and a lane names its rows narrowly.
+
+- 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)

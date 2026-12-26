@@ -38,4 +38,4 @@ Territory: `ssi/*` is SSIARITH/SSIEDGE ground. Run `python3 scripts/work.py terr
 
 ## Closed (2026-11-22, PR 7358)
 
-The cone has its arm in the ℝ³ tube enclosures: the double cone's elevation, gated on `h` and `|w|²`. Exclusion reads the quadric off the gate. The apex refuses typed; the ℝ³ node-end gap is `ssiedge/an-r3-tube-chain-has-no-node-end`. Dual review: two Opus reviewers, both APPROVE-WITH-FIXES with no MAJOR, and the fix pass took the union. The cone's quadric spelled in seven scalars is `germ/the-cones-quadric-is-spelled-in-seven-scalars`.
+The cone has its arm in the ℝ³ tube enclosures: the double cone's elevation, gated on `h` and `|w|²`. Exclusion reads the quadric off the gate. The apex refuses typed; the ℝ³ node-end gap is `ssi/an-r3-tube-chain-has-no-node-end`. Dual review: two Opus reviewers, both APPROVE-WITH-FIXES with no MAJOR, and the fix pass took the union. The cone's quadric spelled in seven scalars is `germ/the-cones-quadric-is-spelled-in-seven-scalars`.

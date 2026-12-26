@@ -48,3 +48,9 @@ The orchestrator ruled one meaning of an abort, the ladder's: the first touch wh
 - `a_touch_aborts_by_its_causes_standing`: every cause, by its own `refusal()`, with `Corrupt` aborting under `CorruptInstance`.
 - `a_curved_stand_in_waits_for_a_crossing_at_another_site`: either stand-in as a finding ahead of a crossing at a site reads the crossing, which `blocks`' caller reports as `TouchInterference`.
 - `a_pairs_findings_are_scanned_before_its_sites`: the scan order `pair_blocked` fixes.
+
+**Revised 2026-12-25** (CENSUSREAD, PR 11035,
+`work/censusread/an-unread-seam-end-hides-the-overlap-its-seam-decides.md`)
+for a curved touch that no reading reaches (`TouchUnread::curved_unread`) alone: it waits, and a decided crossing at another site of the pair wins. One decided crossing proves that the solids overlap whatever another site is, and "no reading here" is no evidence of a broken body, which is why the curved stand-ins already waited. A fault still ends the reading at once. The first two rows above are now
+`a_fault_hides_a_later_crossing_and_an_unread_curved_touch_does_not` and
+`a_touch_is_kept_by_its_causes_standing`.

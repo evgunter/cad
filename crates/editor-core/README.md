@@ -43,7 +43,7 @@ is a value, so every client is a consumer of the same few doors.
   for an evaluation of the document.
 - **Persistence** is `src/persist/`.
 
-This page holds the witness mechanism (W1–W9), the union over copies,
+This page holds how a sketch is solved (W1–W9), the union over copies,
 and the profile-parameter lift (PP1–PP6). Beside it:
 
 | Page | Subject |
@@ -60,68 +60,78 @@ and the profile-parameter lift (PP1–PP6). Beside it:
 
 | Decisions | Modules |
 |---|---|
-| Witness W1–W9 | `src/witness.rs` (`WitnessDatum`, `BranchCertification`, `WitnessBifurcation`); `src/edit.rs` (`ReWitness`, `ReWitnessBulk`); `src/doc.rs` (`Doc::witness`); `src/eval/mod.rs` (`NodeErrorKind::WitnessBifurcation`, `content_key`); `src/resolve/mod.rs` (`Diagnosis::WitnessBifurcation`) |
+| Sketches W1–W9, in the earlier form that the build replaces | `src/witness.rs` (`WitnessDatum`, `BranchCertification`, `WitnessBifurcation`); `src/edit.rs` (`ReWitness`, `ReWitnessBulk`); `src/doc.rs` (`Doc::witness`); `src/eval/mod.rs` (`NodeErrorKind::WitnessBifurcation`, `content_key`); `src/resolve/mod.rs` (`Diagnosis::WitnessBifurcation`) |
 | Group boolean | `src/eval/wire.rs` (`images_apart`, `fold_members`); `src/eval/counters.rs` (`judgements`); `crates/topo/src/separation.rs` (`Separation::apart`); `crates/topo/src/boolean/nary.rs` (`Apart`, `nary_boolean_apart`) |
 | Profile lift PP1–PP6 | `src/eval/wire.rs` (`prepare_profile`, `lane_profile`, `section_value`); `src/eval/mod.rs` (`ProfileLane`, `content_key`); `src/eval/anchor.rs` (`derive_naming`); `src/program.rs` (resolution at `T`); `crates/profile/src/structure.rs`; `crates/profile/src/path/program.rs` (`replay_recording`, `replay_guided`); `crates/profile/src/validate.rs` (`validate_recording`, `validate_guided`); consumers `src/drive.rs`, `src/stackup.rs` |
 
-## The witness mechanism (W1–W9)
+## Drawn numbers and relations (W1–W9)
 
-A constrained sketch has a discrete set of solutions, and the *witness*
-is the stored datum saying which one the user meant. Selection is
-`solution(constraints, params, witness)`, pure in those three. Following
-a branch along the path of edits is banned, because the result would
-then depend on how the document was reached.
+How DESIGN's `[sketches]` is kept. A profile's step may read a *sketched*
+number, *relations* over the profile's measures fix it, and the *drawing*
+is the *witness*: the stored datum saying which solution is meant. What is
+solved is a pure function of the steps, the relations, the values and the
+witness. Following a solution along the path of edits is banned, because
+the result would then depend on how the document was reached.
 
-*Not yet built:* the sketch solver
-(`work/doctail/a-sketch-has-no-constraint-solver.md`). What exists is
-the document's side of this contract: the datum, its doors and its
-refusal types. No evaluation constructs `WitnessBifurcation`, and no
-predicate is named `solver_branch_margin`.
+*Not yet built:* this section
+(`work/sketching/a-sketch-has-no-constraint-solver.md`). What the code
+holds today is the document's side of an earlier form of it, which goes
+with the build: opaque bytes per node (`WitnessDatum`), the edits
+`ReWitness` and `ReWitnessBulk`, and a refusal that nothing constructs
+(`WitnessBifurcation`).
 
-**W1 — The witness is the committed solved assignment**: every solved
-coordinate, at the last committed sketch edit, with the parameters it
-solved under. Chirality, tangency side and arc orientation are derived
-from it, never stored beside it. To the document it is opaque bytes
-(`WitnessDatum`), kept per node, bit-exact, and accepted only on a node
-that bears a sketch.
+**W1 — The witness is the drawing**, typed and keyed by variable. It
+holds each sketched number, and each other value that the profile read,
+as they stood at the last act that wrote it. The values are there
+because an upstream edit can move what the profile reads: without them,
+sliding a sketch's anchor past a drawn point would mirror the result in
+silence.
 
-**W2 — Selection is certification, not search.** Newton iteration from
-the witness proposes a candidate. A Krawczyk or Hansen–Sengupta
-containment, `K(X) ⊆ int X` on a box holding both, decides: it proves at
-once that the box holds exactly one root and that the Jacobian is
-regular throughout. So there is no notion of "nearest". The margin is a
-named trilean, and a small one escalates rather than selecting. The box
-is inflated a bounded number of times, then the call refuses. The
-interval lane runs the same containment and never solves.
+**W2 — The solution kept is joined to the witness by a homotopy.** Every
+value goes in a straight line from the drawing's to today's, and so does
+whatever the drawn numbers miss the relations by, down to nothing. Newton
+iteration proposes a solution at each piece of the way, and a containment
+`K(X) ⊆ int X` (Krawczyk or Hansen–Sengupta), on a box carried along with
+the solution, proves that it is the only one there and that the Jacobian
+is regular throughout. The number of pieces is bounded, and past it the
+call refuses. The margin is a named trilean, and a small one refuses.
 
-**W3 — The refusal is `WitnessBifurcation`**, with a kind
-(`FoldProximity`, the regularity margin is in the sliver band;
-`AmbiguousBasin`, the box holds several roots; `ResidualFailure`, the
-committed assignment is not a solution to ε), the margin against its
-band, the entities and constraints implicated, and the parameters then
-and now. It is the second layer of the diagnosis (DESIGN
-`[open.sketch-solver]`): never worded as over- or under-constrained,
-which is the first layer's, and never as "did not converge".
+- *The way is part of the rule.* Where the values can circle a place at
+  which solutions meet, two ways round it end at different solutions, so
+  "joined by some homotopy" would not name one.
+- *A choice that a measure rests on*, an arc's turn or a fillet's
+  candidate, is held from the step or the drawing, and refuses by name
+  where it stops existing. A sign that a value states is a value, and may
+  pass through zero.
+- *Joints, trims and crossings are judged at the end only.* No measure
+  rests on one, and a rough drawing often fails them.
+- *A repeat runs at today's count all the way.* Its copies share one
+  sketched number, so a new copy brings relations and no unknown. A
+  relation that names a copy past the count is an unresolved read.
 
-**W4 — Only a commit writes the witness.** It changes at a committed
-sketch edit and at the recorded `DocEdit::ReWitness`. A rebuild under
-new parameters never writes it back, which would be following a branch
-through the document.
+**W3 — A refusal says where the way stopped**: the value reached and the
+value asked ("follows until `w` = 90 mm, and 95 is asked"), and the
+relations and pieces involved. It offers another solution only where one
+is found and proved, and taking it redraws. It is never worded as over-
+or under-constrained, which is W9's, and never as "did not converge".
 
-- `ReWitnessBulk` adopts many at once, and is legitimate exactly when
-  the W2 certificate proves each old witness and its new solution share
-  one region, since then no outcome changes. *Not yet:* `apply` checks
-  only its shape (`work/doctail/a-sketch-has-no-constraint-solver.md`).
+**W4 — Only an act of the person writes the witness**: a committed
+sketch edit, a drag, a change of the relations, or asking for it. A
+rebuild under new values never writes it back, which would be following a
+solution through the document.
+
 - A drag is a path the user supplies, so it may author the proposal.
   Crossing the wall where the margin vanishes is recorded as their
   explicit intent.
 
-**W5 — It is an ordinary node.** The sketch's value is the certified
-assignment, a bifurcation poisons only descendants, and the witness is
-an input to the content key.
+**W5 — It is an ordinary node.** The profile's value is what replays from
+the solved numbers, a refusal poisons only descendants, and the drawing
+is an input to the content key.
 
-**W6 — What is certified when.** At commit, that residuals are within ε.
-At the solve and in the interval lane, the containment. A residual that
+**W6 — What is certified when.** At every evaluation, W2's containment.
+At `f64` the solver proposes; at an interval, that proposal is what the
+containment is taken about, and nothing is solved again. A dual's
+derivative comes from one linear solve at the solution. A residual that
 may be zero is squared by `powi(2)`, never `x·x`, which an interval
 bounds loosely.
 
@@ -132,16 +142,26 @@ termination. One that is not is a proposer of seeds outside `build`,
 with a small deterministic Newton polish inside. W2 is what makes the
 answer right either way.
 
-**W8 — Mates take the same contract.** A mate node can store points of
-∏SE(3) in the same opaque datum. The box is then in a chart that is a
-deterministic function of the witness. *Not yet designed:* the mechanism
+**W8 — Mates take the same contract**: a stored placement that a person
+accepted, a solution that follows from it with a proof, and no jump. The
+box is then in a chart that is a deterministic function of what is
+stored. *Not yet designed:* the mechanism
 (`work/msolve/mates-that-need-a-numerical-solve-refuse.md`). `src/mate/`
-places instances by a constructive fold with no witness.
+places instances by a constructive fold and stores no such placement.
 
-**W9 — The structural layer is a function of the constraint graph**
-alone, exact and free of floats. It may key a cache and never reads a
-coordinate. *Not yet built*
-(`work/doctail/a-sketch-has-no-constraint-solver.md`).
+**W9 — What is fixed is a function of the graph** of relations and
+sketched numbers alone, exact and free of floats: too few relations, or
+too many. It may key a cache and never reads a coordinate. What it cannot
+see, relations that repeat one another by a theorem (the three angles of
+a triangle), is a fact of rank at the drawing, and is said in its own
+words: these depend on one another here.
+
+- *The editor keeps an extra relation as a check.* A person often states
+  what already follows. Where a new relation is implied and holds, the
+  editor stores it as an assertion and says so. Everywhere else it
+  refuses, and the refusal names that assertion. Where a later edit
+  removes what implied it, the refusal for the numbers then left over
+  offers it back as a relation. This needs assertions over 2-D measures.
 
 ## A union over copies
 
@@ -160,6 +180,137 @@ path, and it changes nothing about the answer:
   copy. `EvalCounters::judgements` counts what was judged.
 - **Names are any union's**: each copy's carry its `Member` segment,
   keyed by the index variables' ids.
+
+## The schedule
+
+**What a run says does not depend on what finished first**: no result, no
+record and no refusal. That is the principle, and the rest of this
+section is how it is met today (`src/eval/crew.rs`).
+
+- **A node starts once everything it reads has its result**, and waits
+  for nothing else. A referenced part is built the same way, as a step of
+  its own that its instances read. Among the steps that are ready, the
+  one earliest in the document's order starts first, so a run on one
+  thread is the serial walk.
+- **A node is handed what it reads and nothing more** (`Slots`, in
+  `src/eval/results.rs`): asked for any other node, it is told that there
+  is none, whether that node has settled or not.
+- **A result goes into its node's own place** and is read by its place, so
+  this is the first of the two shapes that DESIGN.md allows (the indexed
+  parallel map), with the reads as what starts each slot.
+- **What could leak the order is put back in it.** The member budget is
+  charged in the document's order before anything starts, so it runs out
+  at the same node on any number of threads. What a step records is held
+  apart and joined in the document's order at the end. A refusal, and
+  whether a node ran again or was reused, belong to the node, and a run
+  reports them in the document's order.
+- **What a value works out late is recorded by each of its readers**, the
+  first as the rest: a `⊔`'s census runs where one first asks for it, and
+  is kept with what running it decided (`product::Counted`).
+- **Two exceptions.** Which nodes had settled when a run was canceled is a
+  matter of timing, so nothing may read it as more than that. What did
+  settle is what the whole run would have made. And where two nodes
+  panic, the run hands on the panic that came first: a panic is a defect
+  of the program, and no answer about the document.
+- **No step waits inside another.** Steps that run at once run in
+  separate thread pools. In a shared one, a short node waits behind a
+  long node's own parallel work, or is held under it on one stack.
+- **The threads grow with the machine, and not with its square.** A run
+  has as many seats as the caller's pool has threads, `n`. Each pool
+  that it adds is half as wide as the last, down to one thread, and a
+  step starts in the widest that is free. So the pools it adds have fewer
+  than `3n` threads together, each seat past the first is one thread
+  more, and a long node beside short ones has a full pool. The pools are
+  kept for the next run, as long as those kept have fewer threads
+  together than three for each that the machine runs at once; past that
+  the ones kept longest end. A node on one of them has the stack that rayon
+  gives a worker, as it would in the caller's pool. A caller whose pool is
+  wider than the machine asks for more than are kept, and starts threads
+  at every run.
+- **Runs that go on at once each have their own threads.** Nothing in the
+  crate starts one inside another: a part is evaluated on one thread, and
+  so is each sample of a sweep.
+- **A run that cannot be split is walked serially**: one in a symbolic
+  session or under a shape report, whose decisions belong to one thread.
+
+`evaluate_seen` keeps the run in progress (`Underway`) where another
+thread can look at it (`RunWatch`). In it a node is settled, running,
+waiting for a node that it names, queued, or stopped. A run that is
+watched pays for the looks taken, a copy of its list of results for each,
+and nothing for a step after which nobody looked.
+
+A door that reads a few nodes is handed those alone (`Underway::reads`),
+as soon as they have settled. Asked for a node past them, it refuses with
+a standing of its own (`NodeStanding::NotAsked`), so a door that asked
+for too little is told so and never reads a node as missing or failed.
+
+## Results that outlive a run
+
+**An operation belongs to what it reads, and not to the run that began
+it.** That is the principle. A caller that evaluates one document again
+and again holds a `KeptResults` for it, and each run (`evaluate_kept`) is
+served from it and adds to it (`src/eval/resident.rs`, over the slots of
+`src/eval/kept.rs`).
+
+- **Nothing is worked out twice under equal keys**, at once or in turn. A
+  step whose result another run is working out waits for it, and gives its
+  seat back meanwhile, so what does not read it goes on.
+- **An equal key is an equal result, with its record.** What an operation
+  reads and no key says is held beside the result, and asked before it is
+  served; `src/eval/resident.rs` lists it.
+- **At most two versions of one node run at once for the document's runs.**
+  The newest starts beside at most one that it replaced, and otherwise waits
+  for one of them to end; those asked for between are never started. An
+  operation cannot be stopped part-way, so ten edits to what a slow one reads
+  start it three times at most.
+- **A trial is beside the document's runs, and none of them**
+  (`RunOf::Trial`): an act tried on a scratch copy before it is pressed, or
+  a round of a takeover. What the document's runs made serves it, and what it
+  made serves them, so an act that was tried is pressed for nothing. It
+  moves none of the states below, and its operations are not counted among
+  the two versions above, so that nobody waits for one that it does not itself
+  need, another trial neither. What bounds them is who runs them: a thread
+  that runs trials has one at a time, since a stopped run is over once its
+  operation is.
+- **A run that is given up for a newer one finishes what it has running and
+  places it** (`Place`, `InstantiatePart`), so that a window has a body to
+  draw, and begins nothing else. It places one body, never a family of
+  copies, which may cost any amount. **A run that is canceled places
+  nothing**, and says that it was canceled (`CancelToken::give_up`,
+  `CancelToken::cancel`). What either finished is kept.
+- **What is held is handed out before anything works**, wherever it is in
+  the document's order and at one seat as at many (`src/eval/crew.rs`), so a
+  window never waits for a body that an edit did not reach. A run that is
+  canceled, given up or over its budget hands it out too, since it costs
+  nothing. So does a run over a prior. A stopped run that finds all it needs
+  held is whole. One over its budget is not: that is said of the document,
+  whatever was held.
+- **What is kept is the last three committed runs' states** (two in a
+  browser's page), **and one version more of each node**, and nothing is
+  weighed. So a drag leaves nothing behind it, and an undo runs nothing, nor
+  does the one after it. What a trial used stays as long as its caller holds
+  on to it (`KeptResults::trying`), which is while the act can be pressed. The
+  rule is written once (`src/eval/kept.rs`).
+- **A refusal is kept as an answer is**, but for a family's own: its members
+  are kept each, and what refuses the family is asked again.
+- **What can serve no other run is not kept**: that a part was not found, or
+  the build of one that lacks a part; a refusal whose search for what builds
+  in its place was cut short by a stop; and a clearance that nothing holds to
+  the rebuild it read.
+- **A run over kept results has threads of its own** for every seat, the
+  first included, since a slow step of the run it replaced may still be
+  going.
+- A run in a symbolic session or under a shape report takes and leaves
+  nothing.
+
+**A drive has a store of its own** (`src/eval/store.rs`). It holds
+the results of one document over many boxes, so its key holds the box; it
+keeps every box's result until the drive ends, where this one keeps a few
+states; and its leaves never wait for each other, since they share one
+pool, where a run here has threads of its own and may. None of that needs a
+second store (`work/ux/a-drives-store-and-a-documents-could-be-one.md`). *In
+neither*: a part's own nodes, which are worked out inside the part's build
+(`work/ux/an-edit-throws-away-a-parts-finished-work-when-it-stops-the-run.md`).
 
 ## Whose a name is
 

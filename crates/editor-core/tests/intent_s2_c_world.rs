@@ -77,7 +77,8 @@ const PRE_C: [(&str, &str); 40] = [
     // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
     ("revolves_on_one_axis", "d75e086f6de62476/22"),
     ("path_sweeps", "4cde75dffc05c42b/112"),
-    (FILES[0], "8853ddff30bcec28/154"),
+    // Re-cut: PR 10439 leaves a shell's opened face where it is, so the cavity's four points at the opening are minted in another arena order; the same 50 points, bit for bit.
+    (FILES[0], "200ec33b3cae82e8/154"),
     (FILES[1], "9db486ac369af200/64"),
     (FILES[2], "7a8c9d89d460ec3b/265"),
     // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
@@ -175,6 +176,7 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -418,6 +420,7 @@ fn split_scene(label: &str) -> (ProfileDoc, [RecipeNodeId; 4]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, b);

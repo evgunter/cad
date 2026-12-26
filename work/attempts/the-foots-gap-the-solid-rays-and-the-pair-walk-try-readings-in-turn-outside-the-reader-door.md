@@ -389,6 +389,8 @@ them were not bisected. (BOXFINISH read-door lane)
   - `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`:
     door shut, certified/parted/budget 16/32/16 → 16/35/13.
   Priority and status left as they are. (boxfinish/plate-past-the-junction lane)
+  *These counts are back, or better, with PR 10503:* door open, nothing parts,
+  and ±0.05, ±0.1 and ±0.2 certify whole in 1, 2 and 5 leaves (6 at 1e-6).
 - 2026-12-22 — **Four more readers of the kind, in the at-rest census's
   region readings** (BOXFINISH, PR 9751, by reading). `chart_region`'s own
   question, the matched trims, the region walk and the interior witness, is
@@ -413,7 +415,24 @@ them were not bisected. (BOXFINISH read-door lane)
   `Foot::on_carrier`, `Span::read` and `Span::place` each record their
   answer once, and `splitting::containment`'s `hit` reads the carrier no
   more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
-
+- 2026-12-23 — **Three corpus variables lose a certificate to the
+  Boolean's search for a separating direction** (BOXFINISH, measured on
+  main `de4d9a3f9c`, one variable moved, half-widths 1e-2 and 1e-3 alike):
+  `boss_union` 1 and 5, and `die_pips` 7. The leaf decides everything and is
+  refused as parted, with more decisions than its witness and none missing,
+  all `bool_pair_gap` Negative: three more in `boss_union`, one in
+  `die_pips`. `separating::apart_by` tries the pair's directions in turn and
+  records each that does not part it, so a leaf that tries more of them
+  holds more (read, not traced).
+- 2026-12-23 — **The same shape at the at-rest census is closed**: a pair
+  that its passes read clear leaves no record
+  (`geom_core::k_stats::read_candidate`,
+  `a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on`).
+  The Boolean's searches were left out of it, since they steer what is
+  built: `REDUCE_EDGE_FACES`, `GLUE_PAIRS`, `SECTION_PAIRS`, `NODE_PAIRS`
+  and `point_touch`'s `PAIRS`, with `separation`'s two and the blend's
+  `STRIP_FACES` (by reading). What a caller of that door owes is that no
+  reading taken for one pair is kept for a later one to use.
 - 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
   `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
   This row keeps the readers that catch an undecided reading outside the

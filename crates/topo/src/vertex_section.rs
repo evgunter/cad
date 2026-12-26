@@ -422,6 +422,7 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => true,
         geom::Surface::Plane { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => false,
@@ -556,7 +557,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },

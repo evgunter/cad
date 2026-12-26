@@ -291,6 +291,7 @@ fn a_named_number_a_kept_mates_target_and_a_cut_node_read_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: gap(),
+            slide: editor_core::straight(),
         },
     );
     let mut ids = cut(&doc, &[base, top]);
@@ -491,7 +492,7 @@ fn a_mate_reading_a_copy_in_a_space_of_its_own_refuses_at_split() {
 /// the base's bottom lands on the master's cap plane. A value on a
 /// target read off a member is charted on the target space's axes,
 /// whichever member it is (D′2,
-/// `work/intent/a-value-on-a-placed-copy-target-is-charted-on-the-space.md`),
+/// `work/msolve/a-value-on-a-placed-copy-target-is-charted-on-the-space.md`),
 /// so the seat's slide of 4 along x stands the base over member 2.
 ///
 /// *Breaks if* the strip reads another face, or the member's motion is
@@ -629,6 +630,7 @@ fn renamed(base: &ProfileDoc, body: RecipeNodeId, height: f64) -> (ProfileDoc, R
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     let mut scratch = PartStore::new();
@@ -908,6 +910,7 @@ fn a_selection_of_two_members_of_the_copy_refuses_at_inline() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part, _k, pattern) = fixture::linear(part, block, [2.0, 0.0, 0.0], 2.0, 3);

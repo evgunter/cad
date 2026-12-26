@@ -9,17 +9,19 @@
 //! plane door, the conic × quadric door (a sphere and a cylinder), the
 //! conic × torus door and the line × quadric door (a line into a sphere),
 //! the ends' distances checked first. A straight line on the plane door
-//! takes the inside arc alone: an arc of it with both ends within the
-//! band rises less than the band's escalation, and the pose refuses it
-//! whole (`EdgeFacePose::AxisParallel`).
+//! takes the inside arc alone: an arc of it beside the crossing stands on
+//! one side of the plane, within the band's escalation at both ends, and so
+//! drifts by less than that. Neither its ends nor its drift settle it, and
+//! the pose refuses it whole (`PoseRung::AxisParallel`).
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Band, Indeterminate, Point3, Tol, Vec3};
 
+use super::carrier_distance::{Run, RunReading, run_reading};
 use super::conic_oracle::exact::truth;
-use super::cross::CrossRefusal;
+use super::cross::{CrossRefusal, CrossWhy, ends_agree};
 use super::{OnSpan, cross};
 use crate::curve_pair::{Span, SpanEnd};
 
@@ -235,6 +237,73 @@ fn a_root_past_the_stop_leaves_a_gap_start_refused() {
             pose.name,
             refusal.windows
         );
+        assert_eq!(ends_named(&refusal), [SpanEnd::Start], "{}", pose.name);
+        // The same arc run the other way: the gap end is the stop.
+        let (flipped, params) = (flipped(&pose.carrier), (-params.1, -params.0));
+        let Err(refusal) = cross(&Span::new(&flipped, params), &pose.surface, band()) else {
+            panic!("{}: refused run the other way too", pose.name);
+        };
+        assert_eq!(ends_named(&refusal), [SpanEnd::Stop], "{}", pose.name);
+    }
+}
+
+/// The ends the refusal names in the gap ([`CrossWhy::End`]), in the
+/// span's order.
+fn ends_named(refusal: &CrossRefusal<f64>) -> Vec<SpanEnd> {
+    refusal
+        .windows
+        .iter()
+        .filter_map(|w| match w.why {
+            CrossWhy::End { end, .. } => Some(end),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `carrier`, a unit circle or a line, run the other way: its point at
+/// `-t` is `carrier`'s at `t`.
+fn flipped(carrier: &Curve3<f64>) -> Curve3<f64> {
+    match carrier {
+        Curve3::Circle(c) => {
+            let f = c.frame();
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(f.origin(), -f.axis(), f.u_ref()),
+                geom_core::Size::fixture(1.0),
+            ))
+        }
+        Curve3::Line(l) => Curve3::line(l.origin, -l.dir),
+        other => panic!("a circle or a line: {other:?}"),
+    }
+}
+
+/// **An end given a meeting while its vertex is decided off, and read in
+/// the gap itself, is refused as that end** (`cross::ends_agree`): a line
+/// rising from the plane, its answer read with each end on the plane, held
+/// against the span whose end stands `3ε` up there. Red where the refusal
+/// names the other end, or no end.
+#[test]
+fn a_met_end_in_the_gap_is_named_by_the_agreement() {
+    let pose = line_on_the_plane(0.5);
+    let reach = 1.0;
+    let gap = 3.0 * E / 0.5;
+    for (on, held, off, want) in [
+        ((0.0, reach), (gap, reach), [true, false], SpanEnd::Start),
+        ((-reach, 0.0), (-reach, -gap), [false, true], SpanEnd::Stop),
+    ] {
+        let answer = cross(&Span::new(&pose.carrier, on), &pose.surface, band());
+        assert!(answer.is_ok(), "{want:?}: {answer:?}");
+        let agree = ends_agree(
+            &Span::new(&pose.carrier, held),
+            &pose.surface,
+            &answer,
+            (off, false),
+            band(),
+        );
+        assert!(
+            matches!(agree, Err(CrossWhy::End { end, diag, .. })
+                if end == want && diag.predicate == Some(END_AT)),
+            "{want:?}: {agree:?}"
+        );
     }
 }
 
@@ -302,6 +371,113 @@ fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
             pose.name,
             refusal.windows
         );
+    }
+}
+
+/// **A spline's end in the gap is named wherever its walk stops**, on the
+/// plane and along a cylinder's ruling: beside a crossing too shallow to
+/// place, where the end is a side the bracket cannot decide; and on a span
+/// that stays within the band, where the end reads no farther off than any
+/// share of it. A span within the band whose middle stands nearer is a
+/// graze, and no end's. Red where the walk drops the end it read, or takes
+/// every span within the band for its end's.
+#[test]
+fn a_splines_gap_end_is_named_where_the_walk_stops_on_it() {
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let cylinder = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_z()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    let spline = |heights: [f64; 3]| {
+        let net = heights
+            .into_iter()
+            .zip([0.0, 0.2, 0.4])
+            .map(|(h, x)| Point3::new(x, 0.0, h))
+            .collect();
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, net, vec![1.0; 3]).unwrap(),
+        ))
+    };
+    let gap = 3.0 * E;
+    let named = |surface: &Surface<f64>, heights| {
+        let carrier = spline(heights);
+        let refusal = cross(&Span::new(&carrier, (0.0, 1.0)), surface, band())
+            .expect_err("an end in the gap refuses");
+        for w in &refusal.windows {
+            if let CrossWhy::End { diag, .. } = w.why {
+                let margin = diag.margin.diagnostic_f64_for_error_text().value();
+                assert!(
+                    margin.is_some_and(|m| (m - gap).abs() < 0.01 * E),
+                    "the end's own distance, got {diag:?}"
+                );
+            }
+        }
+        ends_named(&refusal)
+    };
+    for surface in [&plane, &cylinder] {
+        for slope in [1e-4, 1e-6] {
+            let dips = [gap, gap - 0.2 * slope, -0.05];
+            let [start, middle, stop] = dips;
+            assert_eq!(named(surface, dips), [SpanEnd::Start], "at {slope:e}");
+            assert_eq!(
+                named(surface, [stop, middle, start]),
+                [SpanEnd::Stop],
+                "at {slope:e}"
+            );
+        }
+        assert_eq!(named(surface, [gap; 3]), [SpanEnd::Stop], "level");
+        assert_eq!(named(surface, [gap, 1.5 * E, gap]), [], "nearer inside");
+    }
+}
+
+/// **A run left open at its end is told from one left open elsewhere.**
+/// On each pose, the run between the crossing and the point `3ε` off beside
+/// it: read to that point it is that end's, and read from it, with the
+/// crossing the end, the root's. And a run of the unit circle whose two
+/// ends are the crossings of a plane `5ε` under its belly, open at neither:
+/// its middle's. Red where a run's gap is its end's wherever it is.
+#[test]
+fn a_run_open_away_from_its_end_is_not_the_ends() {
+    let read = |pose: &Pose, root, end| {
+        let run = Run { root, end };
+        run_reading(&pose.surface, &pose.carrier, run, band())
+    };
+    let off = |diag: Indeterminate, want: f64| {
+        let margin = diag.margin.diagnostic_f64_for_error_text().value();
+        assert!(
+            margin.is_some_and(|m| (m.abs() - want).abs() < 0.1 * E),
+            "{want:e} off, got {diag:?}"
+        );
+    };
+    for pose in [sphere(S), cylinder(S), torus(S)] {
+        let (on, gap) = (pose.root, pose.root - 3.0 * E / S);
+        match (read(&pose, on, gap), read(&pose, gap, on)) {
+            (RunReading::EndInGap(at_end), RunReading::Uncertified(Some(at_root))) => {
+                off(at_end, 3.0 * E);
+                off(at_root, 3.0 * E);
+            }
+            got => panic!("{}: {got:?}", pose.name),
+        }
+    }
+    let belly = 5.0 * E;
+    let pose = Pose {
+        surface: Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(1.0 - belly, 0.0, 0.0),
+                Vec3::unit_x(),
+                Vec3::unit_y(),
+            ),
+        },
+        ..plane()
+    };
+    let root = (1.0 - belly).acos();
+    match read(&pose, -root, root) {
+        RunReading::Uncertified(Some(middle)) => off(middle, belly),
+        got => panic!("the belly: {got:?}"),
     }
 }
 

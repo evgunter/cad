@@ -128,6 +128,14 @@ pub enum TessellateError {
         /// WHICH class refused and the real blocker.
         note: &'static str,
     },
+    /// A face on a surface kind no lane meshes yet: a spheroid. The face
+    /// is valid; its lattice and its certificate are not built.
+    UnsupportedSurface {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// An edge/carrier configuration outside the certified inventory:
     /// an illegal-rational (non-positive weight) or C⁰-kinked
     /// B-spline carrier (legal rational carriers meter through the
@@ -337,7 +345,9 @@ pub enum TessellateError {
     /// wound inward, as a closed manifold mesh, so it refuses. A valid
     /// body does not reach it; a trimmed face on an analytic chart whose
     /// `sense` disagrees with its loops does (a planar face winds by its
-    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
+    /// loops, and tier 3's planar check is the guard there:
+    /// `LoopRoleInverted`, or `LoopTurnUndecided`, `LoopTurnUncertified` or
+    /// `LoopEnclosesNothing` where a loop's turn is not read).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
@@ -519,6 +529,12 @@ impl TessellateError {
                 "tessellate: a NURBS face is outside the trimmed-NURBS lane's \
                  certified inventory — {note}",
             ),
+            Self::UnsupportedSurface { kind, .. } => write!(
+                f,
+                "tessellate: a {} face has no mesh yet. {}",
+                kind.name(),
+                geom_core::NOT_YET_ENDING,
+            ),
             Self::UnsupportedCurve { note, .. } => write!(
                 f,
                 "tessellate: an edge's carrier is outside the certified \
@@ -526,6 +542,7 @@ impl TessellateError {
             ),
             Self::DomainUnread { cause, .. } => {
                 use topo::pcurves::{ChainSideStop, ChainSideUnread, RingPlacementError as R};
+                let ran_out;
                 let why = match **cause {
                     R::Gap(_) => {
                         "a loop of it has no lift in the face's chart: an edge of it \
@@ -577,10 +594,13 @@ impl TessellateError {
                              the outer loop reaches a point of the ring, or no reading \
                              parts them"
                         }
-                        ChainSideUnread::Stopped(ChainSideStop::Work) => {
-                            "where a ring of it lies against its outer loop is undecided: \
-                             the reading of the outer loop ran past its work bounds (a \
-                             boundary image whose box does not tighten)"
+                        ChainSideUnread::Stopped(ChainSideStop::Work(spent)) => {
+                            ran_out = format!(
+                                "where a ring of it lies against its outer loop is \
+                                 undecided: the reading of the outer loop stopped short, \
+                                 and {spent}"
+                            );
+                            &ran_out
                         }
                         ChainSideUnread::Stopped(ChainSideStop::NoWindow) => {
                             "where a ring of it lies against its outer loop is undecided: \

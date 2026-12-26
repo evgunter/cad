@@ -176,20 +176,23 @@ use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
 use super::fan::FanRead;
-use super::shell_witness::{Reading, complex_side};
+use super::refusal_routes::AskedReading;
+use super::shell_witness::{Against, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
-    SectionUnbuilt, SelfCheck, SideCode,
+    SectionUnbuilt, SideCode,
 };
 use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve, SegmentEdge,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
+use crate::face_boxes::Indexed;
 use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
+use crate::stands::Strict;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
@@ -257,8 +260,8 @@ geom_core::decisions! {
         /// only of a run whose turn is not read ([`corners_on_chord`]):
         /// undecided, the refusal is the turn's.
         RunCornerOnChord,
-        /// Which way a ring run on a plane turns, Zero where it goes back
-        /// along its chord ([`planar_run_turn`]).
+        /// Which way a ring run on a plane or a wall turns, Zero where it
+        /// goes back along its chord ([`flat_run_turn`]).
         RingRunTurn,
     }
 }
@@ -449,7 +452,7 @@ impl<T: crate::props::AtRestPolicy> SegmentPair<T> {
         // (`chord_join::carried_chord_spec`).
         let carried = match seg.lane {
             SegmentLane::AlongEdge => None,
-            SegmentLane::Section => match germ_section(red, germ)? {
+            SegmentLane::Section => match germ_section(red, germ, band)? {
                 Some(section) => Some(branch_component(germ.branch, section)?),
                 None => None,
             },
@@ -657,7 +660,7 @@ impl SolidJoin {
             normal,
             plane_key: self.aux.get(&datum).copied(),
         };
-        let curve = self.curve(body, plan, JoinLane::Split(&mut ctx), leave)?;
+        let curve = self.curve(body, plan, JoinLane::Split(&mut ctx, None), leave)?;
         if let Some(k) = ctx.plane_key {
             self.aux.insert(datum, k);
         }
@@ -760,17 +763,7 @@ impl SolidJoin {
 /// the result on its faces, the Boolean's own decision; every other
 /// refusal is the join's.
 fn of_join(refusal: JoinError) -> BooleanError {
-    match refusal {
-        JoinError::SectionEndEscalated {
-            reading: crate::chord_join::SectionEndReading::OnPlane,
-            diag,
-            ..
-        } => BooleanError::Escalated {
-            decision: BooleanDecision::EdgeOnFaces,
-            diag,
-        },
-        other => other.into(),
-    }
+    AskedReading::of_section_end(&refusal).map_or_else(|| refusal.into(), AskedReading::raise)
 }
 
 impl SolidJoin {
@@ -1022,7 +1015,13 @@ fn one_site<T: crate::props::AtRestPolicy>(
     if used0 || used1 || g0.a_locus != g1.a_locus || g0.b_locus != g1.b_locus {
         return Ok(None);
     }
-    if germ_rides_carried(&red.sections, (&red.a, g0.a_face), (&red.b, g0.b_face), &g0)? {
+    if germ_rides_carried(
+        &red.sections,
+        (&red.a, g0.a_face),
+        (&red.b, g0.b_face),
+        &g0,
+        band,
+    )? {
         return Ok(Some((g0, None)));
     }
     Ok(
@@ -1123,7 +1122,7 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
             // ways, and the component, or the node-joined set holding it,
             // says whether it winds round each surface.
             None => {
-                let section = germ_section(red, &g0)?.ok_or_else(unheld_section)?;
+                let section = germ_section(red, &g0, band)?.ok_or_else(unheld_section)?;
                 let p = germ_site(red, &g0)?;
                 let foot = |g: &HalfGerm<T>| {
                     carried_foot((&red.sections, &red.a, &red.b), section, (g, p), band)
@@ -1429,8 +1428,8 @@ pub(super) struct Connected {
 /// completion order, with [`NullFacePair::Boolean`] records set.
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
-    a_pristine: &Body<T>,
-    b_pristine: &Body<T>,
+    a_pristine: &Indexed<'_, T>,
+    b_pristine: &Indexed<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Connected, BooleanError> {
@@ -1663,7 +1662,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         let a_lane = choose_roles(
             (red, Operand::A),
             ((ea, ra), &sa.twins),
-            &a_loose,
+            Loose::of(&a_loose, &sa.joiner),
             seg_a,
             a_closure,
             band,
@@ -1671,7 +1670,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         let b_lane = choose_roles(
             (red, Operand::B),
             ((eb, rb), &sb.twins),
-            &b_loose,
+            Loose::of(&b_loose, &sb.joiner),
             seg_b,
             b_closure,
             band,
@@ -1731,7 +1730,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     .get(&(ka, kb, k))
                     .copied()
                     .ok_or(desync("a carried segment's component has no seat"))?;
-                let seated = carried_component(red, &germ, k, at)?;
+                // question-mark: not-a-search — every matched segment needs its own chord.
+                let seated = carried_component(red, &germ, (k, at), band)?;
                 let component = &seated;
                 let slot = |body: &Body<T>, key| {
                     body.surface_slot(key)
@@ -1838,14 +1838,14 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         let a_roles = a_lane.resolve(
             (red, Operand::A),
             ((ea, ra), &sa.twins),
-            &a_loose,
+            Loose::of(&a_loose, &sa.joiner),
             &curve_a,
             band,
         )?;
         let b_roles = b_lane.resolve(
             (red, Operand::B),
             ((eb, rb), &sb.twins),
-            &b_loose,
+            Loose::of(&b_loose, &sb.joiner),
             &curve_b,
             band,
         )?;
@@ -2021,30 +2021,34 @@ struct Along<T: geom_core::Real> {
 }
 
 /// **A carried component's speed, as a partner's reading keeps it**: the
-/// carrier itself where a window's speed floor reads the window's
-/// parameters (a line, a circle, an ellipse), and the floor over the
-/// component's span, decided positive ([`Self::of`]). A window's floor is
-/// never read below the span's, so every floor it hands a metered
-/// decision is positive.
+/// carrier itself where it is a line, a circle or an ellipse, whose floor
+/// reads the window it is asked for, and a floor decided positive
+/// ([`Self::of`]). A window's floor is never read below that one, so every
+/// floor it hands a metered decision is positive.
 #[derive(Clone, Copy)]
 struct FootSpeed<T: geom_core::Real> {
     carrier: FootCarrier<T>,
     floor: geom_core::InfSpeed<T>,
 }
 
-/// The carriers whose window floor reads the window
-/// ([`geom::carrier_speed::speed_inf_between`]); any other's is its span's.
+/// The carriers kept to read a window's own floor
+/// ([`geom::carrier_speed::speed_inf_between`]). Any other is metered at
+/// its floor over the whole carrier, which holds at a foot wherever it
+/// lies: a site's foot is not held to the component's span, and a spline's
+/// floor over the span says nothing of the speed past it.
 #[derive(Clone, Copy)]
 enum FootCarrier<T: geom_core::Real> {
     Line(geom::Line<T>),
     Circle(geom::Circle<T>),
     Ellipse(geom::Ellipse<T>),
-    Span,
+    Whole,
 }
 
 impl<T: Decide> FootSpeed<T> {
-    /// **The component's speed over its span `(lo, hi)`**, its floor
-    /// decided positive as the length it subtends over the span
+    /// **The component's speed**: a conic's floor over the component's span
+    /// `(lo, hi)`, which its closed form continues past, and any other's
+    /// over the whole carrier, decided positive as the length it subtends
+    /// over the span
     /// (`GermJoinRead::FootSpeed`): a spline's control-net floor may be zero,
     /// negative or poison, and a floor that is not positive meters no
     /// travel.
@@ -2054,24 +2058,28 @@ impl<T: Decide> FootSpeed<T> {
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
     fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
-        let floor = geom::carrier_speed::speed_inf_between(carrier, lo, hi);
+        let kept = match *carrier {
+            geom::Curve3::Line(l) => FootCarrier::Line(l),
+            geom::Curve3::Circle(c) => FootCarrier::Circle(c),
+            geom::Curve3::Ellipse(e) => FootCarrier::Ellipse(e),
+            _ => FootCarrier::Whole,
+        };
+        let floor = match kept {
+            FootCarrier::Whole => geom::carrier_speed::speed_inf(carrier),
+            _ => geom::carrier_speed::speed_inf_between(carrier, lo, hi),
+        };
         geom_core::k_stats::decide_positive(
             GermJoinRead::FootSpeed,
             Margin::metered(hi - lo, floor),
             band,
         )?;
-        let carrier = match *carrier {
-            geom::Curve3::Line(l) => FootCarrier::Line(l),
-            geom::Curve3::Circle(c) => FootCarrier::Circle(c),
-            geom::Curve3::Ellipse(e) => FootCarrier::Ellipse(e),
-            _ => FootCarrier::Span,
-        };
+        let carrier = kept;
         Ok(Self { carrier, floor })
     }
 
     /// **A floor on the carrier's speed over every parameter between `a`
     /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
-    /// the span's.
+    /// the one held.
     fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
             let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
@@ -2081,14 +2089,14 @@ impl<T: Decide> FootSpeed<T> {
             FootCarrier::Line(l) => window(geom::Curve3::Line(l)),
             FootCarrier::Circle(c) => window(geom::Curve3::Circle(c)),
             FootCarrier::Ellipse(e) => window(geom::Curve3::Ellipse(e)),
-            FootCarrier::Span => self.floor,
+            FootCarrier::Whole => self.floor,
         }
     }
 }
 
 /// A join coincidence the band cannot decide.
 fn join_escalate(margin: geom_brep::SiteMargin) -> BooleanError {
-    BooleanError::coincidence(Coincide::Join, DeclarationRead::Moot, margin.reading())
+    AskedReading::of_join_site(&margin).raise()
 }
 
 /// **Is `cand` nearer than `best` along ONE germ's line?** Both are
@@ -2165,7 +2173,7 @@ fn along_sign<T: Decide>(
 /// straddling the band's edge), which stops it.
 fn kept(e: BooleanError) -> Undecided<Box<BooleanError>> {
     match &e {
-        BooleanError::Escalated { diag, .. } => Undecided::of(*diag).map(|_| Box::new(e)),
+        BooleanError::Escalated(asked) => Undecided::of(asked.reading()).map(|_| Box::new(e)),
         _ => Undecided::Aborts(Box::new(e)),
     }
 }
@@ -2359,17 +2367,16 @@ fn first_pair<T: Decide>(
         if back != *germ || at < back_at {
             continue;
         }
-        let (same, log) = geom_core::k_stats::detached(|| nearest_sign(reach, back_reach, band));
+        // One distance is the answer's only record: a splice that dropped it
+        // would let two runs answer differently unseen.
+        let same = geom_core::k_stats::sealed(|| nearest_sign(reach, back_reach, band))
+            .splice_where(|same| !matches!(same, Ok(Sign::Zero)));
         match same {
-            // This verdict is the answer's only record: a splice that dropped
-            // it would let two runs answer differently unseen.
-            Ok(Sign::Zero) => geom_core::k_stats::splice_superseded(log),
+            Ok(Sign::Zero) => {}
             Err(undecided) if !geom_core::ladder::in_band(&undecided.erased()) => {
-                geom_core::k_stats::splice(log);
                 return Err(undecided.into());
             }
             Err(_) | Ok(Sign::Negative | Sign::Positive) => {
-                geom_core::k_stats::splice(log);
                 return Err(BooleanError::JoinDesync {
                     what: "a mutual pair's two entries read different distances",
                 });
@@ -2460,7 +2467,7 @@ fn partners<T: crate::props::AtRestPolicy>(
     // component by foot parameter, and otherwise the germ line is
     // straight and takes the chord test.
     let along_edge = cand_ends.iter().any(Option::is_some);
-    let faced = match germ_section(red, &rga)? {
+    let faced = match germ_section(red, &rga, band)? {
         Some(section) if !along_edge => along_facing(
             (&red.sections, &red.a, &red.b),
             section,
@@ -2555,7 +2562,7 @@ fn face_line_pair<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Option<[geom::Line<T>; 2]>, BooleanError> {
     let (a, b) = ((&red.a, germ.a_face), (&red.b, germ.b_face));
-    if !held_off_the_value(&red.sections, a, b) {
+    if !held_off_the_value(&red.sections, a, b, band) {
         return Ok(None);
     }
     Ok(match pair_at_the_face(a, b, band)? {
@@ -2894,7 +2901,7 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
     // reach ([`pair_at_the_face`]): the line pair through the apex there
     // is a straight locus, and any other reading there refuses, naming
     // that reading ([`held_off_the_value`]).
-    if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
+    if held_off_the_value(sections, (body_a, face_a), (body_b, face_b), band) {
         let unminted = |why| {
             let refusal = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::Unminted(why));
             faces_section_unbuilt(
@@ -2917,9 +2924,9 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
             Some(geom_brep::PlaneConeSection::ApexPoint(_)) => {
                 Err(unminted(geom_brep::NoCarrier::ApexTouch))
             }
-            // A circle or an ellipse at the face, where the region read
-            // an open conic or refused: the join holds no locus for it
-            // here, and refuses as the pair's carry does.
+            // A circle or an ellipse at the face, where the region
+            // reading refused: the join holds no locus for it here, and
+            // refuses as the pair's carry does.
             Some(
                 geom_brep::PlaneConeSection::AxisNormalCircle(_)
                 | geom_brep::PlaneConeSection::TiltedEllipse(_),
@@ -3083,12 +3090,12 @@ fn cone_apex_plane<T: Decide>(
     let (
         &geom::Surface::Cone {
             frame: cone_frame_2,
-            half_angle: h1,
+            slope: h1,
             ..
         },
         &geom::Surface::Cone {
             frame: cone_frame,
-            half_angle: h2,
+            slope: h2,
             ..
         },
     ) = (one, two)
@@ -3132,7 +3139,7 @@ fn cone_apex_plane<T: Decide>(
             ));
         }
     };
-    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1, h2));
     UnitVec3::levered(
         m.base.cross(m.across),
         GermJoinUnraisedRead::ConeApexPlane,
@@ -3248,7 +3255,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
                 .as_line()
                 .is_some();
             if !(straight || plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
-                || !rides_carried(sections, (body_a, face_a), (body_b, face_b))?
+                || !rides_carried(sections, (body_a, face_a), (body_b, face_b), band)?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
                 return Ok(SectionPick::Only);
@@ -3256,7 +3263,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         }
         // A plane × cone pair off the value carries no component
         // ([`held_off_the_value`]).
-        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) => {
+        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b), band) => {
             return Ok(SectionPick::Only);
         }
         (None, None) => {}
@@ -3331,9 +3338,10 @@ fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
 fn germ_section<'r, T: crate::props::AtRestPolicy>(
     red: &'r BooleanReduction<T>,
     germ: &HalfGerm<T>,
+    band: Band,
 ) -> Result<Option<&'r geom_brep::CarriedSection<T>>, BooleanError> {
     let faces = ((&red.a, germ.a_face), (&red.b, germ.b_face));
-    if !germ_rides_carried(&red.sections, faces.0, faces.1, germ)? {
+    if !germ_rides_carried(&red.sections, faces.0, faces.1, germ, band)? {
         return Ok(None);
     }
     match red.sections.carried(faces.0, faces.1) {
@@ -3378,7 +3386,7 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
         let Some(k) = pair.carried else {
             continue;
         };
-        let section = germ_section(red, &seg.germ)?.ok_or_else(unheld_section)?;
+        let section = germ_section(red, &seg.germ, band)?.ok_or_else(unheld_section)?;
         for (r, slot) in seg.ends {
             // The germ at this end: the segment's own germ is its entry
             // end's, and an end at a node is read by the ray its own germ
@@ -3444,10 +3452,10 @@ struct SeatedCarried<T: geom_core::Real> {
 fn carried_component<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     germ: &HalfGerm<T>,
-    k: usize,
-    at: T,
+    (k, at): (usize, T),
+    band: Band,
 ) -> Result<SeatedCarried<T>, BooleanError> {
-    let section = germ_section(red, germ)?.ok_or_else(unheld_section)?;
+    let section = germ_section(red, germ, band)?.ok_or_else(unheld_section)?;
     let faces = ((&red.a, germ.a_face), (&red.b, germ.b_face));
     match red.sections.seated(faces.0, faces.1, k, at) {
         None => Err(unheld_section()),
@@ -3481,23 +3489,19 @@ pub(super) fn section_unbuilt(
         why,
     };
     match why {
-        Uncarried::Section(SectionError::Escalated(margin)) => match margin.about() {
-            // The cylinder pose's parallelism, the axes' own decision with
-            // its lever a turn.
-            geom_brep::SectionQuestion::AxesParallel => BooleanError::Escalated {
-                decision: BooleanDecision::CylinderAxes,
-                diag: margin.reading(),
-            },
-            geom_brep::SectionQuestion::Pose => section_undecided(margin),
-        },
-        Uncarried::Carry(CarryError::Escalated(margin)) => section_undecided(margin),
+        // The cylinder pose's parallelism is the axes' own decision, with its
+        // lever a turn; no declaration settles either.
+        Uncarried::Section(SectionError::Escalated(margin)) => {
+            AskedReading::of_section(margin).raise()
+        }
+        Uncarried::Carry(CarryError::Escalated(margin)) => {
+            AskedReading::of_section_carry(margin).raise()
+        }
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
-            // A plane×cone section's parabola or hyperbola branch: its
-            // arcs are no exact carriers and no march fits them, so the
-            // carry refuses naming the conic, the Boolean's refusal of
-            // an open conic it has no crossing layer for.
+            // A plane×cone section's parabola or hyperbola branch whose
+            // arc over the region did not mint.
             if let geom_brep::CarryRefusal::Unminted(why) = refusal
                 && let Some(conic) = why.open_conic()
             {
@@ -3570,9 +3574,10 @@ pub(super) fn germ_rides_carried<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
     germ: &HalfGerm<T>,
+    band: Band,
 ) -> Result<bool, BooleanError> {
     match (germ.a_locus.edge(), germ.b_locus.edge()) {
-        (None, None) => rides_carried(sections, a, b),
+        (None, None) => rides_carried(sections, a, b, band),
         (Some(_), None) | (None, Some(_)) => Ok(matches!(germ.branch, SectionPick::Component(_))),
         (Some(_), Some(_)) => Ok(false),
     }
@@ -3589,6 +3594,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
+    band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_brep::PairPose as P;
     if cylinder_read(sections, a, b)? {
@@ -3596,9 +3602,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     }
     Ok(match sections.held(a, b) {
         None => false,
-        // A plane × cone pair the region's reading refused rides the
-        // plane wall lane ([`held_off_the_value`]).
-        Some(Err(_)) => !held_off_the_value(sections, a, b),
+        // A plane × cone pair off the value rides the plane wall lane ([`held_off_the_value`]).
+        Some(Err(_)) => !held_off_the_value(sections, a, b, band),
         Some(Ok(section)) => match section.pose() {
             P::CylinderSphere(_)
             | P::SphereTorus(_)
@@ -3613,15 +3618,11 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SplinePair(_)
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
-            | P::PlaneCylinder(_) => true,
+            | P::PlaneCylinder(_)
             // A cone pair the value reads elsewhere, listed through its
-            // door: its open conic carries nothing, and the carry refuses
-            // it by name (`GermSectionOpenConic`), with no plane wall lane
-            // to read it on.
-            P::Door(_) => true,
-            // A parabola or a hyperbola has no carrier on the value
-            // ([`open_conic_pose`]).
-            P::PlaneCone(pose) => !open_conic_pose(pose),
+            // door.
+            | P::Door(_) => true,
+            P::PlaneCone(_) => !held_off_the_value(sections, a, b, band),
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
@@ -3631,38 +3632,37 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// **Whether a plane × cone pose is cut in a parabola or a hyperbola**,
-/// which has no carrier on the value (`NoCarrier::Parabola`,
-/// `Hyperbola`), so its germs ride no carried component: the table holds
-/// the pair off the value ([`held_off_the_value`]).
-fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bool {
-    matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
-}
-
 /// **Whether the table holds the plane × cone pair `a`, `b` off the
-/// value**: its pose an open conic ([`open_conic_pose`]), or its reading
-/// over the operation's region refused. No germ of such a pair rides a
+/// value**: its reading over the operation's region refused, or reads a
+/// parabola or a hyperbola which the cone face's own reach
+/// ([`pair_at_the_face`]) reads as the line pair through the apex. There
+/// the section stands within the band of those two lines wherever the
+/// face is, and its arc over the region turns back beside the apex too
+/// sharply to order a germ's feet along. No germ of such a pair rides a
 /// carried component ([`rides_carried`], [`germ_branch`]). A germ inside
 /// both faces is read at the cone face's reach instead
-/// ([`pair_at_the_face`], [`face_pair_straight`]): straight where
-/// that reading is the line pair through the apex, its straight partner
-/// on one line of it ([`face_line_pair`]), and refused naming that
-/// reading otherwise. So the join can order a pair's germs on the line
-/// pair while the held section, read over the region, says hyperbola or
-/// holds a refusal.
+/// ([`face_pair_straight`]): straight where that reading is the line
+/// pair, its straight partner on one line of it ([`face_line_pair`]),
+/// and refused naming that reading otherwise.
+///
+/// The face's reading of an open conic the region holds chooses between
+/// two locuses and refuses nothing, so one that does not decide leaves
+/// the pair to its arc.
 ///
 /// `false` for a pair the table does not hold, and for any other pair.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the face's reading of an open conic picks the locus; an escalation there leaves the pair on its arc, whose own readings decide"
+)]
 fn held_off_the_value<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
+    band: Band,
 ) -> bool {
     use geom::SurfaceKind::{Cone, Plane};
     match sections.held(a, b) {
-        Some(Ok(section)) => matches!(
-            section.pose(),
-            geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose)
-        ),
+        None => false,
         Some(Err(_)) => matches!(
             (
                 keyed_surface(a.0, a.1).1.kind(),
@@ -3670,7 +3670,20 @@ fn held_off_the_value<T: crate::props::AtRestPolicy>(
             ),
             (Plane, Cone) | (Cone, Plane)
         ),
-        None => false,
+        Some(Ok(section)) => {
+            let geom_brep::PairPose::PlaneCone(pose) = section.pose() else {
+                return false;
+            };
+            if !matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_)) {
+                return false;
+            }
+            let (read, recording) = geom_core::k_stats::detached(|| pair_at_the_face(a, b, band));
+            geom_core::k_stats::splice_superseded(recording);
+            matches!(
+                read,
+                Ok(Some(geom_brep::PlaneConeSection::ApexLinePair { .. }))
+            )
+        }
     }
 }
 
@@ -3695,7 +3708,7 @@ pub(super) fn faces_section_unbuilt<T: geom_core::Real>(
 /// ([`carried_site_refusal`]).
 pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     match e {
-        geom_brep::SiteRefusal::Escalated(margin) => section_undecided(&margin),
+        geom_brep::SiteRefusal::Escalated(margin) => AskedReading::of_section_site(&margin).raise(),
         geom_brep::SiteRefusal::Desync(what) => BooleanError::JoinDesync { what },
         geom_brep::SiteRefusal::Unwalked(why) => JoinError::SectionUnwalked(why).into(),
     }
@@ -3793,28 +3806,12 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
                     diag: margin.reading(),
                 }
                 .into(),
-                _ => section_undecided(&margin),
+                _ => AskedReading::of_section_site(&margin).raise(),
             }
         }
         e => site_refusal(e),
     }
 }
-
-/// Where two faces' surfaces meet, undecided: no declaration settles it.
-/// Asked of a pair's pose, its carry and a site read against it alike.
-fn section_undecided(margin: &impl SectionReads) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-        diag: **margin,
-    }
-}
-
-/// The section doors whose undecided margin [`section_undecided`] raises.
-trait SectionReads: core::ops::Deref<Target = geom_core::Indeterminate> {}
-
-impl SectionReads for geom_brep::SectionMargin {}
-impl SectionReads for geom_brep::CarryMargin {}
-impl SectionReads for geom_brep::SiteMargin {}
 
 /// **The pair-general straightness dispatch**, keyed on the germ
 /// pair's two surface KINDS and nothing else — no bodies, no keys, so
@@ -4291,7 +4288,7 @@ fn loose_partners<T: crate::props::AtRestPolicy>(
 fn choose_roles<T: crate::props::AtRestPolicy>(
     (red, operand): (&BooleanReduction<T>, Operand),
     ((ea, ra), twins): ((HalfEdgeKey, HalfEdgeKey), &Twins),
-    loose: &SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+    loose: Loose<'_>,
     segment: Option<EdgeKey>,
     closure: RingClosure<T>,
     band: Band,
@@ -4327,8 +4324,9 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     // that curve ([`RoleLane::resolve`]), and so does a carried chord's
     // face, a plane by its own plane's winding whichever lane minted the
     // chord; a cylinder face's on a planar section
-    // closes along its section plane on its chart, decided here, before
-    // the curve is computed in the order it decides. An along-edge
+    // closes along that section on the wall unrolled, between the feet
+    // that the chord will be trimmed to, decided here, before the curve is
+    // computed in the order it decides. An along-edge
     // segment reads no section: a curved face there refuses typed,
     // before any chord is computed.
     enum RingFace<T: geom_core::Real> {
@@ -4486,7 +4484,7 @@ impl<T: crate::props::AtRestPolicy> RoleLane<T> {
         self,
         (red, side): (&BooleanReduction<T>, Operand),
         (halves, twins): ((HalfEdgeKey, HalfEdgeKey), &Twins),
-        loose: &SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+        loose: Loose<'_>,
         curve: &SegmentCurve<T>,
         band: Band,
     ) -> Result<(HalfEdgeKey, HalfEdgeKey), BooleanError> {
@@ -4524,7 +4522,7 @@ impl<T: crate::props::AtRestPolicy> RoleLane<T> {
 fn ring_order<T: Decide>(
     body: &Body<T>,
     (ea, ra): (HalfEdgeKey, HalfEdgeKey),
-    loose: &SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+    loose: Loose<'_>,
     ccw: bool,
 ) -> Result<(HalfEdgeKey, HalfEdgeKey), BooleanError> {
     let (h1, h2) = if ccw { (ea, ra) } else { (ra, ea) };
@@ -4560,8 +4558,8 @@ fn ring_order<T: Decide>(
 /// [`choose_roles`] through [`face_outward_normal`] with the sense folded
 /// in; the run's stored traversal carries the other sign. A run whose turn
 /// is not read refuses and says why
-/// ([`super::loop_turn_refused`]). On a curved face a run whose chart area
-/// reads Zero is a loud desync.
+/// ([`super::loop_turn_refused`]). One that a path reads no side of is a
+/// loud desync.
 ///
 /// It reads every carrier a run edge or the closing curve holds
 /// (`crate::loop_winding`'s module docs: a spline by its own term, as a
@@ -4578,9 +4576,10 @@ fn ring_order<T: Decide>(
 /// read one; a carried chord's path reads one where it is certified on
 /// the face ([`crate::ring_path::SplineArc`]).
 ///
-/// A wall face ([`IslandClosing::Wall`]) asks the same question on its
-/// own chart, [`crate::chord_join::chart_island_winding`], with the run
-/// closed along the plane this solid's chords lie in; a sphere, cone or
+/// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
+/// unrolled, [`crate::chord_join::chart_island_region`], with the run
+/// closed by the chord that this solid's join mints, about the wall's
+/// normal out of its axis, which the face's sense turns once; a sphere, cone or
 /// torus face ([`IslandClosing::Quadric`]) asks it without a chart,
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
 /// a carried chord's cylinder, sphere, cone, torus or spline face
@@ -4613,11 +4612,26 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
     let run = (h1, h2);
     let wound = match closing {
         IslandClosing::Planar(normal, curve) => {
-            let corners = corners.as_deref();
-            return planar_run_turn((body, face), run, (normal, curve), corners, band);
+            let closing = curve.run_closing(h1, face)?;
+            let turn = || {
+                body.planar_run_winding(run, RunClosing::of(closing.as_ref()), normal, band)
+                    .map_err(|RunMissesEnd| desync("ring-run arc did not close"))
+            };
+            return flat_run_turn((body, face), run, turn, corners.as_deref(), band);
         }
         IslandClosing::Wall(section) => {
-            crate::chord_join::chart_island_winding(body, face, run, section, band)?
+            let island = crate::chord_join::chart_island_region(body, face, run, section, band)?;
+            let sense = body.proven_face(face).sense();
+            let turn = || {
+                Ok(LoopWinding::Wound(island.turn(band).map(|about_out| {
+                    if sense.same_sense() {
+                        about_out
+                    } else {
+                        about_out.flip()
+                    }
+                })))
+            };
+            return flat_run_turn((body, face), run, turn, corners.as_deref(), band);
         }
         IslandClosing::Quadric(curve) => {
             let closing = curve.run_closing(h1, face)?;
@@ -4634,13 +4648,14 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
             )?
         }
     };
-    match wound.map_err(winding_undecided)? {
+    match wound.map_err(|margin| AskedReading::of_ring_run(&margin).raise())? {
         Sign::Positive => Ok(RunTurn::Encloses { ccw: true }),
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
         Sign::Zero => {
             if let Some(corners) = corners
-                && corners_on_chord(body, &corners, run_ends(body, run)?, band)
-                    .map_err(winding_undecided)?
+                && corners_on_chord(body, &corners, run_ends(body, run)?, band).map_err(
+                    |undecided| AskedReading::held(AskedReading::of_run_corner(undecided)),
+                )?
             {
                 return Ok(RunTurn::FoldsBack);
             }
@@ -4652,15 +4667,16 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// [`ring_run_turn`] on a plane: one question with two attempts, the
-/// loop's turn and then, where that is not read, whether its `corners`
+/// [`ring_run_turn`] on a plane or on a wall unrolled into one: one
+/// question with two attempts, the `turn` of the loop about the face's
+/// outward normal and then, where that is not read, whether its `corners`
 /// stand on its chord. In turn ([`geom_core::k_stats::read_in_turn`]), so
 /// that a run read as going back along its chord holds no undecided turn
 /// on its record.
-fn planar_run_turn<T: crate::props::AtRestPolicy>(
+fn flat_run_turn<T: crate::props::AtRestPolicy>(
     (body, face): (&Body<T>, FaceKey),
-    (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-    (normal, curve): (Vec3<T>, &SegmentCurve<T>),
+    run: (HalfEdgeKey, HalfEdgeKey),
+    turn: impl Fn() -> Result<LoopWinding, BooleanError>,
     corners: Option<&[VertexKey]>,
     band: Band,
 ) -> Result<RunTurn, BooleanError> {
@@ -4672,33 +4688,29 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
         ending: AttemptEnd::Unread,
         report,
     };
-    let closing = curve.run_closing(h1, face)?;
-    let ends = run_ends(body, (h1, h2))?;
+    let ends = run_ends(body, run)?;
     let read = read_in_turn(
         GermJoinUnraisedRead::RingRunTurn,
         [Ask::Turn, Ask::Corners],
         |ask| -> Result<Result<Sign, Ended<Option<crate::LoopTurnUnread>>>, BooleanError> {
             // Each attempt is a check: a run that turns has a corner off
-            // its chord, so the two cannot answer differently.
+            // its chord, so the two cannot answer differently. On a wall
+            // the corners are held to the segment between the run's ends
+            // and not to the chord; why that is enough stands where the
+            // chord is laid (`loop_winding::wall`, "Where the closing is
+            // laid").
             checking(|| match ask {
-                Ask::Turn => {
-                    let run = RunClosing::of(closing.as_ref());
-                    match body
-                        .planar_run_winding((h1, h2), run, normal, band)
-                        .map_err(|RunMissesEnd| BooleanError::JoinDesync {
-                            what: "ring-run arc did not close",
-                        })? {
-                        LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),
-                        LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
-                        LoopWinding::EnclosesNothing => Ok(Ok(Sign::Zero)),
-                        LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
-                            Err(BooleanError::from(JoinError::RingIslandUnread {
-                                face,
-                                kind: geom::SurfaceKind::Plane,
-                            }))
-                        }
+                Ask::Turn => match turn()? {
+                    LoopWinding::Wound(Ok(turn)) => Ok(Ok(turn.into())),
+                    LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
+                    LoopWinding::EnclosesNothing => Ok(Ok(Sign::Zero)),
+                    LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
+                        Err(BooleanError::from(JoinError::RingIslandUnread {
+                            face,
+                            kind: keyed_surface(body, face).1.kind(),
+                        }))
                     }
-                }
+                },
                 Ask::Corners => {
                     let Some(corners) = corners else {
                         return Ok(Err(unread(None)));
@@ -4707,7 +4719,7 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
                         Ok(true) => Ok(Sign::Zero),
                         Ok(false) => Err(unread(None)),
                         Err(source) => Err(Ended {
-                            ending: AttemptEnd::Undecided(source),
+                            ending: AttemptEnd::Undecided(source.erased()),
                             report: None,
                         }),
                     })
@@ -4933,10 +4945,10 @@ enum Retrace {
 ///
 /// The other two answers say only that no record shows it. Two curved
 /// edges between the same two places may be two arcs, so a curved edge
-/// left over is not taken for the chord, and the run's area is asked. It is
+/// left over is not taken for the chord, and the run's turn is asked. It is
 /// asked too of two collinear edges closed by one chord: no record puts the
 /// vertex between them on the chord, and [`corners_on_chord`] reads it
-/// there once the area reads nothing.
+/// there once the turn is not read.
 fn folds_back<T: crate::props::AtRestPolicy>(
     (red, side): (&BooleanReduction<T>, Operand),
     face: FaceKey,
@@ -5146,15 +5158,6 @@ fn ccw_by_tie<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// A ring run's reading, undecided: the kernel's own check, whichever of
-/// its two numbers it is ([`ring_run_turn`], [`corners_on_chord`]).
-fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::SelfCheck(SelfCheck::RingWinding),
-        diag,
-    }
-}
-
 /// **Whether every one of a run's `corners` stands on the chord that
 /// closes `h1 → h2`**: its distance from the segment between the run's two
 /// ends decided Zero ([`GermJoinUnraisedRead::RunCornerOnChord`]). Asked only of a run
@@ -5189,15 +5192,14 @@ fn corners_on_chord<T: Decide>(
     corners: &[VertexKey],
     [start, end]: [VertexKey; 2],
     band: Band,
-) -> Result<bool, geom_core::Indeterminate> {
+) -> Result<bool, Escalation<GermJoinUnraisedRead>> {
     let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
     let (chord, length) = geom::Line::chord(at(start), at(end));
     for &v in corners {
         let off = Margin::of(chord.distance_within(at(v), (T::zero(), length)));
         // question-mark: not-a-search — every corner is to stand on the chord, and no other answers
         // for one in band.
-        let read = decide(GermJoinUnraisedRead::RunCornerOnChord, off, band)
-            .map_err(Escalation::erased)?;
+        let read = decide(GermJoinUnraisedRead::RunCornerOnChord, off, band)?;
         if read != Sign::Zero {
             return Ok(false);
         }
@@ -5220,6 +5222,25 @@ fn run_ends<T: Decide>(
     ])
 }
 
+/// The halves of one solid that no join has consumed yet, as
+/// [`capture_rank`] reads them.
+#[derive(Clone, Copy)]
+struct Loose<'a> {
+    /// Each loose half with its partner, `None` where it has none.
+    partners: &'a SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+    /// The solid's joiner, which knows the faces a waiting ring may lie in.
+    joiner: &'a ChordJoiner,
+}
+
+impl<'a> Loose<'a> {
+    fn of(
+        partners: &'a SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+        joiner: &'a ChordJoiner,
+    ) -> Self {
+        Self { partners, joiner }
+    }
+}
+
 /// What a chord arc's mef run captures of the still-loose halves, worst
 /// first: an arc ranks by the worst capture it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -5228,10 +5249,11 @@ enum Capture {
     /// pair still shares a face and joins there.
     Clean,
     /// Some loose half's partner lies off the arc, on another ring of the
-    /// face. The mef re-homes that ring by geometry ([`ChordJoiner`]'s
-    /// `rehome_rings`) to the side its segment's other end lies on, which
-    /// is the arc's side as long as section segments in one face do not
-    /// cross.
+    /// face, or on one that waits and may lie in the face
+    /// ([`ChordJoiner::may_lie_in`]). The mef re-homes that ring by geometry
+    /// ([`ChordJoiner`]'s `rehome_rings`) to the side its segment's other end
+    /// lies on, which is the arc's side as long as section segments in one
+    /// face do not cross.
     RingHeld,
     /// Some loose half has no partner, or its partner lies on the split
     /// loop off the arc or outside the face's rings: the run walls it off
@@ -5245,7 +5267,7 @@ enum Capture {
 fn capture_rank<T: Decide>(
     body: &Body<T>,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-    loose: &SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+    loose: Loose<'_>,
 ) -> Result<Capture, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let loop_of = |he: HalfEdgeKey| -> Result<crate::entity::LoopKey, BooleanError> {
@@ -5271,9 +5293,10 @@ fn capture_rank<T: Decide>(
         .get_half_edge(h1)
         .ok_or(desync("role arc start no longer resolves"))?
         .next;
+    let bound = body.half_edges().count();
     let mut steps = 0usize;
     while he != h2 {
-        if loose.contains_key(he) {
+        if loose.partners.contains_key(he) {
             inside.push(he);
         }
         he = body
@@ -5281,19 +5304,19 @@ fn capture_rank<T: Decide>(
             .ok_or(desync("role arc left the loop"))?
             .next;
         steps += 1;
-        if steps > body.half_edges().count() {
+        if steps > bound {
             return Err(desync("role arc did not close"));
         }
     }
     let mut worst = Capture::Clean;
     for &h in &inside {
-        let sib = match loose.get(h).copied().flatten() {
+        let sib = match loose.partners.get(h).copied().flatten() {
             None => return Ok(Capture::Separates),
             Some(sib) if inside.contains(&sib) => continue,
             Some(sib) => sib,
         };
         let held = loop_of(sib)?;
-        if held == split || !rings.contains(&held) {
+        if held == split || !(rings.contains(&held) || loose.joiner.may_lie_in(held, face)) {
             return Ok(Capture::Separates);
         }
         worst = Capture::RingHeld;
@@ -5312,7 +5335,7 @@ fn best_arc<T: Decide>(
     body: &Body<T>,
     ea: HalfEdgeKey,
     ra: HalfEdgeKey,
-    loose: &SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>,
+    loose: Loose<'_>,
 ) -> Result<Option<(HalfEdgeKey, HalfEdgeKey)>, BooleanError> {
     let (fwd, back) = (
         capture_rank(body, (ea, ra), loose)?,
@@ -5421,7 +5444,7 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
-    other_pristine: &Body<T>,
+    other_pristine: &Indexed<'_, T>,
     face: FaceKey,
     (outer, ring): (LoopKey, LoopKey),
     band: Band,
@@ -5431,7 +5454,12 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         Operand::A => &red.a,
         Operand::B => &red.b,
     };
-    let read = |l: LoopKey| -> Result<Reading, BooleanError> {
+    // The premise: the regions are read once every polygon is cut, so no
+    // crossing that the join cut runs through one. A section loop inside a
+    // region's face is not among those, and where the guard did not exclude
+    // one the operation refuses after the join, whatever is read here
+    // ([`super::shell_witness`], "On the crossings path").
+    let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
             &region_faces(body, face, l)?,
@@ -5443,19 +5471,26 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     let (mut o, mut r) = (read(outer)?, read(ring)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
-    let undecided =
-        |x: &Reading| matches!(x, Reading::Undecided(t) if !t.kept.met_a_limit_or_cap());
+    let undecided = |x: &Against| match x {
+        Against::Off(_) => false,
+        Against::NoSide => true,
+        Against::Undecided(t) => !t.kept.met_a_limit_or_cap(),
+    };
     if undecided(&o) && undecided(&r) {
         if sliver_along_a_slit(red, side, face, ring)? {
-            r = Reading::Side(SideCode::Out);
+            r = Against::Off(Strict::Out);
         } else if sliver_along_a_slit(red, side, face, outer)? {
-            o = Reading::Side(SideCode::Out);
+            o = Against::Off(Strict::Out);
         }
     }
     if undecided(&o) && undecided(&r) {
         for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
             if let Some(s) = seam_germ_side(body, face, l, (other_pristine, side.other()), band)? {
-                *reading = Reading::Side(s);
+                *reading = match s {
+                    SideCode::In => Against::Off(Strict::In),
+                    SideCode::Out => Against::Off(Strict::Out),
+                    SideCode::On => continue,
+                };
             }
         }
     }
@@ -5636,7 +5671,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb_agreeing(pairs, chord, same) {
+    match climb_agreeing::<T, _, _, _>(pairs, chord, same) {
         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
         // No chord decided: the loop is left to `loop_roles`, whose
         // refusal `SectionLoopUndecided` carries no reading, so the ranked
@@ -5906,8 +5941,8 @@ impl HoldingUnread {
 
 /// The (IN, OUT) loop order from each loop's ladder reading. Either
 /// loop's verdict fixes both roles; a loop whose regions lie ON the
-/// other boundary (a declared flush face) reads undecided, and the
-/// other loop decides.
+/// other boundary (a declared flush face) reads no side, and the other
+/// loop decides.
 ///
 /// **Agreeing verdicts are a kernel defect**, refused
 /// [`JoinError::SectionLoopMixed`]. A section polygon is minted
@@ -5936,33 +5971,40 @@ impl HoldingUnread {
 /// shell ([`super::shell_witness`]).
 fn loop_roles(
     face: FaceKey,
-    (outer, o): (LoopKey, Reading),
-    (ring, r): (LoopKey, Reading),
+    (outer, o): (LoopKey, Against),
+    (ring, r): (LoopKey, Against),
 ) -> Result<(LoopKey, LoopKey), BooleanError> {
-    let in_first = |s: SideCode, l: LoopKey, m: LoopKey| {
-        if s == SideCode::In { (l, m) } else { (m, l) }
+    let in_first = |s: Strict, l: LoopKey, m: LoopKey| match s {
+        Strict::In => (l, m),
+        Strict::Out => (m, l),
     };
-    match (o, r) {
-        (Reading::Side(o), Reading::Side(r)) if o == r => {
-            Err(BooleanError::from(JoinError::SectionLoopMixed { face }))
+    let kept = match (o, r) {
+        (Against::Off(o), Against::Off(r)) if o == r => {
+            return Err(BooleanError::from(JoinError::SectionLoopMixed { face }));
         }
-        (Reading::Side(o), _) => Ok(in_first(o, outer, ring)),
-        (Reading::Undecided(_), Reading::Side(r)) => Ok(in_first(r, ring, outer)),
-        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
-        // a cap reached and a limit are named, an in-band reading is not
-        // (it is about one point), so both of those and an empty one read
-        // undecided.
-        (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
-                BooleanError::Containment(e)
-            }
-            geom_core::ladder::Ranked::InBand(_)
-            | geom_core::ladder::Ranked::Unsettled(_)
-            | geom_core::ladder::Ranked::Neither => {
-                BooleanError::from(JoinError::SectionLoopUndecided { face })
-            }
-        }),
-    }
+        (Against::Off(o), _) => return Ok(in_first(o, outer, ring)),
+        (_, Against::Off(r)) => return Ok(in_first(r, ring, outer)),
+        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]).
+        (Against::Undecided(o), Against::Undecided(r)) => o.kept.then(r.kept),
+        (Against::Undecided(t), Against::NoSide) | (Against::NoSide, Against::Undecided(t)) => {
+            t.kept
+        }
+        (Against::NoSide, Against::NoSide) => {
+            return Err(BooleanError::from(JoinError::SectionLoopUndecided { face }));
+        }
+    };
+    // A cap reached and a limit are named, an in-band reading is not: it is
+    // about one point.
+    Err(match kept.ranked() {
+        geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+            BooleanError::Containment(e)
+        }
+        geom_core::ladder::Ranked::InBand(_)
+        | geom_core::ladder::Ranked::Unsettled(_)
+        | geom_core::ladder::Ranked::Neither => {
+            BooleanError::from(JoinError::SectionLoopUndecided { face })
+        }
+    })
 }
 
 #[cfg(test)]
@@ -6450,11 +6492,12 @@ mod germ_side_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod loop_roles_rows {
-    use super::super::shell_witness::Reading;
-    use super::super::{BooleanError, SideCode};
+    use super::super::BooleanError;
+    use super::super::shell_witness::Against;
     use super::loop_roles;
     use crate::chord_join::JoinError;
     use crate::entity::{FaceKey, LoopKey};
+    use crate::stands::Strict;
     use slotmap::SlotMap;
 
     fn keys() -> (FaceKey, LoopKey, LoopKey) {
@@ -6462,12 +6505,12 @@ mod loop_roles_rows {
         (FaceKey::default(), loops.insert(()), loops.insert(()))
     }
 
-    fn side(s: SideCode) -> Reading {
-        Reading::Side(s)
+    fn side(s: Strict) -> Against {
+        Against::Off(s)
     }
 
-    fn undecided() -> Reading {
-        Reading::Undecided(Box::default())
+    fn undecided() -> Against {
+        Against::NoSide
     }
 
     /// Each loop's reading, alone or with its opposite, fixes the same
@@ -6475,7 +6518,7 @@ mod loop_roles_rows {
     /// undecided loops refuse without naming a witness's cause.
     #[test]
     fn the_two_loops_readings_fix_the_roles_or_refuse() {
-        use SideCode::{In, Out};
+        use Strict::{In, Out};
         let (face, o, r) = keys();
         for (label, a, b, want) in [
             ("outer In", side(In), undecided(), (o, r)),
@@ -6919,13 +6962,10 @@ mod self_check_rows {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together(
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together(
                         [crate::LoopTurnEdge::Edge(_), crate::LoopTurnEdge::Closing]
                             | [crate::LoopTurnEdge::Closing, crate::LoopTurnEdge::Edge(_)]
-                    )),
-                    ..
-                }
+                    )))
             ),
             "{err:?}"
         );
@@ -6991,7 +7031,7 @@ mod self_check_rows {
                 (h2, h1),
                 Some(geom_brep::EdgeCurveSpec {
                     description: geom_brep::EdgeDescriptionSpec::chart(face.surface),
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: 0.0,
                     param_end: 1.0,
                 }),
@@ -7049,7 +7089,10 @@ mod self_check_rows {
         let lane = super::choose_roles(
             (&super::over(body), super::super::Operand::A),
             ((cycle[0], cycle[2]), &super::Twins::new()),
-            &slotmap::SecondaryMap::new(),
+            super::Loose::of(
+                &slotmap::SecondaryMap::new(),
+                &super::ChordJoiner::new(band()),
+            ),
             None,
             super::RingClosure::Chord,
             band(),
@@ -7064,6 +7107,47 @@ mod self_check_rows {
             lane.err()
         );
     }
+
+    /// **A waiting ring counts as held by every face it may lie in**
+    /// ([`super::Loose`]): of a brick's top face, one arc of the outer loop
+    /// holds a loose half whose partner is on a ring of the face, and the
+    /// other one whose partner is on a ring that was left on the bottom face.
+    /// The arcs tie, and the given order stands, once that ring waits between
+    /// the two faces. *Breaks if* a waiting ring is looked for only where it
+    /// was left: the other arc is taken.
+    #[test]
+    fn a_waiting_ring_is_held_by_each_face_it_may_lie_in() {
+        let tol = Tol::witness();
+        let square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+        let mut prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let (top, bottom) = (prism.top_face, prism.bottom_face);
+        let first_of = |body: &crate::Body<f64>, l| match body.get_loop(l).unwrap().boundary {
+            crate::LoopBoundary::Cycle { first } => first,
+            crate::LoopBoundary::Empty { .. } => panic!("the loop is a cycle"),
+        };
+        let mut ring_in = |face, z| {
+            let at = first_of(&prism.body, prism.body.get_face(face).unwrap().outer);
+            let rim = [(1.0, 1.0), (3.0, 1.0), (3.0, 3.0), (1.0, 3.0)];
+            let rim = rim.map(|(x, y)| Point3::new(x, y, z));
+            crate::test_support_fixtures::plant_ring_face(&mut prism.body, at, &rim, tol);
+            prism.body.get_face(face).unwrap().rings[0]
+        };
+        let (held, left) = (ring_in(top, 1.0), ring_in(bottom, 0.0));
+        let body = &prism.body;
+        let outer = first_of(body, body.get_face(top).unwrap().outer);
+        let cycle = body.loop_cycle(outer).unwrap();
+        let mut partners = slotmap::SecondaryMap::new();
+        partners.insert(cycle[1], Some(first_of(body, left)));
+        partners.insert(cycle[3], Some(first_of(body, held)));
+        let mut joiner = super::ChordJoiner::new(band());
+        let order = |joiner: &super::ChordJoiner| {
+            let loose = super::Loose::of(&partners, joiner);
+            super::best_arc(body, cycle[0], cycle[2], loose).unwrap()
+        };
+        assert_eq!(order(&joiner), Some((cycle[2], cycle[0])), "left elsewhere");
+        joiner.tie(left, vec![top, bottom]);
+        assert_eq!(order(&joiner), Some((cycle[0], cycle[2])), "it waits");
+    }
 }
 
 /// A reduction whose two clones are `body`, with nothing recorded: what a
@@ -7072,12 +7156,13 @@ mod self_check_rows {
 #[allow(clippy::unwrap_used)]
 fn over(body: &Body<f64>) -> BooleanReduction<f64> {
     let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
     let brick =
         |z| crate::test_support_fixtures::brick::<f64>((0.0, 4.0), (0.0, 4.0), (z, z + 1.0), tol);
     let mut red = super::boolean_reduce_declared_strategy(
         super::BooleanOp::Union,
-        &brick(0.0),
-        &brick(5.0),
+        &Indexed::fresh(&brick(0.0), band),
+        &Indexed::fresh(&brick(5.0), band),
         &super::Glue::none(),
         super::SweepStrategy::Realized,
         tol,
@@ -7098,8 +7183,8 @@ mod folded_run_rows {
     use super::super::{
         BooleanDecision, BooleanError, BooleanReduction, Operand, PierceRingRecord, SlitFaceGap,
     };
-    use super::{RingClosure, RoleLane, Twins, choose_roles, over};
-    use crate::chord_join::SegmentCurve;
+    use super::{Loose, RingClosure, RoleLane, Twins, choose_roles, over};
+    use crate::chord_join::{ChordJoiner, SegmentCurve};
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::null::NewVertexSide;
     use crate::sector_shape::SlitTips;
@@ -7174,7 +7259,7 @@ mod folded_run_rows {
             .resolve(
                 (&self.red, Operand::A),
                 (halves, &self.twins),
-                &loose,
+                Loose::of(&loose, &ChordJoiner::new(band())),
                 &SegmentCurve::of((halves.1, halves.0), chord),
                 band(),
             )
@@ -7357,18 +7442,13 @@ mod folded_run_rows {
     /// edges near each other, or, where `crosses`, the kernel's own defect.
     fn unread(r: &Result<Halves, BooleanError>, crosses: bool) -> bool {
         match r {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::LoopTurn(why),
-                ..
-            }) => crosses == (*why == crate::LoopTurnWhy::Crosses),
+            Err(BooleanError::Escalated(asked))
+                if let BooleanDecision::LoopTurn(why) = asked.decision() =>
+            {
+                crosses == (why == crate::LoopTurnWhy::Crosses)
+            }
             _ => false,
         }
-    }
-
-    /// Whether `r` is the refusal of a zero area on a curved face that
-    /// neither a record nor the run's corners explain.
-    fn unexplained(r: &Result<Halves, BooleanError>) -> bool {
-        matches!(r, Err(BooleanError::JoinDesync { what }) if what.contains("neither a record nor its corners"))
     }
 
     /// **The run `p′ … q`, closed by its chord `q → p`, folds back**: past
@@ -7971,7 +8051,7 @@ mod folded_run_rows {
             let lane = choose_roles(
                 (&self.on.red, Operand::A),
                 (self.run, &self.on.twins),
-                &SecondaryMap::new(),
+                Loose::of(&SecondaryMap::new(), &ChordJoiner::new(band())),
                 None,
                 RingClosure::Wall((origin, normal)),
                 band(),
@@ -8025,14 +8105,38 @@ mod folded_run_rows {
     /// chord**, which is not yet computed: the segment between the run's two
     /// ends stands for it. Out along two edges of one ruling, past a vertex
     /// between the ends, the tie orders the run; past a vertex beyond either
-    /// end, it refuses. Red where a wall's corners are not read, and where
-    /// they are read against the whole ruling.
+    /// end, it refuses. The plane is one through the ruling, or one near
+    /// tangent whose arc stands to either side of it, up to `√(2ε)` round
+    /// the wall, as far as a plane that holds the ruling to ε can put it:
+    /// the chord is refused there and not the order
+    /// (`a_walls_chord_off_its_ruling_refuses_at_the_chord`).
+    /// Red where a wall's corners are not read, and where they are read
+    /// against the whole ruling.
     #[test]
     fn a_walls_run_past_a_vertex_of_its_ruling_folds_back_by_the_record() {
         let tol = Tol::witness();
         let (sin, cos) = 0.9_f64.sin_cos();
         let on_ruling = |z| Point3::new(cos, sin, z);
-        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        let reach = (2.0 * tol.eps()).sqrt();
+        let tangent = |beside: f64, tilt| {
+            let (s, c) = (0.9 + beside * reach).sin_cos();
+            (Point3::new(c, s, 0.3), unit(c, s, tilt))
+        };
+        let sections = [
+            (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0)),
+            tangent(0.0, 0.0),
+            tangent(0.5, 0.0),
+            tangent(-0.5, 0.0),
+            tangent(0.99, 0.0),
+            tangent(0.5, 0.5 * tol.eps()),
+            tangent(-0.99, 0.5 * tol.eps()),
+        ];
+        for (origin, normal) in sections {
+            for z in [0.3, 0.7] {
+                let gap = (on_ruling(z) - origin).dot(normal.get()).abs();
+                assert!(gap < tol.eps(), "{origin:?} {normal:?}: {gap} at {z}");
+            }
+        }
         for (corner, folds) in [(0.5, true), (0.9, false), (0.1, false)] {
             let mut body = Body::<f64>::new();
             let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
@@ -8077,25 +8181,247 @@ mod folded_run_rows {
             };
             for (tie, order) in [([run.0, back], run), ([back, run.0], (run.1, run.0))] {
                 w.on.tie(run.0, tie);
-                let read = w.order(section);
-                if folds {
-                    assert_eq!(read.unwrap(), order, "z = {corner}: the tie's order");
-                } else {
-                    assert!(unexplained(&read), "z = {corner}: {read:?}");
+                for section in sections {
+                    let read = w.order(section);
+                    if folds {
+                        assert_eq!(read.unwrap(), order, "z = {corner}: {section:?}");
+                    } else {
+                        assert!(unread(&read, false), "z = {corner}: {section:?}: {read:?}");
+                    }
                 }
             }
         }
+    }
+
+    /// **A wall's island turns about the face's outward normal**: one that
+    /// goes up a ruling, on round the wall and down again runs clockwise
+    /// seen from outside, and so counterclockwise on a wall whose outward
+    /// normal points to the axis, and each the other way run back. Red
+    /// where the face's sense is not folded in, or is folded in twice.
+    #[test]
+    fn a_wall_islands_turn_is_about_the_faces_outward_normal() {
+        let tol = Tol::witness();
+        let at = |u: f64, z| Point3::new(u.cos(), u.sin(), z);
+        let section = (Point3::new(0.0, 0.0, 0.3), unit(0.0, 0.0, 1.0));
+        for (sense, ccw) in [
+            (geom_brep::FaceSense::ALONG, false),
+            (geom_brep::FaceSense::AGAINST, true),
+        ] {
+            let mut body = Body::<f64>::new();
+            let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+                &mut body,
+                None,
+                (0.2, 1.6),
+                (0.0, 1.0),
+                sense,
+                tol,
+            );
+            let outer = body.face(face).unwrap().area_loops().unwrap().outer();
+            let anchor = outer.cycle_loop().first();
+            let (p, ring) = body.ring_vertex(anchor, at(0.9, 0.3), tol).unwrap();
+            let up = body
+                .mev_line(MevSite::Lone { r#loop: ring }, at(0.9, 0.7), tol)
+                .unwrap();
+            let fan = |he| MevSite::Fan { he1: he, he2: he };
+            let top = crate::test_support_fixtures::cyl_arc_at(0.7, 0.9, 1.3);
+            let on = body
+                .mev(fan(out(&body, up.edge, up.vertex)), at(1.3, 0.7), top, tol)
+                .unwrap();
+            let down = body
+                .mev_line(fan(out(&body, on.edge, on.vertex)), at(1.3, 0.3), tol)
+                .unwrap();
+            let there = (out(&body, up.edge, p), out(&body, down.edge, on.vertex));
+            let back = (
+                out(&body, down.edge, down.vertex),
+                out(&body, up.edge, up.vertex),
+            );
+            let red = over(&body);
+            for (run, ccw) in [(there, ccw), (back, !ccw)] {
+                let turn = super::ring_run_turn(
+                    (&red, Operand::A),
+                    face,
+                    (run, &Twins::new()),
+                    super::IslandClosing::Wall(section),
+                    band(),
+                );
+                assert_eq!(turn.unwrap(), super::RunTurn::Encloses { ccw }, "{sense:?}");
+            }
+        }
+    }
+
+    /// **A wall's island is closed by the chord on its own plane**, the one
+    /// that the join mints, wherever the run's ends stand off that plane. A
+    /// run goes over the crest of one steep section, and is closed along the
+    /// plane of another, which holds the run's ends within ε. The two crests
+    /// stand several ε apart, and the island turns by which is the higher.
+    /// The join certifies its chord, whose crest is the closing plane's. Red
+    /// where the closing is laid through the run's end: the end is a share
+    /// of ε off the section, which is many ε of height on a steep flank.
+    #[test]
+    fn a_walls_island_is_closed_by_the_chord_on_its_own_plane() {
+        let eps = Tol::witness().eps();
+        // `1 − cos x`, in its own digits.
+        let sag = |x: f64| 2.0 * (0.5 * x).sin().powi(2);
+        // Half the run's azimuth, and the crest and the semi-amplitude of
+        // the run's section and of the closing's: some hundreds of metres, as far
+        // as a centre is read at the least ε.
+        let mut cases = Vec::new();
+        for past in [0.0, 0.5 * eps, 0.9 * eps] {
+            for share in [0.5, -0.5] {
+                // Both ends `past` beside the closing's section.
+                let (half, crest, steep) = (0.04, 0.8, 400.0);
+                let wide = half + past;
+                let rise = steep * (sag(wide) - sag(half));
+                let lift = if past == 0.0 { 50.0 * eps } else { rise };
+                let top = crest + share * lift;
+                let run = (top - crest + steep * sag(half)) / sag(wide);
+                cases.push((wide, (top, run), (crest, steep)));
+            }
+        }
+        for (half, slope) in [(0.06, 20.0), (0.05, 10.0), (0.1, 12.0)] {
+            // The closing's section `shift` under both ends, 0.8 ε off them.
+            let (rise, shift) = (0.5 * slope * half, 0.8 * eps * f64::hypot(1.0, slope));
+            let (top, crest) = (0.2 + rise - 0.5 * shift, 0.2 + rise - shift);
+            let run = (rise - 0.5 * shift) / sag(half);
+            cases.push((half, (top, run), (crest, rise / sag(half))));
+        }
+        for (half, over, under) in cases {
+            let (turn, minted, joined) = over_a_crest(half, over, under);
+            let (top, crest) = (over.0, under.0);
+            let label = format!("{half}, crests at {top} and {crest}");
+            assert!((minted - crest).abs() < 0.1 * eps, "{label}: {minted}");
+            assert!((top - minted).abs() > 1.5 * eps, "{label}: {minted}");
+            assert!(joined.is_ok(), "{label}: {joined:?}");
+            // Its run passes over the chord where its crest is the higher.
+            let clockwise = top > crest;
+            assert!(
+                !matches!(turn, Ok(super::RunTurn::Encloses { ccw }) if ccw == clockwise),
+                "{label}: {:.1} ε apart, read {turn:?} the other way",
+                (top - crest) / eps
+            );
+        }
+    }
+
+    /// A run on the unit cylinder along the section `z = top − steep·(1 −
+    /// cos u)`, `u` from `−half` to `half` about an azimuth, and closed along
+    /// the plane of another such: the turn that is read of it, the height of
+    /// the crest of the chord that the join mints, and what the join answers.
+    #[allow(clippy::type_complexity)]
+    fn over_a_crest(
+        half: f64,
+        (top, steep): (f64, f64),
+        (crest, closing): (f64, f64),
+    ) -> (
+        Result<super::RunTurn, BooleanError>,
+        f64,
+        Result<Vec<EdgeKey>, crate::chord_join::JoinError>,
+    ) {
+        let tol = Tol::witness();
+        let foot = 0.9_f64;
+        let (s, c) = foot.sin_cos();
+        let at = |u: f64, z| Point3::new((foot + u).cos(), (foot + u).sin(), z);
+        let low = top - steep * 2.0 * (0.5 * half).sin().powi(2);
+        let (p, q) = (at(-half, low), at(half, low));
+        let mut body = Body::<f64>::new();
+        let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (0.2, 1.6),
+            (0.0, 1.0),
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
+        let wall = body.get_face(face).unwrap().surface;
+        let normal = unit(c, s, -steep.recip());
+        let carrier = geom::Curve3::ellipse(
+            Point3::new(0.0, 0.0, top - steep),
+            normal.get() * -1.0,
+            geom_core::Size::fixture(steep.hypot(1.0)),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(c, s, steep),
+        )
+        .unwrap();
+        for (u, end) in [(-half, p), (half, q)] {
+            assert!(carrier.eval(u).distance(end) < 0.1 * tol.eps());
+        }
+        let outer = body.face(face).unwrap().area_loops().unwrap().outer();
+        let anchor = outer.cycle_loop().first();
+        let (vp, ring) = body.ring_vertex(anchor, p, tol).unwrap();
+        let null = body
+            .mev_null(MevSite::Lone { r#loop: ring }, NewVertexSide::Above)
+            .unwrap();
+        let fan = |he| MevSite::Fan { he1: he, he2: he };
+        let plane = body.add_plane(geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                at(0.0, top),
+                normal,
+                Vec3::new(-s, c, 0.0),
+            )),
+        });
+        let over_top = EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(wall, plane),
+                selector: geom_brep::CurveSelector::Witness(at(0.0, top)),
+            },
+            carrier: geom_brep::StatedCurve::new(carrier),
+            param_start: -half,
+            param_end: half,
+        };
+        let on = body
+            .mev(fan(out(&body, null.edge, vp)), q, over_top, tol)
+            .unwrap();
+        let far = body
+            .mev_null(fan(out(&body, on.edge, on.vertex)), NewVertexSide::Above)
+            .unwrap();
+        let run = (
+            out(&body, null.edge, null.vertex),
+            out(&body, far.edge, on.vertex),
+        );
+        let (origin, normal) = (at(0.0, crest), unit(c, s, -closing.recip()));
+        let mut red = over(&body);
+        let turn = super::ring_run_turn(
+            (&red, Operand::A),
+            face,
+            (run, &Twins::new()),
+            super::IslandClosing::Wall((origin, normal)),
+            band(),
+        );
+        let body = &mut red.a;
+        let mut joiner = crate::chord_join::ChordJoiner::new(band());
+        let locus = crate::chord_join::SegmentEdge::Locus(None);
+        let plan = joiner.plan(body, run, locus).unwrap();
+        let mut ctx = crate::chord_join::SectionCtx {
+            origin,
+            normal,
+            plane_key: None,
+        };
+        // Up the flank at either end.
+        let up = |az: f64| Vec3::new(-s * az, c * az, half * closing).normalize();
+        let leave = crate::chord_join::Leave {
+            at: [(run.0, up(1.0)), (run.1, up(-1.0))],
+            datum: crate::chord_join::Datum::Germ,
+        };
+        let lane = crate::chord_join::JoinLane::Split(&mut ctx, None);
+        let curve = joiner
+            .segment_curve(body, &plan, lane, leave)
+            .unwrap()
+            .unwrap();
+        let spec = curve.spec().unwrap();
+        let minted = spec.carrier.mid_point(spec.param_start, spec.param_end).z;
+        (turn, minted, joiner.join(body, &plan, &curve, tol))
     }
 
     /// **A wall's folded run builds along its ruling or refuses at its
     /// chord**, whatever the record's order, under each plane that holds
     /// the ruling's ends to ε: one through the ruling, one near tangent
     /// there, one tangent along a ruling `√(1.6ε)` round the wall, and one
-    /// tilted, whose arc leaves a short ruling on a tall wall. Red if a
-    /// chord off the ruling certifies. The chord's end gate answers
+    /// tilted, whose arc leaves a short ruling on a tall wall. A plane that
+    /// does not hold an end may order the run by the turn of its own arc,
+    /// and that chord refuses too. Red if a chord off the ruling certifies. The chord's end gate answers
     /// `SectionUnresolved` where a long ellipse's own rounding is past ε.
     #[test]
     fn a_walls_chord_off_its_ruling_refuses_at_the_chord() {
+        const NOT_HELD: &str = "a plane far off the end";
         let eps = Tol::witness().eps();
         let off = |az: f64| (0.9 + az).sin_cos();
         let on = (off(0.0).1, off(0.0).0);
@@ -8115,6 +8441,7 @@ mod folded_run_rows {
                 false,
             ),
             ("tilted", 0.0, 0.1 * eps, 20.0 * eps, 0.34, false),
+            (NOT_HELD, -(8.0 * eps).sqrt(), 0.0, -1e-3, 0.7, false),
         ] {
             let mut w = walled((0.3, to));
             w.on.tie(w.run.0, [w.run.0, w.back]);
@@ -8124,10 +8451,15 @@ mod folded_run_rows {
             for z in [0.3, to] {
                 let vertex = Point3::new(on.0, on.1, z);
                 let gap = (vertex - origin).dot(normal.get()).abs();
-                assert!(gap <= eps, "{label}: the plane holds z = {z}: {gap}");
+                assert!(
+                    gap <= eps || label == NOT_HELD,
+                    "{label}: the plane holds z = {z}: {gap}"
+                );
             }
             let order = w.order((origin, normal)).unwrap();
-            assert_eq!(order, w.run, "{label}: the record's order");
+            if label != NOT_HELD {
+                assert_eq!(order, w.run, "{label}: the record's order");
+            }
             let mut joiner = crate::chord_join::ChordJoiner::new(band());
             let body = &mut w.on.red.a;
             let plan = joiner
@@ -8149,7 +8481,7 @@ mod folded_run_rows {
                 .segment_curve(
                     body,
                     &plan,
-                    crate::chord_join::JoinLane::Split(&mut ctx),
+                    crate::chord_join::JoinLane::Split(&mut ctx, None),
                     leave,
                 )
                 .unwrap()
@@ -8336,7 +8668,7 @@ mod frame_dispatch_tests {
     fn a_cone_pair_read_elsewhere_is_held_through_its_door_so_a_straight_ask_desyncs() {
         let cone = |apex: Point3<f64>| geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
         };
         let ball = |centre: Point3<f64>, radius: f64| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
@@ -8385,7 +8717,7 @@ mod frame_dispatch_tests {
                 Vec3::new(1.0, 0.0, 1.0).normalize(),
                 Vec3::new(0.0, 1.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         for (what, other) in [
             (
@@ -8533,7 +8865,7 @@ mod rulings_lane_rows {
         let witness = Point3::new(0.0, 0.0, 0.5);
         let spec = |description, carrier: &geom::Curve3<f64>| geom_brep::EdgeCurveSpec {
             description,
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -8780,7 +9112,7 @@ mod first_pair_rows {
     }
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
-        matches!(got, Err(BooleanError::Escalated { diag, .. })
+        matches!(got, Err(BooleanError::Escalated(diag))
             if diag.predicate == Some(GermJoinRead::Nearest.erased()))
     }
 
@@ -8821,7 +9153,7 @@ mod first_pair_rows {
         ]);
         let got = first_pair(poisoned, band);
         assert!(
-            matches!(&got, Err(BooleanError::Escalated { diag, .. }) if diag.margin.is_invalid()),
+            matches!(&got, Err(BooleanError::Escalated(diag)) if diag.margin.is_invalid()),
             "a poisoned entry dropped escalates: {got:?}"
         );
     }
@@ -8882,7 +9214,7 @@ mod first_pair_rows {
         poisoned[2].1.chord = f64::NAN;
         let got = first_pair(by_germ(poisoned), band);
         assert!(
-            matches!(&got, Err(BooleanError::Escalated { diag, .. }) if diag.margin.is_invalid()),
+            matches!(&got, Err(BooleanError::Escalated(diag)) if diag.margin.is_invalid()),
             "a poisoned chord escalates: {got:?}"
         );
     }
@@ -9415,10 +9747,7 @@ mod of_join_rows {
         };
         assert!(matches!(
             of_join(end(SectionEndReading::OnPlane)),
-            BooleanError::Escalated {
-                decision: BooleanDecision::EdgeOnFaces,
-                diag: d,
-            } if d == diag()
+            BooleanError::Escalated(d) if matches!(d.decision(), BooleanDecision::EdgeOnFaces) && d.reading() == diag()
         ));
         let joins = |refusal: JoinError| {
             let kept = format!("{refusal:?}");
@@ -9556,7 +9885,7 @@ mod apex_plane_rows {
     fn cone(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         }
     }
 
@@ -9781,6 +10110,30 @@ mod foot_rows {
         );
     }
 
+    /// **A foot past the component's span is metered at a speed the
+    /// carrier has there**: a spline that crawls to `x = 0.01` and then runs
+    /// on at speed, a component on its fast stretch, and two feet on the
+    /// slow one. Red where the floor is the component's span's: the travel
+    /// between the feet is then read longer than the arc.
+    #[test]
+    fn a_foot_past_its_components_span_is_metered_at_the_speed_there() {
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0];
+        let points = [0.0, 0.005, 0.5, 2.0].map(|x| Point3::new(x, 0.0, 0.0));
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots, 2).unwrap(),
+                points.to_vec(),
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let speed = FootSpeed::of(&carrier, (1.5, 2.0), band()).unwrap();
+        let (a, b) = (0.1, 0.2);
+        let read = geom_core::Margin::metered(b - a, speed.between(a, b)).value();
+        let arc = (carrier.eval(b) - carrier.eval(a)).norm();
+        assert!(read <= arc, "{read:e} m of travel on {arc:e} m of arc");
+    }
+
     /// **A carrier whose speed floor is not positive meters no travel**:
     /// a spline doubling back on itself has a control-net speed floor
     /// below zero, and the foot's speed refuses on it rather than flip
@@ -9832,7 +10185,7 @@ mod cone_apex_plane_interval_rows {
     fn cone(axis: Vec3<f64>, h: f64) -> geom::Surface<Interval> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
-            half_angle: geom::HalfAngle::fixture(h),
+            slope: geom::ConeSlope::fixture_half_angle(h),
         }
         .fixture_at(geom_core::lift::Stated(|x: f64| {
             Interval::from_bounds(x, x)
@@ -9889,11 +10242,14 @@ mod cone_apex_plane_interval_rows {
                 );
                 let read = match got {
                     Ok(_) => Plane,
-                    Err(BooleanError::Escalated {
-                        decision:
-                            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-                        ..
-                    }) => NappeUnread,
+                    Err(BooleanError::Escalated(asked))
+                        if matches!(
+                            asked.decision(),
+                            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot)
+                        ) =>
+                    {
+                        NappeUnread
+                    }
                     Err(BooleanError::JoinDesync { .. }) => NoPlane,
                     Err(e) => panic!("pi/2 - h = {off:e}, w = {w:e}: {e:?}"),
                 };

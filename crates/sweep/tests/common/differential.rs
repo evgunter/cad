@@ -131,7 +131,6 @@ pub fn disc_clip_moments(r: f64, poly: &[(f64, f64)]) -> (f64, f64, f64) {
     for i in 0..n {
         let (a, b) = (poly[i], poly[(i + 1) % n]);
         let d = (b.0 - a.0, b.1 - a.1);
-        let ra = a.0.hypot(a.1);
         let (qa, qb, qc) = (
             d.0 * d.0 + d.1 * d.1,
             2.0 * (a.0 * d.0 + a.1 * d.1),
@@ -149,24 +148,32 @@ pub fn disc_clip_moments(r: f64, poly: &[(f64, f64)]) -> (f64, f64, f64) {
                 .collect()
         };
         let at = |t: f64| (a.0 + t * d.0, a.1 + t * d.1);
-        let piece = |p: (f64, f64), q: (f64, f64), inside: bool| {
-            if inside {
-                chord_triangle(p, q)
+        // Each piece is read at its middle: a corner standing on the
+        // circle does not say which side its edge leaves by.
+        let mut from = 0.0;
+        for to in hits.into_iter().chain([1.0]) {
+            let mid = at(0.5 * (from + to));
+            add(if mid.0.hypot(mid.1) <= r {
+                chord_triangle(at(from), at(to))
             } else {
-                sector(r, p, q)
-            }
-        };
-        let mut from = a;
-        let mut inside = ra <= r;
-        for t in hits {
-            let p = at(t);
-            add(piece(from, p, inside));
-            from = p;
-            inside = !inside;
+                sector(r, at(from), at(to))
+            });
+            from = to;
         }
-        add(piece(from, b, inside));
     }
     total
+}
+
+/// A polygon that touches the disc at one corner alone shares no area
+/// with it, whichever corner its walk starts at.
+#[test]
+fn a_corner_on_the_circle_clips_nothing_from_outside() {
+    let mut poly = [(1.0, 0.0), (2.0, -1.0), (2.0, 1.0)];
+    for _ in 0..3 {
+        let area = disc_clip_area(1.0, &poly);
+        assert!(area.abs() < 1e-15, "{poly:?}: {area}");
+        poly.rotate_left(1);
+    }
 }
 
 /// **One pose's line**: the refusal, or the body's tiers 2 and 3′, the
@@ -424,6 +431,19 @@ pub fn resolution_pad(tol: Tol, area: f64) -> f64 {
 /// [`judged_within`] row passes it as its ceiling.
 pub fn finest_pad(tol: Tol, area: f64) -> f64 {
     VOLUME_PAD_BUDGET.max(tol.eps() * area / 2.0)
+}
+
+/// **[`outcome`] of an op on `a` and `b`**, its enclosure no wider than
+/// [`finest_pad`] over the two operands' area, which bounds the result's:
+/// for a row run at an ε too coarse for the shared budget.
+pub fn outcome_of(
+    r: Result<BooleanResult<f64>, BooleanError>,
+    want: f64,
+    tol: Tol,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+) -> String {
+    let area = |x| topo::test_support::pinned_volume("an operand", x, tol).surface_area;
+    judged_within(r, Some(want), tol, finest_pad(tol, area(a) + area(b))).line
 }
 
 /// **`body` measured at the resolution `budget`'s claim needs**: the

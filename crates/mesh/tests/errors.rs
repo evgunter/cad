@@ -82,6 +82,7 @@ test_utils::f6_variants! {
     const TESSELLATE_ERROR: TessellateError = [
         InvalidChordalTolerance,
         UnsupportedNurbsFace,
+        UnsupportedSurface,
         UnsupportedCurve,
         DomainUnread,
         MissingEntity,
@@ -123,6 +124,7 @@ const TESSELLATE_ERROR_FIELDS: &[&str] = &[
     "note:",
     "edge:",
     "what:",
+    "kind:",
     "count:",
     "bound:",
     "requested:",
@@ -160,6 +162,13 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 note: "a C⁰-creased direction",
             },
             vec!["NURBS face", "C⁰-creased direction"],
+        ),
+        (
+            TessellateError::UnsupportedSurface {
+                face,
+                kind: geom::SurfaceKind::Spheroid,
+            },
+            vec!["spheroid face", "no mesh yet", geom_core::NOT_YET_ENDING],
         ),
         (
             TessellateError::UnsupportedCurve {
@@ -348,6 +357,11 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         geom_core::Band::linear(Tol::witness()).unwrap(),
     )
     .unwrap_err();
+    let counted = &geom_core::work::Counted {
+        name: "copies",
+        unit: "copies",
+    };
+    let ran_out = geom_core::work::Allowed::fixed(geom_core::work::Cap::new(counted, 9)).ran_out(9);
     let stopped = |stop| R::Undecided {
         ring,
         cause: ChainSideUnread::Stopped(stop),
@@ -405,9 +419,9 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
             "or no reading parts them",
         ),
         (
-            stopped(ChainSideStop::Work),
+            stopped(ChainSideStop::Work(ran_out)),
             "undecided",
-            "ran past its work bounds",
+            "stopped short, and the kernel's bound of 9 copies ran out",
         ),
         (
             stopped(ChainSideStop::NoWindow),
@@ -444,7 +458,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         R::Undecided { cause, .. } => match cause {
             ChainSideUnread::InBand(_) => 9,
             ChainSideUnread::Stopped(ChainSideStop::Within) => 10,
-            ChainSideUnread::Stopped(ChainSideStop::Work) => 11,
+            ChainSideUnread::Stopped(ChainSideStop::Work(_)) => 11,
             ChainSideUnread::Stopped(ChainSideStop::NoWindow) => 12,
             ChainSideUnread::Stopped(ChainSideStop::NoBracket) => 13,
         },

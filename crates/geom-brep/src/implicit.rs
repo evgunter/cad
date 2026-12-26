@@ -37,6 +37,59 @@
 //! | cylinder | `(ρ² − r²)/2r` | `w/r` |
 //! | cone | `ρ·cos α − \|h\|·sin α` | `(w/ρ)·cos α − axis·copysign(sin α, h)` |
 //! | torus, spindle (`R` signed) | `((ρ − R)² + h² − r²)/2r` | `((ρ − R)·(w/ρ) + axis·h)/r` |
+//! | spheroid (radii `a`, `c`) | `max(F, ρ − a, \|h\| − c)`, `F = G/\|g\|` | `g/\|g\| − G·(M g)/\|g\|³`, `F`'s |
+//!
+//! A spheroid's natural form is a pure number, `G = (ρ²/a² + h²/c² − 1)/2`,
+//! whose gradient `g = w/a² + axis·h/c²` is no unit vector anywhere on the
+//! surface, so `F` is `G` over `|g|`, in meters and first-order-exact like
+//! the others; `M` is `G`'s Hessian, `1/a²` off the axis and `1/c²` along
+//! it. Its level sets are **not** its parallel offsets, as every other
+//! kind's are, so off the surface the gradient names no foot
+//! ([`implicit_outward_normal`]).
+//!
+//! `F` alone reads a point far off a very flat or very thin spheroid as on
+//! it: past the rim of a disc by `x`, and off its plane by an `h` longer
+//! than the rim's radius of curvature `c²/a`, it is `h/2 + x·c²/(a·h)`,
+//! about `h/2` however great `x` is. So the
+//! residual is the greatest of `F` and the point's excess over the
+//! cylinder and the slab that hold the surface. Each of the three is at
+//! most the signed distance, so the greatest is too, and near the surface
+//! it is `F` to first order.
+//!
+//! **What a spheroid's residual says of its distance `δ`**, at every pair
+//! of radii:
+//!
+//! - outside, `δ/3 ≤ residual ≤ δ`. `F ≤ δ` is `G`'s convexity:
+//!   `0 = G(foot) ≥ G(p) + g·(foot − p) ≥ G(p) − |g|·δ`. For the lower
+//!   bound write `x`, `y` for `ρ`, `|h|` with their radii `A`, `B`, the
+//!   greater of `x/A²` and `y/B²` being `x/A²`, so `|g| ≤ √2·x/A²`. Where
+//!   `y ≤ B`, the surface at `y` stands at `x₀ < x`, and
+//!   `F ≥ (x² − x₀²)/(2√2·x) ≥ (x − x₀)/(2√2) ≥ δ/(2√2)`. Where `y > B`,
+//!   `F ≥ x/(2√2)`, and the pole `(0, B)` is `√(x² + (y − B)²)` away, at
+//!   most `3·max(F, y − B)`.
+//! - inside, `|residual| ≥ δ`: the ball of radius `δ` about `p` lies
+//!   inside, so `0 ≥ G(p + δ·g/|g|) ≥ G(p) + |g|·δ`, and the cylinder and
+//!   the slab hold that ball too. It passes `δ` by a factor `1 + κδ` to
+//!   first order, `κ = max(a, c)/min(a, c)²` the greatest curvature, and
+//!   by more where `κδ` is not small.
+//! - at the centre `g` is zero and `F` is `−∞` at a point scalar, so the
+//!   residual there is `−min(a, c)`, the distance; over an enclosure that
+//!   holds the centre it is poison.
+//!
+//! - over a box, `F` is unbounded wherever the box lets `|g|` reach zero.
+//!   `w` is read off the box with its height still in it, so on a needle
+//!   that is so well up the axis from the centre too; the enclosure is
+//!   sound there and certifies nothing.
+//! - at a dual scalar the tangent is that of the term that is greatest,
+//!   the first of two that tie to rounding, so near a tie it may be a
+//!   term's that the value does not follow. On the axis inside a prolate
+//!   spheroid the greatest is `ρ − a`, which has no tangent there, as a
+//!   cone's `ρ` has none on its axis.
+//!
+//! So a point that the band reads as on a spheroid is within three times
+//! the band of it, and a point that it reads as off is on the side it
+//! says. A reader that takes the size as a clearance is safe outside, and
+//! has no distance inside.
 //!
 //! The cone's `|h|` makes the residual vanish on **both** nappes (the
 //! complete locus, per `geom`'s surface conventions); its residual is
@@ -114,7 +167,7 @@ pub(crate) fn axial_radial<T: Real>(
 /// all a carrier verdict needs: definitely off stays definitely off.
 pub fn cone_elevation<T: Real>(
     axis: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> T {
@@ -122,34 +175,104 @@ pub fn cone_elevation<T: Real>(
         origin: apex,
         dir: axis,
     } = axis;
-    let (s_a, c_a) = half_angle.sin_cos();
     let (h, w) = axial_radial(p, apex, axis.get());
     let s = match nappe {
         None => h.abs(),
-        Some(crate::Nappe::Opening) => h,
-        Some(crate::Nappe::Mirror) => T::zero() - h,
+        Some(nappe) => nappe.turn(h),
     };
-    cone_offset(w.norm(), s, s_a, c_a)
+    cone_offset(w.norm(), s, slope)
+}
+
+/// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
+/// `ŵ cos α − â s′ sin α`, with `ŵ` the point's direction off the axis and
+/// `s′` the sign `s` takes the height at:
+///
+/// - `None` — the nearer nappe's, by the sign of the point's own height.
+///   This is [`implicit_gradient`]'s cone arm. A point within the band of
+///   the apex plane may stand on either side of it, and the two nappes'
+///   gradients there are `2α` apart.
+/// - `Some(nappe)` — that nappe's, wherever the point stands: the normal
+///   of a face known to lie on it.
+///
+/// Poison on the axis (`0/0`), including the apex, where no tangent plane
+/// exists.
+pub fn cone_gradient<T: Real>(
+    axis: geom::Line<T>,
+    slope: geom::ConeSlope<T>,
+    nappe: Option<crate::Nappe>,
+    p: Point3<T>,
+) -> Vec3<T> {
+    let geom::Line {
+        origin: apex,
+        dir: axis,
+    } = axis;
+    let (s_a, c_a) = slope.sin_cos();
+    let (h, w) = axial_radial(p, apex, axis.get());
+    let rise = match nappe {
+        // copysign-mint: asked — the nearer nappe's gradient, the sign of the axial offset h
+        None => s_a.copysign(h),
+        Some(nappe) => nappe.turn(s_a),
+    };
+    w.normalize() * c_a - axis.get() * rise
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
-/// and its height `s` toward the nappe asked about, at `(sin α, cos α)`:
-/// `rho·cos α − s·sin α` ([`cone_elevation`]'s arithmetic, for a caller
-/// that holds `rho` and `s` already — a coaxial circle's radius and
-/// height, or a unit direction's two components).
-pub fn cone_offset<T: Real>(rho: T, s: T, sin_a: T, cos_a: T) -> T {
-    rho * cos_a - s * sin_a
+/// and its height `s` toward the nappe asked about: `(rho − s·k)·cos α`
+/// for the slope `k`, [`cone_elevation`]'s arithmetic, for a caller that
+/// holds `rho` and `s` already (a coaxial circle's radius and height, or a
+/// unit direction's two components). The difference is taken before the
+/// cosine, so beside the cone the cosine's rounding is of the residual and
+/// not of `rho`.
+pub fn cone_offset<T: Real>(rho: T, s: T, slope: geom::ConeSlope<T>) -> T {
+    (rho - s * slope.get()) * slope.cos()
 }
 
-/// **A cone's half-angle's sine and cosine at the scalar it is crossed
-/// into**: the stored angle crossed by `cross` first, and the pair taken
-/// at the crossed scalar. At an enclosure scalar they then enclose the
-/// stored angle's, where crossing the lane's own `sin_cos` would read
-/// its rounded values (libm's, at `f64`) as exact points. The one
-/// spelling for every reader that carries a cone into certification
+/// **A cone's `(sin α, cos α)` at the scalar its slope is crossed
+/// into**: the stored slope crossed by `cross` first, and the pair taken
+/// at the crossed scalar ([`Real::slope_sin_cos`]). At an enclosure
+/// scalar they then enclose the stored slope's, where crossing the
+/// lane's own pair would read its rounded values as exact points. The
+/// one spelling for every reader that carries a cone into certification
 /// arithmetic.
-pub fn cone_sin_cos<U, S: Real>(half_angle: U, cross: impl FnOnce(U) -> S) -> (S, S) {
-    cross(half_angle).sin_cos()
+pub fn cone_sin_cos<U: Real, S: Real>(
+    slope: geom::ConeSlope<U>,
+    cross: impl FnOnce(U) -> S,
+) -> (S, S) {
+    cross(slope.get()).slope_sin_cos()
+}
+
+/// A spheroid's dimensionless form at a point (the module docs).
+struct SpheroidForm<T: Real> {
+    /// `G = (ρ²/a² + h²/c² − 1)/2`.
+    g: T,
+    /// `∇G = w/a² + axis·h/c²`.
+    grad: Vec3<T>,
+    axis: Vec3<T>,
+    /// `1/a²`, `1/c²`.
+    metric: (T, T),
+}
+
+impl<T: Real> SpheroidForm<T> {
+    fn at(frame: geom::Frame<T>, radii: geom::SpheroidRadii<T>, p: Point3<T>) -> Self {
+        let axis = frame.axis();
+        let (h, w) = axial_radial(p, frame.origin(), axis);
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        // Each length over its own radius before it is squared, so the
+        // form keeps its range at any scale.
+        let (off, up) = (w / a, h / c);
+        Self {
+            g: (off.norm_squared() + up.powi(2) - T::one()) / T::from_f64(2.0),
+            grad: off / a + axis * (up / c),
+            axis,
+            metric: (T::one() / a.powi(2), T::one() / c.powi(2)),
+        }
+    }
+
+    /// `M v`, `M` the Hessian of `G`.
+    fn under_metric(&self, v: Vec3<T>) -> Vec3<T> {
+        let up = v.dot(self.axis);
+        (v - self.axis * up) * self.metric.0 + self.axis * (up * self.metric.1)
+    }
 }
 
 /// The linearized implicit residual of `p` against `s`, in meters (the
@@ -174,16 +297,14 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             let (_, w) = axial_radial(p, origin, axis);
             (w.norm_squared() - radius.get().powi(2)) / (two * radius.get())
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let apex = frame.origin();
             cone_elevation(
                 geom::Line {
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle.get(),
+                slope,
                 None,
                 p,
             )
@@ -204,6 +325,13 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             // square-discipline tripwire's scope clean.
             (d.powi(2) + h.powi(2) - minor_radius.powi(2)) / (two * minor_radius)
         }
+        Surface::Spheroid { frame, radii } => {
+            let form = SpheroidForm::at(frame, radii, p);
+            let (h, w) = axial_radial(p, frame.origin(), frame.axis());
+            (form.g / form.grad.norm())
+                .max(w.norm() - radii.equatorial_radius())
+                .max(h.abs() - radii.polar_radius())
+        }
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
         // M5 PR 4) owns that story, not this module. `Approx` joins it:
@@ -218,7 +346,8 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// direction there — computed entirely from the implicit form, never
 /// from the chart (`Surface::normal` is deliberately unreachable from
 /// this layer). Honest poison where the surface itself is singular
-/// (cone apex / cone axis, torus axis) and for [`Surface::Nurbs`].
+/// (cone apex / cone axis, torus axis) and for [`Surface::Nurbs`]. A
+/// spheroid's is `F`'s (module docs), the residual's on the surface.
 pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
     match *s {
         Surface::Plane { frame, .. } => frame.axis(),
@@ -231,24 +360,18 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
             let (_, w) = axial_radial(p, origin, axis);
             w / radius.get()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (s_a, c_a) = half_angle.sin_cos();
-            let (h, w) = axial_radial(p, apex, axis);
-            // w/ρ poisons on the axis (0/0) — including the apex, where
-            // no tangent plane exists (honest, per the module docs).
-            let w_hat = w.normalize();
-            // copysign-mint: asked — the cone gradient's nappe, the sign of the axial offset h
-            w_hat * c_a - axis * s_a.copysign(h)
-        }
+        Surface::Cone { frame, slope, .. } => cone_gradient(frame.axis_line(), slope, None, p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(p, center, axis);
             let (w_hat, rho) = w.direction_and_length();
             (w_hat * (rho - major_radius) + axis * h) / minor_radius
+        }
+        Surface::Spheroid { frame, radii } => {
+            let form = SpheroidForm::at(frame, radii, p);
+            let (n, len) = form.grad.direction_and_length();
+            n - form.under_metric(n) * (form.g / len.powi(2))
         }
         // STAYS poison after M5 PR 3 gave the variant a payload: a NURBS
         // carrier has no implicit form — foot-point machinery (C2.1,
@@ -265,8 +388,8 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
 /// `sense` bit — the one home of that fold for a reader handed a
 /// carrier and the bit rather than a face.
 ///
-/// The level sets of each implicit form here are the carrier's
-/// parallel offsets, so the gradient's direction at `p` is the
+/// The level sets of each implicit form here but a spheroid's are the
+/// carrier's parallel offsets, so the gradient's direction at `p` is the
 /// carrier's normal at the point of it nearest `p`, on the carrier or
 /// off it, wherever that point is one point; this door reads no
 /// residual, and a caller that needs `p` ON `s` certifies it. Where the
@@ -275,6 +398,11 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
 /// or core circle, and on the plane through a cone's apex square to its
 /// axis, where the two nappes are equally near, one nappe's normal by
 /// the sign of zero. A caller reading a foot guards those loci itself.
+///
+/// **A spheroid answers on the carrier alone**: there the gradient is its
+/// normal, and off it the normal of no foot, which this door does not
+/// tell apart. A caller whose `p` stands off the carrier refuses a
+/// spheroid before it asks.
 ///
 /// INVARIANT, enforced by the caller and not here: `sense` is a
 /// `Face::sense` the caller resolved, never a decided sign. A door that
@@ -304,7 +432,8 @@ pub fn implicit_outward_normal<T: Real>(
 /// its inner equator. The bound is global rather than local to `p`, the
 /// conservative direction: a sagitta is charged over an arm that leaves
 /// `p`. A spindle or horn torus (`R ≤ r`) has a curvature singularity on
-/// the axis and gets ZERO, so every charge read from it refuses.
+/// the axis and gets ZERO, so every charge read from it refuses. A
+/// spheroid's is not read yet, and is poison.
 pub fn min_radius_of_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     let toward = |side| min_radius_of_curvature_toward(s, p, side);
     toward(SurfaceSide::Inner).min(toward(SurfaceSide::Outer))
@@ -321,10 +450,9 @@ pub fn min_radius_of_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 pub fn one_sheet_radius<T: Real>(surface: &Surface<T>, p: Point3<T>, spread: T) -> T {
     let radius = min_radius_of_curvature(surface, p);
     match *surface {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * half_angle.get()).sin();
+        Surface::Cone { frame, slope, .. } => {
+            let (sin, cos) = slope.sin_cos();
+            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * sin * cos);
             (radius - spread).min(nappe)
         }
         _ => radius,
@@ -384,6 +512,9 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         // the apple's outward where `ρ < R`. Zero on both sides is the
         // bound that holds on either sheet.
         (Surface::Spindle { .. }, _) => T::zero(),
+        // A spheroid's bends are not read yet: poison, which decides
+        // nothing.
+        (Surface::Spheroid { .. }, _) => poison(),
         // The rest bend toward their inside at their principal radius:
         // a sphere's or a cylinder's radius, a torus's tube, a cone's
         // parallel at `p`; a spline is poison.
@@ -411,7 +542,8 @@ pub fn min_radius_of_curvature_toward<T: Real>(
 /// Derived per kind from the module-doc forms (fixed order, D9);
 /// squares of possibly-zero components go through `powi(2)` (the
 /// interval-square rule). Honest poison at surface singularities
-/// (cone axis, torus axis) and for [`Surface::Nurbs`].
+/// (cone axis, torus axis) and for [`Surface::Nurbs`], and for a
+/// spheroid, whose curvature is not read yet.
 pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> T {
     match *s {
         // F = (p − o)·n̂: linear, Hessian 0.
@@ -427,11 +559,9 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         // F = |w|·cos α − |h|·sin α: away from h = 0 the |h| term is
         // linear; ∇²(|w|) = (I − aaᵀ − ŵŵᵀ)/ρ. Poison on the axis
         // (ρ = 0), as the gradient already is.
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (_, c_a) = half_angle.sin_cos();
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = axial_radial(p, apex, axis);
             let (w_hat, rho) = w.direction_and_length();
             let d_ax = d.dot(axis);
@@ -451,8 +581,9 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
             (d_perp2 * (rho - major_radius) / rho + d_w.powi(2) + d_ax.powi(2)) / minor_radius
         }
         // As `implicit_residual`: no implicit form, so no Hessian of
-        // one — for the spline fit or the description behind it.
-        Surface::Nurbs(_) | Surface::Approx(_) => poison(),
+        // one — for the spline fit or the description behind it. A
+        // spheroid has the form, and its curvature is not read yet.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => poison(),
     }
 }
 
@@ -671,7 +802,7 @@ pub fn conic_sphere_form<T: Real>(
 }
 
 /// [`ConicForm`] of `conic` against the cone `(apex, c_axis,
-/// half_angle)`: its quadric form `Q = cos²α·|⊥q|² − sin²α·(q·â)²`,
+/// slope)`: its quadric form `Q = cos²α·|⊥q|² − sin²α·(q·â)²`,
 /// `q = C(θ) − apex`, over the carrier's reach from the apex
 /// `R ≥ max |q|`. `c_axis` unit, unchecked. Total arithmetic.
 ///
@@ -690,28 +821,24 @@ pub fn conic_sphere_form<T: Real>(
 pub fn conic_cone_form<T: Real>(
     conic: &dyn Conic<T>,
     cone: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
 ) -> ConicForm<T> {
     let geom::Line {
         origin: apex,
         dir: c_axis,
     } = cone;
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    let (cc, ss) = (
-        geom::transcendental(cos_a).square(),
-        geom::transcendental(sin_a).square(),
-    );
+    let (sin_a, cos_a) = slope.running_sin_cos();
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = canonical_form::cone((cc, ss), &wall, &height.square());
+    let q = canonical_form::cone((cos_a.square(), sin_a.square()), &wall, &height.square());
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
     ConicForm {
         f: q.divided(per),
         per,
-        floor: sin_a.min(cos_a) * near / per,
+        floor: sin_a.value.min(cos_a.value) * near / per,
     }
 }
 
@@ -750,9 +877,7 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
                 radius.get(),
             ))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let apex = frame.origin();
             quadric(conic_cone_form(
                 conic,
@@ -760,7 +885,7 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle.get(),
+                slope,
             ))
         }
         Surface::Torus { frame, ring, .. } => {
@@ -777,6 +902,7 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
             sup(&h.f)
         }
         Surface::Plane { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
@@ -811,13 +937,13 @@ fn running_offset<T: Real>(conic: &dyn Conic<T>, theta: T, origin: Point3<T>) ->
 /// `theta`, `ρ cos α − |h| sin α` ([`cone_elevation`] with no nappe),
 /// carried with a first-order running bound on its rounding
 /// ([`Rounded`]): the point's own evaluation (the kind's own [`Conic::point_at`] order, through [`Conic::running_point`]), the axial split, the distance
-/// from the axis and the elevation, `sin α` and `cos α` charged an ulp
-/// each. `theta`, the frames and the half-angle are taken as exact.
+/// from the axis and the elevation, formed as `(ρ − k|h|)·cos α` off the
+/// slope `k`. `theta`, the frames and the slope are taken as exact.
 #[must_use]
 pub fn conic_cone_residual<T: Real>(
     conic: &dyn Conic<T>,
     cone: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     theta: T,
 ) -> Rounded<T> {
     let geom::Line {
@@ -825,8 +951,6 @@ pub fn conic_cone_residual<T: Real>(
         dir: c_axis,
     } = cone;
     use geom_core::running::{dot, exact_vec};
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    let (sin_a, cos_a) = (geom::transcendental(sin_a), geom::transcendental(cos_a));
     let q = running_offset(conic, theta, apex);
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let axis = exact_vec(c_axis.get());
@@ -834,7 +958,8 @@ pub fn conic_cone_residual<T: Real>(
     let h = dot(q, axis);
     let w: [Rounded<T>; 3] = core::array::from_fn(|i| q[i] - axis[i] * h);
     let rho = (w[0].square() + w[1].square() + w[2].square()).sqrt();
-    rho * cos_a - h.abs() * sin_a
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    (rho - h.abs() * Rounded::exact(slope.get())) * slope.running_sin_cos().1
 }
 
 /// **The torus's implicit along a conic, as the polynomial along it**
@@ -961,7 +1086,7 @@ impl<T: Real> CircleSphereHarmonic<T> {
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub fn circle_sphere_harmonic<T: Real>(
     circle: &geom::Circle<T>,
@@ -1246,6 +1371,20 @@ mod tests {
         Point3::new(-0.5, 4.0, 1.25)
     }
 
+    /// A spheroid of radii `(a, c)`, on the tilted frame.
+    fn spheroid<T: Real>(a: f64, c: f64) -> Surface<T> {
+        let vec = |v: Vec3<f64>| Vec3::new(T::from_f64(v.x), T::from_f64(v.y), T::from_f64(v.z));
+        let o = t_center();
+        Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(T::from_f64(o.x), T::from_f64(o.y), T::from_f64(o.z)),
+                vec(t_axis()),
+                vec(t_uref()),
+            ),
+            radii: geom::SpheroidRadii::fixture_at(a, c, geom_core::Tol::witness()),
+        }
+    }
+
     fn all_curved() -> Vec<Surface<f64>> {
         vec![
             Surface::Cylinder {
@@ -1254,12 +1393,14 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
                 radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
+            spheroid(2.5, 1.25),
+            spheroid(1.25, 3.0),
             Surface::Torus {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
                 ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
@@ -1325,11 +1466,372 @@ mod tests {
         }
     }
 
+    /// Sampled chart points of a spheroid, its equator and both
+    /// hemispheres, short of the poles.
+    const SPHEROID_AT: [(f64, f64); 6] = [
+        (0.0, 0.0),
+        (0.7, 0.4),
+        (-2.3, 1.2),
+        (3.0, -0.9),
+        (1.9, -1.45),
+        (-1.1, 1.5),
+    ];
+
+    /// `(a, c)`: oblate, prolate, each far from round, and round.
+    const SPHEROID_RADII: [(f64, f64); 7] = [
+        (2.5, 1.25),
+        (1.25, 3.0),
+        (4.0, 0.5),
+        (0.5, 4.0),
+        (10.0, 1.0),
+        (1.0, 10.0),
+        (1.5, 1.5),
+    ];
+
+    /// `x`'s bracket is within `tol` of `want`, at any scalar.
+    #[track_caller]
+    // sole-bounds: payload — a test compares the bracket's f64 ends with a stated number and stops.
+    fn near<T: geom_core::Bounds>(x: T, want: f64, tol: f64, what: &str) {
+        let ends = x
+            .ends()
+            .unwrap_or_else(|| panic!("{}: {what} does not certify", T::NAME));
+        assert!(
+            want - tol <= ends.lo() && ends.hi() <= want + tol,
+            "{}: {what} is [{}, {}], not {want}",
+            T::NAME,
+            ends.lo(),
+            ends.hi()
+        );
+    }
+
+    /// The chart's point lies on the residual's zero set, the gradient
+    /// there is the chart's normal, and the chart's partials are tangent
+    /// to it.
+    // sole-bounds: payload — a test compares the bracket's f64 ends with a stated number and stops.
+    fn spheroid_forms_agree<T: geom_core::Bounds>() {
+        for (a, c) in SPHEROID_RADII {
+            let s = spheroid::<T>(a, c);
+            for (u, v) in SPHEROID_AT {
+                let (tu, tv) = (T::from_f64(u), T::from_f64(v));
+                let p = s.eval(tu, tv);
+                let g = implicit_gradient(&s, p);
+                let n = s.normal(tu, tv);
+                near(
+                    implicit_residual(&s, p),
+                    0.0,
+                    1e-12,
+                    "the residual on the chart",
+                );
+                for (got, want) in [(g.x, n.x), (g.y, n.y), (g.z, n.z)] {
+                    near(got - want, 0.0, 1e-12, "the gradient less the normal");
+                }
+                near(n.norm(), 1.0, 1e-12, "the normal's length");
+                near(n.dot(s.deriv_u(tu, tv)), 0.0, 1e-12, "the normal along `u`");
+                near(n.dot(s.deriv_v(tu, tv)), 0.0, 1e-12, "the normal along `v`");
+            }
+        }
+    }
+
+    /// **A spheroid's chart, residual and normal are one surface's**, at
+    /// every lane scalar.
+    #[test]
+    fn a_spheroids_chart_residual_and_normal_agree_at_every_scalar() {
+        use geom_core::{Dual, Interval, Sym};
+        spheroid_forms_agree::<f64>();
+        spheroid_forms_agree::<Interval>();
+        spheroid_forms_agree::<Dual<f64>>();
+        spheroid_forms_agree::<Dual<Interval>>();
+        spheroid_forms_agree::<Sym<f64>>();
+        spheroid_forms_agree::<Sym<Interval>>();
+    }
+
+    /// **A spheroid's gradient is its residual's on the surface**, and
+    /// `F`'s well off it (the module docs), and moves with the chart's
+    /// normal along the surface: each read as a dual's derivative.
+    #[test]
+    fn a_spheroids_gradient_differentiates_its_residual() {
+        use geom_core::Dual;
+        for (a, c) in SPHEROID_RADII {
+            let (s, sd) = (spheroid::<f64>(a, c), spheroid::<Dual<f64>>(a, c));
+            for (u, v) in SPHEROID_AT {
+                for off in [0.0, 0.2, -0.2] {
+                    let p = s.eval(u, v) + s.normal(u, v) * off;
+                    let g = implicit_gradient(&s, p);
+                    for (axis, want) in [g.x, g.y, g.z].into_iter().enumerate() {
+                        let at = |k: usize, x: f64| {
+                            if k == axis {
+                                Dual::variable(x)
+                            } else {
+                                Dual::constant(x)
+                            }
+                        };
+                        let q = Point3::new(at(0, p.x), at(1, p.y), at(2, p.z));
+                        let Surface::Spheroid { frame, radii } = sd else {
+                            unreachable!("the row builds a spheroid")
+                        };
+                        let form = SpheroidForm::at(frame, radii, q);
+                        near(
+                            (form.g / form.grad.norm()).deriv,
+                            want,
+                            1e-11,
+                            "`F`'s derivative",
+                        );
+                        if off == 0.0 {
+                            let r = implicit_residual(&sd, q);
+                            near(r.deriv, want, 1e-11, "the residual's derivative");
+                        }
+                    }
+                    let r = implicit_residual(&s, p);
+                    assert_eq!(r > 1e-12, off > 0.0, "({a}, {c}) off {off}: {r}");
+                    assert_eq!(r < -1e-12, off < 0.0, "({a}, {c}) off {off}: {r}");
+                }
+                for (du, dv) in [
+                    (Dual::variable(u), Dual::constant(v)),
+                    (Dual::constant(u), Dual::variable(v)),
+                ] {
+                    let p = sd.eval(du, dv);
+                    let (g, n) = (implicit_gradient(&sd, p), sd.normal(du, dv));
+                    near(
+                        implicit_residual(&sd, p).deriv,
+                        0.0,
+                        1e-11,
+                        "along the chart",
+                    );
+                    for (got, want) in [(g.x, n.x), (g.y, n.y), (g.z, n.z)] {
+                        near(got.deriv, want.deriv, 1e-10, "the normal's turn");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Spheroids ten times as long one way as the other.
+    const STRETCHED: [(f64, f64); 2] = [(1.0, 0.1), (0.1, 1.0)];
+
+    /// Latitudes at the equator, at both poles and between.
+    fn latitudes() -> [f64; 7] {
+        let pole = core::f64::consts::FRAC_PI_2;
+        [0.0, 0.3, 1.0, 1.4, pole, -1.2, -pole]
+    }
+
+    /// **A spheroid's residual is its distance near the surface, and
+    /// one-sided off it** (the module docs' bounds), at points a known
+    /// distance along the normal of a 10:1 spheroid. The surface is
+    /// convex, so the point's foot is where the normal leaves it, at any
+    /// distance outside and within the least radius of curvature inside.
+    ///
+    /// Mutants: `F` left as `G`, or scaled as the pulled-back sphere's
+    /// (`G·a` or `G·c`), each off by up to ten times.
+    #[test]
+    fn a_stretched_spheroids_residual_is_its_distance_near_it_and_one_sided_off_it() {
+        for (a, c) in STRETCHED {
+            let s = spheroid::<f64>(a, c);
+            let greatest = a.max(c) / a.min(c).powi(2);
+            for v in latitudes() {
+                let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
+                for d in [1e-6, 1e-4, 1e-3] {
+                    for signed in [d, -d] {
+                        let r = implicit_residual(&s, p + n * signed);
+                        let off = (r / signed - 1.0).abs();
+                        assert!(
+                            off <= greatest * d + 1e-9,
+                            "({a}, {c}) at {v}, {signed} off: {r}"
+                        );
+                    }
+                }
+                for d in [1e-3, 0.05, 0.4, 3.0, 50.0] {
+                    let r = implicit_residual(&s, p + n * d);
+                    assert!(
+                        d / 3.0 <= r * (1.0 + 1e-12) && r <= d * (1.0 + 1e-12),
+                        "({a}, {c}) at {v}, {d} outside: {r}"
+                    );
+                }
+                for d in [1e-3, 0.9 / greatest] {
+                    let r = implicit_residual(&s, p - n * d);
+                    assert!(
+                        -r >= d * (1.0 - 1e-12),
+                        "({a}, {c}) at {v}, {d} inside: {r}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A spheroid thinner than the band is wide reads a point off it as
+    /// off**: past the rim of a disc and above its plane by more than the
+    /// rim's radius of curvature, where `F` alone is half the height
+    /// whatever the point's distance; and the same past the tip of a
+    /// needle. The bounds are the module docs', which hold at every
+    /// pair of radii.
+    ///
+    /// Mutant: the residual `F` alone, which reads a point 0.87 mm past
+    /// the rim and 2 nm up as about 1 nm off.
+    #[test]
+    fn a_very_thin_spheroids_residual_is_no_less_than_a_third_of_its_distance() {
+        let eps = geom_core::Tol::witness().eps();
+        for (a, c) in [(1.0, 1e5 * eps), (1.0, 1e3 * eps), (0.5, 20.0 * eps)] {
+            for past in [1e-7, 1e-5, 8.7e-4, 0.3] {
+                for up in [0.1 * c, 2e-9, 1e-6, 1e-3] {
+                    // Off the disc's rim, and off the needle's tip by the
+                    // same place turned into its axis.
+                    for (s, w, h) in [
+                        (spheroid::<f64>(a, c), a + past, up),
+                        (spheroid::<f64>(c, a), up, a + past),
+                    ] {
+                        let f = s.frame().unwrap();
+                        let p = f.origin() + f.u_ref() * w + f.axis() * h;
+                        let r = implicit_residual(&s, p);
+                        // The surface lies in the box of its radii, and
+                        // holds the disc's rim or the needle's tip.
+                        let least = past.max(up - c);
+                        let most = past.hypot(up);
+                        assert!(
+                            least / 3.0 <= r && r <= most * (1.0 + 1e-9) + 1e-15,
+                            "({a}, {c}): {past} past and {up} up reads {r}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A spheroid's centre is its lesser radius inside it** at a point
+    /// scalar, where `F`'s gradient is zero, and poison over an enclosure
+    /// that holds it, whose sign no reading gives.
+    #[test]
+    fn a_spheroids_centre_is_inside_it_and_an_enclosure_of_it_is_unread() {
+        for (a, c) in STRETCHED {
+            let s = spheroid::<f64>(a, c);
+            let r = implicit_residual(&s, t_center());
+            assert!((r + a.min(c)).abs() < 1e-15, "({a}, {c}): {r}");
+            let near = |x: f64| geom_core::Interval::from_bounds(x - 1e-3, x + 1e-3);
+            let o = t_center();
+            let held = Point3::new(near(o.x), near(o.y), near(o.z));
+            let r = implicit_residual(&spheroid::<geom_core::Interval>(a, c), held);
+            assert!(!r.is_certified(), "({a}, {c}): {r:?}");
+        }
+    }
+
+    /// **The band reads a 10:1 spheroid's residual as it reads the
+    /// distance**: on where a point stands half the zero edge off, off
+    /// where it stands twice the escalate edge off, on the side it does.
+    #[test]
+    fn the_band_reads_a_stretched_spheroids_residual_as_a_distance() {
+        use geom_core::{Band, Margin, Sign, Tol};
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (a, c) in STRETCHED {
+            let s = spheroid::<f64>(a, c);
+            for v in latitudes() {
+                let (p, n) = (s.eval(-1.1, v), s.normal(-1.1, v));
+                for (off, want) in [
+                    (0.5 * band.zero(), Sign::Zero),
+                    (-0.5 * band.zero(), Sign::Zero),
+                    (2.0 * band.escalate(), Sign::Positive),
+                    (-2.0 * band.escalate(), Sign::Negative),
+                ] {
+                    let read = geom_core::k_stats::decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(implicit_residual(&s, p + n * off)),
+                        band,
+                    );
+                    assert_eq!(read.ok(), Some(want), "({a}, {c}) at {v}, {off}");
+                }
+            }
+        }
+    }
+
+    /// **A spheroid at or near equal radii reads as the sphere it is or
+    /// is near**: its chart, normal, inverse, residual, gradient and
+    /// chart bounds stand within the radii's difference of the sphere's,
+    /// at equal radii and at a difference of 5ε of either sign.
+    #[test]
+    fn a_round_spheroid_reads_as_its_sphere() {
+        use geom_core::{Band, Tol};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let near = 5.0 * tol.eps();
+        let r = 1.3;
+        for (a, c) in [(r, r), (r + near, r), (r, r + near)] {
+            let slack = 8.0 * (a - c).abs() + 1e-13;
+            let s = Surface::Spheroid {
+                frame: spheroid::<f64>(a, c).frame().unwrap(),
+                radii: geom::SpheroidRadii::given(a, c, band).expect("both positive"),
+            };
+            let ball = Surface::Sphere {
+                frame: s.frame().unwrap(),
+                radius: geom::Radius::fixture(r, tol),
+            };
+            for v in latitudes() {
+                let u = 0.7;
+                let (p, n) = (s.eval(u, v), s.normal(u, v));
+                assert!(p.distance(ball.eval(u, v)) <= slack, "the chart at {v}");
+                assert!((n - ball.normal(u, v)).norm() <= slack, "the normal at {v}");
+                let of = |x: &Surface<f64>| x.chart_point(p, band).unwrap();
+                let (mine, its) = (of(&s), of(&ball));
+                assert_eq!(mine.singular, its.singular, "at {v}");
+                assert!((mine.uv.y - its.uv.y).abs() <= slack, "the latitude at {v}");
+                for off in [0.0, 1e-3, -1e-3] {
+                    let q = p + n * off;
+                    // The sphere's residual is over `2r` and the
+                    // spheroid's over `2ρ`, `ρ` the point's own distance.
+                    // Its excess over the cylinder and the slab about
+                    // the ball is the sphere's own at an equator and a
+                    // pole.
+                    let from = q - s.frame().unwrap().origin();
+                    let up = from.dot(s.frame().unwrap().axis());
+                    let out = (from.norm_squared() - up * up).sqrt();
+                    let want = (implicit_residual(&ball, q) * r / from.norm())
+                        .max(out - r)
+                        .max(up.abs() - r);
+                    let got = implicit_residual(&s, q);
+                    assert!(
+                        (got - want).abs() <= slack,
+                        "{off} off at {v}: {got}, {want}"
+                    );
+                }
+                assert!(
+                    (implicit_gradient(&s, p) - implicit_gradient(&ball, p)).norm() <= slack,
+                    "the gradient at {v}"
+                );
+                for (lo, hi) in [(-0.4, v.max(-0.4)), (v.min(0.2), 0.2)] {
+                    let lever = |x| crate::azimuth_lever_inf(x, lo, hi).get();
+                    assert!((lever(&s) - lever(&ball)).abs() <= slack);
+                }
+            }
+            let sup = |x| {
+                let Ok((u, v)) = crate::chart_stretch_sup(x) else {
+                    panic!("both kinds have a bound")
+                };
+                (u.get(), v.get())
+            };
+            let ((su, sv), (bu, bv)) = (sup(&s), sup(&ball));
+            assert!((su - bu).abs() <= slack && (sv - bv).abs() <= slack);
+        }
+    }
+
+    /// **A spheroid's metric readings answer nothing**: its curvature is
+    /// not read yet, so an arm, a bend and a second form are poison.
+    #[test]
+    fn a_spheroids_curvature_is_poison() {
+        for (a, c) in SPHEROID_RADII {
+            let s = spheroid::<f64>(a, c);
+            let p = s.eval(0.7, 0.4);
+            assert!(curvature_lever_arm(&s, p).length().is_nan());
+            assert!(crate::uniform_curvature_arm(&s).length().is_nan());
+            assert!(min_radius_of_curvature(&s, p).is_nan());
+            for side in [SurfaceSide::Inner, SurfaceSide::Outer] {
+                assert!(min_radius_of_curvature_toward(&s, p, side).is_nan());
+            }
+            assert!(implicit_hessian_form(&s, p, s.deriv_u(0.7, 0.4)).is_nan());
+            assert!(implicit_max_normal_curvature(&s, p).is_nan());
+        }
+    }
+
     #[test]
     fn cone_residual_covers_both_nappes_and_apex() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
         };
         // Mirror nappe (v < 0) is on the locus too.
         let p = cone.eval(1.0, -0.75);
@@ -1386,6 +1888,42 @@ mod conic_tests {
     use core::f64::consts::TAU;
 
     use super::*;
+
+    /// **A needle's and a nearly flat cone's residual encloses to its
+    /// terms' own rounding at `Interval`.** A point stands `1e-3` of its
+    /// distance off a cone of slope `1e-9` and one of `1e9`, each stored
+    /// as a point, and the enclosure is a few ulps of the residual's
+    /// terms wide, `ρ·cos α` on the flat cone being a billionth of `ρ`.
+    ///
+    /// Mutant: `cos α` taken as the cosine of the slope's arctangent is
+    /// `1e-16` wide whatever its size, `1e-7` of itself on the flat cone.
+    #[test]
+    fn a_needles_and_a_flat_cones_residual_enclose_to_their_own_rounding() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        for (slope, height) in [(1e-9, 1e3), (1e9, 1e-6)] {
+            let rho = slope * height * (1.0 + 1e-3);
+            let cone = Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                slope: geom::ConeSlope::fixture(slope),
+            }
+            .fixture_at(geom_core::lift::Embed);
+            let at = Point3::new(rho, 0.0, height).map(Interval::from_f64);
+            let got = implicit_residual(&cone, at);
+            // Over the point's own terms, `ρ·cos α` and `|h|·sin α`.
+            let size = rho / slope.hypot(1.0);
+            let width = got.hi() - got.lo();
+            assert!(
+                width <= 16.0 * f64::EPSILON * size,
+                "slope {slope:e}: {got:?} is {width:e} wide over {size:e}"
+            );
+            let want = (rho - slope * height) / slope.hypot(1.0);
+            assert!(
+                (0.5 * (got.lo() + got.hi()) - want).abs() <= 16.0 * f64::EPSILON * size,
+                "slope {slope:e}: {got:?} against {want:e}"
+            );
+        }
+    }
 
     /// **The running residuals are the plain ones, bit for bit.** The
     /// the cone's
@@ -1447,11 +1985,12 @@ mod conic_tests {
         let c = Point3::new(0.3, -0.1, 0.4);
         let frame = geom::Frame::new(c, Vec3::new(0.2, 1.0, -0.3), Vec3::new(1.0, 0.0, 0.0));
         let ax = frame.axis();
-        let (apex, half) = (Point3::new(-0.2, 0.5, -1.0), 0.6);
+        let apex = Point3::new(-0.2, 0.5, -1.0);
+        let slope = geom::ConeSlope::fixture_half_angle(0.6);
         let surfaces = [
             Surface::Cone {
                 frame: frame.with_origin(apex),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope,
             },
             Surface::Sphere {
                 frame,
@@ -1473,7 +2012,7 @@ mod conic_tests {
                                 origin: apex,
                                 dir: geom::stated_direction(ax),
                             },
-                            half,
+                            slope,
                             t,
                         ),
                         Surface::Sphere { radius, .. } => {

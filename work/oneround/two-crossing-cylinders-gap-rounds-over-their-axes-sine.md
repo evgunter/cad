@@ -26,10 +26,28 @@ directions a diagonal apart, against the floor's 32.
 The ruled side's discriminant and slope (`RuledCylinders`) are read off
 the pose's gap. Their own chain from it holds the floor (at most 5 u·D),
 and the charge they carried was sized to the radii and the gap, not to the
-sine. No wrong side was seen: over about 1,300 poses at each of 1e-9, 1e-6
-and the least ε, sines down to 1e-6, the discriminant and slope at the
-pose's own numbers had none, and no section that moved when that charge
-went counts a component exact arithmetic does not.
+sine.
+
+**The pose's own decision answers on the wrong side** (the review of
+`oneround/world-differences`). Read against the stored walls at 1e-9,
+`CcDecision::CrossingNest` does so in 74 of 29,996 poses at an axes' sine
+of 1e-6, and in at least one at 1e-8, all inside the stored-extent bound;
+in none of 29,998 at a sine of 1e-2 or of 1e-4. The same 74 were wrong
+with the ruled side's charge in place. In one, the exact gap less the
+radii's difference is +220.17ε (80 digits), and it reads `Negative` at
+−286.5ε (`f64` bits):
+
+```
+r1 0x40ca62b9fa8a7cd8  r2 0x40ec41981b76a11a
+o1 [c1001e1eaa9912fc, 40fcd58e6e219d97, c0ec9b2013b038bf]
+u  [bfed805938318153, bfbdf0f63d144a12, 3fd7a2c0a5d23556]
+o2 [40c90598b91af360, 40fe46f41233e47e, c0f0a9bb143976b3]
+v  [bfed8058f4a00b1b, bfbdf106e1e53aa2, 3fd7a2c0a5d22859]
+```
+
+These carriers stand past the session box (origins at 1e5 m), so a
+finished body holds none like them, and no wrong section or body was
+shown. The search did not run at 1e-6 or at the least ε.
 
 ## What would close it
 

@@ -30,14 +30,15 @@ use profile::{Profile, ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::Body;
 
-/// `mesh::sizing`'s cone schedule, re-derived (both functions are
-/// private). Returns `(nu_raw, nv_old, hu)` where `nv_old` is the count
-/// the PRE-PR tree computed and PR 1507 no longer computes at
-/// `nu == 1`. `None` for `nv_old` means `ceil_count` would have
-/// REFUSED — at or above 2^24, or non-finite.
+/// The cone schedule of the tree PR 1507 reviewed, restated and not kept
+/// in step with `mesh::sizing`: the step is capped at `FRAC_PI_4`, which
+/// is not the kernel's cap. Returns `(nu_raw, nv_old, hu)` where
+/// `nv_old` is the count the PRE-PR tree computed and PR 1507 no longer
+/// computes at `nu == 1`. `None` for `nv_old` means `ceil_count` would
+/// have REFUSED — at or above 2^24, or non-finite.
 fn cone_schedule(delta: f64, rho_max: f64, uspan: f64, vspan: f64) -> (usize, Option<f64>, f64) {
     let ds = delta * 0.5;
-    let cap = core::f64::consts::FRAC_PI_4; // the reviewed tree's cap, not the kernel's today
+    let cap = core::f64::consts::FRAC_PI_4;
     let hu = if ds < rho_max {
         let h = 2.0 * (1.0 - ds / rho_max).acos();
         if h < cap { h } else { cap }
@@ -82,13 +83,10 @@ fn frustum_wedge(r0: f64, r1: f64, h: f64, theta: f64) -> Result<Body<f64>, Stri
 fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
     let mut out = Vec::new();
     for (_fk, _) in body.faces() {
-        if let Ok(&Surface::Cone {
-            frame, half_angle, ..
-        }) = body.face_surface(_fk)
-        {
+        if let Ok(&Surface::Cone { frame, slope, .. }) = body.face_surface(_fk) {
             let (apex, axis) = (frame.origin(), frame.axis());
             let _ = (apex, axis);
-            out.push((half_angle.get(), f64::NAN, f64::NAN));
+            out.push((slope.half_angle(), f64::NAN, f64::NAN));
         }
     }
     out

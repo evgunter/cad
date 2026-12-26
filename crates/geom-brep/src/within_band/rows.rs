@@ -7,7 +7,7 @@ use crate::within_band::WithinBandRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Dual64, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::{BandReading, read};
+use super::{BandReading, BandRefusal, read};
 use crate::AnalyticRung3Refusal;
 use crate::curve_face::{Pose, pose};
 use crate::curve_pair::Span;
@@ -82,11 +82,8 @@ fn what_within_bounds_is_a_distance() {
             "{what}: {bound} bounds {d}"
         );
     }
-    let half_angle = geom::HalfAngle::fixture(0.7);
-    for surface in [
-        Surface::Plane { frame },
-        Surface::Cone { frame, half_angle },
-    ] {
+    let slope = geom::ConeSlope::fixture_half_angle(0.7);
+    for surface in [Surface::Plane { frame }, Surface::Cone { frame, slope }] {
         assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
     }
 }
@@ -517,7 +514,6 @@ fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEncl
         p,
         s,
         crate::pcurve_cache::limb2_offset_sup(c, p, s, Limb2Locus::Carrier, band),
-        crate::edge_nurbs::line_plane_ends(c, p, s),
         band,
     )
 }
@@ -551,6 +547,48 @@ fn a_coaxial_circle_a_gap_off_its_torus_is_not_read_within() {
         assert!(
             !matches!(got, Ok(BandReading::Within { .. })),
             "the reader at {d:e}: {got:?}"
+        );
+    }
+}
+
+/// **A line above or below its plane over a box is not read within**: `h`
+/// off it, `h` over a box that ends at 0. The bound on its distance and
+/// its residual are readings of `|h|` and of `h`, which meet at 0 alone on
+/// one side. Red where a margin's bound is met with its identity's
+/// enclosure (`Decide::free_identity`).
+#[test]
+fn a_line_off_its_plane_over_a_box_ending_on_it_is_not_read_within() {
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget, SymRules};
+    type S = Sym<Interval>;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    for (lo, hi) in [(-1.0e-4, 0.0), (0.0, 1.0e-4)] {
+        let (got, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let k = S::from_f64;
+            let h = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(k(0.0), k(0.0), k(0.0)),
+                    Vec3::new(k(0.0), k(0.0), k(1.0)),
+                    Vec3::new(k(1.0), k(0.0), k(0.0)),
+                ),
+            };
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(k(0.0), k(0.0), h),
+                dir: geom_core::UnitVec3::exact_x(),
+            });
+            let span = (k(0.0), k(1.0));
+            crate::within_band::read(&line, span, &plane, Limb2Locus::Carrier, band)
+        });
+        assert!(
+            matches!(
+                got,
+                Err(BandRefusal::Limit(AnalyticRung3Refusal::Stalled { .. }))
+            ),
+            "{lo}..{hi}: {got:?}"
         );
     }
 }

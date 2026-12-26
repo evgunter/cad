@@ -7,7 +7,7 @@ opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-refs: [9001, world-difference-chains-exceed-the-admission-floor-at-the-diagonal]
+refs: [9001]
 closed: 2026-12-26
 branch: oneround/conic-root-slacks
 ---

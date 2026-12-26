@@ -37,9 +37,9 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
-    VarDecl,
     VarName,
     Pose2Def,
     PoseDef,
@@ -55,6 +55,7 @@ from pncad import (
     Via,
     circle,
     CapEnd,
+    End,
     band,
     band_rim,
     circle_split,
@@ -297,13 +298,12 @@ class TestHeatsinkFins(unittest.TestCase):
             )
         )
         fin = doc.insert(Node.extrude(profile, Formula.length_in(0.8125, m)))
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(doc.parse_formula("fins"))))
-        row = doc.insert(
-            Node.linear_pattern(
-                VarName("k"), fin, doc.space(fin), [("x", Formula.length_in(0.3125, m))]
-            )
+        row = doc.linear_pattern(
+            doc.parse_formula("fins"),
+            fin,
+            doc.space(fin),
+            [("x", Formula.length_in(0.3125, m))],
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(row)]))
         fins = doc.insert(Node.union(row), label="fins")
         return doc, row, fins
 
@@ -934,7 +934,7 @@ def prism_loft(doc, heights):
         (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in pts])), z)
         for pts, z in zip([PRISM_SQUARE, PRISM_TRAPEZOID, PRISM_SQUARE], heights, strict=True)
     ]
-    return doc.insert(Node.loft(*stacked(sections), Formula.count(2)))
+    return doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(2)))
 
 
 def stacked(sections):
@@ -983,7 +983,7 @@ class TestLoftPrism(unittest.TestCase):
             (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in PRISM_SQUARE])), z)
             for z in (0.0, 1.0, 2.0)
         ]
-        loft = doc.insert(Node.loft(*stacked(sections), Formula.count(3)))
+        loft = doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(3)))
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(loft)
         self.assertEqual(caught.exception.kind, "count_out_of_range")
@@ -1939,11 +1939,11 @@ class TestRocker(unittest.TestCase):
             Open.at((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(self.BLEND, Center(self.BOSS_C, ArcSweep.Ccw, (8.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
             .at((4.05 * m, 1.35 * m))
             .toward(-4.1, 0.3)
             .fillet_arc(self.BLEND, Center(self.HUB_C, ArcSweep.Ccw, (-2.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
             .at((3.0 * m, -1.75 * m))
             .toward(2.0, -0.5)
             .fillet(self.KNEE)
@@ -2075,7 +2075,7 @@ class TestRocker(unittest.TestCase):
         the seam sits on the keel, where `.to(Start)` retrims the entry
         anchor away."""
         self.assertEqual(self.outline().vertex_count, 12)
-        self.assertEqual(self.outline().step_count, 12)
+        self.assertEqual(self.outline().step_count, 14)
 
 
 class TestTable(unittest.TestCase):
@@ -2270,7 +2270,7 @@ class TestSDuct(unittest.TestCase):
     the S, at 13 stations, and its note derives the volume it approaches:
     A*L = (2h)^2 * 2R * pi/2, the section's centroid on a planar path
     and the section symmetric about it. The document sweeps along the S
-    itself, two `tangent_arc_to` legs, so that number is the body's
+    itself, two `arc_to(End(...))` legs, so that number is the body's
     exactly (Pappus, leg by leg)."""
 
     H: ClassVar[float] = 0.25
@@ -2285,9 +2285,9 @@ class TestSDuct(unittest.TestCase):
         s = (
             Open.at((0 * m, 0 * m))
             .angle(0 * deg)
-            .tangent_arc_to((r * m, r * m))
+            .arc_to(End((r * m, r * m)))
             .tangent()
-            .tangent_arc_to((2 * r * m, 2 * r * m))
+            .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
         duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
@@ -2314,14 +2314,14 @@ class TestKlein(unittest.TestCase):
 
     Both bodies are here. The scene's top loop is ONE `path_sweep` of
     an annulus along two tangent arcs; the document sweeps the same
-    annulus along a `Node.path` of two `tangent_arc_to` legs, so its
+    annulus along a `Node.path` of two `arc_to(End(...))` legs, so its
     walls are the same exact tori.
 
     The bulb is one FULL revolve of one meridian band, and that band
     is the reason this row is interesting: it walks the neck down,
     blends, flares, turns through the wide rim, comes back up the
     inner tube and closes — `.toward`/`.fillet`/`.to`/`.tangent`/
-    `.tangent_arc_to`/`.line` — and every one of those verbs is on the
+    `.arc_to(End(...))`/`.line` — and every one of those verbs is on the
     bound lattice, in an order the lattice admits.
 
     Oracle: the bulb carries no closed form, so this row asserts the
@@ -2374,13 +2374,13 @@ class TestKlein(unittest.TestCase):
             .toward(md["dir"][0], md["dir"][1])
             .to(p(md["g_in"]))
             .tangent()
-            .tangent_arc_to(p(md["h_from_in"]))
+            .arc_to(End(p(md["h_from_in"])))
             .tangent()
             .line((md["z_tube"] - md["rim_z"]) * m)
             .line_to((md["ri"] * m, md["z_tube"] * m))
             .line_to(p(md["h_from_out"]))
             .tangent()
-            .tangent_arc_to(p(md["g_out"]))
+            .arc_to(End(p(md["g_out"])))
             .tangent()
             .fillet((self.RF - half) * m)
             .toward(0.0, 1.0)
@@ -2408,8 +2408,8 @@ class TestKlein(unittest.TestCase):
         the bottle's axis on a 90 degree one bending right, each of
         radius RLOOP. `legs` is how many of the two to draw."""
         r = self.RLOOP
-        over = Open.at((0 * m, 0 * m)).angle(0 * deg).tangent_arc_to((-r * m, r * m))
-        return over.end() if legs == 1 else over.tangent().tangent_arc_to((-2 * r * m, 0 * m)).end()
+        over = Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((-r * m, r * m)))
+        return over.end() if legs == 1 else over.tangent().arc_to(End((-2 * r * m, 0 * m))).end()
 
     def loop(self, doc, legs=2):
         """The annulus swept along the spine. Heading `0` puts the
@@ -2939,7 +2939,7 @@ class TestTeapot(unittest.TestCase):
                 )
             )
         (first, _), then = profiles[0], profiles[1:]
-        return doc.insert(Node.loft(first, then, Formula.count(3)))
+        return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 
     def mouth_segment(self, ev, node, bands):
         """The mouth disc's index among the revolve's `Band` faces,
@@ -4552,20 +4552,16 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             doc.insert(Node.subtract(halves, other))
         self.assertEqual(caught.exception.variant, "ambiguous_output")
 
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(3)))
-        family = doc.insert(
-            Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
+        family = doc.linear_pattern(
+            3, box, doc.space(box), [("x", Formula.length_in(4, m))]
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
         self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 
         # The subtract of each member, `{k: row[k] - other}`, is
         # evaluated once per member and yielded beside the row...
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], other))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], other)))
         value = evaluate(doc).value(cut)
         self.assertEqual([at for at, _ in value.members()], [[0], [1], [2]])
 

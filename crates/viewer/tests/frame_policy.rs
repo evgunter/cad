@@ -1073,6 +1073,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         Node::Extrude {
             profile: healthy_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1083,6 +1084,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             profile: broken_profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1701,7 +1703,7 @@ fn a_badge_that_has_nothing_to_say_says_nothing() {
         "a store that keeps preferences says nothing about keeping them"
     );
     assert_eq!(
-        frame::profiles_badge(0),
+        frame::outlines_badge(0),
         None,
         "every committed profile drew, or there are none — the same zero"
     );
@@ -1784,18 +1786,18 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
 /// document's.** One and two are the two nouns; the subject is the
 /// document because no camera move brings an undrawable point back.
 #[test]
-fn the_profiles_badge_counts_what_it_could_not_draw() {
+fn the_outlines_badge_counts_what_it_could_not_draw() {
     for (undrawn, label) in [
         (
             1,
-            "profiles: 1 profile with a point the viewport cannot draw",
+            "outlines: 1 outline with a point the viewport cannot draw",
         ),
         (
             2,
-            "profiles: 2 profiles with a point the viewport cannot draw",
+            "outlines: 2 outlines with a point the viewport cannot draw",
         ),
     ] {
-        let badge = frame::profiles_badge(undrawn).expect("something went undrawn");
+        let badge = frame::outlines_badge(undrawn).expect("something went undrawn");
         assert_eq!(badge.label(), label);
         assert_eq!(badge.subject(), frame::Subject::Document);
         assert_eq!(
@@ -1862,13 +1864,13 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         );
     }
 
-    // What the census could not look at is counted by finding, and
+    // What the check could not look at is counted by finding, and
     // "clear" is never said beside it.
     for (quiet, label) in [
-        (0, "at rest: 2 finding(s) the census could not look at"),
+        (0, "at rest: 2 finding(s) the check could not look at"),
         (
             3,
-            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the census could not look at",
+            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the check could not look at",
         ),
     ] {
         let blind = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1876,11 +1878,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
             quiet,
             could_not_look: 2,
         }))
-        .expect("a finding the census could not look at badges");
+        .expect("a finding the check could not look at badges");
         assert_eq!(
             blind.tone(),
             frame::Tone::Advisory,
-            "what the census could not look at is a finding, not a failure"
+            "what the check could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1920,10 +1922,10 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
 }
 
 /// The checks badge is a BUTTON, and that is a decision rather than
-/// an accident (`crates/viewer/README.md`'s badge paragraph; no
-/// GUI-DESIGN clause rules it): a tooltip is the wrong home for text a reader needs to
-/// keep open while they act on it, because it is gone the moment the
-/// pointer moves toward the feature it names. A uniformity pass over
+/// an accident (`frame::Affordance::Opens` argues it; no GUI-DESIGN
+/// clause rules it): a tooltip is the wrong home for text a reader
+/// needs to keep open while they act on it, because it is gone the
+/// moment the pointer moves toward the feature it names. A uniformity pass over
 /// the family must not flatten it, so the value says so.
 #[test]
 fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
@@ -2747,6 +2749,7 @@ fn two_placements(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3739,6 +3742,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -4397,7 +4401,7 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),
         (
-            FormKind::EditProfile,
+            FormKind::EditSteps,
             "edit profile: the distance is not a number",
         ),
         (FormKind::Label, "label: the distance is not a number"),

@@ -146,11 +146,11 @@ it. Worst seen, in u·D, at 1e-9, 1e-6 and the least ε, by `geom_brep::admissio
 | site | worst | |
 |---|---|---|
 | `torus::sphere_gap` | 22.0 | charge gone |
-| the coaxial tube | 14.9 | charge gone; the pose reads its lengths as sizes, so past the range it refuses `TorusPoseRefusal::Size` |
-| `cones::against_sphere` (four reads) | 18.2 | charge gone |
+| the coaxial tube | 14.9 | charge gone; the pose reads its lengths as sizes, so past the range it refuses `TorusPoseRefusal::PastRange` |
+| `cones::against_sphere` (five decisions, of which `SphereBetweenNappes` reads the generator's stand-off that the row holds) | 18.2 | charge gone |
 | `cone_torus::apex_on_torus` | 20.4 | charge gone |
-| the circle's meridian deviation, by a meridian | 2.3 | charge gone |
-| `RuledCylinders`' discriminant and slope | 5.1 | charges gone |
+| the circle's meridian deviation, by a meridian (it divides by `R − r`, outside the README's form, so it is held on a drawn family) | 2.3 | charge gone |
+| `RuledCylinders`' discriminant and slope, from the gap on | 5.1 | charges gone |
 | `seg::segment_clear_of_circle` | 7.7 | charge gone |
 | `Window::along_b`'s skew | under 0.1 | charge gone; the parameter's `2ε·abs(m)` stays |
 | `solid_contain`'s torus root slack | 1,670 | kept |

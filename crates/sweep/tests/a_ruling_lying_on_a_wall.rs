@@ -53,16 +53,9 @@ fn rod_of(r: f64, z0: f64, len: f64) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the rod", rod, tol)
 }
 
@@ -317,10 +310,10 @@ fn a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on() {
                     // The span's door reads the lean in band, located at
                     // the edge and the wall; the shift, elsewhere.
                     let decision = match r {
-                        Err(BooleanError::CurvedPierceEscalated { decision, .. })
+                        Err(BooleanError::CurvedPierceEscalated { asked, .. })
                             if how == "leaned" =>
                         {
-                            decision
+                            asked.decision()
                         }
                         r => match r.as_ref().err().and_then(BooleanError::escalated) {
                             Some((decision, _)) => decision,
@@ -865,12 +858,12 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
             } else if k < 1.0 {
                 one_body(&label, op, res);
             } else if k < 10.0 {
-                let Err(BooleanError::CurvedPierceEscalated { decision, diag, .. }) = &res else {
+                let Err(BooleanError::CurvedPierceEscalated { asked, .. }) = &res else {
                     panic!("{label}: escalates, located: {res:?}");
                 };
-                assert_eq!(*decision, BooleanDecision::CurveMeeting, "{label}");
+                assert_eq!(asked.decision(), BooleanDecision::CurveMeeting, "{label}");
                 assert_eq!(
-                    diag.predicate,
+                    asked.predicate,
                     Some(geom::CarrierRead::Gap.erased()),
                     "{label}: on the end's reading"
                 );
@@ -882,12 +875,11 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
             } else {
                 let first = op.starts_with('t');
                 let meeting = |res: &Result<_, BooleanError>, predicate: geom_core::Predicate| {
-                    let Err(e @ BooleanError::CurvedPierceEscalated { decision, diag, .. }) = res
-                    else {
+                    let Err(e @ BooleanError::CurvedPierceEscalated { asked, .. }) = res else {
                         panic!("{label}: the meeting escalates, located: {res:?}");
                     };
-                    assert_eq!(*decision, BooleanDecision::CurveMeeting, "{label}");
-                    assert_eq!(diag.predicate, Some(predicate), "{label}");
+                    assert_eq!(asked.decision(), BooleanDecision::CurveMeeting, "{label}");
+                    assert_eq!(asked.predicate, Some(predicate), "{label}");
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     assert!(
                         text.contains("meets a curve of that face's boundary is undecided")

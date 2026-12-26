@@ -470,6 +470,7 @@ impl Poly {
 
 /// The term pairs past which [`Poly::mul`] sorts its products once
 /// rather than inserting each.
+// work-bound: unspendable — no loop: a larger product is sorted once, to the same form
 const SORTED_PRODUCT_PAIRS: usize = 1024;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in
@@ -890,9 +891,15 @@ fn divide_out(num: &Poly, k: &Poly, cx: Cx) -> Option<Poly> {
 
 impl Form {
     /// The one place a form with a value is assembled: `den` is the
-    /// expansion of `keys`.
+    /// expansion of `keys`. Every key is a monic, non-constant
+    /// polynomial ([`Key`]) to a positive power ([`Keys`]), so a constant
+    /// `den` is the empty product, one.
     fn held(num: Poly, keys: Keys, budget: SymBudget) -> Option<Self> {
         let den = expand(&keys, budget)?;
+        debug_assert!(
+            den.as_constant().is_none_or(|c| c == Rat::one()),
+            "a constant stands below the line"
+        );
         Some(Self {
             num,
             den,
@@ -1378,6 +1385,7 @@ std::thread_local! {
 }
 
 /// The entries [`SETTLE_GCDS`] holds before it is emptied.
+// work-bound: unspendable — no loop: the size of a memo, past which the same gcd is taken again
 const SETTLE_GCDS_CAP: usize = 1 << 14;
 
 /// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd reads

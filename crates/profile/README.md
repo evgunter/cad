@@ -204,6 +204,10 @@ The form is redundant, and its consistency is never trusted (below).
 its turn, levered by the shorter of its legs' arms, in one reading that
 the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
+*Not yet*: two lines are first asked for a shared carrier, over the
+leaving line alone, so beside a much shorter line the answer can depend
+on which way the loop is walked
+(`work/profile/two-lines-share-a-carrier-is-read-over-the-leaving-line.md`).
 
 - **An ellipse arc's arm is the semi-diameter conjugate to its end's**,
   bounded by its chord: the leg's speed at that end, which on a circle is
@@ -222,6 +226,18 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   every pair are neighbours, so that loop is also read across: a third
   corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
+- **A pair of segments is asked one question**, whether they meet anywhere
+  but at a corner they share (`Gate::SegmentsMeet`), and the record holds
+  that answer alone. Which reading settles it (their projections lie
+  apart, one stands to one side of the other, their carriers miss) turns
+  as two walls draw level, with nothing meeting. The readings that may
+  show a pair clear are asked first, and where they show nothing the pair is
+  read in full. Those that the full reading does not ask, the gap between two
+  projections and one segment's clearance of the other's whole carrier, are
+  each charged for their rounding. Whether two carriers miss is not: the full
+  reading asks the same margin and decides by it alike. A box that answers clear
+  does so for every member (`validate::judge_pair`). An undecided reading
+  that an arc's pair answers past stays beside the answer.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
