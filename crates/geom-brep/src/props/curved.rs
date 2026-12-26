@@ -50,6 +50,7 @@ use geom_core::NonzeroSign;
 mod spheroid;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 pub(super) use spheroid::mean_between as spheroid_mean_stretch;
+pub use spheroid::{reads_by_quadrature, spheroid_face_rounds};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.

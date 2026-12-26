@@ -38,6 +38,10 @@
 //! `u·a` and not to its own extent's rounding
 //! (`work/nearpoint/a-small-face-of-a-spheroid-rounds-its-offset-at-the-radius.md`).
 
+mod aslant;
+
+pub use aslant::{reads_by_quadrature, spheroid_face_rounds};
+
 use geom::{Circle, Curve3, SpheroidRadii};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Real, Sign, Size, UnitVec3, Vec3};
 
@@ -229,6 +233,13 @@ impl<T: Decide> Stretch<T> {
     /// A loop carried back ([`Self::edge`]), its closure decided in the
     /// spheroid's metres.
     fn edges(self, edges: &[LoopEdge<T>], band: Band) -> Result<Vec<LoopEdge<T>>, PropsError> {
+        self.closed(edges, band)?;
+        edges.iter().map(|e| self.edge(e, band)).collect()
+    }
+
+    /// Whether each edge ends where the next begins, in the spheroid's own
+    /// metres.
+    fn closed(self, edges: &[LoopEdge<T>], band: Band) -> Result<(), PropsError> {
         for (e, next) in edges.iter().zip(edges.iter().cycle().skip(1)) {
             require_on_loop(
                 SphereFaceRead::LoopClosed,
@@ -236,7 +247,7 @@ impl<T: Decide> Stretch<T> {
                 band,
             )?;
         }
-        edges.iter().map(|e| self.edge(e, band)).collect()
+        Ok(())
     }
 
     /// [`Self::carried`], a face of any other edge refused by its kind.
@@ -446,16 +457,14 @@ impl<T: Decide> OnSphere<T> {
         Ok(Some(ends))
     }
 
-    /// **The face's flux about the world origin and its area** (the module
-    /// docs), `loops` its own.
-    pub(super) fn measure(
+    /// The sphere's face that the loops bound.
+    fn region(
         &self,
-        loops: &[&[LoopEdge<T>]],
         sense: crate::FaceSense,
         band: Band,
-    ) -> Result<FaceContribution<T>, PropsError> {
+    ) -> Result<super::SphereRegion<T>, PropsError> {
         let by = self.by;
-        let region = sphere_region(
+        sphere_region(
             by.center,
             by.radius.get(),
             by.metre(),
@@ -466,7 +475,19 @@ impl<T: Decide> OnSphere<T> {
             None,
             sense,
             band,
-        )?;
+        )
+    }
+
+    /// **The face's flux about the world origin and its area** (the module
+    /// docs), `loops` its own.
+    pub(super) fn measure(
+        &self,
+        loops: &[&[LoopEdge<T>]],
+        sense: crate::FaceSense,
+        band: Band,
+    ) -> Result<FaceContribution<T>, PropsError> {
+        let by = self.by;
+        let region = self.region(sense, band)?;
         let b = iso_or_unbuilt(self.boundary(&self.loops.concat(), band))?;
         let rectangle = self.latitudes(&b, sense, band)?;
         // The face's width from below: its sphere face's, whose area
