@@ -298,6 +298,155 @@ fn a_wall_is_read_across_its_seam_where_its_rows_agree_to_the_band() {
     );
 }
 
+/// [`wall`] on uneven knots: `first` and `last` its spans on either side of
+/// the seam, the rest even between them. Its tangent turns nowhere at the
+/// seam, and it runs `last / first` times as fast in its parameter on one side
+/// as on the other.
+fn uneven(first: f64, last: f64) -> NurbsSurface<f64> {
+    let ring = ring();
+    let inner = f64::from(SIDES - 2);
+    let mut knots = vec![0.0, 0.0, 0.0, first];
+    knots.extend((1..SIDES - 2).map(|k| first + f64::from(k) * (1.0 - first - last) / inner));
+    knots.extend([1.0 - last, 1.0, 1.0, 1.0]);
+    let control = ring
+        .iter()
+        .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+        .collect();
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 2).unwrap(),
+        up(),
+        control,
+        vec![1.0; 2 * ring.len()],
+    )
+    .unwrap()
+}
+
+/// **A crossing beside a seam between uneven knot spans is one meeting**, on
+/// the seam and to either side of it, near and far: a box across such a
+/// seam is proved while its narrowings each take a small part of it.
+#[test]
+fn a_crossing_beside_a_seam_between_uneven_knot_spans_is_one_meeting() {
+    let e = band().zero();
+    let mut bad = Vec::new();
+    for (first, last) in [(0.01, 0.1), (0.1, 0.01), (0.004, 0.12), (0.001, 0.1)] {
+        let chart = uneven(first, last);
+        for off in [0.0, 0.3, 3.0, 30.0, 300.0, 1e3, 1e4, 1e5] {
+            for off in [off, -off] {
+                let l = Curve3::Line(geom::Line {
+                    origin: Point3::new(0.6, off * e, 0.3),
+                    dir: geom::stated_direction(Vec3::unit_x()),
+                });
+                let got = read(&l, (0.0, 1.0), &chart);
+                if !matches!(got.as_deref(), Ok([_])) {
+                    bad.push(format!("spans {first}, {last}, {off} zeros off: {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// **A shallow crossing beside the seam is one meeting**: a line at three
+/// milliradians to a wall flat at its seam, `1e-4` beside it.
+#[test]
+fn a_shallow_crossing_beside_the_seam_is_one_meeting() {
+    let chart = raised(&ring_flat_at_its_seam(), Vec3::zero(), 1.0);
+    let l = Curve3::Line(geom::Line {
+        origin: Point3::new(0.998_890_001_664_999_3, -0.370_038_335_001_248_7, 0.4),
+        dir: geom::stated_direction(Vec3::new(
+            0.002_999_995_500_002_025,
+            0.999_995_500_003_375,
+            0.0,
+        )),
+    });
+    one(
+        &read(&l, (0.0, 1.0), &chart),
+        &chart,
+        "1e-4 beside the seam at 3 mrad",
+    );
+}
+
+/// **A shallow crossing where the two rows overlap is one meeting**, the
+/// last row up to nine tenths of the band's zero inside the first, so that
+/// the line meets the chart's own two ends twice.
+#[test]
+fn a_shallow_crossing_where_the_rows_overlap_is_one_meeting() {
+    let e = band().zero();
+    for by in [-0.5, -0.9] {
+        let chart = raised(&ring_flat_at_its_seam(), Vec3::unit_x() * (by * e), 1.0);
+        for (angle, rise) in [(0.02_f64, 0.4), (0.1, 150.0), (0.6, 150.0)] {
+            for back in [false, true] {
+                let dir = Vec3::new(angle.sin(), angle.cos(), rise).normalize();
+                let through = Point3::new(1.0, 10.0 * e, 0.4);
+                let (origin, dir) = if back {
+                    (through + dir * 0.63, -dir)
+                } else {
+                    (through - dir * 0.37, dir)
+                };
+                let l = Curve3::Line(geom::Line {
+                    origin,
+                    dir: geom::stated_direction(dir),
+                });
+                one(
+                    &read(&l, (0.0, 1.0), &chart),
+                    &chart,
+                    &format!("gap {by}, angle {angle}, rise {rise}, back {back}"),
+                );
+            }
+        }
+    }
+}
+
+/// **A block goes past a seam as far as the block across it runs and stops
+/// short of the next crease**, so that no box grown in it holds one.
+#[test]
+fn a_block_past_the_seam_stops_short_of_the_next_crease() {
+    let turns = super::Turns([Some((0.0, 1.0)), None]);
+    let (us, vs) = ([0.0, 0.25, 0.75, 1.0], [0.0, 1.0]);
+    let block = |u| super::Cell([(0.0, 1.0), u, (0.0, 1.0)]);
+    let past = |u| turns.past_the_seams(block(u), [&us, &vs]).0;
+    let [_, low, v] = past((0.0, 0.24));
+    assert!(-0.25 < low.0 && low.0 < -0.2499 && low.1 == 0.24, "{low:?}");
+    assert_eq!(v, (0.0, 1.0), "an open channel's block ends at its side");
+    let [_, high, _] = past((0.76, 1.0));
+    assert!(
+        1.2499 < high.1 && high.1 < 1.25 && high.0 == 0.76,
+        "{high:?}"
+    );
+    let [_, middle, _] = past((0.26, 0.74));
+    assert_eq!(middle, (0.26, 0.74), "a block off the seam stays");
+}
+
+/// **A chart point is stored in the half-open domain**: the domain's high
+/// end is its low one.
+#[test]
+fn a_point_at_the_domains_high_end_is_its_low_end() {
+    let turns = super::Turns([Some((0.0, 1.0)), None]);
+    assert_eq!([0.0, 0.5, 1.0].map(|x| turns.home(0, x)), [0.0, 0.5, 0.0]);
+    assert_eq!([1.25, -0.25].map(|x| turns.home(0, x)), [0.25, 0.75]);
+    assert_eq!(turns.home(1, 1.0), 1.0, "an open channel's end is its own");
+}
+
+/// **An end's box holds what lies in it a period over**: a box proved from
+/// the other side of the seam names the same solution.
+#[test]
+fn an_ends_box_holds_its_copies_a_period_over() {
+    let turns = super::Turns([Some((0.0, 1.0)), None]);
+    let cell = |u| super::Cell([(0.4, 0.5), u, (0.2, 0.3)]);
+    let end = [cell((0.99, 1.01))];
+    for u in [(0.995, 1.005), (-0.005, 0.005), (0.0, 0.005)] {
+        assert!(super::an_ends(&end, cell(u), turns), "{u:?}");
+        assert!(super::held(&[], &end, cell(u), turns), "{u:?}");
+    }
+    for u in [(0.0, 0.02), (0.5, 0.505)] {
+        assert!(!super::an_ends(&end, cell(u), turns), "{u:?}");
+    }
+    assert!(
+        !super::an_ends(&end, cell((-0.005, 0.005)), super::Turns([None; 2])),
+        "an open wall has no copies"
+    );
+}
+
 /// **A wall's seam does not make a tangent pass a crossing**: a line that
 /// touches the wall on its seam refuses, as one touching it elsewhere.
 #[test]
@@ -329,7 +478,10 @@ fn a_box_across_the_seam_holds_every_partial_on_both_sides() {
         .concat()
     {
         let chart = raised(&ring, gap, 1.0);
-        let wall = ClosedIn::of(&chart, band()).closed(&chart).unwrap();
+        let wall = ClosedIn::of(&chart, band())
+            .closed(&chart)
+            .unwrap()
+            .unwrap();
         let curve = outward(0, 0.0, 0.0);
         let carrier = super::SpanCarrier::of(&curve);
         let pair = super::Pair {

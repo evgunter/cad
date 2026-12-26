@@ -38,7 +38,7 @@ The final state is that the trim's point reader lives at the crate root, the doo
 ## Rows that read this code today
 
 - SPLICE: `work/splice/a-spline-faces-trim-reads-nothing-at-a-closed-seam-or-a-pole` names `Trim::exits_clear` and `Trim::read_window`.
-- SPLICE: `work/splice/the-spline-chart-cell-walk-is-written-twice` (the cells), `work/splice/the-spline-face-floors-read-charge-is-wider-than-its-read`, `work/splice/a-meeting-on-a-closed-charts-seam-is-not-isolated`, `work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot` and `work/splice/an-end-on-a-spline-face-is-placed-in-space-not-on-its-sheet` all read `spline_region`'s readings.
+- SPLICE: `work/splice/the-spline-chart-cell-walk-is-written-twice` (the cells), `work/splice/the-spline-face-floors-read-charge-is-wider-than-its-read`, `work/splice/a-meeting-on-an-open-spline-charts-edge-is-not-isolated`, `work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot` and `work/splice/an-end-on-a-spline-face-is-placed-in-space-not-on-its-sheet` all read `spline_region`'s readings.
 - PCERT: `work/pcert/the-projected-frame-box-reads-an-uncharged-f64-restriction` cites the module.
 - ONEDOOR: `work/onedoor/chord-joins-ring-side-reads-the-splitting-engines-loop-containment` cites the module.
 

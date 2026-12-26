@@ -1,5 +1,5 @@
 ---
-id: a-meeting-on-a-closed-charts-seam-is-not-isolated
+id: a-meeting-on-an-open-spline-charts-edge-is-not-isolated
 kind: issue
 title: The spline-face arm isolates no meeting on an open chart's domain edge, so a span crossing there refuses
 status: open

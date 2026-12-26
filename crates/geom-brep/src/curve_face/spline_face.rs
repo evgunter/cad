@@ -80,7 +80,8 @@
 //!   proof gives and by no distance; its chart point is stored in the
 //!   half-open domain ([`Turns::home`]).
 //! - **The sector at an end.** An end whose foot lies on an edge of the
-//!   chart's domain, the face's rim, is read first by its departure
+//!   chart's domain, the face's rim or a closed chart's seam, is read
+//!   first by its departure
 //!   ([`Pair::sector`]): the span's tangent over a window leaving the
 //!   end, against the chart's partials over a window inside that edge,
 //!   along the rim and across it. Where the span leaves on the far side
@@ -228,20 +229,40 @@ const SECTOR_REACHES: [f64; 4] = [1.0 / 8.0, 1.0 / 64.0, 1.0 / 512.0, 1.0 / 4096
 /// isolating box (`4096·|Y|·escalate` at most), never a decision.
 const GROWTH: [f64; 5] = [4096.0, 512.0, 64.0, 8.0, 1.0];
 
-/// The most times a meeting's box is narrowed by the operator: each
-/// narrowing at least halves a box the operator contracts, so 64 reach
-/// `f64` resolution from any box; a narrowing that stops sooner leaves a
-/// wider box holding the same one solution.
+/// The most times a meeting's box is narrowed by the operator before it is
+/// narrowed by its parts ([`Pair::narrow`]). A narrowing that at least halves
+/// the box reaches `f64` resolution in 64; a box that is not halved is still
+/// proved to hold one solution, and is cut instead.
 ///
 /// The crossing's stored parameter is read off the box it reached.
 // work-bound: construction — the crossing's stored parameter is read off the box reached
 const NARROWINGS: u32 = 64;
+
+/// The most rounds a proved box is narrowed by its parts
+/// ([`Pair::narrow_by_parts`]): each halves every part along its longest
+/// coordinate, so 64 for each of the three reach `f64` resolution.
+///
+/// The crossing's stored parameter is read off the box it reached.
+// work-bound: construction — the crossing's stored parameter is read off the box reached
+const HALVINGS: u32 = 3 * NARROWINGS;
+
+/// The most parts a proved box is held in: more, and it is left as wide as
+/// its parts, and refuses where its middle is off the chart.
+///
+/// The crossing's stored parameter is read off the box it reached.
+// work-bound: construction — the crossing's stored parameter is read off the box reached
+const PARTS: usize = 512;
 
 /// How far a box at the floor is grown, in its own sides, for the test
 /// to reach a meeting beside it: the one growth (by its sides) every box
 /// gets, and at the floor four times them, a work bound with no answer
 /// but a refusal resting on it.
 const FLOOR_REACHES: [f64; 2] = [1.0, 4.0];
+
+/// [`FLOOR_REACHES`] for a box across a closed wall's seam. Where the wall
+/// runs `r` times as fast in its parameter on one side as on the other, the
+/// test holds on a box some `r` times as wide as the one a meeting is in.
+const SEAM_REACHES: [f64; 4] = [1.0, 4.0, 16.0, 64.0];
 
 /// A box of the state, `[lo, hi]` per coordinate: `t`, `u`, `v`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -258,6 +279,18 @@ impl Cell {
 
     fn within(self, o: Self) -> bool {
         (0..3).all(|k| o.0[k].0 <= self.0[k].0 && self.0[k].1 <= o.0[k].1)
+    }
+
+    /// The box round both.
+    fn round(self, o: Self) -> Self {
+        Self(core::array::from_fn(|k| {
+            (self.0[k].0.min(o.0[k].0), self.0[k].1.max(o.0[k].1))
+        }))
+    }
+
+    /// Whether no side of it has an `f64` strictly inside.
+    fn is_a_point(self) -> bool {
+        self.0.iter().all(|s| s.1 <= s.0.next_up())
     }
 
     fn strictly_within(self, o: Self) -> bool {
@@ -330,6 +363,32 @@ impl Turns {
             && (0..2).all(|k| self.copies(k, x.0[k + 1]).any(|s| inside(s, by.0[k + 1])))
     }
 
+    /// `x` cut at the seams it crosses.
+    fn sides(self, x: Cell) -> Vec<Cell> {
+        let mut out = vec![x];
+        for k in 0..2 {
+            let Some((lo, hi)) = self.0[k] else {
+                continue;
+            };
+            for seam in [lo, hi] {
+                out = out
+                    .into_iter()
+                    .flat_map(|c| {
+                        let (a, b) = c.0[k + 1];
+                        if !(a < seam && seam < b) {
+                            return vec![c];
+                        }
+                        let (mut below, mut above) = (c, c);
+                        below.0[k + 1].1 = seam;
+                        above.0[k + 1].0 = seam;
+                        vec![below, above]
+                    })
+                    .collect();
+            }
+        }
+        out
+    }
+
     /// The chart point `x` of channel `k` taken into its half-open domain.
     fn home(self, k: usize, x: f64) -> f64 {
         match self.0[k] {
@@ -377,13 +436,21 @@ struct Cover<'a, T: CertifiedBounds> {
 impl<T: CertifiedBounds> Cover<'_, T> {
     /// The hull of `read` over the parts of `w` in the domain, each moved
     /// there by its whole periods. `w` reaches no more than one period
-    /// past the domain ([`Turns::past_the_seams`]).
+    /// past the domain ([`Turns::past_the_seams`]). A side that ends at a
+    /// seam is read on its own side of it alone: a window with length does
+    /// not take in the line where the next one starts.
     fn over(&self, w: UvWindow, read: impl Fn(UvWindow) -> Box3) -> Box3 {
         let parts = |k: usize, s: (f64, f64)| -> Vec<(f64, f64)> {
             let (lo, hi) = self.domain[k];
             self.turns
                 .copies(k, s)
-                .filter(|s| s.1 >= lo && s.0 <= hi)
+                .filter(|s| {
+                    if s.0 < s.1 {
+                        s.1 > lo && s.0 < hi
+                    } else {
+                        s.1 >= lo && s.0 <= hi
+                    }
+                })
                 .map(|s| (s.0.max(lo), s.1.min(hi)))
                 .collect()
         };
@@ -404,9 +471,11 @@ fn nowhere() -> Box3 {
 }
 
 /// **The channels a wall closes in**, `u` then `v`: its net closes there
-/// at the band ([`spline_net_closes`], the rule the chart's periods are
-/// read by), and its two boundary rows carry the same weights, so that
-/// rows on one another are one curve.
+/// at the band ([`spline_net_closes`]), and its two boundary rows carry the
+/// same weights. The net's rows bound the wall's two ends only so: points on
+/// one another under other weights are the same curve at another speed, or
+/// another curve, and a wall that closes that way is read as open, where a
+/// crossing at its seam refuses.
 #[derive(Clone, Copy, Debug)]
 pub struct ClosedIn([bool; 2]);
 
@@ -429,9 +498,16 @@ impl ClosedIn {
 
     /// `chart` with its last row put on its first in each closed channel:
     /// `None` where no channel closes.
-    fn closed<T: CertifiedBounds>(self, chart: &NurbsSurface<T>) -> Option<NurbsSurface<T>> {
+    ///
+    /// # Errors
+    ///
+    /// [`SplineFaceRefusal::Unread`] where the net so changed is refused.
+    fn closed<T: CertifiedBounds>(
+        self,
+        chart: &NurbsSurface<T>,
+    ) -> Result<Option<NurbsSurface<T>>, SplineFaceRefusal> {
         if self.0 == [false; 2] {
-            return None;
+            return Ok(None);
         }
         let mut control = chart.control().to_vec();
         for (channel, closed) in [ChartAxis::U, ChartAxis::V].into_iter().zip(self.0) {
@@ -447,7 +523,8 @@ impl ClosedIn {
             control,
             chart.weights().to_vec(),
         )
-        .ok()
+        .map(Some)
+        .map_err(|_| SplineFaceRefusal::Unread("the chart closed on its seam forms no net"))
     }
 }
 
@@ -755,7 +832,9 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     }
 
     /// The meeting in `x`, which the test proved there, narrowed: met with
-    /// its image until the meet stops shrinking.
+    /// its image until the meet stops shrinking, and by its parts where that
+    /// is slow, as on a box whose partials spread wide, or across a seam the
+    /// wall runs at two speeds beside.
     fn narrow(&self, mut x: Cell) -> Cell {
         for _ in 0..NARROWINGS {
             let Some(next) =
@@ -768,7 +847,54 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             }
             x = next;
         }
-        x
+        self.narrow_by_parts(x)
+    }
+
+    /// **The one solution in `x` narrowed by the parts that can hold it**:
+    /// `x` cut at the wall's seams, so that each part's partials are one
+    /// side's, then every part met with its own image and halved, round after
+    /// round. A part whose image misses it holds no solution and goes; what
+    /// stays holds the one `x` was proved to have, and the box handed back is
+    /// round all of it.
+    fn narrow_by_parts(&self, x: Cell) -> Cell {
+        let mut parts = match &self.cover {
+            Some(cover) => cover.turns.sides(x),
+            None => vec![x],
+        };
+        let mut held = x;
+        for _ in 0..HALVINGS {
+            parts.retain_mut(|p| {
+                match image(p.0, self.at(p.mid()), &self.jacobian(*p)) {
+                    Some(k) => match Cell(k).meet(*p) {
+                        Some(met) => {
+                            *p = met;
+                            true
+                        }
+                        None => false,
+                    },
+                    // Nothing read over it: it may hold the solution.
+                    None => true,
+                }
+            });
+            let Some(all) = parts.iter().copied().reduce(Cell::round) else {
+                return held;
+            };
+            held = all;
+            if parts.len() > PARTS || parts.iter().all(|p| p.is_a_point()) {
+                return held;
+            }
+            parts = parts
+                .into_iter()
+                .flat_map(|p| {
+                    if p.is_a_point() {
+                        vec![p]
+                    } else {
+                        p.halves(self.widest(p).0).to_vec()
+                    }
+                })
+                .collect();
+        }
+        held
     }
 
     /// The largest box round the meeting `root` inside `block` on which
@@ -1228,7 +1354,7 @@ pub fn isolate<T: CertifiedBounds>(
     };
     // The same pair across the seams of a closed wall.
     let turns = Turns([closed.0[0].then_some(du), closed.0[1].then_some(dv)]);
-    let wall = closed.closed(chart);
+    let wall = closed.closed(chart)?;
     let across = match &wall {
         Some(wall) => {
             let boxes = NurbsBoxes::new(wall);
@@ -1362,7 +1488,7 @@ pub fn isolate<T: CertifiedBounds>(
         if clear.prunes(SizedPass::Positive).is_some() {
             return Step::Settled;
         }
-        // A box touching a crease carries no proof, so it is cut on to the
+        // A box touching an interior crease carries no proof, so it is cut on to the
         // escalation length, where its carrier is decided past the band of
         // the crease or refuses.
         let creased = cut_lines.touch(x, block);
@@ -1376,26 +1502,32 @@ pub fn isolate<T: CertifiedBounds>(
         } else {
             &FLOOR_REACHES[..1]
         };
-        // No box touching a crease carries a proof (the crease rule): a
-        // grown box stays inside the block's crease sides.
-        let proof_block = cut_lines.inside(block);
+        // No box touching an interior crease carries a proof (the crease
+        // rule): the block a box is grown in stops an `f64` short of each. A
+        // seam is no such line, and a box across it holds both sides'
+        // partials ([`Cover`]).
+        let inner = cut_lines.inside(block);
         let grown = reaches.iter().filter_map(|&by| {
-            let g = x.grown(by, proof_block);
-            (g.within(proof_block) && !cut_lines.touch(g, block)).then_some(g)
+            let g = x.grown(by, inner);
+            g.within(inner).then_some(g)
         });
         // And then across a closed wall's seam, where the growth meets one.
-        let seam_block = turns.past_the_seams(proof_block, [&us, &vs]);
+        let seam_block = turns.past_the_seams(inner, [&us, &vs]);
+        let seam_reaches: &[f64] = if at_floor {
+            &SEAM_REACHES
+        } else {
+            &SEAM_REACHES[..1]
+        };
         let straddling = across.iter().flat_map(|(across, ends)| {
-            reaches.iter().filter_map(move |&by| {
+            seam_reaches.iter().filter_map(move |&by| {
                 let g = x.grown(by, seam_block);
-                (!g.within(proof_block) && g.within(seam_block) && !cut_lines.touch(g, block))
-                    .then_some((g, across, ends, seam_block))
+                (!g.within(inner) && g.within(seam_block)).then_some((g, across, ends, seam_block))
             })
         });
         let mut proof = None;
         let inside = (!creased).then_some(x).into_iter().chain(grown);
-        let inside = inside.map(|g| (g, &pair, &end_states, proof_block));
-        for (g, pair, end_states, proof_block) in inside.chain(straddling) {
+        let inside = inside.map(|g| (g, &pair, &end_states, inner));
+        for (g, pair, end_states, within) in inside.chain(straddling) {
             let (jg, fg) = if g == x {
                 (jac, fm)
             } else {
@@ -1414,9 +1546,7 @@ pub fn isolate<T: CertifiedBounds>(
                     return Step::Settled;
                 }
             }
-            proof = pair
-                .krawczyk_with(g, &jg, fg)
-                .map(|k| (g, k, pair, proof_block));
+            proof = pair.krawczyk_with(g, &jg, fg).map(|k| (g, k, pair, within));
             if proof.is_some() {
                 break;
             }
@@ -1424,21 +1554,20 @@ pub fn isolate<T: CertifiedBounds>(
         // A box the test proves holds one solution; one whose narrowed box
         // lies in a box already proved is that meeting's, the solution
         // there being the only one.
-        if let Some((proved, k, pair, proof_block)) = proof {
-            let root = pair.narrow(k);
+        if let Some((proved, k, by, within)) = proof {
+            let root = by.narrow(k);
             let same = |f: &&mut Found| f.holds(root, turns);
             match found.iter_mut().find(same) {
                 Some(f) => f.isolating.push(proved),
                 // The one solution in an end's box is the end's.
-                None if ends.iter().any(|e| turns.covers(*e, root)) => ends.push(proved),
+                None if an_ends(&ends, root, turns) => ends.push(proved),
                 None => {
                     let mut isolating = vec![proved];
-                    isolating.extend(pair.grown(root, proved, proof_block, band));
+                    isolating.extend(by.grown(root, proved, within, band));
                     // Proved beside a seam from one side, it is grown across
                     // it too, so that it holds what the other side proves of
                     // it where the rows overlap.
-                    if let Some((across, _)) = across.as_ref().filter(|_| proof_block != seam_block)
-                    {
+                    if let Some((across, _)) = across.as_ref().filter(|_| within != seam_block) {
                         isolating.extend(across.grown(root, proved, seam_block, band));
                     }
                     found.push(Found { root, isolating });
@@ -1574,7 +1703,12 @@ impl Cuts<'_> {
 
 /// Whether a meeting or an end accounts for `x`.
 fn held(found: &[Found], ends: &[Cell], x: Cell, turns: Turns) -> bool {
-    found.iter().any(|f| f.holds(x, turns)) || ends.iter().any(|e| turns.covers(*e, x))
+    found.iter().any(|f| f.holds(x, turns)) || an_ends(ends, x, turns)
+}
+
+/// Whether an end's box holds `x`.
+fn an_ends(ends: &[Cell], x: Cell, turns: Turns) -> bool {
+    ends.iter().any(|e| turns.covers(*e, x))
 }
 
 /// A meeting's box that does not hold its own middle: the walk's fault.
