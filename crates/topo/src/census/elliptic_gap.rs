@@ -67,6 +67,7 @@ geom_core::decisions! {
 /// The most pieces of one turn read for one pair. A gap `g` beside a wall
 /// that bends to the radius `ρ` is seen from pieces of about `√(g/ρ)`, and
 /// only the pieces beside it are cut so fine.
+// work-bound: cap — the pair is not shown apart, and the census reads it as it does any other left open
 const TURN: Cap = Cap::new(
     &Counted {
         name: "turn_about_an_elliptic_wall",
@@ -78,6 +79,7 @@ const TURN: Cap = Cap::new(
 /// The most times a slab is halved. A pair that meets has a slab that no
 /// halving parts, and is left at the first one this deep, so what it costs is
 /// this many slabs and their neighbours, and not all of them.
+// work-bound: cap — the slab parts nothing, and the pair is not shown apart
 const HALVINGS: Cap = Cap::new(
     &Counted {
         name: "halvings_across_an_elliptic_wall",
@@ -87,6 +89,7 @@ const HALVINGS: Cap = Cap::new(
 );
 
 /// The most slabs one pair is cut into along one axis.
+// work-bound: cap — the pair is not shown apart
 const SLABS: Cap = Cap::new(
     &Counted {
         name: "slabs_across_an_elliptic_wall",

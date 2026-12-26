@@ -27,6 +27,7 @@ use geom_core::Real;
 /// each other, and before that takes the square root of their ratio, so
 /// this closes the bracket past an `f64`'s digits for semi-axes in any
 /// ratio a session box holds.
+// work-bound: unspendable — every step is taken, and how wide the integral's bracket is turns on how many
 const STEPS: usize = 24;
 
 /// One duplication step's `λ` from the arguments' square roots.

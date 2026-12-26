@@ -6869,8 +6869,8 @@ impl BooleanError {
             // edge that met it.
             Self::CurvedBooleanUnsupported { kind, .. } => write!(
                 f,
-                "the Boolean cannot yet work out where one solid's {} face meets the \
-                 face of the other solid it runs into: that pairing of faces is not \
+                "the Boolean cannot yet work out where one solid's {} face meets a face of the \
+                 other solid: that pairing of faces is not \
                  supported yet. {}",
                 kind.word(),
                 meeting_recourse(kind.word()),

@@ -15,8 +15,8 @@ use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, Coord, Dimension, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula, FreeValue,
     FreeVar, LoopProgram, Node, NodeErrorKind, Operand, Placed, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Seeding, SketchAxis, SlotId, TargetAxis, VarDecl, VarId, VarName, all_edges,
-    all_faces, all_vertices, extrude_translation, vertex_position,
+    RecipeNodeId, Seeding, SketchAxis, SlotId, StableName, TargetAxis, VarDecl, VarId, VarName,
+    all_edges, all_faces, all_vertices, extrude_translation, vertex_position,
 };
 use geom_core::{Dual64, Tol};
 
@@ -258,7 +258,11 @@ fn a_disc_slides_at_any_slide_and_no_slide_is_a_depth() {
         let (doc, node) = slid_disc(distance, slide);
         let ev = eval(&doc);
         assert!(ev.node_error(node).is_none(), "{distance} by {slide:?}");
-        (all_faces(&ev, node), all_edges(&ev, node))
+        // The node's own name is of what was written, its slide too.
+        let paths = |names: Vec<StableName>| -> Vec<_> {
+            names.iter().map(|n| (n.kind, n.path.clone())).collect()
+        };
+        (paths(all_faces(&ev, node)), paths(all_edges(&ev, node)))
     };
     let in_band = 3.0 * Tol::witness().eps();
     for distance in [1.0, -1.0] {
