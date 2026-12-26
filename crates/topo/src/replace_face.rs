@@ -225,7 +225,7 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported, decide_whether_negative};
+use geom_core::k_stats::{decide, decide_bound, decide_reported};
 use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
@@ -4999,21 +4999,17 @@ fn within_eps_along<T: Decide>(
         source
     };
     let margin = gap_within_eps_margin(gap, tol);
-    // With no reach, or a margin that is no finite number, the one reading
-    // is the ladder's funnel's, which keeps a margin it cannot read rather
-    // than decide it maximally past.
-    let along = match along {
-        Some(along) if geom_core::is_finite_length(margin.value()) => along,
-        _ => {
-            return decided(ReplaceFaceRead::VertexAgreement, margin, band)
-                .map(|d| !past_eps(&d))
-                .map_err(source);
-        }
-    };
-    // `ε − gap` is negative where the gap is past ε, and it is never past ε
-    // itself, so whether it is negative is the whole question.
-    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
-        .map(|past| !past)
+    let row = ReplaceFaceRead::VertexAgreement;
+    // A margin that is no finite number is the ladder's funnel's, which keeps
+    // one that it cannot read rather than decide it maximally past.
+    if !geom_core::is_finite_length(margin.value()) {
+        return decided(row, margin, band)
+            .map(|d| !past_eps(&d))
+            .map_err(source);
+    }
+    // A claim that the gap keeps to ε: `ε − gap`, negative past it.
+    decide_bound(row, margin.either_way(along), band)
+        .map(|kept| kept == geom_core::k_stats::Kept::Holds)
         .map_err(Escalation::erased)
 }
 

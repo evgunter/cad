@@ -40,7 +40,7 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::k_stats::decide_whether_positive;
+use geom_core::k_stats::{Kept, decide_bound};
 use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
@@ -1445,12 +1445,15 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         };
         let image = image.map(Reach::of);
         let row = geom_core::Handed(end.row);
-        let short = end.place - s;
-        // At an open end `Zero` and `Negative` answer alike, off the leg.
+        // At an open end `Zero` and `Negative` answer alike, off the leg: a
+        // claim that the place is at the end or past it.
         if end.open {
-            return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
+            let past = Margin::of(s - end.place).either_way(image);
+            return decide_bound(row, past, band)
+                .map(|kept| kept == Kept::Fails)
+                .map_err(in_band);
         }
-        match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
+        match decide_reaching_signed(row, end.place - s, image, band).map_err(in_band)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero => Err(RayFault::Graze),

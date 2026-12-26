@@ -184,11 +184,10 @@ every such reading takes. It is a bound, so only a margin's term reads its
 number. A place with no other candidate has none, which is not a reach of
 zero: over a bound no margin is proved zero. It may shrink with the box, so
 a refusal under it is final only where the reading alone is undecided. A
-reading over a reach is one decision over both its ends: `Margin::within` and
-`either_way` for a sign, which is undecided alone on either side of the band;
-`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
-against the rest, which is so on that sign's side only. Those two leave the
-answer on the record and not the sign.
+reading over a reach is one decision over both its ends (`Margin::within`,
+`either_way`), whatever is asked: a sign, which is open alone on either side of
+the band, or a claim (`k_stats::decide_bound`), which is so only past its
+bound.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form

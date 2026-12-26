@@ -60,3 +60,24 @@ final:
   `less_unsettled`.
 
 The first bound that shrinks and has to end a leaf brings its type with it.
+
+**The five points taken with it.** The pair of doors that PR 11211 made was a
+second spelling of a claim, `k_stats::decide_bound` (DESIGN
+`[verdicts.bound]`): a gap keeps to ε, a landing is at a leg's end or past it.
+The pair is gone.
+
+- `decide_bound` reads any margin, one over a reach among them, and leaves its
+  answer as its verdict. Two questions of one sign keep their own door:
+  `decide_past` has no side that is open, its one line being the band's
+  escalation, and `decide_miss` reads a floor, which says "not shown" and never
+  "zero".
+- `TwoEnds::reaching` is the one body over a reach, and finality is said there,
+  of whatever the margin is read against.
+- No name of a door is a word apart from another's.
+- `Margin::within` and `either_way` take the absent reach too, and read the
+  length as itself.
+- `Decided` is what the classifier decided, and the claim's answer is `Kept`.
+
+`census::enclosure_reading` stays: its two ends are in `T`, which no margin
+holds. What it leaves on the record is
+[a row of its own](a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).

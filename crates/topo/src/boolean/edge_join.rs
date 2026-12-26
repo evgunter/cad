@@ -1288,7 +1288,7 @@ fn past<T: Decide>(
         return Ok(order == Sign::Positive);
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
-    let arc = Margin::metered(beyond, least).either_way(reach);
+    let arc = Margin::metered(beyond, least).either_way(Some(reach));
     let read = decide_reported(row, arc, band).map_err(Escalation::erased)?;
     match read.sign {
         Sign::Positive => Ok(true),

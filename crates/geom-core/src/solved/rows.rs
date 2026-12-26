@@ -7,7 +7,7 @@ use super::{
     Checked, Reach, Unadmitted, decide_admit, decide_lengthened, decide_reaching,
     decide_reaching_signed,
 };
-use crate::k_stats::{decide_whether_negative, decide_whether_positive};
+use crate::k_stats::{Kept, decide_bound};
 use crate::real::Real as _;
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
@@ -560,17 +560,19 @@ fn a_room_is_not_put_back_with_the_reach() {
 }
 
 /// What each question asked of a signed length under a reach refuses: its
-/// sign, whether it is negative, and whether it is positive.
+/// sign, the claim that it is not negative, and the claim that it is not
+/// positive.
 fn refusals<T: Decide>(value: T, reach: Option<Reach>, band: Band) -> [Option<Indeterminate>; 3] {
-    let (row, length) = (SolvedAsked::SolvedRow, Margin::of(value));
+    let row = SolvedAsked::SolvedRow;
+    let claim = |within: T| {
+        decide_bound(row, Margin::of(within).either_way(reach), band)
+            .err()
+            .map(|e| e.erased())
+    };
     [
         decide_reaching_signed(row, value, reach, band).err(),
-        decide_whether_negative(row, length, reach, band)
-            .err()
-            .map(|e| e.erased()),
-        decide_whether_positive(row, length, reach, band)
-            .err()
-            .map(|e| e.erased()),
+        claim(value),
+        claim(-value),
     ]
 }
 
@@ -632,7 +634,7 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
 
 /// **Whether a refusal at both ends of a reach is final is whether the value
 /// alone lies in a side of the band that parts two answers**
-/// ([`Margin::either_way`], [`decide_whether_negative`]), over a grid of value boxes and reaches,
+/// ([`Margin::either_way`]), over a grid of value boxes and reaches,
 /// for each question, whether an end lies in the band or the two are decided
 /// apart. Red where one over ends that hold a zero is never final, and where
 /// it always is, and where a side between two signs that answer alike ends
@@ -710,78 +712,39 @@ fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() 
     }
 }
 
-/// **Whether a length is of one sign is answered wherever it is not of it, and
-/// leaves that answer**: over a box from the zero to past the band, as at each
-/// of its members, one in the band among them, a length is not negative, and
-/// the record says `Zero`. The sign itself is refused there. Red where the
-/// record is the sign of the end that was read, and where a member in the band
-/// on the other side is refused.
+/// **A claim leaves its answer, at every candidate, and no other sign**: over
+/// a box from the zero to far on the allowed side, as at each of its members,
+/// one in the band among them, it holds, and the record says `Zero`. The sign
+/// itself is refused there. Red where the record is the sign of the end that
+/// was read, and where a member in the band on the allowed side is refused.
 #[test]
-fn a_question_of_one_sign_leaves_its_answer_and_no_other_sign() {
+fn a_claim_over_a_reach_leaves_its_answer_and_no_other_sign() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     let row = SolvedAsked::SolvedRow;
-    let left = |value: Interval, reach: Option<f64>, negative: bool| {
-        let (length, reach) = (Margin::of(value), reach.map(Reach::metres));
+    let left = |within: Interval, reach: Option<f64>| {
         let (got, log) = crate::k_stats::detached(|| {
-            if negative {
-                decide_whether_negative(row, length, reach, band)
-            } else {
-                decide_whether_positive(row, length, reach, band)
-            }
+            decide_bound(
+                row,
+                Margin::of(within).either_way(reach.map(Reach::metres)),
+                band,
+            )
             .map_err(|e| e.erased().terminal_sliver)
         });
         let log = log.recorded();
         assert_eq!(log.verdicts.len() + log.escalations.len(), 1, "one record");
         (got, log.verdicts.first().map(|v| v.sign))
     };
-    let whole = |sign: f64| {
-        let (a, b) = (sign * 2e-10, sign * 3e-8);
-        Interval::from_bounds(a.min(b), a.max(b))
-    };
-    let rest = (Ok(false), Some(Sign::Zero));
-    for (sign, negative) in [(1.0, true), (-1.0, false)] {
-        assert!(decide_reaching_signed(row, whole(sign), None, band).is_err());
-        for reach in [None, Some(1e-10)] {
-            assert_eq!(left(whole(sign), reach, negative), rest);
-            for member in [2e-10, 5e-9, 3e-8] {
-                let member = Interval::from_f64(sign * member);
-                assert_eq!(left(member, reach, negative), rest);
-            }
+    let at = Interval::from_f64;
+    let whole = Interval::from_bounds(2e-10, 3e-8);
+    assert!(decide_reaching_signed(row, whole, None, band).is_err());
+    let holds = (Ok(Kept::Holds), Some(Sign::Zero));
+    for reach in [None, Some(1e-10)] {
+        assert_eq!(left(whole, reach), holds);
+        for member in [2e-10, 5e-9, 3e-8] {
+            assert_eq!(left(at(member), reach), holds, "{member:e}");
         }
-        let asked = if negative {
-            Sign::Negative
-        } else {
-            Sign::Positive
-        };
-        let past = Interval::from_f64(-sign * 3e-8);
-        assert_eq!(left(past, Some(1e-8), negative), (Ok(true), Some(asked)));
-        let near = Interval::from_f64(-sign * 5e-9);
-        assert_eq!(left(near, Some(3e-8), negative), (Err(true), None));
     }
-}
-
-/// **A length in the band that answers a question of one sign answers it for
-/// the re-valuation recorder too**, with no reach and under one: each margin
-/// that the decision compared is of an answered one. Red where the reading's
-/// own refusal is kept.
-#[test]
-fn a_length_in_the_band_that_answers_is_recorded_as_answered() {
-    use crate::sym::{Sym, revalue, with_session};
-    let band = Band::new(1e-9, 1e-8).expect("a band");
-    for reach in [None, Some(Reach::metres(1e-10))] {
-        let read = |x: f64| {
-            let ask = || {
-                let at = Sym::<f64>::param(crate::sym::ParamSymbol::new(1), x);
-                revalue::record(|| {
-                    decide_whether_positive(SolvedAsked::SolvedRow, Margin::of(at), reach, band)
-                        .ok()
-                })
-            };
-            let ((got, compared), _) = with_session(budget(), ask);
-            assert!(!compared.is_empty(), "nothing was compared");
-            (got, compared.iter().all(|d| d.answered))
-        };
-        assert_eq!(read(-5e-9), (Some(false), true), "{reach:?}");
-        assert_eq!(read(5e-9), (None, false), "{reach:?}");
-    }
+    let fails = (Ok(Kept::Fails), Some(Sign::Negative));
+    assert_eq!(left(at(-3e-8), Some(1e-8)), fails);
+    assert_eq!(left(at(-5e-9), Some(3e-8)), (Err(true), None));
 }

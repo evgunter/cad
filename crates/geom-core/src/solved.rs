@@ -262,10 +262,7 @@ pub fn decide_lengthened<T: Decide, N: Names>(
     reach: Option<Reach>,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
-    match reach {
-        None => crate::k_stats::decide_reported(row, length, band),
-        Some(reach) => crate::k_stats::decide_reported(row, length.within(reach), band),
-    }
+    crate::k_stats::decide_reported(row, length.within(reach), band)
 }
 
 /// **A signed length read at an admitted value's point, decided for
@@ -285,12 +282,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
     reach: Option<Reach>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    let value = Margin::of(value);
-    match reach {
-        None => crate::k_stats::decide(row, value, band),
-        Some(reach) => crate::k_stats::decide(row, value.either_way(reach), band),
-    }
-    .map_err(N::erase)
+    crate::k_stats::decide(row, Margin::of(value).either_way(reach), band).map_err(N::erase)
 }
 
 /// **What a proving search showed holds every candidate of a root**: the

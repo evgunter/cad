@@ -4,7 +4,7 @@
 #![cfg(feature = "probe")]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_core::k_stats::{self, Probe, SampleOutcome};
+use geom_core::k_stats::{self, Kept, Probe, SampleOutcome};
 use geom_core::solved::Reach;
 use geom_core::test_support::StandIn;
 use geom_core::{Band, Held, Margin, MarginTerms, Real, Sign};
@@ -71,39 +71,26 @@ fn a_two_ended_decision_leaves_one_sample() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A question of one sign that a length in the band answers leaves that
-/// answer's sample**: the length on the other side is `Within`, with no reach
-/// and under one, and not a landing in the band that nothing decided. On the
-/// side asked for it is one. Red where the end's own reading is the sample.
+/// **A claim that a length in the band answers leaves that answer's sample**,
+/// with no reach and under one: on the allowed side `Zero`, and not a landing
+/// in the band that nothing decided. Past the bound it is one.
 #[test]
-fn a_length_in_the_band_that_answers_leaves_no_undecided_sample() {
+fn a_claim_in_the_band_that_holds_leaves_no_undecided_sample() {
     for reach in [None, Some(Reach::metres(1e-10))] {
-        for side in [1.0, -1.0] {
-            let read = |x: f64| {
-                let (row, m) = (StandIn::Reading, Margin::of(Probe::from_f64(x)));
-                let (got, run) = k_stats::detached(|| {
-                    if side > 0.0 {
-                        k_stats::decide_whether_positive(row, m, reach, band())
-                    } else {
-                        k_stats::decide_whether_negative(row, m, reach, band())
-                    }
-                    .ok()
-                });
-                let left: Vec<_> = run.samples().iter().map(|s| s.outcome).collect();
-                (got, left)
-            };
-            let what = format!("{side} under {reach:?}");
-            assert_eq!(
-                read(-side * 5e-9),
-                (Some(false), vec![SampleOutcome::Within]),
-                "{what}"
-            );
-            assert_eq!(
-                read(side * 5e-9),
-                (None, vec![SampleOutcome::Indeterminate]),
-                "{what}"
-            );
-        }
+        let read = |within: f64| {
+            let m = Margin::of(Probe::from_f64(within)).either_way(reach);
+            let (got, run) =
+                k_stats::detached(|| k_stats::decide_bound(StandIn::Reading, m, band()).ok());
+            let left: Vec<_> = run.samples().iter().map(|s| s.outcome).collect();
+            (got, left)
+        };
+        let holds = (Some(Kept::Holds), vec![SampleOutcome::Definite(Sign::Zero)]);
+        assert_eq!(read(5e-9), holds, "{reach:?}");
+        assert_eq!(
+            read(-5e-9),
+            (None, vec![SampleOutcome::Indeterminate]),
+            "{reach:?}"
+        );
     }
 }
 

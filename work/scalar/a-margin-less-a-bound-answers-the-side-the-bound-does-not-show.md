@@ -21,7 +21,7 @@ Each caller outside tests that is left, by reading and not by running:
   `Zero` or `Positive`, and fails where its better end reads `Negative`. That
   is no one sign over two ends: `Margin::less_between` would leave undecided
   one whose ends read `Zero` and `Positive`, which holds at both.
-  `k_stats::decide_whether_negative` answers such a question over a `Reach`
+  `k_stats::decide_bound` answers such a question over a `Reach`
   (`replace_face::within_eps_along`), and this one's change is a bare `f64`.
 - `pair_section`'s `within_span`: less `along`, then plus it, but only to
   refuse. `clear_of`: less `along`, then plus it and twice the zero, at two

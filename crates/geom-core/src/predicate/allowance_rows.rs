@@ -727,22 +727,22 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             "floored: in band at zero too",
         ),
         (
-            verdict_of(Margin::of(at(5e-9)).either_way(Reach::metres(2e-8))),
+            verdict_of(Margin::of(at(5e-9)).either_way(Some(Reach::metres(2e-8)))),
             true,
             "either way: in band alone, however far the reach",
         ),
         (
-            verdict_of(Margin::of(at(-5e-9)).either_way(Reach::metres(2e-8))),
+            verdict_of(Margin::of(at(-5e-9)).either_way(Some(Reach::metres(2e-8)))),
             true,
             "either way: the same, below",
         ),
         (
-            verdict_of(Margin::of(at(1.2e-8)).either_way(Reach::metres(5e-9))),
+            verdict_of(Margin::of(at(1.2e-8)).either_way(Some(Reach::metres(5e-9)))),
             false,
             "either way: past the band alone",
         ),
         (
-            verdict_of(Margin::of(at(1.2e-8)).within(Reach::metres(5e-9))),
+            verdict_of(Margin::of(at(1.2e-8)).within(Some(Reach::metres(5e-9)))),
             false,
             "within: the same of a distance",
         ),
