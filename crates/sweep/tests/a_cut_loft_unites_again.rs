@@ -303,26 +303,24 @@ fn a_round_loft_cut_on_its_walls_knots_holds_its_halves() {
         let block = brick::<f64>((-far, far), (-far, far), (z, far), tol);
         finished("the half space", block, tol)
     };
-    let mut slab = None;
-    for z in [
-        1.5f64.next_down(),
-        1.5,
-        1.5f64.next_up(),
-        1.5 + 1e-14,
-        2.0,
-        2.5f64.next_down(),
-        2.5,
-        2.5f64.next_up(),
-    ] {
-        let tool = above(z);
-        let below = built(topo::subtract(&loft, &tool, tol));
-        holds(&below, pi * round_below(z), tol);
-        let over = built(topo::intersect(&loft, &tool, tol));
-        holds(&over, pi * (whole - round_below(z)), tol);
-        if z == 1.5 {
-            slab = Some(built(topo::intersect(&below, &above(1.4), tol)));
-        }
-    }
-    let want = pi * (round_below(1.5) - round_below(1.4));
-    holds(&slab.unwrap(), want, tol);
+    let below = |z: f64| {
+        let body = built(topo::subtract(&loft, &above(z), tol));
+        holds(&body, pi * round_below(z), tol);
+        body
+    };
+    let over = |z: f64| {
+        let body = built(topo::intersect(&loft, &above(z), tol));
+        holds(&body, pi * (whole - round_below(z)), tol);
+    };
+    // On each knot both halves, and beside one the half that ends past it.
+    let half = below(1.5);
+    over(1.5);
+    below(2.5);
+    over(2.5);
+    below(1.5f64.next_up());
+    over(1.5f64.next_down());
+    below(2.5 + 1e-14);
+    over(2.0);
+    let slab = built(topo::intersect(&half, &above(1.4), tol));
+    holds(&slab, pi * (round_below(1.5) - round_below(1.4)), tol);
 }

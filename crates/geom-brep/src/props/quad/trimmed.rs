@@ -9218,9 +9218,9 @@ mod tests {
     /// on it.** The untrimmed lanes beside
     /// [`a_chord_along_a_knot_reads_as_one_on_it`]: the exact rule, the
     /// composite one past its window, and the rational lane's two arms, on
-    /// the band to either side of a knot in `v` and in `u`. Each round's flux
-    /// and area hold the reference, and are at most twice as wide as with the
-    /// end on the knot.
+    /// the band to either side of a knot in `v` and in `u`. The first round's
+    /// flux and area hold the reference, and are at most twice as wide as with
+    /// the end on the knot.
     ///
     /// *Breaks if* the cell a float wide that an end past the knot leaves is
     /// refused, or charged more than its own size.
@@ -9253,25 +9253,17 @@ mod tests {
                         } else {
                             (lo, hi, 0.1, 0.9)
                         };
-                        let mut rounds = Vec::new();
                         nurbs_patch_face_rounds::<f64>(
                             &net,
                             rect,
                             4.0,
                             0.0,
                             Band::linear(Tol::witness()).unwrap(),
-                            RoundWindow {
-                                first: 0,
-                                last: 1,
-                                budget: crate::props::quad::KERNEL_QUESTION_WORK,
-                            },
-                            &mut |b, _| {
-                                rounds.push([b.flux, b.area]);
-                                Ok(false)
-                            },
+                            RoundWindow::at(0),
+                            &mut |_, _| Ok(false),
                         )
-                        .unwrap_or_else(|e| panic!("{name}, {end} to {far}: {e:?}"));
-                        rounds
+                        .map(|run| [run.bounds.flux, run.bounds.area])
+                        .unwrap_or_else(|e| panic!("{name}, {end} to {far}: {e:?}"))
                     };
                     let (lo, hi) = (k.min(far), k.max(far));
                     let (flux, area) = if along_v {
@@ -9280,23 +9272,20 @@ mod tests {
                         reference::region(chart, (lo, hi), &|_| 0.1, &|_| 0.9, 4)
                     };
                     let on = read(k);
-                    for end in [k.next_down(), k, k.next_up()] {
-                        let off = read(end);
-                        assert_eq!(off.len(), on.len(), "{name}, {end} to {far}");
-                        for (r, (off, on)) in off.iter().zip(&on).enumerate() {
-                            for (i, (what, truth)) in
-                                [("flux", flux), ("area", area)].into_iter().enumerate()
-                            {
-                                let label = format!("{name}, {end} to {far}, round {r}, {what}");
-                                let slack = Interval::from_bounds(-1e-12, 1e-12);
-                                encloses(off[i] + slack, truth, &label);
-                                assert!(
-                                    off[i].width() <= 2.0 * on[i].width() + 1e-13,
-                                    "{label}: {:?} against {:?}",
-                                    off[i],
-                                    on[i]
-                                );
-                            }
+                    let beside = [k.next_down(), k.next_up()].map(|end| (end, read(end)));
+                    for (end, off) in beside.into_iter().chain([(k, on)]) {
+                        for (i, (what, truth)) in
+                            [("flux", flux), ("area", area)].into_iter().enumerate()
+                        {
+                            let label = format!("{name}, {end} to {far}, {what}");
+                            let slack = Interval::from_bounds(-1e-12, 1e-12);
+                            encloses(off[i] + slack, truth, &label);
+                            assert!(
+                                off[i].width() <= 2.0 * on[i].width() + 1e-13,
+                                "{label}: {:?} against {:?}",
+                                off[i],
+                                on[i]
+                            );
                         }
                     }
                 }

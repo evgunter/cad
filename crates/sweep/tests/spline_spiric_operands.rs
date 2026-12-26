@@ -322,8 +322,8 @@ fn cavity_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
 /// meets that resolution, which is ε over its boundary, and reads within its
 /// own bracket of its oracle. The measure stops at the first round that
 /// meets it, and a round narrows a bracket about eightfold, so where in that
-/// range it ends says nothing of the rule. The cylinder less the slab
-/// (`O∖B`) ends within its band, and is held to it ([`Stops::InBand`]).
+/// range it ends says nothing of the rule. The two differences end within
+/// their bands, and are held to them ([`Stops::InBand`]).
 const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder / slab through the wall / O∪B",
@@ -353,7 +353,7 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder / slab through the wall / B∖O",
         COARSE,
-        Stops::Wide,
+        Stops::InBand,
     ),
 ];
 
