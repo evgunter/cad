@@ -187,9 +187,19 @@ impl<V: Decide> Open<V> {
     /// What stays open over a piece `kept` to, its middle at `mid`; `None`
     /// where the piece is to be halved: nothing is proved over it, or
     /// something is neither proved nor closed at the middle. On a piece that
-    /// is the `least` one read, what is not proved is closed.
-    fn after(self, kept: Option<Kept<V>>, mid: &Stand<V>, zero: V, least: bool) -> Option<Self> {
+    /// is the `least` one read, what is not proved is closed. So is a side on
+    /// one `short` against the way out that stands clear with neither side:
+    /// at that pace no side is shown within the pieces a walk may read.
+    fn after(
+        self,
+        kept: Option<Kept<V>>,
+        mid: &Stand<V>,
+        zero: V,
+        (least, short): (bool, bool),
+    ) -> Option<Self> {
         let within = kept.is_some_and(|kept| at_least(zero, kept.most));
+        let widest = kept.map(|kept| kept.beside.0.abs().max(kept.beside.1.abs()));
+        let level = self.level.is_some() && widest.is_some_and(|widest| at_least(zero, widest));
         let (mut proved, mut undecided) = (false, false);
         let mut next = self;
         for (side, open) in SIDES.into_iter().zip(&mut next.sides) {
@@ -204,7 +214,8 @@ impl<V: Decide> Open<V> {
                 proved = true;
                 *most = kept.map_or(*most, |kept| most.max(kept.most));
             } else if !least
-                && (!at_least(V::zero(), mid.beside * side.unit::<V>()) || at_least(zero, mid.gap))
+                && (at_least(zero, mid.gap)
+                    || (!(short && level) && !at_least(V::zero(), mid.beside * side.unit::<V>())))
             {
                 undecided = true;
             } else {
@@ -213,9 +224,8 @@ impl<V: Decide> Open<V> {
             }
         }
         if let Some(most) = &mut next.level {
-            let widest = kept.map(|kept| kept.beside.0.abs().max(kept.beside.1.abs()));
             match widest {
-                Some(widest) if at_least(zero, widest) => {
+                Some(widest) if level => {
                     proved = true;
                     *most = most.max(widest);
                 }
@@ -278,7 +288,7 @@ pub(super) fn along_the_face<T: crate::ScalarLanes>(
                 zero,
                 T::Value::integer(64) * half_length(&part.carrier, run),
             );
-        let Some(next) = open.after(kept, &mid, zero, least) else {
+        let Some(next) = open.after(kept, &mid, zero, (least, step < at / 64)) else {
             step /= 2;
             if least {
                 why = Unread::BothWays;
@@ -370,3 +380,7 @@ pub(super) fn along_the_face<T: crate::ScalarLanes>(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "along_face/rows.rs"]
+mod rows;

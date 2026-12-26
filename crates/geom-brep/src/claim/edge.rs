@@ -578,21 +578,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
                 roles = pair;
                 walked
             } else {
-                match along_face::along_the_face((part, against, told(roles)), face, band) {
-                    // Two that run together farther than its pieces reach keep
-                    // to a wall, whose distance is the edge's own.
-                    read @ Err(EdgeSideRefusal::Unread(_)) if walls != [false; 2] => {
-                        let wall = usize::from(walls[1]);
-                        match by_the_wall((1 - wall, wall)) {
-                            Ok(Walked::Read { upto, found: None }) => {
-                                roles = (1 - wall, wall);
-                                Walked::Read { upto, found: None }
-                            }
-                            _ => read?,
-                        }
-                    }
-                    read => read?,
-                }
+                along_face::along_the_face((part, against, told(roles)), face, band)?
             }
         } else if matches!(walked, Walked::Spent) && walls != [false; 2] {
             match walls {

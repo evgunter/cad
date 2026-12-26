@@ -375,3 +375,130 @@ fn a_corner_at_a_touching_shafts_rim() {
         }
     }
 }
+
+/// Reads `a` against `b` both ways round on `wall`, and holds each answer to
+/// the samples.
+fn read_both_ways(a: &Edge, b: &Edge, wall: Wall, band: Band) -> [EdgeSide<f64>; 2] {
+    let surface = wall.surface();
+    let face = FaceAt {
+        surface: &surface,
+        normal: Vec3::unit_x(),
+    };
+    [(a, b), (b, a)].map(|(a, b)| {
+        let said = edge_side(a, b, face, band).unwrap();
+        let stands = truth(a, b, wall, band);
+        match &said {
+            EdgeSide::Clear(clear) => {
+                let left = clear.side() == NonzeroSign::Positive;
+                assert_eq!(stands.side, Some(left), "{stands:?}");
+            }
+            EdgeSide::Together(_) => assert!(stands.most <= band.zero(), "{stands:?}"),
+            EdgeSide::Over(_) | EdgeSide::Apart => {}
+        }
+        said
+    })
+}
+
+/// **A straight edge that leaves the ball is read along it.** It leaves the
+/// point to the one side of a leaning cut, too little for the cut's own plane
+/// to tell from the ball bending away under it, and the cut bends over to
+/// that side of it first.
+#[test]
+fn a_tangent_line_beside_a_leaning_cut_is_on_the_side_the_cut_bends_from() {
+    let zero = Tol::witness().eps();
+    let ball = Wall { r: 0.5, axis: None };
+    for (lean, turn) in [(0.5, 1.0), (0.5, -1.0), (-0.5, 1.0), (-0.5, -1.0)] {
+        let cut = ball
+            .cut((0.3, lean), 1.0, false, Vec3::unit_x() * 0.0)
+            .unwrap();
+        let heading = tang(0.3 + turn * 0.3 * zero.sqrt());
+        let line = EdgeRun {
+            carrier: Curve3::line(Point3::origin(), UnitVec3::squared(heading)),
+            params: (0.0, 0.1),
+            from: SpanEnd::Start,
+        };
+        for said in read_both_ways(&line, &cut, ball, band(zero)) {
+            assert!(
+                matches!(said, EdgeSide::Clear(_)),
+                "{lean} {turn}: {said:?}"
+            );
+        }
+    }
+}
+
+/// **Two cuts of one shaft a few hundred zeros apart in lean have a side**: on one face it shows off a wall however slowly they part.
+#[test]
+fn two_cuts_of_one_shaft_that_part_slowly_have_a_side() {
+    let zero = Tol::witness().eps();
+    let shaft = Wall {
+        r: 0.5,
+        axis: Some(0.5 * PI),
+    };
+    let cut = |lean: f64| {
+        shaft
+            .cut((0.3, lean), 1.0, false, Vec3::unit_x() * 0.0)
+            .unwrap()
+    };
+    for turn in [300.0 * zero, -300.0 * zero] {
+        for said in read_both_ways(&cut(0.8), &cut(0.8 + turn), shaft, band(zero)) {
+            assert!(matches!(said, EdgeSide::Clear(_)), "{turn:e}: {said:?}");
+        }
+    }
+}
+
+/// **Two cuts within the zero of each other along the whole of the shorter
+/// are together**, a circle and an ellipse on two shafts of nearly one radius.
+#[test]
+fn two_cuts_of_two_shafts_of_nearly_one_radius_run_together() {
+    let zero = Tol::witness().eps();
+    let shaft = |r| Wall {
+        r,
+        axis: Some(0.5 * PI),
+    };
+    let cut = |r: f64, by: f64, sweep: f64| {
+        shaft(r)
+            .cut((by, by), sweep, false, Vec3::unit_x() * 0.0)
+            .unwrap()
+    };
+    let a = cut(0.5, 0.0, 0.05);
+    let b = cut(0.5 + 10.0 * zero, 3.0 * zero, 0.08);
+    for said in read_both_ways(&a, &b, shaft(0.5), band(zero)) {
+        assert!(matches!(said, EdgeSide::Together(_)), "{said:?}");
+    }
+}
+
+/// **On a plane an edge is over another as far as the two run, and on a wall
+/// where they first stand clear**: one leans out from over the other, within
+/// the zero beside it where they first stand clear, and past it farther on.
+#[test]
+fn an_edge_is_over_another_on_a_plane_as_far_as_the_two_run() {
+    let zero = Tol::witness().eps();
+    let shaft = |r| Wall {
+        r,
+        axis: Some(0.5 * PI),
+    };
+    let cut = |r: f64, lean: f64, sweep: f64| {
+        shaft(r)
+            .cut((0.0, lean), sweep, false, Vec3::unit_x() * 0.0)
+            .unwrap()
+    };
+    let held = cut(0.1, 0.0, 1.5);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), tang(0.0)),
+    };
+    // The far end is 0.0098 m off the plane.
+    for (lean, whole) in [(60.0, true), (-60.0, true), (150.0, false), (-150.0, false)] {
+        let leans = cut(1.0, lean * zero, 0.14);
+        for (surface, over) in [(&plane, whole), (&shaft(0.1).surface(), true)] {
+            let face = FaceAt {
+                surface,
+                normal: Vec3::unit_x(),
+            };
+            for (a, b) in [(&held, &leans), (&leans, &held)] {
+                let said = edge_side(a, b, face, band(zero));
+                let is = matches!(said, Ok(EdgeSide::Over(_)));
+                assert_eq!(is, over, "{lean} on {surface:?}: {said:?}");
+            }
+        }
+    }
+}
