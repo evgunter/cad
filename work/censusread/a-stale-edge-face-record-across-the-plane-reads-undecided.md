@@ -5,7 +5,7 @@ title: An edge–face record of an edge that crosses the face's plane steeply, a
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: C
 ---
 
 Found by SPLITDOOR's lane on records that name an edge
