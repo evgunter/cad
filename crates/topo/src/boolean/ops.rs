@@ -4565,7 +4565,7 @@ fn of_attachment(
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
-/// or a seam a corner at one station and smooth at another, refuses
+/// or one whose readings of the seam disagree, refuses
 /// typed. `skipped` is the merge stage's record of the groups
 /// it left unglued. The boolean's minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
@@ -4830,12 +4830,10 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
 /// - under-determined ⇒ `false`: the conventional description is the
 ///   honest one (coplanar planes' exact-zero jet lands here, so a planar
 ///   split keeps its chord description);
-/// - a station that reads the seam a corner ⇒ [`SeamRefusal::Mixed`]
-///   with the two stations that disagree, which the describe pass words
-///   as [`BooleanError::MixedSeam`] naming its edge: the seam is smooth
-///   at its witness and a corner elsewhere, so the dihedral passes
-///   through the band at a point no station read, and the seam is
-///   certifiable as neither (D2);
+/// - readings of the seam that disagree ([`geom_brep::MixedStations`]) ⇒
+///   [`SeamRefusal::Mixed`] with them, which the describe pass words
+///   as [`BooleanError::MixedSeam`] naming its edge: the seam is no one
+///   class (D2);
 /// - a crease ⇒ [`SeamRefusal::Mixed`] with no stations:
 ///   the crease refutes the smooth reading at the witness, which is not
 ///   a station on every carrier (a line's is its vertices' midpoint), as

@@ -205,8 +205,8 @@ pub(crate) enum RimRouting {
     /// locus, which is a `Rest` claim wearing a rim's clothes.
     Lamina,
     /// A crease of one sign all round (C7): the faces part past the band
-    /// somewhere and nowhere to the other side by more than ε. A corner, which is the ordinary crossing lanes' business and not a
-    /// rim contact at all.
+    /// somewhere and nowhere to the other side by more than ε. It is the
+    /// ordinary crossing lanes' business and not a rim contact at all.
     Transverse,
     /// Neighbouring stations disagree about the sign, the
     /// material pairing or, over opposed faces, which end of the wedge

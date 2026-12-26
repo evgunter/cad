@@ -6805,13 +6805,9 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             |mixed| BlendError::SurgeryInvariant {
                 at: EntityId::Edge(edge),
                 detail: match mixed {
-                    None => {
-                        "a contact edge routed as a smooth join reads definitely transverse at \
-                         every certification station"
-                    }
+                    None => "a contact edge routed as a smooth join reads a crease",
                     Some(_) => {
-                        "a contact edge routed as a smooth join reads definitely transverse at \
-                         one certification station and smooth at its neighbour"
+                        "the readings of a contact edge routed as a smooth join disagree along it"
                     }
                 },
             },

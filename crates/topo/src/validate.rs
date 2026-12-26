@@ -1506,15 +1506,14 @@ pub enum ValidationError {
     /// wrap, declared or derived alike — the prefer-intrinsic rule with
     /// teeth (D2). The rule reads the description's form, not who
     /// stated the locus, and reads it at the ε the body was built at.
-    /// Enforced only when the dihedral
-    /// pass classified **every** interior sample definitely Transverse:
+    /// Enforced only where the edge reads a crease (C7):
     /// definitely-smooth edges, a seam between two faces of one surface
     /// among them, keep their conventional descriptions (the D2
     /// conventional split). A wrap edge (one surface), an edge beside a
     /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
     /// and an escalated dihedral (which reports
-    /// [`ValidationError::SliverDihedral`]) fall outside the rule. A
-    /// sample set that is neither is [`ValidationError::MixedDihedral`].
+    /// [`ValidationError::SliverDihedral`]) fall outside the rule. An
+    /// edge whose crease changes sign is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
         /// The definitely-transverse edge.
         edge: EdgeKey,
@@ -7636,14 +7635,15 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    runs from the edge's middle, never the edge's own length). The
 ///    same per-edge
 ///    classifications feed the **prefer-intrinsic enforcement** (D2;
-///    ratified 2026-07-19, M2 PR 4 fix pass): an edge classifying
-///    definitely Transverse at every interior sample must carry an
+///    ratified 2026-07-19, M2 PR 4 fix pass): an edge
+///    that reads a crease (C7) must carry an
 ///    `Intersection` description
 ///    ([`ValidationError::TransverseNotIntrinsic`]); definitely-smooth
 ///    edges keep conventional descriptions, `Seam` edges are exempt by
 ///    kind, and escalated edges report only their `SliverDihedral`. An
-///    edge transverse at one station and smooth at its neighbour is
-///    refused ([`ValidationError::MixedDihedral`]).
+///    edge convex along one part and concave along another is refused
+///    ([`ValidationError::MixedDihedral`]); one that is smooth along a
+///    part is the crease that the rest of it is.
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
