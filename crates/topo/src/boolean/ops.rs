@@ -9402,9 +9402,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        // The meridian normal, squared and held as a direction: the arc's
+        // The meridian normal's direction: the arc's
         // and the plane's frames are stated about it.
-        let k_dir = geom_core::UnitVec3::squared(k);
+        let k_dir = geom_core::UnitVec3::along(k);
         let k = k_dir.get();
         let h = k.cross(axis);
         // The cut's half-meridian, a curve on the face's sphere: its chart
@@ -14583,7 +14583,7 @@ mod meridian_arc_rows {
     fn the_cut_arcs_seam_is_its_raw_offset_decided() {
         let (center, w, r) = (
             Point3::new(1.0, -2.0, 0.5),
-            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            UnitVec3::along(Vec3::new(0.0, 0.0, -1.0)),
             2.0,
         );
         let from = Vec3::new(0.0, 2.0, 0.0);
@@ -14614,7 +14614,7 @@ mod meridian_arc_rows {
     fn a_low_end_off_the_axis_inside_the_band_is_not_a_seam() {
         let (center, w) = (
             Point3::new(1.0, -2.0, 0.5),
-            UnitVec3::squared(Vec3::new(0.0, 0.0, -1.0)),
+            UnitVec3::along(Vec3::new(0.0, 0.0, -1.0)),
         );
         let near = Vec3::new(0.0, 0.5 * band().zero(), 2.0);
         assert!(

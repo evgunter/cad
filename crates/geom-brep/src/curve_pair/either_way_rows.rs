@@ -90,7 +90,7 @@ fn ends_read<T: StoresFoot>(
         panic!("two conics are a closed form")
     };
     let mut found = Found::default();
-    let ends = end_candidates(a, b, band);
+    let ends = end_candidates(a, b, &[], band);
     for &c in &ends {
         found.read(a, b, c, band);
     }

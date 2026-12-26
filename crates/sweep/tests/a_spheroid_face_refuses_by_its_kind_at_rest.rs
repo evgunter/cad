@@ -2,7 +2,7 @@
 //! 3, at the finish and at each reading of it, never by a panic, by a
 //! reading of a sphere's or by advice on a geometry that is sound.
 //!
-//! No door mints a spheroid, so each body is a sphere's with its surface
+//! No door finishes a body with a spheroid, so each body is a sphere's with its surface
 //! slot restated as a spheroid of equal radii: point for point the same
 //! body, sound as the sphere's is, so a refusal of its geometry is wrong
 //! and only one of the kind is right.
