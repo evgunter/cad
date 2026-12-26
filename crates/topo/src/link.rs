@@ -2652,6 +2652,13 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// Where the premise fails, nothing here refuses; a box that answers
     /// otherwise than its witness parts from it.
     ///
+    /// **What was left undecided ahead of the answer stands beside it**: a
+    /// reference refused in band leaves its escalation, and no leaf certifies
+    /// on the question. One lost on no margin leaves nothing. Over a box, the
+    /// reference that answered after it is decided for every value the box
+    /// stands for, so each of them has it to answer by, whichever it reads
+    /// first, and none refuses but by its own rounding at the box's end.
+    ///
     /// **A cone of several vertices** ([`Cone::of_several`]) may be of
     /// several solids, and those of a `⊔` may share material by any depth.
     /// Its references may then differ, so each step stays on the record, and
