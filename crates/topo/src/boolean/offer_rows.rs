@@ -2073,6 +2073,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
     let zero = || Classified {
         margin: diag.margin,
         band: diag.band,
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     };
     let refused = || {
         [

@@ -24,7 +24,7 @@ junction the definite Zero arm still names a geometric fact that the input does 
 Measured at `Tol::witness()` (ε = 1e-9), a 64° turn after a straight
 leg of `k·ε`:
 
-- `Open.at((0,0)).line_to((0.3ε, 0)).toward(cos 64°, sin 64°)` and
+- `start((0,0)).line_to((0.3ε, 0)).toward(cos 64°, sin 64°)` and
   the same with `.line_to(...)` at 64° refuse
   `JunctionTangent { margin: 2.70e-10, arm: 3e-10 }`, "this junction
   is tangent at any precision you could care about". It is not
