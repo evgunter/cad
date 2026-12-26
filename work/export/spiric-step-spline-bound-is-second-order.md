@@ -132,3 +132,8 @@ Moved from CURVED at its close (2026-10-01): the arm lives in
   that corner. The side cuts the fillet's torus in a spiric, the cut builds,
   and the export refuses `UnsupportedCurve`, "spiric: export tolerance not
   met".
+
+**A torus cut by a box does not export** (2026-12-26, `importgate/marched-results`,
+on main at `2fbbdaef7aa`): ring 1 m, tube 0.3 m, cut by a plane face 0.4 m off its
+axis; the union, the subtraction and the intersection each refuse "spiric: export
+tolerance not met" at ε 1e-9 and 1e-6.

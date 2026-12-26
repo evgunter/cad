@@ -32,3 +32,10 @@ A seam that turns between two walls of one slab does come back
 refusal and goes red when it is gone.
 
 **Done when** both come back with their edges and their volume.
+
+**At ε 1e-6 the test is red on main, on a vase with no turn** (2026-12-26,
+`2fbbdaef7aa`, found by `importgate/marched-results`). The hexagon of 0.5 refuses
+at a vertex: "face #268's surface along edge #134: the surface has no normal where
+its root is sought: the sine there is no number", the lane of
+`a-vertex-only-a-spline-wall-fixes-refuses-not-yet-supported`. At 1e-9
+the test passes.

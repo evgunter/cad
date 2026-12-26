@@ -2101,7 +2101,7 @@ impl<'a> Resolver<'a> {
         let carrier = self.curve(id, curve_id)?;
         let (t0, t1) = match &carrier {
             Curve3::Nurbs(n) if start != end => {
-                geometry::spline_trim(n, (p_start, p_end), self.budget())
+                geometry::spline_trim(id, n, (p_start, p_end), self.budget())?
             }
             _ => geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?,
         };

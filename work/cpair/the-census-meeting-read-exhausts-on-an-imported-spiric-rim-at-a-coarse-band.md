@@ -47,3 +47,9 @@ bands measure the volume.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/cpair/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+**The refusal is gone on main and the pin is red** (2026-12-26, `2fbbdaef7aa`,
+found by `importgate/marched-results`): at 1e-6 the import now answers a finished
+solid, so `a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume` fails at
+its `matches!`. What cured it was not looked for. The pin comes out, the volume is
+measured there too, and this row closes with it.

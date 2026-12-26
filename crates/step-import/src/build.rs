@@ -484,7 +484,12 @@ fn ambiguous(id: u64, source: &geom_core::Indeterminate, file: FileBand) -> Step
 
 /// The not-yet-supported refusal of edge `id`, read at the import door of
 /// a file declaring `eps_in`.
-fn unbuilt(file: FileBand, id: u64, what: String, lane: &'static str) -> StepImportError {
+pub(crate) fn unbuilt(
+    file: FileBand,
+    id: u64,
+    what: String,
+    lane: &'static str,
+) -> StepImportError {
     not_yet(file, (BuiltEntity::Edge, id), what, lane)
 }
 
@@ -506,7 +511,7 @@ fn not_yet(
 
 /// The refusal of edge `id` whose construction `what` was being read when
 /// a cap of the kernel's was reached.
-fn spent(file: FileBand, id: u64, what: String, out: RanOut) -> StepImportError {
+pub(crate) fn spent(file: FileBand, id: u64, what: String, out: RanOut) -> StepImportError {
     spent_on(file, (BuiltEntity::Edge, id), what, out)
 }
 
@@ -2049,7 +2054,7 @@ fn distance_to(c: &Curve3<f64>, p: Point3<f64>, file: FileBand) -> geom::Nearest
 }
 
 /// `p`, exact, at the certified scalar.
-fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
+pub(crate) fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
     geom_core::scalar_map::Included::included(&p)
 }
 
@@ -2188,7 +2193,7 @@ fn lies_within(spec: &EdgeSpec, built: &Curve3<f64>, off: StandOff) -> Option<f6
 /// An ε_in to offer for a curve certified within `sup`: past it by the share
 /// the certificate leaves undecided about a band's zero, and rounded up to
 /// two figures.
-fn offered(sup: f64) -> f64 {
+pub(crate) fn offered(sup: f64) -> f64 {
     let past = sup * (1.0 + 1.0 / 32.0);
     if !(past.is_finite() && past > 0.0) {
         return sup;

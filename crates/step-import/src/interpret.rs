@@ -148,6 +148,10 @@ geom_core::decisions! {
         /// Whether a printed vertex point lies where the build put its vertex,
         /// read at the file's band.
         VertexBuilt,
+        /// Whether an edge's vertex, off both ends of the spline the edge is
+        /// stated on, lies on that spline, read at the file's band: Zero cuts
+        /// the edge's part of it there.
+        VertexOnSpline,
         /// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
         /// point's distance from the sphere must read Zero.
         VertexLoopOnSphere,

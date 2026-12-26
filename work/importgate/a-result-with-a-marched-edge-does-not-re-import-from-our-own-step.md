@@ -4,6 +4,8 @@ kind: issue
 title: step-import: a boolean's result with a marched section edge is refused when it is read back from the STEP file we wrote
 status: open
 opened: 2026-12-24
+priority: P0
+cost: M
 ---
 
 Found by two reviews of PR 10303, and measured again on its branch at
@@ -45,6 +47,43 @@ what those two results answer now was not measured.
 
 Whether each native case has its row's cause was not traced. This row is
 for the round trip itself, which closing one of the three need not mend.
+
+## Measured again (2026-12-26, `importgate/marched-results`)
+
+118 results of one or two Booleans (balls, rods at several angles and offsets,
+cones, tori, slots, second bores, tubes, chamfered shafts), on main at
+`2fbbdaef7aa` and on the branch, at ε 1e-9 and 1e-6:
+
+| | main, 1e-9 | branch, 1e-9 | main, 1e-6 | branch, 1e-6 |
+|---|---|---|---|---|
+| comes back with its counts, face kinds and volume | 73 | 77 | 66 | 69 |
+| comes back, its volume outside the two pads | 0 | 0 | 2 | 2 |
+| refuses at import | 9 | 5 | 28 | 25 |
+| the Boolean or the export refuses first | 36 | 36 | 22 | 22 |
+
+The two volumes are of two crossing cones, united and subtracted: they part by
+4.7e-10 m³ where the pads are 9.1e-13. A pad is of the body as stored, and the two
+bodies hold two marches of one edge, each within ε of it, so ε moves the volume by
+more than that.
+
+**The six results.** The ball's three come back at both, before this branch.
+The crossing rods' three come back or refuse by two other rows: at 1e-9 the
+Boolean refuses them
+(`work/attempts/two-round-rods-that-cross-refuse-at-some-radii-since-a-ladder-answers-only-where-it-agrees.md`), and at
+1e-6 import refuses the union and the subtraction
+(`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
+
+**Mended here: a cross hole that clips a shaft's chamfer.** Our writer states a
+marched section whole, past the edge's vertices, and import read every spline
+edge over its carrier's whole knot domain. It reads the edge's part off its
+vertices now (`geometry::spline_trim`), and refuses where they place none.
+
+**What still refuses at import**, each with a row:
+
+- `an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands` (P0),
+  the commonest, at 1e-6;
+- `rods-of-nearly-one-radius-crossing-do-not-re-import-from-our-own-step`;
+- `a-rod-cut-by-a-rod-of-its-own-radius-does-not-re-import-its-pieces-touch-at-points`.
 
 ## Done when
 

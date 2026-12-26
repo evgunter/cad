@@ -52,24 +52,35 @@ fn section(a: f64) -> ([f64; 3], [f64; 3]) {
 }
 
 /// The section from azimuth `from` to `to` as a C¹ cubic through its
-/// own points and tangents.
-fn section_spline(t: &mut Text, from: f64, to: f64) -> usize {
+/// own points and tangents, stated `past` spans on at each end. Past an
+/// end, the first knot in from the spline's own is of full multiplicity:
+/// a crease by structure, off the edge.
+fn section_spline(t: &mut Text, from: f64, to: f64, past: usize) -> usize {
     #[allow(clippy::cast_precision_loss)]
     let h = (to - from) / SPANS as f64;
     #[allow(clippy::cast_precision_loss)]
-    let at = |k: usize| section(from + h * k as f64);
+    let at = |k: usize| section(from + h * (k as f64 - past as f64));
+    let spans = SPANS + 2 * past;
+    let crease = |k: usize| past > 0 && (k == 1 || k + 1 == spans);
     let step =
         |(p, d): ([f64; 3], [f64; 3]), s: f64| [0, 1, 2].map(|i| d[i].mul_add(s * h / 3.0, p[i]));
     let mut net = vec![at(0).0];
-    for k in 0..SPANS {
+    for k in 0..spans {
+        if crease(k) {
+            net.push(at(k).0);
+        }
         net.extend([step(at(k), 1.0), step(at(k + 1), -1.0)]);
     }
-    net.push(at(SPANS).0);
+    net.push(at(spans).0);
     let net: Vec<usize> = net.into_iter().map(|p| t.point(p)).collect();
-    let mults: Vec<&str> = (0..=SPANS)
-        .map(|k| if k == 0 || k == SPANS { "4" } else { "2" })
+    let mults: Vec<&str> = (0..=spans)
+        .map(|k| match k {
+            _ if k == 0 || k == spans => "4",
+            _ if crease(k) => "3",
+            _ => "2",
+        })
         .collect();
-    let knots: Vec<String> = (0..=SPANS).map(|k| format!("{k}.")).collect();
+    let knots: Vec<String> = (0..=spans).map(|k| format!("{k}.")).collect();
     t.add(format!(
         "B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.F.,({}),({}),.UNSPECIFIED.)",
         refs(&net),
@@ -80,13 +91,14 @@ fn section_spline(t: &mut Text, from: f64, to: f64) -> usize {
 
 /// The wedge between the planes `x = x(TO)` and `y = y(FROM)`, from the
 /// drum's wall out to `z = TOP`, or, `inside`, down to `z = 0`; its
-/// section arc printed against the peg's azimuth where `against`.
+/// section arc printed against the peg's azimuth where `against`, on a
+/// spline that runs `past` spans past the arc at each end.
 ///
 /// Both are the same six vertices and nine edges up to where the flat
 /// end lies. The wedge inside sees each face's boundary from the other
 /// side, so its loops are turned round, its struts run down, and its two
 /// horizontal faces look the other way.
-fn wedge(inside: bool, against: bool) -> String {
+fn wedge(inside: bool, against: bool, past: usize) -> String {
     let mut t = Text::default();
     let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let (mx, my, mz) = ([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]);
@@ -113,10 +125,10 @@ fn wedge(inside: bool, against: bool) -> String {
         t.edge(low[i], high[i], line)
     });
     let arc = if against {
-        let spline = section_spline(&mut t, TO, FROM);
+        let spline = section_spline(&mut t, TO, FROM, past);
         t.edge(low[1], low[0], spline)
     } else {
-        let spline = section_spline(&mut t, FROM, TO);
+        let spline = section_spline(&mut t, FROM, TO, past);
         t.edge(low[0], low[1], spline)
     };
     // The drum's own circle and ruling on the two side planes.
@@ -232,7 +244,7 @@ fn a_section_edge_imports_in_either_sense() {
             if against { "against" } else { "along" }
         );
         let want = volume_mm3(inside);
-        let body = imported(&what, &wedge(inside, against), want);
+        let body = imported(&what, &wedge(inside, against, 0), want);
 
         let splines: Vec<_> = body
             .edges()
@@ -269,5 +281,17 @@ fn a_section_edge_imports_in_either_sense() {
             step_export::step_string(&body, &step_export::StepOptions::default(), Tol::witness())
                 .unwrap_or_else(|e| panic!("{what}: the export: {e:?}"));
         imported(&format!("{what}, exported"), &text, want);
+    }
+}
+
+/// **An edge covers the part of its curve that its vertices stand on**:
+/// the arc printed on a spline that runs two spans past it at each end,
+/// with a crease knot out there. The crease is off the edge, so it splits
+/// nothing: the wedge keeps the file's census and its volume.
+#[test]
+fn a_section_edge_inside_its_printed_spline_imports() {
+    for (inside, against) in [(false, false), (true, true)] {
+        let what = format!("inside {inside}, against {against}, stated past its ends");
+        let _ = imported(&what, &wedge(inside, against, 2), volume_mm3(inside));
     }
 }
