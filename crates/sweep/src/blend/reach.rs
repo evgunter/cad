@@ -53,7 +53,9 @@
 //!   ends the band within that plane — at a mitre, the other band's
 //!   support. At an overrun the far band runs on past the mitre's end
 //!   and is cut off by that same plane down to the third edge, so its
-//!   material still ends there and the cap holds. At a mixed turn the
+//!   material still ends there and the cap holds. Round an outside corner
+//!   both bands run on past the other's support to the mitre, and what lies
+//!   past both is a region of its own ([`round_turn_reach`]). At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
 //! - A circular link is taken over the whole turn, or, where its arc
 //!   runs between two ends, over the arc's own window ([`ArcWindow`]),
@@ -112,6 +114,7 @@
 //! outside its trim is read uncertified, never inside.
 
 mod beside;
+mod pieces;
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -125,6 +128,9 @@ use geom_brep::Convexity;
 use geom_core::k_stats::{CandidateRead, SearchSite, TestSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Tol, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SolidKey, SurfaceKey, VertexKey};
+
+pub(crate) use pieces::Neighbour;
+use pieces::{AmongPieces, Neighbours, Pieces, added_points};
 
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
@@ -1431,27 +1437,26 @@ type LinkEnds<'a, T> = (
     &'a [VertexKey],
 );
 
-/// **The reach of one straight link** (module docs): the cross-section
-/// prism over the edge's window.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
-// meter, deciding only the meter's own question
-#[allow(clippy::too_many_arguments)] // two call sites, each a link's own window.
-fn straight_reach<T: Decide + Bounds, S: LinkSite>(
+/// **A straight link's cross-section** ([`section_of`]), along its whole line.
+struct Section<T: Real> {
+    /// Its bounds, each running along the spine.
+    cross: Vec<Tagged<T>>,
+    /// The stored surfaces of the supports whose sides are bounds.
+    sides: Vec<SurfaceKey>,
+    /// Whether the bounds are the section's exactly: over plane supports.
+    exact: bool,
+    /// How far it reaches: from the ball's centre, or from a chamfer's edge.
+    reach: T,
+}
+
+/// The cross-section of the straight `link` at the station `st`, its spine
+/// along `tau` (module docs).
+fn section_of<T: Decide + Bounds, S: LinkSite>(
     body: &Body<T>,
     link: &Link<T, EdgeBlend<T>, S>,
-    ends_at: [WindowEnd<T>; 2],
     st: &Station<T>,
-    corners: &[(VertexKey, Vec<PatchEnd<T>>)],
-    (request, taken, sections, cut, turns, past): LinkEnds<'_, T>,
-    chain: usize,
-    band: Band,
-) -> Result<Stretch<T>, BlendError> {
-    let point = |here: &WindowEnd<T>| match *here {
-        WindowEnd::Vertex { v, .. } => point_of(body, v),
-        WindowEnd::Contact { point, .. } => Ok(point),
-    };
-    let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
-    let tau = UnitVec3::squared(end - start);
+    tau: UnitVec3<T>,
+) -> Result<Section<T>, BlendError> {
     let q = st.inside();
     let mut cross = Vec::new();
     let mut sides = Vec::new();
@@ -1506,6 +1511,42 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             (st.fa - st.p).norm().max((st.fb - st.p).norm())
         }
     };
+    Ok(Section {
+        cross,
+        sides,
+        exact,
+        reach,
+    })
+}
+
+/// **The reach of one straight link** (module docs): the cross-section
+/// prism over the edge's window.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+#[allow(clippy::too_many_arguments)] // two call sites, each a link's own window.
+fn straight_reach<T: Decide + Bounds, S: LinkSite>(
+    body: &Body<T>,
+    link: &Link<T, EdgeBlend<T>, S>,
+    ends_at: [WindowEnd<T>; 2],
+    st: &Station<T>,
+    corners: &[(VertexKey, Vec<PatchEnd<T>>)],
+    (request, taken, sections, cut, turns, past): LinkEnds<'_, T>,
+    chain: usize,
+    band: Band,
+) -> Result<Stretch<T>, BlendError> {
+    let point = |here: &WindowEnd<T>| match *here {
+        WindowEnd::Vertex { v, .. } => point_of(body, v),
+        WindowEnd::Contact { point, .. } => Ok(point),
+    };
+    let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
+    let tau = UnitVec3::squared(end - start);
+    let q = st.inside();
+    let Section {
+        cross,
+        sides,
+        mut exact,
+        reach,
+    } = section_of(body, link, st, tau)?;
     // The window along the spine. The plane of the face each end runs
     // into bounds the band (module docs, a mitre's included), and the
     // window widens by the run of the cross-section along that plane;
@@ -2235,6 +2276,94 @@ fn past_turn_reach<T: Decide + Bounds>(
             chains: chains.clone(),
             skip: skip.clone(),
             width: radius,
+            spine: None,
+            strips: Vec::new(),
+        })
+        .collect())
+}
+
+/// **What the bands of a turn between two straight links take past both
+/// walls** (`links`, the two that end there): at a turn round an outside
+/// corner each band runs on past the plane of the other's wall, where its own
+/// window ends ([`straight_reach`]), to the mitre. A point past both walls is
+/// in the material where it is in the cross-section of both bands, since the
+/// mitre leaves the shallower of the two blend surfaces on each side of it.
+/// One reach per band, the same region for both. At an inside corner the
+/// region lies in the links' own.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn round_turn_reach<T: Decide + Bounds>(
+    body: &Body<T>,
+    turn: &Turn<T>,
+    links: [(usize, &Link<T>); 2],
+) -> Result<Vec<Stretch<T>>, BlendError> {
+    let (shared, others) = (turn.meet.trihedron.shared, turn.meet.trihedron.others);
+    let pv = point_of(body, turn.vertex)?;
+    let mut parts = Vec::with_capacity(2);
+    for (_, link) in links {
+        let (carrier, t0, t1) = carrier_of(body, link.edge())?;
+        let st = station(link, carrier.eval(geom::mid_param(t0, t1)))?;
+        let tau = UnitVec3::squared(carrier.eval(t1) - carrier.eval(t0));
+        let section = section_of(body, link, &st, tau)?;
+        // The section lies about its spine point, and the ball's centre stands
+        // off that by as much again.
+        let off = st.c.map_or(T::zero(), |(c, _)| (c - st.p).norm());
+        parts.push((section, tau, off));
+    }
+    let [(a, along_a, off_a), (b, along_b, off_b)] = &parts[..] else {
+        return Err(disagrees(
+            EntityId::Vertex(turn.vertex),
+            "a turn does not end two links",
+        ));
+    };
+    // No point of both sections is farther from the vertex than this: each is
+    // within `off` of its own spine, so in the plane of the two edges their
+    // common part is a parallelogram of those widths.
+    let (wa, wb) = (a.reach + *off_a, b.reach + *off_b);
+    let lean = along_a.get().cross(along_b.get()).norm();
+    let far = (wa + wb) / lean + wa.max(wb);
+    let kept: Vec<Tagged<T>> = a
+        .cross
+        .iter()
+        .chain(b.cross.iter())
+        .cloned()
+        .chain([(Role::Other, Bound::InsideBall { o: pv, r: far })])
+        .collect();
+    let bounds: Vec<Bound<T>> = kept.iter().map(|(_, b)| b.clone()).collect();
+    let core = if a.exact && b.exact {
+        bounds.clone()
+    } else {
+        Vec::new()
+    };
+    let mut sides: Vec<SurfaceKey> = a.sides.iter().chain(&b.sides).copied().collect();
+    sides.dedup();
+    let mut chains = vec![links[0].0, links[1].0];
+    chains.sort_unstable();
+    chains.dedup();
+    let mut skip = vec![shared, others[0], others[1]];
+    skip.sort_unstable();
+    // Of a support, all but its own side: the face lies on that.
+    let replaced = |f: FaceKey| {
+        let own = |(role, _): &&Tagged<T>| !matches!(role, Role::Side(g) if *g == f);
+        (f, kept.iter().filter(own).map(|(_, b)| b.clone()).collect())
+    };
+    let e = Vec3::new(far, far, far);
+    Ok(links
+        .into_iter()
+        .map(|(chain, l)| Stretch {
+            bounds: kept.clone(),
+            core: core.clone(),
+            lo: pv - e,
+            hi: pv + e,
+            chain,
+            sheet: None,
+            sides: sides.clone(),
+            surface: l.blend.surface.clone(),
+            replaces: [shared, others[0], others[1]].map(replaced).to_vec(),
+            confine: None,
+            chains: chains.clone(),
+            skip: skip.clone(),
+            width: a.reach.max(b.reach),
             spine: None,
             strips: Vec::new(),
         })
@@ -3933,165 +4062,6 @@ fn section_vertices<T: Real, B>(
     Ok(sections)
 }
 
-/// **What the material a concave band adds does to another piece of the
-/// body**, where it is not certified clear of it: the band, by where its
-/// supports meet, and a face of the other piece. There is one for each pair
-/// of pieces ([`Neighbours`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Neighbour {
-    pub(crate) band: Meet,
-    /// The other solid.
-    pub(crate) solid: SolidKey,
-    /// A face of it as the request finds it: one that reaches into the band's
-    /// material, or any where that solid holds the material whole.
-    pub(crate) face: FaceKey,
-    /// Whether the two materials certainly overlap; otherwise whether they do
-    /// was not decided.
-    pub(crate) overlaps: bool,
-}
-
-/// **The pieces a request leaves the body in**: its solids, those that a band
-/// on both fuses being one, named by one of them.
-struct Pieces {
-    fused: BTreeMap<SolidKey, SolidKey>,
-    /// Per chain, a contact's among them, the solid and face of a support.
-    supports: Vec<(SolidKey, FaceKey)>,
-}
-
-impl Pieces {
-    /// The pieces that `chains` and `contacts` leave.
-    fn left_by<T: Real>(
-        body: &Body<T>,
-        (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
-    ) -> Self {
-        let faces = |ci: usize| match chains.get(ci) {
-            Some(chain) => [chain.first().face_a, chain.first().face_b],
-            None => {
-                let link = &contacts[ci - chains.len()][0];
-                [link.face_a, link.face_b]
-            }
-        };
-        let mut all = Self {
-            fused: BTreeMap::new(),
-            supports: Vec::new(),
-        };
-        for ci in 0..chains.len() + contacts.len() {
-            let [a, b] = faces(ci).map(|face| {
-                let solid = body
-                    .solid_of_face(face)
-                    .unwrap_or_else(|| unreachable!("{face:?}, a band's support, is a live face"));
-                (solid, face)
-            });
-            let (into, from) = (all.of(a.0), all.of(b.0));
-            for (_, piece) in all.fused.iter_mut().filter(|(_, piece)| **piece == from) {
-                *piece = into;
-            }
-            all.fused.insert(from, into);
-            all.supports.push(a);
-        }
-        all
-    }
-
-    /// The piece `solid` is of.
-    fn of(&self, solid: SolidKey) -> SolidKey {
-        self.fused.get(&solid).copied().unwrap_or(solid)
-    }
-
-    /// The piece that chain `ci` blends.
-    fn own(&self, ci: usize) -> SolidKey {
-        self.of(self.supports[ci].0)
-    }
-
-    /// A support of chain `ci`, and the solid it is of.
-    fn support(&self, ci: usize) -> (SolidKey, FaceKey) {
-        self.supports[ci]
-    }
-}
-
-/// A request's reaches, and the pieces they are on.
-struct AmongPieces<'a, T: Real> {
-    pieces: &'a Pieces,
-    reaches: &'a [Stretch<T>],
-}
-
-impl<T: Real> Clone for AmongPieces<'_, T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T: Real> Copy for AmongPieces<'_, T> {}
-
-// sole-bounds: selection — `leaves` reads the certified ends of two boxes, which say whether they may
-// meet; one that may costs a certain overlap its certainty, never the other way
-impl<T: Bounds> AmongPieces<'_, T> {
-    /// **Whether the request leaves what `solid` has in the box `at` as it
-    /// is**: a band changes its own piece within its reach alone, so nothing
-    /// that no reach on that piece comes to is changed, whichever of the
-    /// piece's faces and features it is of.
-    fn leaves(&self, solid: SolidKey, (lo, hi): &Corners) -> bool {
-        let piece = self.pieces.of(solid);
-        let on_it = |r: &&Stretch<T>| self.pieces.own(r.chain) == piece;
-        !self.reaches.iter().filter(on_it).any(|r| {
-            let (rlo, rhi) = (r.lo.to_array(), r.hi.to_array());
-            (0..3).all(|k| !(hi[k] < certified_lo(rlo[k]) || certified_hi(rhi[k]) < lo[k]))
-        })
-    }
-}
-
-/// Each [`Neighbour`] found, by the band's piece and the other one.
-#[derive(Default)]
-struct Neighbours(BTreeMap<(SolidKey, SolidKey), Neighbour>);
-
-impl Neighbours {
-    /// Whether one is held of chain `ci`'s piece and `solid`'s.
-    fn hold(&self, pieces: &Pieces, ci: usize, solid: SolidKey) -> bool {
-        self.0.contains_key(&(pieces.own(ci), pieces.of(solid)))
-    }
-
-    /// `more`, of a band of chain `ci`, kept: one for each pair of pieces, an
-    /// overlap in place of a reading that was not decided.
-    fn note(&mut self, pieces: &Pieces, ci: usize, more: Neighbour) {
-        let held = self
-            .0
-            .entry((pieces.own(ci), pieces.of(more.solid)))
-            .or_insert(more);
-        if more.overlaps && !held.overlaps {
-            *held = more;
-        }
-    }
-}
-
-/// A chain, its band by where its supports meet, and a point of what it adds
-/// ([`added_points`]).
-type AddedPoint<T> = (usize, Meet, Point3<T>);
-
-/// **A point of the material each concave band adds**, by its chain: one
-/// inside the section at the middle of its first link ([`Station::within`]). No face of a piece
-/// that holds a band's material whole meets the band, so no reading of faces
-/// finds it. Where a piece's faces are certified clear of the band, that point
-/// included, the piece holds all of the material or none.
-fn added_points<T: Decide>(
-    body: &Body<T>,
-    (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
-) -> Result<Vec<AddedPoint<T>>, BlendError> {
-    let mut points = Vec::new();
-    for (ci, chain) in chains.iter().enumerate() {
-        let link = chain.first();
-        if link.convexity == Convexity::Concave {
-            let (carrier, t0, t1) = carrier_of(body, link.edge())?;
-            let at = station(link, carrier.eval(geom::mid_param(t0, t1)))?;
-            points.push((ci, link.meet(), at.within()));
-        }
-    }
-    for (k, [link, _]) in contacts.iter().enumerate() {
-        let [e0, e1] = link.site.ends;
-        let at = station(link, e0.point.mid(e1.point))?;
-        points.push((chains.len() + k, link.meet(), at.within()));
-    }
-    Ok(points)
-}
-
 /// What a request whose reach is read consumes, and what its bands do to the
 /// other pieces of the body.
 pub(crate) struct Reached {
@@ -4173,14 +4143,24 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
     let mut past: Vec<VertexKey> = Vec::new();
-    for t in turns.iter().filter(|t| t.meet.seam.is_some()) {
+    // A mixed turn's near band ends in the far one's strip plane, which its
+    // own window reads.
+    for t in turns
+        .iter()
+        .filter(|t| !cut.iter().any(|c| c.vertex == t.vertex))
+    {
         let &[a, b] = &at(t.vertex)[..] else {
             return Err(disagrees(
                 EntityId::Vertex(t.vertex),
                 "a turn's vertex does not end two links",
             ));
         };
-        if runs_past(body, t, [a.1, b.1])? {
+        if !runs_past(body, t, [a.1, b.1])? {
+            continue;
+        }
+        if t.meet.seam.is_none() {
+            reaches.extend(round_turn_reach(body, t, [a, b])?);
+        } else {
             past.push(t.vertex);
             reaches.extend(past_turn_reach(body, t, [a, b])?);
         }

@@ -50,13 +50,31 @@ fn flat<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Option<Frame<T::Valu
     })
 }
 
+/// **A straight edge as its face's cycle walks it**: entered at `from` and
+/// left at `to`, whichever way the edge itself runs. So the `from`s of a
+/// cycle's runs are its corners, each once and in order.
+#[derive(Clone, Copy)]
+struct Run<T: Real> {
+    from: Point3<T>,
+    to: Point3<T>,
+}
+
+impl<T: Real> Run<T> {
+    /// The straight edge from `start` to `end`, walked `along` it or against it.
+    fn walked([start, end]: [Point3<T>; 2], along: bool) -> Self {
+        let (from, to) = if along { (start, end) } else { (end, start) };
+        Self { from, to }
+    }
+}
+
 /// One edge of `face`: its straight run, or the places read along it.
 enum Side<T: Real> {
-    Straight(Point3<T>, Point3<T>),
+    Straight(Run<T>),
     Bent(Vec<Point3<T>>),
 }
 
-/// The edges of each cycle of `face`, the outer one first.
+/// The edges of each cycle of `face` in the order it walks them, the outer
+/// cycle first.
 fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Vec<Side<T::Value>>>, BlendError> {
     let f = body
         .face(face)
@@ -75,15 +93,17 @@ fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Vec<Side<T::Val
                     .loop_cycle(first)
                     .ok_or_else(|| unwalked(topo::EntityId::Loop(lp), "a face's cycle"))?;
                 for he in walk {
-                    let edge = body
-                        .get_half_edge(he)
-                        .ok_or_else(|| {
+                    let half = body.get_half_edge(he);
+                    let edge = half.and_then(|h| Some((h.edge, body.get_edge(h.edge)?)));
+                    let (edge, along) =
+                        edge.map(|(key, e)| (key, e.he_plus == he)).ok_or_else(|| {
                             unresolved(topo::EntityId::HalfEdge(he), "a face's boundary")
-                        })?
-                        .edge;
+                        })?;
                     let (c, t0, t1) = carrier_of(body, edge)?;
                     cycle.push(match c {
-                        Curve3::Line(_) => Side::Straight(place(&c, t0), place(&c, t1)),
+                        Curve3::Line(_) => {
+                            Side::Straight(Run::walked([t0, t1].map(|t| place(&c, t)), along))
+                        }
                         _ => Side::Bent(
                             (0..super::EDGE_SAMPLES)
                                 .map(|i| {
@@ -189,7 +209,7 @@ where
     // The runs of each cycle whose edges are all straight.
     let straight = |cycle: Vec<Side<T::Value>>| {
         let runs = cycle.into_iter().map(|side| match side {
-            Side::Straight(a, b) => Some((a, b)),
+            Side::Straight(run) => Some(run),
             Side::Bent(_) => None,
         });
         runs.collect::<Option<Vec<_>>>()
@@ -210,9 +230,9 @@ where
         left.is_empty() || round.iter().any(|g| left.iter().all(|&x| past(g, x)))
     };
     let by_edges = || {
-        let out = |cycle: &Option<Vec<_>>| {
+        let out = |cycle: &Option<Vec<Run<T::Value>>>| {
             let edges = cycle.as_ref();
-            edges.is_some_and(|edges| edges.iter().all(|&(a, b)| hull_is_out(vec![a, b])))
+            edges.is_some_and(|edges| edges.iter().all(|run| hull_is_out(vec![run.from, run.to])))
         };
         round.len() <= 1
             && cycles.iter().all(out)
@@ -226,7 +246,7 @@ where
     };
     Ok(mark_outcome(
         NO_DEEPER,
-        hull_is_out(outer.iter().map(|&(a, _)| a).collect()) || by_edges(),
+        hull_is_out(outer.iter().map(|run| run.from).collect()) || by_edges(),
     ))
 }
 
@@ -336,7 +356,7 @@ where
     let mut places: Vec<[f64; 3]> = Vec::new();
     for side in sides(body, face)?.into_iter().flatten() {
         match side {
-            Side::Straight(a, b) => segments.push((a, b)),
+            Side::Straight(run) => segments.push((run.from, run.to)),
             Side::Bent(read) => places.extend(read.into_iter().map(middle)),
         }
     }
