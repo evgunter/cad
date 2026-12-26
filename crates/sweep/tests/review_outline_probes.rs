@@ -3,6 +3,7 @@
 #![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 use core::f64::consts::PI;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
@@ -163,25 +164,35 @@ fn runs(parts: &[(char, Prim)], o: P, d: P) -> Vec<(f64, f64)> {
     }
     out
 }
-/// The farthest that a doubled line is from one that is not, on a grid of
-/// step `h`: from below, to `h`. No farther than `most` is looked.
-fn overhang(parts: &[(char, Prim)], p: P, far: f64, h: f64, most: f64) -> f64 {
+/// The farthest that a doubled line is from one that is not, from below, to a
+/// third of `eps`, and no farther than `most` of it: a disc of doubled lines
+/// of radius `eps` holds a point of the first grid.
+fn overhang(parts: &[(char, Prim)], p: P, far: f64, eps: f64, most: i32) -> f64 {
     let [u, v] = square_to(p);
-    let n = (far / h) as i32;
-    let at = |i: i32, j: i32| plus(plus([0.0; 3], u, (i as f64 + 0.317) * h), v, (j as f64 + 0.713) * h);
-    let w = (2 * n + 1) as usize;
-    let mut two = vec![false; w * w];
-    for i in -n..=n { for j in -n..=n { two[(i + n) as usize * w + (j + n) as usize] = runs(parts, at(i, j), p).len() > 1; } }
-    let r = (most / h).ceil() as i32;
+    let step = 1.25 * eps;
+    let n = (far / step) as i32;
+    let h = eps / 3.0;
+    let mut known = std::collections::HashMap::<(i32, i32), bool>::new();
+    let two = |x: f64, y: f64| runs(parts, plus(plus([0.0; 3], u, x), v, y), p).len() > 1;
     let mut best = 0.0_f64;
     for i in -n..=n { for j in -n..=n {
-        if !two[(i + n) as usize * w + (j + n) as usize] { continue; }
-        let mut near = f64::from(r) * h;
-        for a in -r..=r { for b in -r..=r {
-            let (x, y) = (i + a, j + b);
-            if x < -n || y < -n || x > n || y > n || !two[(x + n) as usize * w + (y + n) as usize] { near = near.min(f64::from(a * a + b * b).sqrt() * h); }
+        let (x, y) = ((i as f64 + 0.317) * step, (j as f64 + 0.713) * step);
+        if !two(x, y) { continue; }
+        let mut fine = |a: i32, b: i32| *known.entry((a, b)).or_insert_with(|| two(a as f64 * h, b as f64 * h));
+        let (ci, cj) = ((x / h).round() as i32, (y / h).round() as i32);
+        // The fine points about this one, for where the disc's middle is.
+        for di in -3..=3 { for dj in -3..=3 {
+            let (a, b) = (ci + di, cj + dj);
+            let r = 3 * most;
+            let mut near = r * r;
+            // Rings outward: stop at the first that is not doubled.
+            'out: for q in 0..=r { for w in -q..=q { for (da, db) in [(q, w), (-q, w), (w, q), (w, -q)] {
+                let d = da * da + db * db;
+                if d < near && !fine(a + da, b + db) { near = d; }
+            } } if q * q >= near { break 'out; } }
+            best = best.max((f64::from(near).sqrt() - 1.0) * h / eps);
         } }
-        best = best.max((near - h).max(0.0));
+        if best >= f64::from(most) - 0.4 { return best; }
     } }
     best
 }
@@ -193,21 +204,21 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
     let mut tally = BTreeMap::<String, (usize, f64)>::new();
     let (mut n, mut wrong) = (0, 0);
     while n < want {
-        let eps = [0.01, 0.02][rng.below(2) as usize];
-        let count = 2 + rng.below(4) as usize;
+        let eps = [0.002, 0.004][rng.below(2) as usize];
+        let count = 2 + rng.below(3) as usize;
         let mut parts: Vec<(char, Prim)> = Vec::new();
         let small = |rng: &mut test_utils::fuzz::Rng| match rng.below(3) { 0 => 0.0, 1 => rng.range(-1.2, 1.2), _ => rng.range(-0.3, 0.3) };
         for level in 0..count {
             let lattice = |rng: &mut test_utils::fuzz::Rng| (rng.below(5) as f64 - 2.0) * 0.3;
             let size = |rng: &mut test_utils::fuzz::Rng| [0.3, 0.3, 0.6][rng.below(3) as usize];
             let (a, b) = (size(&mut rng) + small(&mut rng) * eps, size(&mut rng) + small(&mut rng) * eps);
-            let h = if joined { rng.range(0.2, 0.7) } else { rng.range(0.15, 0.4) };
+            let h = if joined { rng.range(0.2, 0.7) } else { rng.range(0.15, 0.34) };
             let kind = match rng.below(9) {
                 0 | 1 => Kind::Brick(a, h, b), 2 | 3 => Kind::Frustum(a, a + small(&mut rng) * eps, h), 4 => Kind::Frustum(a, b, h),
                 5 => Kind::Tube(a, a + 0.3, h), 6 => Kind::Ball(a), 7 => Kind::Torus(a + 0.3, 0.3), _ => Kind::Ell(a + 0.3, b + 0.3, 0.3, h) };
             let round = matches!(kind, Kind::Ball(_) | Kind::Torus(..));
             let y = level as f64 * 0.42 + rng.range(0.0, 0.1) + if round { 0.2 } else { 0.0 };
-            let c = if rng.below(2) == 0 { [small(&mut rng) * eps, y, small(&mut rng) * eps] } else { [lattice(&mut rng) + small(&mut rng) * eps, y, lattice(&mut rng) + small(&mut rng) * eps] };
+            let c = if rng.below(3) != 0 { [small(&mut rng) * eps, y, small(&mut rng) * eps] } else { [lattice(&mut rng) + small(&mut rng) * eps, y, lattice(&mut rng) + small(&mut rng) * eps] };
             let q = rng.range(0.0, 2.0 * PI);
             let (k, th) = if rng.below(3) == 0 { ([q.cos(), 0.0, q.sin()], small(&mut rng) * eps) } else { ([1.0, 0.0, 0.0], 0.0) };
             let op = if joined && level > 0 && rng.below(3) == 0 { '-' } else { '+' };
@@ -218,7 +229,7 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
             let bodies = bodies?;
             if !joined { return Some(beside(bodies)); }
             let mut all = done(bodies[0].clone());
-            for ((op, _), b) in parts.iter().zip(&bodies).skip(1) { all = both(if *op == '+' { "+" } else { "-" }, &all, &done(b.clone()))?; }
+            for ((op, _), b) in parts.iter().zip(&bodies).skip(1) { all = both::<T>(if *op == '+' { "+" } else { "-" }, &all, &done(b.clone()))?; }
             Some(all)
         });
         let Ok(Some(body)) = made else { *tally.entry("not built".into()).or_default() = (tally.get("not built").map_or(1, |x| x.0 + 1), 0.0); n += 1; continue };
@@ -231,7 +242,7 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
             let back = releases_along(&body, dir(p.map(|x| -x)), wide(eps), tol());
             let name = || format!("eps {eps} p {p:?} {parts:?}");
             if say(&r) != say(&back) { println!("BACK {} {} {}", why(&r), why(&back), name()); }
-            let far = 2.4;
+            let far = 1.9;
             let mut worst = 0.0;
             match &r {
                 Release::Refuted(f) => {
@@ -248,8 +259,8 @@ fn wide_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
                         let q = plus(plus(m, u, reach * part * t.cos()), v, reach * part * t.sin());
                         if runs(&parts, q, p).len() < 2 { bad(format!("reach at {k} {part}")); break; } } }
                 }
-                Release::Proven => { worst = overhang(&parts, p, far, eps / 3.0, 3.0 * eps) / eps; if worst > 1.0 { wrong += 1; println!("WRONG proven, {worst} eps: {}", name()); } }
-                Release::NotDecided { .. } => worst = overhang(&parts, p, far, eps * 1.5, 14.0 * eps) / eps,
+                Release::Proven => { worst = overhang(&parts, p, far, eps, 3); if worst > 1.0 { wrong += 1; println!("WRONG proven, {worst} eps: {}", name()); } }
+                Release::NotDecided { .. } => worst = overhang(&parts, p, far, 6.0 * eps, 3) * 6.0,
             }
             let kind = match &r { Release::NotDecided { .. } => format!("{} {}", why(&r), if worst == 0.0 { "releases" } else if worst > 10.0 { "MISSED" } else { "between" }), _ => say(&r).to_owned() };
             if kind.ends_with("MISSED") { println!("MISSED {worst}: {}", name()); }
@@ -281,19 +292,19 @@ fn rounded(a: f64, b: f64, r: f64) -> Vec<Corner> {
     vec![(a - r, -b, q), (a, -b + r, 0.0), (a, b - r, q), (a - r, b, 0.0), (-a + r, b, q), (-a, b - r, 0.0), (-a, -b + r, q), (-a + r, -b, 0.0)]
 }
 fn through<T: Lane>(boss: &[Corner]) -> Done<T> {
-    both("+", &done(brick([(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.3)])), &done(drawn(vec![lp(boss)], (-0.5, 0.8)))).expect("the boss joins")
+    both::<T>("+", &done(brick::<T>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.3)])), &done(drawn::<T>(vec![lp(boss)], (-0.5, 0.8)))).expect("the boss joins")
 }
 /// Convex bosses on both sides of a plate, and pockets in both.
 fn convex_steps<T: Lane>() {
     let boss = [("a square boss", sharp(&[(-0.4, -0.3), (0.4, -0.3), (0.4, 0.3), (-0.4, 0.3)])), ("a rounded square boss", rounded(0.4, 0.3, 0.1)),
         ("a D boss", vec![(-0.4, -0.3, 0.0), (0.1, -0.3, 1.0), (0.1, 0.3, 0.0), (-0.4, 0.3, 0.0)]), ("a stadium boss", vec![(-0.3, -0.2, 0.0), (0.3, -0.2, 1.0), (0.3, 0.2, 0.0), (-0.3, 0.2, 1.0)]), ("a round boss", vec![(-0.3, 0.0, 1.0), (0.3, 0.0, 1.0)])];
-    for (name, c) in &boss { show(name, &through::<T>(c), Z); }
+    for (name, c) in &boss { show::<T>(name, &through::<T>(c), Z); }
     // Pockets in the top and in the bottom.
     let block = done(brick::<T>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0)]));
     for (name, c) in &boss {
-        let top = both("-", &block, &done(drawn(vec![lp(c)], (0.7, 1.5)))).unwrap();
-        let b = both("-", &top, &done(drawn(vec![lp(c)], (-0.5, 0.3)))).unwrap();
-        show(&format!("pockets both sides, {name}"), &b, Z);
+        let top = both::<T>("-", &block, &done(drawn::<T>(vec![lp(c)], (0.7, 1.5)))).unwrap();
+        let b = both::<T>("-", &top, &done(drawn::<T>(vec![lp(c)], (-0.5, 0.3)))).unwrap();
+        show::<T>(&format!("pockets both sides, {name}"), &b, Z);
     }
 }
 #[test] fn convex_steps_f64() { convex_steps::<f64>(); }
@@ -305,15 +316,15 @@ fn thin_lenses() {
     let ngon = |n: usize, x: f64| { sharp(&(0..n).map(|k| { let t = (k as f64 + 0.3) * 2.0 * PI / n as f64; (x + t.cos(), t.sin()) }).collect::<Vec<_>>()) };
     for lens in [0.02, 0.05, 0.1, 0.2, 0.4] {
         let two = |a: Vec<profile::ProfileLoop<f64>>, b: Vec<profile::ProfileLoop<f64>>| beside(vec![drawn(a, (0.0, 0.4)), drawn(b, (0.8, 1.2))]);
-        show(&format!("discs, lens {lens}"), &two(vec![disc(0.0, 0.0, 1.0)], vec![disc(2.0 - lens, 0.0, 1.0)]), Z);
-        for n in [12, 40, 60, 80, 200] { show(&format!("{n}-gons, lens {lens}"), &two(vec![lp(&ngon(n, 0.0))], vec![lp(&ngon(n, 2.0 - lens))]), Z); }
+        show::<f64>(&format!("discs, lens {lens}"), &two(vec![disc(0.0, 0.0, 1.0)], vec![disc(2.0 - lens, 0.0, 1.0)]), Z);
+        for n in [12, 40, 60, 80, 200] { show::<f64>(&format!("{n}-gons, lens {lens}"), &two(vec![lp(&ngon(n, 0.0))], vec![lp(&ngon(n, 2.0 - lens))]), Z); }
     }
     // One solid: two flanges on a frame.
     let frame = done(drawn::<f64>(vec![lp(&sharp(&[(-0.2, -1.4), (0.2, -1.4), (0.2, -0.9), (-0.2, -0.9)]))], (0.0, 1.2)));
     let low = done(drawn::<f64>(vec![disc(-0.95, -0.9, 1.0)], (0.0, 0.4)));
     let high = done(drawn::<f64>(vec![disc(0.95, -0.9, 1.0)], (0.8, 1.2)));
-    let b = both("+", &frame, &low).and_then(|b| both("+", &b, &high));
-    if let Some(b) = b { show("two round flanges on a post", &b, Z); }
+    let b = both::<f64>("+", &frame, &low).and_then(|b| both::<f64>("+", &b, &high));
+    if let Some(b) = b { show::<f64>("two round flanges on a post", &b, Z); }
 }
 
 /// An arch that ends upright, with a post through its crown.
@@ -326,13 +337,155 @@ fn an_arch_that_ends_upright() {
         let ((x1, y1), (x0, y0)) = (ring(1.0), ring(0.8));
         let arch = done(drawn::<f64>(vec![lp(&[(x1, y1, b), (-x1, y1, 0.0), (-x0, y0, -b), (x0, y0, 0.0)])], (-1.0, 1.0)));
         let post = done(brick::<f64>([(-0.2, 0.25), (0.3, 1.5), (-0.3, 0.35)]));
-        let all = both("+", &arch, &post).expect("joins");
-        show(name, &all, [0.0, 1.0, 0.0]);
+        let all = both::<f64>("+", &arch, &post).expect("joins");
+        show::<f64>(name, &all, [0.0, 1.0, 0.0]);
         for k in 0..6 {
             let m = RigidMotion::rotation(dir([0.3, 0.2, 1.0]), 0.3 + 0.4 * k as f64).unwrap();
-            let moved = done(topo::transform_rigid(&raw(&all), &m).unwrap());
+            let moved = done::<f64>(topo::transform_rigid(&raw::<f64>(&all), &m).unwrap());
             let q = m.turn(dir([0.0, 1.0, 0.0]));
             println!("  {name}, turned {k}: {}", why(&releases_along(&moved, q, band(), tol())));
         }
+    }
+}
+
+/// As `thin_lenses`, with the lens away from where either outline starts.
+#[test]
+fn lenses_far_round() {
+    for n in [8usize, 24, 48, 100, 200, 400] { for (k, at) in [(0, 100.0_f64), (1, 200.0), (2, 290.0)] {
+        for lens in [0.01, 0.03, 0.1] {
+            let a = at.to_radians();
+            // A side of each square to the way between them, so the overlap is `lens` deep.
+            let half = PI / n as f64;
+            let ngon = |x: f64, y: f64| (0..n).map(|k| { let t = 2.0 * PI * k as f64 / n as f64; (x + t.cos(), y + t.sin()) }).collect::<Vec<_>>();
+            let _ = k;
+            let d = 2.0 * half.cos() - lens;
+            let turn = (a / (2.0 * half)).floor() * 2.0 * half + half;
+            let b = beside(vec![drawn::<f64>(vec![lp(&sharp(&ngon(0.0, 0.0)))], (0.0, 0.4)), drawn(vec![lp(&sharp(&ngon(d * turn.cos(), d * turn.sin())))], (0.8, 1.2))]);
+            let r = releases_along(&b, dir(Z), band(), tol());
+            println!("{n}-gons, lens {lens} deep at {at}: {}", why(&r));
+        }
+    } }
+}
+
+/// The cone faces whose apex is by `y = at` put on one record.
+fn cones_on_one(part: &Done<f64>, at: f64) -> Result<Done<f64>, String> {
+    use topo::construction::{Construct as _, Rechart, Redescription};
+    let faces: Vec<_> = part.face_views().filter(|f| matches!(f.surface(), Ok(geom::Surface::Cone { frame, .. }) if (frame.origin().y - at).abs() < 1e-3)).map(|f| (f.key(), f.sense())).collect();
+    let key = part.get_face(faces[0].0).unwrap().surface;
+    let mut body: Body<f64> = raw::<f64>(part);
+    for (face, sense) in faces.iter().filter(|f| part.get_face(f.0).unwrap().surface != key) {
+        let mut why = String::new();
+        let mut ok = false;
+        for flip in [false, true] {
+            let charts = vec![Rechart::shared(key, *face, geom_brep::FaceSense::of_same_sense(sense.same_sense() != flip))];
+            let mut next = body.clone();
+            match next.carried_redescriptions(&charts).map_err(|e| format!("{e:?}")).and_then(|specs| next.set_face_surfaces_describing(charts, &Redescription::keeping_curves(specs), tol()).map_err(|e| format!("{e:?}"))) {
+                Ok(_) => { body = next; ok = true; break; }
+                Err(e) => why = e,
+            }
+        }
+        if !ok { return Err(why); }
+    }
+    std::panic::catch_unwind(|| done(body)).map_err(|_| "does not finish".to_owned())
+}
+
+/// **Two slits thinner than K·ε at either end of a wafer**, each between the
+/// two nappes of one flat cone: the setting aside of a surface near its end.
+#[test]
+fn a_wafer_between_two_slits() {
+    let e = band().zero();
+    for (h, bands) in [(0.03, vec![wide(0.01), wide(0.001)]), (30.0 * e, vec![wide(10.0 * e), band()]), (4.0 * e, vec![band()]), (1.5 * e, vec![band()])] {
+        let c = 1.2 * h;
+        let l = [(0.0, -1.0), (1.0, -1.0), (1.0, -h), (0.3, -0.3 * h), (0.3, -c), (0.1, -c), (0.1, c), (0.3, c), (0.3, 0.3 * h), (1.0, h), (1.0, 1.0 - h), (0.3, 1.0 - 0.3 * h), (0.3, 1.0 - c), (0.1, 1.0 - c), (0.1, 1.0 + c), (0.3, 1.0 + c), (0.3, 1.0 + 0.3 * h), (1.0, 1.0 + h), (1.0, 2.0), (0.0, 2.0)];
+        let made = std::panic::catch_unwind(|| turned::<f64>(lp(&sharp(&l))).map(done));
+        let Ok(Some(part)) = made else { println!("h {h}: not built"); continue };
+        println!("h {h}: {} solids", part.solids().count());
+        for b in &bands { println!("  apart, eps {}: {}", b.zero(), why(&releases_along(&part, dir([0.0, 1.0, 0.0]), *b, tol()))); }
+        match cones_on_one(&part, 0.0).and_then(|p| cones_on_one(&p, 1.0)) {
+            Ok(part) => for b in &bands { println!("  one record, eps {}: {:?}", b.zero(), releases_along(&part, dir([0.0, 1.0, 0.0]), *b, tol())); },
+            Err(why) => println!("  no one record: {why}"),
+        }
+    }
+}
+
+/// The reason given where walls within ε add up past it.
+#[test]
+fn reasons_of_small_walls() {
+    let e = band().zero();
+    let holes = |n: usize| { let mut l = vec![lp::<f64>(&sharp(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]))]; for (x, y) in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)].into_iter().take(n) { l.push(disc(x, y, 0.2)); } done(drawn(l, (0.0, 1.0))) };
+    for n in 1..=4 { for by in [0.04, 0.1, 0.15, 0.3, 0.9] { let p = unit([by * e, 0.0, 1.0]); println!("{n} holes askew by {by}: {:?}", releases_along(&holes(n), dir(p), band(), tol())); } }
+}
+
+/// Times of what is large.
+#[test]
+fn outline_times() {
+    let big: usize = std::env::var("BIG").ok().and_then(|x| x.parse().ok()).unwrap_or(10);
+    let grid = |n: usize| (0..n * n).map(move |k| ((k % n) as f64 + 0.5, (k / n) as f64 + 0.5)).collect::<Vec<_>>();
+    for n in [big, 2 * big] {
+        let square = |s: f64| sharp(&[(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)]);
+        let plate = |hole: &dyn Fn(f64, f64) -> profile::ProfileLoop<f64>| { let mut l = vec![lp::<f64>(&square(n as f64))]; l.extend(grid(n).into_iter().map(|(x, y)| hole(x, y))); drawn(l, (0.0, 0.5)) };
+        let ell = |x: f64, y: f64, s: f64| lp::<f64>(&sharp(&[(x - s, y - s), (x + s, y - s), (x + s, y), (x, y), (x, y + s), (x - s, y + s)]));
+        let kinds: [(&str, Box<dyn Fn(f64, f64) -> profile::ProfileLoop<f64>>, Box<dyn Fn(f64, f64) -> profile::ProfileLoop<f64>>); 3] = [
+            ("round pins", Box::new(|x, y| disc(x, y, 0.3)), Box::new(|x, y| disc(x, y, 0.28))),
+            ("square pins", Box::new(|x, y| lp(&sharp(&[(x - 0.3, y - 0.3), (x + 0.3, y - 0.3), (x + 0.3, y + 0.3), (x - 0.3, y + 0.3)]))), Box::new(|x, y| lp(&sharp(&[(x - 0.29, y - 0.29), (x + 0.29, y - 0.29), (x + 0.29, y + 0.29), (x - 0.29, y + 0.29)])))),
+            ("L pins", Box::new(move |x, y| { ell(x, y, 0.3) }), Box::new(move |x, y| ell(x - 0.01, y - 0.01, 0.28)))];
+        for (name, hole, pin) in &kinds {
+            let mut parts = vec![plate(&**hole)];
+            parts.extend(grid(n).into_iter().map(|(x, y)| drawn(vec![pin(x, y)], (-0.5, 1.0))));
+            let t = std::time::Instant::now();
+            let b = beside(parts);
+            println!("{name} {n}x{n} built {:?}", t.elapsed());
+            for p in [Z, unit([0.01, 0.005, 1.0]), unit([0.2, 0.1, 1.0]), [1.0, 0.0, 0.0], unit([0.7, 0.4, 0.3])] { show::<f64>(name, &b, p); }
+        }
+        let m = n * n * 2;
+        let ngon = |r: f64| (0..m).map(|k| { let t = (k as f64 + 0.3) * 2.0 * PI / m as f64; (r * t.cos(), 0.7 * r * t.sin()) }).collect::<Vec<_>>();
+        let b = beside(vec![drawn::<f64>(vec![lp(&sharp(&[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)])), lp(&sharp(&ngon(1.0)))], (0.0, 0.5)), drawn(vec![lp(&sharp(&ngon(0.999999)))], (-0.5, 1.0))]);
+        for p in [Z, unit([0.2, 0.1, 1.0]), [1.0, 0.0, 0.0]] { show::<f64>(&format!("{m}-gon pin"), &b, p); }
+        // A sliver of an overlap that no line finds soon: every crossing is tried.
+        let e = band().zero();
+        let b = beside(vec![drawn::<f64>(vec![lp(&sharp(&ngon(1.0)))], (0.0, 0.5)), drawn(vec![lp(&sharp(&ngon(0.7))), ], (1.0, 1.5))]);
+        show::<f64>(&format!("{m}-gon over another"), &b, Z);
+        let teeth: Vec<(f64, f64)> = { let mut v = vec![(0.0, -1.0), (m as f64, -1.0)]; for k in (0..m).rev() { let x = k as f64; let by = 0.2 * e / m as f64; v.extend([(x + 0.8 + by, 1.0), (x + 0.8, 0.0), (x + 0.3, 0.0), (x + 0.3 + by, 1.0)]); } v.push((0.0, 1.0)); v };
+        let b = done(drawn::<f64>(vec![lp(&sharp(&teeth))], (0.0, 1.0)));
+        show::<f64>("walls that lean a little", &b, [0.0, 1.0, 0.0]);
+        show::<f64>("the same askew", &b, unit([0.1, 1.0, 0.05]));
+    }
+}
+
+/// How a part is made changes nothing: one rounded box by drawing, by
+/// turning, by boolean and by fillets, moved about.
+#[test]
+fn made_and_moved() {
+    let y: P = [0.0, 1.0, 0.0];
+    let mut parts: Vec<(&str, Done<f64>, P)> = Vec::new();
+    let cube = || done(brick::<f64>([(-0.5, 0.5), (-0.4, 0.4), (0.0, 0.6)]));
+    let rounds = |which: &dyn Fn(P, P) -> bool, r: f64| {
+        let b = cube();
+        let at = |v| { let x = b.vertex_points().find(|(k, _)| *k == v).unwrap().1; [x.x, x.y, x.z] };
+        let edges: Vec<_> = b.edges().map(|(k, _)| k).filter(|&e| { let (p, q) = b.edge_vertices(e).unwrap(); which(at(p), at(q)) }).collect();
+        sweep::blend::fillet_edges(&b, &edges, r, tol()).map(|x| x.body).ok()
+    };
+    if let Some(b) = rounds(&|_, _| true, 0.1) { parts.push(("a box rounded all over", b, Z)); }
+    if let Some(b) = rounds(&|p, q| (p[2] - q[2]).abs() > 0.1, 0.1) { parts.push(("a box with upright rounds", b, Z)); }
+    if let Some(b) = rounds(&|p, q| p[2] > 0.5 && q[2] > 0.5, 0.1) { parts.push(("a box with its top rounded", b, Z)); }
+    if let Some(b) = rounds(&|p, q| p[2] == q[2], 0.1) { parts.push(("a box with top and bottom rounded", b, Z)); }
+    parts.push(("a square boss through", through::<f64>(&sharp(&[(-0.4, -0.3), (0.4, -0.3), (0.4, 0.3), (-0.4, 0.3)])), Z));
+    parts.push(("a round boss through", through::<f64>(&[(-0.3, 0.0, 1.0), (0.3, 0.0, 1.0)]), Z));
+    parts.push(("a mushroom", done(turned::<f64>(lp(&sharp(&[(0.0, -1.0), (0.4, -1.0), (0.4, 0.3), (1.0, 0.3), (1.0, 0.8), (0.0, 0.8)]))).unwrap()), y));
+    parts.push(("a mushroom across", done(turned::<f64>(lp(&sharp(&[(0.0, -1.0), (0.4, -1.0), (0.4, 0.3), (1.0, 0.3), (1.0, 0.8), (0.0, 0.8)]))).unwrap()), [1.0, 0.0, 0.0]));
+    parts.push(("a shaft", done(turned::<f64>(lp(&sharp(&[(0.0, -1.0), (0.3, -1.0), (0.3, -0.6), (0.6, -0.6), (0.6, 0.0), (1.0, 0.0), (1.0, 0.3), (0.5, 0.3), (0.5, 0.8), (0.0, 0.8)]))).unwrap()), y));
+    parts.push(("a half round bar", done(drawn::<f64>(vec![lp(&[(-1.0, 0.0, 0.0), (1.0, 0.0, 1.0)])], (0.0, 1.0))), y));
+    parts.push(("a slab with half round ends", done(drawn::<f64>(vec![lp(&[(-1.0, -0.3, 0.0), (1.0, -0.3, 1.0), (1.0, 0.3, 0.0), (-1.0, 0.3, 1.0)])], (0.0, 1.0))), y));
+    parts.push(("a half round groove", done(drawn::<f64>(vec![lp(&[(-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.5, 0.0, -1.0), (-0.5, 0.0, 0.0), (-1.0, 0.0, 0.0)])], (0.0, 1.0))), y));
+    for (name, b, p) in &parts {
+        let mut said = BTreeMap::<String, usize>::new();
+        println!("{name}: {}", why(&releases_along(b, dir(*p), band(), tol())));
+        for k in 0..12 { for far in [0.0, 3.0, 1000.0] {
+            let m = RigidMotion::rotation(dir([0.3, 0.2 * k as f64, 1.0]), 0.3 + 0.4 * k as f64).unwrap();
+            let r = topo::transform_rigid(&raw::<f64>(b), &m).and_then(|x| topo::transform_rigid(&x, &RigidMotion::translation(vec([far, -far, 0.3 * far])).unwrap()));
+            let Ok(moved) = r else { continue };
+            *said.entry(format!("{} at {far}", why(&releases_along(&done::<f64>(moved), m.turn(dir(*p)), band(), tol())))).or_default() += 1;
+        } }
+        println!("   moved: {said:?}");
     }
 }
