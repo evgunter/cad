@@ -8,6 +8,25 @@ question is whether those sheets bound one material.
 Throughout, `l` is the *arm*, the length that a sign is read over in
 metres. `z` is the band's zero, and `K·z` its escalation.
 
+## A planar face at the point
+
+A planar face is read by its *piece*: the part of it that `p` sees, a fan
+through every vertex of the face and out to its boundary (`face_piece`).
+Its points are the face's own, so a crossing read at them is confirmed
+where the faces are.
+
+Building it places every other edge of the face about `p`, which can fall
+in the band although the touch is clear: `p` a band or two off the centre
+of a square sees two opposite corners along one line, as nearly as it can
+tell. The face is then read by its *whole sector* (`cleared_fan`): all of
+it about `p`, or what lies between the edges that hold `p`. Within the
+distance to its nearest other edge that is the face itself, so its cone
+rests or crosses as the face does there, and a crossing is confirmed no
+farther out. Its rays run past the face, so that a coincidence read on
+them holds all over it. A nearest edge that is not clear of `p` by more
+than the band leaves the piece's refusal standing. What the faces do beyond it is
+no part of this touch: it is another touch, or a pierce, with its own site.
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to

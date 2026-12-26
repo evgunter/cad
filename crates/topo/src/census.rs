@@ -96,7 +96,7 @@
 //!   distinct-key curved pairs (the backstop is cross-solid); and one
 //!   cross-solid residue named at that loop: a pair whose ONLY
 //!   meetings are recorded holds a touch no curved reading reaches on
-//!   its record ([`Backing::Records`],
+//!   its record ([`VouchedBy::Records`],
 //!   `work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
 //!   Cross-solid
 //!   pairs the reach filter CLEARS are cleared soundly (the pads are
@@ -1918,9 +1918,10 @@ impl Declared {
     /// Reads which faces beside each opposed area pair's two lie behind them
     /// ([`Declared::parted_by_a_seat`]).
     ///
-    /// Each is read once and for every such pair, whatever touches the
-    /// sweeps go on to meet, so the reading is one of each solid's own shape
-    /// and never of which boxes met. A polygon lies in the hull of its
+    /// Read here once for every such pair, and not at the touches the sweeps
+    /// go on to meet: which those are turns on which boxes overlap, and two
+    /// runs over one body that box it differently must log the same
+    /// decisions. A polygon lies in the hull of its
     /// vertices, so theirs decide it, and one the two faces share is on the
     /// plane. A face no reading places is left out, and what it bounds is
     /// read for its sides: a curved one, one bounded by a curve, and one
@@ -1944,12 +1945,15 @@ impl Declared {
                         )
                     })
             };
-            for face in &geo.faces {
-                if face.key != g
-                    && face.polygon
-                    && !face.boundary.is_disjoint(&seat.boundary)
-                    && face.boundary.iter().all(behind)
-                {
+            let beside: BTreeSet<FaceKey> = seat
+                .boundary
+                .iter()
+                .filter_map(|v| geo.vertex_faces.get(v))
+                .flatten()
+                .copied()
+                .collect();
+            for face in geo.faces.iter().filter(|h| beside.contains(&h.key)) {
+                if face.key != g && face.polygon && face.boundary.iter().all(behind) {
                     self.behind.insert((g, face.key));
                 }
             }
@@ -2062,22 +2066,16 @@ impl Declared {
     /// closure of its overlap ([`in_overlap_closure`]). `Some(false)`
     /// where none does; `None` where none does and a pair's reading
     /// refused (pushed).
-    #[allow(clippy::too_many_arguments)] // the touch, its two sides and the run's state
     fn holds<T: geom_brep::ScalarLanes>(
         &self,
-        body: &Body<T>,
-        geo: &Geo<T>,
-        cells: (EntityId, EntityId),
-        (x, y): (&[FaceKey], &[FaceKey]),
-        spot: Spot<T>,
-        band: Band,
+        touch: AskedTouch<'_, T>,
         errors: &mut PairFindings,
     ) -> Option<bool> {
         let mut refused = false;
-        for &fx in x {
-            for &fy in y {
+        for &fx in touch.sides.0 {
+            for &fy in touch.sides.1 {
                 if self.confirmed.contains(&(fx, fy)) {
-                    match in_overlap_closure(body, geo, (fx, fy), cells, spot, band, errors) {
+                    match touch.in_closure_of((fx, fy), errors) {
                         Some(true) => return Some(true),
                         Some(false) => {}
                         None => refused = true,
@@ -2092,28 +2090,12 @@ impl Declared {
     /// aligned pair with one face in `x` and the other in `y` holds `spot`
     /// in the closure of its overlap. A reading that refuses holds
     /// nothing.
-    #[allow(clippy::too_many_arguments)] // the touch, its two sides and the run's state
-    fn overlap_holds<T: geom_brep::ScalarLanes>(
-        &self,
-        body: &Body<T>,
-        geo: &Geo<T>,
-        cells: (EntityId, EntityId),
-        (x, y): (&[FaceKey], &[FaceKey]),
-        spot: Spot<T>,
-        band: Band,
-    ) -> bool {
-        x.iter().any(|&fx| {
-            y.iter().any(|&fy| {
+    fn overlap_holds<T: geom_brep::ScalarLanes>(&self, touch: AskedTouch<'_, T>) -> bool {
+        touch.sides.0.iter().any(|&fx| {
+            touch.sides.1.iter().any(|&fy| {
+                let mut read = PairFindings::of(touch.cells.0, touch.cells.1);
                 self.aligned.contains(&(fx, fy))
-                    && in_overlap_closure(
-                        body,
-                        geo,
-                        (fx, fy),
-                        cells,
-                        spot,
-                        band,
-                        &mut PairFindings::of(cells.0, cells.1),
-                    ) == Some(true)
+                    && touch.in_closure_of((fx, fy), &mut read) == Some(true)
             })
         })
     }
@@ -2213,21 +2195,15 @@ impl Declared {
     /// `spot` answers for everything the lane finds, so a lane reads one
     /// touch: a point, or a touch of two edges with its arc ([`Spot`]). A
     /// run is [`Declared::confine_run`]'s.
-    #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn confine<T: geom_brep::ScalarLanes, R>(
         &self,
-        body: &Body<T>,
-        geo: &Geo<T>,
-        cells: (EntityId, EntityId),
-        sides: (&[FaceKey], &[FaceKey]),
-        spot: Spot<T>,
-        band: Band,
+        touch: AskedTouch<'_, T>,
         errors: &mut PairFindings,
         lane: impl FnOnce(&mut PairFindings) -> R,
     ) -> R {
-        let (out, held) = self.confined(body, geo, cells, sides, spot, band, errors, lane);
+        let (out, held) = self.confined(touch, errors, lane);
         if let Some(found) = held {
-            self.answer(sides, found, errors);
+            self.answer(touch.sides, found, errors);
         }
         out
     }
@@ -2247,19 +2223,13 @@ impl Declared {
     /// sides are read at the run's ends too
     /// ([`curved_overlap_sides`]).
     #[must_use = "a confirmed pair answers for a run's record, never for its sides"]
-    #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn confine_run<T: geom_brep::ScalarLanes, R>(
         &self,
-        body: &Body<T>,
-        geo: &Geo<T>,
-        cells: (EntityId, EntityId),
-        sides: (&[FaceKey], &[FaceKey]),
-        spot: Spot<T>,
-        band: Band,
+        touch: AskedTouch<'_, T>,
         errors: &mut PairFindings,
         lane: impl FnOnce(&mut PairFindings) -> R,
     ) -> (R, bool) {
-        let (out, held) = self.confined(body, geo, cells, sides, spot, band, errors, lane);
+        let (out, held) = self.confined(touch, errors, lane);
         (out, held.is_some())
     }
 
@@ -2267,22 +2237,19 @@ impl Declared {
     /// holds the touch, for [`Declared::confine`] and
     /// [`Declared::confine_run`] to answer; anything found elsewhere is
     /// pushed.
-    #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn confined<T: geom_brep::ScalarLanes, R>(
         &self,
-        body: &Body<T>,
-        geo: &Geo<T>,
-        cells: (EntityId, EntityId),
-        sides: (&[FaceKey], &[FaceKey]),
-        spot: Spot<T>,
-        band: Band,
+        touch: AskedTouch<'_, T>,
         errors: &mut PairFindings,
         lane: impl FnOnce(&mut PairFindings) -> R,
     ) -> (R, Option<PairFindings>) {
-        let named = sides
-            .0
-            .iter()
-            .any(|&fx| sides.1.iter().any(|&fy| self.confirmed.contains(&(fx, fy))));
+        let named = touch.sides.0.iter().any(|&fx| {
+            touch
+                .sides
+                .1
+                .iter()
+                .any(|&fy| self.confirmed.contains(&(fx, fy)))
+        });
         if !named {
             return (lane(errors), None);
         }
@@ -2292,7 +2259,7 @@ impl Declared {
             return (out, None);
         }
         let mut read = errors.again();
-        match self.holds(body, geo, cells, sides, spot, band, &mut read) {
+        match self.holds(touch, &mut read) {
             Some(true) => return (out, Some(found)),
             Some(false) => errors.extend(found),
             None => errors.extend(read),
@@ -3468,6 +3435,56 @@ impl Facing {
             Self::Same => c,
             Self::Opposite => c.reversed(),
         }
+    }
+}
+
+/// **A touch that a confirmed pair may hold**: of two `cells`, the first
+/// bounding the faces `sides.0` and the second `sides.1`, at `spot`
+/// ([`Declared::confine`]).
+#[derive(Clone, Copy)]
+struct AskedTouch<'a, T: Real> {
+    body: &'a Body<T>,
+    geo: &'a Geo<T>,
+    cells: (EntityId, EntityId),
+    sides: (&'a [FaceKey], &'a [FaceKey]),
+    spot: Spot<T>,
+    band: Band,
+}
+
+impl<'a, T: Real> AskedTouch<'a, T> {
+    /// The touch at `q`, no meeting of two curved edges ([`Spot::Corner`]).
+    fn at(
+        body: &'a Body<T>,
+        geo: &'a Geo<T>,
+        cells: (EntityId, EntityId),
+        sides: (&'a [FaceKey], &'a [FaceKey]),
+        q: Point3<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            body,
+            geo,
+            cells,
+            sides,
+            spot: Spot::Corner(q),
+            band,
+        }
+    }
+
+    /// [`in_overlap_closure`] of the pair `faces`.
+    fn in_closure_of(self, faces: (FaceKey, FaceKey), errors: &mut PairFindings) -> Option<bool>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let Self {
+            body,
+            geo,
+            cells,
+            spot,
+            band,
+            ..
+        } = self;
+        in_overlap_closure(body, geo, faces, cells, spot, band, errors)
     }
 }
 
@@ -4781,12 +4798,7 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Vertex(ka), EntityId::Vertex(kb));
     let sides = (geo.faces_of(ka), geo.faces_of(kb));
     declared.confine(
-        body,
-        geo,
-        cells,
-        (&sides.0, &sides.1),
-        Spot::Corner(pa),
-        band,
+        AskedTouch::at(body, geo, cells, (&sides.0, &sides.1), pa, band),
         errors,
         |errors| {
             let Some(zero) = gap_zero_reading(
@@ -4863,12 +4875,7 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Vertex(vk), EntityId::Edge(e.key));
     let sides = (geo.faces_of(vk), [e.f_plus, e.f_minus]);
     declared.confine(
-        body,
-        geo,
-        cells,
-        (&sides.0, &sides.1),
-        Spot::Corner(q),
-        band,
+        AskedTouch::at(body, geo, cells, (&sides.0, &sides.1), q, band),
         errors,
         |errors| {
             let (_, margin) = match on_edge_interior_reading(q, e, band) {
@@ -4996,12 +5003,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Vertex(vk), EntityId::Edge(ek));
     let faces = (geo.faces_of(vk), [sides.0, sides.1]);
     declared.confine(
-        body,
-        geo,
-        cells,
-        (&faces.0, &faces.1),
-        Spot::Corner(q),
-        band,
+        AskedTouch::at(body, geo, cells, (&faces.0, &faces.1), q, band),
         errors,
         |errors| {
             let margin = match curved::on_curved_interior_reading(body, ek, q, band) {
@@ -5293,12 +5295,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Vertex(vk), EntityId::Face(f.key));
     let sides = (geo.faces_of(vk), [f.key]);
     declared.confine(
-        body,
-        geo,
-        cells,
-        (&sides.0, &sides.1),
-        Spot::Corner(q),
-        band,
+        AskedTouch::at(body, geo, cells, (&sides.0, &sides.1), q, band),
         errors,
         lane,
     )
@@ -5453,13 +5450,9 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
     let mut refused = errors.again();
     let mut confined = |v, cell, y: &[FaceKey]| {
         let cells = (EntityId::Vertex(v), cell);
+        let sides = (&*geo.faces_of(v), y);
         declared.holds(
-            body,
-            geo,
-            cells,
-            (&geo.faces_of(v), y),
-            Spot::Corner(q),
-            band,
+            AskedTouch::at(body, geo, cells, sides, q, band),
             &mut refused,
         ) == Some(true)
     };
@@ -6992,8 +6985,10 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
             return Ok(false);
         };
         let margin = Margin::of(run(face, sheet) - lever);
-        let sign = decide(CensusRead::SheetRun, margin, band).map_err(|_| TouchUnread::InBand)?;
-        Ok(sign != Sign::Negative)
+        Ok(matches!(
+            decide(CensusRead::SheetRun, margin, band),
+            Ok(Sign::Positive | Sign::Zero)
+        ))
     };
     for e in edges {
         let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
@@ -8139,8 +8134,8 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     let sides = (&sides[..], &[eb.f_plus, eb.f_minus][..]);
     match lines_meeting(body, ea, eb, band, errors) {
         Some(Some(Meeting::Cross(q, margin))) => {
-            let spot = Spot::Corner(q);
-            declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
+            let touch = AskedTouch::at(body, geo, cells, sides, q, band);
+            declared.confine(touch, errors, |errors| {
                 ee_crossing_lane(body, geo, declared, (ea, eb), (q, margin), band, errors);
             });
         }
@@ -8150,14 +8145,11 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
             // An aligned pair holding it is that overlap, reported once
             // as the pair's interference.
             let q = ea.p0 + ea.dir.get() * geom::mid_param(span.0, span.1);
-            let spot = Spot::Corner(q);
-            let (certified, answered) =
-                declared.confine_run(body, geo, cells, sides, spot, band, errors, |errors| {
-                    ee_collinear_lane(body, (ea, eb), (span, margin), geo, declared, band, errors)
-                });
-            if (certified || answered)
-                && !declared.overlap_holds(body, geo, cells, sides, spot, band)
-            {
+            let touch = AskedTouch::at(body, geo, cells, sides, q, band);
+            let (certified, answered) = declared.confine_run(touch, errors, |errors| {
+                ee_collinear_lane(body, (ea, eb), (span, margin), geo, declared, band, errors)
+            });
+            if (certified || answered) && !declared.overlap_holds(touch) {
                 errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
             }
         }
@@ -8456,7 +8448,10 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     };
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
-    let spot = Spot::of_edges((a, b), &met);
+    let touch = AskedTouch {
+        spot: Spot::of_edges((a, b), &met),
+        ..AskedTouch::at(body, geo, cells, sides, met.point, band)
+    };
     let recorded = declared.ee_recorded(a, b);
     let unrecorded = |contact| ValidationError::UnrecordedContact {
         contact,
@@ -8467,7 +8462,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
         if recorded {
             declared.vouch(TouchSite::EdgeCross(a, b), sides);
         } else {
-            declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
+            declared.confine(touch, errors, |errors| {
                 errors.push(unrecorded(CensusContact::EdgeEdgeCross {
                     a,
                     b,
@@ -8478,10 +8473,9 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
         return CandidateRead::Stands;
     }
     let answered = !recorded && {
-        let ((), answered) =
-            declared.confine_run(body, geo, cells, sides, spot, band, errors, |errors| {
-                errors.push(unrecorded(CensusContact::EdgeEdgeOverlap { a, b }));
-            });
+        let ((), answered) = declared.confine_run(touch, errors, |errors| {
+            errors.push(unrecorded(CensusContact::EdgeEdgeOverlap { a, b }));
+        });
         answered
     };
     // As pass 5's overlap: a record or a confirmed pair answers for the
@@ -8492,7 +8486,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     // (`work/embedcorner/a-confirmed-face-pair-answers-no-curved-run-so-the-sides-it-would-send-are-unpinned.md`).
     // It is kept because dropping it would skip the sides wherever a pair
     // does answer.
-    if (recorded || answered) && !declared.overlap_holds(body, geo, cells, sides, spot, band) {
+    if (recorded || answered) && !declared.overlap_holds(touch) {
         errors.extend(curved_overlap_sides(body, (a, b), &met, band));
     }
     CandidateRead::Stands
@@ -9604,7 +9598,7 @@ fn ee_bound_backed<T: geom_brep::ScalarLanes>(
 ) -> bool {
     let (va, vb, q) = bound_vertices((ea, eb), s, band, errors);
     let mut holds = |cells, x: &[FaceKey], y: &[FaceKey]| {
-        declared.holds(body, geo, cells, (x, y), Spot::Corner(q), band, errors) == Some(true)
+        declared.holds(AskedTouch::at(body, geo, cells, (x, y), q, band), errors) == Some(true)
     };
     match (va, vb) {
         (Some(va), Some(vb)) if geo.same_point(va, vb) => true,
@@ -13157,7 +13151,7 @@ fn between_scan<T: Real>(
 /// of its sides that does not decide ([`site_scan`]). A decided crossing
 /// and a fault count whatever does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Backing {
+enum VouchedBy {
     /// Something beside a record: a shared key, or a finding that the two
     /// solids meet. The touch owes its reading.
     Owed,
@@ -13176,13 +13170,17 @@ enum Backing {
 /// read as `at`: a crossing wherever it stands; a fault that aborts
 /// (a kernel defect, or two readings of one fact that disagree)
 /// wherever it stands, since no record vouches for one; and any other
-/// reading that does not decide as `backing` says ([`Backing`]).
-fn site_scan<T: Real>(site: TouchSite, backing: Backing, at: Option<Unrest<T>>) -> Option<Scan<T>> {
+/// reading that does not decide as `backing` says ([`VouchedBy`]).
+fn site_scan<T: Real>(
+    site: TouchSite,
+    backing: VouchedBy,
+    at: Option<Unrest<T>>,
+) -> Option<Scan<T>> {
     match at? {
         Unrest::Crossing(at) => Some(Scan::Crossing(site, at)),
-        Unrest::Unreached(why) => (backing == Backing::Owed).then_some(Scan::Unreached(why)),
+        Unrest::Unreached(why) => (backing == VouchedBy::Owed).then_some(Scan::Unreached(why)),
         Unrest::Aborts(why) => Some(Scan::Aborts(why)),
-        Unrest::Undecided(why) => (backing != Backing::InBand).then_some(Scan::Undecided(why)),
+        Unrest::Undecided(why) => (backing != VouchedBy::InBand).then_some(Scan::Undecided(why)),
     }
 }
 
@@ -13201,8 +13199,8 @@ fn pair_blocked<T: Real>(
 #[cfg(test)]
 mod blocked_rows {
     use super::{
-        Backing, Blocked, CurvedUnread, Kept, Said, Scan, TouchSite, TouchUnread, Undecided,
-        Unrest, between_scan, blocked, pair_blocked, site_scan,
+        Blocked, CurvedUnread, Kept, Said, Scan, TouchSite, TouchUnread, Undecided, Unrest,
+        VouchedBy, between_scan, blocked, pair_blocked, site_scan,
     };
     use crate::entity::{FaceKey, VertexKey};
     use geom_core::Point3;
@@ -13467,7 +13465,7 @@ mod blocked_rows {
     fn a_backing_excuses_only_what_it_says() {
         let scan = |backing, at| site_scan(site(), backing, Some(at));
         let kept = |backing, at| scan(backing, at).is_some();
-        for backing in [Backing::Owed, Backing::Records, Backing::InBand] {
+        for backing in [VouchedBy::Owed, VouchedBy::Records, VouchedBy::InBand] {
             assert!(
                 matches!(
                     scan(backing, Unrest::<f64>::Aborts(Undecided::CorruptInstance)),
@@ -13477,12 +13475,12 @@ mod blocked_rows {
             );
             assert_eq!(
                 kept(backing, Unrest::<f64>::Undecided(WAITS)),
-                backing != Backing::InBand,
+                backing != VouchedBy::InBand,
                 "{backing:?}: a reason that waits"
             );
             assert_eq!(
                 kept(backing, Unrest::<f64>::Unreached(CURVED)),
-                backing == Backing::Owed,
+                backing == VouchedBy::Owed,
                 "{backing:?}: a curved germ no reading reaches"
             );
         }
@@ -14209,35 +14207,12 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
     errors.extend(found.filter(|finding| !held(finding)));
 }
 
-/// [`self_link_verdict`] of solid `s` at the touch point of `keys`, its
-/// faces as [`gather`] finds them.
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)] // the snapshot, the ties, whose link, and where
-fn self_touch_verdict<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    geo: &Geo<T>,
-    ties: &Ties,
-    s: crate::SolidKey,
-    keys: &BTreeSet<PointKey>,
-    at: Point3<T>,
-    band: Band,
-) -> TouchVerdict {
-    match gather(body, geo, ties, s, keys) {
-        Ok(holds) => self_link_verdict(body, geo, &holds, at, band),
-        Err(why) => why.into(),
-    }
-}
-
 /// **One solid's whole link at `at`, its faces holding it as `holds` say,
 /// read for one material** ([`rest::one_material`]): the link of the faces'
 /// pieces where every face reads one ([`Germ::of_holds`]), and where a
-/// curved face or edge takes part, or a flat face's piece is in band, the
-/// link of their tangent cones ([`Link::tangent_of`]). A piece places every
-/// other edge of its face about the point, which the touch does not need; a
-/// flat face's cone is the face itself about the point, and reads the edges
-/// at the point alone. What the tangent cones leave unread is
-/// [`TouchVerdict::Unread`] with the reading's cause, or the piece's where
-/// one in band sent the link to them.
+/// curved face or edge takes part, the link of their tangent cones
+/// ([`Link::tangent_of`]). What the tangent cones leave unread is
+/// [`TouchVerdict::Unread`] with the reading's cause.
 fn self_link_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -14245,17 +14220,11 @@ fn self_link_verdict<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> TouchVerdict {
-    let cones = || {
-        Link::tangent_of(body, geo, holds, at, band).map_or_else(TouchVerdict::from, |link| {
-            rest::one_material_tangent(&link, band)
-        })
-    };
     match Link::planar_of(body, geo, holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
-        Err(why) if why.curved_unread() => cones(),
-        Err(why @ TouchUnread::PieceInBand) => match cones() {
-            TouchVerdict::Unread(_) => why.into(),
-            read => read,
+        Err(why) if why.curved_unread() => match Link::tangent_of(body, geo, holds, at, band) {
+            Ok(link) => rest::one_material_tangent(&link, band),
+            Err(why) => why.into(),
         },
         Err(why) => why.into(),
     }
@@ -14322,7 +14291,7 @@ impl<T: Decide> FaceSector<T> {
             loops: &fg.loops,
             rings,
         };
-        Self::of_face(&face, p, holds, band)
+        Self::of_touched_face(&face, p, holds, band)
     }
 }
 
@@ -16167,7 +16136,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // `records_alone` says that nothing but records and confirmed pairs says
     // the two meet. Every touch they vouch for is read all the same, and one
     // that does not decide refuses, but where a curved face or edge no
-    // reading reaches takes part ([`Backing::Records`]). A face-pair record
+    // reading reaches takes part ([`VouchedBy::Records`]). A face-pair record
     // is no site: it answers for its boundary's events only once confirmed,
     // a rest, and leaves their sides to be read here
     // ([`Declared::answer`]); unconfirmed, it leaves them standing as
@@ -16224,12 +16193,16 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         let sites = records
             .iter()
             .filter_map(|r| match *r {
-                Recorded::Site(site) if in_band => Some((site, Backing::InBand)),
-                Recorded::Site(site) if records_alone => Some((site, Backing::Records)),
-                Recorded::Site(site) => Some((site, Backing::Owed)),
+                Recorded::Site(site) if in_band => Some((site, VouchedBy::InBand)),
+                Recorded::Site(site) if records_alone => Some((site, VouchedBy::Records)),
+                Recorded::Site(site) => Some((site, VouchedBy::Owed)),
                 Recorded::FacePair => None,
             })
-            .chain(shared(sa, sb).into_iter().map(|site| (site, Backing::Owed)));
+            .chain(
+                shared(sa, sb)
+                    .into_iter()
+                    .map(|site| (site, VouchedBy::Owed)),
+            );
         let at_sites = sites.filter_map(|(site, backing)| site_scan(site, backing, touch(site)));
         pair_blocked(findings, at_sites)
     };
@@ -16459,7 +16432,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // What it cannot see: a pair whose ONLY meetings are vouched
                 // for, at a touch whose curved face or edge no reading of
                 // the sides reaches: that touch is held on its record
-                // ([`Backing::Records`],
+                // ([`VouchedBy::Records`],
                 // `work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
                 // A point the two share a key at is no declaration: such a
                 // pair is probed too, and its shared points are read strictly,

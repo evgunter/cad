@@ -231,10 +231,13 @@ and a touch whose curved face or edge no reading reaches is held on its
 record
 (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
 
-The census reads all of these. The gate reads them but for one kind: at a
-point that two solids share at a vertex or where two edges cross, it
-confirms the point, and where the solids lie is asked of the whole pieces
-(*Two solids are each outside the other*, below).
+The census reads all of these. The gate reads them but for a point that
+two solids share. At a vertex, or where two edges cross, it confirms the
+point, and where the solids lie is asked of the whole pieces (*Two solids
+are each outside the other*, below). *Not yet*: where an edge of one
+touches a face of the other inside both, it confirms the point, and
+nothing asks where the solids lie
+(`work/censusread/the-gate-reads-no-side-where-an-edge-touches-another-solids-face.md`).
 
 A refusal advises moving the geometry until the faces clearly touch or
 clearly part (`CONTACT_RECOURSE`). It does not mention a tolerance,
@@ -1125,17 +1128,16 @@ apex, and the chord.
 confirms their record, or where they are planar faces of two solids that
 it finds meeting over an area. It is decided once. A touch between a
 cell beside one and a cell beside the other belongs to the pair where it
-is in the closure of their overlap, and the pair answers for it, in the
-band too: for the touch's record, that is, and not for its sides. Those
-are read once for the pair where every face beside its two, at the
-touch, is behind them: each solid is then on its own side of one plane
-(`Declared::parted_by_a_seat`). Elsewhere, as where a web goes on
-through the plane that its flange rests on, they are read as any touch's
-are. *Not yet*: the sides of one whose own meeting
-is read in the band
+is in the closure of their overlap, and is decided by itself anywhere
+else. The pair answers for the record of a touch that it holds, in the
+band too, and not for its sides. Those are read once for the pair where
+every face beside its two, at the touch, is behind them: each solid is
+then on its own side of one plane (`Declared::parted_by_a_seat`). Where
+one is not, as where a web goes on through the plane that its flange
+rests on, they are read as any touch's are. *Not yet*: the sides of a
+touch whose own meeting is read in the band
 (`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
-Elsewhere it is decided by itself. A record whose pair is not confirmed
-answers for nothing.
+A record whose pair is not confirmed answers for nothing.
 
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
