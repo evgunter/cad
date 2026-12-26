@@ -1446,9 +1446,9 @@ says, and it depends on whether the curve is known in advance.
 - **Structural**: a closed form, such as a line in two planes, the line
   where a plane meets a cylinder, the circle where two coaxial surfaces
   meet, or a row of a swept wall. It is stated by its image in each
-  chart, and no angle is read to choose it. A construction that knows the curve states it. An import
-  finds the same closed form from the same surfaces, so a native body
-  and its imported copy agree.
+  chart, and no angle is read to choose it. A construction that knows
+  the curve states it. An import finds the same closed form from the
+  same surfaces, so a native body and its imported copy agree.
 - **A witness**: a point on the branch, where the curve has to be found
   numerically. It is admitted only where a margin shows that the
   surfaces determine the curve there. The margin is taken across the
