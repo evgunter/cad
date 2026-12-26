@@ -342,7 +342,8 @@ impl ProfilePieces {
     /// over a run"): by program segment, so a run wrapping through the
     /// loop's start begins at its first piece after the start vertex. The
     /// sides of a loop of a face are a set, in name order, one that was
-    /// joined said by those it was joined from. `None` when a segment has no piece or the run is empty.
+    /// joined said by those it was joined from. `None` when a segment has
+    /// no piece or the run is empty.
     #[must_use]
     pub fn run(&self, l: usize, run: &[usize]) -> Option<PieceRun> {
         let n = self.edges.get(l)?.len();
@@ -360,6 +361,15 @@ impl ProfilePieces {
         self.joined
             .get(edge)
             .map_or(core::slice::from_ref(edge), Vec::as_slice)
+    }
+
+    /// **Whether canonical loop `l` is one side in two halves**: a closed
+    /// side of a face, which the kernel draws as two segments and nothing
+    /// tells one from the other (`names/README.md`, N1 "a face's own
+    /// loop"), so that both are the one piece.
+    #[must_use]
+    pub(crate) fn is_halved(&self, l: usize) -> bool {
+        matches!(self.edges.get(l).map(Vec::as_slice), Some([a, b]) if a == b)
     }
 
     /// The canonical loop and vertex where `piece` starts; `None` where
