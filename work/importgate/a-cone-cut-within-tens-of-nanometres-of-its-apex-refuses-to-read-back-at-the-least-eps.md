@@ -28,8 +28,12 @@ At ε 1.37e-12, 24 of the 116 that build and are written do not come back:
   its component.
 
 At 1e-9 all 156 come back, and at 1e-6 all but one of 148. (Of those that
-come back, 16 and 29 have a volume outside the two bodies' pads. Main reads
-the same ones back so, and by how much was not looked at.) Tier 3 passes
+come back, 16 and 29 have a volume outside the two bodies' pads, which are
+zero there. Each cut passes the apex by less than a quarter of ε. Against
+the closed form the native volume is exact to rounding, and the imported one
+is off by at most 5.6e-11 m³ and 1.8e-8 m³: under 0.05 ε times the cone's
+radius times its height, so within what ε allows. Main reads the same ones
+back so.) Tier 3 passes
 the same faces unread at rest
 (`a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`), so
 the Boolean builds what import then refuses.
