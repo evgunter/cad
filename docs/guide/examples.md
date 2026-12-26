@@ -39,10 +39,15 @@ through the journey of the guide's section 2 (`run_body`).
 | hollow a part | `teapot.rs`, `fivewall.rs` |
 | taper walls for a mould | `heatsink.rs` |
 | loft, sweep, or bend a tube | `skinned.rs`, `tube.rs`, `tubewall.rs` |
-| build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs` |
+| loft between unlike sections, such as a square and a circle | `adapter.rs` |
+| build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs`, `soapdish.rs` |
+| repeat a hole in a sketch, or lay bodies out in a grid | `soapdish.rs` |
 | mirror half a part | `clevis.rs` |
+| draw a profile up to a face of the part | `clevis.rs` |
 | fit a part of your own to a STEP file | `bearingplate.rs` |
 | study tolerances | `tolerance.rs`, `mcplate.rs` |
+| ask how far a dimension may move | `tolerance.rs` (`spacing_range`) |
+| ask whether a pin clears its bore | `chain.rs` (`joint`) |
 | assemble parts | `docs/guide/assembly.md`, `assembly.rs` |
 | work in Python | `crates/pncad-py/examples/bracket.py`, guide §2.8 |
 
@@ -86,7 +91,8 @@ does, you can do. `demos/README.md` says more of each scene.
 
 | Module | What it shows |
 |---|---|
-| `skinned.rs` | lofts and sweeps |
+| `skinned.rs` | lofts, a sweep along drawn arcs, and one fitted along a spline |
+| `adapter.rs` | a hollow square-to-round duct, in one loft |
 | `tube.rs`, `tubewall.rs` | a tube from its radii, solid and hollow |
 | `lily.rs`, `klein.rs` | a flower, and a Klein bottle with a wall |
 
@@ -95,11 +101,13 @@ does, you can do. `demos/README.md` says more of each scene.
 | Module | What it shows |
 |---|---|
 | `heatsink.rs`, `impeller.rs` | a row and a ring of copies, counted by a parameter, and how little an edit rebuilds |
-| `clevis.rs` | half a part, and its mirror |
+| `clevis.rs` | half a part, and its mirror: an ear drawn down to the foot's top, which follows the foot when it is thinned |
+| `soapdish.rs` | a loop repeated inside one profile, and a grid of bodies, both counted by parameters |
 | `assembly.rs` | a bench on a turntable, from parts held in a store |
 | `checks.rs` | the advisory checks, and how to read their report |
 | `tolerance.rs`, `mcplate.rs` | one plate's tolerances: what can be proved, and what a sample shows |
 | `chaintol.rs`, `mcchain.rs` | the same two for a four-link chain |
+| `chain.rs` | that chain's document, and the fit of one joint: a clearance claimed and proved over the shop's tolerances |
 
 Some scenes also try something that the kernel refuses, and check that
 it still does (`walls.rs`).

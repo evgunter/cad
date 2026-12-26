@@ -63,7 +63,8 @@
 //! Off escalates. Every piece the walk does not clear ends at such a pair, so
 //! no meeting is left unread; an escalated clearing keeps its piece. Every
 //! point read is read under the reader's stretch rule (the parent module's
-//! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
+//! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] and its share for
+//! each knot span of the two ([`PIECES_PER_KNOT_SPAN`]) refuses typed
 //! ([`Unsettled::Exhausted`]).
 //!
 //! **What is answered is held.** A meeting at no proved angle
@@ -1688,6 +1689,30 @@ fn runs_on<T: Decide>(
     (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| runs(x, y)))
 }
 
+/// The pairs of pieces [`walked`] may read for each knot span of its two
+/// carriers, past [`geom_core::bisect::PIECE_BUDGET`]. Two splines that run
+/// side by side are cleared a stretch at a time, so what the walk reads of
+/// them grows with their length, which is its input and no sign that it
+/// does not settle: a wall of one size for every length refuses two threads
+/// of ten turns that it clears at five. Measured on the edges of a threaded
+/// rod and of a square spring, 1 mm and 2 mm a turn, 2 to 20 turns at 1e-9:
+/// at most 13 pairs a knot span.
+// work-bound: cap — the walk ends `Exhausted`, and its caller refuses
+const PIECES_PER_KNOT_SPAN: usize = 64;
+
+/// The knot spans of a spline's carrier, none of any other's.
+fn knot_spans<T: Decide>(span: &Span<'_, T>) -> usize {
+    match span.carrier() {
+        Curve3::Nurbs(net) => {
+            let knots = net.knots_f64_interim();
+            (knots.first_span()..=knots.last_span())
+                .filter(|&k| knots.span_is_nonempty(k))
+                .count()
+        }
+        _ => 0,
+    }
+}
+
 /// [`meet`] for two spans that share no run of one spline: the ends, the
 /// witnesses and the bisection (module docs).
 ///
@@ -1751,8 +1776,12 @@ fn walked<T: geom::StoresFoot>(
     if runs_on(&ra, &rb, &ends, band) {
         return Err(exhausted(found));
     }
-    let walk = bisect(
+    // The walk starts from the two whole spans, so it halves down to their
+    // knot spans first, which are its input.
+    let mut budget = Budget::past(PIECES_PER_KNOT_SPAN * (knot_spans(a) + knot_spans(b)));
+    let walk = bisect_within(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
+        &mut budget,
         |(pa, pb)| -> Step<(Piece<T>, Piece<T>), core::convert::Infallible> {
             if pieces_apart((&ra, pa), (&rb, pb), band) {
                 return Step::Settled;
@@ -1810,6 +1839,40 @@ mod tests {
         witnesses,
     };
     use crate::curve_pair::Span;
+
+    /// **Two long threads that run side by side are read to their ends**: two
+    /// coils of ten turns, a twentieth of their radius apart, whose walk
+    /// reads more pairs of pieces than [`geom_core::bisect::PIECE_BUDGET`]
+    /// allows it whatever its input. Red where the knot spans it starts from
+    /// are not in its budget.
+    #[test]
+    fn two_long_coils_side_by_side_are_read_apart() {
+        use geom_core::spline::KnotVector;
+        let coil = |rise: f64| {
+            let n: u32 = 200;
+            let points = (0..n)
+                .map(|k| {
+                    let a = f64::from(k) / 20.0 * core::f64::consts::TAU;
+                    Point3::new(a.cos(), a.sin(), rise + 0.04 * a)
+                })
+                .collect::<Vec<_>>();
+            let inner = (1..n - 2).map(f64::from);
+            let ends = |x: f64| core::iter::repeat_n(x, 3);
+            let knots = ends(0.0).chain(inner).chain(ends(f64::from(n - 2)));
+            let knots = KnotVector::clamped(knots.collect(), 2).unwrap();
+            let net = geom::NurbsCurve3::new(knots, points, vec![1.0; n as usize]).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(net))
+        };
+        let (a, b) = (coil(0.0), coil(0.05));
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let met = super::meet(
+            &Span::new(&a, (0.0, 198.0)),
+            &Span::new(&b, (0.0, 198.0)),
+            band,
+        )
+        .unwrap_or_else(|refusal| panic!("{:?}", refusal.fault));
+        assert!(met.points.is_empty() && met.shared.is_none(), "{met:?}");
+    }
 
     /// **Where neither the least speed nor the speed at the parameter covers
     /// a length, the whole carrier's curvature is read**, which nothing

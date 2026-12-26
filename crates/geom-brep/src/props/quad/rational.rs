@@ -8,7 +8,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
+    AreaCell, PERIMETER_CHORDS_PER_SPAN, area_at_share, area_midpoint_taylor,
     boundary_chord_perimeter_lo, debug_assert_area_gauge,
 };
 use super::cells::{
@@ -16,8 +16,8 @@ use super::cells::{
     knot_aligned_cuts, remainder_cell_u, remainder_cell_v, round_cuts, span_cell_cuts, span_cells,
 };
 use super::net::{
-    Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, RVec3, clipped_spans, grid_slice,
-    grid_slice_at, newton_cotes_weights, norm, range_spans, widen,
+    Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, RVec3, charged_newton_cotes_weights,
+    clipped_spans, grid_slice, grid_slice_at, norm, range_spans, widen,
 };
 use super::run::{CellLane, CellRead, CellRounds, CellsRun, face_extent};
 use crate::props::PropsError;
@@ -452,17 +452,13 @@ pub(super) fn rational_patch<T: Decide, R>(
     // first reading read.
     let area_of = || -> Result<Interval, PropsError> {
         let area_blocks = measure.area_bounds(&cells_u, &cells_v)?;
-        // One u collapse per area column: the pass walks `u` outermost,
-        // and each column's cells `v` upward, so the blocks advance in
-        // step.
-        let mut column: Option<(f64, ColumnSlice<'_>)> = None;
-        let (mut bu, mut bv) = (0usize, 0usize);
-        area_midpoint_taylor(
-            rect,
-            AREA_CELLS_PER_SPAN,
-            boundary_defect,
-            (knots_u, knots_v),
-            |b| {
+        let pass = |cells: (usize, usize)| {
+            // One u collapse per area column: the pass walks `u` outermost,
+            // and each column's cells `v` upward, so the blocks advance in
+            // step.
+            let mut column: Option<(f64, ColumnSlice<'_>)> = None;
+            let (mut bu, mut bv) = (0usize, 0usize);
+            area_midpoint_taylor(rect, cells, boundary_defect, (knots_u, knots_v), |b| {
                 if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
                     column = Some((b.umid, a.column(&w, Collapse::At(b.umid))));
                     bv = 0;
@@ -483,8 +479,9 @@ pub(super) fn rational_patch<T: Decide, R>(
                     g_v,
                     g_hull,
                 })
-            },
-        )
+            })
+        };
+        area_at_share(rect, (knots_u, knots_v), (perimeter, band), pass)
     };
 
     // **The `w`-uniform-in-v arm.** With the weights constant along v
@@ -515,7 +512,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     // (`m + 1` for even `m`), so one more interval is exact too, at one
     // more node per span.
     let nc_v = if net.weights_constant_along_v() {
-        newton_cotes_weights(3 * r_v.degree())
+        charged_newton_cotes_weights(3 * r_v.degree())
     } else {
         None
     };

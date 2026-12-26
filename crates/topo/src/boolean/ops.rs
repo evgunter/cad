@@ -2553,7 +2553,10 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         &red.sections,
-        &face_pairs(&red.coincident),
+        super::spline_known::SplineSettled {
+            coincident: &face_pairs(&red.coincident),
+            landed: &red.mints.landed(),
+        },
         band,
         SectionPath::Crossings,
         Exempt::Glued(&glued),
@@ -3043,7 +3046,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     evented: bool,
     charts: &mut ChartCache,
@@ -3051,7 +3054,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
     }
-    let held = (sections, coincident);
+    let held = (sections, settled);
     let clears = || super::faces_first::clears((a, fa), (b, fb), band);
     let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
@@ -3086,9 +3089,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
 fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
-    (sections, coincident): (
+    (sections, settled): (
         &super::section_table::SectionTable<T>,
-        &[(FaceKey, FaceKey)],
+        super::spline_known::SplineSettled<'_>,
     ),
     band: Band,
     evented: bool,
@@ -3162,7 +3165,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             super::spline_known::shared(
                 (a, fa.face, fa.surface),
                 (b, fb.face, fb.surface),
-                coincident,
+                settled,
                 band,
             )?,
             clears,
@@ -3314,7 +3317,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, b): (&Body<T>, &Body<T>),
     pairs: impl IntoIterator<Item = ([usize; 2], (FaceRow<'r, T>, FaceRow<'r, T>))>,
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     charts: &mut ChartCache,
     admit: impl Fn(&FaceRow<'_, T>, &FaceRow<'_, T>) -> bool,
@@ -3350,7 +3353,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 (a, fa),
                 (b, fb),
                 sections,
-                coincident,
+                settled,
                 band,
                 evented(fa.face, fb.face),
                 charts,
@@ -3399,7 +3402,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     path: SectionPath,
     exempt: Exempt<'_>,
@@ -3416,7 +3419,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .into_iter()
             .map(|(place, (fa, fb))| (place, (FaceRow::of(a, fa), FaceRow::of(b, fb)))),
         sections,
-        coincident,
+        settled,
         band,
         &mut ChartCache::default(),
         |fa, fb| path.scope(fa.surface, fb.surface) && !exempt.answers(fa.face, fb.face),
@@ -3523,6 +3526,9 @@ struct Evidence<'r> {
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
+    /// The vertices the reduction split an edge at
+    /// ([`super::Mints::landed`]), for the spline pairs' reading.
+    landed: Vec<super::Landed>,
     /// The pairs the sweep recorded a contact on ([`event_pairs`]):
     /// touches, since no crossing was found. W4 reads them.
     events: &'r BTreeSet<(FaceKey, FaceKey)>,
@@ -3546,6 +3552,7 @@ impl<'r> Evidence<'r> {
                 .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
+            landed: red.mints.landed(),
             events,
         }
     }
@@ -3625,6 +3632,7 @@ impl Evidence<'static> {
         circles: Vec::new(),
         touches: &[],
         settled: &[],
+        landed: Vec::new(),
         events: &BTreeSet::new(),
     };
 }
@@ -3712,7 +3720,10 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         sections,
-        &face_pairs(evidence.settled),
+        super::spline_known::SplineSettled {
+            coincident: &face_pairs(evidence.settled),
+            landed: &evidence.landed,
+        },
         band,
         SectionPath::Fallback,
         Exempt::NoCrossings {
@@ -3898,7 +3909,10 @@ pub(crate) fn no_event_section_report(
         &Indexed::fresh(a, band),
         &Indexed::fresh(b, band),
         &super::section_table::SectionTable::default(),
-        coincident,
+        super::spline_known::SplineSettled {
+            coincident,
+            landed: &[],
+        },
         band,
         SectionPath::Fallback,
         Exempt::Glued(coincident),
@@ -9294,7 +9308,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
         operands,
         pairs,
         &super::section_table::SectionTable::default(),
-        &[],
+        super::spline_known::SplineSettled::default(),
         band,
         charts,
         admit,
@@ -11655,7 +11669,7 @@ mod tests {
             &ia,
             &ib,
             &crate::boolean::section_table::SectionTable::default(),
-            &[],
+            crate::boolean::spline_known::SplineSettled::default(),
             band,
             super::SectionPath::Fallback,
             super::Exempt::Nothing,

@@ -183,7 +183,7 @@ pub(crate) fn uv_of(
 
 /// Whether the chart wraps in u / v — where a wrapping ring image is
 /// seam-dependent (module docs).
-fn periodic(surface: &Surface<f64>) -> (bool, bool) {
+pub(crate) fn periodic(surface: &Surface<f64>) -> (bool, bool) {
     match surface {
         Surface::Plane { .. } => (false, false),
         Surface::Cylinder { .. }

@@ -601,7 +601,7 @@ class TessellateError(PncadError):
 
     `variant` is the refusing arm's tag —
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
-    `unsupported_surface`, `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
     `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
@@ -737,7 +737,9 @@ class SelectRefusal(PncadError):
     own typed refusal, crossing under its own name.
 
     `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
-    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
+    (a face whose lean nothing bounds), `turn_unread` (an edge whose turn
+    its body keeps no answer to), `no_turn_asked` (`GeomPred.edge_turn`
+    given an empty list), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -1622,8 +1624,8 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor whose ellipse the tolerance reads
-    as a circle refuses: `arc_to` writes one."""
+    is checked, never moved. A factor may be as near 1 as you like, and 1
+    draws a circle's arc."""
 
     def __init__(
         self,
@@ -2016,10 +2018,10 @@ def ellipse(
     `along`, and `b` across it, either the longer. Only the ratio of
     `along` is read, but its length is checked as a length in metres is:
     one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
-    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
-    refuse, naming `circle`. Its arguments are read as `circle`'s are.
-    Not yet: a profile of an ellipse and another loop refuses, and so
-    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
+    `Role.piece(0)`. The two may be equal, and then it is a circle. Its arguments are read as `circle`'s are.
+    Not yet, unless the tolerance reads it as a circle: a profile of an
+    ellipse and another loop refuses, and so does an `extrude`, a
+    `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -6016,6 +6018,22 @@ class Lean:
     Parallel: Final[Lean]
     Both: Final[Lean]
 
+class EdgeTurn:
+    """Which way an edge turns, by the angle its material fills there
+    (`GeomPred.edge_turn`). `Convex` is less than a half turn (the
+    outside of a box, the rim of a drilled hole), `Concave` more than one
+    (the foot of a boss, the floor of a pocket), and `Smooth` a half turn:
+    the two faces share a tangent plane and carry on past each other, as a
+    fillet does into the wall beside it.
+
+    The word is about the angle and not about contact: an edge where the
+    material thins to nothing is `Convex`, though its faces are tangent
+    there, and one where the gap thins to nothing is `Concave`."""
+
+    Convex: Final[EdgeTurn]
+    Smooth: Final[EdgeTurn]
+    Concave: Final[EdgeTurn]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -6088,7 +6106,7 @@ class GeomPred:
     total, cannot refuse — while `plane_distance` and `face_lean` are
     real length comparisons through the margin funnel, whose in-band
     candidates refuse as `SelectRefusal` rather than being silently included or
-    dropped."""
+    dropped. `edge_turn` is neither: see it."""
 
     @staticmethod
     def curve_kind(kinds: CurveKind | list[CurveKind]) -> GeomPred:
@@ -6151,6 +6169,24 @@ class GeomPred:
         `lean_unread` on a spline or a spindle face. Putting `surface_kind` ahead of this atom
         leaves the faces of the other kinds out of the answer, so look at
         them by themselves."""
+
+    @staticmethod
+    def edge_turn(turns: EdgeTurn | list[EdgeTurn]) -> GeomPred:
+        """KEPT: the edge turns one of these ways, by the angle its
+        material fills there. A list is a set:
+        `[EdgeTurn.Convex, EdgeTurn.Concave]` is the sharp edges.
+
+        It reads what the kernel decided when it accepted the body, so it
+        has no margin. It refuses `SelectRefusal`: `no_turn_asked` on an
+        empty list, and `turn_unread` where the body keeps no answer to
+        an edge. That is ordinary beside a spline face: a loft that wraps
+        one outline onto another has such seams. The message names the
+        first and counts the others. An atom earlier in the list that
+        tells such edges from the rest, where there is one, leaves them
+        unread and out of the answer, so look at them by themselves.
+        Often there is none: the other seams of that loft have the same
+        role and the same kinds, and do have an answer. Non-edge names
+        never match."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -6521,11 +6557,27 @@ class PlacedInstance:
     @property
     def transform(self) -> Optional[int]: ...
     @property
+    def within(self) -> list[HeldBy]:
+        """The placements of the assemblies that hold this occurrence,
+        the nearest first; empty where nothing holds it. Two copies of
+        one sub-assembly hold the one `occurrence`, and differ here."""
+    @property
     def placement(self) -> Optional[Frame]: ...
     @property
     def eps_in(self) -> float:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
+
+class HeldBy:
+    """One placement of an assembly that holds an instance
+    (`PlacedInstance.within`), as the file's own records of it."""
+
+    @property
+    def relationship(self) -> int: ...
+    @property
+    def transform(self) -> int: ...
+    @property
+    def occurrence(self) -> Optional[int]: ...
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own

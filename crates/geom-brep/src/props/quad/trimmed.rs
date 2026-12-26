@@ -12,12 +12,13 @@ use geom_core::spline::derivative::row_product;
 use geom_core::spline::{KnotVector, Knots, ParamRange, RingRefinement, constant_weight};
 use geom_core::{Band, Bounds, Decide, Point2};
 
+use super::area::{area_settled, lever_met};
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
 };
 use super::net::{
-    Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_column, grid_slice,
-    grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partial,
+    Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, charged_newton_cotes_weights,
+    grid_column, grid_slice, grid_slice_at, grid_vec, knots_inside, norm, norm_hi, normal_partial,
     normal_partials, range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
@@ -274,7 +275,9 @@ const ROUNDED: f64 = 1.0 / (1u64 << 48) as f64;
 /// `v`-degree `p_v`, whose chord integrand has `v`-degree `3p_v − 1`;
 /// `None` past their window ([`TRIM_NC_WINDOW`]).
 fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
-    (3 * p_v).checked_sub(1).and_then(newton_cotes_weights)
+    (3 * p_v)
+        .checked_sub(1)
+        .and_then(charged_newton_cotes_weights)
 }
 
 /// Pieces per `General` image at round 0, doubling per round — the
@@ -309,34 +312,6 @@ const CHORD_AREA_CELLS: usize = 64;
 /// reading they stand in for.
 // work-bound: unspendable — every band is read, and how wide the area is turns on how many
 const DENSITY_BANDS: usize = 64;
-
-/// **The share's area is enough**: `area`, the face's enclosure read at
-/// each chord's share of the `u` cells ([`chord_u_pieces`] at scale 1),
-/// is the answer the whole count's would be used for. The area is read
-/// for two things, and the share settles only where it gives both:
-///
-/// - the extent gate's own decision ([`face_extent`]), steered by here
-///   and not asked: the face's mean width, its low end over the
-///   perimeter, clears the band's escalation threshold. An area this
-///   passes the gate accepts; any other is read at the whole count, as
-///   the layout of 64 cells a chord always read it, so no face is refused
-///   for the share. It is a choice of what to read, so it records no
-///   verdict: a face that measures records the gate's one, on the area
-///   it answers with;
-/// - the convergence meter's lever, the area's middle
-///   ([`mean_boundary_displacement`](super::run::mean_boundary_displacement)):
-///   the share settles only where `hi ≤ 3·lo`, so its middle is within a
-///   factor 2 of the true area (`lo ≤ A ≤ hi`), and the meter reads the
-///   resolution within that factor. The whole count makes no such
-///   promise of its own; the factor bounds what the share may move it.
-///
-/// A share that misses either is read again at the whole count, and that
-/// reading is the level's ([`climb_area`]). A (2, 1) rational
-/// chart with weights 1 : 7 : 1 along `u`, above `v = 0.3`, misses at the
-/// share and settles at 64 a chord.
-fn area_settled(area: Interval, perimeter: f64, band: Band) -> bool {
-    lever_met(area) && lo_or_refuse(area) > band.escalate() * perimeter
-}
 
 /// A chart-space point bracket (`(u, v)`).
 type RPt2 = (Interval, Interval);
@@ -3328,7 +3303,7 @@ impl Winding {
 /// **One clause of that paragraph no row can go red on**: the
 /// Newton–Cotes weights are built as exact `i128` fractions and
 /// bracketed by ONE outward ring division
-/// ([`newton_cotes_weights`]), and a mutant that pushes the rounded
+/// ([`super::net::newton_cotes_weights`]), and a mutant that pushes the rounded
 /// quotient instead moves every enclosure here by less than its own
 /// ring width — there is no fixture at which a one-ulp weight bias is
 /// visible, because the rule it belongs to is exact and its answer's
@@ -3449,7 +3424,7 @@ fn trimmed_rounds<T: Decide>(
         Chart::Rational(quotient) => OuterRule::Rational(Box::new(quotient.integrand())),
         Chart::Polynomial(c) => match (3 * p_u + 3 * p_v)
             .checked_sub(1)
-            .and_then(newton_cotes_weights)
+            .and_then(charged_newton_cotes_weights)
         {
             Some(wu) => OuterRule::Exact(wu, c),
             None => OuterRule::Composite(Box::new(c.integrand())),
@@ -4123,14 +4098,6 @@ fn least(a: f64, b: f64) -> f64 {
     } else {
         a.min(b)
     }
-}
-
-/// **Whether `area` is narrow enough for the one decision it serves**,
-/// the convergence meter's lever: `hi ≤ 3·lo` puts its middle within a
-/// factor 2 of the true area ([`area_settled`]). A refused enclosure is
-/// not.
-fn lever_met(area: Interval) -> bool {
-    certified_hi(area) <= 3.0 * lo_or_refuse(area)
 }
 
 /// **Whether `area` could meet the lever with `halved`, the half-width a

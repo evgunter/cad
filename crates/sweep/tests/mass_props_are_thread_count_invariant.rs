@@ -46,7 +46,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{
-    arc_section, bulged_extrusion, channels, on_pool, quintic_prism, stacked, strip_section,
+    arc_section, bulged_extrusion, channels, on_pool, sextic_prism, stacked, strip_section,
     tilted_cut_upper,
 };
 use geom_core::k_stats::Bracket;
@@ -94,7 +94,7 @@ fn strip_loft(s: f64, delta: f64) -> Body<f64> {
 }
 
 /// The roster: the reporting-door digest's three lanes that this walk
-/// can reach from here (`quintic_prism` — composite rounds;
+/// can reach from here (`sextic_prism` — composite rounds;
 /// `tilted_cut_upper` — the cylinder chart's Green form, which no loft
 /// verb produces; `bulged_extrusion` — the same chart from the extrude
 /// door), `loft_prism` (described splines, the finding's own body), the
@@ -104,7 +104,7 @@ fn roster() -> Vec<(String, Body<f64>, topo::Question<f64>)> {
     let unit = unit();
     let pinned = topo::test_support::pinned_resolution(Tol::witness());
     let mut out: Vec<(String, Body<f64>, topo::Question<f64>)> = vec![
-        ("quintic_prism".to_string(), quintic_prism(), pinned),
+        ("sextic_prism".to_string(), sextic_prism(), pinned),
         ("tilted_cut_upper".to_string(), tilted_cut_upper(), pinned),
         ("bulged_extrusion".to_string(), bulged_extrusion(), pinned),
         // `loft_prism` is in this roster because it is the body the

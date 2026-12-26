@@ -89,6 +89,8 @@ mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 mod a_ringed_curved_face_reads_back;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
+#[path = "a_screw_round_trips.rs"]
+mod a_screw_round_trips;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -141,6 +143,8 @@ mod cusp_round_trip;
 mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
+#[path = "every_cell_says_what_it_is_of_the_file.rs"]
+mod every_cell_says_what_it_is_of_the_file;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]
