@@ -440,6 +440,30 @@ fn a_pocket_opens_at_its_round_floor() {
     }
 }
 
+/// A round wall that goes more than half way round, with walls beside it
+/// that all move in: the hollow's outline is inside the wall's.
+#[test]
+fn a_round_wall_past_half_way_round_opens() {
+    // The part of a disc of radius 20 below a chord at `c`.
+    let below = |c: f64| 400. * (PI - (c / 20.).acos()) + c * (400. - c * c).sqrt();
+    for turn in [30f64, 60.] {
+        let (y, x) = turn.to_radians().sin_cos();
+        let bulge = ((180. - turn) / 4.).to_radians().tan();
+        let outline = [
+            (20. * x, 20. * y, bulge),
+            (-20., 0., bulge),
+            (20. * x, -20. * y, 0.),
+        ];
+        let body = bulged(&outline, (0., 30.));
+        let wall = round_wall(&body, 20.);
+        for t in WALLS {
+            let want = below(20. * x) * 30. - below(20. * x - t) * (30. - 2. * t);
+            let made = opens("the round wall", &body, &[wall], t, want);
+            assert_eq!(made.naming.rims[0].around, RimOutline::Opened);
+        }
+    }
+}
+
 /// Half a stepped shaft, at its narrow round wall: the step rises from it,
 /// and the two outlines cross on a cylinder.
 #[test]

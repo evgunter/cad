@@ -320,8 +320,10 @@
 //!   [`ShellError::NotValid`] as the boolean's does, and a ringed cone
 //!   or cylinder wall — which props reads — at the mesh.
 //!
-//! Every concentric pair the rim stage orders is read in the chart
-//! ([`is_inner_of_concentric_pair`]); check 9's contact arm reads only planes, so a curved
+//! The two sides of a chart's slit are ordered in the chart
+//! ([`is_inner_of_concentric_pair`]), and an outline of the
+//! hollow's that crosses no other is placed on the opened face
+//! ([`rim_is_inside`]); check 9's contact arm reads only planes, so a curved
 //! ring's contact with its outer loop is not decided here.
 //!
 //! # Why step 3 exists, and what the arm is expressible over
@@ -2653,6 +2655,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         );
         let chart = out.proven_face(host).expect_described().clone();
         let cuts = outline::crossings(&out, &outlines, &chart, thickness, band)?;
+        let given = RimOutline::round(side);
+        let inside = |hollow| rim_is_inside((body, designated), (&out, hollow), given, band);
         let mut hole_cuts = Vec::with_capacity(promoted.len());
         for &(of_guest, of_host) in &promoted {
             let (inner, outer) = (
@@ -2670,7 +2674,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             let cuts = outline::crossings(&out, &outlines, &chart, thickness, band)?;
             // The end of a boss's wall lies the other way: the hollow goes
             // on under the boss, inside the boundary the boss stands on.
-            let turned = cuts.is_empty() && !nests(&out, designated, inner, outer, band)?;
+            let turned = cuts.is_empty() && inside(outlines.hollow) != given;
             hole_cuts.push((outlines, cuts, turned));
         }
 
@@ -2678,13 +2682,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // face that rises from it, as a pocket's do from its floor, leaves
         // the hollow the wider of the two on the outer shell, and the rim
         // faces into it.
-        let given = RimOutline::round(side);
-        let (host, guest, around) =
-            if cuts.is_empty() && round_the_other(&out, &chart, host_outer, guest_outer, band)? {
-                (guest, host, given.other())
-            } else {
-                (host, guest, given)
-            };
+        let (host, guest, around) = if cuts.is_empty() && inside(outlines.hollow) != given {
+            (guest, host, given.other())
+        } else {
+            (host, guest, given)
+        };
 
         // The record's ring rows, walked off the loop that the glue makes a
         // ring, before any cut. Where the opened face's outline is round
@@ -4850,50 +4852,30 @@ fn pair_rings<T: Real>(
     }
 }
 
-/// Whether `guest` lies round `host`, the outer boundaries of the two faces
-/// on `chart`, which stand clear of each other. A curved chart is read as
-/// [`nests`] reads it, and one with no flat picture says no.
-fn round_the_other<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    chart: &geom::Surface<T>,
-    host: LoopKey,
-    guest: LoopKey,
+/// What the rim between two outlines that stand clear of each other is
+/// inside: the opened face's boundary, or the hollow's beside it, at the
+/// outer boundary or at a hole. One point of the hollow's, placed on the
+/// `designated` face of the operand `body`, says it, since the whole of
+/// that outline lies on one side. Where the point is not placed the answer
+/// is `given`, what the rim is inside beside walls that all move in, and
+/// the verb's closing checks read the body.
+fn rim_is_inside<T: Decide + crate::props::AtRestPolicy>(
+    (body, designated): (&Body<T>, FaceKey),
+    (out, hollow): (&Body<T>, LoopKey),
+    given: RimOutline,
     band: Band,
-) -> Result<bool, ShellError<T>> {
-    if matches!(chart, geom::Surface::Plane { .. }) {
-        return Ok(crate::validate::lies_outside(body, host, guest, band));
-    }
-    let (inner, outer) = (loop_points(body, host), loop_points(body, guest));
-    is_inner_of_concentric_pair(chart, &inner, &outer, band)
-        .map_err(|source| ShellError::Escalated { source })
-}
-
-/// Whether `inner` lies inside `outer`, the two boundaries of a hole of the
-/// `designated` face and of the hollow's under it, which stand clear of each
-/// other; `false` where `outer` lies inside `inner`.
-fn nests<T: Decide>(
-    body: &Body<T>,
-    designated: FaceKey,
-    inner: LoopKey,
-    outer: LoopKey,
-    band: Band,
-) -> Result<bool, ShellError<T>> {
-    let face = proven(&body.loops, inner, EntityId::Loop).face;
-    let chart = body.proven_face(face).expect_described().clone();
-    let (a, b) = (loop_points(body, inner), loop_points(body, outer));
-    let reads = |a: &[_], b: &[_]| {
-        is_inner_of_concentric_pair(&chart, a, b, band)
-            .map_err(|source| ShellError::Escalated { source })
+) -> RimOutline {
+    use crate::contain::FaceContainment;
+    // loop-discard: unaudited — a loop of one point bounds no rim region
+    let LoopBoundary::Cycle { first } = proven(&out.loops, hollow, EntityId::Loop).boundary else {
+        return given;
     };
-    if reads(&a, &b)? {
-        Ok(true)
-    } else if reads(&b, &a)? {
-        Ok(false)
-    } else {
-        Err(ShellError::OpenFaceRimNotExpressible {
-            face: designated,
-            what: "the designated face's hole and the cavity counterpart's do not nest",
-        })
+    let start = proven(&out.half_edges, first, EntityId::HalfEdge).start;
+    let at = out.linked_vertex_point(start, EntityId::HalfEdge(first), "start");
+    match crate::cover::placement_in_face(body, designated, at, band) {
+        Some(FaceContainment::In) => RimOutline::Opened,
+        Some(FaceContainment::Out) => RimOutline::Hollow,
+        _ => given,
     }
 }
 
@@ -5127,8 +5109,7 @@ fn chart_read<T: Decide>(
             // for are concentric by construction (its doc), so the inner's
             // mean lies inside the outer's span and no tie arises. It is
             // also asked of pairs not known to nest: both orders before a
-            // band seam in the rim pairing, and `nests`' two orders
-            // before it refuses. There two full-period runs' means can sit
+            // band seam in the rim pairing. There two full-period runs' means can sit
             // half a period apart; a tie then lands the later run on
             // whichever branch the floor rounds to, a whole period across
             // the flat picture (moving the centroid with it), and the

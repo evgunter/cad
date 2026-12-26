@@ -12981,27 +12981,6 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
     Ok(Some(crossings))
 }
 
-/// **Whether `ring` lies off the face side of `outer`**, the two
-/// disjoint loops of the plane of `outer`'s face: `ring` is round `outer`
-/// then, or beside it. A face with no plane, and a pair the walk does not
-/// decide, answers `false`: check 9's nesting arm reads the pair at rest.
-pub(crate) fn lies_outside<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    outer: LoopKey,
-    ring: LoopKey,
-    band: Band,
-) -> bool {
-    body.get_loop(outer)
-        .and_then(|l| body.get_face(l.face))
-        .and_then(|f| plane_gate(body, f.surface))
-        .is_some_and(|plane| {
-            matches!(
-                ring_nesting(body, outer, ring, plane, band),
-                RingNestingVerdict::OffFaceSide { .. }
-            )
-        })
-}
-
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
 fn met_contact<T: geom::StoresFoot>(
     r: &RingEdge<'_, T>,
