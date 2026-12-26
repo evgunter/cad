@@ -43,3 +43,19 @@ bound falls (`accel_upper_bound_over` reads it over a run), each piece at its
 own step. The carrier stays one span: a knot inside it reads as a crease.
 
 - 2026-12-26 — moved from CHORD to TESSLANE by `git mv` when the kernel/mesh tracks merged (`docs/doc-ledger/chord-and-tesslie-merge-into-tesslane.md`), id and body unchanged.
+
+## 2026-12-25: a hyperbola's arc is cut to even spans
+
+PR 10418 mints the hyperbola on simple inner knots (`C¹`, so no crease), whose
+spans weigh at most 1.25 each. The whole mesh of the three-quarter frustum at
+1e-3, against the table above:
+
+| top radius, wall | points |
+|---|---|
+| 0.2, 0.02 | 2,037 |
+| 0.15, 0.02 | 2,105 |
+| 0.02, 0.004 | 2,685 |
+| 0.004, 0.0004 | 2,953 |
+
+An edge is still chorded at one step, its fastest span's
+(`work/tesslane/a-spline-edge-is-chorded-at-its-fastest-spans-step.md`).

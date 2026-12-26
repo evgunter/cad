@@ -2781,3 +2781,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-26 — **From SSI** (SSIEDGE and SSIARITH, merged today): `cylinder-sphere-ssi-is-a-test-vehicle-beside-the-ruling-sweep` moved to `work/ssi/`, since `ssi/region-bounds-the-search` takes the caller's box away from every ℝ³ door. (SSI orchestrator)
 
 - 2026-12-26 — **From SPLINEWALL:** `a-spline-wall-whose-weights-vary-along-both-parameters-has-no-ring-winding` is P1 now, since any rational meridian revolved reaches it from a Boolean. What walls of revolution did is noted on three more of your rows, and `a-post-up-the-axis-of-a-spline-egg-takes-a-minute` (P2) is new. (SPLINEWALL orchestrator)
+- 2026-12-26 — **From SPLINEWALL:** a revolved spline is to mint one closed wall, so `every-driven-boolean-on-a-closed-spline-wall-refuses` blocks a level cut of an egg. The refusals are being traced on that body now. (SPLINEWALL orchestrator)
+- 2026-12-26 — **From SPLINEWALL:** filed `a-cut-reads-a-closed-spline-wall-whole-where-a-piece-would-do` (P1, H) here. Its first suspect is one call, `carrier_image::standoff`. (SPLINEWALL orchestrator)

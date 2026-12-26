@@ -2746,11 +2746,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 ) -> Result<Leaned<T>, BooleanError> {
     // What the door read of the pair, which the questions below refuse
     // alike declared or not: no class settles them.
-    let read = declared.read(
-        &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-        Coincide::TangentLocus,
-        &[],
-    );
+    let read = declared.declared_read(&[(super::Operand::A, sa.face, super::Operand::B, sb.face)]);
     // A junction's locus is its rim, a BOUND of both sectors, not a line
     // through their interiors: its codes (the rim bound `On`, every other
     // `Out`, `sectors::junction_bound_side`) name the germ's ray as any

@@ -38,3 +38,16 @@ different frames by claim.
 ## Moved to PARTFRAMES (2026-11-21)
 
 Moved from `work/onehome/` by `git mv`, id and body unchanged (Ev, PR 7282: stage 2 split off). The zip's half fails by construction only once parts stand in their own frames, so it is built with stage 2; check 3's half may land first. Priced `M`: two readers and their rows. Band unchanged.
+
+## Read 2026-12-26 (nothing run)
+
+Is the zip still bitwise, and is `bool_join_chord` still there? Neither.
+`boolean/zip.rs`' module doc now says the pairing is record data, "never from
+geometric point matching", and that a pair's two vertices are "decided
+coincident by their margin", one moved onto the other's stored point through
+`fuse::fuse` (`Body::join_vertices_onto`), with the edges the move touches
+certified again. A search of `crates/` finds no `bool_join_chord`.
+So the zip no longer needs equal bits, but it still decides on a distance
+between coordinates, which two frames would still have to be read into one for.
+Check 3 stands as filed: `certify.rs`' module doc still has it pin
+`carrier(t₀)`/`carrier(t₁)` to the endpoint points within ε.

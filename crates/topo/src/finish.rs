@@ -2393,6 +2393,7 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
+                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -2830,6 +2831,7 @@ impl ValidationError {
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
+            | Self::FaceRegionUnbuilt { .. }
             | Self::RingWoundWithFace { .. }
             | Self::LoopsNotShownApart { .. }
             | Self::LoopPlaceUnread { .. }
@@ -3613,6 +3615,10 @@ pub(crate) mod standing_tests {
         (
             "LoopSelfMeetingUndecided/Unsided",
             "a part no direction is read out of yet; parted, nothing asks",
+        ),
+        (
+            "LoopSelfMeetingUndecided/NoParts",
+            "an edge not read as parts that run on; straightened, nothing asks",
         ),
     ];
 

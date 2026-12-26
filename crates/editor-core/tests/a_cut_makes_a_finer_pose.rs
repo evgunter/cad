@@ -384,7 +384,7 @@ fn a_cut_of_a_pair_that_makes_nothing_refuses_at_both_doors() {
     let refused = editor_core::persist::load(&retired, Tol::witness());
     let said = refused.expect_err("no such definition").to_string();
     assert!(said.contains("Meet"), "{said}");
-    let (head, body_text) = text.split_once('\n').expect("a header line");
+    let (head, body_text) = crate::wire::header_and_body(&text);
     let mut file: serde_json::Value = serde_json::from_str(body_text).expect("json");
     assert_eq!(recut(&mut file), 1, "one cut in the file");
     let refused = editor_core::persist::load(&format!("{head}\n{file}\n"), Tol::witness());

@@ -16,6 +16,7 @@ divergence-theorem sum is the more honest cross-check anyway.
 import itertools
 import math
 import unittest
+from types import SimpleNamespace
 
 import pncad
 from pncad import (
@@ -79,9 +80,15 @@ def unmatched_half_edges(mesh):
     what the shared position buffer buys: two faces meeting along a
     boundary share the indices, so no coordinate comparison and no
     tolerance enters this check at all.
+
+    A mesh with no triangles has no edge to be unmatched and is the mesh
+    of no solid, so it fails here rather than answering empty.
     """
+    triangles = mesh.triangles
+    if not triangles:
+        raise AssertionError("a mesh with no triangles is the mesh of no solid")
     seen = {}
-    for tri in mesh.triangles:
+    for tri in triangles:
         for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
             seen[(a, b)] = seen.get((a, b), 0) + 1
     return sorted(e for e, n in seen.items() if n != 1 or seen.get(e[::-1], 0) != 1)
@@ -286,6 +293,10 @@ class TestBoundaryPolylines(unittest.TestCase):
 
 class TestWatertight(unittest.TestCase):
     """The closure contract, checked on indices."""
+
+    def test_the_check_fails_on_a_mesh_with_no_triangles(self):
+        with self.assertRaisesRegex(AssertionError, "no triangles"):
+            unmatched_half_edges(SimpleNamespace(triangles=[]))
 
     def test_a_closed_body_has_no_unmatched_half_edge(self):
         doc = Doc()

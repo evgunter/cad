@@ -3322,9 +3322,23 @@ pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 /// spans: both are fitted on the carrier's own parameter, so their spans
 /// are one list.
 pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
+    pcurves: (&NurbsCurve2<T>, &NurbsCurve2<T>),
+    pads: PairPads,
+) -> Option<Vec<(super::four::Box4, f64)>> {
+    Some(
+        pair_tube_windows(pcurves, pads)?
+            .into_iter()
+            .map(|(x, (from, to))| (x, geom::mid_param(from, to)))
+            .collect(),
+    )
+}
+
+/// [`pair_tube_chain`]'s boxes, each with the parameter range of its run.
+#[allow(clippy::type_complexity)] // (box, range)
+pub(crate) fn pair_tube_windows<T: geom_core::CertifiedBounds>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (pad_a, pad_b): PairPads,
-) -> Option<Vec<(super::four::Box4, f64)>> {
+) -> Option<Vec<(super::four::Box4, (f64, f64))>> {
     let wa = span_windows(pa, pad_a)?;
     let wb = span_windows(pb, pad_b)?;
     if wa.len() != wb.len() || wa.is_empty() || wa.iter().zip(&wb).any(|(a, b)| a.ends != b.ends) {
@@ -3345,8 +3359,8 @@ pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
                         })
                 };
                 let (ra, rb) = (side(ca), side(cb));
-                let mid = geom::mid_param(ca[0].ends.0, ca[ca.len() - 1].ends.1);
-                (super::four::Box4([ra.u, ra.v, rb.u, rb.v]), mid)
+                let ends = (ca[0].ends.0, ca[ca.len() - 1].ends.1);
+                (super::four::Box4([ra.u, ra.v, rb.u, rb.v]), ends)
             })
             .collect(),
     )

@@ -16,7 +16,8 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Vec3};
 
 use super::{
-    Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings, Sense, Span, SpanEnd, meet,
+    Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings, PartsUnread, Sense, Span, SpanEnd,
+    meet,
 };
 
 type Boxed = Sym<Interval>;
@@ -1215,4 +1216,274 @@ fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
     );
     let line = flat_on(1, &[0.0, 1.0], &[[-1.3, 0.0], [1.7, 0.0]], &[1.0; 2]);
     let _ = whole_pair(&curve, &line, "a flat touch");
+}
+
+/// **A pair that runs together on two nets is refused before the
+/// bisection**, naming no more than its ends and points between: a straight
+/// spline on a line, on one longer than it, and on itself at another
+/// degree.
+/// Red where [`super::walk`]'s run reading is dropped (the walk
+/// ends at its budget, with a meeting for each piece about the run).
+#[test]
+fn a_run_on_two_nets_is_refused_before_the_bisection() {
+    let line = Curve3::line(
+        at([0.0; 3]),
+        geom_core::UnitVec3::along(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
+    );
+    let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
+    let poles = [0.0, 0.5, 1.0].map(|x| at([x, 0.0, 0.0]));
+    let raised = spline::<f64>(2, poles.to_vec(), &[1.0; 3]);
+    for (label, a, (b, stop)) in [
+        ("on a line", straight.clone(), (line.clone(), 1.0)),
+        ("on a longer line", straight.clone(), (line.clone(), 3.0)),
+        ("on a net of another degree", straight, (raised, 1.0)),
+    ] {
+        let spans = [whole(&a), Span::new(&b, (0.0, stop))];
+        for (x, y) in [(0, 1), (1, 0)] {
+            let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
+            let exhausted = MeetFault::Unsettled(crate::roots::Unsettled::Exhausted);
+            assert_eq!(refused.fault, exhausted, "{label}");
+            assert!(refused.found.len() < 12, "{label}: {:?}", refused.found);
+        }
+    }
+}
+
+/// **A pair near all along is read by the walk** where a point of it stands
+/// off the zero band: a wave through a line, whether it leaves the band by
+/// far or by ten thousand escalations; two straight spans end to end, one's
+/// carrier running on along the other's; and a crossing of two spans a few
+/// bands long. Each reads its meetings, near everywhere else as it may be.
+/// Red where [`super::walk`]'s run reading reads the points about a run and
+/// not all of it, or a foot off its span.
+#[test]
+fn a_pair_near_all_along_is_read_by_the_walk() {
+    let straight = |from: [f64; 2], to: [f64; 2]| {
+        let ends = [from, to].map(|[x, y]| at([x, y, 0.0]));
+        spline::<f64>(1, ends.to_vec(), &[1.0; 2])
+    };
+    let line = straight([0.0, 0.0], [1.0, 0.0]);
+    let count = |a: &Curve3<f64>, b: &Curve3<f64>| {
+        meet(&whole(a), &whole(b), band()).map_or_else(|r| Err(r.fault), |met| Ok(met.points.len()))
+    };
+    for height in [0.05, 2e-4] {
+        let poles = (0..=16_u32)
+            .map(|k| {
+                let y = match k {
+                    0 | 16 => 0.0,
+                    _ if k % 2 == 1 => height,
+                    _ => -height,
+                };
+                at([f64::from(k) / 16.0, y, 0.0])
+            })
+            .collect();
+        let wave = spline::<f64>(2, poles, &[1.0; 17]);
+        assert_eq!(count(&wave, &line), Ok(16), "a wave {height} high");
+    }
+    let on = straight([1.0, 0.0], [2.0, 0.0]);
+    assert_eq!(count(&line, &on), Ok(1), "end to end");
+    let short = straight([-3e-8, -3e-8], [3e-8, 3e-8]);
+    let over = straight([-3e-8, 3e-8], [3e-8, -3e-8]);
+    assert_eq!(count(&short, &over), Ok(1), "a few bands long");
+}
+
+/// **A spline is cut into parts that each run on**: an arch is one, a
+/// spline that loops over itself several, end to end over its whole span,
+/// and one with a crease is cut there. A cusp is in no part, nor is a turn
+/// within the band, and the cutting says which. Red where the parts skip a
+/// stretch, or the parts beside a tight turn are not asked how long they
+/// are. That no part closes on itself is `apart_rows`' fuzz.
+#[test]
+fn a_spline_is_cut_into_parts_that_run_on() {
+    let parts = |c: &Curve3<f64>| super::parts_that_run_on(&whole(c), band());
+    let drawn = |poles: [[f64; 2]; 4]| {
+        let poles = poles.map(|[x, y]| at([x, y, 0.0]));
+        spline::<f64>(3, poles.to_vec(), &[1.0; 4])
+    };
+    let arch = drawn([[0.0, 0.0], [1.0, 0.5], [3.0, 0.5], [4.0, 0.0]]);
+    assert_eq!(parts(&arch), Ok(vec![(0.0, 1.0)]));
+    let looped = drawn([[0.0, 0.0], [6.0, -3.0], [-2.0, -3.0], [4.0, 0.0]]);
+    let cut = parts(&looped).unwrap();
+    assert!(cut.len() > 2, "{cut:?}");
+    assert_eq!((cut[0].0, cut[cut.len() - 1].1), (0.0, 1.0));
+    assert!(cut.windows(2).all(|w| w[0].1 == w[1].0), "{cut:?}");
+    let corners = [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]].map(at);
+    let creased = spline::<f64>(1, corners.to_vec(), &[1.0; 3]);
+    assert_eq!(parts(&creased), Ok(vec![(0.0, 0.5), (0.5, 1.0)]));
+    // `C′ = 0` at the middle.
+    let cusped = drawn([[0.0, 0.0], [4.0, -2.0], [0.0, -2.0], [4.0, 0.0]]);
+    assert_eq!(parts(&cusped), Err(PartsUnread::TurnsBack));
+    // Short of the cusp by less than the band reads, and past it: a turn
+    // back in a tip, or a loop, too small to read.
+    for past in [-1e-9, 1e-9] {
+        let near = drawn([[0.0, 0.0], [4.0 + past, -2.0], [-past, -2.0], [4.0, 0.0]]);
+        assert!(parts(&near).is_err(), "{past}");
+    }
+    // A straight way in, a half turn `r` across, and the way back.
+    let hairpin = |r: f64| {
+        let poles = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0 + r, 0.0],
+            [1.0 + r, r],
+            [1.0, r],
+            [0.0, r],
+        ];
+        let poles = poles.map(|[x, y]| at([x, y, 0.0]));
+        parts(&spline::<f64>(2, poles.to_vec(), &[1.0; 6]))
+    };
+    let zero = band().zero();
+    assert!(hairpin(1e3 * zero).is_ok());
+    assert_eq!(hairpin(3.0 * zero), Err(PartsUnread::ShortPart));
+    assert_eq!(hairpin(0.01 * zero), Err(PartsUnread::TurnsBack));
+}
+
+/// **A straight run is one part however slowly it goes**: a cubic along a
+/// line whose speed falls to `creep` at its middle parameter, where `C″`
+/// is as large as at its ends over the whole. Where the speed falls below
+/// zero it turns back on itself, and is not read.
+///
+/// Red against: a part asked to run farther than the band.
+#[test]
+fn a_slow_straight_run_is_one_part() {
+    // `s³ + creep·s` over `(-1, 1)`.
+    let parts = |creep: f64| {
+        let inner = (1.0 - creep / 3.0) / (1.0 + creep);
+        let poles = [-1.0, inner, -inner, 1.0].map(|x| at([x, 0.0, 0.0]));
+        super::parts_that_run_on(&whole(&spline::<f64>(3, poles.to_vec(), &[1.0; 4])), band())
+    };
+    for creep in [1.0, 1e-3, 1e-8, 0.0] {
+        assert_eq!(parts(creep).unwrap(), [(0.0, 1.0)], "{creep}");
+    }
+    assert!(parts(-0.1).is_err());
+}
+
+/// **A pair the walk names beside a touch is carried to where the two run
+/// level**: `y = x²` against the line `y = h`, named where they cross. The
+/// gap there is `h`, so the answer turns on `h` alone: inside the zero band
+/// the level pair, between it and the escalation undecided, past it a
+/// crossing at an angle. Two lines at an angle are level nowhere. Red where
+/// the gap at the level pair is not asked.
+#[test]
+fn a_pair_beside_a_touch_is_carried_to_the_level_pair() {
+    let poles = [[-1.0, 1.0, 0.0], [0.0, -1.0, 0.0], [1.0, 1.0, 0.0]];
+    let bowl = spline::<f64>(2, poles.map(at).to_vec(), &[1.0; 3]);
+    let straight = |h0: f64, h1: f64| {
+        spline::<f64>(1, vec![at([-1.0, h0, 0.0]), at([1.0, h1, 0.0])], &[1.0; 2])
+    };
+    // Both run `x = 2t − 1`.
+    let level = |a: &Curve3<f64>, b: &Curve3<f64>, x: f64| {
+        let t = 0.5 * (x + 1.0);
+        super::beside_a_touch((&whole(a), &whole(b)), (t, t), Vec3::unit_z(), band())
+    };
+    let under = |h: f64| level(&bowl, &straight(h, h), h.sqrt());
+    for h in [0.0, 5e-10] {
+        let (s, t) = under(h).unwrap().unwrap();
+        assert!(
+            (s - 0.5).abs() < 1e-12 && (t - 0.5).abs() < 1e-12,
+            "{h}: {s} {t}"
+        );
+    }
+    assert!(under(5e-9).is_err());
+    assert_eq!(under(5e-8).unwrap(), None);
+    assert_eq!(under(0.01).unwrap(), None);
+    let steep = level(&straight(-1.0, 1.0), &straight(1.0, -1.0), 0.0);
+    assert_eq!(steep.unwrap(), None);
+    // `x·(x + 8/15)·(x − 4/5)²` over `(-1, 1)` crosses the line at an angle
+    // at 0, from where the first step lands on the touch at 4/5.
+    let (p, q) = (8.0 / 15.0, 0.8);
+    let (b, c, d) = (p - 2.0 * q, q * q - 2.0 * p * q, p * q * q);
+    // The heights at which its blossom reads each pole.
+    let pole = |k: i32| {
+        let ones: Vec<f64> = (0..4).map(|i| if i < k { 1.0 } else { -1.0 }).collect();
+        let of = |n: usize| -> f64 {
+            let (mut sum, mut count) = (0.0, 0.0);
+            for set in 0..16_u32 {
+                if set.count_ones() as usize == n {
+                    count += 1.0;
+                    sum += (0..4)
+                        .filter(|i| set >> i & 1 == 1)
+                        .map(|i| ones[i])
+                        .product::<f64>();
+                }
+            }
+            sum / count
+        };
+        at([
+            -1.0 + 0.5 * f64::from(k),
+            of(4) + b * of(3) + c * of(2) + d * of(1),
+            0.0,
+        ])
+    };
+    let twice = spline::<f64>(4, (0..=4).map(pole).collect(), &[1.0; 5]);
+    let zeros = [0.0, 0.8].map(|x: f64| twice.eval(0.5 * (x + 1.0)).y.abs());
+    assert!(zeros.iter().all(|&y| y < 1e-14), "{zeros:?}");
+    assert_eq!(level(&twice, &straight(0.0, 0.0), 0.0).unwrap(), None);
+}
+
+/// **Two sides of one corner stand apart past it where a line through it
+/// parts them**: two splines that leave the origin at an angle or in line
+/// with each other. Two that leave it along one ray and part, and two that
+/// meet again, are left to the walk past the corner, which shows the first
+/// apart and never the second.
+#[test]
+fn two_sides_of_a_corner_stand_apart_past_it() {
+    let from_origin = |poles: [[f64; 2]; 2]| {
+        let [p, q] = poles.map(|[x, y]| at([x, y, 0.0]));
+        spline::<f64>(2, vec![at([0.0; 3]), p, q], &[1.0; 3])
+    };
+    let apart = |a: &Curve3<f64>, b: &Curve3<f64>| {
+        let ends = [(SpanEnd::Start, SpanEnd::Start)];
+        super::apart_past_ends(&whole(a), &whole(b), &ends, Vec3::unit_z(), band())
+    };
+    let along = from_origin([[1.0, 0.0], [2.0, 0.5]]);
+    for (label, poles, want) in [
+        ("at an angle", [[0.0, 1.0], [-0.5, 2.0]], true),
+        ("run on through", [[-1.0, 0.0], [-2.0, 0.5]], true),
+        ("along one ray", [[1.0, 0.0], [2.0, -0.5]], true),
+        ("meeting again", [[0.0, 1.0], [2.0, -0.2]], false),
+        ("at its far end", [[0.0, 1.0], [2.0, 0.5]], false),
+    ] {
+        assert_eq!(apart(&along, &from_origin(poles)), want, "{label}");
+    }
+}
+
+/// **What crosses beside a corner that a line parts is not shown apart**:
+/// one side comes back over the other's near half, from past its own; and
+/// two sides that share both ends, one's second half over the other's
+/// first. Each stands apart where it stays on its own side, whichever side
+/// is named first.
+///
+/// Red against: the far half of the second side not asked of the near half
+/// of the first, or the two halves at opposite ends not asked of each
+/// other.
+#[test]
+fn a_side_that_comes_back_over_a_corners_other_side_is_not_apart() {
+    let drawn = |d: usize, poles: &[[f64; 2]]| {
+        let net = poles.iter().map(|&[x, y]| at([x, y, 0.0])).collect();
+        spline::<f64>(d, net, &vec![1.0; poles.len()])
+    };
+    let floor = drawn(1, &[[0.0, 0.0], [8.0, 0.0]]);
+    let (one, both) = (
+        [(SpanEnd::Start, SpanEnd::Start)],
+        [
+            (SpanEnd::Start, SpanEnd::Start),
+            (SpanEnd::Stop, SpanEnd::Stop),
+        ],
+    );
+    let apart = |poles: &[[f64; 2]], d: usize, ends: &[(SpanEnd, SpanEnd)]| {
+        let side = drawn(d, poles);
+        let (a, b) = (whole(&floor), whole(&side));
+        [(&a, &b), (&b, &a)]
+            .map(|(a, b)| super::apart_past_ends(a, b, ends, Vec3::unit_z(), band()))
+    };
+    let back = |y: f64| [[0.0, 0.0], [0.0, 1.0], [0.6, 1.0], [0.5, y]];
+    assert_eq!(apart(&back(0.5), 3, &one), [true; 2]);
+    assert_eq!(apart(&back(-1.0), 3, &one), [false; 2]);
+    let over = |s: f64| {
+        let way = [[0.0, 0.0], [0.0, 2.0], [0.0, 4.0], [1.0, 4.0], [2.0, 2.0]];
+        let rest = [[2.0, 2.0 * s], [5.0, 3.0 * s], [8.0, 3.0 * s], [8.0, 0.0]];
+        [way.to_vec(), rest.to_vec()].concat()
+    };
+    assert_eq!(apart(&over(1.0), 2, &both), [true; 2]);
+    assert_eq!(apart(&over(-1.0), 2, &both), [false; 2]);
 }
