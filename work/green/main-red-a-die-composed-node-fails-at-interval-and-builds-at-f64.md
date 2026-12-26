@@ -2,9 +2,10 @@
 id: main-red-a-die-composed-node-fails-at-interval-and-builds-at-f64
 kind: issue
 title: Main red: node 93 of die_composed fails at Interval and builds at f64, at the default eps (the_corpus_evaluation_at_interval_has_the_f64_outcomes)
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-26
 ---
 
 `editor-core::all m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes`
@@ -25,3 +26,11 @@ slow set, so no PR's gate ran it.
 
 **Done** when the node builds at `Interval` as it does at `f64`, or the
 refusal is right and the row says why.
+
+## Closed (2026-12-26): green on main
+
+`editor-core`'s `m10_p_fence::the_corpus_evaluation_at_interval_has_the_f64_outcomes`
+passes alone on main `e5036646f6d` at the default ε (GREEN, lane A, round
+10, locally), and passed on the 12-25 nightly `977a256b551`. Node 93 of
+`die_composed` builds at `Interval` as at `f64` again. What cured it was not
+bisected.
