@@ -3551,8 +3551,8 @@ use directed::{Bound, Incoming, Run};
 /// point holds, and the module's privacy is what says so.
 mod directed {
     use super::{
-        DirectionBoundBy, Heading, PathError, Place, Point2, Real, StraightTarget, Tol, UnitVec2,
-        length, linear_band,
+        DirectionBoundBy, Heading, PathError, Point2, Real, StraightTarget, Tol, UnitVec2, length,
+        linear_band,
     };
     use crate::gate::Gate;
     use geom_core::k_stats::decide;
@@ -3564,7 +3564,7 @@ mod directed {
     /// fields, so no reader can tell which vertex anchors it.
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Run<T: Real> {
-        anchor: Place<T>,
+        anchor: Point2<T>,
         dir: UnitVec2<T>,
     }
 
@@ -3573,25 +3573,22 @@ mod directed {
         /// one spelling of the anchored-ray reading that
         /// [`Run::lands_on_ray`] decides.
         pub(super) fn across(&self, p: Point2<T>) -> T {
-            // The line and `p` in the anchor's own frame, so the reading
-            // is rounded at their distance and not at the sketch's.
-            let zero = Point2::new(T::zero(), T::zero());
             geom_core::Line2 {
-                origin: zero,
+                origin: self.anchor,
                 dir: self.dir.get(),
             }
-            .side(zero + self.anchor.to(p))
+            .side(p)
         }
 
         /// How far along this line's direction `p` stands from `from`,
         /// in metres.
-        pub(super) fn along(&self, from: Place<T>, p: Point2<T>) -> T {
-            self.dir.get().dot(from.to(p))
+        pub(super) fn along(&self, from: Point2<T>, p: Point2<T>) -> T {
+            self.dir.get().dot(p - from)
         }
 
         /// The line bound at `anchor` along `dir`: a straight leg whose
         /// direction was bound where it starts begins a run there.
-        pub(super) fn bound(anchor: Place<T>, dir: UnitVec2<T>) -> Self {
+        pub(super) fn bound(anchor: Point2<T>, dir: UnitVec2<T>) -> Self {
             Self { anchor, dir }
         }
 
@@ -3637,7 +3634,7 @@ mod directed {
         /// two are kept apart.
         pub(super) fn lands_on_ray(
             &self,
-            at: Place<T>,
+            at: Point2<T>,
             target: Point2<T>,
             which: StraightTarget,
             tol: Tol,
@@ -3712,7 +3709,7 @@ mod directed {
         /// The run a straight leg from `at` along this direction rides:
         /// the inherited one, or one begun at `at`, where the direction
         /// was bound.
-        pub(super) fn run_at(&self, at: Place<T>) -> Run<T> {
+        pub(super) fn run_at(&self, at: Point2<T>) -> Run<T> {
             self.run.unwrap_or(Run::bound(at, self.dir.unit()))
         }
     }
@@ -3753,7 +3750,7 @@ mod directed {
         /// The run a straight continuation from this point at `at`
         /// rides: the run it ends, or one starting here along its
         /// tangent.
-        pub(super) fn run_from(&self, at: Place<T>) -> Run<T> {
+        pub(super) fn run_from(&self, at: Point2<T>) -> Run<T> {
             self.run.unwrap_or(Run {
                 anchor: at,
                 dir: self.ang.unit(),
@@ -7108,7 +7105,7 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
     fn inherited(&self, reversed: bool) -> Option<Bound<T>> {
         let pos = self.tip.pos.as_ref()?;
         let inc = pos.incoming?;
-        let run = inc.run_from(pos.at);
+        let run = inc.run_from(pos.at.point());
         Some(if reversed {
             Bound::back(inc.ang, run)
         } else {
@@ -7185,6 +7182,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     /// rides: the one its direction inherited (`.tangent()`,
     /// `.cusp()`), or one begun here, where its direction was bound.
     fn ridden(&self, (at, dir): (Place<T>, Heading<T>)) -> Run<T> {
+        let at = at.point();
         (self.tip.ang).map_or(Run::bound(at, dir.unit()), |bound| bound.run_at(at))
     }
 
@@ -7204,7 +7202,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let (at, dir) = self.pose()?;
         let run = self.ridden((at, dir));
-        run.lands_on_ray(at, target, StraightTarget::Point, tol)?;
+        run.lands_on_ray(at.point(), target, StraightTarget::Point, tol)?;
         let tip = emit_straight_leg(&mut self.core, target.into(), dir, run, LineFrom::Chord)?;
         Ok(in_state(self.core, tip))
     }
@@ -7239,7 +7237,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         })?;
         let (at, dir) = self.pose()?;
         let run = self.ridden((at, dir));
-        run.lands_on_ray(at, start_pos, StraightTarget::Start, tol)?;
+        run.lands_on_ray(at.point(), start_pos, StraightTarget::Start, tol)?;
         let held = self.core.head_stride(LineFrom::Chord, start_pos)?;
         seam_joint(
             &mut self.core,

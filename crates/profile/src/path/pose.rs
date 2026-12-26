@@ -65,17 +65,6 @@ impl<T: Real> Place<T> {
         out
     }
 
-    /// The displacement from here to `p`: from what was written, less
-    /// what has moved since.
-    pub(super) fn to(self, p: Point2<T>) -> Vec2<T> {
-        let [x, y] = self.moved;
-        let from_written = p - self.written;
-        Vec2::new(
-            x.map_or(from_written.x, |x| from_written.x - x),
-            y.map_or(from_written.y, |y| from_written.y - y),
-        )
-    }
-
     /// How far the coordinate on `axis` is from `at`, signed toward it.
     pub(super) fn to_coordinate(self, axis: CoordinateAxis, at: T) -> T {
         let from_written = at - axis.of([self.written.x, self.written.y]);
