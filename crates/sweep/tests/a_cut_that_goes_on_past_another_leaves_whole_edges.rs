@@ -151,6 +151,17 @@ fn a_pocket_along_the_walls_cut_in_parts_is_one_pocket() {
         post(2.0, 2.0, (0.5, 1.0)),
     ];
     as_one("three pockets", topo::subtract, &base, &three, &whole);
+    // The long pocket goes on past the short one at both ends, so where it is
+    // cut last each wall is parted twice on one line, above the short one's two
+    // edges and below them, and one join after both takes all four vertices.
+    let past_both_ends = [post(2.0, 2.0, (1.0, 2.0)), post(2.0, 2.0, (0.5, 3.0))];
+    as_one(
+        "a pocket through another",
+        topo::subtract,
+        &base,
+        &past_both_ends,
+        &whole,
+    );
 }
 
 /// **Two posts that stand corner to corner on a plate, each in two parts, are
