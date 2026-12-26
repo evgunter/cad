@@ -1581,7 +1581,7 @@ impl SsiError {
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
-            E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
+            E::Escalated(diag) if tangency.contains(&diag.predicate) => {
                 TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
             E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),

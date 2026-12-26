@@ -1189,7 +1189,7 @@ fn cells_on_the_record(
     let open = record
         .escalations
         .iter()
-        .filter(|e| e.source.predicate.is_some_and(|p| cells.contains(&p)))
+        .filter(|e| cells.contains(&e.source.predicate))
         .count();
     let sides = record
         .verdicts

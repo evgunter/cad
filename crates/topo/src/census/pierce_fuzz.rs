@@ -190,7 +190,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
         let t = pierce_span(&pair.e, f, r, band, &mut undecided).flatten();
         let rows: Vec<_> = undecided
             .iter()
-            .filter_map(|cause| cause.predicate)
+            .map(|cause| cause.predicate)
             .collect();
         (t, rows)
     };

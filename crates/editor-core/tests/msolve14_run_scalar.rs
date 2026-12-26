@@ -2063,7 +2063,7 @@ fn assert_interval_structure(
             "{label}: the escalation at {id:?} is over an enclosure, not a poisoned margin: {diag:?}"
         );
         assert!(
-            diag.predicate.is_some_and(|p| allowed.contains(&p)),
+            allowed.contains(&diag.predicate),
             "{label}: Interval escalates at {id:?} on {:?} at ε = {eps:e}, which the corpus's \
              escalations do not list ({allowed:?})",
             diag.predicate

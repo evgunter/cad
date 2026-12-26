@@ -118,7 +118,7 @@ fn ray<T: Decide + crate::props::AtRestPolicy>(
         let log = frame.finish();
         log.escalations
             .iter()
-            .filter_map(|e| e.source.predicate)
+            .map(|e| e.source.predicate)
             .collect()
     };
     let frame = Bracket::open();

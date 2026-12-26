@@ -157,7 +157,7 @@ fn probe_needles_point_in_solid() {
             let mut in_band: Vec<geom_core::Predicate> = log
                 .escalations
                 .iter()
-                .filter_map(|x| x.source.predicate)
+                .map(|x| x.source.predicate)
                 .collect();
             in_band.sort_unstable();
             in_band.dedup();

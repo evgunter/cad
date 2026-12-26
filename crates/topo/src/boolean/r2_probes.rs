@@ -336,7 +336,7 @@ fn r2_extreme_radii_ratios_keep_the_certified_roots_honest() {
                     geom_brep::LineQuadricRead::TorusSplitLead.erased(),
                 ];
                 assert!(
-                    diag.predicate.is_some_and(|p| certifying.contains(&p)),
+                    certifying.contains(&diag.predicate),
                     "at ratio {rr}/{rm} the arm declined on a predicate that is not \
                      one of the count's: {diag:?}"
                 );
