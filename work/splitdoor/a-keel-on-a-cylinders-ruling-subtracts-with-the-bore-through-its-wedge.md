@@ -83,7 +83,7 @@ on two sides:
 - The Boolean reads a line lying on a cylinder or cone face, whatever
   its walls, and refuses `EdgeInFaceGap::CurvedFace` where the
   parting is due. The slit form is buildable, but it is neither meshed
-  (`work/tesslie/the-walk-panics-on-a-slit-in-a-curved-face.md`) nor
+  (`work/tesslane/the-walk-panics-on-a-slit-in-a-curved-face.md`) nor
   measured as a ring
   (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
 - A transverse curved wall is covered too: the trench whose closing

@@ -4107,7 +4107,7 @@ pub(crate) mod tests {
     /// is a number two work rows cite as the figure a future lane sizes
     /// [`SAMPLER_ULPS`] from
     /// (`work/props/the-samplers-own-error-has-three-spellings-and-no-home`,
-    /// `work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
+    /// `work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
     ///
     /// It is committed because a cited number whose apparatus was thrown
     /// away is a number nobody can re-take. One command reproduces the
