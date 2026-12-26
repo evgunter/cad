@@ -852,3 +852,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11328 merged**: a crease's span leaves one verdict however it is cut.
 - PR 11434 (`coefficient_span`'s empty box at a crest) read and good; merges now that 11328 is in.
 - PR 11344 has main merged in again (a ring's vertex is `settled`, off its surface a defect); 103 rows of its sites green here.
+
+2026-12-26, 10:01Z
+
+- **PR 11310 read a second time: approve with fixes**, 0 MAJOR; 311 of 956 boxes clean, none over a refusing member (19 of 99 with the kept readings off). Main merged in at 7bd24a1cfcd; it merges when its run shows only main's reds. `SpanGap` kept beyond need goes in the lane's follow-up.
+- `confirm_line_in_curved_face` hides no member in the poses drawn: its record holds it. A guarding row and P3, own PR after 11310.
+- PR 10991 at bc0e70c1bfa: `face_run` reads through the face's view. Merges on its run.
+- PR 11434 ready at 22e48135230, merges on green. 11328's 732 slow wedge and loft rows: two reds, both known.
