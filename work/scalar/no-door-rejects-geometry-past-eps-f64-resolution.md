@@ -90,7 +90,7 @@ citation:
 - `work/encl/no-tighten-offer-quotes-a-value-below-the-runs-resolution.md`
   needs the same floor from the other side: a resolution below which no
   ε decides anything. The two should share one definition.
-- `work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`
+- `work/curve/revolved-point-eval-levers-angle-width-by-the-coordinates.md`
   (closed) measured the `RevolvedPoint` lever at a far placement.
 
 ## 2026-10-13: the box now has one home (ENCL, PR 4925)
