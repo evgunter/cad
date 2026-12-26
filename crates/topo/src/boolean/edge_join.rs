@@ -299,7 +299,7 @@ impl JoinUndecided {
             JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))) => {
                 JoinEscalation::Margin(diag)
             }
-            JoinReading::SplineFace(_) => JoinEscalation::SplineFace,
+            JoinReading::SplineFace(_) | JoinReading::KindUnbuilt(_) => JoinEscalation::FaceUnread,
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)) => {
                 JoinEscalation::Image(e)
             }
@@ -313,7 +313,7 @@ impl JoinUndecided {
     pub fn diag(&self) -> Option<&Indeterminate> {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Some(diag),
-            JoinEscalation::Unwalked(_) | JoinEscalation::SplineFace | JoinEscalation::Image(_) => {
+            JoinEscalation::Unwalked(_) | JoinEscalation::FaceUnread | JoinEscalation::Image(_) => {
                 None
             }
         }
@@ -321,7 +321,7 @@ impl JoinUndecided {
 
     /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]):
     /// a margin in band ranked by it, an unwalked carrier by its own
-    /// standing, a spline face not read a limit, an image's refusal an
+    /// standing, a face not read a limit, an image's refusal an
     /// abort. A reader at rest ends a
     /// margin that could not be read in its lever and a note, and stands
     /// it as a ladder keeps it ([`geom_core::ladder::Kept::of`]).
@@ -333,7 +333,7 @@ impl JoinUndecided {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             JoinEscalation::Unwalked(why) => Ok(why.refusal()),
-            JoinEscalation::SplineFace => Ok(geom_core::ladder::Refusal::Limit),
+            JoinEscalation::FaceUnread => Ok(geom_core::ladder::Refusal::Limit),
             JoinEscalation::Image(_) => Err(geom_core::ladder::Aborts),
         }
     }
@@ -353,7 +353,7 @@ impl JoinUndecided {
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_)
             | JoinEscalation::Unwalked(_)
-            | JoinEscalation::SplineFace => self.refusal(),
+            | JoinEscalation::FaceUnread => self.refusal(),
         }
     }
 }
@@ -364,8 +364,8 @@ enum JoinEscalation<'a> {
     Margin(&'a Indeterminate),
     /// A spline carrier's piece walk that could not run.
     Unwalked(geom::PieceWalkRefusal),
-    /// A spline face not read at the vertex, with no margin to decide.
-    SplineFace,
+    /// A face not read at the vertex, with no margin to decide.
+    FaceUnread,
     /// An image's chart class refused.
     Image(&'a geom_brep::PcurveCertifyError),
 }
@@ -398,6 +398,24 @@ pub enum JoinReading {
     /// Whether the edges' two faces cross at the vertex: a spline face
     /// among them that could not be read there.
     SplineFace(SplineFaceUnread),
+    /// Whether the edges' two faces cross at the vertex: one of them of an
+    /// analytic kind whose curvature is not read ([`geom_brep::unbuilt_kind`]).
+    KindUnbuilt(geom::SurfaceKind),
+}
+
+/// The words of [`JoinReading::KindUnbuilt`], whole.
+struct KindUnread(geom::SurfaceKind);
+
+impl core::fmt::Display for KindUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{JOIN_SUBJECT} is not read yet: one of their faces is on a {}, whose curvature the \
+             kernel does not read. {}",
+            self.0.word(),
+            geom_core::NOT_YET_ENDING
+        )
+    }
 }
 
 impl JoinReading {
@@ -472,6 +490,7 @@ impl JoinUndecided {
             ),
             JoinReading::CarrierUnwalked(why) => write!(f, "{}", UnwalkedCarrier(*why)),
             JoinReading::SplineFace(why) => write!(f, "{why}"),
+            JoinReading::KindUnbuilt(kind) => write!(f, "{}", KindUnread(*kind)),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)) => write!(
                 f,
                 "{}",
@@ -1073,7 +1092,10 @@ fn joined_at<T: crate::props::AtRestPolicy>(
         }
     } else {
         geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
-            .map_err(|e| regularity(e.diag()))?
+            .map_err(|e| match e.rung() {
+                geom_brep::WedgeRung::Kind(kind) => undecided(JoinReading::KindUnbuilt(kind)),
+                _ => regularity(e.diag()),
+            })?
             .class()
     };
     let regular = match (locus, class) {
@@ -1150,6 +1172,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
             Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),
+            Err(SeamUnread::Kind(kind, _)) => return Err(JoinReading::KindUnbuilt(kind)),
             Err(SeamUnread::Crease(reading)) => {
                 return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(reading)));
             }
@@ -1679,6 +1702,10 @@ impl JoinRefusal {
                 reading: JoinReading::SplineFace(why),
                 ..
             }) => write!(f, "{why}"),
+            Self::Undecided(JoinUndecided {
+                reading: JoinReading::KindUnbuilt(kind),
+                ..
+            }) => write!(f, "{}", KindUnread(*kind)),
             Self::Undecided(JoinUndecided {
                 reading: JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(e)),
                 ..
@@ -4736,7 +4763,7 @@ mod pair_carrier {
 /// of [`JoinReading`], built here because the samples beside the row may
 /// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
 /// where an arm's standing parts from its ending: a margin in band, an
-/// unwalked carrier, a spline face not read, a chart class undecided or a
+/// unwalked carrier, a face not read, a chart class undecided or a
 /// chart image refused.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -4763,6 +4790,7 @@ mod at_rest_standing {
             JoinReading::SplineFace(SplineFaceUnread::NoNormal(Ok(diag.margin))),
             JoinReading::SplineFace(SplineFaceUnread::Unplaced),
             JoinReading::SplineFace(SplineFaceUnread::SmoothAtAFit),
+            JoinReading::KindUnbuilt(geom::SurfaceKind::Spheroid),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
                 geom_brep::PcurveCertifyError::IntervalNotForward,

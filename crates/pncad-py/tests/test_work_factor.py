@@ -201,7 +201,7 @@ class TestWorkFactor(unittest.TestCase):
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         store = Workspace(str(directory))
-        store.create(part)
+        store.create(part, missing="refuse")
         doc = Doc("host-of-a-capped-part")
         ref = DocRef(part.id, pncad.content_pin(part))
         doc.set_product(doc.insert(Node.instantiate_part(ref, doc.world)))
