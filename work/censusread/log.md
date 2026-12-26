@@ -57,3 +57,9 @@
 - 2026-12-25 (from ATTEMPTS, by message): a P1 comes to this slate with PR 10991, `two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly`: whether two leaning blocks are recorded as touching depends on how tall they are. It is not on main yet, and is dispatched once it is.
 - 2026-12-25 (orchestrator): PR 11045 (`small-sine`) is merged after a dual review, its fix pass and my read. Its slow rows ran before its last merges of main and not on the merged head, so the nightly is their first run there. PR 11081 (`record-sides`) is in a single, full review.
 - 2026-12-25 (orchestrator): PR 11088 (`joined-touch`) is merged after a single, full review, a confirming review and my read of the last fixes. The slow set last ran on it before those fixes. PR 11243 (`thorn-in-the-gap`), stacked on PR 11070, is in review.
+- 2026-12-26 (`censusread/edge-direction-error`): the fix pass of PR 11070. A
+  corner, a point inside an edge and a wedge read an edge's direction by one
+  rule, and keep its fitted slope where a face is a spline or the faces cannot
+  tell by their kind. Filed, both P1:
+  `a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there` and
+  `runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope`.
