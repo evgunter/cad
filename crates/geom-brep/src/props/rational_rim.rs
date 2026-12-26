@@ -1387,26 +1387,31 @@ mod tests {
 
     /// **A part of a span reads the span's own polynomials where it lies**
     /// ([`RationalSpanQ::part`]): over `[2, 4]`, with `s = (t − 2)/2`, the
-    /// channels `s`, `s²`, `1 − s` and `1` and the radial `(s, s²)`, at a
-    /// degree held as power forms and at one held as rows, on a part and on a
-    /// part of it. Each value and derivative is its closed form to rounding.
+    /// channels `s`, `s²`, `1 − s` and `1` and the radial `(s, s²)` one degree
+    /// down, both held as power forms, both as rows, and the channels as rows
+    /// with the radial as power forms, on a part and on a part of it. Each value and derivative is its closed form to rounding.
     /// Red where a part's rows are read over the part's own interval, or its
     /// radial is the span's as it stood.
     #[test]
     fn a_part_reads_its_spans_polynomials_where_it_lies() {
-        for degree in [5_u32, 14] {
-            let p = f64::from(degree);
-            let row = |f: &dyn Fn(f64) -> f64| -> Vec<Interval> {
-                (0..=degree).map(|i| iv(f(f64::from(i)))).collect()
+        for degree in [5_u32, 14, 12] {
+            let row = |f: &dyn Fn(f64) -> f64, n: u32| -> Vec<Interval> {
+                (0..=n)
+                    .map(|i| iv(f(f64::from(i) / f64::from(n))))
+                    .collect()
             };
-            let (line, square) = (row(&|i| i / p), row(&|i| i * (i - 1.0) / (p * (p - 1.0))));
-            let (falling, one) = (row(&|i| 1.0 - i / p), row(&|_| 1.0));
+            let (falling, one) = (row(&|x| 1.0 - x, degree), row(&|_| 1.0, degree));
+            let [(line, square), (radial, radial_square)] = [degree, degree - 1].map(|n| {
+                let n1 = f64::from(n);
+                let square = |x: f64| x * (x * n1 - 1.0) / (n1 - 1.0);
+                (row(&|x| x, n), row(&square, n))
+            });
             let over = (2.0, 4.0);
             let span = RationalSpanQ {
                 a: over.0,
                 b: over.1,
                 forms: SpanForms::of(over, [&line, &square, &falling, &one]),
-                radial: Some(SpanForms::of(over, [&line, &square])),
+                radial: Some(SpanForms::of(over, [&radial, &radial_square])),
             };
             let half = span.part((3.0, 4.0));
             let quarter = half.part((3.0, 3.5));

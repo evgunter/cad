@@ -76,3 +76,18 @@ before `face_side` counts its loops, and it then likely leaves two loops here.
 check 6's curved arm (`crates/topo/src/validate.rs`): it runs only where
 neither the flattened loops nor the flux lane gave a side. So a loop passing
 each pole once is likely sided by those, and a fix in either would do too.
+
+## A second shape: one pole on a wall (PR 10689, 2026-12-26)
+
+A ball with one pole on a wall and the other inside the host refuses the same,
+in `∩` of both orders and `host ∖ ball`: the kept face reaches the inner pole
+along the seam, and the section passes the other. All six operations built on
+that branch before it took PR 11204. The simplest pose: the prism of
+`sweep::test_support::loft_prism`, whose wall is `y = 1`, and a ball of radius
+0.25 about `(-0.15, 0.8, 1)`, poled along `(0.6, 0.8, 0)`; the part past the
+wall is a cap of height 0.05. It is the row
+`a_ball_with_one_pole_on_a_flat_spline_wall_is_unread_where_its_face_keeps_the_other`
+(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`), which goes red when it
+builds and should then ask for all six. Two more poses are in
+[[a-ball-with-one-pole-on-a-wall-refuses-where-its-face-keeps-the-other]].
+Whoever cures `face_side` holds these with it.

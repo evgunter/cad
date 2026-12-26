@@ -34,13 +34,23 @@ At ε 5e-10 the reading passes, and so do radius 0.2 at every ε above and
 The same ball on a round post of radius 1 passes it at 1e-6, 1e-9,
 5e-10 and 1e-12.
 
-Which side of the band's edge the margin lands on is rounding, and it
-moves with main: read again on 2026-12-26 (PR 10689), the ball at `y = 0`
-refuses at 1e-6 and 1e-9 and builds at 1.37e-12, and raised to
-`(1.25, 0.03, 0.5)` it refuses at 1e-9 only, in every op and order. The row
-`a_larger_ball_with_its_poles_by_a_barrels_middle_is_undecided_at_some_eps`
-(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`) names the ε that each
-refuses at. At `y = -0.3` the same ball builds at all three.
+**Read again on 2026-12-26** (PR 10689), `∩`, host first, the ball poled
+along `y` at the bulge `b` of the barrel, six heights `y` from -0.3 to 0.5,
+at 1e-6, 1e-9 and 1.37e-12:
+
+- `b = 1.25`, radius 0.1 to 0.25: builds at every height and ε.
+- `b = 1.25`, radius 0.3 to 0.45: the reading is 1.1 to 1.8 ε at some
+  heights and passes at others, and which moves with ε and with main. At
+  `y = 0`, radius 0.3, it refuses at 1e-6 and 1e-9 and builds at 1.37e-12,
+  where it refused two days before. No height is far from the band's edge.
+- `b = 2`, radius 0.3, `y = 0`: refuses at all three, at 3.4, 3.4 and 3.2 ε.
+  Of the other poses of radius 0.1 to 0.4 there, all but a few refuse, at 1.1
+  to 5.3 ε.
+
+The rows in `crates/sweep/tests/a_rod_through_a_lofted_wall.rs` stand clear
+of the edge: `a_ball_with_its_poles_on_a_barrels_wall_builds` (`b = 1.25`,
+radius 0.2) and `a_ball_with_its_poles_on_a_tight_barrels_wall_is_undecided`
+(`b = 2`, radius 0.3, `y = 0`). The second goes red when this is fixed.
 
 ## Cause: inferred, not instrumented
 

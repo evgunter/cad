@@ -1082,12 +1082,12 @@ fn a_ball_with_its_poles_in_the_gap_off_a_posts_wall_is_undecided() {
     }
 }
 
-/// Each operation in both orders of a barrel and a ball of radius `r` about
-/// a point of its bulge, `y` off the barrel's plane of symmetry, the poles
-/// along the wall's own edge. Answers as [`OnTheWall::every_order`].
-fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
+/// Each operation in both orders of a barrel that bulges to `bulge` and a
+/// ball of radius `r` about a point of its bulge, `y` off the barrel's plane
+/// of symmetry, the poles along the wall's own edge. Answers as
+/// [`OnTheWall::every_order`].
+fn ball_on_a_barrel(bulge: f64, r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
     let t = Tol::witness();
-    let bulge = 1.25;
     let host = Loft([(1.0, 0.0), (bulge, 0.0), (1.0, 0.0)]).host(t);
     let half = |z: f64| 1.0 + 4.0 * (bulge - 1.0) * z * (1.0 - z);
     let centre = [bulge, y, 0.5];
@@ -1103,46 +1103,35 @@ fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> 
         r,
         shared: ball_inside_the_barrel(bulge, centre, r),
     };
-    let what = format!("barrel, ball {r} at y = {y}");
+    let what = format!("barrel to {bulge}, ball {r} at y = {y}");
     let ball = ball_poled(r, vec3(centre), vec3([0.0, 1.0, 0.0]), t);
     pose.every_order(&what, ball, refused, t)
 }
 
 /// **And on a spline wall**, a barrel's at its bulge.
+///
+/// The ball's meridian touches the wall, and the side it leaves on is zero,
+/// read off a chart point good to ε. The wall leans by `8(b − 1)` of that
+/// point's error, on the ball's diameter as the arm: at most `0.8` ε here,
+/// which reads as the zero it is.
 #[test]
 fn a_ball_with_its_poles_on_a_barrels_wall_builds() {
-    for y in [0.0, 0.03] {
-        assert_eq!(ball_on_a_barrel(0.2, y, never), 6, "y = {y}");
+    for y in [0.0, -0.3] {
+        assert_eq!(ball_on_a_barrel(1.25, 0.2, y, never), 6, "y = {y}");
     }
 }
 
-/// **And a larger ball there, off the barrel's middle.**
+/// **Where the wall bends more, the same side is undecided**: the point's
+/// error is levered to some 3 ε, in the band's gap
+/// (`work/sectarms/a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps.md`,
+/// which has the poses between).
 #[test]
-fn a_larger_ball_with_its_poles_on_a_barrels_wall_builds() {
-    assert_eq!(ball_on_a_barrel(0.3, -0.3, never), 6);
-}
-
-/// **By the barrel's middle the larger ball is undecided at some ε.** Its
-/// meridian touches the wall, and the side it leaves on is read off a chart
-/// point good to ε, so the reading stands at the edge of the band's gap and
-/// rounding says on which side
-/// (`work/sectarms/a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps.md`).
-/// Each `y` with those of the suite's three ε it is undecided at; it builds
-/// at the rest.
-#[test]
-fn a_larger_ball_with_its_poles_by_a_barrels_middle_is_undecided_at_some_eps() {
+fn a_ball_with_its_poles_on_a_tight_barrels_wall_is_undecided() {
     let side = |e: &BooleanError| {
         matches!(e, BooleanError::Escalated { .. })
             && format!("{e:?}").contains("EntersRead::Enters")
     };
-    let eps = Tol::witness().eps();
-    for (y, undecided) in [(0.0, &[1e-6, 1e-9][..]), (0.03, &[1e-9])] {
-        if undecided.contains(&eps) {
-            assert_eq!(ball_on_a_barrel(0.3, y, side), 0, "y = {y}");
-        } else {
-            assert_eq!(ball_on_a_barrel(0.3, y, never), 6, "y = {y}");
-        }
-    }
+    assert_eq!(ball_on_a_barrel(2.0, 0.3, 0.0, side), 0);
 }
 
 /// **The mesh check sees a ball that is missing**: the post's own mesh does
@@ -1161,19 +1150,44 @@ fn a_mesh_with_the_ball_left_out_is_off_the_boundary() {
     assert!(furthest_off(&mesh, &cut, near).0 > 5.0 * DELTA);
 }
 
-/// **And on a flat wall stored as a spline.**
-#[test]
-fn a_ball_with_its_poles_on_a_flat_spline_wall_builds() {
+/// A ball of radius `¼` about `centre`, at the flat wall `y = 1` of a prism,
+/// stored as a spline, its poles along `pole`. Answers as [`OnTheWall::every_order`].
+fn ball_by_a_flat_wall(centre: P3, pole: P3, refused: impl Fn(&BooleanError) -> bool) -> usize {
     let t = Tol::witness();
     let r = 0.25;
+    let past = r - (1.0 - centre[1]);
     let pose = OnTheWall {
         host: &finished("the prism", sweep::test_support::loft_prism(t), t),
         host_volume: 9.0,
         region: &|p| 1.0 - p.y,
-        centre: [0.0, 1.0, 1.0],
+        centre,
         r,
-        shared: 2.0 / 3.0 * PI * r.powi(3),
+        shared: 4.0 / 3.0 * PI * r.powi(3) - PI * past * past * (3.0 * r - past) / 3.0,
     };
-    let ball = ball_poled(r, vec3(pose.centre), vec3([1.0, 0.0, 0.0]), t);
-    assert_eq!(pose.every_order("flat wall", ball, never, t), 6);
+    let ball = ball_poled(r, vec3(centre), vec3(pole), t);
+    pose.every_order("flat wall", ball, refused, t)
+}
+
+/// **And on a flat wall stored as a spline.**
+#[test]
+fn a_ball_with_its_poles_on_a_flat_spline_wall_builds() {
+    assert_eq!(
+        ball_by_a_flat_wall([0.0, 1.0, 1.0], [1.0, 0.0, 0.0], never),
+        6
+    );
+}
+
+/// **With one pole on the wall and the other inside it, three of the six
+/// have no side.** What is kept of the ball in them reaches the inner pole
+/// along the ball's seam, so its one loop passes both poles, and the result's
+/// check of a curved face reads no side off such a loop
+/// (`work/sectarms/a-ball-with-one-pole-on-a-wall-refuses-where-its-face-keeps-the-other.md`).
+/// The other three build.
+#[test]
+fn a_ball_with_one_pole_on_a_flat_spline_wall_is_unread_where_its_face_keeps_the_other() {
+    let both_poles = |e: &BooleanError| {
+        matches!(e, BooleanError::ResultInvalid { .. }) && format!("{e:?}").contains("BothPoles")
+    };
+    let built = ball_by_a_flat_wall([-0.15, 0.8, 1.0], [0.6, 0.8, 0.0], both_poles);
+    assert_eq!(built, 3);
 }

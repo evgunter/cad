@@ -354,35 +354,43 @@ fn the_image_at_a_pole_end_is_its_limit_along_the_edge() {
 /// the edge: the azimuth reads `G`, which drops that control, so the image
 /// stands off the carrier by about `δ` and the envelope is at least what is
 /// sampled. Red if the pole term goes: no other term sees the move, which
-/// is along the sphere.
+/// is along the sphere. Of an edge with both ends on the pole each is moved
+/// in turn, so the term reads whichever is off.
 #[test]
 fn the_pole_term_pays_for_an_end_off_the_pole() {
     let s = sphere(true);
     let (_, e) = projected::chart_frame(&s).unwrap();
     let delta = 0.1 * band().zero();
-    for run in [Run::Leaving, Run::Arriving] {
+    for (run, leaves) in [
+        (Run::Leaving, true),
+        (Run::Arriving, false),
+        (Run::Whole, true),
+        (Run::Whole, false),
+    ] {
         let Curve3::Nurbs(net) = carrier(&s, run, 1.0, 0.3) else {
             unreachable!("the carrier is a net")
         };
         let mut points = net.control().to_vec();
-        let end = if run.stated().start {
-            0
-        } else {
-            points.len() - 1
-        };
+        let end = if leaves { 0 } else { points.len() - 1 };
         points[end] = points[end] + e[0] * delta;
         let moved =
             NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap();
         let c = Curve3::Nurbs(Arc::new(moved));
-        let (pcurve, cert) =
-            at_f64(&c, &s, run).unwrap_or_else(|e| panic!("{run:?}: certifies, got {e:?}"));
+        let (pcurve, cert) = at_f64(&c, &s, run)
+            .unwrap_or_else(|e| panic!("{run:?}, its start {leaves}: certifies, got {e:?}"));
         let miss = sampled_miss(&pcurve, &c, &s);
         let envelope = cert.certificate().limbs().1;
-        assert!(miss > 0.1 * delta, "{run:?}: the move is there: {miss:e}");
-        assert!(miss <= envelope, "{run:?}: {miss:e} past {envelope:e}");
+        assert!(
+            miss > 0.1 * delta,
+            "{run:?}, its start {leaves}: the move is there: {miss:e}"
+        );
+        assert!(
+            miss <= envelope,
+            "{run:?}, its start {leaves}: {miss:e} past {envelope:e}"
+        );
         assert!(
             envelope < 4.0 * delta,
-            "{run:?}: {envelope:e} for {delta:e}"
+            "{run:?}, its start {leaves}: {envelope:e} for {delta:e}"
         );
     }
 }
