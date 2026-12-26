@@ -196,6 +196,9 @@ pub struct Group {
     pub listed: Vec<VarId>,
     /// Its entries that read a body another has replaced.
     pub replaced: Vec<Replaced>,
+    /// Those bodies, and each step on the way from one to what is listed for
+    /// it: a pattern of it, of which there are shells.
+    passed: BTreeSet<VarId>,
     /// The lists that hold them, as they are to be written.
     pub rewrites: Vec<Rewrite>,
     /// The bodies it does not list yet, in document order.
@@ -323,6 +326,7 @@ impl Group {
         let had: BTreeSet<VarId> = entries
             .filter_map(|entry| drawn_as(doc, entry.var()))
             .collect();
+        let passed = now.replaced.iter().map(|replaced| replaced.was).collect();
         now.replaced.retain(|replaced| had.contains(&replaced.was));
         for replaced in &mut now.replaced {
             let again = brings.is_some() && replaced.was == body;
@@ -414,6 +418,7 @@ impl Group {
             list,
             listed: now.listed,
             replaced: now.replaced,
+            passed,
             rewrites: now.rewrites,
             joining,
             brings,
@@ -435,6 +440,7 @@ impl Group {
             list: None,
             listed: Vec::new(),
             replaced: Vec::new(),
+            passed: BTreeSet::new(),
             rewrites: Vec::new(),
             joining: one_asked(doc, standing, body, asked),
             brings: None,
@@ -508,11 +514,10 @@ impl Group {
                 .any(|member| drawn_as(doc, member) == body)
     }
 
-    /// Whether a list of it has the body `var`, as itself or as what has
-    /// replaced it.
+    /// Whether a list of it has the body `var`, as itself or as what was made
+    /// of it, from it or from what it was made of.
     pub(crate) fn has_listed(&self, doc: &Doc<ProfileProgram>, var: VarId) -> bool {
-        let was = self.replaced.iter().map(|replaced| replaced.was);
-        let mut listed = self.listed.iter().copied().chain(was);
+        let mut listed = self.listed.iter().chain(&self.passed).copied();
         let body = drawn_as(doc, var);
         body.is_some() && listed.any(|listed| drawn_as(doc, listed) == body)
     }

@@ -661,6 +661,8 @@ enum Made {
     EachPattern,
     /// A pattern of what was made last.
     RowOfLast,
+    /// A shell of each of what was made last.
+    ShellOfLast,
     Union(i64, i64),
 }
 
@@ -693,6 +695,7 @@ fn make(
         }
         Made::EachShell => a_shell_of_each(doc, family),
         Made::EachPattern => press(row(family, TargetAxis::Z, 2, 0.05)),
+        Made::ShellOfLast => a_shell_of_each(doc, last.expect("one before")),
         Made::RowOfLast => press(row(last.expect("one before"), TargetAxis::Y, 2, 0.06)),
         Made::Union(a, b) => press(SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![member(a), member(b)]),
@@ -892,6 +895,20 @@ fn a_used_up_family_is_in_the_product_by_what_was_made_of_it() {
         an_add(doc, (family, None), want, &format!("{name}, the family"));
         let shells = shells.expect("a feature");
         an_add(doc, (shells, None), want, &format!("{name}, the shells"));
+    }
+    // The same by a step on the way: a pattern of the family, of which each
+    // copy has a shell.
+    for ((name, grid, entries), count) in lists_of_some().into_iter().zip([2.0, 2.0, 3.0, 2.0, 4.0])
+    {
+        let made = [Made::EachPattern, Made::ShellOfLast];
+        let (session, _, features) = a_group_with(Some(entries), (grid, &made, false));
+        let (doc, want) = (session.committed_doc(), Some(2.0 * count * SHELL));
+        an_add(
+            doc,
+            (features[0], None),
+            want,
+            &format!("{name}, the pattern"),
+        );
     }
     let (mut session, family, shells) = a_group_of(None, (false, Made::EachShell, false));
     let shells = shells.expect("a feature");
