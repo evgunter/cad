@@ -258,6 +258,10 @@ impl core::fmt::Display for TraceStepFault {
                         f.write_str("the arc's sketch plane has no normal direction")?;
                         "rebuild the frame the sketch is drawn on"
                     }
+                    (OrthoAxis::Origin, _) => {
+                        f.write_str("the arc's centre is not a finite point")?;
+                        "draw the arc about a centre a finite distance off"
+                    }
                 }
             }
             TraceStepFault::Carrier(fault) => {

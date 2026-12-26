@@ -869,7 +869,7 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipseNearCircle, EllipsePairUnbuilt,
+            EllipseBelowSceneResolution, EllipsePairUnbuilt,
             EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
@@ -898,7 +898,7 @@ mod kernel {
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
-            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
+            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse,
             DegenerateEllipseChord, ClosesWithNothingDrawn, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
@@ -3526,11 +3526,9 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .collect()
 }
 
-/// A placement's motion: each mint's non-finite part, and the decided
-/// door's four refusals.
+/// A placement's motion: each mint's non-finite part.
 fn motion() -> Vec<(String, NodeErrorKind)> {
-    use geom_core::{Band, Indeterminate, MarginDiag, MotionPart, RigidMotionError as E};
-    let band = Band::new(1.0e-9, 1.0e-8).expect("a fixed, ordered band");
+    use geom_core::{MotionPart, RigidMotionError as E};
     [
         ("NonFinite/Angle", E::NonFinite(MotionPart::Angle)),
         (
@@ -3540,36 +3538,6 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         ("NonFinite/Anchor", E::NonFinite(MotionPart::Anchor)),
         ("NonFinite/Product", E::NonFinite(MotionPart::Product)),
         ("NonFinite/Inverse", E::NonFinite(MotionPart::Inverse)),
-        (
-            "NotRigid/scale",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col0Unit,
-            },
-        ),
-        (
-            "NotRigid/shear",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col01Orth,
-            },
-        ),
-        (
-            "NotRigid/mirror",
-            E::NotRigid {
-                check: geom_core::RigidCheck::DetPlusOne,
-            },
-        ),
-        (
-            "Undecided",
-            E::Undecided {
-                check: geom_core::RigidCheck::Col01Orth,
-                source: Indeterminate {
-                    margin: MarginDiag::value(5.0e-9),
-                    band,
-                    predicate: Some(geom_core::RigidCheck::Col01Orth.erased()),
-                    terminal_sliver: false,
-                },
-            },
-        ),
     ]
     .into_iter()
     .map(|(n, e)| row(&format!("Motion/{n}"), NodeErrorKind::Motion(e)))
@@ -5234,13 +5202,6 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipseNearCircle",
-            E::EllipseNearCircle {
-                at: a,
-                margin: geom_core::MarginDiag::value(3.0e-10),
-            },
-        ),
-        (
             "EllipsePairUnbuilt",
             E::EllipsePairUnbuilt {
                 first: a,
@@ -5688,12 +5649,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 tip_radius: l(0.5),
                 end_radius: l(0.6),
                 off: l(0.15),
-            },
-        ),
-        (
-            "StretchNearCircle",
-            P::StretchNearCircle {
-                difference: l(1e-12),
             },
         ),
         (

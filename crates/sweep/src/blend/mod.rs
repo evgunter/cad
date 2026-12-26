@@ -796,6 +796,7 @@ pub(crate) fn carrier_frame_refused(
             detail: match e.axis {
                 geom_core::OrthoAxis::U => "a band's surface axis has no direction",
                 geom_core::OrthoAxis::V => "a band's surface seam lies along its axis",
+                geom_core::OrthoAxis::Origin => "a band's surface stands at no finite point",
             },
         },
     }

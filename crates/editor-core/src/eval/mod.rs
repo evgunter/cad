@@ -3222,9 +3222,10 @@ pub enum NodeErrorKind {
     /// components large enough to overflow the norm, or a poisoned
     /// one. A separate fact from a zero length and a separate
     /// recourse — the model is outside the range its own arithmetic
-    /// can measure, and the fix is scale, not direction.
+    /// can measure, and the fix is scale, not direction. A frame's origin
+    /// that is not finite is told here too, under its own role.
     NonFiniteDirection {
-        /// Which vector, by role.
+        /// Which vector, or the frame's origin, by role.
         role: &'static str,
     },
     /// A direction-valued vector whose LENGTH underflowed to zero:
@@ -4201,6 +4202,12 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 "the {role} underflowed to zero length, though it still names a \
                  direction. {}",
+                geom_core::RANGE_ENDING
+            ),
+            // A point has no length to speak of.
+            Self::NonFiniteDirection { role } if *role == wire::FRAME_ORIGIN_ROLE => write!(
+                f,
+                "the {role} is not a finite point. {}",
                 geom_core::RANGE_ENDING
             ),
             Self::NonFiniteDirection { role } => write!(
@@ -5444,19 +5451,15 @@ impl ComputingTwist {
     ///
     /// # Errors
     ///
-    /// An axis no unit direction decides (refused as the map not being
-    /// rigid, scaling its axis), or a part that is not finite.
+    /// An axis no unit direction decides (refused as the motion's linear
+    /// part, which it states no number for), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
-        // An axis no unit direction decides would scale the motion's
-        // axis: the first column's rigidity margin is the one it fails.
-        let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: geom_core::RigidCheck::Col0Unit,
-        };
+        let not_unit = geom_core::RigidMotionError::NonFinite(geom_core::MotionPart::Linear);
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(
             lift(self.axis),
@@ -6020,7 +6023,7 @@ impl<T: crate::mate::SolveScalar + EvalScalar> crate::mate::SolvedPoses<T> {
                     let Some(space) = doc.node_space(id) else {
                         unreachable!("a placement is in its target")
                     };
-                    placed.insert(id, Ok((space, value.motion.map(|m| m.to_affine()))));
+                    placed.insert(id, Ok((space, value.motion)));
                 }
                 // A family of placements placed its members, each by its
                 // own motion: the family is one placement in its target,

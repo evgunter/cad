@@ -17,7 +17,7 @@
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves,
 //!    [`geom_brep::joint_section_circles`] first), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle_by`],
 //!    [`geom_brep::shared_section_circle`],
 //!    [`geom_brep::section_circle_at`] for two walls that do not place
 //!    their circle themselves, and [`geom_brep::shared_ruling()`]),
@@ -1662,20 +1662,25 @@ fn tangent(
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
-        let locus_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
-        {
-            Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
-            Ok(None) => match pipe_joint(id, spec, (sa, sb), (file, band)) {
-                Ok(None) => ruling_beside(spec, (sa, sb), region).map_or(Ok(None), |ruling| {
-                    ruling.shared(band).map(|line| line.map(Curve3::Line))
-                }),
-                circle => circle,
-            }
-            .map(|row| row.map(|row| (Description::SharedRow, row)))
-            .map_err(Err),
-            Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
-            Err(e) => Err(Ok(e)),
-        };
+        //
+        // The edge is the circle by its printed middle: a torus can touch
+        // both nappes of a cone, or touch one and stand in the band of the
+        // other, which says nothing of this edge.
+        let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+        let locus_at =
+            |band| match geom_brep::coaxial_tangent_circle_by(sa, sb, mid, extent.above(), band) {
+                Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
+                Ok(None) => match pipe_joint(id, spec, (sa, sb), (file, band)) {
+                    Ok(None) => ruling_beside(spec, (sa, sb), region).map_or(Ok(None), |ruling| {
+                        ruling.shared(band).map(|line| line.map(Curve3::Line))
+                    }),
+                    circle => circle,
+                }
+                .map(|row| row.map(|row| (Description::SharedRow, row)))
+                .map_err(Err),
+                Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
+                Err(e) => Err(Ok(e)),
+            };
         match locus_at(eps_band) {
             Ok(Some(found)) => found,
             Ok(None) => {

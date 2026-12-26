@@ -2598,7 +2598,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
+        FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -3160,8 +3160,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["param"],
     );
     let band = pncad::geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let axis = Frame::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
-        .expect_err("a zero axis has no definite direction");
+    let refused =
+        pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band);
+    let Err(pncad::document::PlacementRefusal::Axis(axis)) = refused else {
+        panic!("a zero axis has no definite direction: {refused:?}");
+    };
     carries(&E::from(axis), &[]);
     carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the
@@ -3320,11 +3323,11 @@ fn import_report_row_tags_are_stable() {
             "face_split_at_c0_knot",
         ),
         (
-            NormalizationKind::PlacementReMinted {
+            NormalizationKind::PlacementSnappedToIdentity {
                 transform: 9002,
                 moved_by: 4.5e-9,
             },
-            "placement_re_minted",
+            "placement_snapped_to_identity",
         ),
         (
             NormalizationKind::OneRecord {

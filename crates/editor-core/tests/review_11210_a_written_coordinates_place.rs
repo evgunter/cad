@@ -270,7 +270,7 @@ fn a_leg_onto_a_flat_trace_is_placed_or_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(block, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let mut built = 0;

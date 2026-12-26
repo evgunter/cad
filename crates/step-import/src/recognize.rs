@@ -2449,14 +2449,10 @@ mod decided_frame_rows {
     /// **A recognized carrier's frame is the frame door's, bit for bit,
     /// and a seam along its axis declines the candidate**: over drawn
     /// axes and seams the decided mint reads every bit the undecided
-    /// square ([`geom::Frame::new`]) does; a seam along the axis (an exact multiple of
-    /// it in its stored numbers, so its residual is zero: a tilted axis
-    /// normalizes to other bits, off which a multiple has a part square
-    /// to it of its own rounding, which the least band admits, filed as
-    /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
-    /// where the square poisons the frame, is `None`. Red with the
-    /// undecided square in its place (the degenerate seam then mints a
-    /// poisoned frame).
+    /// square ([`geom::Frame::new`]) does; a seam along the axis, tilted or
+    /// not, is `None`, where the square of a pair whose part is exactly zero
+    /// poisons the frame. Red with the undecided square in its place (the
+    /// degenerate seam then mints a poisoned frame).
     #[test]
     fn a_recognized_frame_keeps_the_doors_bits_and_refuses_a_seam_along_its_axis() {
         for k in 0..2000_u32 {
@@ -2469,6 +2465,15 @@ mod decided_frame_rows {
             let decided = decided_frame(origin, axis, seam, Frame::RecognizedRevolution)
                 .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
+        }
+        for axis in [Vec3::new(1.0, 1.0, 1.0), Vec3::new(0.1, 0.2, 0.3)] {
+            for k in [1.0, 3.0, 0.1] {
+                let (o, site) = (Point3::origin(), Frame::RecognizedRevolution);
+                assert!(
+                    decided_frame(o, axis, axis * k, site).is_none(),
+                    "{k} times {axis:?} is a seam along it"
+                );
+            }
         }
         for axis in [Vec3::unit_z(), -Vec3::unit_x()] {
             assert!(

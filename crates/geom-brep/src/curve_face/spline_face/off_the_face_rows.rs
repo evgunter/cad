@@ -8,7 +8,7 @@ use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
-use super::{ASK_PAST, SpanCarrier, SplineFaceRefusal, isolate_asking};
+use super::{ASK_PAST, ClosedIn, SpanCarrier, SplineFaceRefusal, isolate_asking};
 use crate::roots::Unsettled;
 
 fn band() -> Band {
@@ -37,6 +37,7 @@ fn met(
         &SpanCarrier::of(carrier),
         params,
         &flat(),
+        ClosedIn::of(&flat(), band()),
         band(),
         past.map(|past| (&off as super::OffTheFace<'_>, past)),
     )?;

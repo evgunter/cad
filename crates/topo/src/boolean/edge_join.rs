@@ -1242,7 +1242,12 @@ fn walk<'c, T: geom::StoresFoot>(
             gone.eval(geom_brep::sample_param(gw, gx, i))
         };
         let foot = carrier.foot(q, from, band);
-        from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the next sample's foot starts there. The last is taken as the far end's parameter, which no reading certifies (work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md)"
+        )]
+        let seed = foot.seed();
+        from = period.map_or(seed, |p| p.near(seed, from));
         feet.push(Station { foot, place: from });
     }
     feet

@@ -111,7 +111,7 @@ fn frame_at_origin(doc: &ProfileDoc, body: RecipeNodeId) -> Operand {
     editor_core::test_support::frame_on(
         doc,
         &Operand::output(body, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     )
 }
@@ -714,7 +714,7 @@ fn traced_cone() -> Vec<ProgramStep<Formula>> {
 fn drawn_on(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
     face: StableName,
     steps: Vec<ProgramStep<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
@@ -734,11 +734,8 @@ fn drawn_on(
 }
 
 /// **The cone builds tangent to the sphere along its base rim**, and
-/// its union with the sphere refuses where the value-typed cone's does
-/// (stage 6 A): the boolean has no closed-form arm for the pair
-/// (`work/germ/`, cone × sphere), or, where the cone's roots read the
-/// rim's touch in the band's gap, escalates there, at the rim and the
-/// face (`CurvedPierceEscalated`).
+/// its union with the sphere builds along that rim, at the value-typed
+/// cone's volume (stage 6 A's `cone_on_sphere`).
 #[test]
 fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     let (doc, sphere) = sphere();
@@ -747,7 +744,7 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     let (doc, section) = drawn_on(
         doc,
         sphere,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         wall,
         traced_cone(),
     );
@@ -802,18 +799,29 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
         },
     );
     let ev = eval(&doc);
+    let Ok(built) = ev.usable(union) else {
+        panic!(
+            "the cone × sphere union builds as the hand-typed one does: {:?}",
+            ev.node_error(union).map(|e| e.kind.to_string())
+        );
+    };
+    let what = "a traced cone on its sphere";
+    let body = topo::test_support::finished(
+        what,
+        built
+            .payload
+            .output_body(0)
+            .expect("one body")
+            .body()
+            .clone(),
+        Tol::witness(),
+    );
+    assert_eq!(body.faces().count(), 2, "the sphere's wall and the cone's");
+    let got = topo::test_support::pinned_volume(what, &body, Tol::witness()).volume;
+    let want = crate::corpus::cone_on_sphere::union_volume();
     assert!(
-        matches!(
-            ev.node_error(union).map(|e| &e.kind),
-            Some(NodeErrorKind::Boolean { error: e, .. })
-                if matches!(
-                    e.kind(),
-                    topo::BooleanErrorKind::CurvedPierceUnsupported
-                        | topo::BooleanErrorKind::CurvedPierceEscalated
-                )
-        ),
-        "the cone × sphere union refuses as the hand-typed one does: {:?}",
-        ev.node_error(union).map(|e| e.kind.to_string())
+        (got - want).abs() <= 1e-9 * want,
+        "the union's volume {got} against {want}"
     );
 }
 
@@ -1044,7 +1052,7 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
         let (doc, profile) = drawn_on(
             doc.clone(),
             cylinder,
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
             wall.clone(),
             steps,
         );
@@ -1130,7 +1138,7 @@ fn the_carrier_and_the_band_refuse_typed() {
             let (doc, profile) = drawn_on(
                 doc.clone(),
                 cylinder,
-                &editor_core::Frame::IDENTITY,
+                &geom_core::RigidMotion::identity(),
                 cap,
                 boss_steps(),
             );
@@ -1245,7 +1253,7 @@ fn base_of(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
             let (doc, profile) = drawn_on(
                 doc.clone(),
                 body,
-                &editor_core::Frame::IDENTITY,
+                &geom_core::RigidMotion::identity(),
                 cap.clone(),
                 boss_steps(),
             );
@@ -1403,7 +1411,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
     let (doc, section) = drawn_on(
         doc,
         sphere,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         wall,
         traced_cone(),
     );
@@ -1432,7 +1440,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    let (doc, profile) = drawn_on(doc, cone, &editor_core::Frame::IDENTITY, side, up);
+    let (doc, profile) = drawn_on(doc, cone, &geom_core::RigidMotion::identity(), side, up);
     let ev = eval(&doc);
     let refusal = trace_refusal(&ev, profile);
     assert_eq!(
@@ -1494,7 +1502,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
     };
     // One evaluation reads both pieces, and the sweep of the one that
     // builds.
-    let at = &editor_core::Frame::IDENTITY;
+    let at = &geom_core::RigidMotion::identity();
     let (doc, above) = drawn_on(doc, cone, at, side.clone(), from(0.5));
     let (doc, past) = drawn_on(doc, cone, at, side, from(-0.5));
     let (doc, swept) = fixture::insert(
@@ -1617,7 +1625,13 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
+    let (doc, profile) = drawn_on(
+        doc,
+        cylinder,
+        &geom_core::RigidMotion::identity(),
+        wall,
+        steps,
+    );
     let ev = eval(&doc);
     assert!(
         ev.node_error(profile).is_none(),
@@ -1652,7 +1666,13 @@ fn an_arc_from_its_own_centre_refuses_at_its_frame() {
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let steps = arc_from([2.0, 0.0], [2.0, 0.0]);
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
+    let (doc, profile) = drawn_on(
+        doc,
+        cylinder,
+        &geom_core::RigidMotion::identity(),
+        wall,
+        steps,
+    );
     let refusal = trace_refusal(&eval(&doc), profile);
     assert!(
         matches!(
@@ -1705,7 +1725,7 @@ fn an_arc_past_the_range_refuses_at_its_frame() {
         let (doc, profile) = drawn_on(
             doc.clone(),
             cylinder,
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
             wall.clone(),
             arc_from(pen, centre),
         );
@@ -1860,7 +1880,10 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
         ]
     };
     let nth = |passage, nth| TraceCrossing { passage, nth };
-    for (plane, frame) in [("midplane", editor_core::Frame::IDENTITY), ("axial", axial)] {
+    for (plane, frame) in [
+        ("midplane", geom_core::RigidMotion::identity()),
+        ("axial", axial),
+    ] {
         for (crossing, x) in [
             (nth(TracePassage::Enter, 1), -2.5),
             (nth(TracePassage::Leave, 1), -1.5),
@@ -2205,7 +2228,7 @@ fn a_trace_that_is_read_asks_no_miss() {
         [cos, 0.0, -sin],
         [0.0, 1.0, 0.0],
     );
-    let level = editor_core::Frame::IDENTITY;
+    let level = geom_core::RigidMotion::identity();
     let across = line_onto([-0.25, 0.0], TracePassage::Leave);
     let (ball_doc, ball) = sphere();
     let round = face(&eval(&ball_doc), ball, SurfaceKind::Sphere);
@@ -2272,7 +2295,7 @@ fn a_piece_in_a_plane_past_a_carrier_says_the_plane_misses_it() {
     let beside = |h: f64| {
         editor_core::test_support::axes_at([RADIUS + h, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
     };
-    type At<'a> = &'a dyn Fn(f64) -> editor_core::Frame;
+    type At<'a> = &'a dyn Fn(f64) -> geom_core::RigidMotion<f64>;
     let over_ball = |h: f64| level(SPHERE_R + h);
     let over_ring = |h: f64| level(0.5 + h);
     let faces: [(&str, &ProfileDoc, RecipeNodeId, StableName, At<'_>); 4] = [
