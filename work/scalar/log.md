@@ -4311,10 +4311,17 @@ the lanes report.
 
 1. **P0, a wall torn at its seam** (row
    `a-wall-torn-at-its-seam-by-its-weights-alone-finishes`): PR 11332, draft,
-   branch `scalar/a-seam-closes-as-a-curve`. Its `geom-brep` change was read by
-   the orchestrator at `aea1fb5b60b` and is sound; rows changed since. Next: a single
-   full review by `briefs/review-a-seam-closes-as-a-curve.md` (branch
-   `scalar/briefs`), claims 1 and 3 above all; then merge, with the row closed.
+   frozen at `3783159db84`, its body up to date. The `geom-brep` change was
+   read by the orchestrator at `aea1fb5b60b` and is sound; rows changed since.
+   **Take the rest of its count before it merges**: does a builder of ours store
+   two seam rows whose weights differ by a rounding, so that a sound wall now
+   reads open? 303 nets in `geom-brep`, `topo`'s integration rows and
+   `step-import` gave none; `sweep`, `editor-core` and `topo`'s unit rows were not
+   run, for the count or at all. The patch and `r15.sh` are in `notes/` on
+   `scalar/what-is-left-of-the-bounds-fixes`. Also not run: the proportional wall at
+   ε 1.37e-12, the slow rows, clippy of the workspace. Beside it: a single full
+   review by `briefs/review-a-seam-closes-as-a-curve.md` (branch
+   `scalar/briefs`), claims 1 and 3 above all. Then merge, with the row closed.
 2. **P0, a drilled ball less a wedge refused as `BothPoles`** (row
    `a-ball-drilled-through-its-seam-less-a-wedge-…`), a regression of PR 11204:
    branch `scalar/an-edge-on-both-sides-bounds-nothing`. Next: finish, count
@@ -4363,7 +4370,9 @@ the lanes report.
    B 177,027 / 265,434, C 187,448 / 214,584. After it: the bands of DOCTAIL's
    stop row and of VSEAM's row on allowing more work.
 7. **Small**: `scalar/a-lap-is-numbered-once` @ `456e433489f` (follow-up of
-   PR 11299), for the orchestrator's own read once PR 11332 is in.
+   PR 11299; its tests were not run), for the orchestrator's own read once
+   PR 11332 is in. After PR 11299, `sweep`'s slow set was run to 396 of 5,460 (three
+   reds, all on file), and `topo`'s two other ε not at all.
 
 **Parked or waiting:** `a-mean-width-or-thickness-is-not-a-distance-margin`
 waits on EMBEDGATE's gate; `a-torus-face-outside-its-loops-…`,
