@@ -398,7 +398,7 @@ impl<T: Decide> Orbit<T> {
             .outside_the_arm()
             .min(next.reach().outside_the_arm());
         let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, run, at| {
-            let dir = UnitVec3::squared(dir);
+            let dir = UnitVec3::along(dir);
             let reach = match n {
                 Some(_) => DividerReach::Over(turned),
                 None => DividerReach::Without(NoReach::ApexRuling),
@@ -562,7 +562,7 @@ impl<T: Decide> Star<T> {
                             StarFace::Apex(_) => None,
                         };
                         let bound = |dir: Vec3<T>| {
-                            let unit = UnitVec3::squared(dir);
+                            let unit = UnitVec3::along(dir);
                             let run = n
                                 .and_then(|n| face_run(body, (sector.face, n), vertex, unit.get()));
                             let read = (was.reach, run);
@@ -640,7 +640,7 @@ impl<T: Decide> Star<T> {
                 k + 1,
                 Bound {
                     he,
-                    dir: UnitVec3::squared(dir),
+                    dir: UnitVec3::along(dir),
                     leaves: Leaves::Divider(Divider::of(false, &s, dir, n, reach)),
                 },
             );
@@ -898,7 +898,7 @@ mod tests {
         let partner = |axis: Vec3<f64>| {
             ConeApex::stated(
                 Point3::origin(),
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::along(axis),
                 0.3,
                 axis.cross(Vec3::unit_x()).normalize(),
                 geom_brep::FaceSense::ALONG,
@@ -1081,7 +1081,7 @@ mod tests {
             let axis = n.normalize();
             let partner = ConeApex::stated(
                 at,
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::along(axis),
                 0.3,
                 axis.cross(Vec3::unit_y()).normalize(),
                 geom_brep::FaceSense::ALONG,
@@ -1184,7 +1184,7 @@ mod tests {
         let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
         let partner = ConeApex::stated(
             Point3::origin(),
-            geom_core::UnitVec3::checked(axis),
+            geom_core::UnitVec3::along(axis),
             0.3,
             axis.cross(Vec3::unit_x()).normalize(),
             geom_brep::FaceSense::ALONG,
