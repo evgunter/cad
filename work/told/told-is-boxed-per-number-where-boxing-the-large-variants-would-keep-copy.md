@@ -62,3 +62,13 @@ quantity, and each `Told` `profile` already holds.
 
 A compiled count (`size_of` rows, or the lint run on a branch with
 the box removed) is what would turn this into a measurement.
+
+## Read 2026-12-26 (nothing run)
+
+Whether the type is still as the row describes: `Told` is still `Box<Quantity>` (`crates/geom-core/src/told.rs`), and `Quantity` itself derives `Copy`, so an inline `Told` would be `Copy` with no other change.
+
+`Quantity` holds the role with its floats, a dimension, a flag for the tolerance, and `figures: Option<usize>`. By my hand count that is likely 56 to 64 bytes, and `figures` was added on 2026-12-24, after the survey, so the survey's 48 per inline quantity looks low and its 65 crossing types is more likely an undercount than an overcount.
+
+`Compared` and `Member`, the telling-side values, hold their quantities inline and are `Copy` already. They are built when a sentence is told and are not payloads, so far as I read.
+
+The compiled count is still what decides this.

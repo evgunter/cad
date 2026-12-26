@@ -759,16 +759,23 @@ pub(crate) fn sub_arc_count(x: f64) -> usize {
 /// once for the loft's cut ([`crate::loft`]'s `sub_arc_walls`), the
 /// stacking door's joint classes and the skin's pinned joints.
 ///
-/// `None` where an interior run's multiplicity exceeds the degree (a
-/// discontinuity no skin of continuous sections has) or a crease value
-/// is no finite point.
-pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64, usize)>> {
+/// `knots` are a section curve's or a wall's: each section is continuous
+/// ([`segment_curve`]) and the union keeps the greatest multiplicity any
+/// of them has, so no run exceeds the degree.
+pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Vec<(f64, usize)> {
     let structure = knots.structure();
     let (p, mults) = (knots.degree(), structure.multiplicities());
-    let values = knots.breakpoint_values()?;
+    let values = knots
+        .breakpoint_values()
+        .unwrap_or_else(|| unreachable!("a carrier's knots are finite points: {knots:?}"));
     structure
         .crease_runs()
-        .map(|r| (mults[r] == p).then(|| (values[r], mults[..r].iter().sum::<usize>() - 1)))
+        .map(|r| {
+            if mults[r] != p {
+                unreachable!("a skin of continuous sections is continuous: {knots:?}")
+            }
+            (values[r], mults[..r].iter().sum::<usize>() - 1)
+        })
         .collect()
 }
 
@@ -1806,6 +1813,24 @@ pub(crate) fn check_counts(k: usize, places: usize, v_degree: usize) -> Result<(
     check_degree(v_degree, k)
 }
 
+/// A loft's placements are finite, refused in the words the profile door
+/// has for a plane that is not ([`ProfileError::PlaneNotFinite`]): the
+/// body door's check, which has to know it before a section is validated.
+///
+/// # Errors
+///
+/// [`SkinError::Section`], naming the first section whose plane is not
+/// finite.
+pub(crate) fn check_planes<T: Real>(places: &[SketchPlane<T>]) -> Result<(), SkinError> {
+    match places.iter().position(|p| !p.is_finite()) {
+        Some(section) => Err(section_refusal(
+            section,
+            ProfileRefusal::Invalid(ProfileError::PlaneNotFinite),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// A v-degree in `1..k` for `k` sections.
 ///
 /// # Errors
@@ -2297,8 +2322,7 @@ fn stated_knots<T: SpanLocate>(
 /// ([`pin_strips`]), so each wall beside it has a collapsed side;
 /// `joint(l, j, i, s)` is the door's verdict on strip `j`'s sub-arc joint
 /// `i`, written the same way at control column `columns[l][j][i]`, the
-/// door's own reading of the joints (`loft::strip_joints`, which refuses
-/// a strip whose joints do not read).
+/// door's own reading of the joints (`loft::strip_joints`).
 ///
 /// # Errors
 ///
@@ -2346,11 +2370,9 @@ pub(crate) fn body_walls<T: SpanLocate>(
 /// other, and the `u` knots `pair[0]`'s. So a section that is a corner
 /// between two slabs is written in each beside that slab's side. Where
 /// both are corners the slab has no wall there, and what is written, on the
-/// knots of the strip's `any` side, is on no face. The pole
-/// counts are checked and the `u` knots are not: [`compatible_strips`]
-/// refines a strip's curves onto one knot vector, and comparing two
-/// curves' knots here would read them as `f64` past the carrier's interim
-/// funnel (`scripts/gates/knots-f64-interim.sh`).
+/// knots of the strip's `any` side, is on no face. [`compatible_strips`]
+/// refines a strip's curves onto one knot vector, so the two rows have one
+/// pole count.
 fn section_slab<T: SpanLocate>(
     pair: &[RimCurve<T>],
     any: Option<&NurbsCurve3<T>>,
@@ -2364,11 +2386,11 @@ fn section_slab<T: SpanLocate>(
     let (lower, upper) = (row(lower, side)?, row(upper, side)?);
     let n = lower.control().len();
     if upper.control().len() != n {
-        return Err(SkinError::NotCompatible {
-            section: 1,
-            expected: n,
-            found: upper.control().len(),
-        });
+        unreachable!(
+            "a strip's curves are on one knot vector ([`compatible_strips`]), and hold {n} and \
+             {} poles",
+            upper.control().len()
+        )
     }
     let two = core::num::NonZeroUsize::MIN.saturating_add(1);
     let knots_v =
@@ -2836,11 +2858,17 @@ impl PathCarry {
     /// The carry minted at `T` and composed onto `plane`: station 0 is
     /// `plane` itself; station `i` is `plane` turned about the path's
     /// start point `p₀` by the station's rotation `Cᵢ`, then translated
-    /// onto the path — its origin `pᵢ + Cᵢ·(o − p₀)`.
+    /// onto the path — its origin `pᵢ + Cᵢ·(o − p₀)`. A `plane` that is
+    /// not finite is the profile's own fault, and no station's.
     pub(crate) fn place<T: Decide>(
         &self,
         plane: SketchPlane<T>,
     ) -> Result<Vec<SketchPlane<T>>, SkinError> {
+        if !plane.is_finite() {
+            return Err(SkinError::Profile(ProfileRefusal::Invalid(
+                ProfileError::PlaneNotFinite,
+            )));
+        }
         let stations = self.minted::<T>()?;
         let start = plane.frame();
         let p0 = stations[0].0;
@@ -3003,6 +3031,7 @@ fn direction_refusal(e: UnitVec3Error, station: usize, which: PathDirection) -> 
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`] for `stations < 2`,
+/// [`SkinError::Profile`] for a `plane` that is not finite,
 /// [`SkinError::Band`] for a tolerance with no band,
 /// [`SkinError::PathTangentVanishes`] naming the station whose
 /// tangent vanishes, [`SkinError::PathStationsCoincide`] the station

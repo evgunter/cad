@@ -39,3 +39,17 @@ about 1% of either. What else is read against the edge's spans in that time
 - The spans are walked under a tree of boxes, or something that does as well,
   and a far point's reading does not grow with their count.
 - What it saves an op is measured first: at 1% it is not worth its code.
+
+## Read 2026-12-26 (nothing run)
+
+- Where would a tree of boxes live? Not in the `SplineArc` as it is used by
+  the region reading: `region::spline_edge_hit` (`crates/topo/src/region.rs`)
+  calls `SplineArc::new` for every point asked. That walks every knot
+  breakpoint and collects a `Piece` a span before any ball is read, so a tree
+  built there is itself linear in the spans at every point.
+- The planar loop's reader (`crates/topo/src/containment.rs`, its
+  `LoopEdge::Spline` arm) puts a `SplineArc` in the loop's edge instead.
+- `PiecedArc::pieces_contact` seeds its bisection with `self.roots()`, and
+  `SplineArc::roots` clones the whole vector.
+- So for a region the next step is a home for the tree that outlives one
+  point (the spline, or the region's edge), and not only a change to the walk.
