@@ -8,11 +8,12 @@
 //!
 //! - **a core**: what a cylinder off the ball's centre keeps of the unit ball,
 //!   whose sphere face one spline bounds, against small balls in that face;
-//! - **a drilled ball**: the unit ball less a bore through its centre, less the
-//!   small cap past a plane elsewhere.
+//! - **a drilled ball**: the unit ball less a blind bore off its centre, whose
+//!   rim is a spline, less the small cap past a plane elsewhere.
 //!
 //! Each result is sound and holds its volume. The volumes are closed forms, but
-//! the core's, which is its slices, two discs' common area each.
+//! the core's and the bore's, which are their slices, two discs' common area
+//! each.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -50,14 +51,14 @@ fn discs(a: f64, b: f64, d: f64) -> f64 {
     segment(a, x) + segment(b, d - x)
 }
 
-/// The core's volume: the slices of the ball in the cylinder, along `−x`. A
-/// slice is smooth but where a disc comes to hold the other, or first meets
-/// it, so the panels end there.
-fn core_volume() -> f64 {
-    let off = OFF.0.hypot(OFF.1);
-    let slice = |s: f64| discs((1.0 - s * s).max(0.0).sqrt(), RADIUS, off);
+/// The volume that the unit ball shares with the cylinder of radius `r` from
+/// `start` out along `−x`, its axis `off` from the ball's centre: its slices. A
+/// slice is smooth but where a disc comes to hold the other, or first meets it,
+/// so the panels end there.
+fn in_the_ball(r: f64, start: f64, off: f64) -> f64 {
+    let slice = |s: f64| discs((1.0 - s * s).max(0.0).sqrt(), r, off);
     let at_disc = |r: f64| (1.0 - r * r).sqrt();
-    let ends = [START, at_disc(RADIUS + off), at_disc(RADIUS - off), 1.0];
+    let ends = [start, at_disc(r + off), at_disc((r - off).abs()), 1.0];
     ends.windows(2)
         .map(|w| {
             let at = |i: i32| w[0] + (w[1] - w[0]) * f64::from(i) / 8.0;
@@ -66,6 +67,10 @@ fn core_volume() -> f64 {
                 .sum::<f64>()
         })
         .sum()
+}
+
+fn core_volume() -> f64 {
+    in_the_ball(RADIUS, START, OFF.0.hypot(OFF.1))
 }
 
 /// `y`-up revolve turned so that its axis points along `−x` and its seam along
@@ -141,52 +146,35 @@ fn a_small_ball_is_cut_from_the_cap_wherever_it_stands() {
     }
 }
 
-/// A cap of half angle 0.06 and of 0.10 cut off a drilled ball, at five spots
-/// clear of its bore.
+/// A cap of half angle 0.06 and of 0.10 cut off a drilled ball at five spots,
+/// each across the ball's seam, where a section crosses an edge of its own.
 #[test]
 fn a_small_cap_is_cut_off_a_drilled_ball_wherever_it_stands() {
-    let bore = 0.3_f64;
-    let through = finished("the bore", rod(bore, (-2.0, 2.0)), tol());
-    let through = finished(
-        "the bore along x",
-        along_minus_x(&through, Vec3::zero()),
-        tol(),
-    );
-    let drilled = topo::subtract(&ball(), &through, tol()).unwrap();
+    let (bore, start, off) = (0.3, 0.2, 0.4);
+    let tool = along_minus_x(&rod(bore, (start, 2.0)), Vec3::new(0.0, -off, 0.0));
+    let tool = finished("the bore", tool, tol());
+    let drilled = topo::subtract(&ball(), &tool, tol()).unwrap();
     let drilled = drilled.body().unwrap().body.clone();
-    let volume = ball_volume(1.0) * (1.0 - bore * bore).powf(1.5);
+    let volume = ball_volume(1.0) - in_the_ball(bore, start, off);
     for half in [0.06_f64, 0.10] {
-        for (spot, (latitude, azimuth)) in [
-            (0.35, 1.2),
-            (0.9, 2.0),
-            (-0.5, -1.3),
-            (0.1, 1.7),
-            (-1.0, 0.6),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let (lat, az): (f64, f64) = (latitude, azimuth);
-            let d = Vec3::new(lat.cos() * az.cos(), lat.sin(), lat.cos() * az.sin());
-            // The brick past the plane `p·d = cos half`.
+        for latitude in [0.0_f64, 0.5, -0.6, 0.9, -0.95] {
+            // The brick past the plane `p·d = cos half`, `d` on the seam.
             let brick = sweep::test_support::brick::<f64>(
                 (-2.0, 2.0),
                 (half.cos(), 2.0),
                 (-2.0, 2.0),
                 tol(),
             );
-            let across = Vec3::unit_y().cross(d);
             let turn = Affine3::rotation_about_axis(
                 Point3::origin(),
-                across.normalize(),
-                across.norm().atan2(d.y),
+                Vec3::unit_z(),
+                latitude - FRAC_PI_2,
             );
-            let past = topo::transform_rigid(&brick, &geom_core::test_support::rigid(&turn, tol()))
-                .unwrap();
-            let past = finished("past the plane", past, tol());
+            let past = topo::transform_rigid(&brick, &geom_core::test_support::rigid(&turn, tol()));
+            let past = finished("past the plane", past.unwrap(), tol());
             let want = volume - cap_volume(1.0, 1.0 - half.cos());
             let cut = topo::subtract(&drilled, &past, tol());
-            sound(&format!("half angle {half}, spot {spot}"), cut, want);
+            sound(&format!("half angle {half} at {latitude}"), cut, want);
         }
     }
 }
