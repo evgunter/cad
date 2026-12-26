@@ -425,7 +425,7 @@ fn a_corner_in_a_box_that_crosses_beside_itself_is_not_excused() {
         sweep,
     };
     let (a, v) = ((0.0013621087225731293, -0.007447123775658756), (0.0, 0.0));
-    let b = (0.0013300971825072053, -0.008191810882699751);
+    let b = (0.0013300971825072053, -0.00819181088269975);
     let line_off_an_arc = Corner {
         host: arc(
             a,

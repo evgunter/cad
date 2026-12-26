@@ -54,10 +54,12 @@ quarter of them ordinary corners at any angle:
 - No smooth joint of a line and an arc, of two arcs, or of an arc and an ellipse, and no
   corner of a half ellipse closed by its axis (1.5:1 and 10:1, either axis) is among
   them, over 2,000 of each kind, at no width and at 2 ulp.
-- Two rows expect the refusal: `an_end_of_each_that_is_one_vertex_is_a_meeting_unread`,
+- These rows expect the refusal: `an_end_of_each_that_is_one_vertex_is_a_meeting_unread`,
   a chord and an arc known to 1e4 zeros, and
   `a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone`
-  (`in_one_plane_rows.rs`).
+  (`in_one_plane_rows.rs`). At 1.37e-12
+  `a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner`
+  (`crates/profile/tests/rejections.rs`), a corner that `seg` validates, lists it.
 
 **A corner's own root can be proved without its distance.** The corner is within a known
 `h` of both curves. Where they cross at an angle of `φ` or more all along the stretch
