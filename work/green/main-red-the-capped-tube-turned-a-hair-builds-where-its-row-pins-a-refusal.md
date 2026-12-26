@@ -2,10 +2,11 @@
 id: main-red-the-capped-tube-turned-a-hair-builds-where-its-row-pins-a-refusal
 kind: issue
 title: main red: the union of the capped tube turned sqrt(R escalate) builds where its slow row pins a refusal
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-26
 ---
 
 ## Measured
@@ -37,3 +38,8 @@ The row is green on main at each ε, re-pinned to what main does with the
 reason, or the change that turned it is put right.
 
 Found by NEARPOINT's sphere lane, PR 10193.
+
+## Closed
+
+PR 10478 pins the build in both orders at `±√(R·escalate)`, its volume to
+1e-12 and its census held. Main `48e2430365` builds it as well.

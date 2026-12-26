@@ -219,6 +219,11 @@ fn check(got: &[(String, String)], want: &[(&str, &str)]) {
 }
 
 /// The coin-flip family at each row.
+///
+/// Red at the default ε on six poses, (1, 0) with `c` 50 and (−1, 1) with
+/// `c` −50 at each θ, which refuse in the finish at an edge's join
+/// (`work/green/main-red-seventeen-slow-rows-no-row-holds-at-d35fffba5b.md`).
+/// Each is two halves in truth, as it is with `c` of the other sign.
 #[test]
 fn planes_nearly_along_the_axis_through_a_seam_vertex_split() {
     let tol = Tol::witness();

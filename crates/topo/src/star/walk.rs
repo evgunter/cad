@@ -52,8 +52,10 @@ pub(crate) enum Leaves<T: Real> {
 /// drawn in ([`Divider::reach`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Divider<T: Real> {
-    /// The corner's lever as the bound-side reading and the boolean's
-    /// sector passes take it ([`Sector::seam`]).
+    /// The corner's lever, a length from below: what a side read of the
+    /// divider is levered at, by the bound-side reading, the boolean's
+    /// sector passes ([`Sector::seam`]) and [`Around::doubts`]. A cone of
+    /// directions takes [`Divider::reach`].
     seam: Lever<T>,
     /// The face's normal section's curvature vector along the divider,
     /// `None` on a spline face, whose bend is not certified.
@@ -67,20 +69,9 @@ pub(crate) struct Divider<T: Real> {
     /// for a cut whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
-    /// What cut the corner here.
-    by: CutBy,
-}
-
-/// What cut a corner at a divider.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CutBy {
-    /// The walk, with nothing read beside it.
-    Walk,
-    /// [`super::place()`], clear of every edge and plane read beside it.
-    Placed,
-    /// [`Star::refine`], at a datum's extremum: a direction of the datum's,
-    /// which no reader may move.
-    Datum,
+    /// Whether [`super::place()`] cut the corner here, clear of every edge
+    /// and plane read beside it.
+    placed: bool,
 }
 
 impl<T: Decide> Divider<T> {
@@ -89,7 +80,7 @@ impl<T: Decide> Divider<T> {
     /// bends as the face's normal section along it; at a cone's apex (`n`
     /// `None`) along a ruling, straight.
     fn of(
-        by: CutBy,
+        placed: bool,
         sector: &Sector<T>,
         dir: Vec3<T>,
         n: Option<Vec3<T>>,
@@ -102,7 +93,7 @@ impl<T: Decide> Divider<T> {
                 None => Some(Vec3::zero()),
             },
             reach,
-            by,
+            placed,
         }
     }
 }
@@ -111,12 +102,7 @@ impl<T: Real> Bound<T> {
     /// Whether the bound is a divider that [`super::place()`] put clear of
     /// every edge and plane read beside it.
     pub(crate) fn clear(&self) -> bool {
-        matches!(self.leaves, Leaves::Divider(d) if d.by == CutBy::Placed)
-    }
-
-    /// Whether the bound is where the walk cut a corner.
-    fn walked(&self) -> bool {
-        matches!(self.leaves, Leaves::Divider(d) if d.by == CutBy::Walk)
+        matches!(self.leaves, Leaves::Divider(d) if d.placed)
     }
 
     /// Whether the bound is an edge, not a divider.
@@ -402,7 +388,7 @@ impl<T: Decide> Orbit<T> {
             bounds.push(Bound {
                 he,
                 dir,
-                leaves: Leaves::Divider(Divider::of(CutBy::Walk, &sector(at), dir.get(), n, reach)),
+                leaves: Leaves::Divider(Divider::of(false, &sector(at), dir.get(), n, reach)),
             });
         };
         let at = match resolved.at_vertex {
@@ -513,12 +499,10 @@ impl<T: Decide> Star<T> {
     }
 
     /// The corners to cut again: `doubted`, and every divided one whose face
-    /// lies along one of `planes`. Only one the walk alone has cut is among
-    /// them, so that a datum's cut stays where it is.
+    /// lies along one of `planes`.
     pub(super) fn cut_again(&self, doubted: &[usize], planes: &[Beside], band: Band) -> Vec<usize> {
         let mut corners: Vec<usize> = self.dividers().map(|(corner, _)| corner).collect();
         corners.dedup();
-        corners.retain(|&k| self.dividers().all(|(at, cut)| at != k || cut.walked()));
         corners.retain(|&k| {
             let own = super::place::plane(&self.sectors[k]);
             let along = own.is_some_and(|own| planes.iter().any(|p| own.lies_along(p, band)));
@@ -550,13 +534,7 @@ impl<T: Decide> Star<T> {
                         let bound = |dir: Vec3<T>| Bound {
                             he: own.he,
                             dir: UnitVec3::squared(dir),
-                            leaves: Leaves::Divider(Divider::of(
-                                CutBy::Placed,
-                                &sector,
-                                dir,
-                                n,
-                                was.reach,
-                            )),
+                            leaves: Leaves::Divider(Divider::of(true, &sector, dir, n, was.reach)),
                         };
                         dirs.into_iter().map(bound).collect::<Vec<_>>()
                     }),
@@ -627,7 +605,7 @@ impl<T: Decide> Star<T> {
                 Bound {
                     he,
                     dir: UnitVec3::squared(dir),
-                    leaves: Leaves::Divider(Divider::of(CutBy::Datum, &s, dir, n, reach)),
+                    leaves: Leaves::Divider(Divider::of(false, &s, dir, n, reach)),
                 },
             );
             self.sectors.insert(k + 1, s);

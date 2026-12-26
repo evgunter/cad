@@ -275,7 +275,8 @@ fn review_curved() {
         let main = b.contains(" c=-")
             && b.contains("∪")
             && b.contains("t3p=false")
-            && b.ends_with(" census=CensusUndecidable(MayOverlap)")
+            && (b.ends_with(" census=CensusUndecidable(MayOverlap)")
+                || b.ends_with(" census=CensusUndecidable(MayOverlap)+CensusUnsupported()"))
             && at_volume(b);
         let srec = b.contains("surviving record with an On code after srecledges");
         main || srec
@@ -399,7 +400,7 @@ fn review_tilted() {
         };
         let crosses = undecided("A ∖ B", "BoundaryCrossesItselfUndecided(PieceInBand)");
         let overlap = undecided("B ∖ A", "CensusUndecidable(MayOverlap)");
-        (x || y && negative) && crosses || x && !negative && overlap
+        ((x || (y && negative)) && crosses) || (x && !negative && overlap)
     });
 }
 

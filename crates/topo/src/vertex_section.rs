@@ -490,7 +490,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     sectors,
                 };
                 crate::star::place(&mut [&mut corner], Around::plane(plane.normal.get()), band);
-                // Placing may cut the corner in more pieces than the walk did.
+                // The corner's own pieces, all but the edge after it.
                 let pieces = corner.sectors.len() - 1;
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.

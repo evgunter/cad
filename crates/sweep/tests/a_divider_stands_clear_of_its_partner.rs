@@ -377,6 +377,7 @@ fn assert_all_build(
 ) {
     let common = area(&clip_convex(a, b)) * (z.1.min(1.0) - z.0.max(0.0));
     let volumes = (area(a), area(b) * (z.1 - z.0), common);
+    let mut built = 0;
     for (op, got, want) in every_op_both_orders(&prism(a, (0.0, 1.0)), &prism(b, z), volumes, tol())
     {
         let what = format!("{what}, {op}");
@@ -398,7 +399,9 @@ fn assert_all_build(
             None if want < slack => {}
             body => assert_near(&what, body.map(|b| &b.body), want, slack),
         }
+        built += 1;
     }
+    assert!(built > 0, "{what}: some operation builds at every ε");
 }
 
 const ELL: [(f64, f64); 6] = [
@@ -414,6 +417,10 @@ const ELL: [(f64, f64); 6] = [
 /// The two share their floors and tops, where both have straight corners `k`
 /// ε off each other, and the join leaves an edge about `k` ε long beside the
 /// dropped piece's middle.
+///
+/// The turns left out refuse in both operand orders, the operands being in
+/// band of each other: an edge at a shared vertex ends within ten ε of the
+/// other's wall. The shortest there is 0.4 long, which clears it from 25 ε.
 ///
 /// `A ∖ B` refuses where the brick stands in the L but for a sliver, whose
 /// two walls meet the brick's along one line (`BooleanError::LineWedges`).
@@ -441,7 +448,8 @@ fn an_l_and_a_brick_at_its_reflex_corner_build_a_few_eps_off_square() {
 /// **Two beams, one turned `k` ε**: about their middle, and about an edge
 /// that they share, the turned one standing past the other above and
 /// below. Its end face there crosses the other's within `4k` ε of the
-/// vertex that the two walls leave.
+/// vertex that the two walls leave. To 20 ε, left out, the end faces' corners
+/// lie within ten ε of each other's walls.
 ///
 /// Mutant: calling a divider in doubt for being a tie at one reach and clear
 /// at another refuses every one about the edge, on two end faces that
@@ -475,11 +483,13 @@ fn two_beams_a_few_eps_apart_in_turn_build() {
 
 /// **A brick flush in a beam, its corner on the beam's edge**, dense about
 /// where the dropped piece's middle would read in band. At 20 ε the brick's
-/// wall stands ten off the beam's corner, which is the band's own end.
+/// wall stands ten off the beam's corner, which is the band's own end. Nearer
+/// than 14 ε, left out, the two solids are in band of each other, and both
+/// operand orders refuse.
 #[test]
 fn a_brick_flush_in_a_beam_builds_at_every_eps_off_square() {
     let beam = [(-2.0, -0.5), (2.0, -0.5), (2.0, 0.5), (-2.0, 0.5)];
-    for k in (-80..=-22).chain(14..=19).chain(21..=80) {
+    for k in (-80..=-21).chain(-19..=-14).chain(14..=19).chain(21..=80) {
         let brick = turned((0.1, 0.5), (1.5, 1.1), 270.0, k);
         let what = format!("turned 270° and {k} ε");
         assert_all_build(&what, &beam, (&brick, (0.0, 1.0)), None);
@@ -489,7 +499,8 @@ fn a_brick_flush_in_a_beam_builds_at_every_eps_off_square() {
 /// Whether `e` is the join's refusal of a section loop it could not tell
 /// the inside of.
 fn undecided_loop(e: &topo::BooleanError) -> bool {
-    format!("{e:?}").contains("SectionLoopUndecided")
+    matches!(e, topo::BooleanError::Join(j)
+        if matches!(j.error(), topo::JoinError::SectionLoopUndecided { .. }))
 }
 
 /// **The L's union with the brick, cut by the L again**, is the L: the
@@ -502,6 +513,7 @@ fn undecided_loop(e: &topo::BooleanError) -> bool {
 #[test]
 fn the_union_of_an_l_and_a_brick_meets_the_l_in_the_l() {
     let ell = prism(&ELL, (0.0, 1.0));
+    let mut built = 0;
     for (deg, ks) in [(270.0, 25..=45), (90.0, -45..=-22)] {
         for k in ks {
             let what = format!("turned {deg}° and {k} ε");
@@ -514,6 +526,8 @@ fn the_union_of_an_l_and_a_brick_meets_the_l_in_the_l() {
                 got => got.unwrap_or_else(|e| panic!("{what}: the L's part refused: {e:?}")),
             };
             assert_near(&what, got.body().map(|b| &b.body), 3.0, 0.1 * tol().eps());
+            built += 1;
         }
     }
+    assert!(built > 0, "some turn builds at every ε");
 }

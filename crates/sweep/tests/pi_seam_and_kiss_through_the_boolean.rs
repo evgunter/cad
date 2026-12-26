@@ -406,27 +406,19 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// by how far its rim vertices sit apart. Inside the zero band it is the
 /// aligned body. Where the rim vertices sit in the sliver band apart,
 /// the glue door reads the shared rim and escalates the seam cover's
-/// order there, under every op and in both operand orders. Where the
-/// sphere face's reach stands in band of the tube's seam ruling
-/// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
-/// refuses typed in both orders, on one reading: the sphere is tangent to
-/// the wall there, so its corner has no cut clear of the wall, and the one
-/// it is given, half way from the rim to the ruling, departs from the wall
-/// by half the reach. ∖ and ∩ part the two. Further apart it builds: the hemisphere is one sphere
-/// face, so the tube's seam ruling ends on that face's own rim rather
-/// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
-/// part the two at the rim ([`tube_and_cap_part`]).
+/// order there, under every op and in both operand orders. Further apart it
+/// builds in both, the sphere face's reach in band of the tube's seam
+/// ruling (`apart = ±√(R·escalate)`, the reach `escalate/2` off) or beyond
+/// it: the hemisphere is one sphere face, so the tube's seam ruling ends on
+/// that face's own rim rather than just outside a half-face beside it.
+/// Wherever ∪ builds, ∖ and ∩ part the two at the rim
+/// ([`tube_and_cap_part`]).
 #[test]
 fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
     enum Expect {
         Builds((usize, usize, usize, usize)),
         /// The glue door's rim routing escalates.
         RimDoor,
-        /// ∪ refuses the side of the wall that the cut of the sphere's
-        /// corner leaves to, `apart²/4R` off it: over a length `s` a great
-        /// circle at 45° falls `s²/2R` inside its tangent, and the wall
-        /// half that.
-        Departure,
     }
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -441,8 +433,8 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         (0.01 * zero, Expect::Builds((4, 7, 5, 1))),
         (2.0 * (zero * escalate).sqrt(), Expect::RimDoor),
         (5.0 * escalate, Expect::Builds((4, 8, 6, 1))),
-        ((R * escalate).sqrt(), Expect::Departure),
-        (-(R * escalate).sqrt(), Expect::Departure),
+        ((R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
+        (-(R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
         ((2000.0 * R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
     ] {
         let deg = (apart / R).to_degrees();
@@ -469,33 +461,11 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                         "{label}: the seam cover's places: {r:?}"
                     );
                 }
-                Expect::Departure => {
-                    let off = apart * apart / (4.0 * R);
-                    assert!(
-                        matches!(
-                            r.as_ref().err().and_then(BooleanError::escalated),
-                            Some((
-                                topo::BooleanDecision::Coincidence(
-                                    topo::Coincide::SectorSide,
-                                    _
-                                ),
-                                diag,
-                            )) if diag.predicate == Some(topo::SectorPairRead::FaceDeparture.erased())
-                                && matches!(
-                                    diag.margin.diagnostic_f64_for_error_text(),
-                                    geom_core::ErrorTextReading::Value(m)
-                                        if (m.abs() - off).abs() <= 1e-3 * zero
-                                )
-                        ),
-                        "{label}: the wall's side at the rim, by the cut's departure \
-                         {off:e}: {r:?}"
-                    );
-                }
             }
         }
         let label = format!("turned {deg}°");
         match expect {
-            Expect::Builds(_) | Expect::Departure => tube_and_cap_part(&label, &tube, &hemi),
+            Expect::Builds(_) => tube_and_cap_part(&label, &tube, &hemi),
             Expect::RimDoor => {
                 for (op, r) in [
                     ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),

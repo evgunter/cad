@@ -24,10 +24,13 @@
 //! is cut anew only where every new divider reads clear, and is left as
 //! the walk cut it elsewhere.
 //!
-//! The corners in one plane at a point are cut together or not at all: one
-//! cut beside another's old divider leaves pieces of neither corner's. They
-//! are cut in no order: each against the one set, which holds none of the
-//! others' new cuts, and equal sets put them at one place or well apart.
+//! The corners in one plane at a point are cut again together: one cut
+//! beside another's old divider leaves pieces of neither corner's. They are
+//! cut in no order, each against the one set, which holds none of the
+//! others' new cuts. So two corners that turn alike are cut at one place.
+//! Nothing holds two others' new cuts apart, and a corner too short to be
+//! cut clear keeps the walk's cut beside its neighbours' new ones: a cut a
+//! few ε from another's is read in band and refuses.
 //!
 //! It is a choice, and no body hangs on it: every place it can pick is a
 //! valid one, so it is made on the value channel, and two gaps as wide as
@@ -44,7 +47,8 @@ use geom_core::{Band, Decide, Real, Vec3};
 /// its corners have. It is the point's and not a pair's: two readings of
 /// one vertex must cut its corners at one place, their cuts being ordered
 /// by the pieces they lie in, and two corners in one plane are read against
-/// each other's dividers, which one set puts at one place or well apart.
+/// each other's dividers, which one set puts at one place where they turn
+/// alike.
 /// Each is held by its value, so a dual or a symbolic build divides a
 /// corner where its base does.
 #[derive(Clone, Debug, Default)]
@@ -117,11 +121,11 @@ impl Beside {
 /// faces. Which dividers are in doubt is read first, over every star and
 /// against every other divider too ([`Around::doubts`]). Their corners, and
 /// every divided corner in the plane of one of them, are then cut again
-/// against that one set. So two corners in one plane, one of each solid, are
-/// cut at one place or well apart, whichever solid is read first; and a
-/// divider that stays lies in another plane, which the new ones are clear
-/// of. A reader calls it before it refines a star, whose own dividers are
-/// the datums'.
+/// against that one set, so whichever solid is read first the cuts are the
+/// same. A divider that stays lies in another plane, which the new ones are
+/// clear of, or in a corner too short to be cut clear. A star is placed as
+/// the walk left it, before it is refined: a datum's cut is a direction of
+/// the datum's, and is not to be moved.
 pub(crate) fn place<T: Decide>(stars: &mut [&mut super::Star<T>], around: Around, band: Band) {
     let around = stars.iter().fold(around, |around, star| around.with(star));
     let doubted: Vec<Vec<usize>> = stars.iter().map(|s| s.doubted(&around, band)).collect();
@@ -180,7 +184,10 @@ impl Around {
         }
     }
 
-    /// `star`'s edges, faces and dividers too, each as far out as it is read.
+    /// `star`'s edges, faces and dividers too, each as far out as it is
+    /// read. A face whose bend reads no value is taken as flat: a cut it
+    /// bends from may then be kept or placed where its reader refuses, and
+    /// no answer hangs on it.
     fn with<T: Decide>(mut self, star: &super::Star<T>) -> Self {
         let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
         let axes = [x, y, z, y + z, z + x, x + y];
@@ -191,7 +198,10 @@ impl Around {
                 &mut self.dividers
             };
             lines.extend(line(bound));
-            if let super::StarFace::Tangent(normal) = sector.at {
+            // A corner's pieces are on one face, held once, at its edge.
+            if let super::StarFace::Tangent(normal) = sector.at
+                && bound.real()
+            {
                 let section = |axis| sector.bend.section(axis, normal.vec())?.middle();
                 let bend = axes.map(|axis| section(axis).unwrap_or(0.0));
                 self.planes.extend(beside(normal.vec(), sector.seam, bend));

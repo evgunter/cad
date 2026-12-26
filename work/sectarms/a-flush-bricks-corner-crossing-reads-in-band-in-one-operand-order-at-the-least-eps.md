@@ -22,8 +22,10 @@ all but 14 of those in one order as well. Turned 180° main refused both
 orders at a cut of the star's own, which PR 10478 moved.
 
 A union should not hang on which solid comes first: the two orders pose one
-crossing. Which margin the two read apart is not traced; that it shows at the
-least ε alone points at rounding.
+crossing. Which margin the two read apart is not traced; that this pose shows
+it at the least ε alone points at rounding. A brick at a reflex corner refuses
+in one order at every ε, for a reason of its own
+(`work/sectarms/a-dropped-pieces-middle-is-placed-clear-of-nothing.md`).
 
 What would close it: the corner's crossing read one way in both orders, with
 these turns as its row. The refusals of one order only in PR 10478's sweep at
