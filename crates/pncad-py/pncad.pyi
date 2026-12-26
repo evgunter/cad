@@ -2050,11 +2050,14 @@ class TraceTarget:
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `x` is `x`."""
+        """The point along the heading whose sketch `x` is `x`, for a
+        `line_to` alone. The piece's end has that `x`, to the bit. A
+        heading that meets it behind the pen, or outside the session box,
+        or never, refuses at `evaluate`, as does a pen standing on it."""
 
     @staticmethod
     def at_y(y: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `y` is `y`."""
+        """The same for the sketch's `y`."""
 
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 
@@ -6032,15 +6035,27 @@ class SegPat:
 
 class NamePat:
     """A pattern over a whole stable name: entity kind, minting node,
-    and the exact shape of the role path."""
+    and the shape of the role path."""
 
     @staticmethod
     def any() -> NamePat: ...
     @staticmethod
     def of_kind(kind: EntityKind) -> NamePat: ...
     def node(self, node: NodeId) -> NamePat: ...
-    def path(self, path: list[SegPat]) -> NamePat: ...
-    def seg(self, seg: SegPat) -> NamePat: ...
+    def path(self, path: list[SegPat]) -> NamePat:
+        """Constrain the role path, segment for segment. Which piece of
+        a thing a name is may be left out: `[LoftWall]` matches every
+        piece of a loft's wall, so one drawn side may answer with several
+        names, and `[LoftWall, SubArc]` the pieces of the cut arcs alone.
+        Not yet: a rim or a seam cut where its crease turns is
+        `[RimEdge, Fragment]`, which `[RimEdge]` misses
+        (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+        A seam junction's lines, a set, come in any order."""
+
+    def seg(self, seg: SegPat) -> NamePat:
+        """Constrain the role path to ONE segment, or to the pieces of
+        what that segment names."""
+
     def matches(self, name: str) -> bool:
         """Whether a materialized name matches. `name` is the opaque
         text a materializer answered with — the BINDING reads it (the

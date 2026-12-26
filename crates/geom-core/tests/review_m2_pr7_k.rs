@@ -23,7 +23,7 @@ fn print_k_flip_probe() {
         Ok(Sign::Positive) => "positive".to_string(),
         Ok(Sign::Zero) => "zero".to_string(),
         Ok(Sign::Negative) => "negative".to_string(),
-        Err(e) => format!("indeterminate({e})"),
+        Err(e) => format!("indeterminate({e:?})"),
     };
     println!("KFLIP k={} outcome={out}", t.k);
     println!("KFLIP env_errors={}", Tolerance::env_init_errors().len());
