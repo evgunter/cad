@@ -773,10 +773,13 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **A revolve's axis, as a row above its values**: the line it turns
-    /// about in words ([`crate::axispick::axis_said`]), the door that picks
-    /// another in the picture, and **Flip**, which turns it the other way
-    /// by negating its angle. Nothing for a node with no such line. The
+    /// **The axis a node turns about, as a row above its values**: the
+    /// line in words ([`crate::axispick::axis_said`]), and, for a revolve,
+    /// the door that picks another in the picture, and **Flip**, which
+    /// turns it the other way by negating its angle. A screw's row says its
+    /// axis alone: the axis tool re-points a revolve
+    /// ([`crate::axispick::AxisTool::of`]), and a screw's hand is its
+    /// climb's sign. Nothing for a node with no such line. The
     /// numbers a moved axis has are rows of their own under it. Answers a
     /// press of Flip, for the caller to push once the angle's own field is
     /// drawn.
@@ -784,9 +787,13 @@ impl ViewerBehavior<'_> {
     fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
         let said = crate::axispick::axis_said(doc, node)?;
+        let tool = crate::axispick::AxisTool::of(doc, node);
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
+            if tool.is_none() {
+                return;
+            }
             pick = (ui.small_button(PICK_AXIS))
                 .on_hover_text("click the line it turns about in the picture")
                 .clicked();
@@ -794,7 +801,7 @@ impl ViewerBehavior<'_> {
                 .on_hover_text("turn the other way about the same line: the angle is negated")
                 .clicked();
         });
-        if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
+        if pick && let Some(tool) = tool {
             self.tools.open_axis(tool);
         }
         flip.then_some(SessionOp::NegateSlot {
