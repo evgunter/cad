@@ -1,0 +1,5 @@
+P	2000	Torus(1.2781087021503263, 0.6193085076178805)	Torus(0.8576563218766217, 0.48215372040136895)
+O	2000	union	ERR	2.60	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2000	inter	ERR	2.77	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2000	aminb	ERR	2.03	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2000	bmina	ERR	2.35	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }

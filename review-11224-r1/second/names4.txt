@@ -1,0 +1,15 @@
+curve_face::spline_face::rows::two_nurbs_meetings_within_the_band_of_each_other_refuse
+edge_wedge::tests::a_g1_junction_of_two_charts_reads_tangent_over_its_row
+ssi::certify::tests::a_two_chart_chains_runs_are_of_a_length
+ssi::pair::r2_ellipse_rows::r2_a_loop_inside_the_first_cover_is_traced
+ssi::pair::r2_line_rows::a_second_branch_within_the_floor_cover_refuses_as_unread
+ssi::pair::r2_line_rows::r2_a_second_branch_beside_a_shared_row_is_traced
+ssi::pair::tests::a_chart_of_another_surface_is_refused
+ssi::pair::tests::a_clean_crossing_on_a_side_is_isolated
+ssi::pair::tests::a_corner_a_branch_starts_at_is_a_crossing
+ssi::pair::tests::a_loop_from_a_seam_back_to_it_is_one_branch_round_the_tube
+ssi::pair::tests::a_seams_two_copies_are_no_hermite_branch
+ssi::pair::tests::a_section_of_charts_minted_once_reads_as_fresh_mints
+ssi::pair::tests::a_witness_pad_reaches_its_whole_enclosure
+ssi::pair::tests::dropping_a_branch_reddens_the_accounting
+ssi::system::tests::r4_jacobian_columns_are_the_two_charts_partials

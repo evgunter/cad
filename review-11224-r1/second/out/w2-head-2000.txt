@@ -1,0 +1,116 @@
+P	2000	Torus(1.2781087021503263, 0.6193085076178805)	Torus(0.8576563218766217, 0.48215372040136895)
+O	2000	union	ERR	4.43	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2000	inter	ERR	4.47	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2000	aminb	ERR	3.71	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2000	bmina	ERR	5.53	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2001	Torus(1.010792708921847, 0.18962233544430154)	Torus(1.1826548949179145, 0.5750897489671633)
+O	2001	union	OK	16.94	4	10	6	568	8.2926836973769884e0,5.836e-8,met,0.57	8.2926836973769884e0,5.836e-8,met,0.67	8.2926836973769884e0,5.836e-8,met,0.50
+O	2001	inter	OK	16.18	4	6	4	568	1.4547368874535291e-1,4.976e-8,met,0.33	1.4547368874535291e-1,4.976e-8,met,0.36	1.4547368900132607e-1,8.811e-10,met,0.72
+O	2001	aminb	OK	16.75	4	6	4	568	5.7194192430980884e-1,5.836e-8,met,0.38	5.7194192430980884e-1,5.836e-8,met,0.38	5.7194192410872269e-1,2.301e-9,met,0.64
+O	2001	bmina	OK	22.41	4	10	6	568	7.5752680842510811e0,5.584e-8,met,0.59	7.5752680842510811e0,5.584e-8,met,0.60	7.5752680842510811e0,5.584e-8,met,0.72
+P	2002	Torus(0.9401229812438576, 0.44731748239446584)	Torus(1.0335154988710769, 0.6160571780666253)
+O	2002	union	ERR	3.81	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2002	inter	ERR	3.87	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2002	aminb	ERR	4.08	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2002	bmina	ERR	5.04	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2003	Torus(1.2172984759573122, 0.6192607176221854)	Torus(1.1539614124493354, 0.47224002506233864)
+O	2003	union	ERR	0.02	CurvedPierceUnsupported { operand: B, face: FaceKey(4v1), edge: EdgeKey(8v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+O	2003	inter	ERR	0.02	CurvedPierceUnsupported { operand: B, face: FaceKey(4v1), edge: EdgeKey(8v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+O	2003	aminb	ERR	0.02	CurvedPierceUnsupported { operand: B, face: FaceKey(4v1), edge: EdgeKey(8v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+O	2003	bmina	ERR	0.01	CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(8v1), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+P	2004	Torus(1.2192484272537363, 0.23790471678560984)	Torus(0.8846370508629938, 0.310117604186642)
+O	2004	union	ERR	3.84	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2004	inter	ERR	4.64	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2004	aminb	ERR	2.70	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2004	bmina	ERR	3.95	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2005	Torus(1.0531339919914522, 0.17412445496759887)	Torus(1.2100042313150619, 0.4268396030244518)
+O	2005	union	ERR	2.99	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2005	inter	ERR	3.60	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2005	aminb	ERR	4.18	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2005	bmina	ERR	4.29	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2006	Torus(0.982943927703332, 0.48286767479188547)	Torus(1.071322739315729, 0.22904955292821433)
+O	2006	union	ERR	4.93	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2006	inter	ERR	4.83	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2006	aminb	ERR	3.92	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2006	bmina	ERR	3.07	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2007	Torus(1.1217005242733196, 0.5525789262234737)	Torus(0.9705316430485124, 0.3986484152749019)
+O	2007	union	ERR	2.17	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2007	inter	ERR	2.08	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2007	aminb	ERR	2.10	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2007	bmina	ERR	2.08	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2008	Torus(1.284033861095259, 0.2951577064431792)	Torus(1.2949801319479595, 0.19459329618846585)
+O	2008	union	ERR	2.86	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2008	inter	ERR	2.86	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2008	aminb	ERR	3.32	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2008	bmina	ERR	2.91	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2009	Torus(1.2307937327817773, 0.5183739701553273)	Torus(0.8332739792964343, 0.27711489978352566)
+O	2009	union	ERR	3.37	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2009	inter	ERR	3.81	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2009	aminb	ERR	4.45	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2009	bmina	ERR	4.10	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2010	Torus(1.0922327775602314, 0.5836828131451892)	Torus(1.2479325061639064, 0.34322080812896255)
+O	2010	union	ERR	5.31	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2010	inter	ERR	5.33	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2010	aminb	ERR	4.87	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2010	bmina	ERR	5.53	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2011	Torus(1.107950714215393, 0.30490799131639945)	Torus(1.0899356566264096, 0.4605267897125129)
+O	2011	union	OK	3.83	4	8	4	0	6.5961302353775766e0,0.000e0,met,0.00	6.5961302353775766e0,0.000e0,met,0.01	6.5961302353775766e0,0.000e0,met,0.01
+O	2011	inter	EMPTY	3.82
+O	2011	aminb	OK	3.68	2	4	2	0	2.0332360283130004e0,0.000e0,met,0.00	2.0332360283130004e0,0.000e0,met,0.00	2.0332360283130004e0,0.000e0,met,0.00
+O	2011	bmina	OK	3.57	2	4	2	0	4.5628942070645770e0,0.000e0,met,0.01	4.5628942070645770e0,0.000e0,met,0.01	4.5628942070645770e0,0.000e0,met,0.01
+P	2012	Torus(1.210965345696278, 0.3526868482529385)	Torus(1.2549989509229782, 0.6502139820906669)
+O	2012	union	ERR	5.10	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2012	inter	ERR	5.28	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2012	aminb	ERR	5.30	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2012	bmina	ERR	5.85	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2013	Torus(0.7015240682479967, 0.161486039090184)	Torus(0.7278563681477028, 0.41095050807141087)
+O	2013	union	ERR	3.74	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2013	inter	ERR	2.91	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2013	aminb	ERR	2.56	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2013	bmina	ERR	2.77	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2014	Torus(1.137334899086705, 0.2532399861105331)	Torus(1.287406348152746, 0.7697547725182323)
+O	2014	union	ERR	3.33	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2014	inter	ERR	3.03	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2014	aminb	ERR	2.89	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2014	bmina	ERR	3.95	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2015	Torus(0.7352766263941783, 0.2561936020113138)	Torus(0.845697249283785, 0.36031068224899926)
+O	2015	union	OK	0.90	4	8	4	0	3.1198139378167462e0,0.000e0,met,0.01	3.1198139378167462e0,0.000e0,met,0.01	3.1198139378167462e0,0.000e0,met,0.00
+O	2015	inter	EMPTY	0.81
+O	2015	aminb	OK	0.63	2	4	2	0	9.5261422224296644e-1,0.000e0,met,0.01	9.5261422224296644e-1,0.000e0,met,0.00	9.5261422224296644e-1,0.000e0,met,0.00
+O	2015	bmina	OK	3.46	2	4	2	0	2.1671997155737799e0,0.000e0,met,0.00	2.1671997155737799e0,0.000e0,met,0.00	2.1671997155737799e0,0.000e0,met,0.00
+P	2016	Torus(1.0455046361491043, 0.2935400726670173)	Torus(0.8814032440681152, 0.4310430633854176)
+O	2016	union	OK	0.84	4	8	4	0	5.0107938981552032e0,0.000e0,met,0.00	5.0107938981552032e0,0.000e0,met,0.01	5.0107938981552032e0,0.000e0,met,0.00
+O	2016	inter	EMPTY	0.80
+O	2016	aminb	OK	0.83	2	4	2	0	1.7782405066571563e0,0.000e0,met,0.01	1.7782405066571563e0,0.000e0,met,0.01	1.7782405066571563e0,0.000e0,met,0.00
+O	2016	bmina	OK	2.56	2	4	2	0	3.2325533914980471e0,0.000e0,met,0.00	3.2325533914980471e0,0.000e0,met,0.00	3.2325533914980471e0,0.000e0,met,0.01
+P	2017	Torus(0.7298358981799328, 0.3463937819960911)	Torus(1.015890147174892, 0.2192286606393485)
+O	2017	union	OK	15.78	4	14	8	1308	2.6041095663905129e0,2.839e-8,met,0.53	2.6041095663905129e0,2.839e-8,met,0.65	2.6041095663905129e0,2.839e-8,met,0.56
+O	2017	inter	ERR	20.82	ResultInvalid { findings: NotFinished { findings: [MergeUndecidedAtRest { edge: EdgeKey(15v1), refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 4.799216579698395e-13, hi: 2.14201522831879, tag: None,
+O	2017	aminb	OK	20.16	3	7	4	654	1.6403445664063876e0,3.321e-8,met,0.38	1.6403445664063876e0,3.321e-8,met,0.56	1.6403445662235552e0,4.222e-9,met,0.90
+O	2017	bmina	OK	14.02	3	7	4	654	8.7550706477433560e-1,3.630e-8,met,0.51	8.7550706477433560e-1,3.630e-8,met,0.48	8.7550706461576222e-1,5.436e-9,met,0.79
+P	2018	Torus(0.7585086844298101, 0.1561615323339907)	Torus(1.0870236160493194, 0.22839337747744584)
+O	2018	union	ERR	4.61	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2018	inter	ERR	3.31	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2018	aminb	ERR	3.45	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2018	bmina	ERR	3.61	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2019	Torus(1.1042691374940334, 0.1950432848767904)	Torus(1.0240065532892821, 0.5856443899504815)
+O	2019	union	ERR	0.01	CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v5), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+O	2019	inter	ERR	0.00	CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v5), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+O	2019	aminb	ERR	0.01	CurvedPierceUnsupported { operand: A, face: FaceKey(4v1), edge: EdgeKey(7v5), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+O	2019	bmina	ERR	0.01	CurvedPierceUnsupported { operand: B, face: FaceKey(4v1), edge: EdgeKey(7v5), band: Band { zero: 1e-9, escalate: 1e-8 }, trim: None }
+P	2020	Torus(1.230358258875123, 0.2336517596528043)	Torus(1.1193891805226288, 0.49624120009286077)
+O	2020	union	ERR	3.32	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2020	inter	ERR	3.07	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2020	aminb	ERR	3.01	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2020	bmina	ERR	2.76	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2021	Torus(0.8841794810645672, 0.22737172274796114)	Torus(1.2431058844525755, 0.2883479960995301)
+O	2021	union	OK	20.07	4	13	8	1622	2.8518247925095959e0,2.418e-8,met,1.31	2.8518247925095959e0,2.418e-8,met,1.07	2.8518247925095959e0,2.418e-8,met,1.22
+O	2021	inter	OK	22.07	4	6	4	1074	9.0654117072647256e-2,2.688e-8,met,0.79	9.0654117072647256e-2,2.688e-8,met,0.75	9.0654117220635946e-2,9.610e-10,met,2.05
+O	2021	aminb	OK	21.40	4	6	4	1074	8.1162951247529413e-1,2.534e-8,met,0.83	8.1162951247529413e-1,2.534e-8,met,0.65	8.1162951229092772e-1,5.755e-9,met,0.86
+O	2021	bmina	OK	18.45	4	13	8	1622	1.9495411629604691e0,2.530e-8,met,0.98	1.9495411629604691e0,2.530e-8,met,1.09	1.9495411629604691e0,2.530e-8,met,0.96
+P	2022	Torus(1.0630485208461198, 0.24062214663564188)	Torus(1.0695487626568894, 0.5494661303429975)
+O	2022	union	OK	10.79	4	14	8	700	7.5707355102668936e0,4.870e-8,met,0.38	7.5707355102668936e0,4.870e-8,met,0.40	7.5707355102668936e0,4.870e-8,met,0.30
+O	2022	inter	ERR	12.55	ResultInvalid { findings: NotFinished { findings: [MergeUndecidedAtRest { edge: EdgeKey(15v1), refusal: Escalated { decision: NeighbourCoincidence, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 1.657007864253046e-11, hi: 3.231607800502195, tag: None
+O	2022	aminb	OK	11.12	3	7	4	350	1.1967336610615966e0,5.707e-8,met,0.29	1.1967336610615966e0,5.707e-8,met,0.31	1.1967336611162098e0,2.176e-9,met,0.52
+O	2022	bmina	OK	9.52	3	7	4	350	6.3557977717017495e0,4.676e-8,met,0.20	6.3557977717017495e0,4.676e-8,met,0.18	6.3557977716870768e0,9.221e-9,met,0.28
+P	2023	Torus(0.7601788487474767, 0.17973355380788106)	Torus(1.0968175749965359, 0.5906133876915121)

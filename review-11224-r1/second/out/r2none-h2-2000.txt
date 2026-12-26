@@ -1,0 +1,5 @@
+P	2000	Torus(1.2781087021503263, 0.6193085076178805)	Torus(0.8576563218766217, 0.48215372040136895)
+O	2000	union	OK	15.88	4	18	12	6651	1.2366401851624081e1,8.539e-7,met,0.67	1.2366401851624081e1,8.539e-7,met,0.66	1.2366401855128446e1,5.396e-8,met,0.88
+O	2000	inter	ERR	12.27	ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(61v1), error: TubePeriodExceeded } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(62v1), error: TubePeriodExceeded } }, MergeUndecidedAtRest { edge: Ed
+O	2000	aminb	OK	12.41	3	9	6	3695	8.4307735186462285e0,1.220e-6,met,0.43	8.4307735199657561e0,6.966e-8,met,0.75	8.4307735205664880e0,5.196e-9,met,1.21
+O	2000	bmina	OK	13.37	3	9	6	2956	2.6900505989449091e0,1.762e-6,met,0.57	2.6900506010078895e0,4.962e-8,met,0.80	2.6900506010496237e0,4.987e-9,met,1.47

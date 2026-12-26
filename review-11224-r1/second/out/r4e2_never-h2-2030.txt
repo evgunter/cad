@@ -1,0 +1,5 @@
+P	2030	Torus(1.057458485319491, 0.4678544534507185)	Cone(1.0934866207301588, 0.18201007111936215, 0.916599811973022)
+O	2030	union	ERR	1.76	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cone, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2030	inter	ERR	1.87	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cone, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2030	aminb	ERR	1.58	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cone, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2030	bmina	ERR	1.70	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }

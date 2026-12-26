@@ -1,0 +1,19 @@
+none red: 0 chunks 15
+e1_never red: 0 chunks 15
+e1_noaccount red: 0 chunks 15
+e1_tubes red: 0 chunks 15
+e2_unproved red: 0 chunks 15
+e2_never red: 0 chunks 15
+e3_count red: 0 chunks 15
+e3_first red: 0 chunks 15
+e4_window red: 2 chunks 15
+test ssi::certify::tests::a_genuine_dip_past_the_rim_is_refused_through_refinement ... FAILED
+test ssi::certify::tests::a_pcurve_spans_hull_is_as_long_as_its_own_span ... FAILED
+e4_short red: 7 chunks 15
+test pair_section::wiring::close_rings_carry_counted ... FAILED
+test pair_section::wiring::the_accounting_banks_only_the_chain_its_certificate_counted ... FAILED
+test ssi::certify::tests::a_pcurve_spans_hull_is_as_long_as_its_own_span ... FAILED
+test ssi::certify::tests::a_run_is_cut_along_both_axes_at_its_own_graded_pad ... FAILED
+test ssi::certify::tests::a_window_hulls_a_run_of_spans_within_its_pad ... FAILED
+test ssi::certify::tests::each_pad_widens_its_own_axis_of_the_window ... FAILED
+test ssi::certify::tests::normal_crossing_tests::a_certified_normal_produces_its_margin ... FAILED

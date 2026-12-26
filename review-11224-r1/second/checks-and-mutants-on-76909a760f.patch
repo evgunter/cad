@@ -1,0 +1,454 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 57b8341c7..2939491c4 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -429,3 +429,17 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++pub(crate) fn r1m(name: &str) -> bool {
++    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("R1M").ok()).as_deref() == Some(name)
++}
++/// Brute-force checks on (`R1C`), forced halving rounds (`R1F`).
++pub(crate) fn r1c() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("R1C").is_ok())
++}
++pub(crate) fn r1f() -> usize {
++    static ON: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("R1F").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
++}
+diff --git a/crates/geom-brep/src/pair_section.rs b/crates/geom-brep/src/pair_section.rs
+index 1960a8bd9..b7b1f597e 100644
+--- a/crates/geom-brep/src/pair_section.rs
++++ b/crates/geom-brep/src/pair_section.rs
+@@ -3630,11 +3630,26 @@ fn march_over_the_ball(
+             nodes,
+         })
+     };
++    for round in 0..crate::r1f() {
++        let before: usize = out.iter().map(|b| b.locus().net().control().len()).sum();
++        match crate::ssi::finer_marched(out.clone(), |_| true, (a, b), (domain, swept), band) {
++            Ok(Some(finer)) => {
++                let after: usize = finer.iter().map(|b| b.locus().net().control().len()).sum();
++                eprintln!("R1 forced r3 round {round} swept {swept} points {before} -> {after}");
++                out = finer;
++            }
++            Ok(None) => { eprintln!("R1 forced r3 round {round} spent at {before}"); break; }
++            Err(e) => { eprintln!("R1 forced r3 round {round} ACCOUNTING-REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>()); break; }
++        }
++    }
+     // A branch a reading here refuses is read again on shorter spans, and
+     // the refusal stands once it has none left to halve (`ssi::refine`).
+     loop {
+         let carried: Vec<_> = out.iter().map(carry).collect();
+-        let refused = |k: usize| matches!(&carried[k], Err(e) if e.spans_may_answer());
++        let refused = |k: usize| !crate::r1m("e1_never") && matches!(&carried[k], Err(e) if e.spans_may_answer());
++        for e in carried.iter().filter_map(|c| c.as_ref().err()) {
++            if crate::r1c() { eprintln!("R1 carry refusal may_answer {} {}", e.spans_may_answer(), format!("{e:?}").chars().take(140).collect::<String>()); }
++        }
+         if (0..carried.len()).any(refused)
+             && let Some(finer) =
+                 crate::ssi::finer_marched(out.clone(), refused, (a, b), (domain, swept), band)
+diff --git a/crates/geom-brep/src/pair_section/spline_implicit.rs b/crates/geom-brep/src/pair_section/spline_implicit.rs
+index 40694b1ba..e67c54b1e 100644
+--- a/crates/geom-brep/src/pair_section/spline_implicit.rs
++++ b/crates/geom-brep/src/pair_section/spline_implicit.rs
+@@ -1352,9 +1352,26 @@ fn listed(
+     band: Band,
+ ) -> Result<PairSection<f64>, SectionError> {
+     let nodes = placed_nodes(pose, listing, band)?;
++    for round in 0..crate::r1f() {
++        let points = |w: &Whole<'_>| -> usize { w.out.branches.iter().map(|b| b.locus().net().control().len()).sum() };
++        let before = points(&whole);
++        match whole.finer(|_| true) {
++            Ok(true) => eprintln!("R1 forced chart round {round} points {before} -> {}", points(&whole)),
++            Ok(false) => { eprintln!("R1 forced chart round {round} spent at {before}"); break; }
++            Err(e) => { eprintln!("R1 forced chart round {round} ACCOUNTING-REFUSED {}", format!("{e:?}").chars().take(160).collect::<String>()); break; }
++        }
++    }
+     loop {
+         let read = listed_once(pose, partner, &whole, (listing, &nodes), band);
+-        let refused = |k: usize| match &read {
++        if crate::r1c() {
++            match &read {
++                Err(e) => eprintln!("R1 listed refusal {}", format!("{e:?}").chars().take(140).collect::<String>()),
++                Ok(s) => if let Components::Counted(l) = s.components() {
++                    for c in l { if let ClassCarrier::Fitted(c) = &c.carrier { if let Err(e) = &**c { eprintln!("R1 listed component refusal may_answer {} {}", e.spans_may_answer(), format!("{e:?}").chars().take(140).collect::<String>()); } } }
++                },
++            }
++        }
++        let refused = |k: usize| !crate::r1m("e1_never") && match &read {
+             // A node's ray is named by its arc's last box.
+             Err(e) => matches!(e, SectionError::Pinched { .. } | SectionError::Escalated(_)),
+             Ok(section) => {
+diff --git a/crates/geom-brep/src/ssi.rs b/crates/geom-brep/src/ssi.rs
+index bd74f31d4..a95a0dc1a 100644
+--- a/crates/geom-brep/src/ssi.rs
++++ b/crates/geom-brep/src/ssi.rs
+@@ -4470,7 +4470,8 @@ fn accounted_r3(
+     };
+     let certified = |branch: &SsiBranch| branch_tubes(branch, pair);
+     match account(&certified) {
+-        Err(e) if e.unaccounted() && !branches.is_empty() => {
++        Err(e) if e.unaccounted() && !branches.is_empty() && !crate::r1m("e2_never") => {
++            if crate::r1c() { eprintln!("R1 accounting refused, wider asked: {}", format!("{e:?}").chars().take(100).collect::<String>()); }
+             account(&|b| b.locus().wider_tube().unwrap_or_else(|| certified(b)))
+         }
+         read => read,
+@@ -4496,7 +4497,7 @@ pub(crate) fn finer_marched(
+     if !finer_r3(&mut branches, which, pair, domain, band) {
+         return Ok(None);
+     }
+-    if swept {
++    if swept && !crate::r1m("e1_noaccount") {
+         accounted_r3(&branches, pair, domain, band)?;
+     }
+     Ok(Some(branches))
+diff --git a/crates/geom-brep/src/ssi/certify.rs b/crates/geom-brep/src/ssi/certify.rs
+index 16a9d2a0e..c60487869 100644
+--- a/crates/geom-brep/src/ssi/certify.rs
++++ b/crates/geom-brep/src/ssi/certify.rs
+@@ -3008,6 +3008,7 @@ impl ChartRows {
+     /// The control hull of the pcurve over `[a, b]` in its span `index`: its
+     /// Bézier points there. `None` where a row does not read.
+     fn part(&self, kv: &KnotVector, index: usize, (a, b): (f64, f64)) -> Option<UvRect> {
++        let b = if crate::r1m("e4_short") { a + 0.9 * (b - a) } else { b };
+         let row = |channel: &[Interval]| {
+             kv.with_coeffs(channel)?
+                 .span(index)?
+@@ -3049,11 +3050,27 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
+         let (u, v) = (hu.ends()?.pair(), hv.ends()?.pair());
+         let (a, b) = (kv.knots()[index], kv.knots()[index + 1]);
+         out.push(SpanHull {
+-            hull: rows.part(kv, index, (a, b)).unwrap_or(UvRect { u, v }),
++            hull: if crate::r1m("e4_window") { UvRect { u, v } } else { rows.part(kv, index, (a, b)).unwrap_or(UvRect { u, v }) },
+             mid: geom::mid_param(a, b),
+             ends: (a, b),
+         });
+     }
++    if crate::r1c() {
++        let (mut worst, mut n) = (0.0f64, 0);
++        for h in &out {
++            for k in 0..=24 {
++                let t = h.ends.0 + (h.ends.1 - h.ends.0) * f64::from(k) / 24.0;
++                let p = pcurve.eval(T::from_f64(t));
++                for (c, (lo, hi)) in [(p.x, h.hull.u), (p.y, h.hull.v)] {
++                    if let Some(e) = Interval::from_certified(c).ends() {
++                        worst = worst.max(((lo - e.hi()).max(e.lo() - hi)) / lo.abs().max(hi.abs()).max(1e-300));
++                        n += 1;
++                    }
++                }
++            }
++        }
++        eprintln!("R1 hull spans {} samples {n} worst_out {worst:.2e}{}", out.len(), if worst > 1e-14 { " VIOLATION" } else { "" });
++    }
+     Some((kv, out))
+ }
+ 
+@@ -3430,23 +3447,56 @@ pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
+             (super::four::Box4(sides), a.ends)
+         })
+         .collect();
+-    let run_of = runs_of_a_length(&spans);
++    let run_of = if crate::r1m("e3_count") {
++        let run = spans.len().div_ceil(PAIR_TUBE_BOXES);
++        (0..spans.len()).map(|i| i / run).collect()
++    } else {
++        runs_of_a_length(&spans)
++    };
+     let mut chain: Vec<(super::four::Box4, (f64, f64))> = Vec::new();
+     for (i, &(b, ends)) in spans.iter().enumerate() {
+         match chain.last_mut() {
+             Some((held, (_, end))) if i > 0 && run_of[i] == run_of[i - 1] => {
+                 for (h, s) in held.0.iter_mut().zip(b.0) {
+-                    *h = (h.0.min(s.0), h.1.max(s.1));
++                    if !crate::r1m("e3_first") {
++                        *h = (h.0.min(s.0), h.1.max(s.1));
++                    }
+                 }
+                 *end = ends.1;
+             }
+             _ => chain.push((b, ends)),
+         }
+     }
++    if crate::r1c() {
++        let mut bad = Vec::new();
++        if chain.len() > PAIR_TUBE_BOXES { bad.push(format!("count {}", chain.len())); }
++        if chain[0].1.0 != spans[0].1.0 || chain[chain.len() - 1].1.1 != spans[spans.len() - 1].1.1 { bad.push("cover ends".to_owned()); }
++        if chain.windows(2).any(|w| w[0].1.1 != w[1].1.0) { bad.push("ends do not meet".to_owned()); }
++        if chain.windows(2).any(|w| (0..4).any(|c| w[0].0.0[c].1 < w[1].0.0[c].0 || w[1].0.0[c].1 < w[0].0.0[c].0)) { bad.push("neighbours apart".to_owned()); }
++        if spans.iter().any(|(b, e)| chain.iter().filter(|(h, he)| he.0 <= e.0 && e.1 <= he.1 && (0..4).all(|c| h.0[c].0 <= b.0[c].0 && b.0[c].1 <= h.0[c].1)).count() != 1) { bad.push("a span not in one box".to_owned()); }
++        for (h, e) in &chain {
++            for k in 0..=64 {
++                let t = T::from_f64(e.0 + (e.1 - e.0) * f64::from(k) / 64.0);
++                let (p, q) = (pcurve_a_r1(pa, t), pcurve_a_r1(pb, t));
++                for (c, x) in [p.0, p.1, q.0, q.1].into_iter().enumerate() {
++                    if x.1 < h.0[c].0 || x.0 > h.0[c].1 { bad.push(format!("sample out at {k}")); }
++                }
++            }
++        }
++        let width = |c: usize| chain.iter().map(|(h, _)| h.0[c].1 - h.0[c].0).fold(0.0, f64::max);
++        let whole = |c: usize| chain.iter().map(|(h, _)| h.0[c].1).fold(f64::NEG_INFINITY, f64::max) - chain.iter().map(|(h, _)| h.0[c].0).fold(f64::INFINITY, f64::min);
++        eprintln!("R1 pairchain spans {} boxes {} widest {:.2?}{}", spans.len(), chain.len(), [0, 1, 2, 3].map(|c| width(c) / whole(c)), if bad.is_empty() { String::new() } else { format!(" VIOLATION {bad:?}") });
++    }
+     let boxed = |(b, (t0, t1))| (b, geom::mid_param(t0, t1));
+     Some(chain.into_iter().map(boxed).collect())
+ }
+ 
++fn pcurve_a_r1<T: geom_core::CertifiedBounds>(p: &NurbsCurve2<T>, t: T) -> ((f64, f64), (f64, f64)) {
++    let q = p.eval(t);
++    let of = |c: T| Interval::from_certified(c).ends().map_or((f64::NAN, f64::NAN), |e| (e.lo() - 1e-15, e.hi() + 1e-15));
++    (of(q.x), of(q.y))
++}
++
+ /// Each of `spans`' run, by its index along the curve, no more than
+ /// [`PAIR_TUBE_BOXES`] of them ([`pair_tube_chain`]): a run of its own
+ /// where there are no more spans than that.
+@@ -3870,14 +3920,83 @@ pub(crate) fn wider_chain(
+     });
+     let base = CoverBase::of(carrier);
+     let cubes = nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node));
+-    let wide = widest_between(radius, |mid| {
++    let wide = if crate::r1m("e2_unproved") { 2.0 * radius } else { widest_between(radius, |mid| {
+         let at = (mid, cubes);
+         probe_tube_analytic(&base, (s1, s2), at, (Some(slab), ends, band.zero()))
+             .is_some_and(|rung| rung.proved())
+-    });
++    }) };
++    if crate::r1c() {
++        let again = probe_tube_analytic(&base, (s1, s2), (wide, cubes), (Some(slab), ends, band.zero()));
++        let chain = base.at((s1, s2), wide, nodes).padded;
++        let count = again.as_ref().map(|r| r.boxes as usize);
++        let mut bad = String::new();
++        if wide > radius && !again.is_some_and(|r| r.proved()) { bad += " UNPROVED"; }
++        if count != Some(chain.len()) { bad += " COUNT"; }
++        bad += &r1_unique(carrier, (s1, s2), &chain, slab, nodes, band.zero());
++        let control = r1_unique(carrier, (s1, s2), &base.at((s1, s2), radius, nodes).padded, slab, nodes, band.zero());
++        if !control.is_empty() { bad += &format!(" [at the certified radius:{control}]"); }
++        eprintln!("R1 wider radius {radius:.3e} x{:.4} boxes {}{}", wide / radius, chain.len(), if bad.is_empty() { bad } else { format!(" VIOLATION{bad}") });
++    }
+     (wide > radius).then(|| base.at((s1, s2), wide, nodes).padded)
+ }
+ 
++/// Brute force: Newton from points strewn in `chain` onto both surfaces; a
++/// zero in a box and off the carrier is a second arc.
++fn r1_unique(carrier: &NurbsCurve3<f64>, (a, b): (&Surface<f64>, &Surface<f64>), chain: &[Box3], slab: Box3, nodes: CubeHalves, eps: f64) -> String {
++    use crate::ssi::system::LocalSystem as _;
++    let sys = crate::ssi::system::ImplicitPairR3 { a, b };
++    let (t0, t1) = carrier.domain();
++    let n = 4000;
++    let dense: Vec<geom_core::Point3<f64>> = (0..=n).map(|k| carrier.eval(t0 + (t1 - t0) * f64::from(k) / f64::from(n))).collect();
++    let step = dense.windows(2).map(|w| (w[1] - w[0]).norm()).fold(0.0, f64::max);
++    let of = |i: Interval| i.ends().map_or((f64::NAN, f64::NAN), |e| (e.lo(), e.hi()));
++    let holds = |x: &Box3, p: geom_core::Point3<f64>, pad: f64| [(x.x, p.x), (x.y, p.y), (x.z, p.z)].iter().all(|(i, c)| { let (lo, hi) = of(*i); lo - pad <= *c && *c <= hi + pad });
++    let mut out = String::new();
++    let lost = dense.iter().filter(|p| !chain.iter().any(|x| holds(x, **p, 0.0))).count();
++    if lost > 0 { out += &format!(" CARRIER-OUT {lost}"); }
++    let mut z = 0x9E37_79B9_7F4A_7C15u64;
++    let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++    let per = (6000 / chain.len().max(1)).clamp(4, 200);
++    let (mut found, mut off) = (0usize, 0usize);
++    let last = chain.len() - 1;
++    for (i, x) in chain.iter().enumerate() {
++        if (i == 0 && nodes[0].is_some()) || (i == last && nodes[1].is_some()) { continue; }
++        let sides = [of(x.x), of(x.y), of(x.z)];
++        for _ in 0..per {
++            let mut p: [f64; 3] = core::array::from_fn(|k| sides[k].0 + (sides[k].1 - sides[k].0) * next());
++            let mut ok = false;
++            for _ in 0..30 {
++                let (f, j) = (sys.residual(&p), sys.jacobian(&p));
++                let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
++                let (aa, ab, bb) = (dot(j[0], j[0]), dot(j[0], j[1]), dot(j[1], j[1]));
++                let det = aa * bb - ab * ab;
++                let (l, m) = ((bb * f[0] - ab * f[1]) / det, (aa * f[1] - ab * f[0]) / det);
++                let d: [f64; 3] = core::array::from_fn(|k| l * j[0][k] + m * j[1][k]);
++                p = core::array::from_fn(|k| p[k] - d[k]);
++                let s = dot(d, d).sqrt();
++                if !s.is_finite() { break; }
++                if s < 1e-14 { ok = true; break; }
++            }
++            let q = geom_core::Point3::from_array(p);
++            if !ok || !holds(x, q, 0.0) || !holds(&slab, q, 0.0) { continue; }
++            found += 1;
++            let near = dense.iter().enumerate().map(|(i, r)| ((*r - q).norm(), i)).fold((f64::INFINITY, 0), |a, b| if b.0 < a.0 { b } else { a });
++            // Distance to the chord on either side of the nearest sample.
++            let seg = |i: usize| { let (u, v) = (dense[i], dense[i + 1]); let w = v - u; let t = ((q - u).dot(w) / w.dot(w)).clamp(0.0, 1.0); (u + w * t - q).norm() };
++            let d = (near.1.saturating_sub(1)..(near.1 + 1).min(dense.len() - 1)).chain([0, dense.len() - 2]).map(seg).fold(f64::INFINITY, f64::min);
++            if d > 100.0 * eps + step * step * 100.0 {
++                off += 1;
++                if off < 4 {
++                    eprintln!("R1 off d {d:.2e} at {q:?} box {i}/{last} sides {sides:.4?} res {:?} normals {:?} nodes {nodes:?} ends {:?} {:?} slab {slab:?} pair {a:?} {b:?}", sys.residual(&p), sys.jacobian(&p), dense[0], dense[dense.len() - 1]);
++                }
++            }
++        }
++    }
++    if off > 0 { out += &format!(" SECOND-ARC {off} of {found}"); }
++    if out.is_empty() { eprintln!("R1 unique zeros {found} step {step:.1e}"); }
++    out
++}
++
+ /// The widest radius read that `proves`, of those between `radius`, which
+ /// does, and twice it ([`WIDER_HALVINGS`]).
+ fn widest_between(radius: f64, proves: impl Fn(f64) -> bool) -> f64 {
+@@ -5727,6 +5846,100 @@ mod tests {
+     /// loop long, half its extent. Red against the coordinates measured in
+     /// their own units: the loop is a hundredth as high as it is long, and
+     /// the run round each tip then holds the whole height.
++    #[test]
++    #[allow(clippy::unwrap_used)]
++    fn r1_random_pcurve_hulls() {
++        use geom::NurbsCurve2;
++        use geom_core::spline::KnotVector;
++        let mut z = 0x1234_5678_9abc_def1u64;
++        let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++        let (mut spans, mut curves, mut worst, mut tight) = (0usize, 0usize, 0.0f64, 0.0f64);
++        for case in 0..4000usize {
++            let deg = 1 + case % 7;
++            let mut knots = vec![0.0; deg + 1];
++            let mut t = 0.0;
++            for _ in 0..1 + (next() * 9.0) as usize {
++                t += if next() < 0.2 { 1e-9 } else { 0.05 + next() };
++                let m = if next() < 0.35 { 1 + (next() * deg as f64) as usize } else { 1 };
++                knots.extend(core::iter::repeat_n(t, m.min(deg)));
++            }
++            t += 0.3;
++            knots.extend(core::iter::repeat_n(t, deg + 1));
++            let n = knots.len() - deg - 1;
++            let shift = if case % 3 == 0 { 1e6 } else { 0.0 };
++            let pts: Vec<_> = (0..n).map(|_| geom_core::Point2::new(shift + next(), next() * 1e-3)).collect();
++            let ws: Vec<f64> = (0..n).map(|_| if case % 2 == 0 { 1.0 } else { 10f64.powf(6.0 * next() - 3.0) }).collect();
++            let c = NurbsCurve2::new(KnotVector::clamped(knots.clone(), deg).unwrap(), pts, ws).unwrap();
++            let (_, hulls) = super::span_hulls(&c).unwrap();
++            let mut distinct = knots.clone(); distinct.dedup();
++            assert_eq!(hulls.len(), distinct.len() - 1, "every nonempty span once: {knots:?}");
++            assert!(hulls.windows(2).all(|w| w[0].ends.1 == w[1].ends.0));
++            curves += 1;
++            for h in &hulls {
++                spans += 1;
++                let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
++                for k in 0..=100 {
++                    let p = c.eval((h.ends.0 + (h.ends.1 - h.ends.0) * f64::from(k) / 100.0).min(h.ends.1));
++                    for (x, (a, b)) in [(p.x, h.hull.u), (p.y, h.hull.v)] {
++                        worst = worst.max((a - x).max(x - b) / a.abs().max(b.abs()));
++                    }
++                    (lo, hi) = (lo.min(p.x), hi.max(p.x));
++                }
++                if case % 3 != 0 && hi - lo > 1e-3 { tight = tight.max((h.hull.u.1 - h.hull.u.0) / (hi - lo)); }
++            }
++        }
++        eprintln!("R1 synthetic curves {curves} spans {spans} worst_out {worst:.2e} loosest {tight:.2}");
++        assert!(worst <= 1e-13, "{worst:e}");
++    }
++
++    #[test]
++    fn r1_runs_partition() {
++        let mut z = 0x9234_5678_9abc_def1u64;
++        let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++        for case in 0..20000usize {
++            let n = 1 + (next() * 300.0) as usize;
++            let mut at = [0.0f64; 4];
++            let spans: Vec<_> = (0..n).map(|i| {
++                let b = core::array::from_fn(|c| {
++                    let flat = case >> c & 1 == 1;
++                    let from = at[c];
++                    if !flat { at[c] += (next() - 0.4) * if next() < 0.1 { 1.0 } else { 1e-6 }; }
++                    let noise = if flat && case % 5 == 0 { 1e-16 * next() } else { 0.0 };
++                    (from.min(at[c]) - noise, from.max(at[c]) + noise)
++                });
++                #[allow(clippy::cast_precision_loss)]
++                (crate::ssi::four::Box4(b), (i as f64, i as f64 + 1.0))
++            }).collect();
++            let runs = super::runs_of_a_length(&spans);
++            assert_eq!(runs.len(), n);
++            assert!(runs.windows(2).all(|r| r[0] <= r[1]), "{case}");
++            assert!(*runs.last().unwrap() < super::PAIR_TUBE_BOXES, "{case}");
++        }
++    }
++
++    /// A round loop on uneven spans whose fourth coordinate is constant but
++    /// for rounding: how long the longest run is, against an exact constant.
++    #[test]
++    fn r1_a_noisy_flat_coordinate() {
++        let turn = core::f64::consts::TAU;
++        for noise in [0.0, 1e-16, 1e-12] {
++            let mut z = 0x1234_5678_9abc_def1u64;
++            let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++            let at: Vec<f64> = (0..=128).map(|i| f64::from(i) / 128.0 / 16.0).chain((1..=64).map(|i| 1.0 / 16.0 + f64::from(i) / 64.0 * 15.0 / 16.0)).collect();
++            let spans: Vec<_> = at.windows(2).map(|w| {
++                let side = |f: &dyn Fn(f64) -> f64| { let (a, b) = (f(w[0] * turn), f(w[1] * turn)); (a.min(b), a.max(b)) };
++                let e = noise * next();
++                (crate::ssi::four::Box4([side(&f64::cos), side(&f64::sin), side(&f64::sin), (0.5 + e, 0.5 + e)]), (w[0], w[1]))
++            }).collect();
++            let runs = super::runs_of_a_length(&spans);
++            let widest = (0..16).filter_map(|r| {
++                let of: Vec<_> = (0..spans.len()).filter(|&i| runs[i] == r).collect();
++                Some(spans[*of.last()?].1.1 - spans[*of.first()?].1.0)
++            }).fold(0.0, f64::max);
++            eprintln!("R1 noise {noise:e}: longest run {widest:.3} of the turn, by count it is {:.3}", 12.0 / 64.0 * 15.0 / 16.0);
++        }
++    }
++
+     #[test]
+     fn a_two_chart_chains_runs_are_of_a_length() {
+         let turn = core::f64::consts::TAU;
+@@ -8718,7 +8931,7 @@ mod tests {
+         };
+         let rho = big + small * slope.sin();
+         let quarter = core::f64::consts::FRAC_PI_4;
+-        let polygon: Vec<Point3<f64>> = (0..=first)
++        let polygon: Vec<geom_core::Point3<f64>> = (0..=first)
+             .map(|k| {
+                 let u = quarter + 0.4 * (k as f64 / first as f64 - 0.5);
+                 Point3::new(rho * u.cos(), rho * u.sin(), height)
+@@ -8767,7 +8980,7 @@ mod tests {
+         // boxes are halved sixteen times each, to 4096, not to the
+         // floor's 2048.
+         let long = 8 * first;
+-        let polygon: Vec<Point3<f64>> = (0..=long)
++        let polygon: Vec<geom_core::Point3<f64>> = (0..=long)
+             .map(|k| {
+                 let u = quarter + 0.4 * (k as f64 / long as f64 - 0.5);
+                 Point3::new(rho * u.cos(), rho * u.sin(), height)
+@@ -8816,7 +9029,7 @@ mod tests {
+         };
+         let rho = big + small * slope.sin();
+         let first = super::SSI_CERT_SPANS;
+-        let polygon: Vec<Point3<f64>> = (0..=first)
++        let polygon: Vec<geom_core::Point3<f64>> = (0..=first)
+             .map(|k| {
+                 let u = core::f64::consts::FRAC_PI_4 + 0.4 * (k as f64 / first as f64 - 0.5);
+                 Point3::new(rho * u.cos(), rho * u.sin(), height)
+@@ -8892,7 +9105,7 @@ mod tests {
+             .map(|steps| core::f64::consts::FRAC_PI_4 + step * (steps - 24.0))
+             .collect();
+         let links = angles.len() - 1;
+-        let polygon: Vec<Point3<f64>> = angles
++        let polygon: Vec<geom_core::Point3<f64>> = angles
+             .iter()
+             .map(|u| Point3::new(rho * u.cos(), rho * u.sin(), height))
+             .collect();
+@@ -9569,7 +9782,7 @@ mod tests {
+             let (u0, v0) = (rng.range(0.0, 6.3), rng.range(0.0, 6.3));
+             let (du, dv) = (rng.range(-0.6, 0.6), rng.range(-2.0, 2.0));
+             let lift = small * rng.log_uniform(1e-9, 0.1);
+-            let points: Vec<Point3<f64>> = (0..6)
++            let points: Vec<geom_core::Point3<f64>> = (0..6)
+                 .map(|i| {
+                     let s = f64::from(i) / 5.0;
+                     let off = Vec3::new(
+diff --git a/crates/geom-brep/src/ssi/handle.rs b/crates/geom-brep/src/ssi/handle.rs
+index 29506dcd1..c1079f0e4 100644
+--- a/crates/geom-brep/src/ssi/handle.rs
++++ b/crates/geom-brep/src/ssi/handle.rs
+@@ -237,7 +237,7 @@ impl<T: Copy> Banked<T> {
+         let mut any = false;
+         for (i, branch) in self.branches.iter_mut().enumerate() {
+             if let Some(finer) = which(i).then(|| ends.finer(branch)).flatten() {
+-                self.tubes[i] = (self.tube_of)(&finer);
++                if !crate::r1m("e1_tubes") { self.tubes[i] = (self.tube_of)(&finer); }
+                 *branch = finer;
+                 any = true;
+             }

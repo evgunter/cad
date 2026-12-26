@@ -1,0 +1,300 @@
+P	2000	Torus(1.2781087021503263, 0.6193085076178805)	Rod(0.2839323755227253, 1.8991357512416394)
+O	2000	union	OK	2.68	7	19	12	876	1.0370338897022622e1,4.685e-6,met,0.09	1.0370338897022622e1,4.685e-6,met,0.10	1.0370338897022622e1,4.685e-6,met,0.13
+O	2000	inter	OK	2.66	2	1	1	146	2.6799155522913332e-1,7.355e-6,met,0.05	2.6799155522913332e-1,7.355e-6,met,0.06	2.6799167227954274e-1,2.577e-6,met,0.11
+O	2000	aminb	OK	2.55	3	7	4	292	9.4083598305289851e0,8.355e-6,met,0.07	9.4083598305289851e0,8.355e-6,met,0.11	9.4083598305289851e0,8.355e-6,met,0.09
+O	2000	bmina	OK	2.63	6	12	8	584	6.9398765039864918e-1,5.099e-6,met,0.05	6.9398765039864918e-1,5.099e-6,met,0.06	6.9398765039864918e-1,5.099e-6,met,0.07
+P	2001	Torus(1.010792708921847, 0.18962233544430154)	Rod(0.6630973774042337, 1.696720345472275)
+O	2001	union	OK	0.43	6	10	6	0	5.4049531271943065e0,0.000e0,met,0.00	5.4049531271943065e0,0.000e0,met,0.00	5.4049531271943065e0,0.000e0,met,0.00
+O	2001	inter	EMPTY	0.44
+O	2001	aminb	OK	0.45	2	4	2	0	7.1741561310851376e-1,0.000e0,met,0.00	7.1741561310851376e-1,0.000e0,met,0.00	7.1741561310851376e-1,0.000e0,met,0.00
+O	2001	bmina	OK	0.55	4	6	4	0	4.6875375140857924e0,0.000e0,met,0.01	4.6875375140857924e0,0.000e0,met,0.00	4.6875375140857924e0,0.000e0,met,0.00
+P	2002	Torus(0.9401229812438576, 0.44731748239446584)	Rod(0.48910141534958973, 1.9895447560345971)
+O	2002	union	ERR	4.15	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2002	inter	ERR	3.32	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2002	aminb	ERR	3.47	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2002	bmina	ERR	3.43	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+P	2003	Torus(1.2172984759573122, 0.6192607176221854)	Rod(0.6296216478575579, 1.4912901591974677)
+O	2003	union	ERR	4.96	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2003	inter	ERR	3.44	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2003	aminb	ERR	3.37	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2003	bmina	ERR	3.76	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Cylinder, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2004	Torus(1.2192484272537363, 0.23790471678560984)	Rod(0.31540989267349284, 1.3348243746113706)
+O	2004	union	OK	2.76	6	15	10	472	2.0957690917518383e0,2.220e-6,met,0.11	2.0957690917518383e0,2.220e-6,met,0.17	2.0957690917518383e0,2.220e-6,met,0.12
+O	2004	inter	OK	3.57	4	6	4	316	1.0075287321877013e-1,2.294e-6,met,0.09	1.0075287321877013e-1,2.294e-6,met,0.11	1.0075287321877013e-1,2.294e-6,met,0.11
+O	2004	aminb	OK	3.07	4	6	4	316	1.2614068973450852e0,2.203e-6,met,0.10	1.2614068973450852e0,2.203e-6,met,0.10	1.2614068973450852e0,2.203e-6,met,0.09
+O	2004	bmina	OK	2.32	6	15	10	472	7.3360932010302549e-1,2.442e-6,met,0.10	7.3360932010302549e-1,2.442e-6,met,0.11	7.3360932010302549e-1,2.442e-6,met,0.10
+P	2005	Torus(1.0531339919914522, 0.17412445496759887)	Rod(0.695004936534239, 1.340690050448396)
+O	2005	union	OK	2.01	6	12	8	328	4.6194023561966011e0,2.269e-6,met,0.09	4.6194023561966011e0,2.269e-6,met,0.10	4.6194023561966011e0,2.269e-6,met,0.10
+O	2005	inter	OK	2.31	4	6	4	328	7.9842490061720992e-2,2.545e-6,met,0.15	7.9842490061720992e-2,2.545e-6,met,0.15	7.9842487360156020e-2,4.820e-7,met,0.13
+O	2005	aminb	OK	2.03	4	6	4	328	5.5043661809095601e-1,2.187e-6,met,0.11	5.5043661809095601e-1,2.187e-6,met,0.10	5.5043661809095601e-1,2.187e-6,met,0.10
+O	2005	bmina	OK	2.14	6	12	8	328	3.9891232512506214e0,3.149e-6,met,0.09	3.9891232512506214e0,3.149e-6,met,0.12	3.9891232512506214e0,3.149e-6,met,0.12
+P	2006	Torus(0.982943927703332, 0.48286767479188547)	Rod(0.5332098625350171, 0.9701352033269626)
+O	2006	union	OK	4.49	6	18	12	897	5.4100256087767233e0,4.432e-5,met,0.12	5.4100256087767233e0,4.432e-5,met,0.10	5.4100247886528789e0,2.053e-6,met,0.18
+O	2006	inter	OK	4.69	5	9	6	556	8.4693229238435574e-1,4.703e-5,met,0.11	8.4693229238435574e-1,4.703e-5,met,0.12	8.4693305987497236e-1,2.304e-6,met,0.19
+O	2006	aminb	OK	4.52	5	9	6	556	3.6769860336066569e0,4.542e-5,met,0.11	3.6769860336066569e0,4.542e-5,met,0.10	3.6769852158296104e0,2.114e-6,met,0.16
+O	2006	bmina	OK	4.35	6	18	12	896	8.8610727353227026e-1,4.657e-5,met,0.11	8.8610727353227026e-1,4.657e-5,met,0.11	8.8610651207650648e-1,2.007e-6,met,0.15
+P	2007	Torus(1.1217005242733196, 0.5525789262234737)	Rod(0.41562025022326443, 1.4953403202742708)
+O	2007	union	OK	2.52	6	17	11	440	8.3751456035021619e0,1.057e-6,met,0.09	8.3751456035021619e0,1.057e-6,met,0.09	8.3751456035021619e0,1.057e-6,met,0.09
+O	2007	inter	OK	2.48	4	2	2	175	8.5915241313533220e-3,9.148e-7,met,0.04	8.5915241313533220e-3,9.148e-7,met,0.05	8.5915241313533220e-3,9.148e-7,met,0.04
+O	2007	aminb	OK	2.76	4	11	7	440	6.7521650672126441e0,9.615e-7,met,0.12	6.7521650672126441e0,9.615e-7,met,0.11	6.7521650672126441e0,9.615e-7,met,0.10
+O	2007	bmina	OK	2.28	6	8	6	175	1.6143890126063563e0,1.122e-6,met,0.08	1.6143890126063563e0,1.122e-6,met,0.05	1.6143890126063563e0,1.122e-6,met,0.07
+P	2008	Torus(1.284033861095259, 0.2951577064431792)	Rod(0.7941434872726195, 0.8007130640081734)
+O	2008	union	ERR	5.44	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2008	inter	ERR	4.97	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2008	aminb	ERR	4.51	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2008	bmina	ERR	4.11	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2009	Torus(1.2307937327817773, 0.5183739701553273)	Rod(0.2554863091791735, 1.286830843696026)
+O	2009	union	ERR	2.50	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.635487622444792e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	2009	inter	ERR	2.61	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.635487622444792e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	2009	aminb	ERR	2.36	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.635487622444792e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	2009	bmina	ERR	2.26	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.635487622444792e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+P	2010	Torus(1.0922327775602314, 0.5836828131451892)	Rod(0.7392545905245573, 1.1334174595366204)
+O	2010	union	OK	3.23	6	23	15	1424	1.0795220099937202e1,1.823e-5,met,0.11	1.0795220099937202e1,1.823e-5,met,0.11	1.0795220099937202e1,1.823e-5,met,0.10
+O	2010	inter	OK	3.84	6	6	4	404	4.4176315603303490e-1,2.098e-5,met,0.06	4.4176315603303490e-1,2.098e-5,met,0.08	4.4176287649674023e-1,3.233e-6,met,0.17
+O	2010	aminb	OK	4.02	6	17	11	1153	6.9033545642010763e0,1.853e-5,met,0.14	6.9033545642010763e0,1.853e-5,met,0.15	6.9033545642010763e0,1.853e-5,met,0.14
+O	2010	bmina	OK	3.63	6	12	8	675	3.4501023822955368e0,1.948e-5,met,0.09	3.4501023822955368e0,1.948e-5,met,0.06	3.4501023822955368e0,1.948e-5,met,0.06
+P	2011	Torus(1.107950714215393, 0.30490799131639945)	Rod(0.5549249327308113, 1.5267375571825212)
+O	2011	union	OK	0.41	6	10	6	0	4.9872512830054134e0,0.000e0,met,0.00	4.9872512830054134e0,0.000e0,met,0.00	4.9872512830054134e0,0.000e0,met,0.00
+O	2011	inter	EMPTY	0.45
+O	2011	aminb	OK	0.40	2	4	2	0	2.0332360283130004e0,0.000e0,met,0.00	2.0332360283130004e0,0.000e0,met,0.00	2.0332360283130004e0,0.000e0,met,0.00
+O	2011	bmina	OK	0.16	4	6	4	0	2.9540152546924126e0,0.000e0,met,0.00	2.9540152546924126e0,0.000e0,met,0.00	2.9540152546924126e0,0.000e0,met,0.00
+P	2012	Torus(1.210965345696278, 0.3526868482529385)	Rod(0.7474987760768079, 1.7815979295971474)
+O	2012	union	OK	3.24	6	12	8	494	8.5498029572835144e0,5.831e-6,met,0.16	8.5498029572835144e0,5.831e-6,met,0.14	8.5498029572835144e0,5.831e-6,met,0.14
+O	2012	inter	OK	3.42	4	6	4	494	6.7826404431675036e-1,5.636e-6,met,0.17	6.7826404431675036e-1,5.636e-6,met,0.19	6.7826404431675036e-1,5.636e-6,met,0.15
+O	2012	aminb	OK	2.66	4	6	4	494	2.2950445504804859e0,5.738e-6,met,0.13	2.2950445504804859e0,5.738e-6,met,0.15	2.2950445504804859e0,5.738e-6,met,0.14
+O	2012	bmina	OK	4.11	6	12	8	494	5.5764943624862795e0,6.226e-6,met,0.15	5.5764943624862795e0,6.226e-6,met,0.13	5.5764943624862795e0,6.226e-6,met,0.13
+P	2013	Torus(0.7015240682479967, 0.161486039090184)	Rod(0.13249909617231997, 1.9056102680156526)
+O	2013	union	OK	2.67	8	22	14	572	5.5462213856403442e-1,7.128e-7,met,0.10	5.5462213856403442e-1,7.128e-7,met,0.11	5.5462213856403442e-1,7.128e-7,met,0.11
+O	2013	inter	OK	2.71	4	6	4	286	1.6693584208391413e-2,5.212e-7,met,0.06	1.6693584208391413e-2,5.212e-7,met,0.05	1.6693584208391413e-2,5.212e-7,met,0.06
+O	2013	aminb	OK	3.69	4	16	10	572	3.4441871550291309e-1,5.081e-7,met,0.11	3.4441871550291309e-1,5.081e-7,met,0.10	3.4441871550291309e-1,5.081e-7,met,0.10
+O	2013	bmina	OK	2.99	8	12	8	286	1.9350983994117466e-1,7.989e-7,met,0.06	1.9350983994117466e-1,7.989e-7,met,0.06	1.9350983994117466e-1,7.989e-7,met,0.06
+P	2014	Torus(1.137334899086705, 0.2532399861105331)	Rod(0.7853074061782036, 1.9944300696724624)
+O	2014	union	OK	5.13	7	18	12	1628	8.5677542245474516e0,1.966e-5,met,0.22	8.5677542245474516e0,1.966e-5,met,0.18	8.5677542245474516e0,1.966e-5,met,0.23
+O	2014	inter	OK	5.21	5	9	6	1118	6.0017607936133865e-1,1.806e-5,met,0.14	6.0017607936133865e-1,1.806e-5,met,0.16	6.0017612843165946e-1,4.419e-6,met,0.25
+O	2014	aminb	OK	5.90	5	9	6	1118	8.3955923513055053e-1,2.083e-5,met,0.17	8.3955923513055053e-1,2.083e-5,met,0.22	8.3955922802846938e-1,4.329e-6,met,0.30
+O	2014	bmina	OK	5.85	7	18	12	1628	7.1280188506492470e0,1.670e-5,met,0.17	7.1280188506492470e0,1.670e-5,met,0.17	7.1280188506492470e0,1.670e-5,met,0.18
+P	2015	Torus(0.7352766263941783, 0.2561936020113138)	Rod(0.26998012416441586, 1.5361376506912494)
+O	2015	union	OK	0.78	6	10	6	0	1.6561295883169354e0,0.000e0,met,0.00	1.6561295883169354e0,0.000e0,met,0.00	1.6561295883169354e0,0.000e0,met,0.00
+O	2015	inter	EMPTY	0.77
+O	2015	aminb	OK	0.77	2	4	2	0	9.5261422224296644e-1,0.000e0,met,0.00	9.5261422224296644e-1,0.000e0,met,0.00	9.5261422224296644e-1,0.000e0,met,0.00
+O	2015	bmina	OK	0.67	4	6	4	0	7.0351536607396881e-1,0.000e0,met,0.00	7.0351536607396881e-1,0.000e0,met,0.00	7.0351536607396881e-1,0.000e0,met,0.00
+P	2016	Torus(1.0455046361491043, 0.2935400726670173)	Rod(0.3116371180794678, 1.704111570684156)
+O	2016	union	OK	0.38	6	10	6	0	2.8181038107185494e0,0.000e0,met,0.00	2.8181038107185494e0,0.000e0,met,0.00	2.8181038107185494e0,0.000e0,met,0.00
+O	2016	inter	EMPTY	0.38
+O	2016	aminb	OK	0.49	2	4	2	0	1.7782405066571563e0,0.000e0,met,0.00	1.7782405066571563e0,0.000e0,met,0.00	1.7782405066571563e0,0.000e0,met,0.00
+O	2016	bmina	OK	0.19	4	6	4	0	1.0398633040613934e0,0.000e0,met,0.00	1.0398633040613934e0,0.000e0,met,0.00	1.0398633040613934e0,0.000e0,met,0.00
+P	2017	Torus(0.7298358981799328, 0.3463937819960911)	Rod(0.46853850503737415, 0.9754655297432323)
+O	2017	union	OK	2.30	6	16	10	501	3.0522289451607527e0,2.238e-6,met,0.06	3.0522289451607527e0,2.238e-6,met,0.08	3.0522289451607527e0,2.238e-6,met,0.08
+O	2017	inter	OK	3.25	3	3	2	174	2.1869437098012312e-2,2.654e-6,met,0.04	2.1869437098012312e-2,2.654e-6,met,0.05	2.1869439667024249e-2,9.527e-7,met,0.09
+O	2017	aminb	OK	2.49	4	10	6	392	1.7067330719856952e0,2.641e-6,met,0.06	1.7067330719856952e0,2.641e-6,met,0.08	1.7067330719856952e0,2.641e-6,met,0.06
+O	2017	bmina	OK	1.96	5	9	6	285	1.3236264394714747e0,2.507e-6,met,0.05	1.3236264394714747e0,2.507e-6,met,0.04	1.3236264394714747e0,2.507e-6,met,0.04
+P	2018	Torus(0.7585086844298101, 0.1561615323339907)	Rod(0.5515275520575392, 0.9602905011576944)
+O	2018	union	OK	3.15	7	21	14	914	2.1140999150763413e0,6.169e-7,met,0.11	2.1140999150763413e0,6.169e-7,met,0.10	2.1140999150763413e0,6.169e-7,met,0.10
+O	2018	inter	OK	3.71	5	9	6	548	8.6364118824286781e-2,7.702e-7,met,0.12	8.6364118824286781e-2,7.702e-7,met,0.12	8.6364118824286781e-2,7.702e-7,met,0.11
+O	2018	aminb	OK	3.75	5	9	6	548	2.7875823532774702e-1,8.348e-7,met,0.10	2.7875823532774702e-1,8.348e-7,met,0.11	2.7875823532774702e-1,8.348e-7,met,0.10
+O	2018	bmina	OK	2.79	7	21	14	914	1.7489775608284279e0,6.686e-7,met,0.20	1.7489775608284279e0,6.686e-7,met,0.13	1.7489775608284279e0,6.686e-7,met,0.16
+P	2019	Torus(1.1042691374940334, 0.1950432848767904)	Rod(0.47800764550416264, 1.925105838614783)
+O	2019	union	OK	2.34	6	15	10	616	3.4514651722445926e0,1.534e-6,met,0.12	3.4514651722445926e0,1.534e-6,met,0.11	3.4514651722445926e0,1.534e-6,met,0.09
+O	2019	inter	OK	1.81	2	1	1	154	1.4153336100461147e-1,2.310e-6,met,0.05	1.4153336100461147e-1,2.310e-6,met,0.05	1.4153336100461147e-1,2.310e-6,met,0.05
+O	2019	aminb	OK	2.13	3	9	6	616	6.8768074435252879e-1,1.533e-6,met,0.12	6.8768074435252879e-1,1.533e-6,met,0.09	6.8768074435252879e-1,1.533e-6,met,0.09
+O	2019	bmina	OK	1.85	5	7	5	154	2.6222510670938752e0,2.995e-6,met,0.07	2.6222510670938752e0,2.995e-6,met,0.06	2.6222510670938752e0,2.995e-6,met,0.07
+P	2020	Torus(1.230358258875123, 0.2336517596528043)	Rod(0.5892873772764005, 1.5821713930596135)
+O	2020	union	OK	5.07	6	15	10	454	4.3758786128973339e0,3.343e-6,met,0.09	4.3758786128973339e0,3.343e-6,met,0.09	4.3758786128973339e0,3.343e-6,met,0.10
+O	2020	inter	OK	3.56	5	9	6	454	4.0212102311615133e-1,3.843e-6,met,0.13	4.0212102311615133e-1,3.843e-6,met,0.11	4.0212102311615133e-1,3.843e-6,met,0.15
+O	2020	aminb	OK	3.57	5	9	6	454	9.2374439081026727e-1,3.293e-6,met,0.09	9.2374439081026727e-1,3.293e-6,met,0.09	9.2374439081026727e-1,3.293e-6,met,0.09
+O	2020	bmina	OK	3.98	6	15	10	454	3.0500131987970120e0,3.913e-6,met,0.20	3.0500131987970120e0,3.913e-6,met,0.10	3.0500131987970120e0,3.913e-6,met,0.09
+P	2021	Torus(0.8841794810645672, 0.22737172274796114)	Rod(0.733623531861338, 1.0185538973112966)
+O	2021	union	ERR	3.91	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2021	inter	ERR	5.11	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2021	aminb	ERR	4.38	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2021	bmina	ERR	4.51	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(4v1), other_kind: Torus }
+P	2022	Torus(1.0630485208461198, 0.24062214663564188)	Rod(0.5311402230997042, 1.7699637318154167)
+O	2022	union	OK	0.52	6	10	6	0	4.3522851966615503e0,0.000e0,met,0.00	4.3522851966615503e0,0.000e0,met,0.00	4.3522851966615503e0,0.000e0,met,0.00
+O	2022	inter	EMPTY	0.46
+O	2022	aminb	OK	0.51	2	4	2	0	1.2149377385399791e0,0.000e0,met,0.00	1.2149377385399791e0,0.000e0,met,0.00	1.2149377385399791e0,0.000e0,met,0.00
+O	2022	bmina	OK	0.54	4	6	4	0	3.1373474581215710e0,0.000e0,met,0.00	3.1373474581215710e0,0.000e0,met,0.00	3.1373474581215710e0,0.000e0,met,0.00
+P	2023	Torus(0.7601788487474767, 0.17973355380788106)	Rod(0.5629538374959584, 1.8359443810416753)
+O	2023	union	OK	1.97	6	18	12	804	4.0715774366814355e0,3.867e-6,met,0.09	4.0715774366814355e0,3.867e-6,met,0.08	4.0715774366814355e0,3.867e-6,met,0.11
+O	2023	inter	OK	2.46	2	1	1	134	6.8978237716274496e-2,1.194e-5,met,0.07	6.8978237716274496e-2,1.194e-5,met,0.05	6.8978267630260645e-2,1.219e-6,met,0.10
+O	2023	aminb	OK	2.81	3	9	6	536	4.1575615591480147e-1,3.919e-6,met,0.09	4.1575615591480147e-1,3.919e-6,met,0.10	4.1575615591480147e-1,3.919e-6,met,0.09
+O	2023	bmina	OK	2.54	5	9	6	268	3.5868430468966763e0,6.949e-6,met,0.07	3.5868430468966763e0,6.949e-6,met,0.06	3.5868430468966763e0,6.949e-6,met,0.06
+P	2024	Torus(0.9181648731582185, 0.1856849455634698)	Rod(0.39008606226265585, 1.6306977972165684)
+O	2024	union	ERR	1.33	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2024	inter	ERR	1.23	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2024	aminb	ERR	1.84	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2024	bmina	ERR	1.46	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2025	Torus(0.7081376859752513, 0.3938063118811209)	Rod(0.1838170929636126, 1.252602006420132)
+O	2025	union	OK	2.76	8	22	14	808	2.3218097707580596e0,2.368e-6,met,0.13	2.3218097707580596e0,2.368e-6,met,0.12	2.3218097707580596e0,2.368e-6,met,0.11
+O	2025	inter	OK	3.89	4	6	4	404	1.1188661003563395e-1,3.145e-6,met,0.07	1.1188661003563395e-1,3.145e-6,met,0.06	1.1188660568949167e-1,6.232e-7,met,0.14
+O	2025	aminb	OK	3.03	4	16	10	808	2.0558813488639647e0,2.781e-6,met,0.12	2.0558813488639647e0,2.781e-6,met,0.13	2.0558813488639647e0,2.781e-6,met,0.16
+O	2025	bmina	OK	2.57	8	12	8	402	1.5404181293884067e-1,3.298e-6,met,0.07	1.5404181293884067e-1,3.298e-6,met,0.07	1.5404181293884067e-1,3.298e-6,met,0.09
+P	2026	Torus(1.1518173183994085, 0.4525604241507184)	Rod(0.7284979969203363, 0.8461215133706853)
+O	2026	union	ERR	1.58	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2026	inter	ERR	1.49	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2026	aminb	ERR	1.55	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2026	bmina	ERR	1.61	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2027	Torus(1.2374178099647632, 0.6572987541361234)	Rod(0.13149536525005295, 1.375920775958244)
+O	2027	union	OK	0.67	6	10	6	0	1.0702381365385987e1,0.000e0,met,0.00	1.0702381365385987e1,0.000e0,met,0.00	1.0702381365385987e1,0.000e0,met,0.00
+O	2027	inter	EMPTY	1.11
+O	2027	aminb	OK	1.02	2	4	2	0	1.0552897545143827e1,0.000e0,met,0.00	1.0552897545143827e1,0.000e0,met,0.00	1.0552897545143827e1,0.000e0,met,0.00
+O	2027	bmina	OK	0.14	4	6	4	0	1.4948382024216220e-1,0.000e0,met,0.00	1.4948382024216220e-1,0.000e0,met,0.00	1.4948382024216220e-1,0.000e0,met,0.00
+P	2028	Torus(0.7377558290535705, 0.11960545355680838)	Rod(0.4649755851685362, 1.468357267507705)
+O	2028	union	ERR	1.31	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2028	inter	ERR	1.52	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2028	aminb	ERR	1.99	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2028	bmina	ERR	1.51	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2029	Torus(0.9338852535371617, 0.15865801929549592)	Rod(0.3569045962193693, 1.4578515781915056)
+O	2029	union	OK	3.56	6	15	10	590	1.5673107658138221e0,1.083e-6,met,0.09	1.5673107658138221e0,1.083e-6,met,0.12	1.5673107658138221e0,1.083e-6,met,0.09
+O	2029	inter	OK	2.69	4	6	4	372	6.3523373517197723e-2,9.222e-7,met,0.10	6.3523373517197723e-2,9.222e-7,met,0.11	6.3523373517197723e-2,9.222e-7,met,0.14
+O	2029	aminb	OK	3.46	4	6	4	372	4.0050796896894081e-1,1.077e-6,met,0.09	4.0050796896894081e-1,1.077e-6,met,0.11	4.0050796896894081e-1,1.077e-6,met,0.12
+O	2029	bmina	OK	2.65	6	15	10	590	1.1032794234614478e0,9.060e-7,met,0.12	1.1032794234614478e0,9.060e-7,met,0.12	1.1032794234614478e0,9.060e-7,met,0.19
+P	2030	Torus(1.057458485319491, 0.4678544534507185)	Rod(0.6934866207301587, 1.746915643587191)
+O	2030	union	ERR	3.69	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(4v1), other_kind: Cylinder }
+O	2030	inter	ERR	3.18	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(4v1), other_kind: Cylinder }
+O	2030	aminb	ERR	3.91	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(4v1), other_kind: Cylinder }
+O	2030	bmina	ERR	3.14	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+P	2031	Torus(0.9965031341599944, 0.5742027571635011)	Rod(0.20699506918274674, 1.72533463403111)
+O	2031	union	ERR	1.47	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2031	inter	ERR	1.50	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2031	aminb	ERR	1.60	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2031	bmina	ERR	1.25	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2032	Torus(1.2029611970051937, 0.545589443360172)	Rod(0.2774410951910308, 1.258649145656763)
+O	2032	union	ERR	8.70	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(4v1), other_kind: Cylinder }
+O	2032	inter	ERR	7.56	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(4v1), other_kind: Cylinder }
+O	2032	aminb	ERR	10.39	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(4v1), other_kind: Cylinder }
+O	2032	bmina	ERR	7.75	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+P	2033	Torus(0.909285328994125, 0.3460659917859425)	Rod(0.6373852245614746, 1.421319648600174)
+O	2033	union	OK	1.10	6	13	8	226	5.7773469248257641e0,2.818e-7,met,0.06	5.7773469248257641e0,2.818e-7,met,0.07	5.7773469248257641e0,2.818e-7,met,0.08
+O	2033	inter	OK	1.35	2	1	1	113	2.7377576698707783e-4,3.285e-7,met,0.06	2.7377576698707783e-4,3.285e-7,met,0.04	2.7377444203174141e-4,2.525e-7,floor,0.22
+O	2033	aminb	OK	1.89	3	7	4	226	2.1492773097407545e0,2.810e-7,met,0.11	2.1492773097407545e0,2.810e-7,met,0.10	2.1492773097407545e0,2.810e-7,met,0.11
+O	2033	bmina	OK	1.84	5	7	5	113	3.6277958397847274e0,5.556e-7,met,0.06	3.6277958397847274e0,5.556e-7,met,0.05	3.6277958397847274e0,5.556e-7,met,0.05
+P	2034	Torus(1.136422234087061, 0.191990077306274)	Rod(0.7841425609058404, 1.8730244574132098)
+O	2034	union	ERR	1.25	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2034	inter	ERR	1.71	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2034	aminb	ERR	1.40	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2034	bmina	ERR	1.57	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2035	Torus(1.142145509999065, 0.3510534722567807)	Rod(0.45332077363365764, 0.9984060422189113)
+O	2035	union	OK	4.58	7	21	14	1440	3.7178220560291781e0,5.396e-6,met,0.13	3.7178220560291781e0,5.396e-6,met,0.14	3.7178220560291781e0,5.396e-6,met,0.15
+O	2035	inter	OK	5.84	3	3	2	240	3.4973159420344402e-1,1.050e-5,met,0.06	3.4973159420344402e-1,1.050e-5,met,0.08	3.4973165524316441e-1,1.563e-6,met,0.10
+O	2035	aminb	OK	4.69	4	12	8	1040	2.4286873158239044e0,5.838e-6,met,0.12	2.4286873158239044e0,5.838e-6,met,0.13	2.4286873158239044e0,5.838e-6,met,0.12
+O	2035	bmina	OK	3.77	6	12	8	640	9.3940315442866640e-1,7.572e-6,met,0.06	9.3940315442866640e-1,7.572e-6,met,0.12	9.3940315442866640e-1,7.572e-6,met,0.08
+P	2036	Torus(1.1106761596156174, 0.6561363607259584)	Rod(0.2461445437769659, 1.2489405242337244)
+O	2036	union	OK	5.05	7	16	10	586	9.6984776209273189e0,1.768e-5,met,0.13	9.6984776209273189e0,1.768e-5,met,0.15	9.6984776209273189e0,1.768e-5,met,0.14
+O	2036	inter	OK	4.91	5	9	6	702	2.1552194906317465e-1,1.793e-5,met,0.07	2.1552194906317465e-1,1.793e-5,met,0.07	2.1552194331166208e-1,1.300e-6,met,0.15
+O	2036	aminb	OK	5.13	5	16	10	882	9.2230306927328396e0,1.813e-5,met,0.13	9.2230306927328396e0,1.813e-5,met,0.15	9.2230306927328396e0,1.813e-5,met,0.16
+O	2036	bmina	OK	3.50	7	9	6	406	2.5992498111541990e-1,1.704e-5,met,0.07	2.5992498111541990e-1,1.704e-5,met,0.05	2.5992499306494737e-1,1.398e-6,met,0.11
+P	2037	Torus(1.2002638331561988, 0.19366809456022735)	Rod(0.41399396533055566, 1.2261201423563777)
+O	2037	union	ERR	0.80	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2037	inter	ERR	1.08	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2037	aminb	ERR	1.25	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2037	bmina	ERR	1.35	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2038	Torus(1.1977979558012526, 0.23071193002693954)	Rod(0.7761117504261564, 0.9070293879188698)
+O	2038	union	OK	4.11	6	18	12	1036	4.4533387163910003e0,4.557e-6,met,0.10	4.4533387163910003e0,4.557e-6,met,0.14	4.4533387163910003e0,4.557e-6,met,0.12
+O	2038	inter	OK	4.95	2	1	1	148	2.3797167011255274e-1,8.279e-6,met,0.07	2.3797167011255274e-1,8.279e-6,met,0.09	2.3797171687401728e-1,1.324e-6,met,0.13
+O	2038	aminb	OK	4.04	3	9	6	740	1.0205288986226921e0,4.855e-6,met,0.11	1.0205288986226921e0,4.855e-6,met,0.11	1.0205288986226921e0,4.855e-6,met,0.13
+O	2038	bmina	OK	3.88	5	9	6	296	3.1948381520043463e0,6.592e-6,met,0.06	3.1948381520043463e0,6.592e-6,met,0.06	3.1948381520043463e0,6.592e-6,met,0.05
+P	2039	Torus(1.2023366238880273, 0.4216486947011394)	Rod(0.7440819990842644, 1.265336764926024)
+O	2039	union	OK	6.10	6	18	12	861	7.4767349344940870e0,1.984e-5,met,0.12	7.4767349344940870e0,1.984e-5,met,0.12	7.4767349344940870e0,1.984e-5,met,0.14
+O	2039	inter	OK	7.10	5	9	6	570	1.1445020679175355e0,2.048e-5,met,0.13	1.1445020679175355e0,2.048e-5,met,0.12	1.1445022963583484e0,1.826e-6,met,0.19
+O	2039	aminb	OK	5.91	5	9	6	570	3.0749624445775603e0,2.201e-5,met,0.11	3.0749624445775603e0,2.201e-5,met,0.11	3.0749624445775603e0,2.201e-5,met,0.11
+O	2039	bmina	OK	5.95	6	18	12	861	3.2572704235053180e0,1.849e-5,met,0.13	3.2572704235053180e0,1.849e-5,met,0.13	3.2572704235053180e0,1.849e-5,met,0.11
+P	2040	Torus(0.910420666054015, 0.15536417765750596)	Rod(0.6353056840503356, 1.6176500846730155)
+O	2040	union	OK	1.66	6	10	6	0	4.5361078860745208e0,0.000e0,met,0.00	4.5361078860745208e0,0.000e0,met,0.00	4.5361078860745208e0,0.000e0,met,0.00
+O	2040	inter	EMPTY	2.25
+O	2040	aminb	OK	2.22	2	4	2	0	4.3378410052341509e-1,0.000e0,met,0.00	4.3378410052341509e-1,0.000e0,met,0.00	4.3378410052341509e-1,0.000e0,met,0.00
+O	2040	bmina	OK	0.72	4	6	4	0	4.1023237855511061e0,0.000e0,met,0.00	4.1023237855511061e0,0.000e0,met,0.00	4.1023237855511061e0,0.000e0,met,0.00
+P	2041	Torus(0.7429528890449357, 0.1634896103798946)	Rod(0.6086657800263932, 1.076813562611677)
+O	2041	union	OK	5.12	12	33	22	2019	2.7517568834827020e0,5.329e-6,met,0.22	2.7517568834827020e0,5.329e-6,met,0.18	2.7517568834827020e0,5.329e-6,met,0.34
+O	2041	inter	OK	6.56	10	24	16	1729	1.4679010274522175e-1,6.429e-6,met,0.20	1.4679010274522175e-1,6.429e-6,met,0.21	1.4679014987309424e-1,2.264e-6,met,0.27
+O	2041	aminb	OK	6.76	10	24	16	1729	2.4519658203112904e-1,5.541e-6,met,0.27	2.4519658203112904e-1,5.541e-6,met,0.28	2.4519658203112904e-1,5.541e-6,met,0.26
+O	2041	bmina	OK	7.04	12	33	22	2031	2.3597701937127149e0,6.256e-6,met,0.30	2.3597701937127149e0,6.256e-6,met,0.25	2.3597701937127149e0,6.256e-6,met,0.23
+P	2042	Torus(1.1716398736890268, 0.2622209099534026)	Rod(0.20376600641019643, 0.8989196318017856)
+O	2042	union	OK	3.09	7	19	12	852	1.7651982893281710e0,1.176e-6,met,0.08	1.7651982893281710e0,1.176e-6,met,0.09	1.7651982893281710e0,1.176e-6,met,0.08
+O	2042	inter	OK	3.17	2	1	1	142	5.9538049259149149e-2,2.898e-6,met,0.09	5.9538049259149149e-2,2.898e-6,met,0.05	5.9538053281141402e-2,7.690e-7,met,0.10
+O	2042	aminb	OK	3.03	3	7	4	284	1.5306867604934553e0,1.613e-6,met,0.09	1.5306867604934553e0,1.613e-6,met,0.11	1.5306867604934553e0,1.613e-6,met,0.09
+O	2042	bmina	OK	2.63	6	12	8	568	1.7497348203677546e-1,1.201e-6,met,0.10	1.7497348203677546e-1,1.201e-6,met,0.09	1.7497348203677546e-1,1.201e-6,met,0.07
+P	2043	Torus(0.8831370488300905, 0.5219075743723861)	Rod(0.285975108617572, 1.1748366851132386)
+O	2043	union	OK	2.09	7	19	12	780	5.1269635352700123e0,3.227e-5,met,0.12	5.1269635352700123e0,3.227e-5,met,0.10	5.1269635352700123e0,3.227e-5,met,0.08
+O	2043	inter	OK	2.32	2	1	1	130	2.2510159886658954e-1,4.749e-5,met,0.05	2.2510159886658954e-1,4.749e-5,met,0.04	2.2510190184595849e-1,2.331e-6,met,0.11
+O	2043	aminb	OK	2.25	3	7	4	260	4.5232737602320308e0,4.268e-5,met,0.11	4.5232737602320308e0,4.268e-5,met,0.13	4.5232734827348784e0,2.057e-6,met,0.17
+O	2043	bmina	OK	2.26	6	12	8	520	3.7858815335624890e-1,3.227e-5,met,0.05	3.7858815335624890e-1,3.227e-5,met,0.05	3.7858788536848809e-1,3.994e-6,met,0.11
+P	2044	Torus(1.1760991345715777, 0.580464148075082)	Rod(0.12616612923310103, 1.9789846180053319)
+O	2044	union	OK	3.69	7	20	13	714	7.9868670091998846e0,2.533e-6,met,0.13	7.9868670091998846e0,2.533e-6,met,0.08	7.9868670091998846e0,2.533e-6,met,0.07
+O	2044	inter	ERR	2.69	Euler(DescriptionUncertified { edge: Keyed(EdgeKey(26v1)), error: PeriodicView(Span { asked: (-0.6901160375947466, 0.30988396240525345), window: (0.0, 2.0) }) })
+O	2044	aminb	OK	3.43	3	8	5	306	7.7889387288443919e0,1.938e-6,met,0.07	7.7889387288443919e0,1.938e-6,met,0.08	7.7889387288443919e0,1.938e-6,met,0.11
+O	2044	bmina	OK	3.94	6	12	8	408	1.6474702281759965e-1,2.608e-6,met,0.04	1.6474702281759965e-1,2.608e-6,met,0.06	1.6474702281759965e-1,2.608e-6,met,0.04
+P	2045	Torus(0.9548133761648725, 0.21194533898974793)	Rod(0.1295259459064689, 1.810256155137972)
+O	2045	union	OK	4.15	7	19	12	990	1.0021379599999165e0,9.014e-7,met,0.28	1.0021379599999165e0,9.014e-7,met,0.20	1.0021379599999165e0,9.014e-7,met,0.23
+O	2045	inter	OK	8.29	2	1	1	165	3.5320766564282284e-2,1.690e-6,met,0.16	3.5320766564282284e-2,1.690e-6,met,0.15	3.5320766982258570e-2,1.097e-6,met,0.28
+O	2045	aminb	OK	7.89	3	7	4	330	8.1131375895199265e-1,1.162e-6,met,0.23	8.1131375895199265e-1,1.162e-6,met,0.25	8.1131375895199265e-1,1.162e-6,met,0.24
+O	2045	bmina	OK	7.20	6	12	8	660	1.5550343037016723e-1,1.149e-6,met,0.17	1.5550343037016723e-1,1.149e-6,met,0.14	1.5550343037016723e-1,1.149e-6,met,0.14
+P	2046	Torus(1.0365952590962122, 0.44878744815249244)	Rod(0.43948192292748556, 1.643857390767038)
+O	2046	union	ERR	11.06	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2046	inter	ERR	9.11	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2046	aminb	ERR	8.94	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2046	bmina	ERR	8.98	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2047	Torus(1.1851034211982963, 0.49842720417228786)	Rod(0.1502455642197352, 1.8476831716896065)
+O	2047	union	ERR	5.26	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2047	inter	ERR	4.97	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2047	aminb	ERR	4.35	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2047	bmina	ERR	3.40	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2048	Torus(1.1503299165450682, 0.6836036629619162)	Rod(0.11697617813106675, 1.2531171128708838)
+O	2048	union	ERR	2.58	FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2048	inter	ERR	2.13	FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2048	aminb	ERR	2.49	FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2048	bmina	ERR	2.44	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2049	Torus(0.9422449758459909, 0.40115244025258856)	Rod(0.41482503479813004, 1.655587445041311)
+O	2049	union	OK	8.71	6	18	12	992	4.3415871118454730e0,5.104e-6,met,0.27	4.3415871118454730e0,5.104e-6,met,0.29	4.3415871118454730e0,5.104e-6,met,0.29
+O	2049	inter	OK	9.77	4	6	4	496	4.4148897739963694e-1,5.645e-6,met,0.26	4.4148897739963694e-1,5.645e-6,met,0.26	4.4148897739963694e-1,5.645e-6,met,0.28
+O	2049	aminb	OK	10.58	4	6	4	496	2.5515505163208760e0,5.650e-6,met,0.28	2.5515505163208760e0,5.650e-6,met,0.41	2.5515505163208760e0,5.650e-6,met,0.39
+O	2049	bmina	OK	8.76	6	18	12	992	1.3485476176444189e0,5.419e-6,met,0.28	1.3485476176444189e0,5.419e-6,met,0.29	1.3485476176444189e0,5.419e-6,met,0.37
+P	2050	Torus(1.163109516766489, 0.3985799797157048)	Rod(0.34757726859498767, 1.988554978707919)
+O	2050	union	ERR	7.71	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2050	inter	ERR	5.68	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2050	aminb	ERR	6.34	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2050	bmina	ERR	7.70	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2051	Torus(0.877395043863904, 0.3400727304332609)	Rod(0.5619492040264968, 1.447544765008884)
+O	2051	union	OK	1.12	6	10	6	0	4.8750853016909650e0,0.000e0,met,0.01	4.8750853016909650e0,0.000e0,met,0.00	4.8750853016909650e0,0.000e0,met,0.01
+O	2051	inter	EMPTY	1.21
+O	2051	aminb	OK	1.36	2	4	2	0	2.0029427435188585e0,0.000e0,met,0.00	2.0029427435188585e0,0.000e0,met,0.00	2.0029427435188585e0,0.000e0,met,0.00
+O	2051	bmina	OK	0.20	4	6	4	0	2.8721425581721074e0,0.000e0,met,0.00	2.8721425581721074e0,0.000e0,met,0.00	2.8721425581721074e0,0.000e0,met,0.00
+P	2052	Torus(1.0088098669207335, 0.2878433306078239)	Rod(0.38087136529395926, 1.6961398074426257)
+O	2052	union	ERR	9.81	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2052	inter	ERR	8.91	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2052	aminb	ERR	9.57	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+O	2052	bmina	ERR	13.53	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(3v1), other_kind: Torus }
+P	2053	Torus(1.1365076592467789, 0.4425374084807718)	Rod(0.2485851733252624, 1.8406709195885045)
+O	2053	union	OK	8.73	8	19	12	580	4.9064960496122003e0,4.838e-6,met,0.36	4.9064960496122003e0,4.838e-6,met,0.40	4.9064960496122003e0,4.838e-6,met,0.40
+O	2053	inter	OK	7.89	4	6	4	400	2.0158899395839047e-1,5.999e-6,met,0.19	2.0158899395839047e-1,5.999e-6,met,0.12	2.0158897759279926e-1,1.609e-6,met,0.39
+O	2053	aminb	OK	8.80	4	13	8	580	4.1918245502435472e0,4.930e-6,met,0.38	4.1918245502435472e0,4.930e-6,met,0.36	4.1918245502435472e0,4.930e-6,met,0.43
+O	2053	bmina	OK	6.90	8	12	8	400	5.1308249671539530e-1,5.075e-6,met,0.16	5.1308249671539530e-1,5.075e-6,met,0.12	5.1308249671539530e-1,5.075e-6,met,0.11
+P	2054	Torus(0.7701962429338863, 0.1226731987218636)	Rod(0.622030586433357, 1.4738278080597595)
+O	2054	union	OK	10.93	8	24	16	2336	3.7426963173310419e0,4.173e-6,met,0.39	3.7426963173310419e0,4.173e-6,met,0.40	3.7426963173310419e0,4.173e-6,met,0.39
+O	2054	inter	OK	12.59	3	3	2	356	6.9117355236032005e-2,1.142e-5,met,0.16	6.9117355236032005e-2,1.142e-5,met,0.16	6.9117336036717283e-2,2.354e-6,met,0.34
+O	2054	aminb	OK	9.44	5	15	10	1640	1.5966920420129466e-1,4.933e-6,met,0.33	1.5966920420129466e-1,4.933e-6,met,0.34	1.5966920420129466e-1,4.933e-6,met,0.38
+O	2054	bmina	OK	12.37	6	12	8	1052	3.5139097704528850e0,5.725e-6,met,0.17	3.5139097704528850e0,5.725e-6,met,0.27	3.5139097704528850e0,5.725e-6,met,0.29
+P	2055	Torus(1.0075211085412161, 0.4714197731642805)	Rod(0.7056587840656979, 1.8617847287432208)
+O	2055	union	ERR	2.98	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2055	inter	ERR	2.82	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2055	aminb	ERR	2.98	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	2055	bmina	ERR	2.54	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	2056	Torus(0.8513295263491112, 0.3495399441918202)	Rod(0.1724532370879011, 0.9460833175005949)
+O	2056	union	OK	8.64	7	16	10	540	2.1357723594155122e0,6.626e-6,met,0.19	2.1357723594155122e0,6.626e-6,met,0.16	2.1357723594155122e0,6.626e-6,met,0.12
+O	2056	inter	OK	7.83	5	9	6	439	9.4167112435994016e-2,6.810e-6,met,0.07	9.4167112435994016e-2,6.810e-6,met,0.10	9.4166961379040001e-2,4.444e-7,met,0.27
+O	2056	aminb	OK	10.18	5	16	10	641	1.9589846957833641e0,5.615e-6,met,0.24	1.9589846957833641e0,5.615e-6,met,0.24	1.9589846957833641e0,5.615e-6,met,0.26
+O	2056	bmina	OK	10.89	7	9	6	338	8.2620547323252358e-2,5.878e-6,met,0.12	8.2620547323252358e-2,5.878e-6,met,0.17	8.2620702244564817e-2,5.749e-7,met,0.25
+P	2057	Torus(1.2605139589848153, 0.3863488403470613)	Rod(0.7427587811840604, 1.6175873823787708)
+O	2057	union	OK	11.93	6	18	12	820	8.7043314377008532e0,6.553e-6,met,0.25	8.7043314377008532e0,6.553e-6,met,0.33	8.7043314377008532e0,6.553e-6,met,0.25
+O	2057	inter	OK	11.74	5	9	6	628	6.1678680987052281e-1,9.858e-6,met,0.25	6.1678680987052281e-1,9.858e-6,met,0.32	6.1678671713226696e-1,1.757e-6,met,0.40
+O	2057	aminb	OK	9.18	5	9	6	628	3.0971680799816990e0,7.212e-6,met,0.19	3.0971680799816990e0,7.212e-6,met,0.21	3.0971680799816990e0,7.212e-6,met,0.26
+O	2057	bmina	OK	6.63	6	18	12	820	4.9903765457481617e0,6.681e-6,met,0.23	4.9903765457481617e0,6.681e-6,met,0.21	4.9903765457481617e0,6.681e-6,met,0.22
+P	2058	Torus(1.2290339659438825, 0.58879675325395)	Rod(0.6506964728570559, 1.8279314773949162)
+O	2058	union	ERR	8.35	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2058	inter	ERR	9.27	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2058	aminb	ERR	9.43	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	2058	bmina	ERR	10.55	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	2059	Torus(1.2725809146404055, 0.7537885805763344)	Rod(0.14276854436644493, 1.9876240745978224)
+O	2059	union	OK	10.41	5	13	8	408	1.4394054862374807e1,1.379e-6,met,0.14	1.4394054862374807e1,1.379e-6,met,0.13	1.4394054862374807e1,1.379e-6,met,0.18
+O	2059	inter	OK	11.11	4	6	4	204	1.3346546314059257e-1,1.456e-6,met,0.09	1.3346546314059257e-1,1.456e-6,met,0.10	1.3346546314059257e-1,1.456e-6,met,0.09
+O	2059	aminb	OK	10.88	5	13	8	408	1.4139501300253828e1,1.441e-6,met,0.24	1.4139501300253828e1,1.441e-6,met,0.20	1.4139501300253828e1,1.441e-6,met,0.16
+O	2059	bmina	OK	8.66	4	6	4	204	1.2108809897268236e-1,1.389e-6,met,0.06	1.2108809897268236e-1,1.389e-6,met,0.08	1.2108809897268236e-1,1.389e-6,met,0.12
