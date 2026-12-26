@@ -40,4 +40,4 @@ The whole. A wireframe's curves are instanced by the walk that instances
 solids, one copy for each path, and each is moved by `topo`'s `carrier_at`
 with its span. `StepImport::Wireframe` is unchanged: `curves` holds the
 copies one after another, and says nothing of which path made which. The
-copies are bounded by `WIREFRAME_PLACEMENTS`.
+copies are bounded by `WIREFRAME_COPIES`.

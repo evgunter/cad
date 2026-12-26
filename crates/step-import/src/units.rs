@@ -12,8 +12,8 @@
 //!
 //! **What scales**: every length the file states — `CARTESIAN_POINT`
 //! coordinates, every radius, and the declared uncertainty that becomes
-//! ε_in. **What does not**: `DIRECTION` ratios and the cone's
-//! `semi_angle` (dimensionless), a `VECTOR`'s magnitude (checked
+//! ε_in. A cone's `semi_angle` scales by its context's angle unit.
+//! **What does not**: `DIRECTION` ratios, a `VECTOR`'s magnitude (checked
 //! against 1 as the subset's arc-length parameterization convention,
 //! which is a statement about the parameterization, not a length), and
 //! B-spline knots (parameter values — scaling a curve's control points
@@ -38,10 +38,7 @@
 //! the conversion *in the file*. Those resolve through
 //! [`conversion_kind`] — multiplying the file's own stated factor onto
 //! whatever base unit it names — and never through a table of what an
-//! inch "is". The consequence for the list above: a `semi_angle` is
-//! dimensionless in the sense that no LENGTH scale touches it, but it
-//! is an angle, so the file's ANGLE scale does; a degree-context cone
-//! whose half-angle were read as radians would be a different cone.
+//! inch "is".
 
 use quantity::Decimal;
 
@@ -83,7 +80,7 @@ pub(crate) fn prefix_factor(name: &str) -> Option<Scale> {
 /// number the file states in its unit is read through the unit door's
 /// arithmetic, its decimal times the exact factor rounded once
 /// ([`Scale::apply`]), not a float multiply that rounds twice.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Scale(Decimal);
 
 impl Scale {
