@@ -8,7 +8,7 @@
 
 use geom_core::{Affine3, Point2, Point3, Real, Sym, SymBudget, Tol, Vec3};
 use sweep::test_support as ts;
-use topo::{Body, FinishedBody as _};
+use topo::Body;
 
 type S = Sym<f64>;
 

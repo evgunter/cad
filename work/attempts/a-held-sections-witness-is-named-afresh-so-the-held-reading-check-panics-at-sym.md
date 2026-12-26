@@ -2,8 +2,9 @@
 id: a-held-sections-witness-is-named-afresh-so-the-held-reading-check-panics-at-sym
 kind: issue
 title: At Sym, a Boolean of two bodies whose carriers meet in a swept loop panics the test build's held-reading check: deriving the section again names its witness afresh
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -109,3 +110,11 @@ mend, so it goes in with it.
 
 **Claimed by ATTEMPTS, 2026-12-25**: the lane of the check on held readings has
 it, after the one-sided door's first PR is frozen for review.
+
+## Closed (2026-12-26, BOXFINISH)
+
+By the cure of `main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point`,
+which compares two derivations made in one mint scope, and so needs no renaming.
+`two_crossing_rods_subtract_and_intersect_at_sym` (`sweep`) and
+`a_held_reading_whose_unknowns_stand_otherwise_is_refused` (`topo`) hold what
+this row asked for.

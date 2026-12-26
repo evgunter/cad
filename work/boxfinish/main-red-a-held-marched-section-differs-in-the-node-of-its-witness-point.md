@@ -2,8 +2,9 @@
 id: main-red-a-held-marched-section-differs-in-the-node-of-its-witness-point
 kind: issue
 title: Main red: a test-build Boolean over a box panics 'a held value differs from the one derived again' on a marched section, whose witness point is a new node at each derivation
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: E
 ---
@@ -55,6 +56,8 @@ derived beside it.
 (`editor-core`, slow set, 33 s) runs the pose. In `topo::kept_reading`,
 `a_held_reading_with_a_minted_unknown_is_the_one_derived_again` and
 `a_held_reading_whose_unknowns_stand_otherwise_is_refused`.
+`two_crossing_rods_subtract_and_intersect_at_sym` (`sweep`) runs two rods with
+no box.
 
 **Cost**, in test builds alone: the second derivation took 0.6 % of the time of
 `topo`'s fast set and 0.8 % of `sweep`'s, measured while it was made outside a
