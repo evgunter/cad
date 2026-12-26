@@ -6583,7 +6583,7 @@ class PassedOver:
         stands), `linked` (a tessellation that the file links to one),
         `no_material` (a curve, a point or an annotation),
         `not_the_parts_shape` (its representation is of something else),
-        `unheld` (a surface that nothing in the file refers to),
+        `unheld` (a surface or a face that no representation holds),
         `states_no_place` (the one use of a part, with no placement
         stated), `no_shape_read` (a use of a part whose shape the file
         does not have: `body` is without it), or `unknown` (a kind that

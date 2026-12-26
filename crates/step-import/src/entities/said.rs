@@ -413,8 +413,8 @@ fn items(read: &Read<'_>, ties: &uses::Ties, standing: &Standing) -> Result<(), 
             say(id, named, Some(rep), why);
         }
     }
-    for (id, surface) in unheld(read, &items.held, &stated)? {
-        say(id, surface, None, PassedOverWhy::Unheld);
+    for (id, instance, why) in unheld(&mut items, &stated)? {
+        say(id, instance, None, why);
     }
     Ok(())
 }
@@ -431,22 +431,22 @@ pub(super) fn stated(file: &StepFile) -> BTreeSet<u64> {
     )
 }
 
-/// The surfaces, which bound nothing by themselves, that no representation
-/// holds and nothing in the file refers to.
+/// The shapes that no representation holds, each the largest that it is
+/// part of, and why the shape returned is not wrong without it. A surface or
+/// a face alone encloses nothing, and is said; what is made of faces that
+/// were not read is a body or a sheet.
 ///
 /// # Errors
 ///
-/// [`StepImportError::Structure`] for a body or a sheet that no
-/// representation holds, naming the largest it is part of.
+/// [`StepImportError::Structure`] for such a body or sheet.
 fn unheld<'a>(
-    read: &Read<'a>,
-    held: &BTreeSet<u64>,
+    items: &mut Items<'_, 'a>,
     stated: &BTreeSet<u64>,
-) -> Result<Vec<(u64, &'a Instance)>, StepImportError> {
-    let mut loose: BTreeMap<u64, (&Instance, Made)> = BTreeMap::new();
-    for (&id, instance) in &read.file.data {
+) -> Result<Vec<(u64, &'a Instance, PassedOverWhy)>, StepImportError> {
+    let mut loose: BTreeMap<u64, (&'a Instance, Made)> = BTreeMap::new();
+    for (&id, instance) in &items.read.file.data {
         if let Some(Item::Shape(made)) = kinds::item(instance)
-            && !held.contains(&id)
+            && !items.held.contains(&id)
             && !stated.contains(&id)
         {
             loose.insert(id, (instance, made));
@@ -455,24 +455,26 @@ fn unheld<'a>(
     let within: BTreeSet<u64> = (loose.values())
         .flat_map(|(instance, _)| references(instance))
         .collect();
-    let body = |(id, (_, made)): &(&u64, &(&Instance, Made))| {
-        *made != Made::Surface && !within.contains(id)
-    };
-    if let Some((&id, _)) = loose.iter().find(body) {
-        return Err(StepImportError::Structure {
-            id,
-            what: "a body or a sheet that no representation holds — refusing rather than \
-                   guessing whether it is model content",
-        });
+    let mut said = Vec::new();
+    for (id, (instance, made)) in loose {
+        if within.contains(&id) {
+            continue;
+        }
+        let why = match (made, items.again(id, NESTED)) {
+            (Made::Surface | Made::Face, _) => PassedOverWhy::Unheld,
+            (_, Again::Yes(why)) => why,
+            (_, Again::Unknown) => PassedOverWhy::Unknown,
+            (_, Again::No) => {
+                return Err(StepImportError::Structure {
+                    id,
+                    what: "a body or a sheet that no representation holds — refusing rather \
+                           than guessing whether it is model content",
+                });
+            }
+        };
+        said.push((id, instance, why));
     }
-    if loose.is_empty() {
-        return Ok(Vec::new());
-    }
-    let used: BTreeSet<u64> = read.file.data.values().flat_map(references).collect();
-    Ok((loose.into_iter())
-        .filter(|(id, _)| !used.contains(id))
-        .map(|(id, (instance, _))| (id, instance))
-        .collect())
+    Ok(said)
 }
 
 /// Every record that `from` leads to, itself included.

@@ -913,8 +913,8 @@ pub enum PassedOverWhy {
     /// The representation that holds it is of something other than the
     /// part's shape: construction geometry, a drawing, a mechanism.
     NotThePartsShape,
-    /// A surface with no bounds, which no representation and nothing else in
-    /// the file refers to.
+    /// A surface or a single face, which encloses nothing, that no
+    /// representation holds.
     Unheld,
     /// The one use that an assembly makes of a part, with no placement
     /// stated: the part is returned where its own representation has it.
