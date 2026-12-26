@@ -2,19 +2,24 @@
 id: a-ring-on-a-round-face-has-two-readers-and-needs-one
 kind: issue
 title: A ring on a cylinder, cone, sphere or torus is placed by a path and then by the new face, and the second alone reads every ring that the first does
-status: closed
-closed: 2026-12-26
+status: open
 opened: 2026-12-25
-priority: P2
+priority: P3
 cost: M
 ---
 
-**Closed** (2026-12-26) the other way about: the path stays and the read
-through the point-in-face door goes. Since PR 11206 a path arrives on the new
-piece's own boundary and needs no point outside it, which was the door's one
-reason. It starts at the ring's vertices and then at the middles of its
-edges (`path_ring_side`), so a ring whose every vertex is on the run is read
-too, and a spline wall with it. The table below measured the path of before.
+**Read again 2026-12-26: the two answer different things now, and the row stays
+open for what is left.** Since PR 11206 a path arrives on the new piece's own
+boundary and needs no point outside it. It starts at the ring's vertices and
+then at the middles of its edges (`path_ring_side`), so it reads a ring whose
+every vertex is on the run, and a spline wall. The point-in-face door
+(`ring_in_run`) is asked after it, where every path says nothing or one is left
+in band (`curved_ring_side`), and main places rings by it that no path decides.
+The table below measured the path of before.
+
+**Done when** the rings that the door places and no path does are known by
+their poses, and either the path reads them, or the door is asked alone where
+it reads.
 
 **As filed.** `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) reads the side
 of a ring on a curved face by a path to the old face's outline
@@ -36,11 +41,3 @@ after it, over the rings of the `bored` 0 to 100, `curved` 0 to 40 and
 The path read no ring that the door did not, and 345 on a sphere that it did
 not read, the door did. The path went first and so met the colder caches, so
 the door is not shown to be cheaper, only not dearer.
-
-**Done when** those four surfaces ask the door alone. The path stays for a
-spline wall, where the door reads nothing yet
-(`the-spline-placement-read-certifies-no-second-in-trim-foot`), and for the
-winding of an island. To be shown first: that over a box the door leaves no
-reading open that a path decides, by the leaves of the documents that drive
-such a ring, and a torus, of which these families hold none.
-
