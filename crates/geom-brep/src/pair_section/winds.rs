@@ -37,7 +37,7 @@
 //!
 //! A loop certified on a spline's chart is read over its chart tube's
 //! windows, each imaged on the wall
-//! (`pair_section::spline_implicit::cells`, `Enclosure::winding`, which
+//! (`pair_section::cells`, `Enclosure::winding`, which
 //! says why each box holds what a piece must). What follows is said of a
 //! marched loop, and from the walk on it is said of both; no window is a
 //! gate.
@@ -58,13 +58,14 @@
 //! reaches a centre the walk winds as the carrier does. That needs no
 //! bound on how far a point of the component lies from the carrier.
 //!
-//! **The premise at the seam**: for a closed carrier, the last box's
-//! piece and the first's share a point, as every other neighbouring
-//! pair's do. Limb 3 links each box to the next along the chain and
-//! puts both end pieces within ε of the start, but does not link the
-//! last box to the first (`ssi::one_arc::one_arc_r3`); the homotopy,
-//! [`once_round`]'s wrap and [`gated`]'s neighbour rest on it
-//! (`work/ssi/limb-three-does-not-link-a-closed-chains-last-box-to-its-first.md`).
+//! **At the seam** the last box's piece and the first's share a point,
+//! as every other neighbouring pair's do. Limb 3 proves it of an ℝ³
+//! chain whose carrier's ends are not read apart and neither of which is
+//! a node, and of a chart chain whose image closes in the chart as well
+//! (`ssi::one_arc`). Of any other chain it is a premise, which nothing
+//! checks (`work/ssi/winds-presumes-a-seam-link-that-limb-three-may-not-have-made.md`).
+//! The homotopy, [`once_round`]'s wrap and [`gated`]'s
+//! neighbour rest on it.
 //!
 //! **The walk winds as many times round the component as it goes
 //! round it**, a number `m` limb 3 does not fix: it puts a piece in

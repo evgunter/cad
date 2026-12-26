@@ -2,11 +2,11 @@
 id: an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded
 kind: issue
 title: An edge lying in a face of its own operand reaches the parting with no record, so only the geometric reading parts it
-status: dispatched
+status: parked
 opened: 2026-11-01
 priority: P1
 cost: M
-branch: parting/records-only
+blocked_on: [the-at-rest-gate-certifies-embedding]
 ---
 
 
@@ -79,3 +79,69 @@ reads above may be that class. (PARTING orchestrator)
   landed as PR 7124 (main `f767b3f1e9`), so a finished body holds its
   contact records at every door and this row is open. Nothing here was
   re-measured on that main. (EMBED orchestrator, closing the trigger)
+
+## Re-measured (2026-12-26, main `23036757e`)
+
+**A body that a door built reaches the parting with its records. A body
+imported from STEP does not, and a records-only parting would ship it
+with one edge too few, silently.** So this row stays open for that one
+class, parked on
+`work/embedgate/the-at-rest-gate-certifies-embedding.md`.
+
+**How it was measured.** A scratch probe at the head of `part_riders`
+read every edge of the result against every face that it does not bound,
+whether or not anything named the pair: the carrier on the surface, and
+15 points along the edge read against the face. It printed each pair the
+face holds a piece of, with its record or the lack of one, the walls'
+side, and the operand of each cell. It ran
+over the topo, sweep and editor-core suites at the default ε: all 14043
+fast tests, and the 4603 slow ones, of which 893 were stopped at 8 s and
+are measured only as far as they got.
+
+**The cells this row named arrive recorded.** Over
+`a_vertex_read_again_classes_every_edge`, `a_vertex_read_by_two_sector_passes`,
+`three_solids_on_one_line` and `touch_reread_rows` (with the closed-rider
+suite, 9967 result cells): 2136 recorded pairs of a line and a plane, 11
+of them the subtrahend's own edge in its own face with both walls going
+in (`tipped_b`'s class), and none unrecorded. The walls-outside reads
+that this row left unclassified were operands built by earlier ops, as
+the row guessed: all are recorded now.
+
+**What still arrives with no record, for a line:**
+
+| Class | Walls | Does it need a parting? |
+|---|---|---|
+| Two pieces of an assembly that rest on each other over an area, or overlap (`an_op_never_joins_two_pieces_that_rest_on_each_other`, `a_boolean_of_overlapping_solids`, `ops_over_an_overlapping_assemble`, `docm6_seam_declarations`, `a_run_over_a_memo_is_the_run_from_nothing` and others) | one wall flush with the face (tangent), or the walls on opposite sides, or both outside | No: the touch is the two faces', which the seat's record or the op's own question holds. In one refusing scene, a bar a few tolerances out of true, both walls read inside, and the op refuses |
+| The hand-built bodies of `slit.rs`'s own unit tests | any | Not an operation's result |
+| **A solid that a STEP file states** | **both inside** | **Yes** |
+
+**The import, measured through public doors.** A block with a notch,
+united with a prism that spans the notch with its lower edge along the
+floor: the union records the edge in the floor. `step_string`, then
+`import_step`, gives the same solid with no record. A larger block less
+that solid:
+
+| | Faces / edges / vertices | Volume | Tier 3 |
+|---|---|---|---|
+| as built, either reading | 21 / 48 / 32 | exact | passes |
+| imported, the geometric reading | 21 / 48 / 32 | exact | passes |
+| imported, records only | 20 / 47 / 30 | exact | passes |
+
+The geometric reading finds it because both the edge's ends lie on the
+floor's own loops. Its two edges ship unrecorded all the same
+(`LineBacking::Structure`), so tier 3′ on that result says
+`UnrecordedContact`: the parting is right, and the record is missing.
+
+**Where the record should have been owed.** The gate finishes such an
+import. It looks inside one solid for a few kinds of touch only, and an
+edge whose ends lie on the face's own loops is not among them. With the
+prism held clear of the notch's walls, its ends inside the floor, the
+import refuses `UnrecordedContact`. `crates/topo/README.md` says whose
+question it is: two cells that meet inside one solid are the embedding
+question's to refuse, which the gate does not ask yet. When it does, no
+finished body holds such an edge unrecorded, and this row closes.
+
+Pinned by `step-import`'s
+`an_imported_solid_resting_on_itself_is_parted_as_the_one_that_was_built`,
+which goes red if the parting reads records only before then. Once the
+gate refuses this import, that test changes to say so.

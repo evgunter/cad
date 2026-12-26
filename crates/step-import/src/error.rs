@@ -569,7 +569,7 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// A placed assembly instance refused to graft into the result
-    /// body at the kernel's own [`topo::graft_disjoint`] door — the
+    /// body at the kernel's own [`topo::graft_disjoint_all_keyed`] door — the
     /// transplant found the placed component ill-formed. That is a
     /// kernel-side refusal about a body this reader had already built
     /// and gated, and it is not silently absorbed.
@@ -647,6 +647,36 @@ pub enum StepImportError {
         out: geom_core::work::RanOut,
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
+    },
+    /// **An assembly transform whose two placements the representations
+    /// list the other way round, where the two ways to read it place a part
+    /// apart.** Its first placement belongs to the
+    /// representation placed and its second to the one it is placed into
+    /// (ISO 10303-43), and the lists have them crosswise. The two readings
+    /// are inverse motions, told apart at the file's band or not settled
+    /// there, and nothing in the file says which it means.
+    PlacementsCrossed {
+        /// The `ITEM_DEFINED_TRANSFORMATION`.
+        id: u64,
+        /// The placement it names first, an item of `holder`.
+        first: u64,
+        /// The placement it names second, an item of `placed`.
+        second: u64,
+        /// The representation the relationship places.
+        placed: u64,
+        /// The representation it is placed into.
+        holder: u64,
+    },
+    /// **A cap of the kernel's was reached before the file's assembly was
+    /// laid out**: it asks for more copies than one import makes, or for
+    /// more placements composed on the way to them. Placements multiply, so
+    /// a short file can ask for any number; they are counted, and no copy
+    /// is made.
+    AssemblySpent {
+        /// The representation whose copies did not fit under the cap.
+        id: u64,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
     },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
@@ -877,6 +907,34 @@ impl StepImportError {
                 }
                 Ok(())
             }
+            Self::PlacementsCrossed {
+                id,
+                first,
+                second,
+                placed,
+                holder,
+            } => write!(
+                f,
+                "step import: the assembly transform #{id} names #{first} as the placement in \
+                 #{placed}, the representation placed, and #{second} as the one in #{holder}, \
+                 which holds it, but #{holder} lists #{first} and #{placed} lists #{second} — \
+                 read each way the pair places the part at another place, and nothing in the file \
+                 says which it means"
+            ),
+            Self::AssemblySpent { id, out } => {
+                write!(
+                    f,
+                    "step import: the copies of representation #{id} that the file's assembly \
+                     places were not laid out: {out} with the copies still being counted"
+                )?;
+                if ended {
+                    f.write_str(
+                        ". Recourse: export the assembly as several files that each place \
+                         fewer copies or nest them less deeply",
+                    )?;
+                }
+                Ok(())
+            }
             Self::TierInvalid {
                 solid,
                 errors,
@@ -1059,7 +1117,7 @@ mod join_text {
         let diag = Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let error = StepImportError::Join {
@@ -1202,7 +1260,7 @@ mod nested_at_the_door {
                 cause: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: None,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             },
