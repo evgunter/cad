@@ -141,7 +141,7 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, ShownBy, Unanswered, Value, Wanting, answered,
     decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
 use geom_core::solved::{Reach, decide_lengthened};
@@ -1935,7 +1935,8 @@ impl<T: Decide> Curve3<T> {
     /// clearing test's name decided positive where every piece clears, and
     /// where the walk stops the reading of the piece that it stops at,
     /// undecided or not. A piece that is not shown clear, or whose reach is
-    /// not shown within the band, is halved, and its halves cover it. A
+    /// not shown within the band, is halved, and its halves cover it; where
+    /// some members of a box stop at it, its reach goes on the record too. A
     /// walk that runs out leaves what it halved for want of: over a span
     /// whose ends are known to a width, no piece's reach narrows below that
     /// width, and a narrower box may read it.
@@ -1988,12 +1989,15 @@ impl<T: Decide> Curve3<T> {
                     band,
                     "a piece whose reach is not shown within the band is halved",
                 );
-                if matches!(reach.shows(), Some(Sign::Negative | Sign::Zero)) {
-                    return PieceStep::Stop((p, clear));
-                }
                 let mut want = Wanting::default();
                 want.note(&clear);
                 want.note(&reach);
+                // The walk stops on a reach within the band, and one that is not
+                // shown so is halved, which may clear it: a box that straddles
+                // holds members that stop where it goes on.
+                if reach.answers(ShownBy::NonPositive).is_some() {
+                    return PieceStep::Stop((p, clear));
+                }
                 PieceStep::HalveWanting(want)
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;

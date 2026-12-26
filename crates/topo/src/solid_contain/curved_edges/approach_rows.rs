@@ -315,3 +315,56 @@ fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
     }
     assert!(aside >= 10 && boxed >= 10, "{aside} and {boxed} set aside");
 }
+
+/// **A box read clear of a spline edge at its seed has every member read
+/// clear**: a straight spline whose length moves with the box, about a power of
+/// two times ε, and a seed 10.2 to 10.95 ε off it. The walk along it halves a
+/// piece until its reach is within ε, so a member whose piece is that short
+/// stops there, not shown clear, where the box and a longer member halve it
+/// again. Red where the walk leaves nothing of a reach that parts its members,
+/// and where the seed's reading drops what the walk leaves.
+#[test]
+fn a_splines_walk_past_its_members_stop_is_left_open() {
+    use geom_core::test_support::members::{Tally, trial};
+    fn said<T: geom::StoresFoot>(long: T, gap: f64, at: f64, band: Band) -> &'static str {
+        let f = T::from_f64;
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ends = vec![Point3::origin(), Point3::new(0.0, 0.0, 1.0)];
+        let spline = geom::NurbsCurve3::new(knots, ends, vec![1.0; 2]).unwrap();
+        let spline = spline
+            .fixture_at(f)
+            .map_points(|q| Point3::new(q.x, q.y, q.z * long));
+        let span = EdgeSpan::of(Curve3::Nurbs(std::sync::Arc::new(spline)), (f(0.0), f(1.0)));
+        let along = geom::stated_direction(Vec3::unit_y()).fixture_at(f);
+        let ray = geom::Ray::new(Point3::new(f(gap), f(-1.0), f(at)), along);
+        match passes(&span, &ray, Point3::new(f(gap), f(0.0), f(at)), band) {
+            Passes::Clear => "clear",
+            Passes::Inside(_, Ok(_)) => "met",
+            Passes::Inside(_, Err(_)) => "unplaced",
+            Passes::End(_) => "end",
+            Passes::Unwalked => "unwalked",
+        }
+    }
+    let tol = geom_core::Tol::witness();
+    let (eps, band) = (tol.eps(), Band::linear(tol).unwrap());
+    let halvings = (1.0 / eps).log2().round() as i32;
+    let mut draw = Draw(0xa990_0006);
+    let (mut tally, mut parted) = (Tally::default(), 0);
+    for _ in 0..test_utils::fuzz::scaled(100) {
+        let half = draw.pick(&[0.5, 1.0, 10.0]) * eps;
+        let long = 2f64.powi(halvings) * eps + draw.pick(&[-0.6, -0.3, 0.3, 0.6]) * half;
+        let gap = draw.pick(&[10.2, 10.5, 10.8, 10.95]) * eps;
+        let at = draw.pick(&[0.31, 0.5, 0.77]);
+        let one = |p: f64| said(long + p, gap, at, band);
+        parted += usize::from(one(-half) != one(half));
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| Some(said(Interval::from_f64(long) + p, gap, at, band)),
+            |p| Some(one(p)),
+            || format!("long {long} gap {} at {at} ±{half:e}", gap / eps),
+        );
+    }
+    assert_eq!((tally.wrong, tally.refused), (0, 0), "{tally:?}");
+    assert!(parted >= 20, "{parted} boxes whose ends part");
+}

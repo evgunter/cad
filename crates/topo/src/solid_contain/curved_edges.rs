@@ -474,7 +474,7 @@ fn passes<T: geom::StoresFoot>(
 /// closed form, and for a spline on the gap at the foot, an upper bound.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, superseded: a spline's walk goes, and what its box leaves open is asked of the foot's gap"
+    reason = "reader door, superseded: a spline's walk goes where it leaves nothing open; where it is off and leaves some, it is spliced whole; and where it is not off, the foot's gap is asked"
 )]
 fn seed_is_past<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
@@ -488,8 +488,16 @@ fn seed_is_past<T: geom::StoresFoot>(
         one_sided(row, Margin::of(lower), band, why)
     } else {
         let foot = carrier.foot(seed, span.middle(), band);
-        let walk = sealed(|| foot.on_carrier(band)).stepped(why);
-        if matches!(walk, Ok(geom::OnCarrier::Off)) {
+        let walk = sealed(|| foot.on_carrier(band));
+        let off = matches!(walk.look(), Ok(geom::OnCarrier::Off));
+        if off && !walk.recorded().escalations.is_empty() {
+            // Some members' walks stop where the box's goes on, and theirs
+            // may not be off.
+            let _ = walk.splice();
+            return true;
+        }
+        let _ = walk.stepped(why);
+        if off {
             return true;
         }
         one_sided(
