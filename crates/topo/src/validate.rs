@@ -421,8 +421,8 @@ use crate::body::{Body, Walk};
 use crate::chart_region::{ChartRegionError, SeamChannel};
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
-use crate::face_normal::plane_outward_normal;
 use crate::face_boxes::Subject;
+use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
 
@@ -8000,9 +8000,8 @@ pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
     let finishing = crate::face_boxes::Finishing::into_held(body, &held);
     [body.into(), (&finishing).into()].map(|subject| {
         let scope = geom_core::k_stats::Bracket::open();
-        let (covers, found) = crate::cover::face_covers_during(|| {
-            geom_core::k_stats::checking(|| ask(subject))
-        });
+        let (covers, found) =
+            crate::cover::face_covers_during(|| geom_core::k_stats::checking(|| ask(subject)));
         Logged {
             found: found.map_err(|e| format!("{e:?}")),
             log: scope.finish(),

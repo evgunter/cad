@@ -25,7 +25,7 @@ test_utils::gated_to![
 use geom_core::k_stats::Recorded;
 use geom_core::{Band, Interval, RigidMotion, Sign, Tol, Vec3};
 use sweep::test_support::{at_rest, ball_poled_z_at, brick};
-use topo::test_support::{covers_log, session_box_both_ways, tier_3_both_ways};
+use topo::test_support::{covers_log, moved_unfinished, session_box_both_ways, tier_3_both_ways};
 use topo::{AtRestPolicy, Body, BooleanResult};
 
 use crate::common::cert_corpus;
@@ -131,14 +131,14 @@ where
     ] {
         let by = Vec3::new(T::zero(), T::zero(), T::from_f64(dz));
         let motion = RigidMotion::translation(by).unwrap();
-        let [alone, finishing] = session_box_both_ways(&cap, &motion, band());
+        let image = moved_unfinished(&cap, &motion).unwrap();
+        let [alone, finishing] = session_box_both_ways(&image, band());
         assert_eq!(alone.found.is_ok(), inside, "{dz}: {:?}", alone.found);
         assert_eq!(finishing.found, alone.found, "{dz}");
         assert_eq!(alone.log.verdicts[0].predicate, reach(), "{dz}");
         assert_eq!(alone.log.verdicts[0].sign, stage_1, "{dz}, the premise");
         // The covers decide one reach; where it does not admit, the body is
         // read as it is alone.
-        let image = topo::test_support::moved_unfinished(&cap, &motion);
         let covers = covers_log(&image, band()).verdicts;
         let (of_covers, rest) = finishing.log.verdicts.split_at(covers.len());
         assert_eq!(of_covers, covers, "{dz}");

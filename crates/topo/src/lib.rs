@@ -1814,32 +1814,25 @@ pub mod test_support {
     /// `body` moved by `motion`, which nothing asks whether it is in the
     /// session box.
     ///
-    /// # Panics
+    /// # Errors
     ///
     /// Where the motion does not map the body.
     pub fn moved_unfinished<T: crate::props::AtRestPolicy>(
         body: &Body<T>,
         motion: &geom_core::RigidMotion<T>,
-    ) -> Body<T> {
-        crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
-            .unwrap_or_else(|e| panic!("the motion maps the body: {e:?}"))
-            .body
+    ) -> Result<Body<T>, crate::TransformError> {
+        crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion)).map(|out| out.body)
     }
 
-    /// What the session box finds of `body` moved by `motion`, asked of the
-    /// image alone and with the boxes that a finish makes of it.
-    ///
-    /// # Panics
-    ///
-    /// Where the motion does not map the body.
+    /// What the session box finds of `body`, asked of it alone and with the
+    /// boxes that a finish makes of it.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
     // reads no bracket of its own
     pub fn session_box_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
         body: &Body<T>,
-        motion: &geom_core::RigidMotion<T>,
         band: geom_core::Band,
     ) -> [Logged; 2] {
-        crate::validate::both_ways(&moved_unfinished(body, motion), |s| crate::session_box::in_session_box(s, band))
+        crate::validate::both_ways(body, |s| crate::session_box::in_session_box(s, band))
     }
 
     /// What reading each face's cover once decides, in arena order, in a
