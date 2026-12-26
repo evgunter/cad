@@ -10,28 +10,23 @@ cost: H
 
 `docs/DRAFT-DESIGN.md` DR1: a drafted cylinder is a cone about the same
 axis, through the circle it meets the neutral plane in. `topo::draft_faces`
-(`crates/topo/src/draft.rs`, `selection`) refuses the wall with
-`DraftError::NotPlanar`, naming its kind.
+refused the wall by its kind, and a plane wall that runs smoothly into a
+round with it.
 
-What it needs beyond the new surface: the edges of the wall become a
-cone's sections (a circle where the neighbour is square to the axis, a
-parabola or a hyperbola where it is not), and DR1 names the consumers
-that do not certify those arcs yet. Only a cylinder whose axis runs along
-the pull keeps one angle all round; the others are
-`a-cone-or-spline-wall-cannot-be-drafted`.
+A cylinder whose axis runs along the pull now drafts, alone or with the
+walls and rounds that it runs into (`tapered`, `crates/topo/src/draft.rs`).
+So a block whose upright edges were filleted drafts with its fillets
+selected, each losing as much radius as its walls move in. A fillet that
+is not selected refuses (`DraftError::NeighbourTangent`), which offers
+selecting it, or drafting first and rounding after.
 
-**A wall that runs smoothly into a fillet is served here too.** A part
-whose upright edges were filleted before the draft refuses with
-`DraftError::NeighbourTangent` (`neighbours_crossed`, the same file),
-since the fillet would have to turn with its walls. DR1 separates two
-cases by the selection:
-
-- a fillet that is selected is a drafted cylinder, so it becomes the cone
-  about the pull through its trace in the neutral plane, and the wall,
-  the fillet and the next wall are selected together;
-- a fillet that is not selected holds its surface. With the wall beside
-  it turned there is no body, and it refuses. Who wants one radius all
-  the way up drafts first and rounds after, which serves today.
+What still refuses has other rows: a cylinder that leans from the pull or
+that the neutral plane cuts askew, and any other curved wall
+(`a-cone-or-spline-wall-cannot-be-drafted`), which includes a round wall
+drafted already; an edge on a parabola or a hyperbola
+(`a-drafted-wall-cannot-cut-a-cone-in-an-open-curve`); and, at `Interval`
+alone, a bar whose end is a dome
+(`a-drafted-bars-corner-on-a-ball-is-undecided-at-interval`).
 
 ## The design
 
@@ -65,7 +60,8 @@ sections in the last line:
 | a plane that leans less than the cone's rulings | an ellipse |
 | a steeper plane: the flat of a D-shaped boss, drafted or not | a parabola or a hyperbola, refused |
 | another drafted cylinder that it crosses | two cones of one slope: a conic, refused |
-| a held cylinder, cone, sphere or torus about its axis | circles |
+| a held cylinder, sphere or torus about its axis | circles |
+| a held cone about its axis | a circle, marched, at f64 (`a-coaxial-cone-pairs-circle-is-marched`) |
 | a held cylinder, cone, sphere or torus elsewhere | the marched section, at f64 |
 
 **One angle a draft** (DR4), so a rounding between walls drafted by two
@@ -76,7 +72,8 @@ A probe of the shared ruling at 0.25°, 1°, 3° and 10°, for a cone against
 a plane and against another cone, on each side, certified at f64 and at
 `Interval`, at 1e-6, 1e-9 and the least ε. The exceptions are two cones
 at 0.25° over 1 m at `Interval` and the least ε, which read in the band.
-A whole body with such edges is not yet tried at `Interval`.
+Whole bodies with such edges draft at `Interval` at all three
+(`crates/sweep/tests/draft_round_walls.rs`).
 
-The tangent refusal then offers the second way through as well: select
+The tangent refusal offers the second way through as well: select
 the rounding too.

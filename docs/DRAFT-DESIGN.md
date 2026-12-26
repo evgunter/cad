@@ -1,13 +1,15 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
 Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
-(`crates/topo/src/draft.rs`), which drafts plane walls, and cylinders whose axis
-runs along the pull, whose neighbours may be planes or curved faces that
-they cross (DR1, DR2, DR4, DR5). A wall that runs smoothly into a round is
-drafted with it. The angle that it takes is the wall's own angle with the
-pull direction afterwards, whatever the wall leaned by before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
-the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
-asks for beyond them:
+(`crates/topo/src/draft.rs`), which drafts plane walls, and cylinders
+whose axis runs along the pull, whose neighbours may be planes or
+curved faces that they cross (DR1, DR2, DR4, DR5). A wall that runs
+smoothly into a round is drafted with it. The angle that it takes is
+the wall's own angle with the pull direction afterwards, whatever the
+wall leaned by before. In a document it is `Node::Draft`, in Python
+`Node.draft`, and in the viewer the draft tool
+(`crates/viewer/src/drafttool.rs`). What the page asks for beyond
+them:
 
 | *Not yet* | row |
 |---|---|
