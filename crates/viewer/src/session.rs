@@ -1502,6 +1502,12 @@ impl LandedRun {
         (landed, self.settled)
     }
 
+    /// What is drawn of a node with no result here.
+    #[cfg(test)]
+    pub(crate) fn last_drawn(&self) -> &crate::pickindex::LastDrawn {
+        &self.last
+    }
+
     /// Which landing of its generation this is ([`DocSession::land`]).
     pub fn part(&self) -> u32 {
         self.part
@@ -1558,7 +1564,7 @@ impl LandedRun {
     /// where it is awaited and there is no such body.
     fn draws_instance(&self, id: RecipeNodeId) -> Option<bool> {
         if self.owed(id).is_some() {
-            return (!self.last.of_node(id).is_empty()).then_some(true);
+            return self.last.pictures(id).then_some(true);
         }
         // failure-read: admitted — asks whether the instance failed, never what it says
         Some(nodes::own_error(id, &self.evaluation).is_none())
@@ -3699,7 +3705,9 @@ impl DocSession {
     pub fn pump(&mut self) -> Vec<Landing> {
         let before = (self.derived.landed.clone(), self.derived.whole.clone());
         let mut landings = Vec::new();
-        while let Some(seen) = self.eval.poll() {
+        let mut older = Vec::new();
+        while let Some(mut seen) = self.eval.poll() {
+            older.append(&mut seen.older);
             landings.push(self.land(seen));
             // A run on its way may have a newer state at once, and that is
             // the next frame's.
@@ -3712,6 +3720,7 @@ impl DocSession {
             }
         }
         self.land_part_way();
+        landings.extend(older.into_iter().map(|seen| self.land(seen)));
         let stands = match (&before.0, &self.derived.landed) {
             (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
             (before, landed) => before.is_none() && landed.is_none(),
@@ -4051,12 +4060,29 @@ impl DocSession {
             Some(_) => landed.had.get(&id).cloned(),
             None => (landed.doc.node(id).is_some()).then(|| Arc::clone(&landed.evaluation)),
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, had(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, had)
+    }
+
+    /// **What runs before `run`, `generation`'s, finished of each node that it
+    /// has no result for yet**: the newest there is, landed or not, and none
+    /// of a document that the person has left ([`Self::forward_from`]).
+    fn finished_before(
+        &self,
+        generation: Generation,
+        run: &pncad::document::Underway<f64>,
+    ) -> crate::pickindex::Finished {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        let finished = |id: RecipeNodeId| {
+            let own = (landed.generation < generation && landed.owed(id).is_none())
+                .then(|| (landed.generation, &landed.evaluation))
+                .filter(|(_, evaluation)| has_a_body(evaluation, id));
+            own.map(|(of, evaluation)| (of, Arc::clone(evaluation)))
+                .or_else(|| landed.last.finished().get(&id).cloned())
+                .filter(|(of, _)| *of >= self.forward_from)
+        };
+        of_each_owed(run, finished)
     }
 
     /// **What was said last of each node that `run` has no result for yet**:
@@ -4090,12 +4116,7 @@ impl DocSession {
             landed.answer(&mut row);
             Some(row)
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, said(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, said)
     }
 
     /// **What `evaluation` of `doc` lands as**, having got to `reach`, `last`
@@ -4197,7 +4218,9 @@ impl DocSession {
             self.derived.names = Names::Abstain;
         }
         let last = match &reach {
-            Reach::OnItsWay(_) | Reach::Overtaken(_) => last.while_it_goes_on(),
+            Reach::OnItsWay(run) | Reach::Overtaken(run) => {
+                (last.while_it_goes_on()).with_finished(self.finished_before(generation, run))
+            }
             // Nothing works out what a stopped run has no result for: its
             // place is its inputs'.
             Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => {
@@ -4215,9 +4238,10 @@ impl DocSession {
     /// that takes longer than its steps is drawn by these alone.
     ///
     /// One of a document that the person has left
-    /// ([`Self::forward_from`]), or that has a node deleted since, or older
-    /// than what is landed, is
-    /// [`Landing::Stale`], and so is any where runs are shown whole.
+    /// ([`Self::forward_from`]), or that has a node deleted since, is
+    /// [`Landing::Stale`], and so is any where runs are shown whole. One older
+    /// than what is landed fills in what that has not got to
+    /// ([`Self::fill_in`]).
     fn land_overtaken(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
         let landed = self.landed_generation();
         let Word::Last(run) = done.word else {
@@ -4226,17 +4250,58 @@ impl DocSession {
         };
         if self.shows_part_way.is_none()
             || done.generation < self.forward_from
-            || landed.is_some_and(|landed| done.generation < landed)
             || (done.doc.ids().iter()).any(|&node| self.doc().node(node).is_none())
         {
             self.retired.let_go(run);
             return Landing::Stale;
+        }
+        if landed.is_some_and(|landed| done.generation < landed) {
+            return self.fill_in(done.generation, run);
         }
         self.on_its_way = Some(OnItsWay {
             generation: done.generation,
             doc: done.doc,
             run,
         });
+        Landing::Overtaken
+    }
+
+    /// **Hands the picture what `run`, older than the landed one, finished of
+    /// the nodes which that has no result for yet**, each where nothing newer
+    /// is there. The landed run stays the one that is: what acts, and what is
+    /// picked, reads no older one.
+    fn fill_in(&mut self, generation: Generation, run: crate::evalseam::Ran) -> Landing {
+        let Some(landed) = self.derived.landed.clone().filter(|run| run.goes_on()) else {
+            self.retired.let_go(run);
+            return Landing::Stale;
+        };
+        let evaluation = match run {
+            Ok(evaluation) => evaluation,
+            Err(run) => Arc::new(run.reads_settled().into_evaluation()),
+        };
+        let mut finished = Arc::clone(landed.last.finished());
+        let mut news = false;
+        for id in landed.owes() {
+            let newer = |of: Generation| of >= generation;
+            if finished.get(&id).is_some_and(|(of, _)| newer(*of))
+                || landed.last.run_of(id).is_some_and(newer)
+                || !has_a_body(&evaluation, id)
+            {
+                continue;
+            }
+            Arc::make_mut(&mut finished).insert(id, (generation, Arc::clone(&evaluation)));
+            news = true;
+        }
+        self.retired.let_go(evaluation);
+        if !news {
+            return Landing::Stale;
+        }
+        let last = landed.last.clone().with_finished(finished);
+        let mut fuller = (*landed).clone();
+        fuller.standing = last.standing(&landed.doc, &landed.evaluation);
+        fuller.last = last;
+        fuller.part = self.next_part(landed.generation);
+        self.stand(fuller);
         Landing::Overtaken
     }
 
@@ -9400,6 +9465,20 @@ impl DocSession {
             ),
         });
     }
+}
+
+/// `of` each node that `run` has no result for yet.
+fn of_each_owed<T>(
+    run: &pncad::document::Underway<f64>,
+    of: impl Fn(RecipeNodeId) -> Option<T>,
+) -> Arc<std::collections::BTreeMap<RecipeNodeId, T>> {
+    let owed = (run.order().iter()).filter(|&&id| run.owed(id).is_some());
+    Arc::new(owed.filter_map(|&id| Some((id, of(id)?))).collect())
+}
+
+/// Whether `run` finished a body of `node`, for a picture to draw.
+fn has_a_body(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    !pncad::select::NodePick::bodies(run, node).is_empty()
 }
 
 /// **The one `SetProgram` [`SessionOp::EditSteps`] commits**, or

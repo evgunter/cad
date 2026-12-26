@@ -1707,6 +1707,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
+        UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -3597,6 +3598,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::SplineSideUnread { .. } => "spline_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
+        ValidationError::TorusFaceOutsideItsLoops { .. } => "torus_face_outside_its_loops",
         ValidationError::ChartSingularityNotAVertex { .. } => "chart_singularity_not_a_vertex",
         ValidationError::ChartSingularityUndecided { .. } => "chart_singularity_undecided",
         ValidationError::WrapTipOffChartSingularity { .. } => "wrap_tip_off_chart_singularity",
