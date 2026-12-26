@@ -73,8 +73,7 @@ fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
     let wide = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let slab = LoopProgram::polygon_expr(wide.map(|(x, y)| [len(x), len(y)]));
     let slab = slab_of(&mut r, vec![slab], 0.5);
-    let origin = editor_core::Frame::translation([0.0, 0.0, 0.0]);
-    let slab = r.against(body, slab, &origin);
+    let slab = r.against(body, slab, &geom_core::RigidMotion::identity());
     r.insert(Node::Subtract {
         from: body.into(),
         tool: slab.into(),
