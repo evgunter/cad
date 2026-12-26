@@ -97,3 +97,8 @@ PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's 
 - **Accepted: `same_number` stays its own question**, asked alone at its four sites. At `Sym` over a box it says yes for one node, one point, or equal brackets whose difference is proven zero. That picks one of two spellings of one real, inside E12's structural question.
 - **Cost, on a plate of round holes, release build**: about 2 % at 64 moving parameters, 5 to 10 % where one hole's centre reaches 21 of them. The growth is filed as `the-read-doors-cost-a-node-grows-with-the-parameters-its-expression-reaches`. No fix now.
 - **Main has 19 files in conflict with the branch**, some in substance (bounds that say their side, places, the tilted cut's own re-pins). The lane merges, says which of the unit's changes main made unnecessary, and takes the leaf table again against today's main.
+
+## 2026-12-26 09:30Z: PR 9980 is merged with main and ready; one more fix from my read (READREACH orchestrator)
+
+- The lane merged main at `1f288813f5`. The PR is out of draft, so the hosted gate runs.
+- **My read of the shipped diff found one gap**: `same_frame` stopped refusing an invalid frame when it moved to `same_number`, which says yes to two refusals, and the bound read after it never reads the axis. Found by reading, reached from no document. The fix is with the lane.
