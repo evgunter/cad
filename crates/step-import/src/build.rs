@@ -4986,7 +4986,8 @@ mod tests {
             ]),
             edges,
             vertices,
-            made: crate::origin::Made::default(),
+            // The builder states every cell.
+            made: crate::origin::Made::past(u64::MAX),
         }
     }
 

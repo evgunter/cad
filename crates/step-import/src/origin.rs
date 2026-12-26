@@ -801,8 +801,8 @@ mod tests {
     }
 
     /// Where one line crosses an edge twice, the crossings are told by their
-    /// order along the edge, whichever import made first and whatever else
-    /// divides the edge between them; and every piece, of a piece too, is a
+    /// order along the edge, whichever import made first and whatever other
+    /// line divides the edge between them; and every piece, of a piece too, is a
     /// piece of the file's edge.
     #[test]
     fn a_line_that_crosses_an_edge_twice_is_counted_along_the_edge() {
@@ -819,7 +819,8 @@ mod tests {
             (vertices[0], pieces)
         };
         let (late, pieces) = cut(&mut solid, 10, 0.75, MadeAt::KnotLine(LINE));
-        let (between, pieces) = cut(&mut solid, pieces[0], 0.5, MadeAt::Seam { face: 4 });
+        let other = KnotLine { knot: 3, ..LINE };
+        let (between, pieces) = cut(&mut solid, pieces[0], 0.5, MadeAt::KnotLine(other));
         let (early, pieces) = cut(&mut solid, pieces[0], 0.25, MadeAt::KnotLine(LINE));
 
         let of = shell_origins(&solid).unwrap();
@@ -827,20 +828,15 @@ mod tests {
             edge: WholeEdge::Stated(10),
             at,
         };
-        let crossing = |crossing| {
-            on(Division::KnotLine {
-                line: LINE,
-                crossing,
-            })
-        };
-        assert_eq!(of.vertices[&early], crossing(0));
-        assert_eq!(of.vertices[&between], on(Division::Seam { face: 4 }));
-        assert_eq!(of.vertices[&late], crossing(1));
+        let crossing = |line, crossing| on(Division::KnotLine { line, crossing });
+        assert_eq!(of.vertices[&early], crossing(LINE, 0));
+        assert_eq!(of.vertices[&between], crossing(other, 0));
+        assert_eq!(of.vertices[&late], crossing(LINE, 1));
         assert_eq!(
             of.edges[&pieces[1]],
             EdgeSource::Piece {
                 of: WholeEdge::Stated(10),
-                ends: Box::new([crossing(0), on(Division::Seam { face: 4 })]),
+                ends: Box::new([crossing(LINE, 0), crossing(other, 0)]),
             }
         );
         assert_eq!(of.edges.len(), 4);
