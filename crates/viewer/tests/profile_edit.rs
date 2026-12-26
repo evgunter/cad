@@ -24,9 +24,7 @@ use pncad::document::{
     SlotId, StepArg, StepId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{
-    ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind, TargetKindArcData, Verb,
-};
+use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind};
 use viewer::props::Notation;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};

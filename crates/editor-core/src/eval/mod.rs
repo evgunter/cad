@@ -10918,7 +10918,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::FilletArc => 38,
         V::ArcFillet => 39,
         V::ArcFilletArc => 40,
-        V::FilletOne => 47,
+        V::FilletOne => 48,
         V::Ellipse => 46,
         V::Rectangle => 44,
     }
