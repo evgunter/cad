@@ -1,9 +1,8 @@
 # Review of PR 11639: a swept pipe is cut, drilled and split anywhere across its joint
 
-**Verdict: NOT-MERGEABLE-AS-IS.** Head `8678d38e87`. The split half (`EdgeCurveSpec::placed`) held up
-under everything I tried. The Boolean's half (`describe_edges`) leaves bodies
-with edges that main joins, against DESIGN `[topology.conventions]`, maximal edges.
-The rest can land as it is.
+**Verdict: NOT-MERGEABLE-AS-IS.** Head `8678d38e87`. The split half (`placed`) held up under
+everything I tried. The Boolean's half (`describe_edges`) leaves edges that main joins, against DESIGN
+`[topology.conventions]`, maximal edges. The rest can land as it is.
 
 "Main" below is `261d6812d4`, the PR's base ref; the merge base is `f30eea0b35`.
 "Control" is that main plus the PR's `geom-brep` and `topo` diff without `ops.rs`.
