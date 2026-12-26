@@ -165,3 +165,5 @@ PR 11690: both reviewers were refused a machine at 18:18Z and 18:21Z (container 
 PR 10614: fixes of the second reading read by the orchestrator at 0f95ce53b9, accepted, 18:46Z. PR 10788: fixes read at a96799e59d, accepted, 18:43Z.
 
 PR 10651, 19:35Z: the fresh reader of the fixes found no fault in the fix of M1, and one MAJOR of its own: `cut_deep` uses the ends of a touch without naming them about it, so an arc of an ellipse of more than about 5.5 rad loses crossings. The PR is held for it. The orchestrator had read `cut_deep` and missed it.
+
+PR 11690, 19:54Z: the branch moved to 5a2f057e08 (three commits of rows and comments; a hook of the lane pushed them). Both reviewers stay on a492b6c983, in local checkouts pinned there.
