@@ -701,9 +701,11 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                             what: "solid separation: a solid names a shell the body lost",
                         })?;
                 for &face in &shell.faces {
-                    // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one. Two boxes: the sweep's, which the cut's own reads of a solid's box and its kiss take, and the face's own, which certifies
+                    // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one
                     let cover = face_cover(body, face, band);
+                    // cover-reader: refuses — the sweep's box, which the cut's own readings of a hull and the tree take: a loose box withholds a certificate, never manufactures one
                     boxes.push(cover_box(&cover, pad));
+                    // cover-reader: refuses — the face's own box, which certifies where two miss: a loose box withholds a certificate, never manufactures one
                     near.push(near_pad(body, face, band).map(|pad| cover_box(&cover, pad)));
                     faces.push(face);
                 }
