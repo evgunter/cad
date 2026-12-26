@@ -7,6 +7,7 @@ opened: 2026-12-26
 closed: 2026-12-26
 priority: P1
 cost: E
+pr: 11319
 ---
 
 
@@ -38,3 +39,13 @@ Whose a touch near an end is, is the end rule's to say
 the band. `crates/topo/src/census/stands_on.rs` asked a question of its own,
 whether the lowest point is *at* the corner, and asked nothing of a lowest
 point inside a face.
+
+## Closed by PR 11319 (2026-12-26)
+
+A lowest point on the plane is an end's touch where an end of its edge is on
+the plane too, and a lowest point inside a ball's or a leaning ring's face is
+the touch of the face's boundary on record, as those carriers' low points are
+in one piece. The disc, the ball and the ring are sound again with the corner
+on record at every lean from 30 ε to 1 rad. One pose of a spline tube's keel
+still refuses
+([its row](a-spline-keel-beside-its-corner-is-refused-with-nothing-left-to-record.md), P2).
