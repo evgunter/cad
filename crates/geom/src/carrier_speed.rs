@@ -11,7 +11,8 @@
 //! rounding resolution is summed from.
 
 use geom_core::period::{Bounded, Extent};
-use geom_core::{InfSpeed, Real, SpanLocate, SupSpeed, Vec3};
+use geom_core::scalar_map::{Included as _, Reads as _};
+use geom_core::{CertifiedEnclosure as _, InfSpeed, Real, SpanLocate, SupSpeed, Vec3};
 
 /// The speed `|C′(t)|` at `t`: a line's `|dir|`, a conic's
 /// `√((a·sin t)² + (b·cos t)²)` held to its semi-axes, so a circle's is its
@@ -45,7 +46,7 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// negative or poison: its assemblies are joined by `max`, and each may
 /// read below zero where the hodograph runs near the origin). A rational spline's bounds are certified at `Interval`;
 /// at `f64` they are the same expressions in round-to-nearest, not a
-/// bound at extreme weights.
+/// bound at extreme weights ([`ProvedSpeed`]'s is).
 ///
 /// **A reader of one half asks [`speed_inf`] or [`speed_sup`].** On a
 /// spline either half reads every knot span of the net, and the curve holds
@@ -64,6 +65,67 @@ pub fn speed_inf<T: SpanLocate>(carrier: &crate::Curve3<T>) -> InfSpeed<T> {
 /// [`speed_range`]'s bound from above, alone.
 pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
     Kind::of(carrier).sup()
+}
+
+/// **[`speed_sup`] and [`speed_sup_between`] as bounds at every scalar.** A
+/// rational spline's are read at `Interval` where `T` is no enclosure: on
+/// the carrier's stored numbers, each bound the upper end. In
+/// round-to-nearest the same expressions bound nothing, since their error
+/// grows with the spread of the weights ([`speed_range`]). Every other
+/// carrier's are the two functions' own. The number alone at a dual: a
+/// bound carries no derivative. Poison where the reading at `Interval`
+/// does not certify.
+pub struct ProvedSpeed<'a, T: SpanLocate> {
+    carrier: &'a crate::Curve3<T>,
+    /// A rational spline's stored numbers, included.
+    held: Option<crate::Curve3<geom_core::Interval>>,
+}
+
+impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
+    /// `carrier`, read for its speed.
+    #[must_use]
+    pub fn of(carrier: &'a crate::Curve3<T>) -> Self {
+        let held = match carrier {
+            crate::Curve3::Nurbs(n)
+                if T::WITNESS == geom_core::Witness::Inexact && n.constant_weight().is_none() =>
+            {
+                Some(crate::Curve3::Nurbs(std::sync::Arc::new(
+                    n.point_values().included(),
+                )))
+            }
+            _ => None,
+        };
+        Self { carrier, held }
+    }
+
+    /// A bound from above on `|C′|` over the whole carrier.
+    #[must_use]
+    pub fn sup(&self) -> SupSpeed<T> {
+        self.held
+            .as_ref()
+            .map_or_else(|| speed_sup(self.carrier), |held| stated(speed_sup(held)))
+    }
+
+    /// A bound from above on `|C′|` between `a` and `b`, in either order.
+    #[must_use]
+    pub fn sup_between(&self, a: T, b: T) -> SupSpeed<T> {
+        self.held.as_ref().map_or_else(
+            || speed_sup_between(self.carrier, a, b),
+            |held| {
+                // from_f64: concrete — a parameter's own number at a scalar that is no enclosure
+                let at = |t: T| <geom_core::Interval as Real>::from_f64(t.value_channel());
+                stated(speed_sup_between(held, at(a), at(b)))
+            },
+        )
+    }
+}
+
+/// The upper end of a bound certified at `Interval`, which bounds the
+/// speed at any scalar.
+fn stated<T: SpanLocate>(sup: SupSpeed<geom_core::Interval>) -> SupSpeed<T> {
+    let hi = sup.get().certified_bracket().map_or(f64::NAN, |e| e.hi());
+    // from_f64: concrete — a bound proved at `Interval`, one number to every scalar
+    SupSpeed::new(T::from_f64(hi))
 }
 
 /// **The parameter `metres` of the carrier spans at most**: over

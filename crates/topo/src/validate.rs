@@ -7801,9 +7801,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   place nor an undecided reading, or the face's door no side): an edge
 ///   on a sampled carrier (not a line or a circle) whose refinement
 ///   against its speed bound settles neither on nor off within its
-///   budget, or one with no speed bound that holds at every scalar (a
-///   rational spline among them)
-///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`),
+///   budget, or one with no finite speed bound; a spline net's collapsed
+///   side off a boundary that holds a rational spline edge
+///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`);
 ///   and a face its door does not read or reads with no path settled (the
 ///   region arm's residue above).
 /// - **Shell winding where the witness cannot be read** (check 10's
@@ -10474,6 +10474,15 @@ pub(crate) fn tier3_local_checks_marked<
                     }
                 }
                 Ok(Some(_)) => {}
+                // A spline net's collapsed side, off a boundary with a
+                // rational spline among its edges: exempt, as the
+                // not-yet-checked list says.
+                Ok(None)
+                    if matches!(point, geom_brep::chart_singularity::Singularity::Side(_))
+                        && loops.iter().flat_map(|lp| lp.edges).any(|e| {
+                            matches!(&e.carrier, geom::Curve3::Nurbs(n)
+                            if geom_brep::props::is_rational(n))
+                        }) => {}
                 Ok(None) => match crate::one_region::door_region(body, face).map(|door| {
                     door.map_or(Ok(None), |mut door| {
                         crate::one_region::door_side(&mut door, x, band)

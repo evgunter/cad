@@ -23,7 +23,7 @@
 //! face's boundary point nearest its tip ([`wrap_azimuth`]), so it meets
 //! the boundary there before anything farther, the other pole of a
 //! sphere face holding both included, however the file splits that
-//! boundary into edges. Where a meridian lands is the
+//! boundary into edges, whatever carriers they lie on. Where a meridian lands is the
 //! kernel's meeting reading of it against each boundary edge
 //! ([`geom_brep::curve_pair::meet`]) at the pass's band: at a boundary
 //! vertex where the meeting reads at the edge's end, splitting the edge
@@ -275,7 +275,7 @@ impl Read {
             Unread::Carrier {
                 why: CarrierUnread::NoSpeedBound | CarrierUnread::Floor,
                 ..
-            } => foreign_carrier(id),
+            } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
@@ -300,13 +300,12 @@ fn vertex_off_its_circle(id: u64) -> StepImportError {
     }
 }
 
-fn foreign_carrier(id: u64) -> StepImportError {
+fn unsettled_edge(id: u64) -> StepImportError {
     StepImportError::Topology {
         id,
-        what: "a sphere or cone face holding its pole or apex, bounded by an edge on a \
-               carrier other than a line or a circle: the kernel's meeting reading reads \
-               where a meridian meets it, but the chart-singularity normalization cuts \
-               only faces bounded by lines and circles, and does not yet cut this one",
+        what: "a sphere or cone face with an edge whose distance from the surface's pole or \
+               apex does not settle, so whether that point lies on the edge is a guess, and \
+               D7 forbids guessing it",
     }
 }
 
@@ -373,13 +372,6 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
                 }
             }
             Lies::InsideEdge { r#loop, edge, t } => {
-                // This pass cuts lines and circles alone.
-                if !matches!(
-                    loops[r#loop][edge].carrier,
-                    Curve3::Line(_) | Curve3::Circle(..)
-                ) {
-                    return Err(foreign_carrier(face.id));
-                }
                 return Ok(Some(Action::InsideEdge {
                     fi,
                     edge: face.loops[r#loop].uses[edge].edge,
@@ -848,20 +840,6 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
     }
 }
 
-/// Requires every carrier of face `fi`'s outer loop to be a line or a
-/// circle, the boundaries the pass cuts. (No wrap edge meets a ring.)
-fn require_read_carriers(solid: &SolidSpec, fi: usize) -> Result<(), StepImportError> {
-    for edge in outer_edges(solid, fi) {
-        if !matches!(
-            solid.edges[&edge].carrier,
-            Curve3::Line(_) | Curve3::Circle(..)
-        ) {
-            return Err(foreign_carrier(solid.faces[fi].id));
-        }
-    }
-    Ok(())
-}
-
 /// Resolves a hit to a vertex of the boundary, splitting the edge it
 /// lies inside.
 fn land(
@@ -924,7 +902,6 @@ fn interior(
     read: &Read,
     mint: &mut dyn FnMut() -> u64,
 ) -> Result<(), StepImportError> {
-    require_read_carriers(solid, fi)?;
     let Some(chart) = Chart::of(solid.surface(fi)) else {
         unreachable!("the scan reads only sphere and cone faces")
     };
@@ -1004,7 +981,8 @@ fn spoke_azimuth(
 ///
 /// The choice reads the boundary's geometry alone, not how the file
 /// splits it into edges. Each edge offers the nearest point of its own
-/// span: a line's foot, a circle's closest point, or an end. An arc
+/// span: a line's foot, a circle's closest point, any other carrier's by
+/// [`geom::NearestOn`], or an end. An arc
 /// every point of which lies at one distance from `x` (a rim coaxial
 /// with the surface) offers its point at the `u_ref` azimuth where its
 /// span holds one, and its ends otherwise. Offered points within the
@@ -1074,7 +1052,27 @@ fn wrap_azimuth(
                     }
                 }
             }
-            _ => return Err(foreign_carrier(face_id)),
+            // A carrier with no closed form here: the kernel's search of
+            // the edge's own span, which proves its answer the nearest.
+            carrier => {
+                let mut tubes = crate::stand_off::tubes();
+                let near = geom::NearestOn::over(carrier, (spec.t0, spec.t1)).nearest(
+                    crate::build::included(x),
+                    None,
+                    read.band().zero() / 64.0,
+                    &mut tubes,
+                );
+                if near.ran_out {
+                    return Err(StepImportError::BuildSpent {
+                        entity: BuiltEntity::Face,
+                        id: face_id,
+                        what: "the point of the face's edges nearest its pole or apex".to_string(),
+                        out: tubes.ran_out(),
+                        file: read.coincidence(),
+                    });
+                }
+                offered.push(carrier.eval(near.t));
+            }
         }
     }
     let nearest = offered
@@ -1251,9 +1249,9 @@ mod side_through_a_pole {
 /// lies `5ε` inside a circle's edge (the plane `x = 5ε`) and `3ε` from a
 /// grazing ellipse whose refinement does not settle. At the default band
 /// the pass refuses the distance (`SingularityUndecided`) in both
-/// orders; at a coarser one the first edge places the pole. Refusing the ellipse as a
-/// foreign carrier at the default band would hide a placement a coarser
-/// band reads definite.
+/// orders; at a coarser one the first edge places the pole. Refusing the ellipse as
+/// unsettled at the default band would hide a placement a coarser band reads
+/// definite.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod an_undecided_distance_ahead_of_an_unsettled_edge {
@@ -1377,15 +1375,10 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                 shown(&got)
             );
             // At the coarser band the first edge to place the pole is
-            // its answer: the circle, cut there; or the ellipse, which
-            // settles on the pole and whose carrier the pass reads no
-            // crossing of.
+            // its answer, and is cut there: the circle, or the ellipse.
             let got = scan(&solid(rim_first), 0, &read(1e-8, 1e-7));
-            let placed = if rim_first {
-                matches!(got, Ok(Some(Action::InsideEdge { edge: 11, .. })))
-            } else {
-                matches!(got, Err(StepImportError::Topology { id: 101, .. }))
-            };
+            let first = if rim_first { 11 } else { 12 };
+            let placed = matches!(got, Ok(Some(Action::InsideEdge { edge, .. })) if edge == first);
             assert!(
                 placed,
                 "rim first {rim_first}, coarser band: {}",

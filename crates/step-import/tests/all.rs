@@ -129,6 +129,8 @@ mod cert1_r1_import_probes;
 mod cert_n2r2_consumer_probes;
 #[path = "chart_singularity_vertex.rs"]
 mod chart_singularity_vertex;
+#[path = "conic_cut_cones_read_back.rs"]
+mod conic_cut_cones_read_back;
 #[path = "corpus_fold.rs"]
 mod corpus_fold;
 #[path = "curve_promotion_report.rs"]

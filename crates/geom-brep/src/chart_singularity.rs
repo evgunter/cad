@@ -74,6 +74,7 @@
 //! loop's chart image, its spurs taken out by the caller from the
 //! face's structure (`topo::surface_boundary`): this home sees no keys.
 
+use geom::carrier_speed::ProvedSpeed;
 use geom::{ChartArm, ChartInverse, Curve3, Nearest, Surface};
 use geom_core::NonzeroSign;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
@@ -1055,7 +1056,7 @@ const SAMPLED_CUTS: Cap = Cap::new(
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
-/// carrier's speed bound `L` ([`speed_bound`]): every
+/// carrier's speed bound `L` over it ([`SpeedBound`]): every
 /// point of a span `[a, b]` lies within `L·|b − a|/2` of the midpoint of
 /// its end samples, so the span is clear of `x` where that midpoint's
 /// distance less the reach decides past the band
@@ -1074,7 +1075,7 @@ const SAMPLED_DEPTH: u32 = 60;
 /// sample can stand on the point.
 fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: Allowed) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
-    let Some(speed) = speed_bound(&e.carrier) else {
+    let Some(speed) = SpeedBound::of(&e.carrier) else {
         return Near::Unsettled(CarrierUnread::NoSpeedBound);
     };
     let n = T::integer(SAMPLED_SPANS);
@@ -1118,7 +1119,7 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: A
                 (pa.y + pb.y) * T::from_f64(0.5),
                 (pa.z + pb.z) * T::from_f64(0.5),
             );
-            let reach = speed * (b - a).abs() * T::from_f64(0.5);
+            let reach = speed.between(a, b) * (b - a).abs() * T::from_f64(0.5);
             if matches!(
                 decide(
                     ChartSingularityRead::SampledClear,
@@ -1360,8 +1361,8 @@ struct WalkSample<T: Real> {
 /// `None` where a sample reads no chart point away from every singular
 /// point, fewer than three samples read, a step cannot be certified to
 /// turn by less than a sixteenth of a turn (a step the area refinement
-/// left included), an edge has no speed bound ([`speed_bound`]: a
-/// rational spline), the loop winds more than once, or a walk certified
+/// left included), an edge has no speed bound ([`SpeedBound`]), the
+/// loop winds more than once, or a walk certified
 /// again does not clear its area at winding 0.
 #[must_use]
 pub fn walk_loop<T: Decide>(
@@ -1370,7 +1371,7 @@ pub fn walk_loop<T: Decide>(
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Option<LoopWalk<T>> {
-    let shapes: Vec<EdgeShape<T>> = edges
+    let shapes: Vec<EdgeShape<'_, T>> = edges
         .iter()
         .map(|e| EdgeShape::of(&e.carrier, chart.frame().axis()))
         .collect::<Option<_>>()?;
@@ -1588,48 +1589,64 @@ impl<T: Decide> Shape<T> {
     }
 }
 
-/// **A carrier's speed bound, where it is one at every scalar**: the sup
-/// of [`geom::carrier_speed::speed_range`], positive and readable. `None`
-/// for a rational spline, whose bound `speed_range` certifies only at
-/// `Interval`: at `f64` its expressions run in round-to-nearest and are
-/// no bound at extreme weights, and a reading generic over the scalar
-/// cannot tell the two apart. A sampled arm with no bound settles
-/// nothing ([`Unread::Carrier`], and a walk over it [`Unread::Loop`]):
-/// both exempt, never decided on a bound that may not hold.
-fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<T> {
-    if let Curve3::Nurbs(spline) = carrier
-        && crate::props::is_rational(spline)
-    {
-        return None;
+/// **A carrier's speed bound, where it is one at every scalar**
+/// ([`ProvedSpeed`]), with its sup over the whole carrier: positive and
+/// finite. A sampled arm with no bound settles nothing
+/// ([`Unread::Carrier`], and a walk over it [`Unread::Loop`]): never
+/// decided on a bound that may not hold.
+struct SpeedBound<'a, T: Decide> {
+    read: ProvedSpeed<'a, T>,
+    whole: T,
+    /// Whether a stretch is read by its own knot spans: a spline's speed
+    /// can run over many orders along it (a hyperbola's far reach), and one
+    /// bound for all of it would cut its slow end past any cap.
+    by_span: bool,
+}
+
+impl<'a, T: Decide> SpeedBound<'a, T> {
+    fn of(carrier: &'a Curve3<T>) -> Option<Self> {
+        let read = ProvedSpeed::of(carrier);
+        let whole = read.sup().get();
+        let bounds = geom_core::is_finite_length(whole)
+            && matches!(
+                decide(
+                    ChartSingularityRead::SampledSpeed,
+                    Margin::sign_of(whole),
+                    Band::enclosure_sign()
+                ),
+                Ok(Sign::Positive)
+            );
+        bounds.then_some(Self {
+            read,
+            whole,
+            by_span: matches!(carrier, Curve3::Nurbs(_)),
+        })
     }
-    let speed = geom::carrier_speed::speed_sup(carrier).get();
-    (!speed.is_poison()
-        && matches!(
-            decide(
-                ChartSingularityRead::SampledSpeed,
-                Margin::sign_of(speed),
-                Band::enclosure_sign()
-            ),
-            Ok(Sign::Positive)
-        ))
-    .then_some(speed)
+
+    /// The greatest speed between `a` and `b`.
+    fn between(&self, a: T, b: T) -> T {
+        if self.by_span {
+            self.read.sup_between(a, b).get()
+        } else {
+            self.whole
+        }
+    }
 }
 
 /// What a walk's error bound reads of one edge's carrier: its speed
-/// bound ([`speed_bound`]), whether it is a line
+/// bound ([`SpeedBound`]), whether it is a line
 /// (whose azimuth is monotone, so a step turns by its principal step),
 /// and a circle's height range about the chart axis over its whole turn,
 /// `2r·|â × n̂|` (zero for a parallel).
-#[derive(Clone, Copy)]
-struct EdgeShape<T> {
-    speed: T,
+struct EdgeShape<'a, T: Decide> {
+    speed: SpeedBound<'a, T>,
     line: bool,
     height: Option<T>,
 }
 
-impl<T: Decide> EdgeShape<T> {
-    fn of(carrier: &Curve3<T>, axis: Vec3<T>) -> Option<Self> {
-        let speed = speed_bound(carrier)?;
+impl<'a, T: Decide> EdgeShape<'a, T> {
+    fn of(carrier: &'a Curve3<T>, axis: Vec3<T>) -> Option<Self> {
+        let speed = SpeedBound::of(carrier)?;
         Some(match *carrier {
             Curve3::Line(_) => Self {
                 speed,
@@ -1660,14 +1677,14 @@ impl<T: Decide> EdgeShape<T> {
 /// it is not.
 fn step_bound<T: Decide>(
     shape: &Shape<T>,
-    edges: &[EdgeShape<T>],
+    edges: &[EdgeShape<'_, T>],
     s: WalkSample<T>,
     q: WalkSample<T>,
 ) -> Option<T> {
     let half = T::from_f64(0.5);
     let along = !s.last;
     let reach = if along {
-        edges[s.edge].speed * (q.t - s.t).abs() * half
+        edges[s.edge].speed.between(s.t, q.t) * (q.t - s.t).abs() * half
     } else {
         (q.p - s.p).norm() * half
     };
@@ -1769,7 +1786,7 @@ impl<T: Real> WalkSum<T> {
 /// samples read a chart point or the loop winds more than once.
 fn sum_walk<T: Decide>(
     shape: &Shape<T>,
-    edges: &[EdgeShape<T>],
+    edges: &[EdgeShape<'_, T>],
     samples: &[WalkSample<T>],
 ) -> Option<WalkSum<T>> {
     let charted: Vec<(usize, Point2<T>)> = samples

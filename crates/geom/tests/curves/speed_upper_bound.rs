@@ -8,7 +8,8 @@
 
 test_utils::gated_to!["crates/geom/src/curves/", "crates/geom-core/src/spline/",];
 
-use geom::NurbsCurve3;
+use geom::carrier_speed::ProvedSpeed;
+use geom::{Curve3, NurbsCurve3};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;
@@ -370,4 +371,33 @@ fn each_spans_bound_is_its_own() {
         largest, whole,
         "the whole domain's bound is the largest span's"
     );
+}
+
+/// **[`ProvedSpeed`] states at `f64` the bound certified at `Interval`**,
+/// bit for bit, over the whole of a rational spline and between two
+/// parameters; between two it reads the spans they meet and not the
+/// fastest elsewhere. Mutant: the round-to-nearest reading.
+#[test]
+fn a_rational_splines_speed_is_proved_at_f64() {
+    let c = curve(
+        vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0],
+        2,
+        &[(0.0, 0.0), (0.1, 0.3), (0.7, 0.9), (90.0, 0.3)],
+        vec![1.0, 1e5, 3.0, 1e-4],
+    );
+    let held = c.included::<Interval>();
+    let whole = held.speed_upper_bound().get().hi();
+    let c3 = Curve3::Nurbs(std::sync::Arc::new(c.clone()));
+    let proved = ProvedSpeed::of(&c3);
+    assert_eq!(proved.sup().get().to_bits(), whole.to_bits());
+    assert!(whole >= sampled_sup_floor(&c, 512));
+    assert_ne!(
+        c.speed_upper_bound().get().to_bits(),
+        whole.to_bits(),
+        "the row's net reads the same in round-to-nearest"
+    );
+    let slow = proved.sup_between(0.25, 0.75).get();
+    let (a, b) = (Interval::from_f64(0.25), Interval::from_f64(0.75));
+    let floor = held.deriv(a).norm().lo().max(held.deriv(b).norm().lo());
+    assert!(floor <= slow && slow < whole, "{floor} {slow} {whole}");
 }

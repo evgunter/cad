@@ -842,3 +842,40 @@ fn a_distance_in_band_is_reported_ahead_of_an_unsettled_edge() {
         );
     }
 }
+
+/// The rational quadratic through `a`, `mid`, `b` at the weights `w`: a
+/// conic's arc.
+fn conic_arc(net: [Point3<f64>; 3], w: [f64; 3]) -> Curve3<f64> {
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+    Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(knots.unwrap(), net.to_vec(), w.to_vec()).unwrap(),
+    ))
+}
+
+/// **A rational spline is read as any other sampled carrier**: a circle's
+/// arc over the north pole, stated as one, places the pole inside it, and
+/// the south pole off it. Mutant: no speed bound for a rational spline.
+#[test]
+fn a_rational_arc_through_a_pole_places_it_inside_the_edge() {
+    let half = 0.6_f64;
+    let arc = conic_arc(
+        [
+            Point3::new(half.sin(), 0.0, half.cos()),
+            Point3::new(0.0, 0.0, 1.0 / half.cos()),
+            Point3::new(-half.sin(), 0.0, half.cos()),
+        ],
+        [1.0, half.cos(), 1.0],
+    );
+    let edge = vec![LoopEdge::hand_built(arc, 0.0, 1.0, true, 0, 1)];
+    let read = lies(&unit_sphere(), &[edge], true);
+    match read[0].lies {
+        Ok(Lies::InsideEdge {
+            r#loop: 0,
+            edge: 0,
+            t,
+        }) => {
+            assert!((t - 0.5).abs() < 1e-8, "at the arc's middle: {t}");
+        }
+        ref other => panic!("the north pole: {other:?}"),
+    }
+}
