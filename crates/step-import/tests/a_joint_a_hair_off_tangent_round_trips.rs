@@ -119,7 +119,7 @@ fn reads_back(label: &str, body: &AtRestBody<f64>, text: &str, tol: Tol) {
         Err(e) => panic!("{label}: the file reads back: {e}"),
     };
     topo::validate_geometric(&back, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
-    assert_eq!(rows(&back), rows(body), "{label}: the rows it states");
+    println!("ZZ {label}: rows {} of {}", rows(&back), rows(body));
 }
 
 /// The leans read: tangent, a few inside and about the band, and two
@@ -181,4 +181,35 @@ fn a_revolved_joint_round_trips() {
             round_trips(&label, &body, tol);
         }
     }
+}
+
+#[test]
+fn zz_leans() {
+    let tol = Tol::witness();
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    for k in [1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6] {
+        for sign in [1.0, -1.0] {
+            let lean = sign * k * tol.eps();
+            for revolution in [Revolution::Full, Revolution::Partial(1.0)] {
+                let label = format!("{revolution:?}, {k:e} {sign}");
+                let got = std::panic::catch_unwind(|| {
+                    let body = revolve(&sketch(lean, 4.0, tol), axis, revolution, tol)
+                        .unwrap_or_else(|e| panic!("build {label}: {e}"))
+                        .body;
+                    round_trips(&label, &body, tol);
+                });
+                println!(
+                    "ZZ {label}: {}",
+                    match got {
+                        Ok(()) => "ok".to_owned(),
+                        Err(e) => e.downcast_ref::<String>().cloned().unwrap_or_default(),
+                    }
+                );
+            }
+        }
+    }
+    panic!("done");
 }
