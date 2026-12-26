@@ -758,12 +758,27 @@ fn a_joint_the_walls_place_stands_where_they_place_it() {
         .filter(|surface| matches!(surface, geom::Surface::Torus { .. }))
         .collect();
     let band = geom_core::Band::linear(tol()).unwrap();
-    let own = geom_brep::shared_section_circle(&bends[0], &bends[bends.len() - 1], band);
-    let Ok(Some(Curve3::Circle(own))) = own else {
+    let stated = Point3::new(1.0 - 1f64.cos(), 0.0, 1f64.sin());
+    // The one the walls place, whatever is printed beside it.
+    let beside = geom_brep::Beside {
+        center: stated,
+        line: None,
+        middle: stated,
+    };
+    let own = geom_brep::shared_curves(
+        &bends[0],
+        &bends[bends.len() - 1],
+        &beside,
+        geom_brep::ExtentBall::point(stated),
+        geom_core::test_support::fixture_lever(1.0),
+    )
+    .into_iter()
+    .find(|curve| curve.kind() == geom_brep::CurveKind::Leg && !curve.as_printed())
+    .map(|curve| curve.read(band));
+    let Some(Ok(Some((Curve3::Circle(own), geom_brep::Meeting::Touching)))) = own else {
         panic!("{own:?}");
     };
     let own = own.frame().origin();
-    let stated = Point3::new(1.0 - 1f64.cos(), 0.0, 1f64.sin());
     assert!(own.distance(stated) > 0.1 * tol().eps(), "the file's place");
     let off = joints(&body).into_iter().map(|at| at.distance(own));
     let nearest = off.fold(f64::INFINITY, f64::min);

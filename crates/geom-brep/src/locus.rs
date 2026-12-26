@@ -17,6 +17,7 @@ use crate::intersect::{
     parallel_axes_at, parallel_cylinder_gap_reported, parallel_swing, ruled_gap, ruled_parallel,
     ruled_section,
 };
+use crate::shared_curves::{CurveKind, curve_kinds};
 use geom_core::k_stats::decide_across_reported;
 
 geom_core::decisions! {
@@ -46,10 +47,13 @@ geom_core::decisions! {
 /// tangency finding without a locus is one the verifier cannot check)
 /// and every at-rest verification that mints the witness a `Tangent`
 /// declaration is verified along.
+///
+/// Such a line is [`crate::Meeting::Sided`], and built here alone.
 #[derive(Clone, Copy, Debug)]
 pub enum TangentLocus<T: Real> {
     /// The tangent line: `origin + t·dir`, `dir` unit (both certified
     /// carriers are ruled along it).
+    #[non_exhaustive]
     Line {
         /// The locus: a point on it and its direction (the shared
         /// ruling / axis direction).
@@ -187,8 +191,41 @@ pub fn tangent_locus<T: Decide>(
 /// caller can leave it unasked.
 #[must_use]
 pub fn tangent_locus_kinds(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane};
-    matches!((a, b), (Plane | Cylinder, Cylinder) | (Cylinder, Plane))
+    curve_kinds(a, b).contains(&CurveKind::Ruling)
+}
+
+/// **The line that [`tangent_locus`] gives if the pair is tangent**, placed
+/// and not read; `None` for kinds outside the lane. Two cylinders may touch
+/// from outside or one within the other: the line is the one of the two
+/// that they stand nearer to.
+pub(crate) fn placed_tangent_line<T: Decide>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+    reach: ExtentBall<T>,
+) -> Option<geom::Line<T>> {
+    Some(match Pending::of(a, b, &Reach::Ball(reach))? {
+        Pending::PlaneCylinder { pc, frame, .. } => geom::Line {
+            origin: frame.o - pc.n * frame.gap_signed,
+            dir: pc.a,
+        },
+        Pending::Cylinders {
+            radii: (r1, r2),
+            lines: (line1, _),
+            axes: ParallelAxes { foot1, d_vec, d },
+            ..
+        } => {
+            let one = T::one();
+            let outside = (r1 + r2 - d).abs();
+            let within = ((r1 - r2).abs() - d).abs();
+            // Within, it is on the far side of the narrower one's axis.
+            let far = (r1 - r2).select_le_zero(-one, one);
+            let side = (outside - within).select_le_zero(one, far);
+            geom::Line {
+                origin: foot1 + d_vec.normalize() * (side * r1),
+                dir: line1.dir,
+            }
+        }
+    })
 }
 
 /// [`tangent_locus`] of two faces on `a` and `b`, whose extents settle
@@ -281,88 +318,21 @@ fn closed_form_locus<T: Decide>(
     Option<Pending<T>>,
     Result<TangentLocus<T>, TangentLocusError>,
 ) {
-    match (a, b) {
-        (
-            &Surface::Plane {
-                frame: plane_frame, ..
-            },
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius,
-                ..
-            },
-        )
-        | (
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius,
-                ..
-            },
-            &Surface::Plane {
-                frame: plane_frame, ..
-            },
-        ) => {
-            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
-            let (q, n) = (plane_frame.origin(), plane_frame.axis());
-            let pc = PlaneCylinder {
-                q,
-                n,
-                o: origin,
-                a: axis,
-                r: radius.size(),
-            };
-            let frame = reach.ruled_pivot_lever(&pc);
-            let plane_first = matches!(a, Surface::Plane { .. });
-            let read = plane_cylinder_locus(&pc, &frame, band);
-            let pending = Pending::PlaneCylinder {
-                pc,
-                frame,
-                plane_first,
-            };
-            (Some(pending), read)
+    let pending = Pending::of(a, b, reach);
+    let read = match &pending {
+        Some(Pending::PlaneCylinder { pc, frame, .. }) => plane_cylinder_locus(pc, frame, band),
+        Some(Pending::Cylinders {
+            radii, lines, axes, ..
+        }) => {
+            let swing = parallel_swing(reach, lines.0, lines.1, axes.d);
+            cylinders_locus(*lines, *radii, axes, swing, reach, band)
         }
-        (
-            &Surface::Cylinder {
-                frame: cylinder_frame_2,
-                radius: r1,
-                ..
-            },
-            &Surface::Cylinder {
-                frame: cylinder_frame,
-                radius: r2,
-                ..
-            },
-        ) => {
-            let (r1, r2) = (r1.get(), r2.get());
-            let (o1, a1) = (cylinder_frame_2.origin(), cylinder_frame_2.axis());
-            let (o2, a2) = (cylinder_frame.origin(), cylinder_frame.axis());
-            let line1 = geom::Line {
-                origin: o1,
-                dir: cylinder_frame_2.axis_unit(),
-            };
-            let line2 = geom::Line {
-                origin: o2,
-                dir: cylinder_frame.axis_unit(),
-            };
-            let axes = parallel_axes_at(reach, line1, line2);
-            let swing = parallel_swing(reach, line1, line2, axes.d);
-            let read = cylinders_locus((line1, line2), (r1, r2), &axes, swing, reach, band);
-            let pending = Pending::Cylinders {
-                radii: (r1, r2),
-                dirs: (a1, a2),
-                lines: (line1, line2),
-                axes,
-            };
-            (Some(pending), read)
-        }
-        _ => (
-            None,
-            Err(TangentLocusError::Unsupported {
-                what: "the closed-form tangent-locus lane holds plane×cylinder and parallel \
-                       cylinder pairs only (the DEV-1 certified set)",
-            }),
-        ),
-    }
+        None => Err(TangentLocusError::Unsupported {
+            what: "the closed-form tangent-locus lane holds plane×cylinder and parallel \
+                   cylinder pairs only (the DEV-1 certified set)",
+        }),
+    };
+    (pending, read)
 }
 
 /// **Why the closed-form lane holds no line for two carriers it reads**,
@@ -610,6 +580,52 @@ enum Pending<T: Real> {
 }
 
 impl<T: Decide> Pending<T> {
+    /// The pair's arm at `reach`, either order; `None` for kinds outside
+    /// the lane.
+    fn of(a: &Surface<T>, b: &Surface<T>, reach: &Reach<T>) -> Option<Self> {
+        let plane_cylinder = |plane: &geom::Frame<T>, cylinder: &geom::Frame<T>, r, plane_first| {
+            let pc = PlaneCylinder {
+                q: plane.origin(),
+                n: plane.axis(),
+                o: cylinder.origin(),
+                a: cylinder.axis_unit(),
+                r,
+            };
+            Self::PlaneCylinder {
+                frame: reach.ruled_pivot_lever(&pc),
+                pc,
+                plane_first,
+            }
+        };
+        match (a, b) {
+            (Surface::Plane { frame: plane }, Surface::Cylinder { frame, radius }) => {
+                Some(plane_cylinder(plane, frame, radius.size(), true))
+            }
+            (Surface::Cylinder { frame, radius }, Surface::Plane { frame: plane }) => {
+                Some(plane_cylinder(plane, frame, radius.size(), false))
+            }
+            (
+                Surface::Cylinder {
+                    frame: one,
+                    radius: r1,
+                },
+                Surface::Cylinder {
+                    frame: two,
+                    radius: r2,
+                },
+            ) => {
+                let lines = (one.axis_line(), two.axis_line());
+                Some(Self::Cylinders {
+                    radii: (r1.get(), r2.get()),
+                    dirs: (one.axis(), two.axis()),
+                    lines,
+                    axes: parallel_axes_at(reach, lines.0, lines.1),
+                })
+            }
+            _ => None,
+        }
+    }
+
     /// The cross-section ([`Section`]), `None` where its direction does
     /// not decide.
     fn section(&self, reach: &Reach<T>, band: Band) -> Option<Section<T>> {

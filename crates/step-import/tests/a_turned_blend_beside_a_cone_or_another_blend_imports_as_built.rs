@@ -2,7 +2,7 @@
 //! as it was built**: a meridian whose arcs run tangent into a taper or
 //! into another arc revolves to a cone, torus or sphere tangent to its
 //! neighbour along a circle about the shared axis
-//! (`geom_brep::coaxial_tangent_circle_by`). Import states that edge as the
+//! (`geom_brep::CurveKind::Parallel`). Import states that edge as the
 //! pair's tangency, and the body that comes back has the built body's
 //! census, face kinds and closed-form volume.
 //!

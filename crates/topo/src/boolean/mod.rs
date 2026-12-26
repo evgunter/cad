@@ -10447,7 +10447,7 @@ fn tangent_line<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, UnreadFace> {
     match crate::tangent_line::of_faces((a, fa, sa), (b, fb, sb), reach, band) {
-        Ok(geom_brep::TangentLocus::Line { line, gap }) => {
+        Ok(geom_brep::TangentLocus::Line { line, gap, .. }) => {
             let (span, overlap) = witness_span(a, fa, b, fb, &line, band)?;
             Ok(Ok(TangentLine {
                 carrier: geom::Curve3::Line(line),
@@ -11241,7 +11241,10 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 ///    routed by no wedge, since the op reads what it leaves there, a
 ///    reading in band refusing only where both faces come to the circle
 ///    ([`coaxial_circle_typed`]); with none of the three the pair is
-///    [`TangencyFailure::Unsupported`].
+///    [`TangencyFailure::Unsupported`]. Off a rim the witness is a line or
+///    a circle that gives each carrier one side of the other whole
+///    ([`geom_brep::Meeting::Sided`]), and the two types it comes in say so:
+///    no other curve that two carriers share is taken here.
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
 ///    routing's wedge π with the faces leaving on opposite sides, each
 ///    operand's own rim edge a convex crease. It reads the routing's
@@ -11485,6 +11488,7 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
                 circle: geom::Curve3::Circle(circle),
                 margin,
                 parting,
+                ..
             })) => Ok(Some((circle, margin, parting))),
             Ok(Some(_)) => {
                 return Err(BooleanError::ClassificationInvariant {
@@ -11500,10 +11504,12 @@ pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
 /// **Whether both faces come to a parallel their carriers would touch
 /// along** ([`geom_brep::coaxial_touch_sites`]): neither cover is proved
 /// past the strip about it, `2√(2ρm) + m` for the site's parting radius
-/// `ρ` ([`second_order_strip`]). Past it the carriers of a pair in the
-/// band of touching stand apart by more than the band, so a face that
+/// `ρ` ([`second_order_strip`]). **The strip is a bound for a pair in the
+/// band of touching alone**, which is the pair asked of here: past it the
+/// carriers of such a pair stand apart by more than the band, so a face that
 /// stays past it holds no point of the touch, and what the whole carriers
-/// leave undecided there says nothing of the two faces. A site or a cover
+/// leave undecided there says nothing of the two faces. Carriers farther
+/// from touching may cross at any distance from the site. A site or a cover
 /// that does not read is come to.
 #[expect(
     clippy::disallowed_methods,
