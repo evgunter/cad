@@ -371,7 +371,7 @@ pub mod departure_floor;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use profile::{Open, Profile, SketchPlane, Start};
+use profile::{Profile, SketchPlane, Start, start};
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{ProfileLoop, Section};
@@ -522,7 +522,7 @@ pub fn three_arc(centre: Point2<f64>, radius: f64, first: f64) -> ProfileLoop<f6
 /// the join refuses when another solid's wall lies on that line.
 pub fn rounded(w: f64, h: f64, r: f64) -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)
@@ -584,8 +584,8 @@ pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R 
         .install(run)
 }
 
-/// The sextic prism: seven square sections of DIFFERING scale at
-/// v-degree 6, which is outside the exact per-span rule window (> 5 per
+/// The quintic prism: six square sections of DIFFERING scale at
+/// v-degree 5, which is outside the exact per-span rule window (> 4 per
 /// direction), so its walls take the patch engine's COMPOSITE rounds
 /// and the round they stop at is an ε question.
 ///
@@ -596,7 +596,7 @@ pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R 
 /// are flat — a flat patch's second derivatives are zero, the
 /// composite's remainder vanishes and round 0 certifies at
 /// ring-rounding width whatever ε is.
-pub fn sextic_prism() -> Body<f64> {
+pub fn quintic_prism() -> Body<f64> {
     let s = 0.1;
     let sq = |k: f64| {
         quad([
@@ -607,13 +607,13 @@ pub fn sextic_prism() -> Body<f64> {
         ])
     };
     sweep::loft_body::<f64>(
-        &[1.0, 1.05, 1.15, 1.3, 1.5, 1.75, 2.05].map(sq),
-        &stacked(&[0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4], s),
+        &[sq(1.0), sq(1.05), sq(1.15), sq(1.3), sq(1.5), sq(1.75)],
+        &stacked(&[0.0, 0.4, 0.8, 1.2, 1.6, 2.0], s),
         &sweep::LoftMatch::InOrder,
-        6,
+        5,
         Tol::witness(),
     )
-    .expect("the sextic prism lofts")
+    .expect("the quintic prism lofts")
     .body
     .into_body()
 }

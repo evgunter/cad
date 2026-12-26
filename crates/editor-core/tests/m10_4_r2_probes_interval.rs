@@ -242,7 +242,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
         def: editor_core::VarDecl::Free(continuous(Dimension::Length, 2.0, None)),
     });
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([
             param("w", Dimension::Length),
             len(0.0),
@@ -358,7 +358,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
         slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
-    let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
+    let pin = r.against(bore, pin, &geom_core::RigidMotion::identity());
     let ev = eval(&r.doc);
     let refs = vec![cyl_wall(&ev, &r.doc, bore), cyl_wall(&ev, &r.doc, pin)];
     let m = r
@@ -414,7 +414,7 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
         slide: editor_core::straight(),
     });
     // `b` joins `a`'s space where it stands.
-    let b_at = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b_at = r.against(a, b, &geom_core::RigidMotion::identity());
     let refs = vec![
         SitedRef::new(a, fname(a, RoleSeg::Cap(CapEnd::End))),
         SitedRef::new(b_at, fname(b, RoleSeg::Cap(CapEnd::End))),
@@ -444,7 +444,7 @@ fn loft() -> (ProfileDoc, VarId) {
     });
     let section = |z: f64| {
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([
                 param("w", Dimension::Length),
                 len(0.0),

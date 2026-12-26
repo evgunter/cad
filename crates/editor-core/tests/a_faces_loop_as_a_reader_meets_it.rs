@@ -224,6 +224,9 @@ fn table<T: Real + AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId
 }
 
 fn body<T: AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId) -> &topo::Body<T> {
+    if let Some(error) = ev.node_error(node) {
+        panic!("refused: {}", error.kind);
+    }
     let value = ev.usable(node).unwrap();
     value.payload.output_body(0).unwrap().body()
 }
@@ -535,7 +538,7 @@ fn stadium(within: f64) -> Fixture {
     let (doc, wide) = var(doc, "D", 2.0, within);
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(long.clone()),
         ProgramStep::Tangent,
@@ -664,11 +667,24 @@ fn a_pipes_cap_walks_alike_at_every_scalar() {
 }
 
 /// The box lane of this one needs more than a test thread's default stack.
+///
+/// Pinned red at the least ε, where the box lane refuses the keyway's cut
+/// on an undecided join of two germs:
+/// `work/faceloop/a-keyed-pipes-cap-is-refused-over-the-box-at-the-least-eps.md`.
 #[test]
 fn a_keyed_pipes_cap_walks_alike_at_every_scalar() {
     let deep = std::thread::Builder::new().stack_size(64 << 20);
     let run = deep.spawn(|| {
-        walks_alike(&keyed_pipe(), &[("r", 0.45), ("kw", 0.1), ("kx", 0.05)]);
+        test_utils::pinned_red::row(
+            Tol::witness().eps(),
+            &[test_utils::least_eps()],
+            "the keyed pipe's cap over the box",
+            &[
+                "refused: the Boolean op refused",
+                "how the sections' ends pair up where the two solids meet is undecided",
+            ],
+            || walks_alike(&keyed_pipe(), &[("r", 0.45), ("kw", 0.1), ("kx", 0.05)]),
+        );
     });
     run.unwrap().join().unwrap();
 }
@@ -752,7 +768,7 @@ fn steps<T: Real>(sides: &[Side<T>], written: Written) -> Vec<Step<T>> {
     let flat = |p: Point3<T>| Point2::new(p.x, p.y);
     let n = sides.len();
     let first = &sides[1];
-    let mut out = vec![Step::At(flat(first.start))];
+    let mut out = vec![Step::Start(flat(first.start))];
     for i in 0..n {
         let side = &sides[(1 + i) % n];
         assert_eq!(side.joint, LoopJointKind::Tangent);

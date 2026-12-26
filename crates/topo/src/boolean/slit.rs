@@ -282,12 +282,16 @@ pub enum EdgeInFaceGap {
     /// An end of the edge lies on the face's loops more than once and
     /// which pass it leaves into is not read ([`pass_into`]), or the
     /// edge's faces go into the material of two faces it lies in, wholly
-    /// in one of them.
+    /// in one of them, or two partings at one edge left it on neither's
+    /// floor ([`floors`]).
     Shared,
     /// The edge lies in the face along part of its length and runs on
     /// past the face's boundary, and no record names a crossing of the
     /// two, or one names an edge of the boundary the edge meets other
-    /// than once ([`divide`]).
+    /// than once ([`divide`]). Or the edge crosses the boundary at the
+    /// middle of a piece, where no record names the crossing, and the
+    /// face holds the piece halfway from there to one of its ends
+    /// ([`holding`], which samples no other point).
     Unrecorded,
     /// A record names a crossing of the edge with an edge of the face's
     /// boundary whose meeting with it the curve-pair reader does not
@@ -387,7 +391,8 @@ impl EdgeInFaceGap {
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once and the pass it \
                  leaves into is not read, or the edge's \
-                 faces go into the material of two faces it lies in, wholly in one of them"
+                 faces go into the material of two faces it lies in, wholly in one of them, \
+                 or two faces are parted at the one edge"
             }
             Self::Tangent => {
                 "one of the edge's faces is tangent to the face along it, so each of the two \
@@ -747,7 +752,7 @@ where
     // the partings there build only where, all made, the two edges of
     // each bound two faces of its surface, which the face is divided into.
     for &(kept, minted, surface) in &curved {
-        let [a, b] = floors(body, [kept, minted], surface);
+        let [a, b] = floors(body, [kept, minted], surface)?;
         if a == b {
             return Err(BooleanError::EdgeInFace {
                 edge: kept,
@@ -786,7 +791,7 @@ where
     // only along the parting: the census does not read whether curved
     // faces of two pieces touch.
     for &(kept, minted, surface) in &curved {
-        let pieces = floors(body, [kept, minted], surface);
+        let pieces = floors(body, [kept, minted], surface)?;
         let [a, b] = pieces.map(|f| proven(&body.faces, f, EntityId::Face).shell);
         if a != b {
             return Err(BooleanError::EdgeInFace {
@@ -902,19 +907,30 @@ where
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
 /// beside its wall: the floor, or the piece of it a division left.
-fn floors<T: Decide, const N: usize>(
+///
+/// # Errors
+///
+/// [`EdgeInFaceGap::Shared`] where an edge bounds no face of `surface`:
+/// the pass made another parting at it, and its floor is on another's
+/// side.
+fn floors<T: Decide>(
     body: &Body<T>,
-    edges: [EdgeKey; N],
+    [kept, minted]: [EdgeKey; 2],
     surface: crate::geometry::SurfaceKey,
-) -> [FaceKey; N] {
-    edges.map(|e| {
-        let d = proven(&body.edges, e, EntityId::Edge);
-        [d.he_plus, d.he_minus]
+) -> Result<[FaceKey; 2], BooleanError> {
+    let floor = |edge| {
+        let d = proven(&body.edges, edge, EntityId::Edge);
+        let [plus, minus] = [d.he_plus, d.he_minus].map(|he| body.face_of_linked(he));
+        [plus, minus]
             .into_iter()
-            .filter_map(|he| body.face_of_half_edge(he))
-            .find(|&f| body.get_face(f).is_some_and(|d| d.surface == surface))
-            .unwrap_or_else(|| unreachable!("edge {e:?} of a parting bounds no face of its floor"))
-    })
+            .find(|&f| proven(&body.faces, f, EntityId::Face).surface == surface)
+            .ok_or(BooleanError::EdgeInFace {
+                edge,
+                face: plus,
+                gap: EdgeInFaceGap::Shared,
+            })
+    };
+    Ok([floor(kept)?, floor(minted)?])
 }
 
 /// **What decides line `edge` in `face`** ([`line_backing`]).
@@ -1935,9 +1951,16 @@ struct Names {
 /// cut it into pieces each wholly in `f` or wholly out of it. The edge
 /// lies in `f` where an edge-on-face record names the pair (its
 /// interior meets `f`'s, and a carrier on `f`'s surface meets it along
-/// a piece), or where `f` holds the midpoint of one of the pieces. It
+/// a piece), or where `f` holds the midpoint of one of the pieces. A
+/// piece whose midpoint lies on `f`'s boundary is asked again at its
+/// quarter points, and refuses where `f` holds one or one is not read. It
 /// is divided first unless both its ends lie on `f` and no record
 /// names a crossing.
+///
+/// Those points are a sample. A piece that crosses `f`'s boundary with no
+/// record naming the crossing can lie in `f` between them, and is then
+/// taken as out of `f`
+/// (`work/sectarms/an-edge-on-a-faces-boundary-at-three-sampled-points-is-taken-as-out-of-the-face.md`).
 ///
 /// Where whether the carrier lies on `f`'s surface is in band, the
 /// edge's faces are read against `f` first ([`walls_inside`]): the
@@ -1968,7 +1991,10 @@ struct Names {
 /// in `f`, in the same cases as an in-band midpoint; with
 /// [`EdgeInFaceGap::SplineFace`] or [`EdgeInFaceGap::CarrierUnread`]
 /// where an unread carrier's edge has both its faces going into `f`'s
-/// material. [`walls_inside`]'s refusals but `Crossed`, where it
+/// material; with [`EdgeInFaceGap::Unrecorded`], or the reading's own
+/// refusal, where a piece's midpoint lies on `f`'s boundary, `f` holds a
+/// quarter point of it or one is not read, and both the edge's faces go
+/// into `f`'s material. [`walls_inside`]'s refusals but `Crossed`, where it
 /// reads the faces.
 fn holding<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -2066,13 +2092,50 @@ fn holding<T: crate::props::AtRestPolicy>(
         .collect();
     // Whether the face holds the point is read here first, so the door's
     // margin in band is the operands' geometry.
-    let pieces = ends
-        .windows(2)
-        .map(|piece| carrier.eval(geom::mid_param(piece[0], piece[1])));
-    let read = |mid| piece_reading(body, f, mid, band, DoorInBand::Containment);
-    match pieces_hold(pieces, read) {
-        Ok(in_face) => Ok(in_face.then_some(held)),
-        Err(stop) => unplaced(stop.kept(unread)?),
+    let read = |t| piece_reading(body, f, carrier.eval(t), band, DoorInBand::Containment);
+    let mut on_boundary: Vec<T> = Vec::new();
+    let of_middle = |piece: &[T]| {
+        let reading = read(geom::mid_param(piece[0], piece[1]));
+        if matches!(reading, Ok(PieceRead::OnBoundary)) {
+            on_boundary.extend_from_slice(piece);
+        }
+        reading
+    };
+    match pieces_hold(ends.windows(2), of_middle) {
+        Ok(true) => return Ok(Some(held)),
+        Ok(false) => {}
+        Err(stop) => return unplaced(stop.kept(unread)?),
+    }
+    // A middle on `f`'s boundary does not say that the piece is out of
+    // `f`: the piece may cross the boundary there with no record naming
+    // the crossing. It is asked again halfway to each of its ends. One on
+    // the boundary at all three is taken to run along an edge of `f`: two
+    // edges on one locus, the census's to read
+    // (`CensusContact::EdgeEdgeOverlap`). Three points do not prove it: a
+    // boundary that touches the piece at just those reads the same.
+    let beside = on_boundary.chunks_exact(2).flat_map(|piece| {
+        let middle = geom::mid_param(piece[0], piece[1]);
+        [piece[0], piece[1]].map(|end| geom::mid_param(end, middle))
+    });
+    let refusal = match pieces_hold(beside, read) {
+        Ok(false) => return Ok(None),
+        Ok(true) => BooleanError::EdgeInFace {
+            edge: e,
+            face: f,
+            gap: EdgeInFaceGap::Unrecorded,
+        },
+        Err(stop) => stop.kept(unread)?,
+    };
+    // As for a carrier not placed on the surface: it matters only where
+    // both the edge's faces go into `f`'s material.
+    match walls_inside(body, e, f, band) {
+        Ok(Some(_)) => Err(refusal),
+        Ok(None)
+        | Err(BooleanError::EdgeInFace {
+            gap: EdgeInFaceGap::Crossed,
+            ..
+        }) => Ok(None),
+        Err(read) => Err(read),
     }
 }
 
@@ -2096,7 +2159,7 @@ fn pieces_hold<P>(
         pieces,
         |p| match read(p) {
             Ok(PieceRead::In) => Ok(true),
-            Ok(PieceRead::NotIn) => Ok(false),
+            Ok(PieceRead::NotIn | PieceRead::OnBoundary) => Ok(false),
             Ok(PieceRead::Unread(why)) => Err(PieceUnread::Door(why)),
             Err(read) => Err(PieceUnread::Read(read)),
         },
@@ -4532,6 +4595,131 @@ mod unread_piece {
     }
 }
 
+/// **[`holding`] of an edge whose middle lies on the face's boundary**:
+/// the ridge of a wedge along `y` = 0 from `x` = 0 to 4, in the plane of a
+/// prism's top, whose outline passes the ridge's middle.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod middle_on_the_boundary {
+    use super::{BooleanError, EdgeInFaceGap, Held, Names, holding};
+    use crate::test_support_fixtures::{
+        FaceGeometry, describe_as_intersections, prism_ops, prism_z,
+    };
+    use geom_core::{Band, Point3, Tol};
+
+    /// A wedge whose two faces go down from its ridge, into the prism.
+    const DOWN: [(f64, f64); 3] = [(-0.2, 0.5), (0.2, 0.5), (0.0, 1.0)];
+    /// A wedge whose two faces go up from it, away from the prism.
+    const UP: [(f64, f64); 3] = [(0.0, 1.0), (0.2, 1.5), (-0.2, 1.5)];
+
+    /// [`holding`] of `wedge`'s ridge in the top of the prism over
+    /// `outline`, the ridge's ends named and no record of a touch given.
+    fn read(outline: &[(f64, f64)], wedge: &[(f64, f64); 3]) -> Result<Option<Held>, BooleanError> {
+        let tol = Tol::witness();
+        let prism = prism_z::<f64>(outline, 0.0, 1.0, tol);
+        let (mut body, top) = (prism.body, prism.top_face);
+        let before: Vec<_> = body.edges().map(|(e, _)| e).collect();
+        prism_ops(
+            &mut body,
+            wedge,
+            (0.0, 4.0),
+            |y, z, x| Point3::new(x, y, z),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        let ridge = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|e| !before.contains(e))
+            .find(|&e| {
+                let (a, b) = crate::query::edge_ends(&body, e);
+                [a, b].into_iter().all(|v| {
+                    let p = crate::readback::vertex_point(&body, v).unwrap();
+                    p.y == 0.0 && p.z == 1.0
+                })
+            })
+            .expect("the wedge has a ridge");
+        holding(
+            &body,
+            &[],
+            ridge,
+            top,
+            Names {
+                ends: true,
+                record: false,
+            },
+            Band::linear(tol).unwrap(),
+        )
+    }
+
+    /// The outline's corner touches the ridge's middle from beside it, or
+    /// its side runs along the whole ridge: the edge lies in no interior.
+    ///
+    /// Red where a middle on the boundary refuses by itself.
+    #[test]
+    fn an_edge_outside_the_face_or_along_its_boundary_does_not_lie_in_it() {
+        for (what, outline) in [
+            ("a corner", &[(2.0, 0.0), (4.0, 1.0), (0.0, 1.0)][..]),
+            (
+                "a side",
+                &[(-1.0, 0.0), (5.0, 0.0), (5.0, 1.0), (-1.0, 1.0)],
+            ),
+        ] {
+            let got = read(outline, &DOWN);
+            assert!(matches!(got, Ok(None)), "{what}: {got:?}");
+        }
+    }
+
+    /// The tip of a notch in the outline touches the ridge's middle, and
+    /// the face holds the ridge to either side of it. It refuses where the
+    /// wedge goes into the prism, and is passed over where it does not.
+    ///
+    /// Red where a middle on the boundary is taken for one outside.
+    #[test]
+    fn an_edge_the_face_holds_on_both_sides_of_its_middle_refuses() {
+        let notched = [
+            (-1.0, -1.0),
+            (5.0, -1.0),
+            (5.0, 1.0),
+            (3.0, 1.0),
+            (2.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let got = read(&notched, &DOWN);
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::EdgeInFace {
+                    gap: EdgeInFaceGap::Unrecorded,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+        let clear = read(&notched, &UP);
+        assert!(matches!(clear, Ok(None)), "faces going out: {clear:?}");
+    }
+
+    /// The outline's side crosses the ridge at its middle so nearly along
+    /// it that the quarter points are in band: that escalates.
+    ///
+    /// Red where a quarter point in band is taken for one outside.
+    #[test]
+    fn a_quarter_point_in_band_refuses() {
+        let lean = 5.0 * Tol::witness().eps();
+        let outline = [
+            (-1.0, -3.0 * lean),
+            (5.0, 3.0 * lean),
+            (5.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let got = read(&outline, &DOWN);
+        assert!(matches!(got, Err(BooleanError::Escalated(..))), "{got:?}");
+    }
+}
+
 /// **A marched edge reads off a surface only where it crosses it**: a
 /// plane tilted against the ring torus `(2, 0.5)` cuts two loops round the
 /// tube, each marched to a periodic cubic. Half of one, on its clamped
@@ -5977,13 +6165,13 @@ mod curved_carrier_rows {
         let sliver = 1.0 - 0.5 * (band().zero() + band().escalate());
         assert!(
             matches!(mint(sliver), Err(geom::SpiricInvalid::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.erased())),
+                if d.predicate == geom::SpiricSite::MintTwoOvals.erased()),
             "in the sliver the mint escalates on its own row: {:?}",
             mint(sliver)
         );
         assert!(
             matches!(section(sliver, 0.0), Err(geom_brep::SectionError::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.erased())),
+                if d.predicate == geom::SpiricSite::PlaneTorusTwoOvals.erased()),
             "in the sliver the section escalates on its own row: {:?}",
             section(sliver, 0.0)
         );
@@ -6368,7 +6556,7 @@ mod piece_rung_rows {
                 geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             )

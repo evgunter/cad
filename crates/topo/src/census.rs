@@ -3633,7 +3633,8 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
         OneCarrier::Distinct | OneCarrier::Unread(_) => return None,
     }
     // A point touch on the point lane's own carriers ([`point::face_face`]):
-    // a sphere and a plane, or two spheres. A sphere against any other
+    // a sphere and a plane, two spheres, or a spline wall on a plane
+    // (below). A sphere against any other
     // carrier is the locus lane's, whose coaxial circle this reading has
     // no contact for: only a line is one.
     let kind = |f: FaceKey| body.face(f).and_then(|d| Some(d.surface().ok()?.kind()));
@@ -3646,6 +3647,9 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
             return Some(PairContact::Point);
         }
         _ => {}
+    }
+    if point::wall_on_plane(body, fx, fy, band).is_some() {
+        return Some(PairContact::Point);
     }
     match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
         Ok(crate::boolean::RestTangent::Locus {
@@ -3834,7 +3838,7 @@ fn edges_overlap<T: geom::StoresFoot>(
             margin: MarginDiag::INVALID,
             terminal_sliver: false,
             band,
-            predicate: Some(CensusRead::EdgesShareRun.erased()),
+            predicate: CensusRead::EdgesShareRun.erased(),
         }))
     };
     k_stats::unlogged_but_escalations("F54", read, Result::is_err)
@@ -11274,7 +11278,7 @@ const fn meets_sign(meet: bool) -> Sign {
 /// ([`AreaUnread::Deduced`]).
 fn area_deduced(refusal: &ChartRegionError) -> bool {
     matches!(refusal, ChartRegionError::Escalated(diag)
-        if diag.predicate == Some(ChartRegionRead::Area.erased())
+        if diag.predicate == ChartRegionRead::Area.erased()
             && diag.margin.rejected_sign().is_some())
 }
 
@@ -12470,7 +12474,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
     errors
         .iter()
         .filter_map(|e| match e {
-            ValidationError::CensusEscalated { cause, .. } => cause.predicate,
+            ValidationError::CensusEscalated { cause, .. } => Some(cause.predicate),
             _ => None,
         })
         .collect()
@@ -17056,7 +17060,8 @@ enum Reading {
 ///
 /// - **One carrier, or two planes**: the patch doors ([`confirm_patch`]),
 ///   whose carrier door contradicts two distinct planes.
-/// - **A sphere and a plane, or two spheres**: their point touch
+/// - **A sphere and a plane, two spheres, or a spline wall and a plane
+///   it stands on at one point**: their point touch
 ///   ([`point::face_face`]).
 /// - **Two other carriers**: the closed-form tangent line they derive
 ///   and both faces' extents along it
@@ -20167,7 +20172,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         }
     }
@@ -20676,7 +20681,7 @@ mod tests {
                 diag: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             }),
@@ -22362,7 +22367,7 @@ mod tests {
                 assert!(met.is_none(), "{what}");
                 assert_eq!(
                     cause.predicate,
-                    Some(geom_brep::curve_pair::EdgePairPose::Offset.erased()),
+                    geom_brep::curve_pair::EdgePairPose::Offset.erased(),
                     "{what}"
                 );
                 assert!(
@@ -22377,10 +22382,7 @@ mod tests {
                     .iter()
                     .map(|e| match e {
                         ValidationError::CensusEscalated { cause, .. } => {
-                            format!(
-                                "escalated {}",
-                                cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-                            )
+                            format!("escalated {}", cause.predicate)
                         }
                         ValidationError::UnrecordedContact { contact, .. } => match contact {
                             CensusContact::EdgeEdgeCross { side: None, .. } => {
@@ -22469,10 +22471,7 @@ mod tests {
         let Err(ContainError::Escalated { diag, .. }) = read.clone() else {
             panic!("the band's own parting: {read:?}");
         };
-        assert_eq!(
-            diag.predicate,
-            Some(geom_brep::SpanRead::EndStraddle.erased())
-        );
+        assert_eq!(diag.predicate, geom_brep::SpanRead::EndStraddle.erased());
         let mut errors = PairFindings::stand_in();
         assert_eq!(read_containment(cap, read, &mut errors), None);
         let null = EntityId::Face(FaceKey::default());
@@ -24218,7 +24217,7 @@ mod tests {
             let ValidationError::CensusEscalated { cause, .. } = e else {
                 panic!("a non-escalation on separated cubes: {e:?}");
             };
-            predicates.insert(cause.predicate.expect("a named predicate"));
+            predicates.insert(cause.predicate);
         }
         assert!(
             !predicates.iter().any(|&p| matches!(
@@ -28048,7 +28047,7 @@ mod two_carrier_records {
                 matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause, .. }]
-                        if cause.predicate == Some(PointTouchRead::Kappa.erased())
+                        if cause.predicate == PointTouchRead::Kappa.erased()
                 ),
                 "phi {phi:e}: {errors:?}"
             );
@@ -31176,10 +31175,9 @@ mod same_solid_tangent_lines {
                     subject: CensusSubject::FacePair(x, y),
                     cause: CensusUnsupportedCause::ContactLane(r),
                 } if pair(*x, *y) => Some(format!("unsupported {r:?}")),
-                ValidationError::CensusEscalated { cause, .. } => Some(format!(
-                    "escalated {}",
-                    cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-                )),
+                ValidationError::CensusEscalated { cause, .. } => {
+                    Some(format!("escalated {}", cause.predicate))
+                }
                 _ => None,
             })
             .collect();
@@ -32066,6 +32064,78 @@ pub(crate) mod arc_interiors {
                     let read = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
                     assert_eq!(read, Ok(false), "a touch at {angle}, {z}ε, side {side}");
                 }
+            }
+        }
+    }
+
+    /// **An arc's midpoint by the touch of a slanted ellipse answers as the
+    /// touch**: a unit arc, and a small ellipse that kisses it from outside at
+    /// the ellipse's angle `at`, the arc's middle `off` the touch along it.
+    /// The faces share nothing, in both orders. The feet on the arc of the
+    /// ellipse's own places leave the middle out of the touch's arc, so red
+    /// where the arc's part is read off the ellipse's.
+    #[test]
+    fn an_arcs_midpoint_by_a_slanted_ellipse_answers_as_the_touch() {
+        let (c, n, u, v) = frame();
+        let eps = Tol::witness().eps();
+        let size = geom_core::Size::fixture;
+        for (a, b, at, off) in [
+            (3036.6, 101.9, 0.0312_f64, 2.888),
+            (558.0, 26.4, 2.8055, -17.476),
+            (199.6, 18.6, 0.4078, 11.719),
+        ] {
+            let (a, b) = (a * eps, b * eps);
+            // The ellipse's outward normal at `at` is turned to `-v`, and its
+            // tangent to `u`.
+            let (sin, cos) = at.sin_cos();
+            let along = Vec3::new(a * cos, b * sin, 0.0);
+            let normal = Vec3::new(cos / a, sin / b, 0.0).normalize();
+            let major = -v * normal.x - u * normal.y;
+            let center = c + v - (major * along.x + n.cross(major) * along.y);
+            let ellipse = Curve3::ellipse(center, n, size(a), size(b), major).unwrap();
+            let middle = 0.5 * PI + off * eps;
+            let mut body = Body::<f64>::new();
+            let fa = add_piece(&mut body, c, 1.0, (middle - 1.2, middle + 1.2));
+            // Cut evenly about the touch, so that no place that is read
+            // stands in the band's gap.
+            let fb = add_piece_on(&mut body, ellipse, None, (at - 1.9, at + 1.9));
+            let geo = snapshot(&body);
+            for (x, y) in [(fa, fb), (fb, fa)] {
+                let read = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                assert_eq!(read, Ok(false), "a touch at {at}, the middle {off}ε off");
+            }
+        }
+    }
+
+    /// **A touch that the pose finds twice answers as the touch**: a needle
+    /// `28ε` wide kissed from outside by a small round piece near its tip, the
+    /// round one's middle `26ε` from the touch. The needle's far flank reads as
+    /// a second touch within the same stretch of the band. The faces share
+    /// nothing, in both orders. Red where the arc is handed on with its end at
+    /// that second one, in the band.
+    #[test]
+    fn an_arcs_midpoint_by_a_needle_answers_as_the_touch() {
+        let (c, n, u, v) = frame();
+        let eps = Tol::witness().eps();
+        let size = geom_core::Size::fixture;
+        let (a, b, r) = (9.3786e6 * eps, 27.722 * eps, 1984.6 * eps);
+        let at = -0.014256_f64;
+        // The needle's outward normal at `at` is turned to `-v`.
+        let (sin, cos) = at.sin_cos();
+        let along = Vec3::new(a * cos, b * sin, 0.0);
+        let normal = Vec3::new(cos / a, sin / b, 0.0).normalize();
+        let major = -v * normal.x - u * normal.y;
+        let center = c - (major * along.x + n.cross(major) * along.y);
+        let needle = Curve3::ellipse(center, n, size(a), size(b), major).unwrap();
+        for off in [-25.96, 25.96] {
+            let middle = 0.5 * PI + off * eps / r;
+            let mut body = Body::<f64>::new();
+            let fa = add_piece(&mut body, c - v * r, r, (middle - 1.2, middle + 1.2));
+            let fb = add_piece_on(&mut body, needle.clone(), None, (at - 1.2, at + 1.2));
+            let geo = snapshot(&body);
+            for (x, y) in [(fa, fb), (fb, fa)] {
+                let read = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                assert_eq!(read, Ok(false), "the middle {off}ε off");
             }
         }
     }

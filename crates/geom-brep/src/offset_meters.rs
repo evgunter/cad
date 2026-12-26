@@ -1361,7 +1361,7 @@ fn chart_key(net: &geom::surfaces::NurbsSurface<Interval>) -> Vec<u64> {
         net.control()
             .iter()
             .flat_map(|p| [p.x, p.y, p.z])
-            .chain(net.weights().iter().copied())
+            .chain(net.held_weights().iter().copied())
             .flat_map(ends),
     );
     key
@@ -1745,7 +1745,7 @@ mod tests {
             source: Indeterminate {
                 margin,
                 band: band(),
-                predicate: Some(meter.erased()),
+                predicate: meter.erased(),
                 terminal_sliver: false,
             },
         }
@@ -2362,7 +2362,7 @@ mod tests {
             member.knot_values_u().clone(),
             member.knot_values_v().clone(),
             control,
-            member.weights().to_vec(),
+            member.held_weights().to_vec(),
         )
         .unwrap();
         for resolution in CellResolution::LADDER {
@@ -2449,8 +2449,7 @@ mod tests {
     /// far corner: the cell at the near corner is cut once for both, and is
     /// what it reads alone; the cell at the far corner is cut for each. An
     /// entry of a chart of 64 spans weighs what one of 8 does. Red where the
-    /// key holds the whole chart, where it leaves the control points, the
-    /// knots or the splits out, and where a cell reads past its window.
+    /// key holds the whole chart, and where it leaves out the splits.
     #[test]
     fn a_span_cell_is_held_by_the_window_it_reads() {
         let kv = |spans: usize| {
@@ -2497,8 +2496,6 @@ mod tests {
         let cells = SpanCells::of(&net).unwrap();
         let near = cells.cells()[0].0;
         span_cell_cells(&cells, CellResolution::Eighths, near);
-        // The next span along has the near one's controls moved, and knots
-        // that its end does not repeat.
         span_cell_cells(&cells, quarters, cells.cells()[1].0);
         assert_eq!(misses() - before, 5, "another cut, another cell");
         let weight = |spans: usize| {
@@ -2509,6 +2506,65 @@ mod tests {
             crate::memo::weight(&SPAN_CELL_CELLS)
         };
         assert_eq!(weight(8), weight(64));
+    }
+
+    /// **Each number a span cell reads is in its key**: the near cell of a
+    /// chart of four spans a way is cut again where one number of its window
+    /// has moved by a rounding (a control point's coordinate, a weight, a
+    /// knot of either axis), and is held where one past its window has. Red
+    /// where the key leaves one out, and the cell of another chart answers.
+    #[test]
+    fn each_number_a_span_cell_reads_is_in_its_key() {
+        let near_cell_misses = |moved: Option<(usize, usize)>| {
+            let up = |x: f64, what, at| {
+                if moved == Some((what, at)) {
+                    x.next_up()
+                } else {
+                    x
+                }
+            };
+            let kv = |axis: usize| {
+                let inner = (1..4).map(|k| up(k as f64 / 4.0, axis, k));
+                let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+                geom_core::spline::KnotVector::clamped(knots, 2).unwrap()
+            };
+            let point = |k: usize| {
+                let (u, v) = ((k / 6) as f64, (k % 6) as f64);
+                geom_core::Point3::new(u, v, up(1.0 + u * u - v, 2, k))
+            };
+            // Not one constant, so that each is read as it stands.
+            let weight = |k: usize| up(1.0 + 0.01 * (k % 5) as f64, 3, k);
+            let net = geom::surfaces::NurbsSurface::new(
+                kv(0),
+                kv(1),
+                (0..36).map(point).collect(),
+                (0..36).map(weight).collect(),
+            )
+            .unwrap()
+            .included();
+            let cells = SpanCells::of(&net).unwrap();
+            let before = crate::memo::counts(&SPAN_CELL_CELLS).1;
+            span_cell_cells(&cells, CellResolution::Quarters, cells.cells()[0].0);
+            crate::memo::counts(&SPAN_CELL_CELLS).1 - before
+        };
+        crate::memo::clear(&SPAN_CELL_CELLS);
+        assert_eq!((near_cell_misses(None), near_cell_misses(None)), (1, 0));
+        // What moved, and where: a knot of `u` or `v`, a control, a weight.
+        for read in [
+            (0, 1),
+            (0, 2),
+            (1, 1),
+            (1, 2),
+            (2, 0),
+            (2, 14),
+            (3, 1),
+            (3, 8),
+        ] {
+            assert_eq!(near_cell_misses(Some(read)), 1, "{read:?} moved");
+        }
+        for past in [(2, 3), (2, 35), (3, 35)] {
+            assert_eq!(near_cell_misses(Some(past)), 0, "{past:?} moved");
+        }
     }
 
     /// **A held chart weighs its cells, and its weights are in its key**:
@@ -2577,7 +2633,7 @@ mod tests {
             still
                 .map(|p| geom_core::Point3::new(moves(p.x), moves(p.y), moves(p.z)))
                 .to_vec(),
-            shell.weights().to_vec(),
+            shell.held_weights().to_vec(),
         )
         .unwrap();
         let cells = ChartArmCells::at_own_count(&moving).unwrap();

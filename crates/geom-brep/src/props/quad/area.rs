@@ -3,19 +3,16 @@
 //! with its certified chord-perimeter lower bound
 //! ([`boundary_chord_perimeter_lo`]).
 
-use geom_core::Band;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::ParamRange;
 
-use super::cells::{
-    HULL_BLOCKS_PER_SPAN, block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts,
-};
-use super::net::{PatchRect, RVec3, norm, range_spans, widen};
+use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
+use super::net::{PatchRect, RVec3, norm, widen};
 use crate::props::bracket::{lo_or_refuse, pt};
 
-/// Cells per knot span, per axis, of BOTH rectangle lanes' area pass at
-/// its whole count ([`area_at_share`]). The shared [`area_midpoint_taylor`] rule is
+/// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
+/// ([`knot_aligned_cuts`]). The shared [`area_midpoint_taylor`] rule is
 /// O(h), so the resolution sets the area's honest width directly.
 // work-bound: unspendable — every cell is read, and how wide the area is turns on how many
 pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
@@ -431,76 +428,8 @@ pub(super) struct AreaCell {
     pub(super) g_hull: Interval,
 }
 
-/// **The share's area is enough**: `area`, a face's enclosure read at a
-/// share of its cells (the trimmed lane's, a chord's share of the `u`
-/// cells; the rectangle lanes', a knot span's, [`area_at_share`]), is the
-/// answer the whole count's would be used for. The area is read for two
-/// things, and the share settles only where it gives both:
-///
-/// - the extent gate's own decision ([`face_extent`](super::run::face_extent)),
-///   steered by here and not asked: the face's mean width, its low end over
-///   the perimeter, clears the band's escalation threshold. An area this
-///   passes the gate accepts; any other is read at the whole count, so no
-///   face is refused for the share. It is a choice of what to read, so it
-///   records no verdict: a face that measures records the gate's one, on the
-///   area it answers with;
-/// - the convergence meter's lever, the area's middle
-///   ([`mean_boundary_displacement`](super::run::mean_boundary_displacement)):
-///   the share settles only where `hi ≤ 3·lo`, so its middle is within a
-///   factor 2 of the true area (`lo ≤ A ≤ hi`), and the meter reads the
-///   resolution within that factor. The whole count makes no such
-///   promise of its own; the factor bounds what the share may move it.
-///
-/// A share that misses either is read again at the whole count. A (2, 1)
-/// rational chart with weights 1 : 7 : 1 along `u`, trimmed above `v = 0.3`,
-/// misses at the share and settles at 64 a chord.
-pub(super) fn area_settled(area: Interval, perimeter: f64, band: Band) -> bool {
-    lever_met(area) && lo_or_refuse(area) > band.escalate() * perimeter
-}
-
-/// **Whether `area` is narrow enough for the one decision it serves**,
-/// the convergence meter's lever: `hi ≤ 3·lo` puts its middle within a
-/// factor 2 of the true area ([`area_settled`]). A refused enclosure is
-/// not.
-pub(super) fn lever_met(area: Interval) -> bool {
-    certified_hi(area) <= 3.0 * lo_or_refuse(area)
-}
-
-/// **A rectangle's area at each knot span's share of the cells**, and at
-/// the whole count where that does not settle ([`area_settled`]). `pass`
-/// reads the area at so many cells a span along each axis.
-///
-/// The pad of [`area_midpoint_taylor`] is the cell's size times the
-/// integrand's rate, so [`AREA_CELLS_PER_SPAN`] cells across the RECTANGLE
-/// narrow it as they do on a patch of one span, however many spans they lie
-/// in. The share is therefore the count over the spans the rectangle meets
-/// along the axis, and at least the hull blocks', whose edges the cells are
-/// cut on. A wall of many spans is read at that many cells a span, where the
-/// whole count on each would cost the square of it.
-pub(super) fn area_at_share<E>(
-    rect: PatchRect,
-    knots: (&[f64], &[f64]),
-    (perimeter, band): (f64, Band),
-    pass: impl Fn((usize, usize)) -> Result<Interval, E>,
-) -> Result<Interval, E> {
-    let (u0, u1, v0, v1) = rect.corners();
-    let share = |knots: &[f64], lo: f64, hi: f64| {
-        let spans = range_spans(knots, lo, hi).len().max(1);
-        // Whole hull blocks, so the cells of a span are one size.
-        let blocks = AREA_CELLS_PER_SPAN.div_ceil(HULL_BLOCKS_PER_SPAN * spans);
-        blocks * HULL_BLOCKS_PER_SPAN
-    };
-    let whole = (AREA_CELLS_PER_SPAN, AREA_CELLS_PER_SPAN);
-    let shares = (share(knots.0, u0, u1), share(knots.1, v0, v1));
-    let area = pass(shares)?;
-    if shares == whole || area_settled(area, perimeter, band) {
-        return Ok(area);
-    }
-    pass(whole)
-}
-
-/// **The area rule both patch lanes use**: a composite midpoint
-/// rule, `n` cells a knot span along each axis, with a first-order Taylor (Lipschitz) pad,
+/// **The area rule both patch lanes use**: a fixed-resolution composite
+/// midpoint rule with a first-order Taylor (Lipschitz) pad,
 ///
 /// ```text
 /// ∫∫_cell g ∈ A_cell·( g(m) ± [ (h_u/2)·G_u + (h_v/2)·G_v ] ),
@@ -536,14 +465,14 @@ pub(super) fn area_at_share<E>(
 /// gate) — `boundary_defect` pads it directly.
 pub(super) fn area_midpoint_taylor<E>(
     rect: PatchRect,
-    n: (usize, usize),
+    n: usize,
     boundary_defect: f64,
     knots: (&[f64], &[f64]),
     mut cell: impl FnMut(AreaBox) -> Result<AreaCell, E>,
 ) -> Result<Interval, E> {
     let (u0, u1, v0, v1) = rect.corners();
-    let cuts_u = block_aligned_cuts(u0, u1, n.0, knots.0);
-    let cuts_v = block_aligned_cuts(v0, v1, n.1, knots.1);
+    let cuts_u = block_aligned_cuts(u0, u1, n, knots.0);
+    let cuts_v = block_aligned_cuts(v0, v1, n, knots.1);
     let mut acc = Interval::zero();
     for iu in 0..cuts_u.len() - 1 {
         let (c_ulo, c_uhi) = (cuts_u[iu], cuts_u[iu + 1]);
