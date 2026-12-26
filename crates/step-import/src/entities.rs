@@ -3861,7 +3861,8 @@ fn count_walks(
             .iter()
             .fold(0_usize, |sum, &item| sum.saturating_add(copied.sizes[item]));
         let made = walk.paths.saturating_mul(size);
-        let above = walk.steps.saturating_mul(mine.len());
+        // The paths are walked once though nothing is copied along them.
+        let above = walk.steps.saturating_mul(mine.len().max(1));
         for (work, cost) in [(&mut copies, made), (&mut steps, above)] {
             if !work.admits(cost) {
                 return Err(StepImportError::AssemblySpent {
