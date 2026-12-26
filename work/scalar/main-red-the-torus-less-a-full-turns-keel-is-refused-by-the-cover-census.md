@@ -2,8 +2,10 @@
 id: main-red-the-torus-less-a-full-turns-keel-is-refused-by-the-cover-census
 kind: issue
 title: Main red: the torus less a full turn's keel is refused, its cover unresolved (sweep slow set)
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
+pr: 11325
 priority: P1
 cost: M
 ---
