@@ -8998,7 +8998,6 @@ mod spline_corner {
                 CornerVerdict::Unsupported { .. } => name == "touch",
                 _ => false,
             };
-            let in_band = |d: &geom_core::Indeterminate| d.predicate == Some(read.erased());
             assert!(
                 matches!(corner(true), Ok(Err(verdict)) if reads(&verdict)),
                 "{name}: a derived section passes it over: {:?}",
