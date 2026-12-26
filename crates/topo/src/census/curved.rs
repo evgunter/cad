@@ -804,11 +804,10 @@ const STRETCHES: i32 = 128;
 ///   ends and that middle can stand off by, `own`'s part is the other one,
 ///   and the way is turned about.
 ///
-/// A run with a place that `own` does not have went the other way, or came
-/// past `own`'s stop first. It did not come past where it has no place at the
-/// stop, or where the way it had gone by then is shorter than the stop is far,
-/// by more than the `4z` that the two and both ends can stand off by. Then
-/// it does not go on along `own`: it stops.
+/// A place that one of the two does not have says nothing. Where every end
+/// of each is read on the other, and at two places it is there, one end
+/// past `P` is on both: what goes on along `own` stops at the run's far end
+/// or at `own`'s, and so does what goes the other way.
 ///
 /// # Errors
 ///
@@ -824,7 +823,6 @@ fn runs_ahead<T: geom::StoresFoot>(
     use geom_core::k_stats::{Ended, Unanswered, param_order, read_in_turn};
     use geom_core::structure_ascends;
     /// A place, by its parameter on the carrier that it is a point of.
-    #[derive(Clone, Copy)]
     enum At<T> {
         Run(T),
         Own(T),
@@ -837,58 +835,38 @@ fn runs_ahead<T: geom::StoresFoot>(
         SpanEnd::Start => (first, last),
         SpanEnd::Stop => (last, first),
     };
-    let zero = band.zero_width().at::<T>();
-    let times = |x: T, n: f64| x * T::from_f64(n);
+    let zeros = |n| band.zero_width().at::<T>() * T::integer(n);
     let on_run = (1..STRETCHES).rev().map(|k| {
-        let to = from + times(far - from, 0.75_f64.powi(k));
+        let to = from + (far - from) * T::lit(geom_core::lit!(0.75)).powi(k);
         (At::Run(to), run.carrier().eval(to))
     });
     let places = (on_run.chain([(At::Run(far), other)]))
         .chain(own.ends().map(|(at, q)| (At::Own(at), q)))
-        .filter(|&(_, q)| structure_ascends(times(zero, 2.0), (q - p).norm()));
-    // The place on both, and `None` where one of the two does not have it.
-    let on_both = |at: At<T>, q| {
-        Ok::<_, AttemptEnd>(match at {
+        .filter(|&(_, q)| structure_ascends(zeros(2), (q - p).norm()));
+    // Whether `own` has the place past `t`, where the place tells it.
+    let tells = |at, q| -> Result<Sign, AttemptEnd> {
+        let both = match at {
             At::Run(to) => contact_of(own, q, band)?.map(|hit| (to, own.at(hit))),
             At::Own(there) => contact_of(run, q, band)?.map(|hit| (run.at(hit), there)),
-        })
-    };
-    // Whether a run that has gone `ran` the way `own` goes may be past `own`'s stop.
-    let may_pass = |ran: T| {
-        own.ends().last().is_some_and(|(_, stop)| {
-            !structure_ascends(ran + times(zero, 4.0), (stop - p).norm())
-                && !matches!(contact_of(run, stop, band), Ok(None))
-        })
-    };
-    let read = read_in_turn(LoopTurnRead::Along, places, |(at, q)| {
-        let ended = |ending| Ok::<_, core::convert::Infallible>(Err(Ended { ending, report: () }));
-        let (to, there) = match on_both(at, q) {
-            Ok(Some(both)) => both,
-            Ok(None) => {
-                return match at {
-                    At::Run(to) if !may_pass(length_hi(run.carrier(), from, to)) => {
-                        Ok(Ok(Sign::Negative))
-                    }
-                    _ => ended(AttemptEnd::Unread),
-                };
-            }
-            Err(ending) => return ended(ending),
         };
-        let way = match param_order(LoopTurnRead::Along, there, t) {
-            Ok(way) => way,
-            Err(open) => return ended(open.into()),
-        };
+        let (to, there) = both.ok_or(AttemptEnd::Unread)?;
+        let way = param_order(LoopTurnRead::Along, there, t)?;
         let ran = length_hi(run.carrier(), from, to);
-        let both = ran + length_hi(own.carrier(), t, there);
-        if structure_ascends(both, times((q - p).norm(), 3.0)) {
-            return Ok(Ok(way));
+        let parts = ran + length_hi(own.carrier(), t, there);
+        if structure_ascends(parts, (q - p).norm() * T::integer(3)) {
+            return Ok(way);
         }
         let middle = own.carrier().eval(geom::mid_param(t, there));
         let by_it = (middle - p).norm() + (middle - q).norm();
-        if structure_ascends(ran + times(zero, 6.0), by_it) {
-            return Ok(Ok(way.flip()));
+        if structure_ascends(ran + zeros(6), by_it) {
+            return Ok(way.flip());
         }
-        ended(AttemptEnd::Unsettled)
+        Err(AttemptEnd::Unsettled)
+    };
+    let read = read_in_turn(LoopTurnRead::Along, places, |(at, q)| {
+        Ok::<_, core::convert::Infallible>(
+            tells(at, q).map_err(|ending| Ended { ending, report: () }),
+        )
     });
     let Ok(read) = read;
     match read {
@@ -1546,8 +1524,8 @@ mod cover_rows {
     /// and so does a long one beside an edge little longer than the band: on a
     /// line and on a circle, whichever way each runs. Red where a place is
     /// asked to stand farther off than what the two feet can shift, where the
-    /// ends of the edge are no places, and where a run that goes on past the
-    /// edge's stop is read as going the other way.
+    /// ends of the edge are no places, and where a place that the edge does not
+    /// have is read as the other way.
     #[test]
     fn a_run_little_longer_than_the_band_tells_its_way() {
         let wide = band().escalate();
@@ -1577,16 +1555,17 @@ mod cover_rows {
         }
     }
 
-    /// **Two parts of one circle that bend too much to be told apart are
-    /// left undecided, and never turned about**: a circle 2 ε in radius
-    /// beside one of 1.1 ε. Red where the way round by the middle of the
-    /// edge's part is not given what the two stand apart by.
+    /// **A half turn beside a whole one that is little wider is never read as
+    /// the other way round**: circles 4.1 and 5.05 ε in radius, too bent for
+    /// the two parts to be told for one. Red where the way round by the middle
+    /// of the edge's part is not given what the two stand apart by.
     #[test]
-    fn a_way_round_a_circle_of_two_eps_is_never_turned_about() {
+    fn a_half_turn_inside_a_wider_circle_is_not_turned_about() {
         let eps = Tol::witness().eps();
-        let (own, run) = (round(2.0 * eps), round(1.1 * eps));
-        for stop in [2.2, 2.6, 3.0, 3.4] {
-            let (own, run) = (Span::new(&own, (0.0, 5.0)), Span::new(&run, (0.0, stop)));
+        let (own, run) = (round(5.05 * eps), round(4.1 * eps));
+        for stop in [2.9, 3.0, 3.1] {
+            let own = Span::new(&own, (0.0, core::f64::consts::TAU));
+            let run = Span::new(&run, (0.0, stop));
             let read = super::runs_ahead((&own, 0.0), (&run, super::SpanEnd::Start), band());
             assert_ne!(read, Ok(false), "to {stop}");
         }

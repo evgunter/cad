@@ -158,7 +158,6 @@ at_each_scalar! {
     a_slit_parts_from_itself_by_less_than_a_movement => parts_f64, parts_interval, parts_dual;
     a_slit_on_an_ellipse_is_the_gates => ellipse_slit_f64, ellipse_slit_interval, ellipse_slit_dual;
     a_slit_on_a_spline_is_refused_at_its_tips_too => spline_slit_f64, spline_slit_interval, spline_slit_dual;
-    a_slit_on_a_spline_bent_back_is_the_gates => bent_slit_f64, bent_slit_interval, bent_slit_dual;
     a_slit_with_a_strut_is_the_gates => strut_f64, strut_interval, strut_dual;
     two_edges_that_run_one_way_are_no_slit => one_way_f64, one_way_interval, one_way_dual;
     a_run_covers_an_edge_in_every_place => covers_f64, covers_interval, covers_dual;
@@ -584,6 +583,9 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
 /// so its slope there is against its way. Red where the way a run leaves its
 /// end is read off the two slopes: the long edge's place there is carried by
 /// neither of the two, and the slit's turn is refused as undecided.
+///
+/// At `Interval` a slit on a spline is refused at its tips whether it is bent
+/// back or not ([`a_slit_on_a_spline_is_refused_at_its_tips_too`]).
 fn a_slit_on_a_spline_bent_back_is_the_gates<T: Scalar>() {
     use geom_core::spline::KnotVector;
     let h = 0.4 * tol().eps();
@@ -608,6 +610,16 @@ fn a_slit_on_a_spline_bent_back_is_the_gates<T: Scalar>() {
         assert_eq!(of_the_turn(errors), [], "{bent:?}");
         assert_eq!(touches.len(), 2, "{bent:?}: {touches:?}");
     }
+}
+
+#[test]
+fn bent_slit_f64() {
+    a_slit_on_a_spline_bent_back_is_the_gates::<f64>();
+}
+
+#[test]
+fn bent_slit_dual() {
+    a_slit_on_a_spline_bent_back_is_the_gates::<Dual64>();
 }
 
 /// A flat sheet of two faces and no width between three edges along `x`:
