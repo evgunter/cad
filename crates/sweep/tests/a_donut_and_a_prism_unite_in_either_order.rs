@@ -110,6 +110,9 @@ fn a_donut_and_a_prism_unite_in_either_order() {
     let tol = Tol::witness();
     let (donut, prism) = (donut(tol), hexagonal(tol));
     let expected = volume_by_slices();
+    // The pad measured 4.2e-6 at ε 1e-6, 4.4e-9 at 1e-9 and 9.1e-11 at
+    // 1.37e-12, where the arithmetic's own rounding is what is left of it.
+    let pad_at_most = 10.0 * tol.eps() + 2e-10;
     for (order, a, b) in [
         ("donut first", &donut, &prism),
         ("prism first", &prism, &donut),
@@ -120,9 +123,14 @@ fn a_donut_and_a_prism_unite_in_either_order() {
             .unwrap_or_else(|e| panic!("{order}: does not measure: {e:?}"))
             .enclosure;
         assert!(
-            (m.volume - expected).abs() <= m.volume_pad + 1e-9,
+            (m.volume - expected).abs() <= m.volume_pad + 1e-11,
             "{order}: {} ± {} against {expected} by slices",
             m.volume,
+            m.volume_pad
+        );
+        assert!(
+            m.volume_pad <= pad_at_most,
+            "{order}: the pad {} is past {pad_at_most}",
             m.volume_pad
         );
         let body: &Body<f64> = united;
