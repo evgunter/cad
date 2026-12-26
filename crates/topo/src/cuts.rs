@@ -29,6 +29,13 @@ use crate::live::proven;
 use crate::moved_cells::{Laid, LineTrace, Trace};
 use crate::replace_face::ReplaceFaceError;
 
+/// Review probe: whether mutant `n` is on (`R11443_MUT`).
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn mutant(n: u32) -> bool {
+    static ON: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("R11443_MUT").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect()).contains(&n)
+}
+
 geom_core::decisions! {
     /// How a straight cut of a round wall stands to what is on the wall.
     pub enum CutRead {
@@ -232,6 +239,7 @@ impl<T: Decide> Piece<T> {
         Ok(match decide(CutRead::Order, Margin::of(b - a), band)? {
             Sign::Negative => {
                 let [l, r] = self.sides;
+                let [l, r] = if mutant(21) { [r, l] } else { [l, r] };
                 Self {
                     span: (b, a),
                     sides: [r, l],
@@ -372,9 +380,12 @@ pub(crate) fn displaced<T: Decide + crate::props::AtRestPolicy>(
                 meets(line.line, run, before, band),
                 meets(after, run, &moved.surface(key), band),
             );
+            if mutant(4) { return now > then; }
+            if mutant(5) { return now < then; }
             then != now
-        })
+        }) || mutant(19)
     };
+    if mutant(1) || mutant(3) { return None; }
     let line = choosing(|| lines.into_iter().find(changed))?;
     line.moving(moved)
 }
@@ -439,6 +450,7 @@ pub(crate) fn passed<T: Decide + crate::props::AtRestPolicy>(
                 }
             })
     };
+    if mutant(2) || mutant(3) { return None; }
     let line = choosing(|| lines.into_iter().find(turned))?;
     line.moving(moved)
 }
@@ -620,8 +632,11 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             .collect();
         let mut owed: Vec<FaceKey> = self.dead.iter().map(|x| x.0).collect();
         let mut laid = Vec::new();
+        let mut faces: Vec<FaceKey> = faces.into_iter().collect();
+        if mutant(12) { faces.reverse(); }
+        let faces_set: std::collections::BTreeSet<FaceKey> = faces.iter().copied().collect();
         for &face in &faces {
-            let found = landings(body, face, &line, extent(body, &faces, &line), band)?;
+            let found = landings(body, face, &line, extent(body, &faces_set, &line), band)?;
             let stretches = self.stretches(face, &found, band)?;
             let corners = corners(body, trace, &found, &stretches, (band, tol))?;
             for stretch in stretches {
@@ -642,7 +657,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 )?;
                 laid.push(Laid {
                     edge,
-                    pieces: stretch.pieces.iter().map(|p| (p.edge, p.forward)).collect(),
+                    pieces: stretch.pieces.iter().map(|p| (p.edge, p.forward)).take(if mutant(16) { 1 } else { 99 }).collect(),
                     ends: [at.0, at.1],
                 });
             }
@@ -732,9 +747,10 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         let declared = |carrier: &geom_brep::StatedCurve<T>, [a, b]: [T; 2]| {
             let ends = (on(line, a), on(line, b));
             let moved = |record| {
-                let (delta, edge) = (self.delta, piece.edge);
+                let (delta, edge) = (if mutant(9) { self.delta * T::zero() } else { self.delta }, piece.edge);
                 crate::offset_restate::record_between(record, delta, carrier, ends, edge, band)
             };
+            if mutant(23) { return Ok(None); }
             piece.declared.map(moved).transpose()
         };
         let spec = |backward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
@@ -782,9 +798,9 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 .filter(|_| other == own)
         };
         let (k, he1, he2, backward) = if let Some(k) = taken(right, left) {
-            (k, out, back, false)
+            if mutant(6) { (k, back, out, true) } else { (k, out, back, false) }
         } else if let Some(k) = taken(left, right) {
-            (k, back, out, true)
+            if mutant(6) { (k, out, back, false) } else { (k, back, out, true) }
         } else {
             return Err(refused(piece.sides[0], CutTrouble::OtherFaces));
         };
@@ -797,9 +813,9 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 tol,
             )
             .map_err(op)?;
-        trace.faces.insert(made.face, owed.remove(k));
+        { let old = owed.remove(k); if !mutant(17) { trace.faces.insert(made.face, old); } }
         for ring in rings {
-            if ring_moves(body, (face, made.face), ring, band)? {
+            if ring_moves(body, (face, made.face), ring, band)? != mutant(10) {
                 body.ring_move_minting(ring, made.face, tol).map_err(op)?;
             }
         }
@@ -881,7 +897,7 @@ fn designate<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
 ) -> Result<(), ReplaceFaceError<T>> {
     let outer = body.proven_face(face).record().outer;
-    if goes_round(body, face, outer, band)? {
+    if mutant(22) || goes_round(body, face, outer, band)? {
         return Ok(());
     }
     if !goes_round(body, face, ring, band)? && !holds(body, face, (ring, outer), (band, tol))? {
@@ -1201,7 +1217,7 @@ fn corners<T: Decide + crate::props::AtRestPolicy>(
         let curve = body.proven_edge(edge).certified();
         curve.map_or(t, |c| t * c.carrier().deriv(c.params().0).norm())
     };
-    order(&mut splits, |s| -metres(s), band)?;
+    order(&mut splits, |s| if mutant(15) { metres(s) } else { -metres(s) }, band)?;
     for (k, edge, t) in splits {
         let made = body
             .split_edge(edge, t, tol)

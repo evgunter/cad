@@ -6681,6 +6681,7 @@ fn past_the_loops_tip<T: Decide>(
     moved: &BTreeMap<VertexKey, Point3<T>>,
 ) -> Option<[Point3<T>; 2]> {
     let centre = read_over?.center();
+    if crate::cuts::mutant(13) { return None; }
     let open = plan.marched && plan.spec.carrier.period().is_none();
     open.then(|| landed(plan, moved).map(|at| at + (at - centre)))
 }

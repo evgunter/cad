@@ -367,9 +367,9 @@ impl Trace {
             let is: Vec<_> = new.iter().map(|&e| self.beside(after, e, true)).collect();
             for (&edge, faces) in new.iter().zip(&is) {
                 let mut same = old.iter().zip(&was).filter(|(_, f)| *f == faces);
-                let alone = is.iter().filter(|f| *f == faces).count() == 1;
+                let alone = crate::cuts::mutant(8) || is.iter().filter(|f| *f == faces).count() == 1;
                 let origin = match (same.next(), same.next()) {
-                    (Some((&one, _)), None) if alone && new.len() <= old.len() => {
+                    (Some((&one, _)), None) if alone && (new.len() <= old.len() || crate::cuts::mutant(18)) => {
                         EdgeOrigin::Edge(one)
                     }
                     _ if new.len() == 1 => EdgeOrigin::Whole(old.clone()),
@@ -426,7 +426,7 @@ impl Trace {
                         let new = VertexOrigin::Crossing {
                             edge,
                             face,
-                            starts: first == forward,
+                            starts: (first == forward) != crate::cuts::mutant(24),
                         };
                         are.entry(chart).or_default().push((v, new));
                     }
@@ -437,7 +437,7 @@ impl Trace {
                 for (k, &(v, new)) in now.iter().enumerate() {
                     let origin = if before.get_vertex(v).is_some() {
                         VertexOrigin::Vertex(v)
-                    } else if then.len() == now.len() {
+                    } else if then.len() == now.len() && !crate::cuts::mutant(7) {
                         VertexOrigin::Vertex(then[k])
                     } else {
                         new
