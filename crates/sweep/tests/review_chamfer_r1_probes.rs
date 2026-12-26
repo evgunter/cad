@@ -45,13 +45,11 @@ use geom::Surface;
 use geom_core::decision::Decision as _;
 use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::ExtrudeSide;
 #[cfg(feature = "probe")]
 use sweep::blend::BlendDecision;
 use sweep::blend::BlendError;
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::corners;
-use sweep::{Extrusion, extrude};
 use test_utils::fuzz;
 use topo::query;
 use topo::readback::euler_counts;
