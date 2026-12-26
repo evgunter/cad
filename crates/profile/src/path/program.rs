@@ -1447,10 +1447,10 @@ transition_table! {
             /// the ellipse no size along one of its axes
             /// ([`PathError::DegenerateStretch`]); an end off the ellipse
             /// through the tip ([`PathError::StretchEndOffEllipse`], checked
-            /// and never repaired); coincident ends
-            /// ([`PathError::DegenerateEllipseChord`]); and a `factor` whose
-            /// ellipse the tolerance reads as a circle, which `arc_to` writes
-            /// ([`PathError::StretchNearCircle`]).
+            /// and never repaired); and coincident ends
+            /// ([`PathError::DegenerateEllipseChord`]). Any other `factor`
+            /// draws, 1 included: validation stores a nearly round leg as a
+            /// circle's arc where one stands in for it.
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
             fn ellipse_to [<S: super::EllipseLeg<T, F, NoAng>>(self, spec: S, tol: Tol) -> S::Out] {
                 <S as super::EllipseLeg<T, F, NoAng>>::ellipse_from(self, spec, tol)
@@ -2157,10 +2157,9 @@ transition_table! {
             /// ray: only the ratio of its components counts, and a zero one
             /// names no direction ([`PathError::ZeroDirection`]). `a` and
             /// `b` must each classify definitely positive
-            /// ([`PathError::NonpositiveEllipseSemiAxis`]), and two that the
-            /// tolerance does not tell apart are a circle's
-            /// ([`PathError::StretchNearCircle`]), as they are for
-            /// [`ellipse_to`](PartialPath::ellipse_to).
+            /// ([`PathError::NonpositiveEllipseSemiAxis`]). They may be equal:
+            /// validation stores the loop as a circle where one stands in
+            /// for it, as it does an [`ellipse_to`](PartialPath::ellipse_to).
             fn ellipse [<T: Decide>(
                 centre: Point2<T>,
                 along: geom_core::Vec2<T>,
