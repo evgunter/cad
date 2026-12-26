@@ -239,10 +239,12 @@ pub fn loop_windings<T: AtRestPolicy>(
 ///    A face a null edge holds open ([`held_open`]) is not derived: the
 ///    edge has no carrier to derive from, and the scaffold is tier 2's
 ///    finding at rest.
-/// 2. **A face that stores some of its rows** reports each gap
-///    ([`PcurveMintError::MissingCache`]), and the derivation's refusal
-///    where it refuses; the rows it does store are measured as a
-///    complete face's are, below.
+/// 2. **A face that stores some of its rows** says why the others are
+///    missing, once: the derivation's refusal where it refuses, and each
+///    gap ([`PcurveMintError::MissingCache`]) where the rows derive, are
+///    not owed, or are not derived at all (a face a null edge holds
+///    open). The rows it does store are measured as a complete face's are,
+///    below.
 /// 3. **Every stored row states its edge's interval**
 ///    ([`PcurveMintError::RowInterval`] where it does not — a row left
 ///    from before a split or a carrier swap) **and is re-certified**
@@ -393,11 +395,16 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 }
                 continue;
             }
-            findings.extend(stored.gaps.iter().map(|gap| PcurveMintError::MissingCache {
-                half_edge: gap.half_edge,
-            }));
-            if let Some(e) = refusal.filter(|e| !not_owed::<T>(e)) {
-                findings.push(e);
+            // One finding a cause: rows that cannot be derived are missing
+            // for the derivation's refusal, and rows that can are the
+            // producer's own gaps.
+            match refusal.filter(|e| !not_owed::<T>(e)) {
+                Some(e) => findings.push(e),
+                None => {
+                    findings.extend(stored.gaps.iter().map(|gap| PcurveMintError::MissingCache {
+                        half_edge: gap.half_edge,
+                    }));
+                }
             }
         }
         let cycles: Vec<Vec<HalfEdgeKey>> =

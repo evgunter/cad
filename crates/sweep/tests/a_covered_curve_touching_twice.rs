@@ -176,7 +176,7 @@ fn unions(
                 }
                 true
             }
-            Err(topo::BooleanError::Escalated { .. }) => false,
+            Err(topo::BooleanError::Escalated(..)) => false,
             other => panic!("{what}, {order}: ∪ {other:?}"),
         }
     }) == [true; 2]

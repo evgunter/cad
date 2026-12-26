@@ -12,6 +12,8 @@
 
 mod common;
 
+#[path = "bearingplate.rs"]
+mod bearingplate;
 #[path = "blend1_r1_wall6_probes.rs"]
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]

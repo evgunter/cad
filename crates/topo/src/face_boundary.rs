@@ -68,7 +68,7 @@ impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
         if met.undecided.is_some() {
             return None;
         }
-        Some(!met.points.is_empty() || !met.beside.is_empty() || met.shared.is_some())
+        Some(met.meets())
     }
 
     /// The edge's chord, as a point and a unit direction, and how far the edge

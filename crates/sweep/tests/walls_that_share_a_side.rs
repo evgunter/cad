@@ -79,6 +79,20 @@ fn halves(of: &AtRestBody<f64>, across: bool) -> [AtRestBody<f64>; 2] {
     ]
 }
 
+/// The parts `of`, which stands over `z` from 0 to 1, is cut into by the
+/// planes at these heights.
+fn slabs(of: &AtRestBody<f64>, cuts: &[f64]) -> Vec<AtRestBody<f64>> {
+    const FAR: (f64, f64) = (-5.0, 5.0);
+    let ends = [&[-5.0], cuts, &[5.0]].concat();
+    ends.windows(2)
+        .map(|z| {
+            let slab = brick::<f64>(FAR, FAR, (z[0], z[1]), tol());
+            let slab = finished("the slab", slab, tol());
+            body("a slab of the loft", topo::intersect(of, &slab, tol()))
+        })
+        .collect()
+}
+
 /// `b`'s spline walls.
 fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, Arc<NurbsSurface<f64>>)> {
     b.faces()
@@ -98,7 +112,13 @@ fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, Arc<NurbsSurface<f64>>)> {
 /// as one carrier and glued, whichever half is asked first.
 fn parts_share_their_seams_alone(sections: [Square; 3], across: bool) {
     let [x, y] = halves(&loft(sections, [0.0, 0.5, 1.0]), across);
-    for (order, a, b) in [("ab", &x, &y), ("ba", &y, &x)] {
+    neighbours_read_clear(&x, &y);
+}
+
+/// The wall against wall of [`parts_share_their_seams_alone`], for two
+/// parts of one loft.
+fn neighbours_read_clear(x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
+    for (order, a, b) in [("ab", x, y), ("ba", y, x)] {
         let (wa, wb) = (walls(a), walls(b));
         let mut one = Vec::new();
         for (f, net) in &wa {
@@ -167,6 +187,47 @@ fn a_round_loft_turning_square_shares_its_seams_alone() {
     parts_share_their_seams_alone(sections, false);
 }
 
+/// **So do the parts of a loft cut more than once**: past the second cut a
+/// seam is an edge of neither of two parts, and what their walls share is
+/// the whole of it. Every part against every other, those that do not
+/// touch included.
+fn slabs_share_their_seams_alone(sections: [Square; 3], cuts: &[f64]) {
+    let parts = slabs(&loft(sections, [0.0, 0.5, 1.0]), cuts);
+    assert_eq!(parts.len(), cuts.len() + 1);
+    for (i, x) in parts.iter().enumerate() {
+        for y in &parts[i + 1..] {
+            neighbours_read_clear(x, y);
+        }
+    }
+}
+
+/// Three parts of the barrel.
+#[test]
+fn a_barrel_cut_twice_shares_its_seams_alone() {
+    slabs_share_their_seams_alone(barrel(0.0), &[0.3, 0.6]);
+}
+
+/// Four parts of the barrel.
+#[test]
+fn a_barrel_cut_three_times_shares_its_seams_alone() {
+    slabs_share_their_seams_alone(barrel(0.0), &[0.2, 0.45, 0.8]);
+}
+
+/// The lower two of three parts of a barrel whose sides bulge along the
+/// rim too. One pair alone, for its cost.
+#[test]
+fn a_bulged_barrel_cut_twice_shares_its_seams_alone() {
+    let parts = slabs(&loft(barrel(0.2), [0.0, 0.5, 1.0]), &[0.3, 0.6]);
+    neighbours_read_clear(&parts[0], &parts[1]);
+}
+
+/// Three parts of the twist, whose seams turn as they rise.
+#[test]
+fn a_twist_cut_twice_shares_its_seams_alone() {
+    let turned = [0.0, 0.2, 0.4].map(|t| square(1.0, t, 0.0));
+    slabs_share_their_seams_alone(turned, &[0.3, 0.6]);
+}
+
 /// `low` and `high` stacked, united in both orders: ten faces, eight walls
 /// and two caps, of the two volumes' sum.
 fn stacked_unite(what: &str, low: &AtRestBody<f64>, high: &AtRestBody<f64>) {
@@ -212,5 +273,51 @@ fn a_round_loft_stacked_turned_on_another_unites() {
     for turn in [std::f64::consts::FRAC_PI_4, 0.3, -0.3] {
         let high = round([1.0, 1.2, 1.0], turn, [1.0, 1.5, 2.0]);
         stacked_unite(&format!("turned {turn}"), &low, &high);
+    }
+}
+
+/// **A loft whose wall stands off its own rim is refused at rest**, so no
+/// boolean is handed one: along a side that two walls share the guard reads
+/// the walls alone, and that the edges there lie on them is this check's.
+/// The wall's arc at the foot is bent off the rim at its middle, by a thousandth of the loft and by a few ε past what the check passes.
+#[test]
+fn a_wall_off_its_own_rim_is_refused_at_rest() {
+    let loft = round([1.0, 1.3, 1.0], 0.0, [0.0, 0.5, 1.0]);
+    let (face, net) = walls(&loft).swap_remove(0);
+    let key = loft.get_face(face).expect("the wall").surface;
+    let foot: Vec<usize> = (0..net.control().len())
+        .filter(|&i| net.control()[i].z.abs() < 1e-12)
+        .collect();
+    let [_, mid, _] = foot[..] else {
+        panic!("one arc along the foot: {foot:?}")
+    };
+    let at_rest = |off: f64| {
+        let (mut control, w) = (net.control().to_vec(), net.weights()[mid]);
+        let p = control[mid];
+        // The middle control point's share of the arc's middle.
+        let push = off * (1.0 + w) / w / p.x.hypot(p.y);
+        control[mid] = geom_core::Point3::new(p.x * (1.0 + push), p.y * (1.0 + push), p.z);
+        let bent = NurbsSurface::new(
+            net.knot_values_u().clone(),
+            net.knot_values_v().clone(),
+            control,
+            net.weights().to_vec(),
+        )
+        .expect("the net builds");
+        let body = loft
+            .with_surface_moved_for_tests(key, Surface::Nurbs(Arc::new(bent)))
+            .expect("the wall's surface");
+        topo::validate_geometric(&body, tol())
+    };
+    assert_eq!(at_rest(0.0), Ok(()), "the loft itself");
+    let eps = tol().eps();
+    for off in [3.0 * eps, 30.0 * eps, 1e-3] {
+        let found = at_rest(off).expect_err("a wall off its rim");
+        assert!(
+            found
+                .iter()
+                .any(|e| matches!(e, topo::ValidationError::Pcurve { .. })),
+            "off by {off:e}: {found:?}"
+        );
     }
 }

@@ -24,6 +24,7 @@ use super::{C, DEGREE, ScrewNet, mul, piece_series, point, points, scale, size, 
 
 /// Into how many equal parts a span of the section is cut to read a row:
 /// as many as keep a crossing's sign, whatever the other readers take.
+// work-bound: unspendable — every part is always read; the number is how close the row's bound stands
 const ROW_PARTS: u32 = 8;
 
 type V = Vec3<Interval>;

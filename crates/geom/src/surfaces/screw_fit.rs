@@ -82,10 +82,12 @@ use geom_core::{
 
 /// The degree of both splines: the highest whose plane cap has its area
 /// read exactly (`props`).
+// work-bound: unspendable — no loop: a degree
 const DEGREE: usize = 5;
 
 /// How many Taylor coefficients a span is compared through; one more
 /// bounds the rest.
+// work-bound: unspendable — every term is always read, and the certificate bounds the rest
 const TERMS: usize = 12;
 
 /// The share of ε that a fit is made to. The rest is for what is built on
@@ -98,6 +100,7 @@ const FIT_SHARE: f64 = 0.125;
 const LEAST_PER_TURN: f64 = 24.0;
 
 /// The most spans either way. Past it a sweep refuses.
+// work-bound: cap — refuses as `ScrewFitError::TooManySpans`
 const MOST_SPANS: usize = 1 << 14;
 
 /// A direction of a screw wall's chart.
@@ -547,6 +550,7 @@ fn turn_strays(theta: Interval, centre: Interval) -> f64 {
 
 /// Into how many equal parts a span is cut to bound a difference on it.
 /// How the crossings and the area cut a span is each their own choice.
+// work-bound: unspendable — every part is always read; the number is how close the bound stands
 const STRAY_PARTS: usize = 8;
 
 /// A bound on the difference of a polynomial, with the Taylor
@@ -1088,7 +1092,8 @@ fn stray_cause(s: &SweptByScrew<Interval>, reach: f64, bound: f64) -> StrayCause
         + width(s.span.1)
         + width(s.rise) * (1.0 + most(s.screw.rate()) * reach)
         + turned * width(s.screw.climb) / most(s.screw.climb);
-    let ulp = (most(o.x) + most(o.y) + most(o.z)) * f64::EPSILON;
+    let spacing = |x: Interval| most(x).next_up() - most(x);
+    let ulp = spacing(o.x) + spacing(o.y) + spacing(o.z);
     if widths >= ulp && widths >= bound / 8.0 {
         StrayCause::Width
     } else if ulp >= bound / 32.0 {
@@ -1156,17 +1161,6 @@ pub fn certify_screw<T: CertifiedBounds>(
 
 // ------------------------------------------------------------ the lane
 
-/// The body of [`ScrewLane::certify`].
-type Certify<T> = fn(
-    &SurfaceDescription<T>,
-    &NurbsSurface<T>,
-    ApproxWindow,
-    Tol,
-) -> Result<ScrewCertificate, ScrewFitError>;
-
-/// The body of [`ScrewLane::section`].
-type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>;
-
 /// **The door that fits and certifies a screw's wall**, as a pass that runs at
 /// every scalar holds it. Its one constructor asks for certification
 /// arithmetic, so a value of it says that the scalar certifies; at a dual
@@ -1176,9 +1170,15 @@ type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>
 /// let _ = geom::surfaces::screw_fit::ScrewLane::<geom_core::Dual64>::certified();
 /// ```
 #[derive(Clone, Copy, Debug)]
+#[allow(clippy::type_complexity)]
 pub struct ScrewLane<T: Real> {
-    certify: Certify<T>,
-    section: Section<T>,
+    certify: fn(
+        &SurfaceDescription<T>,
+        &NurbsSurface<T>,
+        ApproxWindow,
+        Tol,
+    ) -> Result<ScrewCertificate, ScrewFitError>,
+    fitting: fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>,
 }
 
 impl<T: CertifiedBounds> ScrewLane<T> {
@@ -1187,7 +1187,7 @@ impl<T: CertifiedBounds> ScrewLane<T> {
     pub const fn certified() -> Self {
         Self {
             certify: certify_screw::<T>,
-            section: fit_section::<T>,
+            fitting: fit_section::<T>,
         }
     }
 }
@@ -1199,7 +1199,7 @@ impl<T: Real> ScrewLane<T> {
     ///
     /// The fit's own.
     pub fn section(self, s: &SweptByScrew<T>, tol: Tol) -> Result<FlatFit<T>, ScrewFitError> {
-        (self.section)(s, tol)
+        (self.fitting)(s, tol)
     }
 
     /// [`certify_screw`].
@@ -1244,6 +1244,64 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 
     fn run(self) -> Result<ScrewCertificate, ScrewFitError> {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod wiring_rows {
+    //! The lane's door, pinned by pointer identity at each certifying scalar
+    //! (`topo/tests/certified_enclosure_impl_census.rs`, "Why a wiring row
+    //! compares pointers").
+    use super::{CertifiedBounds, ScrewLane, certify_screw, fit_section};
+
+    /// `Ok(())` when every field holds its body; otherwise the name of the
+    /// first that does not.
+    fn holds_the_certified_screw_lane<T: CertifiedBounds>() -> Result<(), &'static str> {
+        let lane = ScrewLane::<T>::certified();
+        if !std::ptr::fn_addr_eq(lane.certify, certify_screw::<T> as fn(_, _, _, _) -> _) {
+            return Err("certify is not `certify_screw`");
+        }
+        if !std::ptr::fn_addr_eq(lane.fitting, fit_section::<T> as fn(_, _) -> _) {
+            return Err("fitting is not `fit_section`");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn f64_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<f64>(),
+            Ok(()),
+            "`ScrewLane::<f64>::certified()`"
+        );
+    }
+
+    #[test]
+    fn sym_over_f64_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Sym<f64>>(),
+            Ok(()),
+            "`ScrewLane::<Sym<f64>>::certified()`"
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Probe>(),
+            Ok(()),
+            "`ScrewLane::<Probe>::certified()`"
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Interval>(),
+            Ok(()),
+            "`ScrewLane::<Interval>::certified()`"
+        );
     }
 }
 
@@ -2285,8 +2343,9 @@ mod tests {
         )
         .expect_err("a wide climb");
 
+        // Numbers this far out are spaced wider than ε.
         let away = Frame::new(
-            Point3::new(1.0e9, 0.0, 0.0),
+            Point3::new(1.0e18 * tol().eps(), 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );

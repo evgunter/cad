@@ -17,7 +17,7 @@
 //! corpus rows' setting and nothing about it changed.
 //!
 //! `--gate-rule-1-only` narrows the GATE to rule 1 — `indeterminate`
-//! and `invalid` margins — while rules 2, 3 and 5 still print, still
+//! and `invalid` margins — while rules 2 and 3 still print, still
 //! tally, and no longer fail the run. It exists for ONE caller, the E6
 //! driver's own K population, whose subdivision refines margins toward
 //! zero by construction and therefore crowds the escalation band in
@@ -38,7 +38,9 @@
 //!
 //! Thresholds + baseline provenance: `lib.rs` module docs.
 
-use k_lint::{Reason, lint_csv};
+use std::collections::BTreeMap;
+
+use k_lint::{Flag, Reason, lint_csv};
 
 /// The lint ran and found margins crowding a decision boundary.
 ///
@@ -77,36 +79,32 @@ fn say(args: std::fmt::Arguments<'_>) {
 /// because the tempting wrong move is a real one: a fired lint is
 /// evidence about the MARGIN DISTRIBUTION, and geometry nudged until
 /// the lint goes quiet destroys exactly that evidence.
-///
-/// **Two conditions can fail a run and they want different words.**
-/// `total_flags` is margins crowding a boundary. `unruled` is rows
-/// recorded for a name `k_lint::EPS_COUPLED_UNRULED` rules off rule
-/// (4) BECAUSE it had none — a ruling's premise expiring, whose
-/// recourse is to rule again rather than to re-derive a floor that did
-/// not move. A message that led with the first while only the second
-/// held would send the reader to the wrong runbook, which is the
-/// failure this whole list exists to stop.
-fn discipline(total_flags: usize, unruled: &[(&'static str, usize)]) -> String {
-    let mut out = String::from("\nk-lint: GATE FAILED — ");
-    if total_flags > 0 {
-        out.push_str(&format!(
-            "the margin distribution changed: {total_flags} margin(s) crowd a decision\n             boundary that the committed baseline says should be empty.\n"
-        ));
-    } else {
-        out.push_str(
-            "a ruling's premise expired: an eps-coupled name kept OFF rule (4)\n             because it had no distribution has recorded rows here.\n",
-        );
-    }
-    for (name, count) in unruled {
-        out.push_str(&format!(
-            "\n             {name}: {count} row(s). It is eps-coupled and deliberately OFF the rule (4)\n             roster (docs/K-REPORT.md, \"Maintenance: this roster is a RECORD\"), on the\n             record that no sweep had ever recorded one. That is no longer true, so the\n             question the ruling left open is now live: cut rule (4)'s floor over this\n             family and roster it, or re-state why the metre rules are right for it.\n             Re-deriving BASELINE_FLOOR_MARGIN is NOT the recourse here — it did not\n             move. Reason on record: {}\n",
-            k_lint::eps_coupled_excuse(name).unwrap_or_default()
-        ));
-    }
+fn discipline(total_flags: usize) -> String {
+    let mut out = format!(
+        "\nk-lint: GATE FAILED — the margin distribution changed: {total_flags} margin(s) crowd a decision\n             boundary that the committed baseline says should be empty.\n"
+    );
     out.push_str(
         "\n         If the flagged margins are REAL, INTENDED geometry, do NOT change the geometry\n         to silence this lint. A fired lint is evidence ABOUT THE MARGIN DISTRIBUTION\n         — possibly that the threshold or the baseline is stale — not a geometry defect.\n         \n         Recourse, in order:\n         \x20 1. Re-derive the baseline and the thresholds per the snapshot-contract\n         \x20    runbook: docs/K-REPORT.md, \"M7 addendum (2026-08-07): the large-K\n         \x20    lint's floor refresh\", which re-derives BASELINE_FLOOR_MARGIN, the\n         \x20    percentile choice and the eps-coupled ratio against a fresh sweep.\n         \x20 2. If re-derivation is not warranted, demote this row to advisory with a\n         \x20    recorded justification (nightly.yml's `k-lint` job).\n         \n         Changing geometry to get under a lint threshold is the one forbidden move.\n",
     );
     out
+}
+
+/// **A file's flags by decision**: each predicate, how many samples of it
+/// were flagged, and how many times under each rule (indexed by the rule's
+/// number, as the per-file line counts them), the most flagged first and
+/// ties by name.
+fn flags_by_decision(flags: &[Flag]) -> Vec<(&str, usize, [usize; 4])> {
+    let mut by: BTreeMap<&str, (usize, [usize; 4])> = BTreeMap::new();
+    for f in flags {
+        let (count, rule) = by.entry(&f.predicate).or_default();
+        *count += 1;
+        for r in &f.reasons {
+            rule[usize::from(r.rule())] += 1;
+        }
+    }
+    let mut rows: Vec<_> = by.into_iter().map(|(p, (n, r))| (p, n, r)).collect();
+    rows.sort_by_key(|(_, n, _)| core::cmp::Reverse(*n));
+    rows
 }
 
 fn main() {
@@ -135,10 +133,6 @@ fn main() {
     // decisions would otherwise read as "0 flagged" with no hint that
     // most of its rows never met a threshold at all.
     let mut total_scanned = 0usize;
-    // Every EPS_COUPLED_UNRULED name seen across the inputs, with its
-    // row count summed — the gate's second failing condition and the
-    // subject of the failure message's own paragraph.
-    let mut unruled_total: Vec<(&'static str, usize)> = Vec::new();
     let mut total_symbolic = 0usize;
     let mut total_zero_arm = 0usize;
     for path in &paths {
@@ -231,32 +225,22 @@ fn main() {
                  decade above the escalation band; the floor is the calibrated statement"
             ));
         }
-        // Never a silent ruling either: an eps-coupled name kept OFF
-        // the roster is kept off because it has no distribution to cut
-        // rule (4)'s floor from (lib.rs, `EPS_COUPLED_UNRULED`). A row
-        // here is that premise expiring, and the reader needs it
-        // BEFORE the flags below, whose recourse is the wrong one for
-        // this family.
-        for (name, count) in &scan.unruled {
-            match unruled_total.iter_mut().find(|(n, _)| n == name) {
-                Some((_, n)) => *n += count,
-                None => unruled_total.push((name, *count)),
-            }
+        // Which decisions the flags are of, every flag counted, the most
+        // flagged first: the listing below is capped and in file order, so
+        // it does not say.
+        let by_decision = flags_by_decision(&flags);
+        if !by_decision.is_empty() {
+            say(format_args!("  flagged, by decision (every flag counted):"));
+        }
+        for (decision, count, rule) in by_decision {
             say(format_args!(
-                "  note: {name} carries {count} row(s) here and is eps-coupled but \
-                 deliberately OFF the rule (4) roster. Its rows are judged by rules (2) \
-                 and (3), so any flag on them below points at the baseline floor and its \
-                 recourse does NOT apply: the open question is rule (4)'s floor for this \
-                 family, which no committed era has a draw for. Rule it — see \
-                 docs/K-REPORT.md, \"Maintenance: this roster is a RECORD\" — rather than \
-                 re-deriving BASELINE_FLOOR_MARGIN, which did not move. Reason on record: \
-                 {}",
-                k_lint::eps_coupled_excuse(name).unwrap_or_default()
+                "    {decision}: {count} flagged — rule 1: {}, rule 2: {}, rule 3: {}",
+                rule[1], rule[2], rule[3]
             ));
         }
         // Print every flag, but cap the per-file dump so a systematic
-        // regression cannot drown the job log; the summary count above
-        // is always complete.
+        // regression cannot drown the job log; the counts above are
+        // always complete.
         const CAP: usize = 200;
         for f in flags.iter().take(CAP) {
             for r in &f.reasons {
@@ -291,50 +275,28 @@ fn main() {
     // WHICH findings decide the exit. Rule 1 always does; rules 2 and
     // 3 do unless this caller demoted them, and the demotion is stated
     // in the output rather than inferred from a green.
-    //
-    // An EPS_COUPLED_UNRULED row rides with rules 2 and 3, not with
-    // rule 1. It is a statement about the DISTRIBUTION — a family
-    // ruled off rule (4) for having none has one — which is what
-    // recourse 2's demotion is for, and rule 1 is the E6 trigger and
-    // is about a single undecided margin. The E6 driver row runs
-    // demoted for exactly this reason: its population crowds
-    // thresholds by construction, and a name appearing there is the
-    // same kind of advisory reading as the flags it already carries.
-    let (gating_flags, gating_unruled) = if gate_rule_1_only {
+    let gating = if gate_rule_1_only {
         say(format_args!(
-            "k-lint: --gate-rule-1-only — rules 2 and 3 and any EPS_COUPLED_UNRULED row \
-             are ADVISORY for this caller (docs/K-REPORT.md recourse 2; the justification \
-             is at the calling step). Rule 1 is NOT demotable: it is the trigger E6 names."
+            "k-lint: --gate-rule-1-only — rules 2 and 3 are ADVISORY for this caller \
+             (docs/K-REPORT.md recourse 2; the justification is at the calling step). \
+             Rule 1 is NOT demotable: it is the trigger E6 names."
         ));
-        (per_rule[1], &[][..])
+        per_rule[1]
     } else {
-        (total_flags, &unruled_total[..])
+        total_flags
     };
-    let gating = gating_flags + gating_unruled.iter().map(|(_, n)| n).sum::<usize>();
     if gating > 0 {
         // stderr, and stderr only: this verdict must survive a closed
         // or redirected stdout — it is the reason the row is red.
-        eprint!("{}", discipline(gating_flags, gating_unruled));
+        eprint!("{}", discipline(gating));
         std::process::exit(EXIT_FINDINGS);
     }
-    // Demoted, and something to say: BOTH advisory conditions get a
-    // line, because a reader who sees only the flag count cannot tell
-    // that a ruling also expired here.
-    for (name, count) in &unruled_total {
-        say(format_args!(
-            "k-lint: {count} advisory row(s) of {name}, which is eps-coupled and ruled OFF \
-             rule (4) on the record that no sweep had recorded one — that record is now \
-             stale and the ruling is live (docs/K-REPORT.md)"
-        ));
-    }
+    // Demoted, and something to say.
     if total_flags > 0 {
         say(format_args!(
             "k-lint: {total_flags} advisory flag(s), none of them rule 1 — the population \
              crowds thresholds but every margin was DECIDED"
         ));
-        return;
-    }
-    if !unruled_total.is_empty() {
         return;
     }
     if total_zero_arm > 0 {
