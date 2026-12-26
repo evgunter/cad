@@ -99,6 +99,8 @@ pub enum Door {
     Spiric,
     /// Any span against a spindle sheet's face: no lane yet.
     Sheet,
+    /// Any span against a spheroid's face: no lane yet.
+    Spheroid,
 }
 
 /// How [`route`] reads a pair of kinds.
@@ -118,7 +120,7 @@ pub struct Route {
 #[must_use]
 pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
     use CurveKind::{Circle, Ellipse, Line, Nurbs, Periodic, Spiric};
-    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spheroid, Spindle, Torus};
     let built = |door, note| Route {
         door,
         implemented: true,
@@ -176,6 +178,10 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
         (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spindle) => unbuilt(
             Door::Sheet,
             "a span against a spindle sheet's face, which has no lane yet",
+        ),
+        (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
+            Door::Spheroid,
+            "a span against a spheroid's face, which has no lane yet",
         ),
         (Periodic, Plane | Cylinder | Cone | Sphere | Torus) => {
             unbuilt(Door::SplineComposite, PERIODIC_READS_ITS_VIEW)
