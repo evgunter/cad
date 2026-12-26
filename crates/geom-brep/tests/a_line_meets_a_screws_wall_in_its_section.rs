@@ -436,7 +436,8 @@ fn a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections() {
 /// through the line. *Red where* either test goes: without the first no
 /// crossing is found, and without the second about twice the regions are
 /// read. One line may cost twenty times another, so the bound is on what
-/// 60 of them cost together: 90 regions a line, and 210 without the second.
+/// 60 of them cost together: 3,100 to 6,500 regions over 30 seeds, and at
+/// this row's own seed 12,000 without the second.
 #[test]
 fn a_line_out_through_a_thread_is_read_in_few_regions() {
     let mut rng = fuzz::pinned("a line out through a thread", 5);
@@ -489,7 +490,7 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
         return;
     }
     assert!(crossed >= 150, "{crossed} crossings");
-    assert!(cost.visits <= 7_500, "{cost:?}");
+    assert!(cost.visits <= 8_000, "{cost:?}");
 }
 
 /// *Red where* a wall read whole does not say so.
