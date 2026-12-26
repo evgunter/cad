@@ -2,7 +2,7 @@
 id: a-shell-has-no-mitred-rim
 kind: unit
 title: An opened shell has no mitred rim, so the shells of a part's pieces do not fit together
-status: open
+status: parked
 opened: 2026-12-26
 priority: P1
 cost: H
