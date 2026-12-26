@@ -90,6 +90,8 @@ mod a_boxed_loft_records_alike_at_every_scalar;
 mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
+#[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
+mod a_brick_through_what_a_cut_took_from_a_loft;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
@@ -220,6 +222,10 @@ mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
 mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+#[path = "a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones.rs"]
+mod a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones;
+#[path = "a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones.rs"]
+mod a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones;
 #[path = "a_loop_past_an_open_wedge_is_out_at_a_dual.rs"]
 mod a_loop_past_an_open_wedge_is_out_at_a_dual;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
@@ -268,6 +274,8 @@ mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
 mod a_plane_splits_a_loft;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
+#[path = "a_plane_through_a_lofts_edges_halves_it.rs"]
+mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
@@ -358,6 +366,8 @@ mod a_sliver_is_halved_across_before_its_length;
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
 mod a_sphere_or_spindle_cover_holds_its_face;
+#[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
+mod a_spheroid_face_refuses_by_its_kind_at_rest;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -578,6 +588,8 @@ mod join_door_is_whole;
 mod lane1_r2_probes;
 #[path = "line_contact_support.rs"]
 mod line_contact_support;
+#[path = "long_edges_drawn_over_two_tied_solids.rs"]
+mod long_edges_drawn_over_two_tied_solids;
 #[path = "offb_r1_loft_probes.rs"]
 mod offb_r1_loft_probes;
 #[path = "offc_r1_probes.rs"]
@@ -758,6 +770,8 @@ mod two_loft_walls_on_one_net_read_as_one;
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
 mod two_rods_one_tilted_union;
+#[path = "two_round_rods_that_cross.rs"]
+mod two_round_rods_that_cross;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]
@@ -827,6 +841,8 @@ mod band_ruled_cap_ring;
 mod band_ruled_d_hole;
 #[path = "band_strip_mouth_cups.rs"]
 mod band_strip_mouth_cups;
+#[path = "band_turn_bits.rs"]
+mod band_turn_bits;
 #[path = "band_turn_overrun_chamfer.rs"]
 mod band_turn_overrun_chamfer;
 #[path = "band_turn_overrun_fillet.rs"]
@@ -1331,6 +1347,8 @@ mod r2_probe_cert8;
 #[path = "m9_3_wall_door.rs"]
 mod m9_3_wall_door;
 
+#[path = "a_boolean_of_overlapping_drums.rs"]
+mod a_boolean_of_overlapping_drums;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
 #[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
@@ -1763,6 +1781,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_body_answers_its_own_tool_again.rs"]
+mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
 mod a_cut_loft_unites_again;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
@@ -1933,3 +1953,5 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+#[path = "what_a_band_adds_is_read_whole.rs"]
+mod what_a_band_adds_is_read_whole;

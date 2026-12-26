@@ -49,3 +49,9 @@ one call each through the `pncad` façade, and the tour's copies above are
 replaced by it.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## 2026-12-26 (DEMOS audits)
+
+- `pncad::document::Recording` offers `insert(node) -> id`, `declare` and `measure` to a Rust caller, and no scene uses it. DEMOS pilots it (`work/demos/document-scenes-thread-their-document-by-hand-beside-recording.md`), and what is left of this row's insert half is what the pilot reports.
+- The missing constructors are not only the profile's: `Node::Extrude { .., slide: straight() }`, `Node::Revolve` and `Node::Union { members: Bodies::spelled(..) }` are written out in seven scenes, where fillet, chamfer, shell, draft, mirror, place and datum each have one.
+- The value read (`evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)`, then the node's body in its space) is re-written in about nine scenes.

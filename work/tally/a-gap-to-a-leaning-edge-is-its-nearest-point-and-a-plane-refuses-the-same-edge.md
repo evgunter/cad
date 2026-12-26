@@ -2,8 +2,10 @@
 id: a-gap-to-a-leaning-edge-is-its-nearest-point-and-a-plane-refuses-the-same-edge
 kind: issue
 title: A gap to a leaning straight edge reads its nearest point against a face, and refuses it against a plane
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
+pr: 11282
 priority: P2
 cost: M
 design: true
@@ -25,3 +27,10 @@ known, and is the first thing to find out.
 **A neighbour, not checked further:** two large faces that touch over a
 small overlap, and lean by more than ε over each whole face, are found as a
 contact while `gap` refuses in both orders, so no assertion says it.
+
+## Closed
+
+ERROR-DESIGN E3 has a form for each meaning: `offset` for every point of the
+edge, and `min offset` for its closest. The build is in
+`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`, and the
+neighbour above is named there as not covered.

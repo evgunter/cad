@@ -801,3 +801,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-26, 06:13Z
 
 - **PR 11268 merged** (796058ac8c1), the census's eight ladders as questions. Its two attempts on one cylinder and one sphere agree wherever both read. Its red run was main's: two known rows, and three census rows over the bar of an edited file, filed for GREEN (`three-census-rows-of-main-are-over-the-edited-rows-bar`).
+
+2026-12-26, 06:42Z
+
+- **PR 11234 merged**: every one-sided test says what it hands on where it is not shown (`prunes`, `answers`, `answers_among`). Its reds were main's.
+- **PR 11260 (BOXFINISH) made main read far-centred conics wrong at `f64`**, found by 11234's run and shown at the merge and its parent. Said on that PR, and the P1 row is moved to `work/boxfinish`.

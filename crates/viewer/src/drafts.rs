@@ -2359,6 +2359,7 @@ impl Drafts {
             ToolKind::Loft => "Loft",
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
+            ToolKind::Draft => "Draft",
             // A re-pointed axis creates no node; a new revolve is named
             // where its click commits.
             ToolKind::RevolveAxis => "Revolve",
