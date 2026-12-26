@@ -632,21 +632,79 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
 /// the operation's scalar has it: a spline wall's ([`SectionLaneOf`])
 /// and the section value's general rung ([`geom_brep::SsiLaneOf`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SectionMarches<S, M> {
+pub(crate) struct SectionMarches<'p, T: Real, S, M> {
     /// The spline walls' section lane ([`crate::AtRestPolicy::section_lane`]).
     pub(crate) walls: Option<S>,
     /// The general rung's march ([`crate::AtRestPolicy::ssi_lane`]).
     pub(crate) general: Option<M>,
+    /// The operation's marched sections, each read once.
+    pub(crate) pairs: Option<&'p PairSections<T>>,
 }
 
-/// The marches the scalar `T` has.
-pub(crate) fn section_marches<T: crate::props::AtRestPolicy>()
--> SectionMarches<T::SectionLane, T::SsiLane> {
+/// The marches the scalar `T` has, reading into `pairs`.
+pub(crate) fn section_marches<T: crate::props::AtRestPolicy>(
+    pairs: &PairSections<T>,
+) -> SectionMarches<'_, T, T::SectionLane, T::SsiLane> {
     SectionMarches {
         walls: T::section_lane(),
         general: T::ssi_lane(),
+        pairs: Some(pairs),
     }
 }
+
+/// **One operation's marched sections**: a slot per pair of surfaces with
+/// more than one edge the operation moves, holding the pair's section once
+/// it is marched, so a loop cut into edges is marched once and each edge
+/// picks its component. Built and dropped by the operation's own frame, as
+/// [`WallCharts`] is, and keyed as it is by structure alone: the two old
+/// surface keys, in either order.
+#[derive(Debug, Default)]
+pub(crate) struct PairSections<T: Real> {
+    slots: BTreeMap<(SurfaceKey, SurfaceKey), PairSection<T>>,
+}
+
+impl<T: Real> PairSections<T> {
+    /// Empty slots for the pairs that more than one of `edges` stands on:
+    /// each edge's two surfaces, and the ball its section is read over, or
+    /// `None` where the pair's section reads none
+    /// ([`geom_brep::pair_section::reads_region`]).
+    pub(crate) fn new(
+        edges: impl IntoIterator<Item = ([SurfaceKey; 2], Option<geom_brep::ExtentBall<T>>)>,
+    ) -> Self {
+        let mut balls: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for ([a, b], ball) in edges {
+            balls.entry((a.min(b), a.max(b))).or_default().push(ball);
+        }
+        let slots = balls
+            .into_iter()
+            .filter(|(_, balls)| balls.len() > 1)
+            .map(|(key, balls)| {
+                let balls: Vec<_> = balls.into_iter().flatten().collect();
+                let over = geom_brep::ExtentBall::enclosing(&balls);
+                let marched = OnceCell::new();
+                (key, PairSection { over, marched })
+            })
+            .collect();
+        Self { slots }
+    }
+
+    /// The slot of the pair of `a` and `b`.
+    pub(crate) fn of(&self, a: SurfaceKey, b: SurfaceKey) -> Option<&PairSection<T>> {
+        self.slots.get(&(a.min(b), a.max(b)))
+    }
+}
+
+/// A pair's section, marched once ([`PairSections`]).
+#[derive(Debug)]
+pub(crate) struct PairSection<T: Real> {
+    /// The ball holding every one of the pair's edges' balls, which its
+    /// section is read over; `None` where it reads none.
+    over: Option<geom_brep::ExtentBall<T>>,
+    marched: OnceCell<Marched<T>>,
+}
+
+/// What the march of a pair's section gave ([`march_pair`]).
+type Marched<T> = Result<Result<geom_brep::CarriedSection<T>, SectionVerdict>, Indeterminate>;
 
 /// `value` metres decided zero at `band`.
 fn zero_as<N: geom_core::decision::Names, T: Decide>(
@@ -1360,9 +1418,15 @@ const SPAN_STEPS: u32 = 8;
 
 /// **The section's marched component that continues the old edge**, run
 /// with it, and the parameters its ends' feet stand at: the section value
-/// of the moved analytic surfaces `new` and `held`, read over the ball
-/// about `region` and carried whole ([`geom_brep::PairSection::carry`]),
-/// its closed forms among its components.
+/// of the two moved analytic surfaces ([`march_pair`]), its closed forms
+/// among its components.
+///
+/// **It is marched once for all the pair's edges**, into `pair`. A section
+/// that reads no region is the same for each of them. One that does is
+/// read over a ball holding every edge's own, and where that reading gives
+/// this edge no component it is read again over the ball about `region`
+/// alone: a wider ball levers its readings longer and may hold a branch
+/// that the edge's own does not.
 ///
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
@@ -1373,43 +1437,97 @@ const SPAN_STEPS: u32 = 8;
 /// either side of one run the other way. Of the candidates the one shown
 /// nearest over its whole run is taken ([`shown_nearest`]). None running
 /// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is
-/// the ball's own bound: it is the old edge's, inflated by how far the
-/// section may slide (`replace_face`'s `moved_region`), and lists nothing
-/// past it.
+/// the bound of the edge's own ball: it is the old edge's, inflated by how
+/// far the section may slide (`replace_face`'s `moved_region`), and the
+/// moved edge is held inside it (`replace_face`'s `inside_its_reading`).
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
 fn section_marched<T: geom::StoresFoot>(
-    march: Option<impl geom_brep::SsiLaneOf<T>>,
-    (new, held): (&Surface<T>, &Surface<T>),
-    (old, span): (&Curve3<T>, (T, T)),
+    (march, pair): (
+        Option<impl geom_brep::SsiLaneOf<T>>,
+        Option<&PairSection<T>>,
+    ),
+    walls: (&Surface<T>, &Surface<T>),
+    seed: (&Curve3<T>, (T, T)),
     region: &geom_brep::Reach<T>,
     band: Band,
 ) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
+    let picked = |marched: &Marched<T>| match marched {
+        Ok(Ok(carried)) => continuing(carried, walls, seed, band),
+        Ok(Err(verdict)) => Ok(Err(verdict.clone())),
+        Err(diag) => Err(diag.clone()),
+    };
+    let own = || picked(&march_pair(march, walls, region.ball(), band));
+    let Some(pair) = pair else { return own() };
+    let shared = || {
+        let over = pair.over.unwrap_or_else(|| region.ball());
+        let marched = pair
+            .marched
+            .get_or_init(|| march_pair(march, walls, over, band));
+        picked(marched)
+    };
+    if pair.over.is_none() {
+        return shared();
+    }
+    match climb(Answering::First, [true, false], |whole| {
+        if !whole {
+            return Rung::Answers(own());
+        }
+        match shared() {
+            got @ Ok(Ok(_)) => Rung::Answers(got),
+            Ok(Err(_)) => Rung::Passes,
+            Err(diag) => Rung::InBand(diag),
+        }
+    }) {
+        Climb::Answered { answer, .. } => answer,
+        Climb::Passed | Climb::Undecided(_) => unreachable!("the edge's own march answers"),
+    }
+}
+
+/// **The section of the moved analytic surfaces `new` and `held` read over
+/// `ball`**, carried whole ([`geom_brep::PairSection::carry`]).
+fn march_pair<T: geom::StoresFoot>(
+    march: Option<impl geom_brep::SsiLaneOf<T>>,
+    (new, held): (&Surface<T>, &Surface<T>),
+    ball: geom_brep::ExtentBall<T>,
+    band: Band,
+) -> Marched<T> {
     let unserved = || SectionVerdict::Value(ValueAnswer::GeneralRung);
     if !geom_brep::is_analytic(new) || !geom_brep::is_analytic(held) {
         return Ok(Err(unserved()));
     }
-    let read = geom_brep::pair_section(new, held, Some(region.ball()), march, band);
+    let read = geom_brep::pair_section(new, held, Some(ball), march, band);
     let section = match read {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Ok(geom_brep::SectionRead::Elsewhere(_)) => return Ok(Err(unserved())),
         Err(geom_brep::SectionError::Escalated(margin)) => return Err(margin.reading()),
         Err(e) => return Ok(Err(SectionVerdict::Closed(e))),
     };
-    let carried = match section.carry(march, band) {
-        Ok(carried) => carried,
-        Err(geom_brep::CarryError::Escalated(margin)) => return Err(margin.reading()),
-        Err(e) => return Ok(Err(SectionVerdict::Carry(e))),
-    };
+    match section.carry(march, band) {
+        Ok(carried) => Ok(Ok(carried)),
+        Err(geom_brep::CarryError::Escalated(margin)) => Err(margin.reading()),
+        Err(e) => Ok(Err(SectionVerdict::Carry(e))),
+    }
+}
+
+/// **The component of `carried` that continues the old edge**
+/// ([`section_marched`] states the rule).
+fn continuing<T: geom::StoresFoot>(
+    carried: &geom_brep::CarriedSection<T>,
+    walls: (&Surface<T>, &Surface<T>),
+    (old, span): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
     let components = carried.components();
     let quarter = (span.1 - span.0) / T::from_f64(4.0);
     let mut picked: Option<(usize, bool)> = None;
     for k in 1..4 {
         let at = old.ders1(span.0 + quarter * T::integer(k));
         // question-mark: not-a-search — every quarter point must pick alike.
-        let here = match continuing_at(components, (new, held), at, band)? {
+        let here = match continuing_at(components, walls, at, band)? {
             Ok(here) => here,
             Err(verdict) => return Ok(Err(verdict)),
         };
@@ -1589,11 +1707,15 @@ pub(crate) struct SectionIso<T: Real> {
 /// section's own. `lane` is asked only for a spline pair, so a scalar
 /// that holds none refuses only there, in the caller's words. `general`
 /// is the general rung's march; without it a marched section is
-/// [`ValueAnswer::GeneralRung`].
+/// [`ValueAnswer::GeneralRung`]. `pair` is the operation's slot for the
+/// pair's marched section, or `None` to march it for this edge alone.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
-    general: Option<impl geom_brep::SsiLaneOf<T>>,
+    (general, pair): (
+        Option<impl geom_brep::SsiLaneOf<T>>,
+        Option<&PairSection<T>>,
+    ),
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
     (b, slot_b): (&'s Surface<T>, WallSlot<'w, 's>),
     (old, span): (&Curve3<T>, (T, T)),
@@ -1650,7 +1772,8 @@ pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
                 general,
             ) {
                 (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), march @ Some(_)) => {
-                    section_marched(march, (a, b), (old, span), region, band).map_err(esc)?
+                    section_marched((march, pair), (a, b), (old, span), region, band)
+                        .map_err(esc)?
                 }
                 (closed, _) => closed.map(bare),
             }
@@ -1687,7 +1810,7 @@ pub fn section_near<T: geom::StoresFoot>(
     };
     match section_of(
         || lane.ok_or(None),
-        None::<geom_core::NoLane>,
+        (None::<geom_core::NoLane>, None),
         (a, None),
         (b, None),
         seed,

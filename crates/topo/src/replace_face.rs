@@ -2160,6 +2160,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
     let boundary = charts_boundary(body, &charts);
     let walls = wall_charts::<T>(body, charts.len());
     let slots = chart_slots(&charts);
+    let pairs = pair_sections(body, &boundary, (&charts, &slots), band);
     boundary
         .into_iter()
         .map(|edge| {
@@ -2169,7 +2170,10 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 (&charts, &slots),
                 band,
                 tol,
-                (crate::offset_derive::section_marches::<T>(), walls.as_ref()),
+                (
+                    crate::offset_derive::section_marches(&pairs),
+                    walls.as_ref(),
+                ),
             );
             (edge, plan)
         })
@@ -2225,6 +2229,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     let walls = wall_charts::<T>(body, 1);
     let charts = core::slice::from_ref(&chart);
     let slots = chart_slots(charts);
+    let pairs = pair_sections(body, &boundary, (charts, &slots), band);
     let plans: Vec<EdgePlan<T>> = boundary
         .iter()
         .map(|&edge| {
@@ -2234,7 +2239,10 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
                 (charts, &slots),
                 band,
                 tol,
-                (crate::offset_derive::section_marches::<T>(), walls.as_ref()),
+                (
+                    crate::offset_derive::section_marches(&pairs),
+                    walls.as_ref(),
+                ),
             )
             .unwrap_or_else(|e| panic!("{edge:?} plans: {e}"))
         })
@@ -2443,6 +2451,53 @@ fn chart_slots<T: Real>(charts: &[MovedChart<'_, T>]) -> ChartSlots {
     slots
 }
 
+/// **The operation's slots for the sections its edges march**
+/// ([`crate::offset_derive::PairSections`]): each `boundary` edge between
+/// two analytic surfaces as moved, with the ball its own section is read
+/// across ([`moved_region`]). An edge with no such ball is left out: its
+/// own plan refuses it, or reads it alone.
+fn pair_sections<T: Decide>(
+    body: &Body<T>,
+    boundary: &[EdgeKey],
+    (charts, slots): (&[MovedChart<'_, T>], &ChartSlots),
+    band: Band,
+) -> crate::offset_derive::PairSections<T> {
+    let moved = |key| {
+        let chart = slots.get(&key).and_then(|&slot| charts.get(slot));
+        chart.map_or_else(|| body.get_surface(key).ok(), |c| Some(c.new_surface()))
+    };
+    let ruled = |s: &Surface<T>| matches!(s.kind(), SurfaceKind::Cylinder | SurfaceKind::Cone);
+    crate::offset_derive::PairSections::new(boundary.iter().filter_map(|&edge| {
+        let data = body.proven_edge(edge);
+        let sides = edge_side_keys(body, edge, data.record());
+        let (a, b) = moved(sides[0]).zip(moved(sides[1]))?;
+        if sides[0] == sides[1] || !geom_brep::is_analytic(a) || !geom_brep::is_analytic(b) {
+            return None;
+        }
+        if !geom_brep::pair_section::reads_region(a.kind(), b.kind()) {
+            return Some((sides, None));
+        }
+        // The pairs a march reads across a region: every other is a closed form's.
+        if !(ruled(a) && ruled(b)) {
+            return None;
+        }
+        let curve = data.certified()?;
+        let cover = crate::cover::edge_cover_linked(body, data).ok()?;
+        let region = geom_brep::Reach::Region(cover);
+        match moved_region(
+            curve.carrier(),
+            curve.params(),
+            (a, b),
+            &region,
+            T::one(),
+            band,
+        ) {
+            Ok(Ok(ball @ Some(_))) => Some((sides, ball)),
+            _ => None,
+        }
+    }))
+}
+
 /// Every moved chart's boundary edges, each once, in chart order and
 /// then each group's own walk order ([`group_boundary`]): the edges the
 /// door plans.
@@ -2647,6 +2702,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         // the slots are dropped before anything is written.
         let walls = wall_charts::<T>(body, charts.len());
         let slots = chart_slots(&charts);
+        let pairs = pair_sections(body, &boundary, (&charts, &slots), band);
         for &edge in &boundary {
             plans.push(plan_edge(
                 body,
@@ -2654,7 +2710,10 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 (&charts, &slots),
                 band,
                 tol,
-                (crate::offset_derive::section_marches::<T>(), walls.as_ref()),
+                (
+                    crate::offset_derive::section_marches(&pairs),
+                    walls.as_ref(),
+                ),
             )?);
         }
     }
@@ -3175,7 +3234,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     band: Band,
     tol: Tol,
     (marches, walls): (
-        SectionMarches<impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
+        SectionMarches<'_, T, impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
         Option<&crate::offset_derive::WallCharts<'s>>,
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
@@ -3830,7 +3889,7 @@ fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
     band: Band,
     tol: Tol,
     (marches, slots): (
-        SectionMarches<impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
+        SectionMarches<'_, T, impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
         (WallSlot<'w, 's>, WallSlot<'w, 's>),
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
@@ -4086,7 +4145,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     (extent, reach): (geom_core::Lever<T>, geom_brep::ReachBounds<'_, T>),
     band: Band,
     (marches, (new_slot, neighbour_slot)): (
-        SectionMarches<impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
+        SectionMarches<'_, T, impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
         (WallSlot<'w, 's>, WallSlot<'w, 's>),
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
@@ -4115,6 +4174,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         edge,
         scalar: T::NAME,
     };
+    let pair = marches.pairs.and_then(|p| p.of(old_key, other_key));
     let read = |wide: T| {
         let read_over =
             // question-mark: premise — with no ball there is no region to read the section over.
@@ -4132,7 +4192,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         arm_serves(edge, (new_surface, neighbour), &over, band)?;
         let section = crate::offset_derive::section_of(
             || marches.walls.ok_or_else(unlaned),
-            marches.general,
+            (marches.general, pair),
             (new_surface, new_slot),
             (neighbour, neighbour_slot),
             (old, (t0, t1)),
@@ -6813,7 +6873,7 @@ mod pose_reach_rows {
                 .expect("the walls cross at the edge's middle");
             let section = crate::offset_derive::section_of(
                 || Err::<crate::SectionLane<f64>, _>("a closed-form pair asks no spline lane"),
-                march,
+                (march, None),
                 (a, None),
                 (b, None),
                 (old, over),
@@ -7091,10 +7151,11 @@ mod pose_reach_rows {
     }
 
     /// No march at all, at `f64`: a closed form's derivation asks none.
-    fn no_marches() -> super::SectionMarches<geom_core::NoLane, geom_core::NoLane> {
+    fn no_marches() -> super::SectionMarches<'static, f64, geom_core::NoLane, geom_core::NoLane> {
         super::SectionMarches {
             walls: None,
             general: None,
+            pairs: None,
         }
     }
 
