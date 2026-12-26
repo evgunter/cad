@@ -14,7 +14,7 @@
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{OneArcRefusal, RefineStop};
-use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
+use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiError, SsiOutcome, SsiScale};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -82,10 +82,8 @@ fn torus(major: f64, minor: f64) -> Surface<f64> {
     }
 }
 
-fn domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.3),
-        half_extent: 3.0,
+fn domain() -> SsiScale {
+    SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     }
@@ -184,12 +182,9 @@ fn a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs() {
     let o = Vec3::new(1e3, -1e3, 500.0);
     let s = sphere(Point3::new(0.0, 0.0, 0.0) + o, 1.0);
     let w = strip().map_points(|p| p + o);
-    let domain = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.3) + o,
-        ..domain()
-    };
+    let scale = SsiScale { ..domain() };
     let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-    let out = ImplicitSection::of(&s, &w, domain, band)
+    let out = ImplicitSection::of(&s, &w, scale, band)
         .and_then(|section| section.all())
         .unwrap_or_else(|e| panic!("the far section reads whole: {e:?}"));
     assert_eq!(out.branches.len(), 2, "two arcs: {:?}", out.branches.len());
@@ -344,11 +339,8 @@ fn far() -> Vec3<f64> {
 }
 
 /// The domain [`domain`] gives, centred on `(0, 0, 0.3)` moved by `o`.
-fn domain_about(o: Vec3<f64>) -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.3) + o,
-        ..domain()
-    }
+fn domain_about(o: Vec3<f64>) -> SsiScale {
+    SsiScale { ..domain() }
 }
 
 /// The plane `z = 0.35` moved by `o`, its frame standing on `at`: it
@@ -523,7 +515,7 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
 }
 
 /// The section of `partner` and `wall` over `d`, read whole at ε 1e-9.
-fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> SsiOutcome {
+fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiScale) -> SsiOutcome {
     let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
     ImplicitSection::of(partner, wall, d, band)
         .and_then(|s| s.all())

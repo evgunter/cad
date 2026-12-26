@@ -2,8 +2,9 @@
 id: chart-lane-domains-carry-a-half-extent-only-checked-and-keyed
 kind: issue
 title: Chart-lane SSI domains carry a half-extent that is only checked and keyed
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-26
 priority: P4
 cost: E
 ---
@@ -20,3 +21,12 @@ Measured by the `sizes-are-read-back-out-of-extent-levers` unit (PR 7628), which
 Three mutants survive at those sites, run over every test that reaches them (49): the plane slab a million times too small, the pair slab a million times too small, and the pair slab read as the greater of the two reaches. A NaN slab is red, which shows the tests reach the sites.
 
 **Wanted:** decide what a chart-lane domain carries. Either its half-extent says what it is (only a key), or the chart lane stops building one, or it reads one. Until then, every chart-lane caller computes a slab whose size no behaviour can confirm or refute. Nothing in `SsiDomain` was changed by the unit that found this.
+
+## Closed (2026-12-26): a chart lane takes no box
+
+`SsiDomain` is gone. Every SSI reading takes an `SsiScale`, the feature
+extent and the accounting floor's multiplier, and a wall's rectangle is
+the whole of what a chart lane searches. The pass key holds the scale.
+`topo::offset_derive`'s `net_reach_from` only sized the box, and went
+with it: a pair whose wall holds a point that is not finite is refused
+by the reading's own operand check, naming that point.

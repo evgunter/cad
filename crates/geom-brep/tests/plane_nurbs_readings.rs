@@ -20,7 +20,7 @@
 
 use geom::{NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
-use geom_brep::{ImplicitSection, SsiDomain, SsiError, SsiOutcome};
+use geom_brep::{ImplicitSection, SsiError, SsiOutcome, SsiScale};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -53,10 +53,8 @@ fn cutting_plane(x: f64) -> Surface<f64> {
     }
 }
 
-fn wall_domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.4),
-        half_extent: 2.0,
+fn wall_domain() -> SsiScale {
+    SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
     }
@@ -104,10 +102,8 @@ fn bent_path_flat_wall(alpha: f64, width: f64, kappa: f64, mu: f64) -> NurbsSurf
     NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap()
 }
 
-fn dome_domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, -0.2, 0.5),
-        half_extent: 2.0,
+fn dome_domain() -> SsiScale {
+    SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     }
@@ -171,7 +167,7 @@ fn one_loop() -> Read {
 }
 
 /// A named plane × wall pose and the reading it is pinned to.
-type Fixture = (String, Surface<f64>, NurbsSurface<f64>, SsiDomain, Read);
+type Fixture = (String, Surface<f64>, NurbsSurface<f64>, SsiScale, Read);
 
 /// **Each fixture reads the section the plane's ℝ⁴ lane read**, the
 /// one move excepted (module docs). The far wall reads its rim at 520 m
@@ -213,9 +209,7 @@ fn the_plane_reads_the_section_its_lane_read_row() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let bent_domain = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.0,
+    let bent_domain = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -341,13 +335,11 @@ fn the_plane_reads_the_kilometre_poses_through_its_foots_own_stop() {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let domain = SsiDomain {
-            center: Point3::new(0.5 + t, 0.5, 0.2),
-            half_extent: 2.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
-        let r = geom_brep::ssi::plane_nurbs_ssi(&plane, &bump(t), domain, b);
+        let r = geom_brep::ssi::plane_nurbs_ssi(&plane, &bump(t), scale, b);
         let out = r.unwrap_or_else(|e| panic!("{t} m: the loop certifies, got {e:?}"));
         assert!(
             matches!(out.branches.as_slice(), [one] if one.end == BranchEnd::Closed),

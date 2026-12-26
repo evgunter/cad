@@ -7,7 +7,7 @@
 use geom::{Curve3, NurbsSurface};
 use geom_brep::offset_fit::approx_offset_surface_at;
 use geom_brep::ssi::BranchEnd;
-use geom_brep::{BoundaryChart, Section, SsiDomain, SsiError, SsiTube};
+use geom_brep::{BoundaryChart, Section, SsiError, SsiScale, SsiTube};
 use geom_core::Point3;
 use geom_core::spline::KnotVector;
 
@@ -61,10 +61,8 @@ fn crease(y: f64) -> Point3<f64> {
     Point3::new(x, y, C * x * y)
 }
 
-fn domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, 0.5, 0.5),
-        half_extent: 2.0,
+fn domain() -> SsiScale {
+    SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     }
@@ -571,10 +569,7 @@ fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is()
         let shift = Vec3::new(0.0, d, d);
         let off = |p: Point3<f64>| p.distance(crease(p.y - d) + shift);
         let (s1, s2) = (moved(&saddle(), d), moved(&upright(), d));
-        let dom = SsiDomain {
-            center: Point3::new(0.5, 0.5 + d, 0.5 + d),
-            ..domain()
-        };
+        let dom = SsiScale { ..domain() };
         let branch = Section::branch_about(
             (&s1, ChartedNurbs::mint),
             (&s2, ChartedNurbs::mint),

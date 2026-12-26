@@ -1483,7 +1483,7 @@ pub(crate) fn decide_transversality<const N: usize>(
 ) -> Result<(), SsiError> {
     let (n1, n2) = sys.normals(x);
     let sin_theta = n1.cross(n2).norm() / (n1.norm() * n2.norm());
-    // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
+    // Unsourced lever: `SsiScale::extent`, a feature extent the caller names as a plain number, not read from geometry.
     let (lever, reach) =
         super::point_arm(sys.max_curvature(x), geom_core::Lever::unsourced(extent));
     let arm = lever.length();

@@ -8,7 +8,7 @@
 
 use crate::shared::tol::{band, eps};
 use geom::{NurbsSurface, Surface};
-use geom_brep::ssi::{self, SsiDomain, SsiError, SsiOperand};
+use geom_brep::ssi::{self, SsiError, SsiOperand, SsiScale};
 use geom_core::spline::KnotVector;
 use geom_core::spline::compose::ComposeError;
 use geom_core::{Point3, Vec3};
@@ -39,10 +39,8 @@ fn cutting_plane() -> Surface<f64> {
 /// **Deliberately not shared with `m5_pr7_ssi.rs`'s**, which is this
 /// box: this suite reviews that one, so the region it marches in has
 /// to be its own. See that file's copy for the same note.
-fn wall_domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.4),
-        half_extent: 2.0,
+fn wall_domain() -> SsiScale {
+    SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
     }

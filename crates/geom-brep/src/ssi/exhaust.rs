@@ -473,7 +473,7 @@ impl FloorRefusal {
         let decision = match (self.fault, self.lane) {
             (FloorFault::NotALength, _) => {
                 return End::Text(
-                    "Recourse: give the domain a feature extent and floor scale whose \
+                    "Recourse: give the scale a feature extent and floor scale whose \
                      floors are positive finite lengths"
                         .into(),
                     Err(geom_core::ladder::Aborts),

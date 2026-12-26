@@ -12,7 +12,7 @@
 
 use crate::shared::tol::{band, eps};
 use geom::{NurbsSurface, Surface};
-use geom_brep::ssi::{self, BranchEnd, ChartAxis, ChartEnd, SsiDomain, SsiOutcome};
+use geom_brep::ssi::{self, BranchEnd, ChartAxis, ChartEnd, SsiOutcome, SsiScale};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Vec3};
@@ -67,7 +67,7 @@ fn fold(ck: f64, ak: f64, (x0, x1): (f64, f64), lk: f64) -> Fold {
 }
 
 /// The plane `z = 0` and a window around the fold.
-fn ground() -> (Surface<f64>, SsiDomain) {
+fn ground() -> (Surface<f64>, SsiScale) {
     (
         Surface::Plane {
             frame: geom::Frame::new(
@@ -76,9 +76,7 @@ fn ground() -> (Surface<f64>, SsiDomain) {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         },
-        SsiDomain {
-            center: Point3::new(0.0, 0.0, 0.0),
-            half_extent: 1.0,
+        SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         },
@@ -441,13 +439,11 @@ fn a_branch_leaving_obliquely_through_a_rail_side_certifies() {
     let h = move |y: f64| -k * y / 1.4;
     let wall = graph_wall((0.0, 1.0), 1.0, (g, k), (h, -k / 1.4));
     let (plane, _) = ground();
-    let domain = SsiDomain {
-        center: Point3::new(0.5, 0.5, 0.0),
-        half_extent: 1.0,
+    let scale = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
-    let out = ssi::plane_nurbs_ssi(&plane, &wall, domain, band())
+    let out = ssi::plane_nurbs_ssi(&plane, &wall, scale, band())
         .unwrap_or_else(|e| panic!("the rail-end branch, ε {:e}: {e}", eps()));
     let sides: Vec<_> = out
         .branches
@@ -544,13 +540,11 @@ fn a_carrier_along_a_side_within_eps_certifies_at_rest() {
             got.is_ok(),
             "{at}: the carrier along the side certifies: {got:?}"
         );
-        let domain = SsiDomain {
-            center: Point3::new(0.0, 0.5 * (ends.0 + ends.1), 0.0),
-            half_extent: 1.0,
+        let scale = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
-        let out = ssi::plane_nurbs_ssi(&plane, &wall, domain, band())
+        let out = ssi::plane_nurbs_ssi(&plane, &wall, scale, band())
             .unwrap_or_else(|e| panic!("{at}: the search refused: {e}"));
         let low_u = ssi::ChartSide {
             fixed: ChartAxis::U,
@@ -796,9 +790,7 @@ fn loose(m: usize, p: f64, n: f64) -> Vec<f64> {
 fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
     let e = eps();
     let (plane, _) = ground();
-    let domain = SsiDomain {
-        center: Point3::new(0.5, 0.5, 0.0),
-        half_extent: 1.0,
+    let scale = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -807,7 +799,7 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
         end: ChartEnd::Low,
     };
     let answer = |wall: &NurbsSurface<f64>, at: &str| {
-        let out = ssi::plane_nurbs_ssi(&plane, wall, domain, band())
+        let out = ssi::plane_nurbs_ssi(&plane, wall, scale, band())
             .unwrap_or_else(|err| panic!("{at}: the search refused: {err}"));
         let region = out
             .boundary

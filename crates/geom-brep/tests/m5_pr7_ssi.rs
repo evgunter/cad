@@ -92,8 +92,7 @@ use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{
     self, ChartAxis, ChartCorner, ChartEnd, ChartSide, ChartSpeedRefusal, RefineStop, RefusedRound,
     ResidualTrend, RoundMargin, SSI_FLOOR, SSI_MAX_CELLS, SSI_MAX_STEPS, SSI_SEED_FLOOR,
-    SSI_TUBE_RADIUS, SsiBoundaryContact, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiScale,
-    SsiTube,
+    SSI_TUBE_RADIUS, SsiBoundaryContact, SsiError, SsiLimb, SsiOperand, SsiScale, SsiTube,
 };
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
@@ -1012,10 +1011,8 @@ fn cutting_plane() -> Surface<f64> {
 /// independent consumer of the same door: the box it marches in is
 /// part of what it asserts for itself, and a shared one would make the
 /// two agree about the search region by construction.
-fn wall_domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.4),
-        half_extent: 2.0,
+fn wall_domain() -> SsiScale {
+    SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
     }
@@ -1502,9 +1499,7 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
     // width this fixture's premise is about, through the door that
     // states it (`SsiScale::floor_scale_for`, the inverse of
     // `SsiScale::floor`).
-    let domain = |floor_m: f64| SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.4),
-        half_extent: 2.0,
+    let domain = |floor_m: f64| SsiScale {
         extent: 3.0,
         floor_scale: SsiScale::floor_scale_for(floor_m, band()),
     };
@@ -1686,7 +1681,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
     // width this fixture's premise is about, through the door that
     // states it (`SsiScale::floor_scale_for`, the inverse of
     // `SsiScale::floor`).
-    let domain = |floor_m: f64| SsiDomain {
+    let domain = |floor_m: f64| SsiScale {
         floor_scale: SsiScale::floor_scale_for(floor_m, band()),
         ..wall_domain()
     };
@@ -1890,7 +1885,7 @@ fn an_unaffordable_seed_floor_refuses_the_cell_budget_typed() {
 #[test]
 fn an_unaffordable_chart_seed_floor_refuses_the_cell_budget_typed() {
     let (p, w) = (cutting_plane(), certifiable_wall());
-    let domain = |extent: f64| SsiDomain {
+    let domain = |extent: f64| SsiScale {
         extent,
         ..wall_domain()
     };
@@ -2660,9 +2655,7 @@ fn a_degenerate_chart_refuses_by_axis_at_both_doors() {
 ///   transversality decision's ending.
 #[test]
 fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
-    let dom = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 2.0,
+    let dom = SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
     };
@@ -2719,76 +2712,39 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
     }
 }
 
-/// **An unusable domain refuses at the door, by its knob**, at every
-/// SSI door's rule (`SsiDomain::check`, `SsiScale::check`): never routed into the floor
-/// door, where an unreadable slab used to read as a scale and end
-/// "move the geometry nearer the origin". A zero half-extent is an
-/// empty domain, and refuses too: an `Ok` with no branch over it would
-/// be evidence of nothing.
+/// **An unusable scale refuses at the door, by its knob**, at every SSI
+/// door's rule (`SsiScale::check`): never routed into the floor door,
+/// where a scale that is not a length would end "move the geometry
+/// nearer the origin".
 #[test]
-fn an_unusable_domain_refuses_by_its_knob_at_the_door() {
-    use geom_brep::DomainField;
+fn an_unusable_scale_refuses_by_its_knob_at_the_door() {
+    use geom_brep::ScaleField;
     use geom_brep::recourse::Reading;
 
     let rows = [
         (
-            SsiDomain {
-                half_extent: f64::NAN,
-                ..wall_domain()
-            },
-            DomainField::HalfExtent,
-        ),
-        (
-            SsiDomain {
-                half_extent: f64::INFINITY,
-                ..wall_domain()
-            },
-            DomainField::HalfExtent,
-        ),
-        (
-            SsiDomain {
-                half_extent: -1.0,
-                ..wall_domain()
-            },
-            DomainField::HalfExtent,
-        ),
-        (
-            SsiDomain {
-                half_extent: 0.0,
-                ..wall_domain()
-            },
-            DomainField::HalfExtent,
-        ),
-        (
-            SsiDomain {
-                center: Point3::new(f64::NAN, 0.0, 0.0),
-                ..wall_domain()
-            },
-            DomainField::Center,
-        ),
-        (
-            SsiDomain {
+            SsiScale {
                 extent: 0.0,
                 ..wall_domain()
             },
-            DomainField::Extent,
+            ScaleField::Extent,
         ),
         (
-            SsiDomain {
+            SsiScale {
                 floor_scale: f64::NAN,
                 ..wall_domain()
             },
-            DomainField::FloorScale,
+            ScaleField::FloorScale,
         ),
     ];
-    let refuses = |r: Result<geom_brep::SsiOutcome, SsiError>, want: DomainField, at: &str| {
-        let Err(ref e @ SsiError::DomainUnusable { field, .. }) = r else {
-            panic!("{at}: expected the domain door, got {r:?}");
+    let refuses = |r: Result<geom_brep::SsiOutcome, SsiError>, want: ScaleField, at: &str| {
+        let Err(ref e @ SsiError::ScaleUnusable { field, .. }) = r else {
+            panic!("{at}: expected the scale door, got {r:?}");
         };
         assert_eq!(field, want, "{at}");
         let shown = e.render(Reading::Build);
         assert!(
-            !shown.contains("nearer the origin") && shown.contains("Recourse: give the domain"),
+            !shown.contains("nearer the origin") && shown.contains("Recourse: give the scale"),
             "{shown}"
         );
     };
@@ -2802,14 +2758,14 @@ fn an_unusable_domain_refuses_by_its_knob_at_the_door() {
                 extent: 0.0,
                 ..scale()
             },
-            DomainField::Extent,
+            ScaleField::Extent,
         ),
         (
             SsiScale {
                 floor_scale: f64::NAN,
                 ..scale()
             },
-            DomainField::FloorScale,
+            ScaleField::FloorScale,
         ),
     ] {
         let r3 = ssi::cylinder_sphere_ssi(&threaded_cylinder(), &sphere(), d, band());
@@ -3041,10 +2997,7 @@ fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
 #[test]
 fn a_wide_window_around_a_wall_at_the_origin_settles_where_the_wall_is() {
     let b = band_at(1.0e-12);
-    let d = SsiDomain {
-        half_extent: 1000.0,
-        ..wall_domain()
-    };
+    let d = SsiScale { ..wall_domain() };
     let out = ssi::plane_nurbs_ssi(&cutting_plane(), &certifiable_wall(), d, b)
         .expect("certified at the merge base: the wall sits at the origin");
     assert_eq!(out.branches.len(), 1);
@@ -3112,9 +3065,7 @@ fn a_short_branch_traces_at_the_callers_extent() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let dom = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 2.0,
+    let dom = SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
     };
@@ -3174,9 +3125,7 @@ fn a_plane_clipping_a_walls_corner_traces_the_clip_however_short() {
                 Vec3::new(s2, 0.0, -s2),
             ),
         };
-        let dom = SsiDomain {
-            center: Point3::new(0.0, 0.0, 0.0),
-            half_extent: 2.0 * w,
+        let dom = SsiScale {
             extent,
             floor_scale: 1.0,
         };
@@ -3223,10 +3172,8 @@ fn edge_plane(off: f64) -> Surface<f64> {
 
 /// The domain around a `w` wall at the origin, at feature extent
 /// `extent`.
-fn wall_box(w: f64, extent: f64) -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 2.0 * w,
+fn wall_box(w: f64, extent: f64) -> SsiScale {
+    SsiScale {
         extent,
         floor_scale: 1.0,
     }
@@ -3944,9 +3891,7 @@ fn a_curved_branch_the_hermite_cannot_certify_is_marched() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let dom = SsiDomain {
-        center: Point3::new(0.25, 0.25, 0.5),
-        half_extent: 2.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -4058,9 +4003,7 @@ fn converging_crossings_certify_no_wrong_pairing() {
             ),
         },
         converging_wall(),
-        SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 2.0,
+        SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         },
@@ -4076,9 +4019,7 @@ fn converging_crossings_certify_no_wrong_pairing() {
             ),
         },
         zigzag_wall_of(9),
-        SsiDomain {
-            center: Point3::new(0.2, 0.0, 0.4),
-            half_extent: 1.0,
+        SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         },
@@ -4352,9 +4293,7 @@ fn a_semicircle_too_short_to_march_whose_cubic_misses_refuses_by_its_length() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let dom = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.5),
-        half_extent: 1.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -4507,21 +4446,6 @@ fn a_plane_tangent_to_a_walls_edge_refuses_as_a_graze_naming_the_side() {
     );
 }
 
-/// **A wall reaching past the domain's half-extent is read whole.** The
-/// plane × NURBS march runs on the wall's chart alone (C3's 1×2 trace),
-/// bounded by the wall's knot rectangle, so no plane window bounds it:
-/// a corner of the 1 m wall a metre outside a 0.25 m half-extent is
-/// traced to the wall's sides, where the plane lane's ℝ⁴ trace refused
-/// it (`WindowShortOfWall`) rather than let its window clip a branch.
-#[test]
-fn a_wall_corner_outside_the_planes_window_is_read_whole() {
-    let mut dom = wall_box(1.0, 1.0);
-    dom.half_extent = 0.25;
-    let r = ssi::plane_nurbs_ssi(&corner_clip(0.3), &flat_wall(1.0, 1.0), dom, band());
-    let out = r.unwrap_or_else(|e| panic!("the corner's section: {e:?}"));
-    assert_eq!(out.branches.len(), 1, "one branch across the corner");
-}
-
 /// The dome `W(d)`: a clamped quadratic 3×3 net, weights 1, control
 /// points `(i/2, 0, j/2)` with the centre one moved to `y = −d`. Its
 /// surface is `x = s, z = t, y = −4d·s(1−s)·t(1−t)`, with section
@@ -4540,15 +4464,13 @@ fn dome_wall(d: f64) -> NurbsSurface<f64> {
 
 /// The plane `x + y = 0.5 − d/8` across the dome's dip, and the domain
 /// centred on it.
-fn dome_tilt(d: f64) -> (Surface<f64>, SsiDomain) {
+fn dome_tilt(d: f64) -> (Surface<f64>, SsiScale) {
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
     let at = Point3::new(0.5, -d / 8.0, 0.5);
     let plane = Surface::Plane {
         frame: geom::Frame::new(at, Vec3::new(s2, s2, 0.0), Vec3::new(0.0, 0.0, 1.0)),
     };
-    let dom = SsiDomain {
-        center: at,
-        half_extent: 2.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -5170,9 +5092,7 @@ fn a_loop_whose_seeds_newton_carries_into_its_tube_is_found_once() {
     let level = Surface::Plane {
         frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
     };
-    let dom = SsiDomain {
-        center: apex,
-        half_extent: 2.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -5297,10 +5217,8 @@ fn close_crossings_plane() -> Surface<f64> {
 }
 
 /// A window around [`close_crossings_wall`].
-fn close_crossings_domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.5),
-        half_extent: 2.0,
+fn close_crossings_domain() -> SsiScale {
+    SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     }
@@ -5382,9 +5300,7 @@ fn the_idealized_steppers_spent_budget_names_the_extent() {
 fn a_marched_door_reaches_an_empty_tube_ladder() {
     let w = 2e-7;
     let plane = edge_plane(w / 2.0);
-    let dom = |extent: f64| SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 2.0 * w,
+    let dom = |extent: f64| SsiScale {
         extent,
         floor_scale: 1.0,
     };
@@ -5445,9 +5361,7 @@ fn a_flat_wall_whose_chart_bends_answers_as_the_plane_it_is() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let dom = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -5552,9 +5466,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let dom = SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.5),
-        half_extent: 3.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -5949,7 +5861,7 @@ fn chart_truth(wall: &NurbsSurface<f64>) -> ChartTruth {
 }
 
 /// The plane `z = 0` and a domain around the unit chart.
-fn graph_cut() -> (Surface<f64>, SsiDomain) {
+fn graph_cut() -> (Surface<f64>, SsiScale) {
     (
         Surface::Plane {
             frame: geom::Frame::new(
@@ -5958,9 +5870,7 @@ fn graph_cut() -> (Surface<f64>, SsiDomain) {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         },
-        SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 3.0,
+        SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         },
@@ -6101,9 +6011,7 @@ fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let dom = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.0,
+    let dom = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -6442,10 +6350,7 @@ const SEVEN_ROWS: [(f64, f64); 7] = crate::shared::tol::FAR_ROWS;
 fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point() {
     for (eps, d) in SEVEN_ROWS {
         let (p, w) = moved_plane_wall(d);
-        let dom = SsiDomain {
-            center: Point3::new(0.5, d, 0.4 + d),
-            ..wall_domain()
-        };
+        let dom = SsiScale { ..wall_domain() };
         let out = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "ε {eps:e} at {d} m");
@@ -6530,10 +6435,7 @@ fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
         let plane = Surface::Plane {
             frame: geom::Frame::new(mid, n, u),
         };
-        let dom = SsiDomain {
-            center: mid,
-            ..wall_domain()
-        };
+        let dom = SsiScale { ..wall_domain() };
         let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("{at}: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "{at}");
