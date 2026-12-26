@@ -1,0 +1,28 @@
+a=1 c=1 turn=1.0e-1 rel=1e-4 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=1 c=2 turn=1.0e-1 rel=1e-4 far=0 terms=512 sphere=false: 0.01 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=1.0e0 rel=1e-4 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=1 c=2 turn=1.0e0 rel=1e-4 far=0 terms=512 sphere=false: 0.03 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=1.0e0 rel=1e-3 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=1 c=2 turn=1.0e0 rel=1e-3 far=0 terms=512 sphere=false: 0.03 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=2.0e0 rel=1e-3 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=1 c=2 turn=2.0e0 rel=1e-3 far=0 terms=512 sphere=false: 0.01 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=1.0e-2 rel=1e-5 far=0 terms=512 sphere=true: 0.13 s w 8.3e-4 8.3e-4
+a=1 c=2 turn=1.0e-2 rel=1e-5 far=0 terms=512 sphere=false: 0.02 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=0.0e0 rel=1e-3 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=1 c=2 turn=0.0e0 rel=1e-3 far=0 terms=512 sphere=false: 0.01 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=0.0e0 rel=1e-2 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=1 c=2 turn=0.0e0 rel=1e-2 far=0 terms=512 sphere=false: 0.01 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=1.0e-1 rel=1e-5 far=0 terms=512 sphere=true: 0.18 s w 9.0e-4 9.0e-4
+a=1 c=2 turn=1.0e-1 rel=1e-5 far=0 terms=512 sphere=false: 0.02 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=2 c=2 turn=1.0e0 rel=1e-4 far=0 terms=512 sphere=true: 0.00 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::CircleFit") }, check: Inventory }
+a=2 c=1 turn=1.0e0 rel=1e-4 far=0 terms=512 sphere=false: 0.02 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::RimRead::Fit") }, check: Exact }
+a=1 c=1 turn=1.0e-2 rel=1e-6 far=0 terms=512 sphere=true: 0.13 s w 8.3e-5 8.3e-5
+a=1 c=2 turn=1.0e-2 rel=1e-6 far=0 terms=512 sphere=false: 0.19 s w 3.9e-4 4.8e-4
+a=2 c=2 turn=1.0e-1 rel=1e-5 far=0 terms=512 sphere=true: 0.13 s w 7.2e-3 3.6e-3
+a=2 c=1 turn=1.0e-1 rel=1e-5 far=0 terms=512 sphere=false: 0.06 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::LoopClosed") }, check: Inventory }
+a=1 c=1 turn=1.0e-2 rel=1e-6 far=0 terms=4096 sphere=true: 0.12 s w 8.3e-5 8.3e-5
+a=1 c=2 turn=1.0e-2 rel=1e-6 far=0 terms=4096 sphere=false: 0.20 s w 3.9e-4 4.8e-4
+a=1 c=1 turn=1.0e-3 rel=1e-6 far=0 terms=512 sphere=true: 0.12 s w 8.3e-5 8.3e-5
+a=1 c=2 turn=1.0e-3 rel=1e-6 far=0 terms=512 sphere=false: 0.20 s w 3.9e-4 4.7e-4
+a=1 c=1 turn=1.0e-3 rel=1e-7 far=1 terms=512 sphere=true: 0.24 s w 8.2e-4 1.2e-5
+a=1 c=2 turn=1.0e-3 rel=1e-7 far=1 terms=512 sphere=false: 0.74 s w 2.6e-3 1.0e-4

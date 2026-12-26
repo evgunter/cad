@@ -1,0 +1,30 @@
+
+running 1 test
+home       cap        sphere   3.5 ms w 4.7e-14 2.1e-14 | 17.5 ms w 5.5e-5 2.7e-5 |
+home       cap        prolate  2.9 ms w 1.8e-13 1.1e-13 | 20.9 ms w 1.9e-4 1.7e-4 |
+home       cap        oblate   2.3 ms w 2.0e-13 1.7e-13 | 19.1 ms w 2.2e-4 1.6e-4 |
+home       zone       sphere   3.7 ms w 8.1e-14 6.1e-14 | 28.8 ms w 9.8e-5 7.2e-5 |
+home       zone       prolate  4.5 ms w 3.1e-13 4.2e-13 | 43.4 ms w 3.3e-4 5.8e-4 |
+home       zone       oblate   5.0 ms w 3.7e-13 5.5e-13 | 45.0 ms w 3.6e-4 5.4e-4 |
+home       wedge zone sphere   9.6 ms w 3.5e-13 1.7e-13 | 121.2 ms w 8.2e-5 3.9e-5 |
+home       wedge zone prolate  10.4 ms w 9.7e-13 5.8e-13 | 194.6 ms w 4.6e-4 3.8e-4 |
+home       wedge zone oblate   11.1 ms w 1.9e-12 8.5e-13 | 192.8 ms w 3.2e-4 2.3e-4 |
+home       lune       sphere   6.1 ms w 1.3e-13 1.3e-13 | 57.0 ms w 3.1e-5 2.7e-5 |
+home       lune       prolate  6.2 ms w 5.1e-13 4.4e-13 | 96.6 ms w 3.5e-4 3.3e-4 |
+home       lune       oblate   5.9 ms w 8.7e-13 7.2e-13 | 108.5 ms w 1.4e-4 1.0e-4 |
+tilted far cap        sphere   1.6 ms w 2.1e-11 3.2e-12 | 15.0 ms w 5.2e-3 4.6e-5 |
+tilted far cap        prolate  1.8 ms w 3.7e-11 9.9e-12 | 31.7 ms w 5.4e-3 2.1e-4 |
+tilted far cap        oblate   2.1 ms w 8.4e-11 1.6e-11 | 30.5 ms w 1.1e-2 2.1e-4 |
+tilted far zone       sphere   2.8 ms w 2.7e-11 6.7e-12 | 28.7 ms w 8.3e-3 1.1e-4 |
+tilted far zone       prolate  3.1 ms w 1.0e-9 3.0e-11 | 53.2 ms w 1.6e-2 6.8e-4 |
+tilted far zone       oblate   3.1 ms w 5.7e-10 4.3e-11 | 56.6 ms w 1.9e-2 6.1e-4 |
+tilted far wedge zone sphere   6.8 ms w 2.0e-9 7.3e-12 | 228.9 ms w 2.0e-2 6.9e-5 |
+tilted far wedge zone prolate  7.0 ms w 3.0e-9 2.7e-11 | 733.0 ms w 3.3e-2 8.6e-4 |
+tilted far wedge zone oblate   7.6 ms w 3.0e-9 2.6e-11 | 980.9 ms w 3.5e-2 4.6e-4 |
+tilted far lune       sphere   4.0 ms w 6.3e-10 3.0e-12 | 80.0 ms w 1.3e-2 4.9e-5 |
+tilted far lune       prolate  3.7 ms w 1.4e-9 8.0e-12 | 375.5 ms w 2.3e-2 8.2e-4 |
+tilted far lune       oblate   4.7 ms w 5.0e-10 6.5e-12 | 569.3 ms w 1.4e-2 2.9e-4 |
+test zz_review_cost::cost ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1535 filtered out; finished in 4.25s
+

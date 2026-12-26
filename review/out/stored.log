@@ -1,0 +1,66 @@
+
+running 1 test
+prolate big=1 ratio=1: f64 60/60 interval 60/60 width/R^3 2.6e-9 {}
+oblate  big=1 ratio=1: f64 60/60 interval 60/60 width/R^3 2.6e-9 {}
+prolate big=1 ratio=3: f64 60/60 interval 60/60 width/R^3 1.7e-9 {}
+oblate  big=1 ratio=3: f64 60/60 interval 60/60 width/R^3 2.3e-9 {}
+prolate big=1 ratio=10: f64 60/60 interval 60/60 width/R^3 1.6e-9 {}
+oblate  big=1 ratio=10: f64 60/60 interval 60/60 width/R^3 2.3e-9 {}
+prolate big=1 ratio=30: f64 60/60 interval 60/60 width/R^3 1.6e-9 {}
+oblate  big=1 ratio=30: f64 60/60 interval 60/60 width/R^3 2.3e-9 {}
+prolate big=1 ratio=60: f64 60/60 interval 60/60 width/R^3 1.6e-9 {}
+oblate  big=1 ratio=60: f64 60/60 interval 60/60 width/R^3 2.3e-9 {}
+prolate big=1 ratio=100: f64 60/60 interval 60/60 width/R^3 1.6e-9 {}
+oblate  big=1 ratio=100: f64 60/60 interval 60/60 width/R^3 2.3e-9 {}
+prolate big=10 ratio=1: f64 60/60 interval 60/60 width/R^3 3.0e-11 {}
+oblate  big=10 ratio=1: f64 60/60 interval 60/60 width/R^3 3.0e-11 {}
+prolate big=10 ratio=3: f64 60/60 interval 60/60 width/R^3 1.7e-11 {}
+oblate  big=10 ratio=3: f64 60/60 interval 60/60 width/R^3 2.6e-11 {}
+prolate big=10 ratio=10: f64 60/60 interval 60/60 width/R^3 1.6e-11 {}
+oblate  big=10 ratio=10: f64 60/60 interval 60/60 width/R^3 2.4e-11 {}
+prolate big=10 ratio=30: f64 60/60 interval 60/60 width/R^3 1.6e-11 {}
+oblate  big=10 ratio=30: f64 60/60 interval 60/60 width/R^3 2.4e-11 {}
+prolate big=10 ratio=60: f64 60/60 interval 60/60 width/R^3 1.6e-11 {}
+oblate  big=10 ratio=60: f64 60/60 interval 60/60 width/R^3 2.4e-11 {}
+prolate big=10 ratio=100: f64 60/60 interval 60/60 width/R^3 1.6e-11 {}
+oblate  big=10 ratio=100: f64 60/60 interval 60/60 width/R^3 2.4e-11 {}
+prolate big=100 ratio=1: f64 60/60 interval 60/60 width/R^3 1.3e-12 {}
+oblate  big=100 ratio=1: f64 60/60 interval 60/60 width/R^3 1.3e-12 {}
+prolate big=100 ratio=3: f64 60/60 interval 60/60 width/R^3 1.0e-12 {}
+oblate  big=100 ratio=3: f64 60/60 interval 60/60 width/R^3 1.1e-12 {}
+prolate big=100 ratio=10: f64 60/60 interval 60/60 width/R^3 3.8e-13 {}
+oblate  big=100 ratio=10: f64 60/60 interval 60/60 width/R^3 5.6e-13 {}
+prolate big=100 ratio=30: f64 60/60 interval 60/60 width/R^3 2.7e-13 {}
+oblate  big=100 ratio=30: f64 60/60 interval 60/60 width/R^3 4.8e-13 {}
+prolate big=100 ratio=60: f64 60/60 interval 60/60 width/R^3 2.3e-13 {}
+oblate  big=100 ratio=60: f64 60/60 interval 60/60 width/R^3 4.5e-13 {}
+prolate big=100 ratio=100: f64 60/60 interval 60/60 width/R^3 2.2e-13 {}
+oblate  big=100 ratio=100: f64 60/60 interval 60/60 width/R^3 4.5e-13 {}
+prolate big=500 ratio=1: f64 60/60 interval 60/60 width/R^3 1.2e-12 {}
+oblate  big=500 ratio=1: f64 60/60 interval 60/60 width/R^3 1.2e-12 {}
+prolate big=500 ratio=3: f64 60/60 interval 60/60 width/R^3 4.9e-13 {}
+oblate  big=500 ratio=3: f64 60/60 interval 60/60 width/R^3 5.4e-13 {}
+prolate big=500 ratio=10: f64 60/60 interval 60/60 width/R^3 1.4e-13 {}
+oblate  big=500 ratio=10: f64 60/60 interval 60/60 width/R^3 3.8e-13 {}
+prolate big=500 ratio=30: f64 60/60 interval 60/60 width/R^3 5.7e-14 {}
+oblate  big=500 ratio=30: f64 60/60 interval 60/60 width/R^3 3.7e-13 {}
+prolate big=500 ratio=60: f64 60/60 interval 60/60 width/R^3 3.6e-14 {}
+oblate  big=500 ratio=60: f64 60/60 interval 60/60 width/R^3 3.6e-13 {}
+prolate big=500 ratio=100: f64 60/60 interval 60/60 width/R^3 2.6e-14 {}
+oblate  big=500 ratio=100: f64 60/60 interval 60/60 width/R^3 3.6e-13 {}
+prolate big=1000 ratio=1: f64 60/60 interval 60/60 width/R^3 1.1e-12 {}
+oblate  big=1000 ratio=1: f64 60/60 interval 60/60 width/R^3 1.1e-12 {}
+prolate big=1000 ratio=3: f64 60/60 interval 60/60 width/R^3 4.0e-13 {}
+oblate  big=1000 ratio=3: f64 60/60 interval 60/60 width/R^3 5.1e-13 {}
+prolate big=1000 ratio=10: f64 60/60 interval 60/60 width/R^3 1.3e-13 {}
+oblate  big=1000 ratio=10: f64 60/60 interval 60/60 width/R^3 3.5e-13 {}
+prolate big=1000 ratio=30: f64 60/60 interval 60/60 width/R^3 4.9e-14 {}
+oblate  big=1000 ratio=30: f64 60/60 interval 60/60 width/R^3 3.7e-13 {}
+prolate big=1000 ratio=60: f64 60/60 interval 60/60 width/R^3 2.8e-14 {}
+oblate  big=1000 ratio=60: f64 60/60 interval 60/60 width/R^3 3.6e-13 {}
+prolate big=1000 ratio=100: f64 60/60 interval 59/60 width/R^3 1.8e-14 {"Escalated { cause: Indetermina .. predicate: Some(\"geom_brep::RimRead::Level\") }, check: Inventory }": 1}
+oblate  big=1000 ratio=100: f64 60/60 interval 60/60 width/R^3 3.6e-13 {}
+test zz_review_cost::stored ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1535 filtered out; finished in 23.16s
+

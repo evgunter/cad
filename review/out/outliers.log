@@ -1,0 +1,12 @@
+
+running 1 test
+wide sphere=true: 0.17 s area [9.890873e-2, 1.054407e-1]
+wide sphere=false: 0.82 s area [9.582413e-2, 2.381502e-1]
+wide 0.2 rad sphere=true: 0.18 s area [1.502011e1, 1.502752e1]
+wide 0.2 rad sphere=false: 0.74 s area [2.447249e1, 2.463478e1]
+wide at home sphere=true: 0.23 s area [9.890873e-2, 1.054407e-1]
+wide at home sphere=false: 0.68 s area [9.582413e-2, 2.381502e-1]
+test zz_review_cost::outliers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1539 filtered out; finished in 2.83s
+

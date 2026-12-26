@@ -1,0 +1,649 @@
+
+running 2 tests
+== 1 3  whole (37.69911184307752, 30.8937239750886) north cap(.2) (15.10472726082257, 11.724047295538462)
+  rim only                     fwd ALONG    Ok flux 15.104727261 area 11.724047296
+  rim only                     fwd AGAINST  Ok flux -22.594384582 area 19.169676680
+  rim only                     rev ALONG    Ok flux 22.594384582 area 19.169676680
+  rim only                     rev AGAINST  Ok flux -15.104727261 area 11.724047296
+  rim only, holds N            fwd ALONG    Ok flux 15.104727261 area 11.724047296
+  rim only, holds N            fwd AGAINST  Err SenseContradicted
+  rim only, holds N            rev ALONG    Err SenseContradicted
+  rim only, holds N            rev AGAINST  Ok flux -15.104727261 area 11.724047296
+  wedge cap                    fwd ALONG    Ok flux 2.403992008 area 1.865940080
+  wedge cap                    fwd AGAINST  Err SenseContradicted
+  wedge cap                    rev ALONG    Err SenseContradicted
+  wedge cap                    rev AGAINST  Ok flux -2.403992008 area 1.865940080
+  wedge cap, holds S           fwd ALONG    Err SenseContradicted
+  wedge cap, holds S           fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev AGAINST  Err SenseContradicted
+  lune                         fwd ALONG    Ok flux 6.000000000 area 4.916888881
+  lune                         fwd AGAINST  Ok flux -31.699111843 area 25.976835094
+  lune                         rev ALONG    Ok flux 31.699111843 area 25.976835094
+  lune                         rev AGAINST  Ok flux -6.000000000 area 4.916888881
+  L to pole                    fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  L to pole                    fwd AGAINST  Err SenseContradicted
+  L to pole                    rev ALONG    Err SenseContradicted
+  L to pole                    rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd AGAINST  Err SenseContradicted
+  two floors, one latitude, slot to S rev ALONG    Err SenseContradicted
+  two floors, one latitude, slot to S rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two wedges at N (bowtie)     fwd ALONG    Ok flux 5.400999500 area 4.318774014
+  two wedges at N (bowtie)     fwd AGAINST  Err SenseContradicted
+  two wedges at N (bowtie)     rev ALONG    Err SenseContradicted
+  two wedges at N (bowtie)     rev AGAINST  Ok flux -5.400999500 area 4.318774014
+  zigzag same lat, up/down     fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  zigzag same lat, up/down     fwd AGAINST  Err SenseContradicted
+  zigzag same lat, up/down     rev ALONG    Err SenseContradicted
+  zigzag same lat, up/down     rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat fwd ALONG    Err SenseContradicted
+  floor and ceiling at one lat fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev AGAINST  Err SenseContradicted
+  nearly full zone             fwd ALONG    Ok flux 14.607380837 area 14.216526808
+  nearly full zone             fwd AGAINST  Err SenseContradicted
+  nearly full zone             rev ALONG    Err SenseContradicted
+  nearly full zone             rev AGAINST  Ok flux -14.607380837 area 14.216526808
+  full zone, seamed            fwd ALONG    Ok flux 14.607383162 area 14.216529071
+  full zone, seamed            fwd AGAINST  Err SenseContradicted
+  full zone, seamed            rev ALONG    Err SenseContradicted
+  full zone, seamed            rev AGAINST  Ok flux -14.607383162 area 14.216529071
+  zone, two loops              fwd ALONG    Ok flux 14.607383162 area 14.216529071
+  zone, two loops              fwd AGAINST  Err SenseInverted
+  zone, two loops              rev ALONG    Err SenseInverted
+  zone, two loops              rev AGAINST  Ok flux -14.607383162 area 14.216529071
+  cap with a window            fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  cap with a window            fwd AGAINST  Err SenseInverted
+  cap with a window            rev ALONG    Err SenseInverted
+  cap with a window            rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd AGAINST  Err SenseContradicted
+  whole less a window          rev ALONG    Err SenseContradicted
+  whole less a window          rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd AGAINST  Err SenseInverted
+  two windows one band         rev ALONG    Err SenseInverted
+  two windows one band         rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less two lunes         fwd ALONG    Ok flux 25.699111843 area 21.059946213
+  whole less two lunes         fwd AGAINST  Err SenseInverted
+  whole less two lunes         rev ALONG    Err SenseInverted
+  whole less two lunes         rev AGAINST  Ok flux -25.699111843 area 21.059946213
+  half cap over the pole       fwd ALONG    Ok flux 5.754596551 area 4.137457669
+  half cap over the pole       fwd AGAINST  Err SenseContradicted
+  half cap over the pole       rev ALONG    Err SenseContradicted
+  half cap over the pole       rev AGAINST  Ok flux -5.754596551 area 4.137457669
+  step of 5e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 9e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 1.1e-9 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 5e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.868429855278464e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 9.9e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.6994913799048845e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 1.1e-8 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.110545903657226e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 1e-7 m           Err KindUnbuilt { kind: Spheroid }
+     zone(-.3,.5,2) (4.649674471593256, 4.525261750375532)
+  rim off radially 9e-10   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.579408020508822e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim off axially 9e-10   Ok flux 13.279131254 area 9.949371446
+  rim tilted 9e-10       Ok flux 13.279131260 area 9.949371450
+  as an ellipse 9e-10    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.1526101729184575e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim off axially 1.1e-9   Ok flux 13.279131253 area 9.949371445
+  rim tilted 1.1e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, es
+  as an ellipse 1.1e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 9e-9   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.6596818081259244e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim tilted 9e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, esca
+  as an ellipse 9e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-8   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.250722357961422e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim tilted 1.1e-8       Err KindUnbuilt { kind: Spheroid }
+  as an ellipse 1.1e-8    Err KindUnbuilt { kind: Spheroid }
+== 3 1  whole (113.09733552923255, 68.29618678035338) north cap(.2) (45.31418178246771, 30.214608085111454)
+  rim only                     fwd ALONG    Ok flux 45.314181782 area 30.214608085
+  rim only                     fwd AGAINST  Ok flux -67.783153747 area 38.081578695
+  rim only                     rev ALONG    Ok flux 67.783153747 area 38.081578695
+  rim only                     rev AGAINST  Ok flux -45.314181782 area 30.214608085
+  rim only, holds N            fwd ALONG    Ok flux 45.314181782 area 30.214608085
+  rim only, holds N            fwd AGAINST  Err SenseContradicted
+  rim only, holds N            rev ALONG    Err SenseContradicted
+  rim only, holds N            rev AGAINST  Ok flux -45.314181782 area 30.214608085
+  wedge cap                    fwd ALONG    Ok flux 7.211976023 area 4.808804230
+  wedge cap                    fwd AGAINST  Err SenseContradicted
+  wedge cap                    rev ALONG    Err SenseContradicted
+  wedge cap                    rev AGAINST  Ok flux -7.211976023 area 4.808804230
+  wedge cap, holds S           fwd ALONG    Err SenseContradicted
+  wedge cap, holds S           fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev AGAINST  Err SenseContradicted
+  lune                         fwd ALONG    Ok flux 18.000000000 area 10.869675720
+  lune                         fwd AGAINST  Ok flux -95.097335529 area 57.426511060
+  lune                         rev ALONG    Ok flux 95.097335529 area 57.426511060
+  lune                         rev AGAINST  Ok flux -18.000000000 area 10.869675720
+  L to pole                    fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  L to pole                    fwd AGAINST  Err SenseContradicted
+  L to pole                    rev ALONG    Err SenseContradicted
+  L to pole                    rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd AGAINST  Err SenseContradicted
+  two floors, one latitude, slot to S rev ALONG    Err SenseContradicted
+  two floors, one latitude, slot to S rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two wedges at N (bowtie)     fwd ALONG    Ok flux 16.202998500 area 10.262807727
+  two wedges at N (bowtie)     fwd AGAINST  Err SenseContradicted
+  two wedges at N (bowtie)     rev ALONG    Err SenseContradicted
+  two wedges at N (bowtie)     rev AGAINST  Ok flux -16.202998500 area 10.262807727
+  zigzag same lat, up/down     fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  zigzag same lat, up/down     fwd AGAINST  Err SenseContradicted
+  zigzag same lat, up/down     rev ALONG    Err SenseContradicted
+  zigzag same lat, up/down     rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat fwd ALONG    Err SenseContradicted
+  floor and ceiling at one lat fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev AGAINST  Err SenseContradicted
+  nearly full zone             fwd ALONG    Ok flux 43.822142510 area 17.482813376
+  nearly full zone             fwd AGAINST  Err SenseContradicted
+  nearly full zone             rev ALONG    Err SenseContradicted
+  nearly full zone             rev AGAINST  Ok flux -43.822142510 area 17.482813376
+  full zone, seamed            fwd ALONG    Ok flux 43.822149485 area 17.482816159
+  full zone, seamed            fwd AGAINST  Err SenseContradicted
+  full zone, seamed            rev ALONG    Err SenseContradicted
+  full zone, seamed            rev AGAINST  Ok flux -43.822149485 area 17.482816159
+  zone, two loops              fwd ALONG    Ok flux 43.822149485 area 17.482816159
+  zone, two loops              fwd AGAINST  Err SenseInverted
+  zone, two loops              rev ALONG    Err SenseInverted
+  zone, two loops              rev AGAINST  Ok flux -43.822149485 area 17.482816159
+  cap with a window            fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  cap with a window            fwd AGAINST  Err SenseInverted
+  cap with a window            rev ALONG    Err SenseInverted
+  cap with a window            rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd AGAINST  Err SenseContradicted
+  whole less a window          rev ALONG    Err SenseContradicted
+  whole less a window          rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd AGAINST  Err SenseInverted
+  two windows one band         rev ALONG    Err SenseInverted
+  two windows one band         rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less two lunes         fwd ALONG    Ok flux 77.097335529 area 46.556835340
+  whole less two lunes         fwd AGAINST  Err SenseInverted
+  whole less two lunes         rev ALONG    Err SenseInverted
+  whole less two lunes         rev AGAINST  Ok flux -77.097335529 area 46.556835340
+  half cap over the pole       fwd ALONG    Ok flux 17.263789652 area 12.759060539
+  half cap over the pole       fwd AGAINST  Err SenseContradicted
+  half cap over the pole       rev ALONG    Err SenseContradicted
+  half cap over the pole       rev AGAINST  Ok flux -17.263789652 area 12.759060539
+  step of 5e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 9e-10 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.6024964688554633e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 1.1e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.9586066102306177e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 5e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(8.902757864248656e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 9.9e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(-9.89999998310426e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 1.1e-8 m           Err KindUnbuilt { kind: Spheroid }
+  step of 1e-7 m           Err KindUnbuilt { kind: Spheroid }
+     zone(-.3,.5,2) (13.949023414779766, 5.56495322159773)
+  rim off radially 9e-10   Ok flux 39.837393780 area 27.984198994
+  rim off axially 9e-10   Ok flux 39.837393729 area 27.984198972
+  rim tilted 9e-10       Ok flux 39.837393780 area 27.984198993
+  as an ellipse 9e-10    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.0508700576394858e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim off axially 1.1e-9   Ok flux 39.837393718 area 27.984198967
+  rim tilted 1.1e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, es
+  as an ellipse 1.1e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(8.598028511386246e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim off axially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(7.979045868466983e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim tilted 9e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, esca
+  as an ellipse 9e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-8   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9.752167073884266e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim tilted 1.1e-8       Err KindUnbuilt { kind: Spheroid }
+  as an ellipse 1.1e-8    Err KindUnbuilt { kind: Spheroid }
+== 1 1  whole (12.566370614359172, 12.566370614359172) north cap(.2) (5.034909086940857, 5.034909086940856)
+  rim only                     fwd ALONG    Ok flux 5.034909087 area 5.034909087
+  rim only                     fwd AGAINST  Ok flux -7.531461527 area 7.531461527
+  rim only                     rev ALONG    Ok flux 7.531461527 area 7.531461527
+  rim only                     rev AGAINST  Ok flux -5.034909087 area 5.034909087
+  rim only, holds N            fwd ALONG    Ok flux 5.034909087 area 5.034909087
+  rim only, holds N            fwd AGAINST  Err SenseContradicted
+  rim only, holds N            rev ALONG    Err SenseContradicted
+  rim only, holds N            rev AGAINST  Ok flux -5.034909087 area 5.034909087
+  wedge cap                    fwd ALONG    Ok flux 0.801330669 area 0.801330669
+  wedge cap                    fwd AGAINST  Err SenseContradicted
+  wedge cap                    rev ALONG    Err SenseContradicted
+  wedge cap                    rev AGAINST  Ok flux -0.801330669 area 0.801330669
+  wedge cap, holds S           fwd ALONG    Err SenseContradicted
+  wedge cap, holds S           fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev AGAINST  Err SenseContradicted
+  lune                         fwd ALONG    Ok flux 2.000000000 area 2.000000000
+  lune                         fwd AGAINST  Ok flux -10.566370614 area 10.566370614
+  lune                         rev ALONG    Ok flux 10.566370614 area 10.566370614
+  lune                         rev AGAINST  Ok flux -2.000000000 area 2.000000000
+  L to pole                    fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  L to pole                    fwd AGAINST  Err SenseContradicted
+  L to pole                    rev ALONG    Err SenseContradicted
+  L to pole                    rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd AGAINST  Err SenseContradicted
+  two floors, one latitude, slot to S rev ALONG    Err SenseContradicted
+  two floors, one latitude, slot to S rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two wedges at N (bowtie)     fwd ALONG    Ok flux 1.800333167 area 1.800333167
+  two wedges at N (bowtie)     fwd AGAINST  Err SenseContradicted
+  two wedges at N (bowtie)     rev ALONG    Err SenseContradicted
+  two wedges at N (bowtie)     rev AGAINST  Ok flux -1.800333167 area 1.800333167
+  zigzag same lat, up/down     fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  zigzag same lat, up/down     fwd AGAINST  Err SenseContradicted
+  zigzag same lat, up/down     rev ALONG    Err SenseContradicted
+  zigzag same lat, up/down     rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat fwd ALONG    Err SenseContradicted
+  floor and ceiling at one lat fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev AGAINST  Err SenseContradicted
+  nearly full zone             fwd ALONG    Ok flux 4.869126946 area 4.869126946
+  nearly full zone             fwd AGAINST  Err SenseContradicted
+  nearly full zone             rev ALONG    Err SenseContradicted
+  nearly full zone             rev AGAINST  Ok flux -4.869126946 area 4.869126946
+  full zone, seamed            fwd ALONG    Ok flux 4.869127721 area 4.869127721
+  full zone, seamed            fwd AGAINST  Err SenseContradicted
+  full zone, seamed            rev ALONG    Err SenseContradicted
+  full zone, seamed            rev AGAINST  Ok flux -4.869127721 area 4.869127721
+  zone, two loops              fwd ALONG    Ok flux 4.869127721 area 4.869127721
+  zone, two loops              fwd AGAINST  Err SenseInverted
+  zone, two loops              rev ALONG    Err SenseInverted
+  zone, two loops              rev AGAINST  Ok flux -4.869127721 area 4.869127721
+  cap with a window            fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  cap with a window            fwd AGAINST  Err SenseInverted
+  cap with a window            rev ALONG    Err SenseInverted
+  cap with a window            rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd AGAINST  Err SenseContradicted
+  whole less a window          rev ALONG    Err SenseContradicted
+  whole less a window          rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd AGAINST  Err SenseInverted
+  two windows one band         rev ALONG    Err SenseInverted
+  two windows one band         rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less two lunes         fwd ALONG    Ok flux 8.566370614 area 8.566370614
+  whole less two lunes         fwd AGAINST  Err SenseInverted
+  whole less two lunes         rev ALONG    Err SenseInverted
+  whole less two lunes         rev AGAINST  Ok flux -8.566370614 area 8.566370614
+  half cap over the pole       fwd ALONG    Ok flux 1.918198850 area 1.918198850
+  half cap over the pole       fwd AGAINST  Err SenseContradicted
+  half cap over the pole       rev ALONG    Err SenseContradicted
+  half cap over the pole       rev AGAINST  Ok flux -1.918198850 area 1.918198850
+  step of 5e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 9e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 1.1e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.0999999799921056e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 5e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.999999969612645e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 9.9e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9.900000041973556e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 1.1e-8 m           Err KindUnbuilt { kind: Spheroid }
+  step of 1e-7 m           Err KindUnbuilt { kind: Spheroid }
+     zone(-.3,.5,2) (1.5498914905310852, 1.5498914905310854)
+  rim off radially 9e-10   Ok flux 4.426377087 area 4.426377089
+  rim off axially 9e-10   Ok flux 4.426377081 area 4.426377082
+  rim tilted 9e-10       Ok flux 4.426377087 area 4.426377087
+  as an ellipse 9e-10    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.0508700576394858e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim off axially 1.1e-9   Ok flux 4.426377080 area 4.426377081
+  rim tilted 1.1e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, es
+  as an ellipse 1.1e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(8.598028289341642e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim off axially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.6596818081259244e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim tilted 9e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, esca
+  as an ellipse 9e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-8   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.250722357961422e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim tilted 1.1e-8       Err KindUnbuilt { kind: Spheroid }
+  as an ellipse 1.1e-8    Err KindUnbuilt { kind: Spheroid }
+== 1 100  whole (1256.6370614359173, 987.0093658617344) north cap(.2) (503.4909086940857, 369.50305992700805)
+  rim only                     fwd ALONG    Ok flux 503.490908694 area 369.503060112
+  rim only                     fwd AGAINST  Ok flux -753.146152742 area 617.506312808
+  rim only                     rev ALONG    Ok flux 753.146152742 area 617.506312808
+  rim only                     rev AGAINST  Ok flux -503.490908694 area 369.503060112
+  rim only, holds N            fwd ALONG    Ok flux 503.490908694 area 369.503060112
+  rim only, holds N            fwd AGAINST  Err SenseContradicted
+  rim only, holds N            rev ALONG    Err SenseContradicted
+  rim only, holds N            rev AGAINST  Ok flux -503.490908694 area 369.503060112
+  wedge cap                    fwd ALONG    Ok flux 80.133066920 area 58.808238504
+  wedge cap                    fwd AGAINST  Err SenseContradicted
+  wedge cap                    rev ALONG    Err SenseContradicted
+  wedge cap                    rev AGAINST  Ok flux -80.133066920 area 58.808238504
+  wedge cap, holds S           fwd ALONG    Err SenseContradicted
+  wedge cap, holds S           fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev AGAINST  Err SenseContradicted
+  lune                         fwd ALONG    Ok flux 200.000000000 area 157.087420578
+  lune                         fwd AGAINST  Ok flux -1056.637061436 area 829.921952342
+  lune                         rev ALONG    Ok flux 1056.637061436 area 829.921952342
+  lune                         rev AGAINST  Ok flux -200.000000000 area 157.087420578
+  L to pole                    fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  L to pole                    fwd AGAINST  Err SenseContradicted
+  L to pole                    rev ALONG    Err SenseContradicted
+  L to pole                    rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd AGAINST  Err SenseContradicted
+  two floors, one latitude, slot to S rev ALONG    Err SenseContradicted
+  two floors, one latitude, slot to S rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two wedges at N (bowtie)     fwd ALONG    Ok flux 180.033316671 area 137.153950712
+  two wedges at N (bowtie)     fwd AGAINST  Err SenseContradicted
+  two wedges at N (bowtie)     rev ALONG    Err SenseContradicted
+  two wedges at N (bowtie)     rev AGAINST  Ok flux -180.033316671 area 137.153950712
+  zigzag same lat, up/down     fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  zigzag same lat, up/down     fwd AGAINST  Err SenseContradicted
+  zigzag same lat, up/down     rev ALONG    Err SenseContradicted
+  zigzag same lat, up/down     rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat fwd ALONG    Err SenseContradicted
+  floor and ceiling at one lat fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev AGAINST  Err SenseContradicted
+  nearly full zone             fwd ALONG    Ok flux 486.912694557 area 472.200645430
+  nearly full zone             fwd AGAINST  Err SenseContradicted
+  nearly full zone             rev ALONG    Err SenseContradicted
+  nearly full zone             rev AGAINST  Ok flux -486.912694557 area 472.200645430
+  full zone, seamed            fwd ALONG    Ok flux 486.912772051 area 472.200720583
+  full zone, seamed            fwd AGAINST  Err SenseContradicted
+  full zone, seamed            rev ALONG    Err SenseContradicted
+  full zone, seamed            rev AGAINST  Ok flux -486.912772051 area 472.200720583
+  zone, two loops              fwd ALONG    Ok flux 486.912772051 area 472.200720583
+  zone, two loops              fwd AGAINST  Err SenseInverted
+  zone, two loops              rev ALONG    Err SenseInverted
+  zone, two loops              rev AGAINST  Ok flux -486.912772051 area 472.200720583
+  cap with a window            fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  cap with a window            fwd AGAINST  Err SenseInverted
+  cap with a window            rev ALONG    Err SenseInverted
+  cap with a window            rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd AGAINST  Err SenseContradicted
+  whole less a window          rev ALONG    Err SenseContradicted
+  whole less a window          rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd AGAINST  Err SenseInverted
+  two windows one band         rev ALONG    Err SenseInverted
+  two windows one band         rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less two lunes         fwd ALONG    Ok flux 856.637061436 area 672.834531763
+  whole less two lunes         fwd AGAINST  Err SenseInverted
+  whole less two lunes         rev ALONG    Err SenseInverted
+  whole less two lunes         rev AGAINST  Ok flux -856.637061436 area 672.834531763
+  half cap over the pole       fwd ALONG    Ok flux 191.819885022 area 127.579149988
+  half cap over the pole       fwd AGAINST  Err SenseContradicted
+  half cap over the pole       rev ALONG    Err SenseContradicted
+  half cap over the pole       rev AGAINST  Ok flux -191.819885022 area 127.579149988
+  step of 5e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 9e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 1.1e-9 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 5e-9 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 9.9e-9 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 1.1e-8 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 1e-7 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1394769572348196e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+     zone(-.3,.5,2) (154.98914905310852, 150.3061576247102)
+  rim off radially 9e-10   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 9e-10   Ok flux 442.637708665 area 310.562796835
+  rim tilted 9e-10       Ok flux 442.637708671 area 310.562796839
+  as an ellipse 9e-10    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-9   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-9   Ok flux 442.637708664 area 310.562796834
+  rim tilted 1.1e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, es
+  as an ellipse 1.1e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 9e-9   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.6597168911735025e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim tilted 9e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, esca
+  as an ellipse 9e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-8   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.250710811641966e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim tilted 1.1e-8       Err KindUnbuilt { kind: Spheroid }
+  as an ellipse 1.1e-8    Err KindUnbuilt { kind: Spheroid }
+== 100 1  whole (125663.70614359173, 62865.14488917333) north cap(.2) (50349.09086940857, 30179.523162747788)
+  rim only                     fwd ALONG    Ok flux 50349.090869409 area 30179.523162748
+  rim only                     fwd AGAINST  Ok flux -75314.615274183 area 32685.621726425
+  rim only                     rev ALONG    Ok flux 75314.615274183 area 32685.621726425
+  rim only                     rev AGAINST  Ok flux -50349.090869409 area 30179.523162748
+  rim only, holds N            fwd ALONG    Ok flux 50349.090869409 area 30179.523162748
+  rim only, holds N            fwd AGAINST  Err SenseContradicted
+  rim only, holds N            rev ALONG    Err SenseContradicted
+  rim only, holds N            rev AGAINST  Ok flux -50349.090869409 area 30179.523162748
+  wedge cap                    fwd ALONG    Ok flux 8013.306692049 area 4803.220291508
+  wedge cap                    fwd AGAINST  Err SenseContradicted
+  wedge cap                    rev ALONG    Err SenseContradicted
+  wedge cap                    rev AGAINST  Ok flux -8013.306692049 area 4803.220291508
+  wedge cap, holds S           fwd ALONG    Err SenseContradicted
+  wedge cap, holds S           fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev AGAINST  Err SenseContradicted
+  lune                         fwd ALONG    Ok flux 20000.000000000 area 10005.298557300
+  lune                         fwd AGAINST  Ok flux -105663.706143592 area 52859.846331873
+  lune                         rev ALONG    Ok flux 105663.706143592 area 52859.846331873
+  lune                         rev AGAINST  Ok flux -20000.000000000 area 10005.298557300
+  L to pole                    fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  L to pole                    fwd AGAINST  Err SenseContradicted
+  L to pole                    rev ALONG    Err SenseContradicted
+  L to pole                    rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd AGAINST  Err SenseContradicted
+  two floors, one latitude, slot to S rev ALONG    Err SenseContradicted
+  two floors, one latitude, slot to S rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two wedges at N (bowtie)     fwd ALONG    Ok flux 18003.331667063 area 9902.140988995
+  two wedges at N (bowtie)     fwd AGAINST  Err SenseContradicted
+  two wedges at N (bowtie)     rev ALONG    Err SenseContradicted
+  two wedges at N (bowtie)     rev AGAINST  Ok flux -18003.331667063 area 9902.140988995
+  zigzag same lat, up/down     fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  zigzag same lat, up/down     fwd AGAINST  Err SenseContradicted
+  zigzag same lat, up/down     rev ALONG    Err SenseContradicted
+  zigzag same lat, up/down     rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat fwd ALONG    Err SenseContradicted
+  floor and ceiling at one lat fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev AGAINST  Err SenseContradicted
+  nearly full zone             fwd ALONG    Ok flux 48691.269455680 area 9994.330880130
+  nearly full zone             fwd AGAINST  Err SenseContradicted
+  nearly full zone             rev ALONG    Err SenseContradicted
+  nearly full zone             rev AGAINST  Ok flux -48691.269455680 area 9994.330880130
+  full zone, seamed            fwd ALONG    Ok flux 48691.277205138 area 9994.332470778
+  full zone, seamed            fwd AGAINST  Err SenseContradicted
+  full zone, seamed            rev ALONG    Err SenseContradicted
+  full zone, seamed            rev AGAINST  Ok flux -48691.277205138 area 9994.332470778
+  zone, two loops              fwd ALONG    Ok flux 48691.277205138 area 9994.332470778
+  zone, two loops              fwd AGAINST  Err SenseInverted
+  zone, two loops              rev ALONG    Err SenseInverted
+  zone, two loops              rev AGAINST  Ok flux -48691.277205138 area 9994.332470778
+  cap with a window            fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  cap with a window            fwd AGAINST  Err SenseInverted
+  cap with a window            rev ALONG    Err SenseInverted
+  cap with a window            rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd AGAINST  Err SenseContradicted
+  whole less a window          rev ALONG    Err SenseContradicted
+  whole less a window          rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd AGAINST  Err SenseInverted
+  two windows one band         rev ALONG    Err SenseInverted
+  two windows one band         rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less two lunes         fwd ALONG    Ok flux 85663.706143592 area 42854.547774573
+  whole less two lunes         fwd AGAINST  Err SenseInverted
+  whole less two lunes         rev ALONG    Err SenseInverted
+  whole less two lunes         rev AGAINST  Ok flux -85663.706143592 area 42854.547774573
+  half cap over the pole       fwd ALONG    Ok flux 19181.988502198 area 13326.718405584
+  half cap over the pole       fwd AGAINST  Err SenseContradicted
+  half cap over the pole       rev ALONG    Err SenseContradicted
+  half cap over the pole       rev AGAINST  Ok flux -19181.988502198 area 13326.718405584
+  step of 5e-10 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.0427436691884395e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 9e-10 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.8769319432010434e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 1.1e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.2940316313224685e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 5e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(-4.999994106461907e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 9.9e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(-9.899995877644638e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  step of 1.1e-8 m           Err KindUnbuilt { kind: Spheroid }
+  step of 1e-7 m           Err KindUnbuilt { kind: Spheroid }
+     zone(-.3,.5,2) (15498.914905310852, 3181.2948312562553)
+  rim off radially 9e-10   Ok flux 44263.770867104 area 28674.700578963
+  rim off axially 9e-10   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim tilted 9e-10       Ok flux 44263.770867104 area 28674.700578963
+  as an ellipse 9e-10    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.0508642844797578e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim off axially 1.1e-9   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim tilted 1.1e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, es
+  as an ellipse 1.1e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(8.598021850048099e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim off axially 9e-9   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim tilted 9e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, esca
+  as an ellipse 9e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim tilted 1.1e-8       Err KindUnbuilt { kind: Spheroid }
+  as an ellipse 1.1e-8    Err KindUnbuilt { kind: Spheroid }
+== 1 1.0000000001  whole (12.56637061561581, 12.566370615197005) north cap(.2) (5.034909087444348, 5.034909087236533)
+  rim only                     fwd ALONG    Ok flux 5.034909087 area 5.034909087
+  rim only                     fwd AGAINST  Ok flux -7.531461528 area 7.531461528
+  rim only                     rev ALONG    Ok flux 7.531461528 area 7.531461528
+  rim only                     rev AGAINST  Ok flux -5.034909087 area 5.034909087
+  rim only, holds N            fwd ALONG    Ok flux 5.034909087 area 5.034909087
+  rim only, holds N            fwd AGAINST  Err SenseContradicted
+  rim only, holds N            rev ALONG    Err SenseContradicted
+  rim only, holds N            rev AGAINST  Ok flux -5.034909087 area 5.034909087
+  wedge cap                    fwd ALONG    Ok flux 0.801330669 area 0.801330669
+  wedge cap                    fwd AGAINST  Err SenseContradicted
+  wedge cap                    rev ALONG    Err SenseContradicted
+  wedge cap                    rev AGAINST  Ok flux -0.801330669 area 0.801330669
+  wedge cap, holds S           fwd ALONG    Err SenseContradicted
+  wedge cap, holds S           fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  wedge cap, holds S           rev AGAINST  Err SenseContradicted
+  lune                         fwd ALONG    Ok flux 2.000000000 area 2.000000000
+  lune                         fwd AGAINST  Ok flux -10.566370615 area 10.566370615
+  lune                         rev ALONG    Ok flux 10.566370615 area 10.566370615
+  lune                         rev AGAINST  Ok flux -2.000000000 area 2.000000000
+  L to pole                    fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  L to pole                    fwd AGAINST  Err SenseContradicted
+  L to pole                    rev ALONG    Err SenseContradicted
+  L to pole                    rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two floors, one latitude, slot to S fwd AGAINST  Err SenseContradicted
+  two floors, one latitude, slot to S rev ALONG    Err SenseContradicted
+  two floors, one latitude, slot to S rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two wedges at N (bowtie)     fwd ALONG    Ok flux 1.800333167 area 1.800333167
+  two wedges at N (bowtie)     fwd AGAINST  Err SenseContradicted
+  two wedges at N (bowtie)     rev ALONG    Err SenseContradicted
+  two wedges at N (bowtie)     rev AGAINST  Ok flux -1.800333167 area 1.800333167
+  zigzag same lat, up/down     fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  zigzag same lat, up/down     fwd AGAINST  Err SenseContradicted
+  zigzag same lat, up/down     rev ALONG    Err SenseContradicted
+  zigzag same lat, up/down     rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat fwd ALONG    Err SenseContradicted
+  floor and ceiling at one lat fwd AGAINST  Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev ALONG    Err KindUnbuilt { kind: Spheroid }
+  floor and ceiling at one lat rev AGAINST  Err SenseContradicted
+  nearly full zone             fwd ALONG    Ok flux 4.869126946 area 4.869126946
+  nearly full zone             fwd AGAINST  Err SenseContradicted
+  nearly full zone             rev ALONG    Err SenseContradicted
+  nearly full zone             rev AGAINST  Ok flux -4.869126946 area 4.869126946
+  full zone, seamed            fwd ALONG    Ok flux 4.869127721 area 4.869127721
+  full zone, seamed            fwd AGAINST  Err SenseContradicted
+  full zone, seamed            rev ALONG    Err SenseContradicted
+  full zone, seamed            rev AGAINST  Ok flux -4.869127721 area 4.869127721
+  zone, two loops              fwd ALONG    Ok flux 4.869127721 area 4.869127721
+  zone, two loops              fwd AGAINST  Err SenseInverted
+  zone, two loops              rev ALONG    Err SenseInverted
+  zone, two loops              rev AGAINST  Ok flux -4.869127721 area 4.869127721
+  cap with a window            fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  cap with a window            fwd AGAINST  Err SenseInverted
+  cap with a window            rev ALONG    Err SenseInverted
+  cap with a window            rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less a window          fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+oblate 1 share 0.02: ok 400 refused 0 None
+  whole less a window          fwd AGAINST  Err SenseContradicted
+  whole less a window          rev ALONG    Err SenseContradicted
+  whole less a window          rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd ALONG    Err KindUnbuilt { kind: Spheroid }
+  two windows one band         fwd AGAINST  Err SenseInverted
+  two windows one band         rev ALONG    Err SenseInverted
+  two windows one band         rev AGAINST  Err KindUnbuilt { kind: Spheroid }
+  whole less two lunes         fwd ALONG    Ok flux 8.566370615 area 8.566370615
+  whole less two lunes         fwd AGAINST  Err SenseInverted
+  whole less two lunes         rev ALONG    Err SenseInverted
+  whole less two lunes         rev AGAINST  Ok flux -8.566370615 area 8.566370615
+  half cap over the pole       fwd ALONG    Ok flux 1.918198850 area 1.918198850
+  half cap over the pole       fwd AGAINST  Err SenseContradicted
+  half cap over the pole       rev ALONG    Err SenseContradicted
+  half cap over the pole       rev AGAINST  Ok flux -1.918198850 area 1.918198850
+  step of 5e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 9e-10 m           Err SphereLoop { what: "geom_brep::SphereFaceRead::ArcSpanForward" }
+  step of 1.1e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.100000091014408e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 5e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.999999969612645e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 9.9e-9 m           Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9.899999930951253e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  step of 1.1e-8 m           Err KindUnbuilt { kind: Spheroid }
+  step of 1e-7 m           Err KindUnbuilt { kind: Spheroid }
+     zone(-.3,.5,2) (1.5498914906860743, 1.5498914906770624)
+  rim off radially 9e-10   Ok flux 4.426377087 area 4.426377089
+  rim off axially 9e-10   Ok flux 4.426377081 area 4.426377082
+  rim tilted 9e-10       Ok flux 4.426377087 area 4.426377087
+  as an ellipse 9e-10    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.050870057744573e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim off axially 1.1e-9   Ok flux 4.426377080 area 4.426377081
+  rim tilted 1.1e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.1e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, es
+  as an ellipse 1.1e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(8.598028290201445e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { 
+  rim off axially 9e-9   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.6596818083918927e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim tilted 9e-9       Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(9e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, esca
+  as an ellipse 9e-9    Err KindUnbuilt { kind: Spheroid }
+  rim off radially 1.1e-8   Err OffSurface { what: "geom_brep::RimRead::Fit" }
+  rim off axially 1.1e-8   Err Escalated { cause: Indeterminate { margin: MarginDiag(Value(3.2507223582864944e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band {
+  rim tilted 1.1e-8       Err KindUnbuilt { kind: Spheroid }
+  as an ellipse 1.1e-8    Err KindUnbuilt { kind: Spheroid }
+test zz_review_shapes::shapes ... ok
+oblate 1 share 0.05: ok 400 refused 0 None
+oblate 1 share 0.1: ok 400 refused 0 None
+oblate 1 share 0.3: ok 400 refused 0 None
+oblate 1 share 0.9: ok 400 refused 0 None
+prolate 1 share 0.02: ok 400 refused 0 None
+prolate 1 share 0.05: ok 400 refused 0 None
+prolate 1 share 0.1: ok 400 refused 0 None
+prolate 1 share 0.3: ok 400 refused 0 None
+prolate 1 share 0.9: ok 400 refused 0 None
+oblate 2 share 0.02: ok 400 refused 0 None
+oblate 2 share 0.05: ok 400 refused 0 None
+oblate 2 share 0.1: ok 400 refused 0 None
+oblate 2 share 0.3: ok 400 refused 0 None
+oblate 2 share 0.9: ok 400 refused 0 None
+prolate 2 share 0.02: ok 400 refused 0 None
+prolate 2 share 0.05: ok 400 refused 0 None
+prolate 2 share 0.1: ok 400 refused 0 None
+prolate 2 share 0.3: ok 400 refused 0 None
+prolate 2 share 0.9: ok 400 refused 0 None
+oblate 5 share 0.02: ok 400 refused 0 None
+oblate 5 share 0.05: ok 400 refused 0 None
+oblate 5 share 0.1: ok 400 refused 0 None
+oblate 5 share 0.3: ok 400 refused 0 None
+oblate 5 share 0.9: ok 65 refused 335 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.2356730327302552e-9, None, ZeroWord(0))), termin", 1))
+prolate 5 share 0.02: ok 400 refused 0 None
+prolate 5 share 0.05: ok 400 refused 0 None
+prolate 5 share 0.1: ok 400 refused 0 None
+prolate 5 share 0.3: ok 400 refused 0 None
+prolate 5 share 0.9: ok 189 refused 211 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.1961360507916083e-9, None, ZeroWord(0))), termin", 1))
+oblate 10 share 0.02: ok 400 refused 0 None
+oblate 10 share 0.05: ok 400 refused 0 None
+oblate 10 share 0.1: ok 400 refused 0 None
+oblate 10 share 0.3: ok 174 refused 226 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.5002608429159618e-9, None, ZeroWord(0))), termin", 1))
+oblate 10 share 0.9: ok 18 refused 382 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.253828178590879e-9, None, ZeroWord(0))), termina", 1))
+prolate 10 share 0.02: ok 400 refused 0 None
+prolate 10 share 0.05: ok 400 refused 0 None
+prolate 10 share 0.1: ok 400 refused 0 None
+prolate 10 share 0.3: ok 310 refused 90 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.474882438401437e-9, None, ZeroWord(0))), termina", 1))
+prolate 10 share 0.9: ok 69 refused 331 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.424647592760067e-9, None, ZeroWord(0))), termina", 1))
+oblate 30 share 0.02: ok 400 refused 0 None
+oblate 30 share 0.05: ok 400 refused 0 None
+oblate 30 share 0.1: ok 177 refused 223 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.4939081551215705e-9, None, ZeroWord(0))), termin", 1))
+oblate 30 share 0.3: ok 18 refused 382 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.19925560990464e-9, None, ZeroWord(0))), terminal", 1))
+oblate 30 share 0.9: ok 2 refused 398 Some(("OffSurface { what: \"geom_brep::RimRead::Fit\" }", 28))
+prolate 30 share 0.02: ok 400 refused 0 None
+prolate 30 share 0.05: ok 400 refused 0 None
+prolate 30 share 0.1: ok 314 refused 86 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(1.4820771693235812e-9, None, ZeroWord(0))), termin", 1))
+prolate 30 share 0.3: ok 66 refused 334 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.446231507970744e-9, None, ZeroWord(0))), termina", 1))
+prolate 30 share 0.9: ok 5 refused 395 Some(("OffSurface { what: \"geom_brep::RimRead::Fit\" }", 33))
+oblate 100 share 0.02: ok 400 refused 0 None
+oblate 100 share 0.05: ok 53 refused 347 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.48382220459053e-9, None, ZeroWord(0))), terminal", 1))
+oblate 100 share 0.1: ok 14 refused 386 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.6535266751135396e-9, None, ZeroWord(0))), termin", 1))
+oblate 100 share 0.3: ok 2 refused 398 Some(("OffSurface { what: \"geom_brep::RimRead::Fit\" }", 36))
+oblate 100 share 0.9: ok 0 refused 400 Some(("OffSurface { what: \"geom_brep::RimRead::Fit\" }", 219))
+prolate 100 share 0.02: ok 400 refused 0 None
+prolate 100 share 0.05: ok 155 refused 245 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(2.474325258572385e-9, None, ZeroWord(0))), termina", 1))
+prolate 100 share 0.1: ok 58 refused 342 Some(("Escalated { cause: Indeterminate { margin: MarginDiag(Value(4.9486508640894655e-9, None, ZeroWord(0))), termin", 1))
+prolate 100 share 0.3: ok 7 refused 393 Some(("OffSurface { what: \"geom_brep::RimRead::Fit\" }", 54))
+prolate 100 share 0.9: ok 1 refused 399 Some(("OffSurface { what: \"geom_brep::RimRead::Fit\" }", 258))
+test zz_review_shapes::flat_jitter ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1532 filtered out; finished in 12.37s
+

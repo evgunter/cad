@@ -1,0 +1,13 @@
+
+running 1 test
+a=0.002 c=0.002 turn=4.76e-3 rel=1e-6 sphere=true: 0.28 s area [2.626560e-8, 2.696597e-8]
+test zz_review_cost::slowest has been running for over 60 seconds
+a=0.002 c=0.026 turn=4.76e-3 rel=1e-6 sphere=false: 154.27 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::FaceArea") }, check: Inventory }
+a=4.232 c=4.232 turn=1.61e-3 rel=1e-6 sphere=true: 0.23 s area [2.455306e-2, 2.634290e-2]
+a=4.232 c=15.432 turn=1.61e-3 rel=1e-6 sphere=false: 196.53 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::FaceArea") }, check: Inventory }
+a=0.223 c=0.223 turn=2.68e-3 rel=1e-6 sphere=true: 0.37 s area [1.918132e-8, 2.058298e-8]
+a=0.223 c=1.432 turn=2.68e-3 rel=1e-6 sphere=false: 142.69 s Escalated { cause: Indetermina .. predicate: Some("geom_brep::SphereFaceRead::FaceArea") }, check: Inventory }
+test zz_review_cost::slowest ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1539 filtered out; finished in 494.39s
+

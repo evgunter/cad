@@ -1,0 +1,21 @@
+
+running 1 test
+home ratio=1: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 5.6e-16; enclosure 1.4e-13 wide (relative)
+home ratio=2: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 4.3e-16; enclosure 6.3e-14 wide (relative)
+home ratio=10: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 1.9e-15; enclosure 3.2e-13 wide (relative)
+home ratio=0.1: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 5.4e-16; enclosure 1.4e-13 wide (relative)
+home ratio=100: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 4.8e-15; enclosure 5.5e-12 wide (relative)
+tilt ratio=1: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 5.6e-16; enclosure 3.2e-13 wide (relative)
+tilt ratio=2: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 4.3e-16; enclosure 5.4e-13 wide (relative)
+tilt ratio=10: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 1.9e-15; enclosure 9.2e-12 wide (relative)
+tilt ratio=0.1: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 5.4e-16; enclosure 1.6e-12 wide (relative)
+tilt ratio=100: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 4.9e-15; enclosure 9.9e-11 wide (relative)
+far ratio=1: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 1.5e-14; enclosure 2.0e-11 wide (relative)
+far ratio=2: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 1.5e-14; enclosure 2.2e-11 wide (relative)
+far ratio=10: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 1.7e-14; enclosure 2.7e-11 wide (relative)
+far ratio=0.1: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 1.5e-14; enclosure 2.4e-11 wide (relative)
+far ratio=100: area: ideal outside the stored record's enclosure by 0.0e0; f64 off by 6.0e-14; enclosure 1.2e-10 wide (relative)
+test zz_review_cost::stored_against_ideal ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1539 filtered out; finished in 2.79s
+
