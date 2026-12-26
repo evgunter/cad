@@ -54,3 +54,5 @@ orders, cut at 1.2, 1.5, 1.7, 2 and 2.6, at the torus's own volume
 (`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`). What is left is the
 least ε, 1.37e-12: every cut refuses `Coincidence(SectorSide)`, predicate
 `EntersRead::Enters`, with margins of 2e-12 to 1e-11 m, inside the band.
+PR 10907 lays a recorded edge in its own faces' planes and may cure that: run the
+least ε again once it is on main.
