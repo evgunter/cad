@@ -881,12 +881,27 @@ mod known_row_rows {
         use crate::boolean::Glue;
         use crate::boolean::glue::section_door;
         use crate::face_boxes::Indexed;
+        use geom_core::Vec3;
         use geom_core::k_stats::{Bracket, CandidateRead, Verdict};
         let said = |verdicts: &[Verdict]| -> Vec<_> {
             verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
         };
         for (push, certifies) in [(0.0, true), (in_band_push(), false)] {
             let ((a, f, sf), (b, g, sg)) = (sheet(0.0), sheet(push));
+            // The door reads finished bodies: each sheet's other face is
+            // given a plane, and the two planes cross.
+            let backed = |mut body: Body<f64>, wall: FaceKey, normal: Vec3<f64>| {
+                let back = body.faces().map(|(key, _)| key).find(|&key| key != wall);
+                let surface = Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), normal, Vec3::unit_z()),
+                };
+                let sense = geom_brep::FaceSense::ALONG;
+                let described = crate::euler::FaceSurface::New { surface, sense };
+                body.set_face_surface(back.unwrap(), described).unwrap();
+                body
+            };
+            let a = backed(a, f, Vec3::unit_x());
+            let b = backed(b, g, Vec3::unit_y());
             let bracket = Bracket::open();
             let alone = super::shared((&a, f, &sf), (&b, g, &sg), &[], band());
             let want = bracket.finish();
