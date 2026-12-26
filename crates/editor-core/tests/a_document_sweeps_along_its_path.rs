@@ -166,7 +166,8 @@ fn square(doc: ProfileDoc, x0: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(x0, -0.5), (x0 + 1.0, -0.5), (x0 + 1.0, 0.5), (x0, 0.5)])
-                    .unwrap(),
+                    .unwrap()
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -189,7 +190,7 @@ fn swept(
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
-            loops: vec![LoopProgram::Chain(chain)],
+            loops: vec![LoopProgram::Chain(chain).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -525,7 +526,8 @@ fn a_wide_sections_corner_after_a_round_leg_is_where_it_was_drawn() {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::polygon([(-wide, -0.5), (0.5, -0.5), (0.5, 0.5), (-wide, 0.5)])
-                        .unwrap(),
+                        .unwrap()
+                        .into(),
                 ],
                 ids: Vec::new(),
                 on: None,

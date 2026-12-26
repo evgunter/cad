@@ -61,7 +61,7 @@ fn pulled(doc: ProfileDoc, lp: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeI
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         }),
