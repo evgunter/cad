@@ -2,12 +2,12 @@
 id: a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch
 kind: unit
 title: A plane cuts a spheroid: the section is the sphere's circle pushed forward through the stretch, and the boolean against a plane-faced body builds
-status: parked
+status: dispatched
+branch: ovoid/plane-cuts-spheroid
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis, a-spheroid-face-is-read-by-every-reader-at-rest]
 ---
 
 
