@@ -17,8 +17,11 @@ is a rectangle, and it takes a centre. An author who knows the edges
 halves and subtracts by hand. In `demos/tour/src/heatsink.rs`
 (`build_doc`) the fin `[0.25, 0.4375] × [0.125, 0.875]` becomes
 `rectangle(0.34375, 0.5, 0.1875, 0.75)`, with a comment to keep the edges
-readable; `clevis.rs` (`document`) and `chain.rs` (`chain`) write half an
-extent as the centre.
+readable; `chain.rs` (`chain`) writes half an extent as the centre.
+`clevis.rs` (`document`) has a foot `[-1, 1] × [0, foot]` whose height is
+a variable, and `LoopProgram::rectangle` takes numbers, so it writes the
+`LoopProgram::Rectangle` variant out and halves the height with
+`Formula::div`. The door should take formulas too.
 
 Two costs:
 - The easier spelling is `LoopProgram::polygon` over four corners, which
