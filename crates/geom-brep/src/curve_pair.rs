@@ -620,7 +620,7 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// **Where each member's own meeting is, of the crossing at the parameters
 /// `(s, t)` inside both spans**: its parameter on the first and its point,
 /// which over a box enclose every member's to within the band's zero. At a
-/// scalar whose curves are points there it is the meeting as found, unread.
+/// point scalar it is the meeting as found, unread.
 ///
 /// The closest pair beside a pair is proved to lie within a length of it, and
 /// one step of its two equations closes on it to second order in that length

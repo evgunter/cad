@@ -841,15 +841,13 @@ pub(super) fn own_meeting<T: Decide>(
     (s, t): (T, T),
     band: Band,
 ) -> Result<Option<(T, Point3<T>)>, geom_core::Indeterminate> {
+    // Asked of the scalar and never of the pair: over a box two curves can turn
+    // about points that stand still, a gap apart, and cross at a moving place.
+    if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+        return Ok(Some((s, a.carrier().eval(s))));
+    }
     let (ra, rb) = (Read::of(a), Read::of(b));
     let pair = PairAt::of((&ra, s), (&rb, t));
-    let (p, q) = (pair.a.2.0, pair.b.2.0);
-    if [p.x, p.y, p.z, q.x, q.y, q.z]
-        .into_iter()
-        .all(super::polish::is_point)
-    {
-        return Ok(Some((s, p)));
-    }
     let (along, two) = (pair.along(), T::from_f64(2.0));
     let e = band.escalate_width().at::<T>();
     let span = T::from_f64(4.0) * along.excess(e) / along.sine();

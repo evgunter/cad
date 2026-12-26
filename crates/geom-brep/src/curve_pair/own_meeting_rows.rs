@@ -162,6 +162,44 @@ fn a_step_not_shown_to_close_gives_no_place() {
     assert_eq!(open.predicate, Some(super::PolishRead::Closed.erased()));
 }
 
+/// **Two curves whose points stand still can cross at a moving place**: a
+/// line, and another turning about a fixed point half the zero off it. The pair
+/// found there is two points at every member, and each member's own crossing is
+/// the gap over its sine along the line, some fifty zeros off. Red where a
+/// pair of points is handed back as found over a box.
+#[test]
+fn a_line_turning_about_a_point_beside_another_crosses_it_elsewhere() {
+    fn through<T: StoresFoot>(x: f64, from_y: T) -> Curve3<T> {
+        let k = T::from_f64;
+        Curve3::Line(geom::Line {
+            origin: Point3::new(k(x), k(0.0), k(0.0)),
+            dir: UnitVec3::squared(Vec3::new(from_y.sin(), from_y.cos(), k(0.0))),
+        })
+    }
+    let (off_it, sine, w) = (1.0 + 0.5e-9, 1e-2, 1e-3);
+    let k = Interval::from_f64;
+    let still = through(1.0, k(0.0));
+    let turning = through(off_it, Interval::from_bounds(sine - w, sine + w));
+    for p in [still.eval(k(0.0)), turning.eval(k(0.0))] {
+        let one = [p.x, p.y, p.z].map(super::polish::is_point);
+        assert_eq!(one, [true; 3], "the pair is points: {p:?}");
+    }
+    let reach = (k(-1.0), k(1.0));
+    let spans = (&Span::new(&still, reach), &Span::new(&turning, reach));
+    let own = own_meeting(spans, (k(0.0), k(0.0)), band());
+    let (_, own) = own.unwrap().unwrap();
+    for d in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+        let (a, b) = (through(1.0, 0.0), through(off_it, sine + d * w));
+        let spans = (&Span::new(&a, (-1.0, 1.0)), &Span::new(&b, (-1.0, 1.0)));
+        let met = meet(spans.0, spans.1, band()).unwrap_or_else(|why| panic!("{:?}", why.fault));
+        let [m] = met.points[..] else {
+            panic!("the member at {d}: {} meetings", met.points.len())
+        };
+        let far = off(m.point, own);
+        assert!(far <= band().zero(), "the member at {d}: {far:e} off");
+    }
+}
+
 /// **At a point scalar the meeting is handed back as found**, a pair off it
 /// as it stands and nothing read. Red where the step is taken there.
 #[test]
