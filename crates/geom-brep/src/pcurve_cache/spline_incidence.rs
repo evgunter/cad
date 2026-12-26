@@ -193,8 +193,9 @@ fn span_incidence_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
 /// **Where a spline carrier's own shape is set**, strictly inside
 /// `[t0, t1]`, each as its fraction of the span and its parameter: its
 /// breakpoints and its control points' Greville abscissae. A feature of
-/// the carrier narrower than the even schedule's step is made by control points close together, and peaks near their
-/// abscissae, so the read takes its samples there too. They place
+/// the carrier narrower than the even schedule's step is made by control
+/// points close together, and peaks near their abscissae, so the read
+/// takes its samples there too. They place
 /// samples and decide nothing (each is read as any sample is), so they
 /// are taken on the brackets' middles. Empty for any other carrier.
 fn own_parameters<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Vec<(f64, f64)> {
