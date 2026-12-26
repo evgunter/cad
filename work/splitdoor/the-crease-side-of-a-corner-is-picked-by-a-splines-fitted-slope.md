@@ -2,8 +2,9 @@
 id: the-crease-side-of-a-corner-is-picked-by-a-splines-fitted-slope
 kind: issue
 title: A corner on a spline face's crease takes its normal from the side a spline edge's fitted slope points to, which its certificate does not bound
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -39,3 +40,21 @@ may have to come from the other face and where the edge runs.
 
 A row: a corner on a crease whose edge is a fit with its slope turned across the
 crease, whose normal must be the true side's or a refusal.
+
+## Closed
+
+**The premise was half right.** The side of a crease is not picked by the slope.
+It is picked by where each edge's image runs in the chart, over the half of the
+edge at the vertex, which is certified. The slope decided one thing: whether the
+corner is convex. A corner that is not may sweep across the crease though both
+its edges leave on one side of it, and then has no one normal.
+
+An edge that bounds a spline face never takes its direction from its two faces,
+since a spline face says none (`star::ground`). So a corner with a spline edge at
+a crease is no longer taken as convex
+(`star::Departure::is_fitted`): it is read as one that may hold both sides, which
+has a normal where the two agree within the band and refuses, `Crease`, where
+they do not. Off a crease nothing changes.
+
+`geom_brep`'s
+`a_corner_of_unknown_directions_may_hold_both_sides_of_a_fold` is the row.

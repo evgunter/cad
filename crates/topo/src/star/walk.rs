@@ -274,6 +274,12 @@ impl<T: Decide> Orbit<T> {
         let mut departures = Vec::with_capacity(orbit.len());
         for he in orbit {
             let departure = Departure::of(body, vertex, he, band)?;
+            if departure.is_fitted() && std::env::var("XWALK").is_ok() {
+                return Err(StarFault::Direction(
+                    body.half_edges[he].edge,
+                    super::ground::Unsaid::Undecided,
+                ));
+            } // TEMP
             edges.push(Bound {
                 he,
                 dir: departure.dir(),

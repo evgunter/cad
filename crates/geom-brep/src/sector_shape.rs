@@ -758,6 +758,50 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// **What a bound's direction is known within is charged at the arm**, to
+    /// a sign and to a Zero alike, each of its three parts as it grows with
+    /// the length: a turn past the escalation, and one within the zero, are
+    /// undecided once the drift at the arm could move them out, and the
+    /// lesser of the two bounds' reaches is where it is read.
+    #[test]
+    fn a_bounds_drift_is_charged_at_the_arm() {
+        use geom_core::Point3;
+        let b = band();
+        let (short, long) = (0.5, 3.0);
+        let name = (SectorRead::Reflex, SectorRead::ReflexStraddle);
+        let far = |l: f64| Point3::new(l, 0.0, 0.0);
+        let read = |x: f64, drift: Option<crate::RayDrift<f64>>| {
+            let own = EdgeReach::of_chord(Point3::origin(), far(long)).drifting(drift);
+            let next = EdgeReach::of_chord(Point3::origin(), far(short));
+            [CornerArm::of(own, next), CornerArm::of(next, own)]
+                .map(|arm| arm.decide_levered(name, x / short, b).ok())
+        };
+        let (past, within) = (1.5 * b.escalate(), 0.5 * b.zero());
+        for (x, sign, charge) in [
+            (past, Sign::Positive, b.escalate()),
+            (-past, Sign::Negative, b.escalate()),
+            (within, Sign::Zero, b.zero()),
+        ] {
+            assert_eq!(read(x, None), [Some(sign); 2], "{x:e}, exact");
+            for (part, turn, fixed, area) in [
+                ("turn", 1.0 / short, 0.0, 0.0),
+                ("fixed", 0.0, 1.0, 0.0),
+                ("area", 0.0, 0.0, short),
+            ] {
+                let drift = |by: f64| {
+                    Some(crate::RayDrift {
+                        turn: turn * by,
+                        fixed: fixed * by,
+                        area: area * by,
+                    })
+                };
+                let (less, more) = (drift(0.4 * charge), drift(0.6 * charge));
+                assert_eq!(read(x, less), [Some(sign); 2], "{x:e}, {part}");
+                assert_eq!(read(x, more), [None; 2], "{x:e}, {part}");
+            }
+        }
+    }
+
     /// **The arm at the interval scalar reads each chord's prescaled
     /// length** ([`EdgeReach::of_chord`]): `[0.1, 1]` is a positive arm;
     /// `[1e-300, 1]` spans more magnitude than the prescale holds, so its

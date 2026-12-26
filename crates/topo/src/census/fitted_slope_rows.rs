@@ -66,6 +66,8 @@ pub(crate) struct Keel {
     pub(crate) angle: f64,
     pub(crate) slope: f64,
     pub(crate) fit: f64,
+    /// How many cubic stretches lie between the two fitted ones.
+    pub(crate) stretches: u32,
 }
 
 /// The angle, the slope error and the stretch it is fitted over, at the
@@ -82,6 +84,7 @@ fn keel() -> Keel {
         slope,
         // The spline strays `4/27·slope` of the fitted length at most.
         fit: 0.4 * eps / (4.0 / 27.0 * slope * 2.0 * HALF),
+        stretches: 8,
     }
 }
 
@@ -254,7 +257,9 @@ pub(crate) fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         let (v0, v1) = body.edge_vertices(e).unwrap();
         // Cubic stretches joined with one tangent, the first and last
         // taking the slope back within the fit.
-        let inner = (0..=8).map(|i| k.fit + (1.0 - 2.0 * k.fit) * f64::from(i) / 8.0);
+        let count = k.stretches;
+        let inner =
+            (0..=count).map(|i| k.fit + (1.0 - 2.0 * k.fit) * f64::from(i) / f64::from(count));
         let stations: Vec<f64> = [0.0].into_iter().chain(inner).chain([1.0]).collect();
         let last = stations.len() - 1;
         let mut points = vec![at(&body, v0)];

@@ -1271,7 +1271,9 @@ fn normal_of_jet<T: Decide>(
 /// line, and the corner is decided convex about that side's normal
 /// ([`crate::sector_shape::sector_shape`] on `(own, next)` at `arm`, the
 /// corner's counter-clockwise-last and -first bounds as that module
-/// takes them), the jet is read on the span beside each line there
+/// takes them; `corner` gives the three, or `None` where the direction of
+/// either bound is not known, whose corner is then not known to be convex),
+/// the jet is read on the span beside each line there
 /// ([`geom::NurbsSurface::ders_beside`]). Otherwise the sector may hold
 /// both sides, and it reads only if the one-sided normals on every side
 /// it may hold are decided one (`SideRead::CreaseFold`, their angle
@@ -1292,10 +1294,10 @@ pub fn chart_normal_beside<T: Decide>(
     sense: crate::FaceSense,
     (u, v): (T, T),
     bounds: [&crate::ChartWindow<T>; 2],
-    ((own, next), arm): (
+    corner: Option<(
         (UnitVec3<T>, UnitVec3<T>),
         crate::sector_shape::CornerArm<T>,
-    ),
+    )>,
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
@@ -1358,9 +1360,11 @@ pub fn chart_normal_beside<T: Decide>(
             reach,
             band,
         )?;
-        if let Ok(shape) = crate::sector_shape::sector_shape((own, next), arm, side.0, false, band)
-            && shape.bisector.is_none()
-        {
+        let convex = corner.is_some_and(|(dirs, arm)| {
+            crate::sector_shape::sector_shape(dirs, arm, side.0, false, band)
+                .is_ok_and(|shape| shape.bisector.is_none())
+        });
+        if convex {
             return Ok(side);
         }
         for line in &lines {
@@ -2647,20 +2651,32 @@ mod tests {
         bounds: [((f64, f64), (f64, f64)); 2],
         chords: (Vec3<f64>, Vec3<f64>),
     ) -> Result<Vec3<f64>, CreaseReading> {
+        beside_known(surface, (u, v), bounds, Some(chords))
+    }
+
+    /// [`beside_with`], the chords known or not.
+    fn beside_known(
+        surface: &Surface<f64>,
+        (u, v): (f64, f64),
+        bounds: [((f64, f64), (f64, f64)); 2],
+        chords: Option<(Vec3<f64>, Vec3<f64>)>,
+    ) -> Result<Vec3<f64>, CreaseReading> {
         let chart = surface.spline_chart().unwrap();
         let at = chart.ders(u, v).point;
         let [a, b] = bounds.map(window);
         let net = geom::cover::Cover::net(chart.control().to_vec());
         let reach = crate::ExtentBall::of_cover_from(net.as_ref(), at).lever();
         let bound = |c: Vec3<f64>| (UnitVec3::chord(c).0, crate::EdgeReach::of_chord(at, at + c));
-        let ((own, ro), (next, rn)) = (bound(chords.0), bound(chords.1));
-        let arm = crate::sector_shape::CornerArm::of(ro, rn);
+        let corner = chords.map(|(own, next)| {
+            let ((own, ro), (next, rn)) = (bound(own), bound(next));
+            ((own, next), crate::sector_shape::CornerArm::of(ro, rn))
+        });
         chart_normal_beside(
             chart,
             crate::FaceSense::ALONG,
             (u, v),
             [&a, &b],
-            ((own, next), arm),
+            corner,
             reach,
             band(),
         )
@@ -3035,5 +3051,24 @@ mod tests {
             matches!(reflex, Err(Ok(_))),
             "the reflex corner read {reflex:?}"
         );
+    }
+
+    /// **A corner whose bounds' directions are not known is not known to be
+    /// convex**, so on a fold it may sweep through both halves and refuses,
+    /// though both its bounds lie on one side of the crease. Off the crease,
+    /// and on a crease with one normal, no direction is asked for.
+    #[test]
+    fn a_corner_of_unknown_directions_may_hold_both_sides_of_a_fold() {
+        let above = ((0.6, 0.7), (0.5, 0.7));
+        let got = beside_known(&creased(), (0.65, 0.5), [above; 2], None);
+        assert!(matches!(got, Err(Ok(_))), "on the fold: {got:?}");
+        let off = beside_known(&creased(), (0.65, 0.6), [above; 2], None).unwrap();
+        assert!((off - unit(0.0, -1.0, 1.0)).norm() < 1e-12, "off it: {off:?}");
+        let flat = ruled(
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            &[(-1.0, 0.0), (0.0, 0.0), (1.0, 0.0)],
+        );
+        let one = beside_known(&flat, (0.65, 0.5), [above; 2], None).unwrap();
+        assert!((one - Z).norm() < 1e-12, "on a flat crease: {one:?}");
     }
 }

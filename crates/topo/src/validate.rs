@@ -19662,7 +19662,12 @@ mod tests {
                 let prev = cycle[(i + len - 1) % len];
                 [
                     WedgeSide::of(&side(&body, cycle[i], band).unwrap().2.unwrap()),
-                    WedgeSide::of(&side(&body, mate(&body, prev).unwrap(), band).unwrap().2.unwrap()),
+                    WedgeSide::of(
+                        &side(&body, mate(&body, prev).unwrap(), band)
+                            .unwrap()
+                            .2
+                            .unwrap(),
+                    ),
                 ]
             })
             .collect();

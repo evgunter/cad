@@ -633,6 +633,8 @@ fn places<T: Decide>(
                 continue;
             }
             held = true;
+            // question-mark: which — the side a corner holds names which corner answers, so each
+            // corner's two bounds are read.
             let Some(out) = leaving(body, h, secant, band)? else {
                 continue;
             };
@@ -647,6 +649,7 @@ fn places<T: Decide>(
                 let mate = body
                     .mate(p)
                     .ok_or_else(|| desync("a fate cut's corner edge has no mate"))?;
+                // question-mark: which — as the corner's other bound above.
                 if let Some(back) = leaving(body, mate, secant, band)? {
                     break back;
                 }

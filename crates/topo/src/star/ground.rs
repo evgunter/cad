@@ -121,7 +121,9 @@ pub(crate) fn edge_direction<T: Decide>(
     (t, far): (T, T),
     band: Band,
 ) -> Said<T> {
-    if std::env::var("XSLOPE").is_ok() { return Ok(None); } // TEMP
+    if std::env::var("XSLOPE").is_ok() {
+        return Ok(None);
+    } // TEMP
     let edge = body.edge(e).ok_or(Unsaid::Corrupt)?;
     let curve = edge.certified().ok_or(Unsaid::NoCurve)?;
     let carrier = curve.carrier();

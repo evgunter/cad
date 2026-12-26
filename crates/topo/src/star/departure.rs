@@ -26,6 +26,8 @@ use super::{StarFault, ground};
 pub(crate) struct Departure<T: Real> {
     /// The direction, and how far the true one can stand from it.
     heading: Heading<T>,
+    /// [`Self::is_fitted`].
+    fitted: bool,
     reach: EdgeReach<T>,
     behind: Behind<T>,
 }
@@ -85,23 +87,32 @@ impl<T: Decide> Departure<T> {
         // cover-reader: two-sided — the one door of a departure: its reach from the vertex, which every corner predicate takes through the corner's arm and decides at both bounds where it is known only from both sides (a bigger cover then only turns agreement into a straddle, which refuses); on a line or a circle arc it is the cover's far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
         let reach = crate::cover::departure_reach(body, edge, base)
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
-        let (heading, behind) = if curve.carrier().as_line().is_some() {
+        let ((heading, fitted), behind) = if curve.carrier().as_line().is_some() {
             (
-                Heading::exact(
-                    crate::straight_edge::heading(body, he)
-                        .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified and straight")),
+                (
+                    Heading::exact(crate::straight_edge::heading(body, he).unwrap_or_else(|| {
+                        unreachable!("{he:?}'s edge is certified and straight")
+                    })),
+                    false,
                 ),
                 Behind::LineEdge { base, far: p_far },
             )
         } else {
             let he_plus = he == edge.record().he_plus;
+            let spline = matches!(
+                curve.carrier(),
+                geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
+            );
             let departure = geom_brep::ConicDeparture::of(curve, he_plus);
             let (t0, t1) = curve.params();
             let toward = if he_plus { (t0, t1) } else { (t1, t0) };
             let said = ground::edge_direction(body, he_data.edge, base, toward, band)
                 .map_err(|why| StarFault::Direction(he_data.edge, why))?;
             (
-                said.unwrap_or_else(|| Heading::exact(departure.tangent)),
+                (
+                    said.unwrap_or_else(|| Heading::exact(departure.tangent)),
+                    said.is_none() && spline,
+                ),
                 Behind::CurvedEdge {
                     bend: departure.bend,
                     arc: ConicArc::of(curve, he_plus),
@@ -111,6 +122,7 @@ impl<T: Decide> Departure<T> {
         };
         Ok(Self {
             heading,
+            fitted,
             reach: reach.drifting(heading.error.map(crate::link::DirError::drift)),
             behind,
         })
@@ -126,6 +138,13 @@ impl<T: Real> Departure<T> {
     /// The direction the edge leaves along, with its error.
     pub(crate) fn heading(&self) -> Heading<T> {
         self.heading
+    }
+
+    /// **Whether the direction is a spline's own fitted slope**, which its
+    /// certificate does not bound: its two faces are of kinds that say none
+    /// ([`ground::edge_direction`]).
+    pub(crate) fn is_fitted(&self) -> bool {
+        self.fitted
     }
 
     /// How far the edge reaches from the vertex.

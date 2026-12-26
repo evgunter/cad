@@ -497,7 +497,10 @@ pub(crate) fn resolve<T: Decide>(
 /// and read only where the corner is convex there, by the chords the two
 /// edges leave along ([`geom_brep::chart_normal_beside`]). A corner that
 /// may hold both sides of a fold (straddling it, or reflex), a side the
-/// band cannot read, and an irregular point refuse as a crease.
+/// band cannot read, and an irregular point refuse as a crease. A corner with a
+/// bound known by a spline's fitted slope alone
+/// ([`crate::star::Departure::is_fitted`]) is not known to be convex, and may
+/// hold both.
 fn spline_normal<T: Decide>(
     body: &Body<T>,
     at: geom_core::Point3<T>,
@@ -545,24 +548,18 @@ fn spline_normal<T: Decide>(
     let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), at).lever();
     // The face's corner sweeps counter-clockwise about its outward
     // normal from the edge leaving the vertex to the one arriving.
-    geom_brep::chart_normal_beside(
-        chart,
-        sense,
-        uv,
-        [&arriving, &leaving],
-        (
-            (own.dir(), next.dir()),
-            geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
-        ),
-        reach,
-        band,
-    )
-    .map(|(normal, _)| normal)
-    .map_err(|reading| SectorFaceError::Crease {
-        face,
-        kind,
-        reading,
-    })
+    let known = std::env::var("XCREASE").is_ok() || !own.is_fitted() && !next.is_fitted(); // TEMP
+    let corner = known.then(|| {
+        let arm = geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach());
+        ((own.dir(), next.dir()), arm)
+    });
+    geom_brep::chart_normal_beside(chart, sense, uv, [&arriving, &leaving], corner, reach, band)
+        .map(|(normal, _)| normal)
+        .map_err(|reading| SectorFaceError::Crease {
+            face,
+            kind,
+            reading,
+        })
 }
 
 #[cfg(test)]

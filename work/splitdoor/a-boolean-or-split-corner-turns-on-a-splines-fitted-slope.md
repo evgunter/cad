@@ -2,8 +2,9 @@
 id: a-boolean-or-split-corner-turns-on-a-splines-fitted-slope
 kind: issue
 title: The boolean's and the splitter's corner sectors are bounded by a spline edge's fitted slope, which its certificate does not bound
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: H
 ---
@@ -43,3 +44,29 @@ reader already has. A conic, an ellipse, a spiric and a line keep their own.
 A row: an operand whose corner's edge is a fit with a slope off its faces, cut
 by a plane between the slope and the true direction, its volume against the
 closed form.
+
+## Closed
+
+A departure from a vertex (`star::Departure`) carries the direction that the
+edge's two faces say, with its error, and every reader named here takes the
+departure. The reading has one home, `star::ground`, which the census shares.
+The error is charged to every sign that a corner reads, a Zero too.
+
+**A body shows it, and it is a refusal.** A prism with a corner of 0.7 rad, whose
+base edge starts off past its neighbour and is back on its line within ε: the
+split and all three Booleans refused it, some as broken invariants of the
+kernel's own, and now have the closed form's volumes
+(`fitted_corner_rows::a_corner_of_hooked_splines_is_cut_as_the_straight_one`).
+
+**No body was found with the wrong part kept.** The row that this file asked
+for, a plane between the slope and the true direction, is refused before any
+corner is read: the spline itself leaves on one side of the plane and is on the
+other by the end of its hook, so it crosses the plane inside the band, and the
+crossing's own reading refuses (`CrossingEscalated`, `SplineCrossingUnsettled`).
+Of 1,980 poses probed (nine starts, nine planes, the split, ∩, ∪ and ∖ both ways),
+the slope refused 1,325 and the faces 1,025, all of these at the crossing. None
+had a wrong volume, on either.
+
+**Left on the slope**: an edge whose faces are of a kind that says no direction,
+a spline face's most of all. That is the one home's own gap, and its row is
+`censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope`.

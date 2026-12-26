@@ -1666,6 +1666,58 @@ mod tests {
         )
     }
 
+    /// **What a bound's direction is known within is charged to its side of a
+    /// face**: a side and a tie are read only where every direction within the
+    /// error reads them, and are refused in band otherwise, never answered as
+    /// a tie; and the curvature charge is read at the least slope the error
+    /// leaves.
+    #[test]
+    fn a_bounds_error_is_charged_to_its_side() {
+        let b = band();
+        let n = Vec3::unit_z();
+        let bound = |turn: f64| BoundSupport::Conic {
+            extent: fixture_lever(2.0),
+            reach: geom_brep::LeverBounds::Exact(fixture_lever(2.0)),
+            bend: ConicBend {
+                curvature: Vec3::zero(),
+                bounds: geom_brep::BendBounds::Unbounded,
+            },
+            arc: None,
+            error: (turn > 0.0).then_some(DirError::Across { turn, lean: turn }),
+        };
+        // The side at the slope `s`, of a face read at the curvature lever.
+        let side = |s: f64, turn: f64, lever: f64| {
+            let face = FaceDatum::of_face(
+                OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
+                FaceBend::Plane,
+                ChargeLever::Read(lever),
+            );
+            let dir = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
+            read(dir, bound(turn), face, Reading::plain(b))
+        };
+        let flat = f64::INFINITY;
+        for (s, charge) in [(0.75 * b.escalate(), b.escalate()), (0.25 * b.zero(), b.zero())] {
+            for turn in [0.0, 0.2 * charge] {
+                let got = side(s, turn, flat);
+                let tied = matches!(got, Ok(FirstOrder::Tied(_)));
+                let off = matches!(got, Ok(FirstOrder::Off(Side::Above)));
+                assert!(if s < b.zero() { tied } else { off }, "{s:e}: {got:?}");
+            }
+            let got = side(s, 0.3 * charge, flat);
+            assert!(
+                matches!(got, Err(BoundSideFault::Read(ReadFault::Departure { .. }))),
+                "{s:e}: {got:?}"
+            );
+        }
+        // `s²·lever/4` past the band at `s`, and within the zero at `s/10`.
+        let s = 1e-3;
+        let lever = 4.0 * 2.0 * b.escalate() / (s * s);
+        assert!(lever < 4.0 / s, "it peaks inside the reach");
+        assert!(matches!(side(s, 0.0, lever), Ok(FirstOrder::Off(Side::Above))));
+        let got = side(s, 0.95 * s, lever);
+        assert!(!matches!(got, Ok(FirstOrder::Off(_))), "{got:?}");
+    }
+
     /// **A charge in band is final only where its lever is read**, over
     /// enclosures: a carrier's least radius is the face's own, so a tangent
     /// ray whose charge lies in the band there is in it on every smaller box.
