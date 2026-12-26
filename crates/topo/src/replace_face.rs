@@ -3542,7 +3542,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             hold = crate::offset_derive::holds_the_move(old_surface, held, None, d, band);
         }
         if hold.is_none() {
-            // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
                 (edge, start, end, sides),
                 (
@@ -3553,6 +3552,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                     },
                     &description,
                 ),
+                // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
                 region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
                 (old_key, other_key, new_surface, held),
                 (
