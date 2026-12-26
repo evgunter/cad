@@ -804,9 +804,9 @@ fn the_bumpy_patch_certifies_a_micron_offset_below_a_nanometre() {
 /// reached, and at `1e-9` it did not.
 ///
 /// One decade up the face is not reached: `d = 1e-7` certifies at
-/// `4.8225e-7` on the fifth round's 1144 cells (`5.2539e-7` before the
-/// floor on `‖E‖` became the hull's). The row pins that
-/// boundary, because the two faces are one decade apart and a change
+/// `4.8182e-7` on the fifth round's 1144 cells (`5.2539e-7` before the
+/// floor on `‖E‖` became the hull's, `4.8225e-7` before the regularity
+/// floor did). The row pins that boundary, because the two faces are one decade apart and a change
 /// that moved either would otherwise move it silently.
 #[test]
 fn a_bound_that_never_became_finite_refuses_with_no_number() {
@@ -820,7 +820,7 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
         });
     assert_eq!((cert.rounds, cert.cells), (5, 1144));
     assert!(
-        (cert.hull_sup - 4.82248e-7).abs() < 5e-11,
+        (cert.hull_sup - 4.81819e-7).abs() < 5e-11,
         "d = 1e-7 certifies at {:e}",
         cert.hull_sup
     );
@@ -887,7 +887,7 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
 /// The floor on `‖E‖` reads the three components TOGETHER, off the
 /// coefficient vectors' hull and through the sign witness `D` (module
 /// docs), which is what keeps the bound near `|d|`'s own scale: at
-/// `d = 1e-6` the certified sup is `1.231e-5`, twelve times `|d|`, on
+/// `d = 1e-6` the certified sup is `1.230e-5`, twelve times `|d|`, on
 /// the same 308-cell grid a componentwise floor certified at
 /// `2.630e-4` (and the witness alone at `1.514e-5`). The sup cell's
 /// decomposition and the two readings of `‖E‖` behind that factor are
@@ -897,9 +897,9 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
 /// unreachable one refuses typed rather than reporting a number it
 /// cannot support. `1e-9` is the second half — the fit's own absolute
 /// accuracy does not reach it, and the grid the bound wants exceeds
-/// the sample cap first, at `achieved = 2.1205e-8` (`2.1241e-8` under
+/// the sample cap first, at `achieved = 2.1194e-8` (`2.1241e-8` under
 /// the witness alone). The round-5
-/// grid's bound, `3.4493e-7`, is carried by `τ` (`1.85e-7` of it), the
+/// grid's bound, `3.4467e-7`, is carried by `τ` (`1.85e-7` of it), the
 /// tangential term, which divides by the regularity floor rather than
 /// by `‖E‖`.
 #[test]
@@ -925,7 +925,7 @@ fn a_micron_scale_offset_certifies_and_names_its_limit() {
         cert.hull_sup
     );
     assert!(
-        (cert.hull_sup - 1.23077e-5).abs() < 5e-9,
+        (cert.hull_sup - 1.22960e-5).abs() < 5e-9,
         "the certified sup is {:e}",
         cert.hull_sup
     );
@@ -956,7 +956,7 @@ fn a_micron_scale_offset_certifies_and_names_its_limit() {
             assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!(rounds, 7);
             assert!(
-                (achieved - 2.12047e-8).abs() < 5e-12,
+                (achieved - 2.11940e-8).abs() < 5e-12,
                 "the cap stop carries {achieved:e}"
             );
             eprintln!(
@@ -1026,16 +1026,17 @@ fn a_zero_or_non_finite_request_refuses_at_the_door() {
 /// station on the SAME 308-cell grid:
 ///
 /// ```text
-/// 1e0..1e4   1.2308e-5   flat to five figures
-/// 1e5        1.2308e-5   1.00006x the origin
-/// 1e6        1.2315e-5   1.0006x
-/// 1e7        1.2384e-5   1.0062x
-/// 1e8        1.3064e-5   1.0614x
-/// 1e9        3.0245e-5   2.457x
+/// 1e0..1e4   1.2296e-5   flat to five figures
+/// 1e5        1.2297e-5   1.00006x the origin
+/// 1e6        1.2303e-5   1.0006x
+/// 1e7        1.2372e-5   1.0062x
+/// 1e8        1.3051e-5   1.0614x
+/// 1e9        3.0203e-5   2.456x
 /// 1e10       refused: BoundNotFinite, best None — no grid reached one
 /// ```
 ///
-/// (Re-measured when the floor on `‖E‖` became the hull's; the
+/// (Re-measured when the regularity floor became the hull's, and
+/// before it when the floor on `‖E‖` did; the
 /// origin's `1.5141e-5` before, `1.0054x` at 1e7 and `2.627x` at 1e9.)
 ///
 /// So the band is asserted where the claim is meaningful — out to
@@ -1336,7 +1337,7 @@ fn a_bound_found_then_lost_carries_the_bound_it_lost() {
             // it on an earlier round.
             assert_eq!((rounds, grid, best.grid), (10, (56, 29), (52, 29)));
             assert!(
-                (best.bound - 4.3728e-6).abs() < 1e-9,
+                (best.bound - 4.3687e-6).abs() < 1e-9,
                 "the lost bound is {:e}",
                 best.bound
             );
@@ -1346,7 +1347,7 @@ fn a_bound_found_then_lost_carries_the_bound_it_lost() {
 }
 
 /// **A round whose bound rose is answered, not refused.** The bumpy
-/// patch at `d = 5e-6` certifies `2e-9` on round 5, at 1.1271e-9, and
+/// patch at `d = 5e-6` certifies `2e-9` on round 5, at 1.1269e-9, and
 /// round 6's bound rises above that: a request between the two runs
 /// past round 6. The loop takes the both-directions step there rather
 /// than stopping, falls again, and at `1e-15` refines to the cap, far
@@ -1363,7 +1364,7 @@ fn a_round_whose_bound_rose_takes_the_both_directions_step() {
             )
         });
     assert!(
-        at5.rounds == 5 && (at5.hull_sup - 1.1270741e-9).abs() < 1e-14,
+        at5.rounds == 5 && (at5.hull_sup - 1.1268739e-9).abs() < 1e-14,
         "round {} carries {:e}",
         at5.rounds,
         at5.hull_sup
@@ -1391,7 +1392,7 @@ fn a_round_whose_bound_rose_takes_the_both_directions_step() {
             assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!((rounds, grid), (9, (38, 37)));
             assert!(
-                (achieved - 7.3787e-11).abs() < 1e-14,
+                (achieved - 7.3775e-11).abs() < 1e-14,
                 "the cap stop carries {achieved:e}"
             );
         }

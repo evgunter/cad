@@ -2,10 +2,11 @@
 id: a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses
 kind: issue
 title: a tee or a cross-drilled rod does not shell where the inset slides a pipe's seam past another seam, off the loop, or into a hole
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: H
+branch: shell/seam-slides
 ---
 
 Found by `shell/marched-moved-edge`; the last two by its review.
@@ -19,7 +20,7 @@ wall, or a round wall turned so that its seam stands clear) work round a limit o
 the topology that the kernel chose. Runs below have radius 10 mm.
 
 - **Past the other pipe's seam** (`ReplaceFaceError::MovedCornersPass`, read by
-  `turned_over`; `shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses`).
+  `corners_in_order`; `shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses`).
   A branch of radius 6 mm, its axis 2 mm off the run's and its seam turned 0.4 rad,
   shelled by 1 mm. The branch's seam meets the loop at `y = 2 − 6·sin 0.4 = −0.34`
   mm, and the inset branch's at `2 − 5·sin 0.4 = +0.05` mm. The run's seam is at

@@ -13,7 +13,7 @@ import sys
 FN = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?fn\s+([A-Za-z_0-9]+)")
 # A pin names a test: a fn under a `#[test]` or `#[rstest]` attribute,
 # with any other attributes and doc comments between them.
-TEST_ATTR = re.compile(r"^\s*#\[(?:test|rstest)\b")
+TEST_ATTR = re.compile(r"#\[(?:test|rstest)\b")
 SKIP = re.compile(r"^\s*(?:#\[|///|//)")
 
 
@@ -21,18 +21,20 @@ def tests():
     out = set()
     for p in glob.glob("crates/**/*.rs", recursive=True):
         with open(p, errors="replace") as fh:
-            armed = False
-            for line in fh:
-                if TEST_ATTR.match(line):
-                    armed = True
-                    continue
+            text = fh.read()
+        for attr in TEST_ATTR.finditer(text):
+            if text[text.rfind("\n", 0, attr.start()) + 1 : attr.start()].strip():
+                continue
+            at = text.find("\n", attr.end())
+            while at != -1:
+                end = text.find("\n", at + 1)
+                line = text[at + 1 : end if end != -1 else len(text)]
                 m = FN.match(line)
                 if m:
-                    if armed:
-                        out.add(m.group(1))
-                    armed = False
-                elif armed and line.strip() and not SKIP.match(line):
-                    armed = False
+                    out.add(m.group(1))
+                if m or (line.strip() and not SKIP.match(line)):
+                    break
+                at = end
     return out
 
 

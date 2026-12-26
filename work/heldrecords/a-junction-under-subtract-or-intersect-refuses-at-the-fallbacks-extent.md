@@ -32,3 +32,14 @@ junction whose interiors do not meet.
 
 Not traced: the raising site's reading, and whether it reads the
 glue's junction record at all. Not measured: the elbow's ∖ and ∩.
+
+## A ball on a cone (2026-12-25, BOXFINISH)
+
+The same sentence stops both differences and both intersections of a cone and a zone of a ball
+that leaves its rim along it, the ball's centre on the cone's axis. The unions build
+(`a_ball_on_a_cone_meets_it_at_the_rim_alone`,
+`crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs`). Of 383 such poses drawn by
+the review of PR 11116, none builds a ∖ or a ∩ (`one_circle cones`,
+`probes/review-one-circle/one_circle.rs` on `review/one-circle`, 65e7224815). A rod with a ball
+or a bell on its cap builds all six. The junction there already holds that the two surfaces meet
+at the rim alone (`meet_at_the_rim_alone`, `crates/topo/src/boolean/mod.rs`).

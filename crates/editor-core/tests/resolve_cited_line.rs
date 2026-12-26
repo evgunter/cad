@@ -12,22 +12,11 @@
 
 use crate::fixture::{desc, insert, len, slid};
 use crate::resolve_group_membership::{Placed, moved, placed};
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution,
-    ResolveError, RoleSeg, RunCtx, StableName, names::Entry, resolve::Diagnosis,
+    EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution, ResolveError,
+    RoleSeg, RunCtx, StableName, names::Entry, resolve::Diagnosis,
 };
 use geom_core::Tol;
-
-fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
 
 /// A block on its own xy: a construction, the root of its own space.
 fn block(
@@ -45,6 +34,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -132,18 +122,12 @@ fn a_cascades_through_line_resolved_on_its_own_reads_the_lines_inside_it() {
     let (doc, slot) = block_on(doc, bar, (3.0, 4.0), (1.5, 3.0), 0.5, 1.0);
     let (doc, n) = subtract(doc, m, slot);
     let doc2 = moved(doc.clone(), &strip, [0.0, -0.5, 0.0]);
-    let ev1 = run(&doc, None);
-    let ev2 = run(&doc2, Some(&ev1));
-    // The crossing cites the line as N's table carries it in from M.
-    let (crossing, cited, line) = crossings(&ev1, n)
+    let ev1 = crate::fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev2 = crate::fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    // The crossing cites the line as M's table holds it.
+    let (crossing, line) = crossings(&ev1, n)
         .into_iter()
-        .find_map(|(crossing, edge)| match edge.path.as_slice() {
-            [RoleSeg::From { of, .. }] if of.node == m => {
-                let line = (**of).clone();
-                Some((crossing, edge, line))
-            }
-            _ => None,
-        })
+        .find(|(crossing, edge)| crossing.node == n && edge.node == bar)
         .expect("the slot crosses the back top edge's line at M");
     let prior = RunCtx {
         doc: &doc,
@@ -153,17 +137,19 @@ fn a_cascades_through_line_resolved_on_its_own_reads_the_lines_inside_it() {
         doc: &doc2,
         eval: &ev2,
     };
-    let res = crate::fixture::resolve_with_prior_at_mint(now, prior, &crossing);
+    let res = crate::fixture::resolve_with_prior_in(now, prior, n, &crossing);
     let f = failed(&res, "the crossing");
     let ResolveError::Vanished { diagnosis, .. } = &f.error else {
         panic!("the crossing vanished: {:?}", f.error);
     };
     assert_eq!(
         *diagnosis,
-        Diagnosis::Cascade { through: cited },
+        Diagnosis::Cascade {
+            through: line.clone()
+        },
         "the crossing vanished through the line at M, as it cites it"
     );
-    let res = crate::fixture::resolve_with_prior_at_mint(now, prior, &line);
+    let res = crate::fixture::resolve_with_prior_in(now, prior, m, &line);
     let f = failed(&res, "the line");
     let ResolveError::Vanished {
         diagnosis,
@@ -194,10 +180,9 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
     let (doc, notched, bar) = notched_bar("cited-line-offers");
     let (doc, slot) = placed_block(doc, bar, (3.0, 4.0), (1.5, 3.0), 0.5, 1.0);
     let (doc, n) = subtract(doc, notched, slot.placement);
-    let from_read = crate::fixture::out(&doc, notched);
     let doc2 = moved(doc.clone(), &slot, [0.0, 1.0, 0.0]);
-    let ev1 = run(&doc, None);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev1 = crate::fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev2 = crate::fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     let (t1, t2) = (
         ev1.table_at(n).expect("the slot's cut evaluates"),
         ev2.table_at(n).expect("the slot's cut evaluates"),
@@ -209,10 +194,8 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
                 && name.kind == EntityKind::Edge
                 && matches!(
                     name.path.as_slice(),
-                    [
-                        RoleSeg::From { read, .. },
-                        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))
-                    ] if *read == from_read
+                    [_, RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
+                        if name.node == bar
                 )
                 && t2.lookup(name).is_none()
         })
@@ -225,21 +208,15 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
     );
     // The pieces the line has at `N` now: the two notch pieces, each
     // whole.
-    let Some(RoleSeg::From { read, of: line }) = halves[0].path.first() else {
-        panic!("a half is a piece of an operand edge's line");
-    };
-    assert_eq!(
-        *read, from_read,
-        "a half is carried through the cut's `from`"
-    );
     let survivors: Vec<StableName> = t2
         .iter()
         .filter(|(name, _)| {
             name.kind == EntityKind::Edge
-                && matches!(name.path.as_slice(), [RoleSeg::From { read, of: inner }]
-                    if *read == from_read && matches!(inner.path.last(), Some(RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))))
-                        && inner.node == notched
-                        && inner.path.first() == line.path.first())
+                && matches!(
+                    name.path.as_slice(),
+                    [line, RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
+                        if name.node == bar && *line == halves[0].path[0]
+                )
         })
         .map(|(name, _)| name.clone())
         .collect();
@@ -249,7 +226,7 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
         "the notch's two pieces pass through whole: {survivors:?}"
     );
     for half in &halves {
-        let res = crate::fixture::resolve_with_prior_at_mint(
+        let res = crate::fixture::resolve_with_prior_in(
             RunCtx {
                 doc: &doc2,
                 eval: &ev2,
@@ -258,6 +235,7 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
                 doc: &doc,
                 eval: &ev1,
             },
+            n,
             half,
         );
         let f = failed(&res, "a vanished half");
@@ -286,7 +264,7 @@ fn a_union_reads_a_cited_member_line_by_its_rows() {
             members: editor_core::Bodies::spelled(vec![notched.into(), post.into()]),
         },
     );
-    let ev = run(&doc, None);
+    let ev = crate::fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(
         crate::blocks::failure(&ev, u).is_none(),
         "the union evaluates: {:?}",

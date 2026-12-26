@@ -56,14 +56,16 @@
 
 pub mod along;
 pub mod approx;
+pub mod cone_slope;
 pub mod elliptic;
-pub mod half_angle;
 pub mod inversion;
 mod nearest;
 pub mod nurbs;
 pub mod projection;
 pub mod radius;
 pub mod ring;
+pub mod screw;
+pub mod screw_fit;
 pub mod sheet;
 pub mod spheroid;
 
@@ -81,11 +83,11 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use along::JetAlong;
 pub use approx::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
-    SurfaceSpec,
+    ApproxSurface, ApproxWindow, DescribedKind, OffsetCertificate, OffsetClassification,
+    ScrewCertificate, SurfaceDescription, SurfaceSpec,
 };
+pub use cone_slope::{ConeSlope, ConeSlopeRefusal, HalfAngleRefusal};
 pub use elliptic::{CylinderForm, SectionAxes};
-pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use inversion::{
     INVERT_DEPTH, INVERT_FLOOR, INVERT_MAX_CELLS, INVERT_SAME_FOOT, SurfaceInversion,
     SurfaceInversionRefusal,
@@ -94,6 +96,7 @@ pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, Surf
 pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
+pub use screw::{Screw, SweptByScrew};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
 pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 
@@ -108,8 +111,8 @@ pub use spheroid::{NotASpheroid, SpheroidEnd, SpheroidMiss, SpheroidRadii};
 /// sphere's `radius` is a [`Radius`], so stating one takes a radius
 /// decided positive on the run's band ([`Radius::of`]); a torus's
 /// `ring` is a [`RingTorus`], decided a ring on it ([`RingTorus::of`]);
-/// a cone's `half_angle` is a [`HalfAngle`], minted by
-/// [`HalfAngle::of`]; a spindle's `sheet` is a [`SpindleSheet`],
+/// a cone's `slope` is a [`ConeSlope`], minted by
+/// [`ConeSlope::of`]; a spindle's `sheet` is a [`SpindleSheet`],
 /// decided a sheet's on the run's band ([`SpindleSheet::of`]); a
 /// spheroid's `radii` are [`SpheroidRadii`], each decided positive on it
 /// ([`SpheroidRadii::of`]); and an elliptic cylinder's `section` is
@@ -188,8 +191,8 @@ pub enum Surface<T: Real> {
         section: SectionAxes<T>,
     },
 
-    /// The (double) cone with apex `apex`, axis `axis`, and
-    /// **half-angle** `half_angle` ∈ (0, π/2) between axis and
+    /// The (double) cone with apex `apex`, axis `axis`, and **slope**
+    /// `slope` = tan α, `α` ∈ (0, π/2) the half-angle between axis and
     /// generators:
     /// `S(u, v) = apex + axis·(v·cos α) + radial(u)·(v·sin α)`.
     ///
@@ -214,15 +217,18 @@ pub enum Surface<T: Real> {
     ///   Away from the apex the chart normal is
     ///   `radial(u)·cos α − axis·sin α` for `v > 0` (tilted outward,
     ///   perpendicular to the generator) and its negation for `v < 0`.
-    /// - `half_angle` strictly inside (0, π/2) by its type
-    ///   ([`HalfAngle`]): 0 degenerates to a line, π/2 to a plane.
+    /// - `slope` is positive and short of a plane's by its type
+    ///   ([`ConeSlope`]): 0 degenerates to a line, and past
+    ///   [`cone_slope::FLAT`] no half-angle states it. `sin α`
+    ///   and `cos α` are read from it with no transcendental
+    ///   ([`ConeSlope::sin_cos`]).
     Cone {
         /// The placement: the apex, the axis the `v > 0` nappe opens
         /// along, and the seam, held as the rigid frame it is.
         frame: Frame<T>,
-        /// The half-angle α ∈ (0, π/2), radians, between `axis` and the
-        /// generator lines.
-        half_angle: HalfAngle<T>,
+        /// The slope `tan α`: a generator's run off `axis` per unit of
+        /// rise along it.
+        slope: ConeSlope<T>,
     },
 
     /// The sphere
@@ -446,16 +452,9 @@ impl<T: Real> Surface<T> {
                     section: b,
                 },
             ) => frame(f, g) && same(a.semi_u(), b.semi_u()) && same(a.semi_v(), b.semi_v()),
-            (
-                Self::Cone {
-                    frame: f,
-                    half_angle,
-                },
-                Self::Cone {
-                    frame: g,
-                    half_angle: h,
-                },
-            ) => frame(f, g) && same(half_angle.get(), h.get()),
+            (Self::Cone { frame: f, slope }, Self::Cone { frame: g, slope: h }) => {
+                frame(f, g) && same(slope.get(), h.get())
+            }
             (
                 Self::Sphere { frame: f, radius },
                 Self::Sphere {
@@ -495,6 +494,14 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+
+    /// The curve and the screw that this surface is a fit of, or `None`
+    /// for every other surface ([`ApproxSurface::screw`]).
+    #[must_use]
+    pub fn screw(&self) -> Option<&SweptByScrew<T>> {
+        self.approx().and_then(|a| a.screw())
+    }
+
     /// The approximating surface this is, or `None` for every other
     /// kind.
     #[must_use]
@@ -1076,8 +1083,8 @@ pub enum SurfaceDatum {
     Radius,
     /// A cone's `apex`.
     Apex,
-    /// A cone's `half_angle`.
-    HalfAngle,
+    /// A cone's `slope`.
+    Slope,
     /// A sphere's, spheroid's, torus's or spindle's `center`.
     Center,
     /// A torus's or spindle's `major_radius` (signed on a spindle).
@@ -1109,7 +1116,7 @@ impl SurfaceDatum {
             Self::Axis => "axis",
             Self::Radius => "radius",
             Self::Apex => "apex",
-            Self::HalfAngle => "half_angle",
+            Self::Slope => "slope",
             Self::Center => "center",
             Self::MajorRadius => "major_radius",
             Self::MinorRadius => "minor_radius",
@@ -1207,12 +1214,12 @@ impl<T: Real> Surface<T> {
                     (D::URef, Direction(u_ref)),
                 ])
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Apex, Point(apex)),
                     (D::Axis, Direction(axis)),
-                    (D::HalfAngle, Held(half_angle.get())),
+                    (D::Slope, Held(slope.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1327,10 +1334,10 @@ impl<T: SpanLocate> Surface<T> {
             }
             &Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
             } => {
                 let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_a, c_a) = half_angle.sin_cos();
+                let (s_a, c_a) = slope.sin_cos();
                 let radial = azimuth::frame(&carrier_frame, u).radial.0;
                 apex + axis * (v * c_a) + radial * (v * s_a)
             }
@@ -1505,10 +1512,10 @@ impl<T: SpanLocate> Surface<T> {
             }
             &Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
             } => {
                 let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-                let (s_a, c_a) = half_angle.sin_cos();
+                let (s_a, c_a) = slope.sin_cos();
                 let f = azimuth::frame(&carrier_frame, u);
                 let radial = f.radial.0;
                 let tangential = f.tangential.0;
@@ -1765,7 +1772,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: crate::Frame::new(t_center(), t_axis(), t_uref()),
-                    half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
+                    slope: crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
                 },
             ),
             (
@@ -1921,7 +1928,7 @@ mod tests {
         // Half-angle π/6: cos = √3/2, sin = 1/2.
         let c = Surface::Cone {
             frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: crate::HalfAngle::fixture(FRAC_PI_6),
+            slope: crate::ConeSlope::fixture_half_angle(FRAC_PI_6),
         };
         // v is slant length: |S(u, v) − apex| = |v| (unit generator).
         for v in [0.5, 2.0, -1.5] {
@@ -1967,9 +1974,9 @@ mod tests {
                 let residual = match s {
                     Surface::Plane { .. } => along, // in-plane ⇔ no axis component
                     Surface::Cylinder { radius, .. } => rho - radius.get(),
-                    Surface::Cone { half_angle, .. } =>
+                    Surface::Cone { slope, .. } =>
                         // slant |v|: axis component v·cosα, radial |v|·sinα
-                        rho - d.norm() * half_angle.sin(),
+                        rho - d.norm() * slope.sin(),
                     Surface::Sphere { radius, .. } => d.norm() - radius.get(),
                     Surface::EllipticCylinder { section, .. } => {
                         let v_ref = t_axis().cross(t_uref());
@@ -2223,7 +2230,9 @@ mod tests {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        let SurfaceDescription::Offset { d, .. } = lifted.description();
+        let SurfaceDescription::Offset { d, .. } = lifted.description() else {
+            panic!("the fixture describes an offset")
+        };
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
             let p = sd.eval(Dual::constant(u), Dual::constant(v));

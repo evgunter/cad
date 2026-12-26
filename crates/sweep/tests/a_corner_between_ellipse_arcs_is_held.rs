@@ -49,10 +49,7 @@ fn leaning(
     let disc = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol)
         .unwrap();
-    let along = Extrusion::Distance {
-        depth: 2.0 * half,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(2.0 * half, ExtrudeSide::Along);
     let upright = extrude(&disc, along, tol).unwrap().body.into_body();
     let lean = core::f64::consts::FRAC_PI_2 - rise.asin();
     let back = Vec3::new(-half * lean.sin(), 0.0, -half * lean.cos());

@@ -374,9 +374,24 @@ fn meets(line: Line<f64>, (p, n): (Point3<f64>, Vec3<f64>)) -> Option<Point3<f64
         .then(|| line.at(n.dot(p - line.origin) / across))
 }
 
+/// **How far a cylinder of radius `radius` stands off tangency to a
+/// plane** along a stretch of its axis whose ends stand at the signed
+/// `heights` over the plane: the greatest `||h| − radius|` between them.
+/// `h` is affine along the axis, so that is at an end, or, where the axis
+/// crosses the plane, at the crossing, where it is the radius.
+fn tangency_gap(heights: [f64; 2], radius: f64) -> f64 {
+    let [a, b] = heights;
+    let ends = max_bound((a.abs() - radius).abs(), (b.abs() - radius).abs());
+    if a * b < 0.0 {
+        max_bound(ends, radius)
+    } else {
+        ends
+    }
+}
+
 /// **A relation's gap, in metres**, read where the faces are (`reach`):
-/// a tangency's offset from the radius at the ends of the faces' extent
-/// along the axis; an axis's tilt off a plane's normal levered at the
+/// a tangency's greatest offset from the radius over the faces' extent
+/// along the axis ([`tangency_gap`]); an axis's tilt off a plane's normal levered at the
 /// faces' reach from where the axis meets the plane; two axes'
 /// separation at the ends of the faces' extent along one of them. The
 /// pair is in the relation's order. Infinite for a pair the relation does
@@ -390,11 +405,8 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
             else {
                 return far;
             };
-            reach
-                .ends_on(line)
-                .into_iter()
-                .map(|q| (n.dot(q - p).abs() - radius).abs())
-                .fold(0.0, max_bound)
+            let [a, b] = reach.ends_on(line).map(|q| n.dot(q - p));
+            tangency_gap([a, b], radius)
         }
         SnapRelation::AxisNormal => {
             let (Some(plane), Some(line)) = (plane_of(a), axis(b)) else {
@@ -943,6 +955,15 @@ mod tests {
         }
     }
 
+    /// **An axis that crosses the plane is no tangency**, though it stands
+    /// a radius off at both ends of its stretch: the crossing is read.
+    #[test]
+    fn an_axis_crossing_the_plane_between_two_tangent_ends_is_apart() {
+        assert_eq!(tangency_gap([0.5, 0.5], 0.5), 0.0);
+        assert_eq!(tangency_gap([-0.5, -0.25], 0.5), 0.25);
+        assert_eq!(tangency_gap([-0.5, 0.5], 0.5), 0.5);
+    }
+
     /// **Two planes a cylinder is tangent to**: crossing, the axis moves to
     /// where the two offsets meet, each plane's offset kept to its own
     /// normal; parallel within the file's band's zero, the parallel arm;
@@ -1033,7 +1054,7 @@ mod tests {
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: crate::entities::records_of([(20, surface.clone())]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         (solid, surface)
     }
@@ -1098,7 +1119,7 @@ mod tests {
             .collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: crate::entities::records_of([(21, cylinder.clone()), (20, plane.clone())]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let nodes = nodes(&solid);
         assert_eq!(

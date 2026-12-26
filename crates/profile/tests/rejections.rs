@@ -13,7 +13,7 @@ use geom_core::{ErrorTextReading, MarginDiag};
 
 use profile::{
     ArcSweep, Center, ContactKind, EscalationSite, FILLET_ENCLOSING_RECOURSE, Open, PathError,
-    ProfileError, SegmentRef, SketchPlane, Start,
+    ProfileError, SegmentRef, SketchPlane, Start, start,
 };
 
 fn err(p: &profile::Profile<f64>) -> ProfileError {
@@ -183,8 +183,7 @@ fn sliver_arc_bulge_escalates() {
 /// was demonstrated is the geometry that is pinned.
 #[test]
 fn the_bowtie_authors_cleanly_and_refuses_at_validation() {
-    let authored = Open
-        .at(Point2::new(0.0, 0.0))
+    let authored = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 2.0), Tol::witness())
         .and_then(|t| t.line_to(Point2::new(2.0, 0.0), Tol::witness()))
         .and_then(|t| t.line_to(Point2::new(0.0, 2.0), Tol::witness()))
@@ -473,8 +472,7 @@ fn two_segments_in_band_of_one_line_a_metre_apart_along_it_are_no_contact() {
 fn straight_joint_at_start(last: f64) -> profile::Profile<f64> {
     let t = tol();
     let e = t.get().eps;
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -487,9 +485,11 @@ fn straight_joint_at_start(last: f64) -> profile::Profile<f64> {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(-0.5, last * e), t)
+        .tangent()
+        .line_to(Point2::new(-0.5, last * e), t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t)
+        .tangent()
+        .line_to(Start.arrives_tangent(), t)
         .unwrap();
     profile(vec![common::pinned(closed)])
 }

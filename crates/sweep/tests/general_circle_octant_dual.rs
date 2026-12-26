@@ -38,10 +38,7 @@ fn oblique_clip() -> Body<Dual64> {
             .unwrap();
         extrude(
             &profile,
-            Extrusion::Distance {
-                depth: lift(h),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(lift(h), ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()

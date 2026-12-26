@@ -225,18 +225,18 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
     }
     // Pass 2: the same program at Dual, seeded on the hole radius.
     let mut env = doc.doc.var_env::<Dual64>();
-    let seeded = env
-        .bindings
-        .iter_mut()
-        .filter_map(|(_, v)| match v {
-            ParamValue::Continuous { value, .. } => Some(value),
+    let seeds: Vec<_> = env
+        .values()
+        .filter_map(|(var, bound)| match *bound {
+            ParamValue::Continuous { dim, value } => Some((var, dim, value)),
             ParamValue::Count(_) => None,
         })
-        .map(|value| {
-            *value = Dual64::variable(value.value);
-        })
-        .count();
-    assert!(seeded > 0, "the plate is parameterized");
+        .collect();
+    assert!(!seeds.is_empty(), "the plate is parameterized");
+    for (var, dim, value) in seeds {
+        let value = Dual64::variable(value.value);
+        env.bind(var, ParamValue::Continuous { dim, value });
+    }
     let resolved = program.resolve(&env).expect("resolves at Dual").loops;
     let mut seen_tangent = false;
     for (li, steps) in resolved.iter().enumerate() {
@@ -297,11 +297,12 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
         .doc
         .var_named(corpus::plate_param::HOLE_R)
         .expect("the plate declares its hole radius");
-    let Some(ParamValue::Continuous { value, .. }) = env.bindings.get_mut(&hole_r) else {
+    let Ok(&ParamValue::Continuous { dim, .. }) = env.binding(hole_r) else {
         panic!("the plate's hole radius is a continuous parameter named hole_r")
     };
     // A box from a hair above zero to an order of magnitude up.
-    *value = Interval::from_bounds(1e-4, 1.0);
+    let value = Interval::from_bounds(1e-4, 1.0);
+    env.bind(hole_r, ParamValue::Continuous { dim, value });
     let resolved = program.resolve(&env).expect("resolves at Interval").loops;
     // The whole second pass, both halves — which is where the wall
     // actually is for THIS document. The plate's loops are a rectangle

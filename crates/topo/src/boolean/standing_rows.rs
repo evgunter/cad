@@ -34,10 +34,13 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 22] = [
         (
             "an escalation",
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
+            BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
+                diag(),
+            ),
             Ok(Refusal::Margin(diag())),
         ),
         (
@@ -127,6 +130,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::InBand),
         ),
         (
+            "an edge too near the line for its tangent",
+            line(LineUnread::EdgeByLine),
+            Ok(Refusal::InBand),
+        ),
+        (
             "a line's faces giving no reference",
             line(LineUnread::NoReference),
             Ok(Refusal::Limit),
@@ -146,10 +154,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "an edge undescribed, its faces' angle in band",
             uncertified(geom_brep::CertCheck::Transversality),
-            Ok(Refusal::Margin(Indeterminate {
-                predicate: None,
-                ..diag()
-            })),
+            Ok(Refusal::Margin(diag())),
         ),
         (
             "an edge undescribed, a bound on its faces' angle not clearing",
@@ -177,8 +182,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         face_of: Operand::B,
         why,
     };
+    let out = geom_brep::SpanCap::Halvings.ran_out();
+    let spent = unsettled(geom_brep::roots::Unsettled::Spent(out)).to_string();
+    assert!(spent.contains(&out.to_string()), "the cap is said: {spent}");
     let section = |source| -> BooleanError { crate::JoinError::Section { face, source }.into() };
-    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 14] = [
+    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 15] = [
         (
             "a result no model represents, non-manifold",
             BooleanError::NonManifoldResult {
@@ -232,6 +240,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::Limit),
         ),
         (
+            "a walk out of a cap",
+            unsettled(geom_brep::roots::Unsettled::Spent(out)),
+            Ok(Refusal::Unsettled),
+        ),
+        (
             "a walk past its budget",
             unsettled(geom_brep::roots::Unsettled::Exhausted),
             Ok(Refusal::Unsettled),
@@ -274,12 +287,22 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     assert_eq!(
         BooleanError::TouchesItself {
             operand: op,
-            record: 0,
+            record: Some(0),
             faces,
         }
         .refusal(),
         Ok(Refusal::Limit),
         "an area self-touch inside one shell, not read yet"
+    );
+    assert_eq!(
+        BooleanError::SolidsOverlap {
+            operand: op,
+            solids: [crate::SolidKey::default(); 2],
+            unread: None,
+        }
+        .refusal(),
+        Ok(Refusal::Limit),
+        "a meet that holds one shell with two pieces, not built yet"
     );
     assert_eq!(
         BooleanError::ToolSeatUnread {

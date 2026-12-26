@@ -55,7 +55,11 @@ fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 
 /// The door's proof of each of `node`'s `rows`, given in its decision
 /// order.
-fn proofs(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> Vec<Proof> {
+pub(crate) fn proofs(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    rows: &[NamedCoincidence],
+) -> Vec<Proof> {
     coincide::prove(
         doc,
         &[(node, rows)],
@@ -393,9 +397,10 @@ fn a_unions_rows_follow_its_member_order() {
 }
 
 /// **A family's members are placed apart.** The walk reads each
-/// member's placement off its `Member` segment, so member 1's top and
-/// member 2's are two constructions even though one extrude minted
-/// both, while one member's top read twice is one.
+/// member's placement off its `Member` segment, so member 1's side
+/// and member 2's are two constructions even though one extrude minted
+/// both, while one member's top read twice is one. Their tops are two as
+/// well, and the replay shows them one plane.
 #[test]
 fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let doc = ProfileDoc::empty_derived("coincide-pattern", Tol::witness());
@@ -426,9 +431,19 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
         Proof::Structural(Rung::SameConstruction),
         "one member read twice"
     );
-    let two = row([
+    let tops = row([
         entity(out(&doc, first), &top_at(first, 3.5)),
         entity(out(&doc, second), &top_at(second, 6.5)),
+    ]);
+    assert_eq!(
+        proof(&doc, second, &tops),
+        Proof::Structural(Rung::CarrierVerdict),
+        "one plane at any spacing along it, though no node decided the row"
+    );
+    let side_at = |node, x: f64| face_on(&ev, node, [x, 0.5, 0.5], [1.0, 0.0, 0.0]);
+    let two = row([
+        entity(out(&doc, first), &side_at(first, 4.0)),
+        entity(out(&doc, second), &side_at(second, 7.0)),
     ]);
     let Proof::Unproven { residual, .. } = proof(&doc, second, &two) else {
         panic!("two members are two placements")
@@ -436,7 +451,7 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let [Ok(a), Ok(b)] = residual.constructions.as_slice() else {
         panic!("both cells walk to the box: {residual:?}")
     };
-    assert_eq!(a.origin, b.origin, "one extrude minted both tops");
+    assert_eq!(a.origin, b.origin, "one extrude minted both sides");
     assert_ne!(a.maps, b.maps, "placed by two members");
     assert_eq!(
         residual.to_string(),
@@ -571,6 +586,7 @@ fn a_supplementary_chamfer_turn_is_recorded_unproven() {
     let extrude = |profile: RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
+        slide: editor_core::straight(),
     };
     let (doc, y) = insert(doc, extrude(along_y));
     let (doc, x) = insert(doc, extrude(along_x));
@@ -630,6 +646,7 @@ fn split_prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = crate::fixture::plane_on_frame(&doc, prism, [0.0, at, 0.0], [0.0, 1.0, 0.0]);
@@ -750,6 +767,7 @@ fn a_pinch_rows_tool_cell_is_the_tool_read_for_every_pose_tool() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let tool = if shape == "frame" {
@@ -1170,7 +1188,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle")],
+            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle").into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1180,6 +1198,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, wall) = block_on(doc, disc, (-1.0, 1.0), (-1.0, 0.2), 0.0, 1.0);
@@ -1351,7 +1370,7 @@ fn profile_of(doc: ProfileDoc, steps: LoopProgram<Formula>) -> (ProfileDoc, Reci
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![steps],
+            loops: vec![steps.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1381,7 +1400,7 @@ fn a_profile_junction_the_lattice_reads_as_a_corner_is_no_row() {
     let (doc, p) = profile_of(
         doc,
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c: len2(c),
@@ -1431,13 +1450,16 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
     let rise = 0.1 * Tol::witness().eps();
     let doc = ProfileDoc::empty_derived("g_profile_same_carrier", Tol::witness());
     let node = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([10.0, 0.0]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, rise]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, 5.0]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 0.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([10.0, 0.0]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, rise]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, 5.0]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -1529,6 +1551,7 @@ fn a_filleted_disc_records_its_coaxial_supports_and_tangent_joints() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1752,6 +1775,7 @@ fn measure_the_filleted_disc_at_sym() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1794,8 +1818,8 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
     let metres = [heights[0], floors[0]];
     let band = Band::linear(Tol::witness()).expect("a band");
     let difference = |env: &editor_core::VarEnv<Sym<f64>>| {
-        let value = |id| match env.bindings.get(id) {
-            Some(ParamValue::Continuous { value, .. }) => *value,
+        let value = |&id: &VarId| match env.binding(id) {
+            Ok(ParamValue::Continuous { value, .. }) => *value,
             other => panic!("{id:?} binds {other:?}"),
         };
         let decided = (value(&metres[0]) + value(&metres[1]))
@@ -2317,8 +2341,8 @@ fn two_documents_variables_are_two_symbols() {
             var_env_symbolic::<Sym<f64>, _>(&a).expect("every variable binds"),
             var_env_symbolic::<Sym<f64>, _>(&b).expect("every variable binds"),
         );
-        let value = |env: &editor_core::VarEnv<Sym<f64>>, id| match env.bindings.get(id) {
-            Some(ParamValue::Continuous { value, .. }) => *value,
+        let value = |env: &editor_core::VarEnv<Sym<f64>>, &id: &VarId| match env.binding(id) {
+            Ok(ParamValue::Continuous { value, .. }) => *value,
             other => panic!("{id:?} binds {other:?}"),
         };
         let proven = |x: Sym<f64>| {
@@ -2508,8 +2532,12 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&doc, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &doc,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);
 }
@@ -2593,6 +2621,7 @@ fn a_ring_serving_two_pierces_records_their_fusion_unproven() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(6.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, slab) = crate::fixture::against(
@@ -2901,15 +2930,11 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     let want = topo::test_support::pinned_volume(cd.name, &f, tol).volume;
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
-    let (lo, hi) = (
-        m.enclosure.volume.lo() - m.enclosure.volume_pad,
-        m.enclosure.volume.hi() + m.enclosure.volume_pad,
-    );
+    let bracket = m.enclosure.volume_bracket();
+    let (lo, hi) = (bracket.lo(), bracket.hi());
     assert!(
-        lo <= want
-            && want <= hi
-            && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
-        "{}: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it",
+        lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+        "{}: Interval volume [{lo}, {hi}] against f64 {want}, no wider than 1e-9 of it",
         cd.name
     );
 }
@@ -3329,54 +3354,75 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
     certifies_at_interval(&cd);
 }
 
-/// **Where a stage-6 scene's union refuses today** (INTENT stage 6):
-/// the scenes beside the corpus registry, each refused at its union, by
-/// kind.
+/// **Ev's cone on a sphere unions along the circle the two touch on**
+/// (INTENT stage 6, `cone_on_sphere`): the boolean glues the cone's wall
+/// to the ball's along the cone's base rim, so the union is one body of
+/// two walls, at its exact volume, and at `Interval` it certifies as the
+/// `f64` body, at every ε. The door reads the walls' tangency there and
+/// the base rim's vertex on the ball, each unproven: the four numbers
+/// that make them meet were typed.
 ///
-/// - `cone_on_sphere`: a cone typed tangent to a sphere along a circle;
-///   `CurvedPierceUnsupported`, or an escalation on the conic–quadric
-///   reading that comes before it, at the edge and the face where the
-///   door reads the touch in the band's gap (at `1e-9`,
-///   `geom_brep::ConicQuadricRead::SubSide`; at `1e-12`, `geom_brep::ConicQuadricRead::Disc`).
+/// At a dual the union refuses `TangencyUnsupported`, as every glued
+/// tangency does there: a dual has no lane to certify the witness
+/// through. That keeps the scene beside the corpus registry, whose
+/// documents are green in every lane.
 ///
-/// `shaft_and_bearing_ball` and `shaft_and_bearing_rounded` left this
-/// row when the join's carried lane came to chord a coaxial pair's
-/// circles
-/// ([`the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`]).
-///
-/// Red once a union passes: that scene then joins the registry and its
-/// rows are pinned like the others.
+/// Red if the union stops building in either lane, if its volume moves,
+/// if a row changes in number, kind or proof, or once a dual builds it:
+/// the scene then meets the registry's bar.
 #[test]
-fn the_curved_stage6_scenes_refuse_at_their_unions() {
-    use editor_core::NodeErrorKind::Boolean;
-    use geom_brep::ConicQuadricRead as R;
-    use topo::BooleanError as B;
-    let refused = |cd: crate::corpus::CorpusDoc, kind: &dyn Fn(&B) -> bool| {
-        let ev = run(&cd.doc);
-        let union = cd.result.expect("a scene's head is its union");
-        match failure(&ev, union) {
-            Some(Boolean { error: e, .. }) => assert!(kind(e), "{}: {e:?}", cd.name),
-            other => panic!("{}'s union refuses as a boolean: {other:?}", cd.name),
-        }
+fn a_cone_typed_tangent_to_a_sphere_unions_along_its_rim() {
+    let cd = crate::corpus::cone_on_sphere::document();
+    let union = cd.result.expect("a scene's head is its union");
+    let ev = run(&cd.doc);
+    let Ok(v) = ev.usable(union) else {
+        panic!("the union builds at f64: {:?}", failure(&ev, union));
     };
-    refused(crate::corpus::cone_on_sphere::document(), &|e| {
-        let diag = match e {
-            B::CurvedPierceUnsupported { .. } => return true,
-            B::CurvedPierceEscalated { diag, .. } => Some(*diag),
-            _ => e.escalated().map(|(_, diag)| diag),
-        };
-        diag.and_then(|diag| diag.decided::<R>())
-            .is_some_and(|read| {
-                !matches!(
-                    read,
-                    R::ConeRootSlack
-                        | R::ConeApex
-                        | R::ConeDeflatedDepth
-                        | R::ConeDeflatedSide
-                        | R::ConeDeflatedClear
-                )
-            })
-    });
+    let body = topo::test_support::finished(
+        cd.name,
+        v.payload.output_body(0).expect("one body").body().clone(),
+        Tol::witness(),
+    );
+    assert_eq!(
+        (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count()
+        ),
+        (2, 3, 3),
+        "two walls, the rim, a seam each; the ball's pole, the apex, the rim's vertex"
+    );
+    let got = topo::test_support::pinned_volume(cd.name, &body, Tol::witness()).volume;
+    let want = crate::corpus::cone_on_sphere::union_volume();
+    assert!(
+        (got - want).abs() <= 1e-9 * want,
+        "the union's volume {got} against {want}"
+    );
+    assert_eq!(
+        door_lines(&cd).1,
+        [
+            "SurfaceTangent TangentWitness unproven/Numeric/OneConstruction",
+            "OnCarrier VertexFusion unproven/Numeric/OneConstruction",
+        ],
+    );
+    let iv = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
+    match iv.usable(union) {
+        Ok(v) => matches_f64(&cd, v),
+        _ => panic!(
+            "the union certifies at Interval: {:?}",
+            crate::corpus::failures(&iv)
+        ),
+    }
+    let dual = crate::corpus::eval::<geom_core::Dual64>(&cd.doc);
+    assert!(
+        matches!(
+            dual.node_error(union).map(|e| &e.kind),
+            Some(editor_core::NodeErrorKind::Boolean { error, .. })
+                if error.kind() == topo::BooleanErrorKind::TangencyUnsupported
+        ),
+        "the union refuses at a dual: {:?}",
+        dual.node_error(union)
+    );
 }
 
 /// **The rounded mouth's union volume**: the housing ring `ρ ∈ [1/2, 1]`,
@@ -3518,11 +3564,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
     );
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
-    let (lo, hi, pad) = (
-        m.enclosure.volume.lo(),
-        m.enclosure.volume.hi(),
-        m.enclosure.volume_pad,
-    );
+    let held = m.enclosure.volume_bracket();
+    let (lo, hi, pad) = (held.lo(), held.hi(), m.enclosure.volume_pad);
     println!(
         "ε {:e}: closed form {want}, Interval volume [{lo}, {hi}] (width {:e}), pad {pad:e}, \
          f/e/v {:?}",
@@ -3531,8 +3574,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
         (i.faces().count(), i.edges().count(), i.vertices().count()),
     );
     assert!(
-        lo - pad <= want && want <= hi + pad,
-        "the closed form {want} inside [{lo}, {hi}] ± {pad:e}"
+        lo <= want && want <= hi,
+        "the closed form {want} inside [{lo}, {hi}]"
     );
     assert!(pad <= 1e-6 * want, "the pad {pad:e} against 1e-6 of {want}");
 }
@@ -3776,7 +3819,7 @@ fn a_lone_revolve_reports_nothing() {
     let ring = crate::corpus::revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([0.5, 0.0])),
+            ProgramStep::Start(len2([0.5, 0.0])),
             ProgramStep::LineTo(to(1.0, 0.0)),
             ProgramStep::LineTo(to(1.0, 1.0)),
             ProgramStep::LineTo(to(0.5, 1.0)),
@@ -3964,7 +4007,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
         let to = |x, y| ProgramTarget::Point(len2([x, y]));
         vec![
-            ProgramStep::At(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo])),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4170,7 +4213,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
         let to = |x, y| ProgramTarget::Point(len2([x, y]));
         vec![
-            ProgramStep::At(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo])),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4349,7 +4392,7 @@ fn a_refused_bundle_states_nothing() {
     let rect = |inner: &Formula, outer: &Formula, (lo, hi): (f64, f64)| {
         let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
         vec![
-            ProgramStep::At([inner.clone(), len(lo)]),
+            ProgramStep::Start([inner.clone(), len(lo)]),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4677,7 +4720,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
     let rect = |inner: &Formula, outer: &Formula, (lo, hi): (f64, f64)| {
         let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
         vec![
-            ProgramStep::At([inner.clone(), len(lo)]),
+            ProgramStep::Start([inner.clone(), len(lo)]),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4775,7 +4818,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -4785,6 +4828,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let Some(Node::Profile(program)) = doc.node(profile) else {
@@ -4846,7 +4890,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle")],
+            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle").into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -4856,6 +4900,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, instance) = insert(
@@ -4933,18 +4978,19 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
         let mut swept = |mut steps: Vec<_>, h| {
             steps.push(ProgramStep::LineTo(ProgramTarget::Start));
             let p = r.insert(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: vec![],
                 on: None,
             }));
             r.insert(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             })
         };
         let pin = swept(
             vec![
-                ProgramStep::At([var("a"), zero()]),
+                ProgramStep::Start([var("a"), zero()]),
                 ProgramStep::Angle(turn(4)),
                 arc(var("a"), 4),
                 ProgramStep::Tangent,
@@ -4955,7 +5001,7 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
         );
         let pad = swept(
             vec![
-                ProgramStep::At([zero(), var("a")]),
+                ProgramStep::Start([zero(), var("a")]),
                 ProgramStep::Angle(turn(2)),
                 arc(var("a"), 8),
                 to([-1.5, 1.5]),
@@ -5029,13 +5075,16 @@ fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
         let mut r = Recorder::new();
         let to = |p| ProgramStep::LineTo(ProgramTarget::Point(len2(p)));
         let half = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                to([0.5, 0.0]),
-                to([0.5, 1.0]),
-                to([0.0, 1.0]),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(len2([0.0, 0.0])),
+                    to([0.5, 0.0]),
+                    to([0.5, 1.0]),
+                    to([0.0, 1.0]),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: vec![],
             on: None,
         }));
@@ -5103,7 +5152,7 @@ fn a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone() {
             revolved(
                 &mut r,
                 vec![
-                    ProgramStep::At(len2([0.25, 0.0])),
+                    ProgramStep::Start(len2([0.25, 0.0])),
                     to(0.5, len(0.0)),
                     to(0.5, outer),
                     to(0.25, inner),
@@ -5191,24 +5240,28 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
         })
     };
     let pin = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([
-                Formula::zero(Dimension::Length),
-                Formula::neg(var("a")).unwrap(),
-            ]),
-            ProgramStep::Angle(Formula::zero(Dimension::Angle)),
-            arc("a", 4),
-            ProgramStep::Tangent,
-            arc("b", 2),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([-0.75, -0.75]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([
+                    Formula::zero(Dimension::Length),
+                    Formula::neg(var("a")).unwrap(),
+                ]),
+                ProgramStep::Angle(Formula::zero(Dimension::Angle)),
+                arc("a", 4),
+                ProgramStep::Tangent,
+                arc("b", 2),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([-0.75, -0.75]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: vec![],
         on: None,
     }));
     let pin = r.insert(Node::Extrude {
         profile: pin.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let body = Operand::output(pin, 0);
     let ev = run(&r.doc);
@@ -5229,7 +5282,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
         }),
     }));
     let foot = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps()).into()],
         ids: vec![],
         on: Some(DrawnOn {
             frame,
@@ -5239,6 +5292,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
     let boss = r.insert(Node::Extrude {
         profile: foot.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![

@@ -40,10 +40,7 @@ fn cylinder_leaf() -> topo::Replay<Interval> {
     let profile = Profile::new(SketchPlane::<Interval>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: iv(1.0),
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(iv(1.0), ExtrudeSide::Along);
     extrude(&profile, depth, tol()).unwrap().body
 }
 

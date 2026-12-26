@@ -222,10 +222,7 @@ fn stadium(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("a valid stadium");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.into_body())

@@ -31,7 +31,7 @@ fn review_a_closed_loop_is_no_path() {
         let refusal = fixture::insert_refused(
             &doc,
             Node::Path(editor_core::ProfileProgram {
-                loops: vec![path_loop],
+                loops: vec![path_loop.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -64,7 +64,7 @@ fn review_a_closed_chain_gives_a_sweep_no_path() {
     let (doc, path) = insert(
         doc,
         Node::Path(editor_core::ProfileProgram {
-            loops: vec![rectangle],
+            loops: vec![rectangle.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -161,6 +161,7 @@ fn review_a_point_path_is_refused_by_kind() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // A point read off the block's start cap: a pose, not a path.

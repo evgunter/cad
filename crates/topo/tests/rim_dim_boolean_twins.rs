@@ -12,7 +12,7 @@
 //! cosine/sine (the audited class
 //! (c) defects fixed in this unit: `topo::GermJoinRead::Facing`,
 //! `germ_order`, `geom_brep::PlaneEqRead::Orient`, `topo::CensusRead::EdgesParallel`,
-//! `topo::LoopRead::PolygonArm`, `topo::SplitOrderRead::FrameArm`) is scale-INVARIANT
+//! `topo::LoopRead::PolygonArm`) is scale-INVARIANT
 //! and an area/volume is scale-QUADRATIC/CUBIC — both break the
 //! elementwise ratio this suite asserts.
 //!

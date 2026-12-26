@@ -31,8 +31,7 @@ use sweep::{Extrusion, extrude};
 /// length (π/2)·√2 each, and two caps of area 3.
 fn notched() -> topo::AtRestBody<f64> {
     let b = FRAC_PI_8.tan();
-    let lp = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let lp = profile::start(Point2::new(0.0, 0.0))
         .arc_to(
             profile::Bulge {
                 p: Point2::new(2.0, 0.0),
@@ -59,10 +58,7 @@ fn notched() -> topo::AtRestBody<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -87,10 +83,7 @@ fn hole_plate() -> topo::AtRestBody<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

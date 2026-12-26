@@ -5,9 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point3, Tol, Vec3};
 use step_import::{ImportOptions, StepImport, StepImportError, import_step};
-use topo::{AtRestBody, Body, Built, Cell, FaceKey, ValidationError};
+use sweep::test_support::brick;
+use topo::test_support::stands_as_recorded;
+use topo::{AtRestBody, Body, Built, Cell, EdgeKey, FaceKey, ValidationError};
 
 macro_rules! file {
     ($name:literal) => {
@@ -295,4 +297,78 @@ fn a_post_imports_under_a_leaned_cap_from_round_to_far_from_it() {
     leaned_posts_import(&[
         0.0, 0.01, 0.1, 0.45, 0.5, 0.55, 0.7, 1.0, 1.5, 2.0, 5.0, 10.0, 30.0, 1e3,
     ]);
+}
+
+/// **An oval post stands on a plate as its round twin does**: on its seat
+/// where the seat is on record, and beside a plate only clear of it. Where
+/// the plate touches it along a ruling between its two rims, the rims on
+/// record do not answer for the ruling.
+///
+/// Mutants: the oval wall not read, its ruling between two touches not asked
+/// for.
+#[test]
+fn an_oval_post_stands_on_a_plate_as_a_round_one_does() {
+    let tol = Tol::witness();
+    let far = (-9.0, 9.0);
+    // Both posts reach `y = -1`, off their seams.
+    for over in [0.0, 1.0] {
+        let post = import(&leaned_post(over, tol.eps())).expect("a post");
+        let walls: Vec<FaceKey> = post
+            .faces()
+            .filter(|(_, f)| {
+                post.get_surface(f.surface).unwrap().kind() != geom::SurfaceKind::Plane
+            })
+            .map(|(f, _)| f)
+            .collect();
+        assert!(!walls.is_empty(), "the premise");
+        let rims = |wall: FaceKey, low: &dyn Fn(Point3<f64>) -> bool| -> Vec<EdgeKey> {
+            let of = |&(e, _): &(EdgeKey, _)| {
+                let (a, b) = topo::readback::edge_sides(&post, e).unwrap().faces();
+                let curve = post.edge(e).unwrap().certified().unwrap();
+                let (t0, t1) = curve.params();
+                let touches = (0..=64)
+                    .any(|k| low(curve.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0)));
+                (a == wall || b == wall) && curve.carrier().conic().is_some() && touches
+            };
+            post.edges().filter(of).map(|(e, _)| e).collect()
+        };
+        let stands = |wall, plate: &Body<f64>, up: Vec3<f64>, seats: &[_], edges: &[_]| {
+            let top = plate
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| topo::readback::face_pose(plate, f).unwrap().axis.dot(up) > 0.9)
+                .expect("a top");
+            stands_as_recorded((&post, wall), (plate, top), (&[], seats, edges), tol)
+        };
+        let under = brick(far, far, (-1.0, 0.0), tol);
+        let beside = |y: f64| brick(far, (-9.0, y), far, tol);
+        let mut touched = 0;
+        for &wall in &walls {
+            let seat = rims(wall, &|p| p.z.abs() < 1e-9);
+            assert!(
+                stands(wall, &under, Vec3::unit_z(), &seat, &[]),
+                "{over}: its seat"
+            );
+            assert!(
+                !stands(wall, &under, Vec3::unit_z(), &[], &[]),
+                "{over}: no seat"
+            );
+            assert!(
+                stands(wall, &beside(-1.1), Vec3::unit_y(), &[], &[]),
+                "{over}: clear"
+            );
+            let reaches = rims(wall, &|p| p.y < -0.99);
+            if reaches.is_empty() {
+                continue;
+            }
+            touched += 1;
+            for y in [-1.0, -0.9] {
+                assert!(
+                    !stands(wall, &beside(y), Vec3::unit_y(), &[], &reaches),
+                    "{over}: a plate at {y}"
+                );
+            }
+        }
+        assert_eq!(touched, 1, "{over}: one wall reaches the plate");
+    }
 }

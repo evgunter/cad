@@ -35,7 +35,7 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> Built {
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -49,6 +49,7 @@ fn extruded(doc: ProfileDoc, outline: LoopProgram<Formula>, height: f64) -> Buil
         Node::Extrude {
             profile: p.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -96,7 +97,7 @@ fn part(doc: ProfileDoc, part: Part) -> Built {
     };
     let half = |r: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, -r])),
+            ProgramStep::Start(len2([0.0, -r])),
             bulge(pt(0.0, r), 1.0),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
@@ -106,7 +107,7 @@ fn part(doc: ProfileDoc, part: Part) -> Built {
         Part::Filleted => extruded(
             doc,
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(0.0),

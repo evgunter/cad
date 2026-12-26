@@ -2,10 +2,11 @@
 id: the-curve-pair-walk-halves-its-two-pieces-in-turn-whichever-reach-holds-the-slack
 kind: issue
 title: The curve-pair walk halves its two pieces in turn, whichever piece's reach keeps them from parting
-status: open
+status: closed
 opened: 2026-11-22
 priority: P2
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -39,3 +40,12 @@ and the answers near the band want re-reading with it.
 
 `one_spline_fuzz` lets a pair of clear spans refuse on the budget once a run
 for this row, and on nothing else; that allowance goes with the fix.
+
+## Closed (2026-12-24)
+
+The walk halves the longer of the two pieces first, each piece's length
+read at its own spans' speed, and stops both at a size read off the two
+pieces' own curvature. `one_spline_fuzz`'s allowance is gone: a pair of
+clear spans no longer refuses, at the draw above (`CAD_FUZZ_SEED=0xa47cd1f94c94352a`)
+or at any of the seeds run since. The counts that `one_spline_rows` pins still hold.
+`spans_of_uneven_speed_beside_each_other_read_clear` is the row for it.

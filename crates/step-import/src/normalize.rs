@@ -91,6 +91,7 @@ use crate::entities::{BoundRole, EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
+use crate::origin::{MadeAt, MadeEdge};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 mod singularity;
@@ -196,8 +197,10 @@ pub(crate) fn normalize_shell(
 ///   would be "inverted" is, face-locally, a legitimate statement of
 ///   the complementary region, so there is nothing left to refuse —
 ///   a file that misstates its region builds a body whose locus its
-///   own neighbours contradict, which the kernel's tier-3 gates and
-///   the oracle volume row catch. What DOES refuse here, typed, is
+///   own neighbours contradict. *Not yet* caught: the band this mints
+///   has its seam on the side the bit says, so tier 3 passes it, at
+///   the other region's volume
+///   (`work/embedgate/the-at-rest-gate-certifies-embedding.md`). What DOES refuse here, typed, is
 ///   every unreadable winding: nothing is guessed.
 ///
 /// The minted seam generator is a ruling of the cylinder or the cone (a
@@ -405,8 +408,8 @@ fn mint_band(
     let gen_id = mint();
     let turned = seam_frame(frame, u_seam);
     let carrier = match surface {
-        Surface::Cone { half_angle, .. } => crate::signed_zero::plus_zero_curve(
-            geom::pole_form::cone_generator(turned.motion(), half_angle.get()),
+        Surface::Cone { slope, .. } => crate::signed_zero::plus_zero_curve(
+            geom::pole_form::cone_generator(turned.motion(), slope),
         ),
         // The meridian's parameter starts at the pole its axis points to, so
         // about the axis run back it grows with `v`, as every other arm's
@@ -451,11 +454,7 @@ fn mint_band(
             curve: None,
         },
     );
-    // The mint's whole point is D1's statement that this edge is the
-    // band face's wrap edge, so adoption must certify it as one or
-    // refuse; it is not offered the conventional mapped-curve rung.
-    // Recorded here, enforced in [`crate::adopt`].
-    solid.band_seams.insert(gen_id);
+    solid.made.edge(gen_id, MadeEdge::Seam { face: face_id });
     // ---- The single loop: [rim_s…, seam⁺, rim_e…, seam⁻] ----------
     //
     // The chart rectangle's boundary (CCW about the chart normal for
@@ -686,7 +685,7 @@ fn seam_vertex_on_loop(
         // reaches EVERY face, this band's own loops included (the rim may
         // be shared with the neighbouring face, or with another band
         // whose mint runs later).
-        let mid_v = split_at_point(solid, edge, t, q, mint)?;
+        let mid_v = split_at_point(solid, edge, (t, q, MadeAt::Seam { face: face_id }), mint)?;
         *splits += 1;
         return Ok(mid_v);
     }
@@ -860,7 +859,7 @@ mod tests {
                 ]),
                 vertices: BTreeMap::from([(1, rim.eval(0.0)), (2, rim.eval(PAST))]),
                 surfaces: crate::entities::records_of([(20, surface.clone())]),
-                band_seams: std::collections::BTreeSet::new(),
+                made: crate::origin::Made::default(),
             };
             seam_vertex_on_loop(
                 &mut solid,
@@ -958,10 +957,10 @@ mod tests {
                         Vec3::new(0.0, 0.0, -1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
                 },
             )]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         };
         let mut minted = 0_u64;
         let mut sink = Vec::new();

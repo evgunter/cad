@@ -31,7 +31,7 @@ pub(crate) struct Chart<S: Real> {
 /// the frame is formed, so at an enclosure scalar the axes enclose an
 /// exactly orthonormal frame about the stored axis (the stored twin is
 /// orthonormal only to its rounding) and a cone's sine and cosine
-/// enclose the stored angle's ([`crate::implicit::cone_sin_cos`]).
+/// enclose the stored slope's ([`crate::implicit::cone_sin_cos`]).
 /// `reads` says whether an axis coordinate is one the caller reads (a
 /// certified enclosure, or no poison). The walk at the scalar
 /// ([`super::walk::method`]) and the certification readers ([`super::framed_form`])
@@ -89,7 +89,7 @@ pub(crate) fn chart<U: Real, S: Real>(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[allow(clippy::panic)]
 mod tests {
     use super::{CompositeRefusal, Point3, Vec3, chart};
 

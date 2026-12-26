@@ -6,9 +6,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Bracket, Ended, Pick, Recorded, Says, Unanswered, check_unlogged,
-    choose, decide, read_in_turn, read_in_turn_with,
+    Answer, Answered, AttemptEnd, Bracket, DoorRead, Ended, Pick, Recorded, Says, Unanswered,
+    ask_in_turn, check_unlogged, decide, read_in_turn, read_in_turn_with, steer,
 };
+use geom_core::ladder::Aborts;
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
 geom_core::decisions! {
@@ -289,7 +290,7 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
 }
 
 /// **A choice inside an attempt hands nothing on**: a heuristic's pick
-/// between sound candidates (`choose`) is no reading, so its tie over a
+/// between sound candidates (`steer`) is no reading, so its tie over a
 /// margin the band does not decide puts no escalation beside the answer
 /// built after it, as it puts none on the frame anywhere. Red where every
 /// unlogged scope hands its escalations on inside an attempt (the driver
@@ -298,7 +299,7 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
 fn a_choice_inside_an_attempt_puts_nothing_beside_its_answer() {
     let scope = Bracket::open();
     let read = read_in_turn(Asked::DoorRowQuestion, [()], |()| {
-        let pick = choose(
+        let pick = steer(
             Asked::DoorRowChoice,
             Margin::of(Interval::from_bounds(-1.0, 1.0)),
             "F32",
@@ -408,4 +409,47 @@ fn a_value_the_answer_does_not_carry_stops_the_door() {
 #[should_panic(expected = "an answer's value is there exactly where the answer carries one")]
 fn a_missing_value_stops_the_door() {
     let _ = spot(Answered::bare(Spot::Inside));
+}
+
+/// **A question of several attempts refuses as its last one does, and an abort
+/// ends it there**: no later attempt is asked, and the abort comes back.
+#[test]
+fn several_attempts_refuse_as_the_last_and_stop_at_an_abort() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Said {
+        Yes,
+        Limit(u8),
+        Fault,
+    }
+    let ask = |attempts: &[Said]| {
+        let asked = std::cell::Cell::new(0);
+        let scope = Bracket::open();
+        let read = ask_in_turn(
+            Asked::DoorRowQuestion,
+            attempts,
+            |&said| {
+                asked.set(asked.get() + 1);
+                decide(Asked::DoorRowStep, Margin::of(1.0f64), band()).unwrap();
+                match said {
+                    Said::Yes => Ok(Answered::<bool, ()>::bare(true)),
+                    refused => Err(refused),
+                }
+            },
+            |refused| match refused {
+                Said::Fault => Err(Aborts),
+                _ => Ok(AttemptEnd::Unread),
+            },
+        );
+        let read = read.map(|answered| answered.answer);
+        (read, asked.get(), names(&scope.finish()))
+    };
+    let answered = vec![Asked::DoorRowQuestion.erased()];
+    let refused = vec![DoorRead::Unanswered.erased()];
+    let (one, two) = (Said::Limit(1), Said::Limit(2));
+    assert_eq!(ask(&[one, Said::Yes]), (Ok(true), 2, answered));
+    assert_eq!(ask(&[one, two]), (Err(two), 2, refused));
+    assert_eq!(
+        ask(&[Said::Fault, Said::Yes]),
+        (Err(Said::Fault), 1, vec![])
+    );
 }

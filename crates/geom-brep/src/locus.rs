@@ -176,13 +176,15 @@ pub enum TangentLocusError {
 /// convex.
 ///
 /// **A coaxial pair's circle is read elsewhere**
-/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
-/// cylinder or a plane and a torus, from the pose rows the section
-/// classifier decides with), and satisfies this contract too. Coaxial
-/// surfaces of revolution meet where their meridian profiles meet, and
-/// two tangent circles, or a circle and a tangent line, meet in the
-/// meridian half-plane once, so each carrier lies in one closed residual
-/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// ([`crate::coaxial_tangent`]: a cylinder or a cone and a sphere, and a
+/// sphere, a cylinder, a cone, a plane or a torus and a torus, from the
+/// pose rows the section classifier decides with), and satisfies this
+/// contract too. Coaxial surfaces of revolution meet where their meridian
+/// profiles meet, and two tangent circles, or a circle and a tangent
+/// line, meet in the meridian half-plane once, so each carrier lies in
+/// one closed residual half-space of the other (a cone's profile is two
+/// rays, and the pair is given only where the partner is clear of the
+/// second): at the coaxial cylinder × sphere tangency,
 /// `R = r`, the sphere in the cylinder's non-positive half-space and the
 /// cylinder in the sphere's non-negative one, opposite orientations per
 /// direction, which the contract allows (the internally tangent parallel
@@ -317,41 +319,34 @@ fn locus_of<T: geom::StoresFoot>(
     // The witness reads the ball its callers hand it
     // (`crate::extent`'s module docs).
     let reach = &Reach::Ball(reach);
-    let ((pending, read), log) =
-        geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
-    match (read, pending) {
-        (Err(TangentLocusError::Escalated(diag)), Some(pending)) if extents.is_some() => {
+    let read = geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band));
+    match read.look() {
+        (Some(pending), Err(TangentLocusError::Escalated(_))) if extents.is_some() => {
             // The section is read only behind an escalation. Its own
             // readings decide the answer only through a face decided
             // clear, which is a verdict, so their escalations are never
             // what the outcome rests on.
-            let (clear, clear_log) = geom_core::k_stats::detached(|| {
+            let clear = geom_core::k_stats::sealed(|| {
                 extents
                     .zip(pending.section(reach, band))
                     .and_then(|(extents, section)| section.faces_clear(extents, band))
-            });
+            })
             // This verdict is the answer's only record: a splice that dropped
             // it would let two runs answer differently unseen.
-            geom_core::k_stats::splice_superseded(clear_log);
+            .superseded();
             match clear {
                 Some(decided) => {
-                    geom_core::k_stats::splice_superseded(log);
+                    let _in_band = read.superseded();
                     Err(TangentLocusError::NotTangent {
                         apart: true,
                         predicate: LocusRead::FaceClear.erased(),
                         decided,
                     })
                 }
-                None => {
-                    geom_core::k_stats::splice(log);
-                    Err(TangentLocusError::Escalated(diag))
-                }
+                None => read.splice().1,
             }
         }
-        (read, _) => {
-            geom_core::k_stats::splice(log);
-            read
-        }
+        _ => read.splice().1,
     }
 }
 
@@ -567,6 +562,7 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => margin,
         Decided { .. } => {
             return Err(TangentLocusError::Unsupported {
@@ -677,7 +673,8 @@ pub fn carriers_crossed<T: geom::StoresFoot>(
     let reach = &Reach::Ball(reach);
     // The lane's own readings, re-read here for what they decided: their
     // log stands with the reading that consumed it.
-    let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
+    let (pending, _) =
+        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
     let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
     match pending? {
         Pending::PlaneCylinder { frame, .. }
@@ -713,9 +710,15 @@ fn plane_cylinder_locus<T: Decide>(
         Err(diag) => {
             return Err(definite_over_in_band(diag, axis_log, || {
                 match ruled_gap(pc, frame, band) {
-                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => {
-                        Some((sign == Sign::Negative, gap, Decided { sign, margin }))
-                    }
+                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => Some((
+                        sign == Sign::Negative,
+                        gap,
+                        Decided {
+                            sign,
+                            margin,
+                            predicate: gap,
+                        },
+                    )),
                     Ok((Sign::Zero, _)) | Err(_) => None,
                 }
             }));
@@ -767,6 +770,7 @@ fn cylinders_locus<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => {
             geom_core::k_stats::splice(axis_log);
             margin
@@ -1105,22 +1109,21 @@ fn definite_over_in_band(
     axis_log: geom_core::k_stats::Detached,
     refute: impl FnOnce() -> Option<(bool, geom_core::Predicate, Decided)>,
 ) -> TangentLocusError {
-    let (refuted, gap_log) = geom_core::k_stats::detached(refute);
+    let refuted = geom_core::k_stats::sealed(refute);
+    let refuted = if refuted.look().is_some() {
+        geom_core::k_stats::splice_superseded(axis_log);
+        refuted.splice()
+    } else {
+        geom_core::k_stats::splice(axis_log);
+        refuted.dropped_under("F84")
+    };
     match refuted {
-        Some((apart, predicate, decided)) => {
-            geom_core::k_stats::splice_superseded(axis_log);
-            geom_core::k_stats::splice(gap_log);
-            TangentLocusError::NotTangent {
-                apart,
-                predicate,
-                decided,
-            }
-        }
-        None => {
-            geom_core::k_stats::splice(axis_log);
-            drop(gap_log);
-            TangentLocusError::undecided(diag)
-        }
+        Some((apart, predicate, decided)) => TangentLocusError::NotTangent {
+            apart,
+            predicate,
+            decided,
+        },
+        None => TangentLocusError::undecided(diag),
     }
 }
 
@@ -1159,6 +1162,7 @@ fn parallel_cylinder_gaps<T: Decide>(
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
+                    predicate: CcDecision::ParallelGap.erased(),
                 },
             });
         }
@@ -1180,13 +1184,21 @@ fn parallel_cylinder_gaps<T: Decide>(
             (sign @ Sign::Positive, margin) => CylinderGap::NotTangent {
                 apart: true,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
             // |r1 − r2| < d < r1 + r2: the surfaces cross.
             (sign @ Sign::Negative, margin) => CylinderGap::NotTangent {
                 apart: false,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
         },
     )

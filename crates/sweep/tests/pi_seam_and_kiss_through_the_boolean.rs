@@ -88,16 +88,9 @@ fn rod_z(r: f64, z0: f64, len: f64) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the rod", rod, tol)
 }
 
@@ -416,12 +409,12 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// order there, under every op and in both operand orders. Where the
 /// sphere face's reach stands in band of the tube's seam ruling
 /// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
-/// reads the ruling's side at the rim by its departure, which no band
-/// verdict settles, and refuses typed in both orders (cap first, at the
-/// stretch's middle, its far end standing in the band's gap), while ∖ and ∩
-/// part the two. Further apart it builds: the hemisphere is one sphere
-/// face, so the tube's seam ruling ends on that face's own rim rather
-/// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
+/// builds in both orders, as ∖ and ∩ part the two: since PR 10971 an edge
+/// that leaves the rim goes to the side the glue holds for its face, and
+/// the ruling's departure off the sphere face, which no band verdict
+/// settles, is no longer asked. Further apart it builds: the hemisphere is
+/// one sphere face, so the tube's seam ruling ends on that face's own rim
+/// rather than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
 /// part the two at the rim ([`tube_and_cap_part`]).
 #[test]
 fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
@@ -429,9 +422,6 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         Builds((usize, usize, usize, usize)),
         /// The glue door's rim routing escalates.
         RimDoor,
-        /// ∪ refuses the seam ruling's side at the rim, read by its
-        /// departure `apart²/2R` off the sphere face's reach.
-        Departure,
     }
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -446,8 +436,8 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         (0.01 * zero, Expect::Builds((4, 7, 5, 1))),
         (2.0 * (zero * escalate).sqrt(), Expect::RimDoor),
         (5.0 * escalate, Expect::Builds((4, 8, 6, 1))),
-        ((R * escalate).sqrt(), Expect::Departure),
-        (-(R * escalate).sqrt(), Expect::Departure),
+        ((R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
+        (-(R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
         ((2000.0 * R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
     ] {
         let deg = (apart / R).to_degrees();
@@ -470,49 +460,15 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverOrder.erased()),
-                        "{label}: the seam cover's order: {r:?}"
-                    );
-                }
-                Expect::Departure => {
-                    // Tube first, the departure reads the stretch's free far
-                    // end, the reach. Cap first, that end stands in the
-                    // band's gap and owes a meeting (C5's end rule), so
-                    // its window stops the stretch the escalation short of
-                    // it, and the stretch's middle is read: on the parabola
-                    // the ruling leaves by, `(1 − escalate/apart)²` of a
-                    // quarter of the reach.
-                    let reach = apart * apart / (2.0 * R);
-                    let reach = if order == "tube ∪ cap" {
-                        reach
-                    } else {
-                        reach / 4.0 * (1.0 - escalate / apart.abs()).powi(2)
-                    };
-                    assert!(
-                        matches!(
-                            r.as_ref().err().and_then(BooleanError::escalated),
-                            Some((
-                                topo::BooleanDecision::Coincidence(
-                                    topo::Coincide::SectorSide,
-                                    _
-                                ),
-                                diag,
-                            )) if diag.predicate == Some(topo::SectorPairRead::FaceDeparture.erased())
-                                && matches!(
-                                    diag.margin.diagnostic_f64_for_error_text(),
-                                    geom_core::ErrorTextReading::Value(m)
-                                        if (m.abs() - reach).abs() <= 1e-3 * zero
-                                )
-                        ),
-                        "{label}: the ruling's side at the rim, by its departure \
-                         {reach:e}: {r:?}"
+                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        "{label}: the seam cover's places: {r:?}"
                     );
                 }
             }
         }
         let label = format!("turned {deg}°");
         match expect {
-            Expect::Builds(_) | Expect::Departure => tube_and_cap_part(&label, &tube, &hemi),
+            Expect::Builds(_) => tube_and_cap_part(&label, &tube, &hemi),
             Expect::RimDoor => {
                 for (op, r) in [
                     ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
@@ -525,8 +481,8 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverOrder.erased()),
-                        "{label}, {op}: the seam cover's order: {r:?}"
+                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        "{label}, {op}: the seam cover's places: {r:?}"
                     );
                 }
             }
@@ -854,7 +810,7 @@ fn a_rim_in_band_of_the_partners_wall_escalates() {
     let dome = dome_on_the_cap();
     for (order, r) in unions_both_ways(&tube, &dome).into_iter().enumerate() {
         assert!(
-            matches!(r, Err(BooleanError::Escalated { .. })),
+            matches!(r, Err(BooleanError::Escalated(..))),
             "order {order}: an in-band rim escalates: {:?}",
             r.err()
         );
@@ -932,7 +888,7 @@ fn a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders() {
             assert!(
                 matches!(
                     e,
-                    BooleanError::Escalated { .. } | BooleanError::CurvedPierceEscalated { .. }
+                    BooleanError::Escalated(..) | BooleanError::CurvedPierceEscalated { .. }
                 ),
                 "{label}: in band: {e:?}"
             );
@@ -1062,16 +1018,9 @@ fn the_stadium_answers_every_op() {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let rod = finished("the rod", rod, tol);
     let half = PI / 8.0;
     for (what, got, want) in [
@@ -1191,16 +1140,9 @@ fn a_d_bar_on_the_slab_builds_as_a_line_seam() {
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol)
         .unwrap();
-    let dbar = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let dbar = extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let dbar = finished("the D-bar", dbar, tol);
     let half_rod = PI * 0.25 / 2.0;
     let v = topo::test_support::pinned_volume("the measured body", &dbar, tol).volume;
@@ -1629,16 +1571,9 @@ fn quartered_tube() -> AtRestBody<f64> {
     let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(H, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the quartered tube", rod, tol)
 }
 
@@ -1934,16 +1869,9 @@ fn quarter_rod_of(side: f64, len: f64, tol: Tol) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the quarter rod", rod, tol)
 }
 
@@ -1985,16 +1913,9 @@ fn a_line_seam_is_read_where_the_faces_leave_the_line() {
         let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
             .validate(tol)
             .unwrap();
-        let plate = extrude(
-            &p,
-            Extrusion::Distance {
-                depth: 0.25,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap()
-        .body;
+        let plate = extrude(&p, Extrusion::straight(0.25, ExtrudeSide::Along), tol)
+            .unwrap()
+            .body;
         let plate = finished("the plate", plate, tol);
         let rod = quarter_rod(1.0, tol);
         for (x, y) in [(&plate, &rod), (&rod, &plate)] {

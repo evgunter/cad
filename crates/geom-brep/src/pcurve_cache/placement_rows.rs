@@ -51,7 +51,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
@@ -87,7 +87,7 @@ fn arms() -> Vec<Arm> {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -279,7 +279,7 @@ fn line_arms() -> Vec<Arm> {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     vec![
         (
@@ -722,7 +722,7 @@ fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
 fn interval_samples(
     image: &super::Pcurve<geom_core::Interval>,
     (t0, t1): (f64, f64),
-    envelope: geom_core::Interval,
+    envelope: f64,
 ) -> (Vec<(f64, f64)>, f64) {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
@@ -735,7 +735,7 @@ fn interval_samples(
             (mid(p.x), mid(p.y))
         })
         .collect();
-    (points, envelope.hi())
+    (points, envelope)
 }
 
 /// Two starts' samples ([`interval_samples`]) name one image: every
@@ -864,7 +864,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         },
     );
     let lat: f64 = -1.2;
@@ -1172,9 +1172,9 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
 }
 
 /// **The chart's own bounds read a round spheroid as its sphere**, at
-/// equal radii and at a difference of 5ε of either sign: the levers of its
-/// angles. At 10:1 the lever reads the greater
-/// radius, whichever it is.
+/// equal radii and at a difference of 5ε of either sign: the levers of a
+/// placement. At 10:1 the latitude's reads the greater radius, whichever
+/// it is.
 #[test]
 fn a_round_spheroids_bounds_are_its_spheres() {
     use super::Placement;
@@ -1209,7 +1209,7 @@ fn a_round_spheroids_bounds_are_its_spheres() {
 }
 
 /// **A stretched spheroid's bounds hold its chart**, at 10:1 both ways:
-/// the chart's stretch is at least its speed at every place, and reaches it.
+/// the chart's stretch is at least its speed at every place, and reached.
 ///
 /// Mutants: the stretch the polar radius's or the equatorial one's.
 #[test]

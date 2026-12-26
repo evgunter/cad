@@ -6,16 +6,19 @@
 //!
 //! The fixture: a free length `h`; a bolt `h` tall beside a plate,
 //! assembled, that assembly assembled again beside a cap, and the whole
-//! placed in the world. Every row reads the bolt out of the copy.
+//! placed in the world. Every row reads the bolt out of the copy. The
+//! last three rows' copy holds the bolt twice ([`two_bolts`]), and what
+//! moves is which of the two a name reads.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{fname, insert, len, on_frame, place, square, step, stood};
+use crate::p2_split::named_pick;
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, Dimension, DocEdit, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    UnitSym, ValuePayload, VarDecl, VarName,
+    UnitSym, ValuePayload, VarDecl, VarId, VarName,
 };
-use geom_core::Tol;
+use geom_core::{Interval, Tol};
 
 pub(crate) fn evaluate(
     doc: &ProfileDoc,
@@ -48,6 +51,7 @@ pub(crate) fn block(doc: ProfileDoc, half: f64, height: Formula) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: height,
+            slide: editor_core::straight(),
         },
     )
 }
@@ -121,6 +125,17 @@ fn top(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
         ev.node_error(node).map(|e| e.kind.to_string())
     );
     crate::intent_s6_c_trace::max_at(ev, node, 2)
+}
+
+/// What the gap `measure` measures.
+fn gap(ev: &Evaluation<f64>, measure: RecipeNodeId) -> f64 {
+    match ev.value(measure).map(|v| &v.payload) {
+        Some(ValuePayload::Measure { value, .. }) => *value,
+        _ => panic!(
+            "the gap measures: {:?}",
+            ev.node_error(measure).map(|e| e.kind.to_string())
+        ),
+    }
 }
 
 /// A placement in the world of the bolt read through a pick of a pick
@@ -216,26 +231,197 @@ fn a_selection_of_a_pick_is_read_again_when_its_piece_moves() {
             ),
         ],
     );
-    let gap = |ev: &Evaluation<f64>| match ev.value(measure).map(|v| &v.payload) {
-        Some(ValuePayload::Measure { value, .. }) => *value,
-        _ => panic!(
-            "the gap measures: {:?}",
-            ev.node_error(measure).map(|e| e.kind.to_string())
-        ),
-    };
     let before = evaluate(&doc, None, false);
     let doc = set_h(doc, 1.5);
     let served = evaluate(&doc, Some(&before), false);
     let fresh = evaluate(&doc, None, false);
     assert!(
-        (gap(&before) - gap(&fresh) - 0.5).abs() < 1e-9,
+        (gap(&before, measure) - gap(&fresh, measure) - 0.5).abs() < 1e-9,
         "premise: the gap closes by the bolt's growth: {} then {}",
-        gap(&before),
-        gap(&fresh)
+        gap(&before, measure),
+        gap(&fresh, measure)
     );
     assert_eq!(
-        gap(&served),
-        gap(&fresh),
+        gap(&served, measure),
+        gap(&fresh, measure),
         "the gap over the prior is the fresh one"
+    );
+}
+
+/// How far above the first bolt the second stands in [`two_bolts`].
+const RAISED: f64 = 2.0;
+
+/// One copy that holds one bolt twice, and a name that reads one of them.
+struct TwoBolts {
+    doc: ProfileDoc,
+    bolt: RecipeNodeId,
+    /// The picks of the lower bolt and of the raised one, each named.
+    picks: [VarId; 2],
+    /// The source `s`, which reads the first of `picks`.
+    s: VarId,
+}
+
+/// A bolt 1 tall beside a plate, assembled; that assembly assembled with
+/// its own copy [`RAISED`] above it, and the whole placed in the world.
+/// `pick` spells the bolt out of the copy, through the assembly given and
+/// then the bolt.
+fn two_bolts(label: &str, pick: fn(Operand, [VarId; 2]) -> Operand) -> TwoBolts {
+    let doc = ProfileDoc::empty_derived(label, Tol::witness());
+    let (doc, bolt) = block(doc, 0.2, len(1.0));
+    let (doc, plate) = block(doc, 0.5, len(0.25));
+    let (doc, plate) = crate::fixture::slid(doc, bolt, plate, [2.0, 0.0, 0.0]);
+    let assembled = |doc, of: [RecipeNodeId; 2]| {
+        let members = Bodies::spelled(of.map(Into::into).to_vec());
+        insert(doc, Node::Assemble { members })
+    };
+    let (doc, pair) = assembled(doc, [bolt, plate]);
+    let (doc, raised) = crate::fixture::slid(doc, pair, pair, [0.0, 0.0, RAISED]);
+    let (doc, whole) = assembled(doc, [pair, raised]);
+    let (doc, copy) = place(doc, whole);
+    let out = |node| doc.output(node, 0).expect("a body");
+    let [lower, upper] = [pair, raised].map(|via| pick(Operand::Node(copy), [out(via), out(bolt)]));
+    let (doc, p1) = named_pick(doc, lower, "p1");
+    let (doc, p2) = named_pick(doc, upper, "p2");
+    let edit = DocEdit::DeclareVar {
+        name: VarName::from_static("s"),
+        def: VarDecl::source(Operand::Var(p1)),
+    };
+    let doc = step(doc, edit).0;
+    let s = doc.var_named("s").expect("declared");
+    TwoBolts {
+        doc,
+        bolt,
+        picks: [p1, p2],
+        s,
+    }
+}
+
+/// `doc`, built on `at`'s, with `s` reading the raised bolt's pick.
+fn re_pointed(at: &TwoBolts, doc: ProfileDoc) -> ProfileDoc {
+    let edit = DocEdit::DefineVar {
+        var: at.s.into(),
+        def: VarDecl::source(Operand::Var(at.picks[1])),
+        fresh: Vec::new(),
+    };
+    step(doc, edit).0
+}
+
+/// **A selection in a name is read again when the name goes from one pick
+/// to another**: a gap from the top of the bolt that `s` reads to a fixed
+/// plane. The selection, its names and the copy stand across the edit, so
+/// the pick's path alone tells the two gaps apart.
+#[test]
+fn a_selection_is_read_again_when_its_name_goes_to_another_pick() {
+    let at = two_bolts("selection-re-pointed", |copy, path| {
+        Operand::pick(copy, path.to_vec())
+    });
+    let (doc, lid_block) = block(at.doc.clone(), 0.1, len(0.5));
+    let (doc, lid) = crate::fixture::in_world(
+        doc,
+        lid_block,
+        &editor_core::Frame::translation([0.0, 0.0, 5.0]),
+    );
+    let (doc, measure) = crate::fixture::measure_node(
+        &doc,
+        MeasurePrimitive::Gap { outer: 0, inner: 1 },
+        vec![
+            Operand::select(
+                Operand::Var(at.s),
+                vec![fname(at.bolt, RoleSeg::Cap(CapEnd::End))],
+            ),
+            Operand::select(
+                Operand::Node(lid),
+                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+            ),
+        ],
+    );
+    let before = evaluate(&doc, None, false);
+    let doc = re_pointed(&at, doc);
+    let served = evaluate(&doc, Some(&before), false);
+    let fresh = evaluate(&doc, None, false);
+    assert!(
+        (gap(&before, measure) - gap(&fresh, measure) - RAISED).abs() < 1e-9,
+        "premise: the raised bolt's gap is the smaller by its height: {} then {}",
+        gap(&before, measure),
+        gap(&fresh, measure)
+    );
+    assert_eq!(
+        gap(&served, measure),
+        gap(&fresh, measure),
+        "the gap over the prior is the fresh one"
+    );
+}
+
+/// **A placement of a name is built again when the name goes from one
+/// pick of a pick to another**: the outer picks' own steps are both the
+/// bolt, so the inner pick's step alone tells the two apart.
+///
+/// Red if `eval::wire::pose::key_words` leaves the inner pick's step out.
+#[test]
+fn a_placement_is_built_again_when_its_name_goes_to_another_pick_of_a_pick() {
+    let at = two_bolts("placement-re-pointed", |copy, [via, bolt]| {
+        Operand::pick(Operand::pick(copy, vec![via]), vec![bolt])
+    });
+    let (doc, reader) = insert(at.doc.clone(), stood(BodyRead::plain(Operand::Var(at.s))));
+    let before = evaluate(&doc, None, false);
+    let doc = re_pointed(&at, doc);
+    let served = evaluate(&doc, Some(&before), false);
+    let fresh = evaluate(&doc, None, false);
+    assert!(
+        (top(&fresh, reader) - top(&before, reader) - RAISED).abs() < 1e-9,
+        "premise: the raised bolt stands higher: {} then {}",
+        top(&before, reader),
+        top(&fresh, reader)
+    );
+    assert_eq!(
+        top(&served, reader),
+        top(&fresh, reader),
+        "the placement over the prior is the fresh one"
+    );
+}
+
+/// `doc` evaluated at `Interval`, whose lane decides a clearance.
+fn at_interval(doc: &ProfileDoc, prior: Option<&Evaluation<Interval>>) -> Evaluation<Interval> {
+    editor_core::test_support::evaluate(
+        doc,
+        prior,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
+
+/// **A clearance of a name is asked again when the name goes from one
+/// pick to another**: the bolt that `s` reads is to be 3 clear of a slab
+/// below, which the lower bolt (2 above it) is not and the raised one (4
+/// above it) is. A clearance's seat is no body seat
+/// (`Node::body_reads`). Red if `eval::wire::pose::key_words` leaves the
+/// path of a pick read whole out.
+#[test]
+fn a_clearance_is_asked_again_when_its_name_goes_to_another_pick() {
+    let at = two_bolts("clearance-re-pointed", |copy, path| {
+        Operand::pick(copy, path.to_vec())
+    });
+    let (doc, slab) = block(at.doc.clone(), 0.1, len(0.5));
+    let below = editor_core::Frame::translation([0.0, 0.0, -2.5]);
+    let (doc, slab) = crate::fixture::in_world(doc, slab, &below);
+    let bounds = editor_core::ClearanceBounds::AtLeast(len(3.0));
+    let (doc, claim) = insert(
+        doc,
+        Node::clearance(Operand::Var(at.s), Operand::Node(slab), bounds),
+    );
+    let holds = |ev: &Evaluation<Interval>| match ev.value(claim).map(|v| &v.payload) {
+        Some(ValuePayload::Assertion(verdict)) => verdict.holds() == Some(true),
+        _ => panic!("the clearance answers: {:?}", ev.stand(claim)),
+    };
+    let before = at_interval(&doc, None);
+    let doc = re_pointed(&at, doc);
+    let served = at_interval(&doc, Some(&before));
+    let fresh = at_interval(&doc, None);
+    assert!(!holds(&before), "premise: the lower bolt is nearer than 3");
+    assert!(holds(&fresh), "premise: the raised bolt is 3 clear");
+    assert!(
+        holds(&served),
+        "the clearance over the prior is the fresh one"
     );
 }

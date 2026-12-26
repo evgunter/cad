@@ -32,3 +32,13 @@ Follow `onecopy/line-placement`:
 - a holder that also carries `u_ref` is a frame, not a line, and waits on stage 3.
 
 Moved from CONEARM to SPIRICARM on 2026-11-20, by `git mv`, when CONEARM merged into SPIRICARM: CONEARM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SPIRICARM carries.
+
+## Read 2026-12-26 (nothing run)
+
+Question: is the list under *The family* still what `crates/geom-brep/src/props/curved.rs` holds? Only in part.
+- **Cylinder, mostly ported:** `cylinder_face`, `cylinder_chart`, `cylinder_windings` and `cylinder_boundary` take a `CylinderRecord`, not a loose pair. `cylinder_material_sign` still takes `(origin, axis, radius)` and builds the record from them (`CylinderRecord::stored`).
+- **Cone, still loose:** `cone_face_contribution`, `cone_face_read`, `cone_loops`, `require_on_cone`, `require_cone_circle`, `require_cone_ellipse`, `require_cone_generator`, `cone_material_sign`, `require_cone_loop_vertices_distinct`, `cone_joints`, `cone_loop_winding` and `cone_boundary` each take `(apex, axis)`. `cone_joints` already builds a `geom::Line` from them inside.
+- **Torus and struct:** `torus_parse` still takes `(center, axis)`, and `SphereArc` still holds `centre` and `axis`. The other torus functions were not read.
+- **`agreed_side`** no longer takes an origin: it takes `axis` and sets the origin to zero itself, so that boundary site is not as the row describes it.
+
+What is left is the cone's twelve, the torus's, `SphereArc` and one cylinder door. Stage 3 (`analytic-surfaces-spell-their-frame-field-by-field`) is still open.

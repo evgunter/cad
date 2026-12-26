@@ -1,0 +1,60 @@
+window 1400 930
+settle
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Extrude*"
+settle
+click "Combine"
+settle
+click "Pattern tool*"
+settle
+click "Commit pattern"
+settle
+click "Zoom to fit"
+settle
+click "Move Place 1*"
+settle
+click "Zoom to fit"
+settle
+click "Add"
+settle
+click "New plane"
+settle
+click "slide along z = *"
+settle
+key A ctrl
+type "2 mm"
+key Enter
+settle
+click "Close"
+settle
+click "Fit"
+settle
+clickat 235 420
+settle
+click "Combine"
+settle
+click "Split tool*"
+settle
+clickat 1210 142
+settle
+clickat 1080 295
+settle
+click "Each member"
+settle
+clickat 745 625
+settle
+picture 03-one-half-of-one-member-picked.png
+clickat 520 510
+settle
+click "Combine"
+settle
+click "Boolean tool*"
+settle
+clickat 745 625
+settle
+picture 04-two-halves-seated.png

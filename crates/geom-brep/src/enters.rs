@@ -217,6 +217,7 @@ pub(crate) fn collapsed_arm(
         geom_core::Decided {
             sign: refused?,
             margin: diag.margin,
+            predicate: diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
         },
         diag.band,
     )
@@ -450,7 +451,7 @@ pub fn departure_side_reported<T: Decide>(
     band: Band,
 ) -> Result<(EntersMaterial, MarginDiag), LeverEscalation> {
     let margin = sense_margin(dir, reference_normal.vec(), arm, band)?;
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         crate::dihedral::decide_reported(EntersRead::Enters, margin, band)
             .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok((
@@ -1124,7 +1125,7 @@ mod tests {
                 "cone, the apex below",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
+                    slope: geom::ConeSlope::fixture(0.5f64),
                 },
                 Point3::new(0.0, 0.5, 1.0),
             ),
@@ -1132,7 +1133,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
+                    slope: geom::ConeSlope::fixture_half_angle(half),
                 },
                 Point3::new(0.5, 0.0, -1.0),
             ),
@@ -1233,7 +1234,7 @@ mod tests {
                 "cone, the mirror nappe",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
+                    slope: geom::ConeSlope::fixture(i(0.5)),
                 },
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),

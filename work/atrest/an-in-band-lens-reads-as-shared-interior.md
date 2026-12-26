@@ -78,3 +78,13 @@ reads in the band's gap and escalates, where its true depth is in the
 zero. That is a refusal, never a false clear or a false meeting. The
 witness-search half of this row, two crossings read as shared interior,
 was not what this measured.
+
+## An opposed pair no longer rests on that `Ok(true)`
+
+Two opposed faces at rest are recorded on a point certified inside both
+(`census.rs` `rests_over_area`), and a meeting that certifies none is a
+finding. The aligned readers (`shared_interior`, `one_record_overlap`,
+`curved_same_side_pairs`) still take `face_interiors_meet`'s `Ok(true)`. The
+same witness would mend the planar ones: `rest_witness` steps off the places
+that the search finds, and its certificate is blind to which way the faces
+face.

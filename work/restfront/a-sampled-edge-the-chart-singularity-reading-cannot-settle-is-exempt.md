@@ -14,12 +14,12 @@ cost: M
 `geom_brep::chart_singularity::locate` reads a sphere pole's or cone
 apex's distance to an edge on a sampled carrier (anything but a line or
 a circle) by refining the edge's samples against the carrier's speed
-bound (`chart_singularity.rs:532`, `sampled_near`). Where that settles
+bound (`chart_singularity.rs:1070`, `sampled_near`). Where that settles
 neither on nor off, it answers `Unread::Carrier`, and tier 3's
-chart-singularity arm exempts the face (`crates/topo/src/validate.rs:8223`;
+chart-singularity arm exempts the face (`crates/topo/src/validate.rs:10310`;
 the not-yet-checked list names it). Two causes remain after PR 6054:
 
-- **the budget**: `SAMPLED_BUDGET` bisections (`chart_singularity.rs:512`)
+- **the budget**: `SAMPLED_CUTS` bisections (`chart_singularity.rs:1040`)
   run out before the band-wide stretch at the point resolves, which
   takes a speed bound far above the carrier's speed there (the slow end
   of a long ellipse; a spline whose control net is much wider than the
@@ -52,3 +52,11 @@ Filed by the RESTCURVE implementer in PR 6054's fix pass (adjudication
 A2, Q6).
 
 - 2026-11-02 — moved from RESTCURVE to RESTFRONT by `git mv` when RESTCURVE merged into RESTFRONT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTCURVE had fallen far under it).
+
+**What rests on the exemption (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg with
+a rational meridian builds the cuts that part a pole from its wall, where the
+unweighted one refuses `ChartSingularityUndecided { SplineSide }`. By the
+code, not traced, the rational one passes by the "no bound" exemption here. So
+to close it before
+`a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest` would make
+those cuts refuse.

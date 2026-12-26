@@ -2281,7 +2281,7 @@ fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
                         axis * T::from_f64(c) - x * T::from_f64(s),
                         axis.cross(x),
                     ),
-                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
+                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
                 }
             }
             Walls::Tori => geom::Surface::Torus {
@@ -2797,7 +2797,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
                         x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
                         y,
                     ),
-                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
+                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
                 },
                 true,
                 1.0 / (3.0 * alpha.tan()),

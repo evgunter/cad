@@ -8,7 +8,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
-use profile::{ConstructedLoop, ConstructedProfile, Open, Profile, SketchPlane, Start};
+use profile::{ConstructedLoop, ConstructedProfile, Profile, SketchPlane, Start, start};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::Body;
 
@@ -58,15 +58,8 @@ fn slab_ends_at_its_vertices(what: &str, lp: ConstructedLoop<f64>) {
 }
 
 fn profile_slab_ends_at_its_vertices(what: &str, profile: &profile::ValidatedProfile<f64>) {
-    let slab = extrude(
-        profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the slab extrudes");
+    let slab = extrude(profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol())
+        .expect("the slab extrudes");
     let (miss, at) = worst_end_miss(&slab.body);
     assert!(
         miss < 1e-12,
@@ -82,8 +75,7 @@ fn profile_slab_ends_at_its_vertices(what: &str, profile: &profile::ValidatedPro
 fn a_stated_leg_after_a_fillet_bound_direction_first() {
     let t = tol();
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)
@@ -106,8 +98,7 @@ fn a_stated_leg_after_a_fillet_bound_direction_first() {
 fn a_stated_leg_after_a_fillet_bound_position_first() {
     let t = tol();
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
-    let lp = Open
-        .at(Point2::new(-1.0, -1.0))
+    let lp = start(Point2::new(-1.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)

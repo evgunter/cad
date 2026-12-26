@@ -4622,7 +4622,7 @@ fn a_seed_settled_outside_the_slab_is_no_branch_and_the_arc_is_still_found() {
             vacuity::stood_down(
                 "ε 1e-6",
                 "a march state lands within the band of the face, and the open end escalates \
-                 (work/ssiedge/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md)",
+                 (work/ssi/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md)",
             );
             assert!(
                 !cause.margin.is_invalid(),
@@ -5114,6 +5114,9 @@ fn rounds_at_the_wall(
     );
     let last = match **refusal {
         SsiError::CertificateLimb { limb, margin } => (limb, RoundMargin::Over(margin)),
+        SsiError::CertificateEscalated { limb, cause } if cause.edge_reach().above => {
+            (limb, RoundMargin::Over(cause.margin))
+        }
         SsiError::CertificateEscalated { limb, cause } => (limb, RoundMargin::InBand(cause.margin)),
         ref other => panic!("{at}: a limb's refusal stands: {other:?}"),
     };
@@ -5234,8 +5237,8 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
         .filter_map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Value(m) => Some(m),
-                    other => panic!("a point margin: {other:?}"),
+                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => Some(hi),
+                    other => panic!("a bound's two ends: {other:?}"),
                 }
             }
             RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,
@@ -5813,7 +5816,7 @@ fn poly_mul(a: &Poly2, b: &Poly2) -> Poly2 {
 /// of `c`, of at most those degrees: `b[i][j] = Σ C(i,k)C(j,l) /
 /// (C(p,k)C(q,l)) · c[k][l]`.
 fn poly_bernstein(c: &Poly2, p: usize, q: usize) -> Vec<Vec<f64>> {
-    let binom = geom_core::spline::pieces::binomial;
+    let binom = geom_core::spline::pieces::binomial_rounded;
     let at = |k: usize, l: usize| c.get(k).and_then(|r| r.get(l)).copied().unwrap_or(0.0);
     for (k, row) in c.iter().enumerate() {
         for (l, x) in row.iter().enumerate() {
@@ -6250,9 +6253,9 @@ fn bent_path_flat_wall(alpha: f64, width: f64, kappa: f64, mu: f64) -> NurbsSurf
 /// `v` direction runs along `y`, in the plane, and the strip's
 /// derivative box reads that slope's margin exactly, `8e-9 m`, so the
 /// side refuses as possibly tangent
-/// (`work/ssiedge/a-tighter-strip-box-refuses-a-side-the-roots-decided.md`).
+/// (`work/ssi/a-tighter-strip-box-refuses-a-side-the-roots-decided.md`).
 /// (`μ` 0.1 refuses on limb 3 at ε 1e-12:
-/// `work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`.)
+/// `work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`.)
 #[test]
 fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
     let eps = band().zero();
@@ -6305,7 +6308,7 @@ fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
             }
             // At ε 1e-12 the 1×2 trace's carrier meets limb 3's one-arc
             // proof short of its end, as the ℝ⁴ trace's did at μ 0.1
-            // (`work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
+            // (`work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
             // The ℝ⁴ trace read one branch here, from the v = 0 side to
             // the v = 1, within its certified sup of the line.
             Err(SsiError::TubeNotOneArc {

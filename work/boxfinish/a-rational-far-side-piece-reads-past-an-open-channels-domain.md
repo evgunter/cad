@@ -2,11 +2,12 @@
 id: a-rational-far-side-piece-reads-past-an-open-channels-domain
 kind: issue
 title: A rational piece along a chart's far side reads past an open channel's domain, so the face reads no lever
-status: open
+status: closed
 opened: 2026-12-21
 priority: P2
 cost: M
 refs: [a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it, 9698]
+closed: 2026-12-24
 ---
 
 Filed by BOXFINISH's `boxfinish/collapsed-side-lever` (PR 9698), third
@@ -48,3 +49,9 @@ Hold the open-channel test to the piece's curve, not its nodes' rounding:
   stated as a bound, not charged.
 
 The first keeps the module's `f64`-as-exact posture.
+
+## Closed (2026-12-24)
+
+No tile is asked for a piece's box, so a box that ends an ulp past the domain
+costs nothing. `side_rows`' `a_rational_piece_along_the_far_side_reads_its_side`
+reads every seeded domain and weight, and is no longer ignored.

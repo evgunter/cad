@@ -70,6 +70,12 @@ pub enum VarKind {
     Axis,
     /// A plane: a frame known up to in-plane motion.
     Plane,
+    /// An axis with a point on it: a frame known up to spin about its
+    /// line.
+    Pivot,
+    /// A plane, a line in it and the side of the line its face lies on:
+    /// a frame known up to slide along its line.
+    Flag,
     /// A frame.
     Frame,
     /// **A line of a profile** (DESIGN `[variables.poses]`), in its
@@ -117,6 +123,8 @@ impl VarKind {
             | Self::Direction
             | Self::Axis
             | Self::Plane
+            | Self::Pivot
+            | Self::Flag
             | Self::Frame
             | Self::Axis2
             | Self::Body
@@ -153,6 +161,8 @@ impl VarKind {
             | Self::Direction
             | Self::Axis
             | Self::Plane
+            | Self::Pivot
+            | Self::Flag
             | Self::Frame
             | Self::Axis2
             | Self::Body
@@ -175,6 +185,8 @@ impl VarKind {
         match self {
             Self::Frame => Some(SubgroupFamily::Trivial),
             Self::Plane => Some(SubgroupFamily::Planar),
+            Self::Pivot => Some(SubgroupFamily::Revolute),
+            Self::Flag => Some(SubgroupFamily::Prismatic),
             Self::Axis => Some(SubgroupFamily::Cylindrical),
             Self::Direction => Some(SubgroupFamily::Parallel),
             Self::Point => Some(SubgroupFamily::Spherical),
@@ -219,6 +231,8 @@ impl core::fmt::Display for VarKind {
                 Self::Direction => "direction",
                 Self::Axis => "axis",
                 Self::Plane => "plane",
+                Self::Pivot => "pivot",
+                Self::Flag => "flag",
                 Self::Frame => "frame",
                 Self::Axis2 => "line of a profile",
                 Self::Body => "body",
@@ -1058,6 +1072,23 @@ impl Var {
             | VarDef::Pick(_)
             | VarDef::Source(_)
             | VarDef::Index(_) => None,
+        }
+    }
+
+    /// **A binder's yields, those `held` alone** ([`IndexSeat::Binder`]),
+    /// or its first where it holds none: a binder that yields nothing
+    /// refuses what stands in it. No other definition has any.
+    pub(crate) fn keep_yields(&mut self, held: impl Fn(VarId) -> bool) {
+        if let VarDef::Index(Index {
+            seat: IndexSeat::Binder { yields },
+            ..
+        }) = &mut self.def
+        {
+            if yields.iter().any(|&var| held(var)) {
+                yields.retain(|&var| held(var));
+            } else {
+                yields.truncate(1);
+            }
         }
     }
 

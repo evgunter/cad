@@ -72,7 +72,7 @@
 //! way, on `TargetKind::ALL` projected from the same declaration as the
 //! variants, and its census is below the mode one. A verb-keyed check
 //! is blind to it for the verbs' reason and a mode-keyed check is blind
-//! to it for a second: three of the six modes carry a target and three
+//! to it for a second: some modes carry a target and the others
 //! carry none, so a form can go missing from every arc spelling with
 //! every mode still present.
 //!
@@ -119,8 +119,8 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault, ProgramStep,
-    ProgramTarget, SlotId, StepArg, VarEnv,
+    Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault,
+    ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
@@ -170,6 +170,9 @@ fn mode_witness(mode: ArcMode) -> ProgramArcData<Formula> {
             side: profile::ArcSide::Right,
             len: len(0.7),
         },
+        ArcMode::End => ProgramArcData::End {
+            target: point(3.0, 2.5),
+        },
     }
 }
 
@@ -215,7 +218,8 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
 /// same-mode sweep says nothing about a step whose two specs differ.
 fn chain_steps() -> Vec<ProgramStep<Formula>> {
     let mut steps = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::At(len2([0.5, 0.25])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -225,7 +229,6 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
         ProgramStep::Cusp,
         ProgramStep::Turn(ang(0.1)),
         ProgramStep::Line(len(1.0)),
-        ProgramStep::ContinueTo(point(2.0, 0.0)),
     ];
     // Every target form, once each, on the verb that takes one. This
     // is the FORM side of the corpus and it is generated from
@@ -238,6 +241,11 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .map(|kind| ProgramStep::LineTo(target_witness(*kind))),
     );
+    // The two targets that `line_to` lowers to a verb of the kernel's own.
+    steps.extend([
+        ProgramStep::LineTo(ProgramTarget::AtX(len(3.25))),
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.25))),
+    ]);
     steps.extend(
         ArcMode::ALL
             .iter()
@@ -257,7 +265,9 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             }),
     );
     steps.extend([
-        ProgramStep::TangentArcTo(ProgramTarget::Start),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
         ProgramStep::ArcOnto(ProgramTarget::Start),
         ProgramStep::Fillet(len(0.2)),
     ]);
@@ -317,7 +327,7 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
 fn traced_steps() -> Vec<ProgramStep<Formula>> {
     use editor_core::{TraceCrossing, TracePassage, TraceSense};
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::LineTo(ProgramTarget::OnTrace {
             face: 0,
@@ -327,7 +337,8 @@ fn traced_steps() -> Vec<ProgramStep<Formula>> {
             sense: TraceSense::With,
         },
         ProgramStep::LineTo(ProgramTarget::AtX(len(3.0))),
-        ProgramStep::ContinueTo(ProgramTarget::AtY(len(4.0))),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: len2([1.0, 4.0]),
             winding: profile::ArcSweep::Cw,
@@ -358,19 +369,23 @@ fn corpus() -> ProfileProgram {
 fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = lowered(&ProfileProgram {
         loops: vec![
-            LoopProgram::Chain(chain_steps()),
-            LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
-            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
-            LoopProgram::Chain(traced_steps()),
-            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75).unwrap(),
-            LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
+            LoopProgram::Chain(chain_steps()).into(),
+            LoopProgram::circle(1.0, 1.0, 0.5).unwrap().into(),
+            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2)
+                .unwrap()
+                .into(),
+            LoopProgram::Chain(traced_steps()).into(),
+            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75)
+                .unwrap()
+                .into(),
+            LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap().into(),
             // A block. Its index slot holds a literal count, which the
             // door would refuse as no index; the corpus is never
             // inserted, only lowered for its slots and spelling, and
             // resolved without its block.
-            LoopProgram::Each {
+            LoopEntry::Each {
                 index: Formula::count(2),
-                body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
+                body: LoopProgram::circle(7.0, 7.0, 0.25).unwrap(),
             },
         ],
         ids: Vec::new(),
@@ -398,7 +413,7 @@ fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
     program
         .loops
-        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopProgram::Each { .. }));
+        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. }));
     program.on = None;
     (program, env)
 }
@@ -438,7 +453,8 @@ fn spec_target<S: std::fmt::Debug>(spec: &ProgramArcData<S>) -> Option<&ProgramT
     match spec {
         ProgramArcData::Bulge { target, .. }
         | ProgramArcData::Via { target, .. }
-        | ProgramArcData::Center { target, .. } => Some(target),
+        | ProgramArcData::Center { target, .. }
+        | ProgramArcData::End { target } => Some(target),
         ProgramArcData::Radius { .. }
         | ProgramArcData::Sweep { .. }
         | ProgramArcData::ArcLen { .. } => None,
@@ -467,11 +483,10 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
             (vec![spec_entry(spec), spec_entry(spec2)], vec![])
         }
         ProgramStep::LineTo(target)
-        | ProgramStep::ContinueTo(target)
         | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::TangentArcTo(target)
         | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
-        ProgramStep::At(_)
+        ProgramStep::Start(_)
+        | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
         | ProgramStep::Tangent
@@ -523,6 +538,14 @@ fn position_label<S: std::fmt::Debug>(loop_: usize, step: usize, what: &ProgramS
     format!("loop {loop_} chain step {step} ({})", step_label(what))
 }
 
+/// An entry's own label: the loop it draws, and whether it repeats it.
+fn entry_label<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> String {
+    match entry {
+        LoopEntry::Drawn(drawn) => loop_label(drawn),
+        LoopEntry::Each { body, .. } => format!("Each of {}", loop_label(body)),
+    }
+}
+
 /// A loop's own label: the chain's length, or the carrier's form.
 fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
     match loop_ {
@@ -531,7 +554,6 @@ fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
         | LoopProgram::CircleSplit { .. }
         | LoopProgram::Ellipse { .. }
         | LoopProgram::Rectangle { .. } => variant_name(&format!("{loop_:?}")),
-        LoopProgram::Each { body, .. } => format!("Each of {}", loop_label(body)),
     }
 }
 
@@ -560,7 +582,7 @@ fn every_table_verb_is_a_document_program() {
 
     let mut chains = 0usize;
     for (l, loop_) in program.loops.iter().enumerate() {
-        let LoopProgram::Chain(authored) = loop_ else {
+        let LoopEntry::Drawn(LoopProgram::Chain(authored)) = loop_ else {
             continue;
         };
         chains += 1;
@@ -573,7 +595,13 @@ fn every_table_verb_is_a_document_program() {
             authored.len()
         );
         for (i, (step, verb)) in authored.iter().zip(lifted.iter()).enumerate() {
-            let from = variant_name(&format!("{step:?}"));
+            // `line_to` a coordinate is its own verb in the kernel's table.
+            let from = match step {
+                ProgramStep::LineTo(ProgramTarget::AtX(_) | ProgramTarget::AtY(_)) => {
+                    "LineToCoordinate".to_owned()
+                }
+                step => variant_name(&format!("{step:?}")),
+            };
             let to = variant_name(&format!("{verb:?}"));
             assert_eq!(
                 to,
@@ -598,9 +626,8 @@ fn every_table_verb_is_a_document_program() {
     assert!(
         missing.is_empty(),
         "the document step vocabulary is short of the transition table: {missing:?} — \
-         spell them in `ProgramStep`. There is no exception list: the one entry this \
-         census ever carried (`ContinueTo`, waiting on a format change) landed with the \
-         seam's declared arrival, and an empty escape hatch is a hatch that will be used"
+         spell them in `ProgramStep`. There is no exception list: an empty \
+         escape hatch is a hatch that will be used"
     );
 }
 
@@ -639,9 +666,9 @@ fn every_table_verb_is_a_document_program() {
 fn every_target_form_is_a_document_program() {
     for kind in TargetKind::ALL {
         let (program, env) = lowered(&ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::LineTo(
-                target_witness(*kind),
-            )])],
+            loops: vec![
+                LoopProgram::Chain(vec![ProgramStep::LineTo(target_witness(*kind))]).into(),
+            ],
             ids: Vec::new(),
             on: None,
         });
@@ -681,9 +708,7 @@ fn every_target_form_is_a_document_program() {
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
         profile::Step::LineTo(t)
-        | profile::Step::ContinueTo(t)
         | profile::Step::EllipseTo { target: t, .. }
-        | profile::Step::TangentArcTo(t)
         | profile::Step::ArcOnto(t) => vec![t.kind()],
         profile::Step::ArcTo(spec)
         | profile::Step::FilletArc { spec, .. }
@@ -697,13 +722,15 @@ fn every_target_form_is_a_document_program() {
             .filter_map(|s| s.target())
             .map(profile::Target::kind)
             .collect(),
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
@@ -749,9 +776,7 @@ fn every_target_form_is_a_document_program() {
 fn every_arc_mode_is_a_document_program() {
     for mode in ArcMode::ALL {
         let (program, env) = lowered(&ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(
-                *mode,
-            ))])],
+            loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(*mode))]).into()],
             ids: Vec::new(),
             on: None,
         });
@@ -789,17 +814,17 @@ fn every_arc_mode_is_a_document_program() {
         // Named rather than swept into a trailing arm: which verbs
         // carry an arc spec is what this clause assumes, so a verb
         // that gains one is adjudicated here.
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::LineTo(_)
-        | profile::Step::ContinueTo(_)
         | profile::Step::EllipseTo { .. }
-        | profile::Step::TangentArcTo(_)
         | profile::Step::ArcOnto(_)
         | profile::Step::Fillet { .. }
         | profile::Step::FarEndTo(_)
@@ -860,7 +885,10 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
             continue;
         }
         match (was, now) {
-            (LoopProgram::Chain(was_steps), LoopProgram::Chain(now_steps)) => {
+            (
+                LoopEntry::Drawn(LoopProgram::Chain(was_steps)),
+                LoopEntry::Drawn(LoopProgram::Chain(now_steps)),
+            ) => {
                 if was_steps.len() != now_steps.len() {
                     out.push(format!(
                         "loop {l} went over with {} chain steps and came back with {}",
@@ -884,8 +912,8 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
             // the finest thing there is to say.
             _ => out.push(format!(
                 "loop {l}: {} went over the wire and came back as {}",
-                loop_label(was),
-                loop_label(now)
+                entry_label(was),
+                entry_label(now)
             )),
         }
     }
@@ -897,7 +925,7 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
 // ------------------------------------------------------------------
 
 /// Every document vocabulary member the CORPUS carries, by vocabulary:
-/// the loop forms, the verbs, the arc-spec modes, the target forms.
+/// the entry and loop forms, the verbs, the arc-spec modes, the target forms.
 ///
 /// The corpus is what the wire round-trip and the slot bijection below
 /// walk, so a member witnessed here is a member those clauses cover —
@@ -907,7 +935,11 @@ fn wire_differences(before: &ProfileProgram, after: &ProfileProgram) -> Vec<Stri
 /// that matter would still say nothing about it.
 fn corpus_vocabulary() -> CorpusVocabulary {
     let mut seen = CorpusVocabulary::default();
-    for loop_ in &corpus().loops {
+    for entry in &corpus().loops {
+        // An entry's own forms are lowered by `resolve_loops`, which
+        // reads each member of a block out of the loop it repeats.
+        seen.entries.push(variant_name(&format!("{entry:?}")));
+        let (LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. }) = entry;
         // The loop forms are a vocabulary in their own right, and
         // `LoopProgram::resolve` is their construct hop: it matches
         // this enum and builds `Step::Circle` / `Step::CircleSplit`, so
@@ -938,6 +970,8 @@ fn corpus_vocabulary() -> CorpusVocabulary {
 /// The witness sets, one per document vocabulary.
 #[derive(Default)]
 struct CorpusVocabulary {
+    /// [`LoopEntry`] variant names.
+    entries: Vec<String>,
     /// [`LoopProgram`] variant names.
     loops: Vec<String>,
     /// [`ProgramStep`] variant names.
@@ -983,8 +1017,12 @@ fn unwitnessed_report(vocabulary: &str, declared: &[&str], witnessed: &[String])
 /// and when one does, every kernel-anchored clause here stays green
 /// while the document form authors something nobody wrote.
 ///
-/// There are four such construct hops and this covers all four:
-/// `res_step`, `res_spec`, `res_target`, and `LoopProgram::resolve`.
+/// There are five such construct hops and this covers all five:
+/// `res_step`, `res_spec`, `res_target`, `LoopProgram::resolve`, and
+/// `resolve_loops` over the entries of a list. That last one builds no
+/// step of its own but a block's members, which want a document: this
+/// file witnesses that a block is declared and persists, and
+/// `repeat_a_loop_with_each.rs` that it draws one loop a value.
 ///
 /// # Two bijections, one per level
 ///
@@ -1016,6 +1054,7 @@ fn every_document_vocabulary_member_is_witnessed() {
     let seen = corpus_vocabulary();
     let witnesses: Vec<(&str, &Vec<String>)> = vec![
         ("LoopProgram", &seen.loops),
+        ("LoopEntry", &seen.entries),
         ("ProgramStep", &seen.verbs),
         ("ProgramArcData", &seen.specs),
         ("ProgramTarget", &seen.targets),
@@ -1158,23 +1197,25 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
         // One (label, one-loop program) per position: a chain's steps
         // individually, a carrier whole — a carrier is a one-step
         // program by construction, so it has no finer position.
-        let positions: Vec<(String, LoopProgram)> = match loop_ {
-            LoopProgram::Chain(steps) => steps
+        let positions: Vec<(String, LoopEntry)> = match loop_ {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => steps
                 .iter()
                 .enumerate()
                 .map(|(i, step)| {
                     (
                         position_label(l, i, step),
-                        LoopProgram::Chain(vec![step.clone()]),
+                        LoopProgram::Chain(vec![step.clone()]).into(),
                     )
                 })
                 .collect(),
-            LoopProgram::Circle { .. }
-            | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. }
-            | LoopProgram::Each { .. } => {
-                vec![(format!("loop {l} ({})", loop_label(loop_)), loop_.clone())]
+            LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => {
+                vec![(format!("loop {l} ({})", entry_label(loop_)), loop_.clone())]
             }
         };
         for (label, one) in positions {
@@ -1255,7 +1296,7 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
         let SlotId::Profile { arg, .. } = slot else {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
-        let dim = env.bindings[var].dim();
+        let dim = env.binding(*var).expect("bound").dim();
         assert_eq!(
             dim,
             arg.dimension(),
@@ -1290,28 +1331,37 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
     let mut misplaced = Vec::new();
     for slot in &slots {
         let mut broken = node.clone();
-        let expr = broken
-            .expr_mut(*slot)
-            .unwrap_or_else(|| panic!("{} is enumerated but addresses nothing", slot.label()));
+        let expr = broken.expr_mut(*slot).unwrap_or_else(|| {
+            panic!(
+                "{} is enumerated but addresses nothing",
+                slot.label(profile::ReadAs::Loops)
+            )
+        });
         *expr = unbound;
         let Node::Profile(broken) = broken else {
             unreachable!("a profile node written through `expr_mut` is a profile node")
         };
         match broken.resolve(&env) {
             Err(ProgramResolveFault::Expr { slot: reported, .. }) if reported == *slot => {}
-            Err(ProgramResolveFault::Expr { slot: reported, .. }) => {
-                misplaced.push(format!("{} refuses at {}", slot.label(), reported.label()))
-            }
-            Err(ProgramResolveFault::Trace(refusal)) => {
-                misplaced.push(format!("{} refuses at a trace: {refusal}", slot.label()))
-            }
+            Err(ProgramResolveFault::Expr { slot: reported, .. }) => misplaced.push(format!(
+                "{} refuses at {}",
+                slot.label(profile::ReadAs::Loops),
+                reported.label(profile::ReadAs::Loops)
+            )),
+            Err(ProgramResolveFault::Trace(refusal)) => misplaced.push(format!(
+                "{} refuses at a trace: {refusal}",
+                slot.label(profile::ReadAs::Loops)
+            )),
             Err(
                 ProgramResolveFault::Members { loop_, .. }
                 | ProgramResolveFault::Unlisted { loop_, .. },
-            ) => misplaced.push(format!("{} refuses at loop {loop_}'s block", slot.label())),
+            ) => misplaced.push(format!(
+                "{} refuses at loop {loop_}'s block",
+                slot.label(profile::ReadAs::Loops)
+            )),
             Ok(_) => misplaced.push(format!(
                 "{} resolved over an unbound parameter",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             )),
         }
     }
@@ -1347,7 +1397,10 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (D::Sweep { angle, .. }, A::SweepVal) => Some(*angle),
         (D::ArcLen { len, .. }, A::ArcLenVal) => Some(*len),
         (
-            D::Bulge { target: t, .. } | D::Via { target: t, .. } | D::Center { target: t, .. },
+            D::Bulge { target: t, .. }
+            | D::Via { target: t, .. }
+            | D::Center { target: t, .. }
+            | D::End { target: t },
             A::TargetX | A::TargetY,
         ) => target(t, role == A::TargetX),
         _ => None,
@@ -1359,15 +1412,28 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         _ => (None, None),
     };
     match (step, arg) {
-        (S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
-        (S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
+        (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
+            target(t, arg == A::TargetX)
+        }
         (
-            S::LineTo(t) | S::ContinueTo(t) | S::TangentArcTo(t) | S::EllipseTo { target: t, .. },
-            A::TargetX | A::TargetY,
-        ) => target(t, arg == A::TargetX),
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at,
+            },
+            A::TargetX,
+        )
+        | (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::Y,
+                at,
+            },
+            A::TargetY,
+        ) => Some(*at),
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
@@ -1436,12 +1502,15 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
         let mut probe = node.clone();
-        let expr = probe
-            .expr_mut(*slot)
-            .unwrap_or_else(|| panic!("{} is enumerated but addresses nothing", slot.label()));
+        let expr = probe.expr_mut(*slot).unwrap_or_else(|| {
+            panic!(
+                "{} is enumerated but addresses nothing",
+                slot.label(profile::ReadAs::Loops)
+            )
+        });
         *expr = probed;
         let mut env = env.clone();
-        env.bindings.insert(
+        env.bind(
             probed,
             editor_core::expr::ParamValue::Continuous {
                 dim: arg.dimension(),
@@ -1457,7 +1526,10 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
             .loops;
         let resolved = &loops[loop_ as usize][step as usize];
         if field_named(resolved, arg) != Some(sentinel) {
-            misread.push(format!("{} resolves into {resolved:?}", slot.label()));
+            misread.push(format!(
+                "{} resolves into {resolved:?}",
+                slot.label(profile::ReadAs::Loops)
+            ));
         }
     }
     assert!(
@@ -1558,6 +1630,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Drawn",
     "Each",
     "Ellipse",
     "Rectangle",
@@ -1582,7 +1655,6 @@ const PERSISTED_SPELLING: &[&str] = &[
     "ArcTo",
     "At",
     "CloseTo",
-    "ContinueTo",
     "Cusp",
     "FarEndTo",
     "Fillet",
@@ -1591,7 +1663,6 @@ const PERSISTED_SPELLING: &[&str] = &[
     "LineTo",
     "Tangent",
     "EllipseTo",
-    "TangentArcTo",
     "Toward",
     "Turn",
     "dx",
@@ -1603,6 +1674,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "ArcLen",
     "Bulge",
     "Center",
+    "End",
     "Radius",
     "Sweep",
     "Via",
@@ -1622,7 +1694,8 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Left",
     "Right",
     // `ProgramTarget`. (`Angle` above is a step verb and a dimension
-    // both; `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
+    // both, and `Start` here a step verb and a target;
+    // `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
     // this is a set of TOKENS, not a table keyed by vocabulary.)
     "Point",
     "Start",

@@ -19,7 +19,7 @@ use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
 
 fn arc(circle: Curve3<f64>, t0: f64, t1: f64) -> EdgeCurveSpec<f64> {
-    EdgeCurveSpec::arc_of_circle(circle, t0, t1).expect("arc spec")
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), t0, t1).expect("arc spec")
 }
 
 /// Issue 1571's body: the unit sphere, a rim at z = 0.5 (u = 0 → π)
@@ -121,7 +121,7 @@ fn apex_crossing_bowtie() -> Body<f64> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             sense: geom_brep::FaceSense::ALONG,
         },

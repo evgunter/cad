@@ -178,7 +178,12 @@ fn pole_crossing_three_faces() -> (Body<f64>, [FaceKey; 3]) {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(rim.clone(), 0.0, core::f64::consts::PI).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim.clone()),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap();
@@ -190,7 +195,7 @@ fn pole_crossing_three_faces() -> (Body<f64>, [FaceKey; 3]) {
                 he1: e_rim.he_minus,
                 he2: e_rim.he_plus,
             },
-            EdgeCurveSpec::arc_of_circle(g, 0.0, t_end).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(g), 0.0, t_end).unwrap(),
             FaceSurface::Inherit,
             tol,
         )
@@ -205,8 +210,12 @@ fn pole_crossing_three_faces() -> (Body<f64>, [FaceKey; 3]) {
                 he1: e_rim.he_minus,
                 he2: over.he_minus,
             },
-            EdgeCurveSpec::arc_of_circle(rim, core::f64::consts::PI, core::f64::consts::TAU)
-                .unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim),
+                core::f64::consts::PI,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             FaceSurface::Inherit,
             tol,
         )
@@ -312,7 +321,12 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(rim.clone(), 0.0, core::f64::consts::PI).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim.clone()),
+                0.0,
+                core::f64::consts::PI,
+            )
+            .unwrap(),
             tol,
         )
         .unwrap();
@@ -322,7 +336,7 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
                 he1: e_rim.he_minus,
                 he2: e_rim.he_plus,
             },
-            EdgeCurveSpec::arc_of_circle(g, 0.0, t_end).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(g), 0.0, t_end).unwrap(),
             FaceSurface::Inherit,
             tol,
         )
@@ -333,8 +347,12 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
                 he1: e_rim.he_minus,
                 he2: over.he_minus,
             },
-            EdgeCurveSpec::arc_of_circle(rim, core::f64::consts::PI, core::f64::consts::TAU)
-                .unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim),
+                core::f64::consts::PI,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             FaceSurface::Inherit,
             tol,
         )
@@ -347,7 +365,7 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
             he2: south.he_minus,
         },
         s_pole,
-        EdgeCurveSpec::arc_of_circle(gd, 0.0, t_pole).unwrap(),
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(gd), 0.0, t_pole).unwrap(),
         tol,
     )
     .unwrap();

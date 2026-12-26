@@ -60,6 +60,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let floor = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::Start));
@@ -425,7 +426,11 @@ fn a_face_that_is_no_plane_refuses() {
     let (doc, p) = insert(
         ProfileDoc::empty_derived("lib_sel1_geoselect_cylinder", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 0.5)
+                    .expect("finite")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -435,6 +440,7 @@ fn a_face_that_is_no_plane_refuses() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

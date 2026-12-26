@@ -16,6 +16,9 @@ pub mod witness_bodies;
 /// such a face holds.
 pub mod rowless;
 
+/// How far a point is from a spheroid.
+pub mod spheroid_distance;
+
 use geom::Surface;
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec2};
@@ -303,14 +306,12 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let w = p - apex;
             let h = w.dot(axis);
             let rho = (w - axis * h).norm();
-            let (s, c) = half_angle.sin_cos();
+            let (s, c) = slope.sin_cos();
             // Both nappes; fall back to the apex where no foot exists.
             let mut best = f64::INFINITY;
             for hh in [h, -h] {
@@ -330,13 +331,22 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let d_circle = ((rho - major_radius).powi(2) + h * h).sqrt();
             (d_circle - minor_radius).abs()
         }
-        // No closed-form distance oracle for a spheroid, a spline locus or
-        // a fit.
+        Surface::Spheroid { frame, radii } => {
+            let w = p - frame.origin();
+            spheroid_distance::distance_to_a_spheroid(
+                radii.equatorial_radius(),
+                radii.polar_radius(),
+                Point3::new(
+                    w.dot(frame.u_ref()),
+                    w.dot(frame.v_ref()),
+                    w.dot(frame.axis()),
+                ),
+            )
+        }
+        // No closed-form distance oracle for an elliptic wall, a spline locus or a
+        // fit.
         Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => f64::NAN,
+        | Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
     }
 }
 
@@ -574,10 +584,7 @@ pub fn filleted_plate(hole: f64, r: f64, arcs: usize) -> AtRestBody<f64> {
     let vp = Profile::new(SketchPlane::xy(), vec![square, rim])
         .validate(Tol::witness())
         .expect("the holed plate validates");
-    let extrusion = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let extrusion = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     let body = sweep::extrude(&vp, extrusion, Tol::witness())
         .expect("the plate extrudes")
         .body

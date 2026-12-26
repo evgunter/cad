@@ -15,9 +15,9 @@ use std::collections::BTreeMap;
 
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
-    CellBudget, CellFloor, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal,
-    FaceScope, MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell,
-    StrangerPart, Which,
+    BracketBudget, CellBudget, CellFloor, CertificateArm, ClearanceRefusal, ClearanceVerdict,
+    EngineRefusal, FaceScope, MinSeparationRefusal, NearPart, Selection, SelectionRefusal,
+    SharedCell, StrangerPart, Which,
 };
 use editor_core::{
     EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName, names::Entry,
@@ -79,6 +79,7 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
         b: k,
         shared: SharedCell::Face(k),
         arm: CertificateArm::Monotone,
+        spent: None,
     };
     assert_eq!(
         uncertified.to_string(),
@@ -90,6 +91,25 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
         uncertified.payload(),
         "first=FaceKey(null) second=FaceKey(null) face FaceKey(null) monotone",
         "the injectivity payload names each face's side"
+    );
+    let at_depth = EngineRefusal::Uncertified {
+        a: k,
+        b: k,
+        shared: SharedCell::Face(k),
+        arm: CertificateArm::Monotone,
+        spent: Some(40),
+    };
+    assert_eq!(
+        at_depth.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side touch \
+         through face FaceKey(null), and the monotone certificate did not discharge them with a \
+         cell at 2^-40 of its window's area, the depth budget",
+        "a pair the depth budget stopped says so"
+    );
+    assert_eq!(
+        at_depth.payload(),
+        "first=FaceKey(null) second=FaceKey(null) face FaceKey(null) monotone \
+         max_cell_depth=40"
     );
     let node = tagged();
     let across = ClearanceRefusal::Engine {
@@ -284,7 +304,9 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
-        max_bracket_pairs: 4096,
+        stop: BracketBudget::Pairs {
+            max_bracket_pairs: 4096,
+        },
         separation: (5e-9, 0.05),
         near: None,
     };
@@ -301,11 +323,34 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
          second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(budget.name(), "bracket_budget");
+    let deep = EngineRefusal::BracketBudget {
+        predicate: topo::ClearanceRead::SelfGap.erased(),
+        a: k,
+        b: k,
+        stop: BracketBudget::Depth { max_cell_depth: 40 },
+        separation: (5e-9, 0.05),
+        near: None,
+    };
+    assert_eq!(
+        deep.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
+         the edge of topo::ClearanceRead::SelfGap's ambiguity band, still undecided \
+         with a cell at 2^-40 of its window's area, the depth budget"
+    );
+    assert_eq!(
+        deep.payload(),
+        "topo::ClearanceRead::SelfGap max_cell_depth=40 first=FaceKey(null) \
+         second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(deep.name(), "bracket_budget");
     let spent = EngineRefusal::BracketBudget {
         predicate: topo::ClearanceRead::SelfGap.erased(),
         a: k,
         b: k,
-        max_bracket_pairs: 4096,
+        stop: BracketBudget::Pairs {
+            max_bracket_pairs: 4096,
+        },
         separation: (0.0, f64::INFINITY),
         near: Some(Box::new(NearPart {
             shared: SharedCell::Face(k),
@@ -489,6 +534,7 @@ fn a_clearance_over_a_profile_node_says_the_value_carries_no_bodies() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let refusal = refused_selection(
@@ -615,6 +661,7 @@ fn a_face_of_another_output_body_refuses_naming_that_body() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _, row) = fixture::linear(doc, cube, [1.0, 0.0, 0.0], 3.0, 2);

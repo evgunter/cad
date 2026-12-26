@@ -68,6 +68,7 @@ fn profile_and_extrude() -> (TDoc, RecipeNodeId, RecipeNodeId) {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance,
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -96,6 +97,7 @@ fn expr_path_survives_edits_to_other_expressions() {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance: len(0.001),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -205,6 +207,7 @@ fn dangling_ref_rejected() {
                 node: Box::new(Node::Extrude {
                     profile: ghost.into(),
                     distance: len(0.01),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -233,6 +236,7 @@ fn self_reference_cannot_forge_the_next_id() {
                 node: Box::new(Node::Extrude {
                     profile: guessed.into(),
                     distance: len(0.01),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -284,7 +288,8 @@ fn structural_and_continuous_edit_arms_are_disjoint() {
     assert_eq!(
         err,
         EditError::NotStructuralSlot {
-            slot: SlotId::Distance
+            slot: SlotId::Distance,
+            read: profile::ReadAs::Loops
         }
     );
     // Slot dimension is enforced on SetParam.
@@ -305,6 +310,7 @@ fn structural_and_continuous_edit_arms_are_disjoint() {
             slot: SlotId::Distance,
             expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
             found: Dimension::Scalar,
+            read: profile::ReadAs::Loops
         }
     );
 }
@@ -356,7 +362,13 @@ fn a_refusal_at_the_last_position_says_it() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert_eq!(err, EditError::NotStructuralSlot { slot });
+    assert_eq!(
+        err,
+        EditError::NotStructuralSlot {
+            slot,
+            read: profile::ReadAs::Loops
+        }
+    );
     let last = u128::try_from(usize::MAX).unwrap() + 1;
     let said = err.to_string();
     assert!(said.contains(&format!("member {last}")), "{said}");

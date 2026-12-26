@@ -10,8 +10,8 @@
 use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Speaker, StableName, apply,
+    LoopEntry, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, Speaker, StableName, apply,
 };
 use geom_core::{Notation, Tol};
 
@@ -44,7 +44,7 @@ fn mm(x: f64) -> Formula {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
     for p in &points[1..] {
         steps.push(ProgramStep::LineTo(ProgramTarget::Point([
             mm(p[0]),
@@ -78,7 +78,7 @@ struct Solid {
     edges: Vec<StableName>,
 }
 
-fn solid(tag: &str, loops: Vec<LoopProgram<Formula>>, height: f64) -> Solid {
+fn solid(tag: &str, loops: Vec<LoopEntry<Formula>>, height: f64) -> Solid {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
         Node::Profile(ProfileProgram {
@@ -92,6 +92,7 @@ fn solid(tag: &str, loops: Vec<LoopProgram<Formula>>, height: f64) -> Solid {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), target);
@@ -370,7 +371,11 @@ fn a_range_builds_down_to_a_quarter_on_featured_ring_free_bodies() {
     let mut t = Tally::default();
     for (tag, points) in featured() {
         for height in [3.0, 10.0, 100.0] {
-            let s = solid(&format!("r4-{tag}-{height}"), vec![chain(&points)], height);
+            let s = solid(
+                &format!("r4-{tag}-{height}"),
+                vec![chain(&points).into()],
+                height,
+            );
             sweep(&format!("{tag}/{height}"), &s, &singles(&s), false, &mut t);
         }
     }
@@ -383,7 +388,7 @@ fn a_range_builds_down_to_a_quarter_on_featured_ring_free_bodies() {
 fn a_range_builds_down_to_a_quarter_on_edge_sets_of_featured_bodies() {
     let mut t = Tally::default();
     for (tag, points) in featured() {
-        let s = solid(&format!("r4-sets-{tag}"), vec![chain(&points)], 10.0);
+        let s = solid(&format!("r4-sets-{tag}"), vec![chain(&points).into()], 10.0);
         sweep(&format!("sets-{tag}"), &s, &sets(&s, 3), false, &mut t);
     }
     t.hold("featured sets");
@@ -434,7 +439,7 @@ fn a_range_builds_down_to_a_quarter_on_the_delta_2_bodies() {
         ),
     ];
     for (tag, profile, height) in bodies {
-        let s = solid(&format!("r4-d2-{tag}"), vec![profile], height);
+        let s = solid(&format!("r4-d2-{tag}"), vec![profile.into()], height);
         sweep(tag, &s, &singles(&s), false, &mut t);
         sweep(&format!("{tag}-sets"), &s, &sets(&s, 2), false, &mut t);
     }
@@ -450,19 +455,25 @@ fn a_range_builds_down_to_a_quarter_beside_a_neighbouring_blend() {
     let mut t = Tally::default();
     let mut bodies = 0;
     let bases = [
-        ("plate", solid("r4-nb-plate", vec![rect(80.0, 50.0)], 20.0)),
+        (
+            "plate",
+            solid("r4-nb-plate", vec![rect(80.0, 50.0).into()], 20.0),
+        ),
         (
             "L",
             solid(
                 "r4-nb-L",
-                vec![chain(&[
-                    [0.0, 0.0],
-                    [80.0, 0.0],
-                    [80.0, 20.0],
-                    [30.0, 20.0],
-                    [30.0, 60.0],
-                    [0.0, 60.0],
-                ])],
+                vec![
+                    chain(&[
+                        [0.0, 0.0],
+                        [80.0, 0.0],
+                        [80.0, 20.0],
+                        [30.0, 20.0],
+                        [30.0, 60.0],
+                        [0.0, 60.0],
+                    ])
+                    .into(),
+                ],
                 40.0,
             ),
         ),
@@ -494,16 +505,19 @@ fn a_range_builds_down_to_a_quarter_beside_a_neighbouring_blend() {
 #[test]
 fn a_stated_size_holds_on_cylinders() {
     let mut t = Tally::default();
-    let s = solid("r4-cyl", vec![circle(0.0, 0.0, 20.0)], 30.0);
+    let s = solid("r4-cyl", vec![circle(0.0, 0.0, 20.0).into()], 30.0);
     sweep("cyl", &s, &singles(&s), false, &mut t);
     let s = solid(
         "r4-cyl4",
-        vec![LoopProgram::CircleSplit {
-            centre: [mm(0.0), mm(0.0)],
-            radius: mm(20.0),
-            n: 4,
-            phase: Formula::angle_in(0.0, quantity::DEG).unwrap(),
-        }],
+        vec![
+            LoopProgram::CircleSplit {
+                centre: [mm(0.0), mm(0.0)],
+                radius: mm(20.0),
+                n: 4,
+                phase: Formula::angle_in(0.0, quantity::DEG).unwrap(),
+            }
+            .into(),
+        ],
         30.0,
     );
     sweep("cyl4", &s, &singles(&s), false, &mut t);
@@ -534,8 +548,8 @@ fn a_point_builds_as_told_on_ringed_bodies() {
         ("two", vec![[12.0, 12.0, 4.0], [60.0, 30.0, 8.0]]),
     ] {
         for height in [10.0, 100.0] {
-            let mut loops = vec![rect(80.0, 50.0)];
-            loops.extend(holes.iter().map(|h| circle(h[0], h[1], h[2])));
+            let mut loops = vec![rect(80.0, 50.0).into()];
+            loops.extend(holes.iter().map(|h| circle(h[0], h[1], h[2]).into()));
             let s = solid(&format!("r4-ring-{tag}-{height}"), loops, height);
             sweep(
                 &format!("ring-{tag}/{height}"),
@@ -556,8 +570,9 @@ fn a_point_builds_as_told_on_ringed_bodies() {
                 [30.0, 20.0],
                 [30.0, 60.0],
                 [0.0, 60.0],
-            ]),
-            circle(15.0, 40.0, 5.0),
+            ])
+            .into(),
+            circle(15.0, 40.0, 5.0).into(),
         ],
         40.0,
     );
@@ -573,7 +588,7 @@ fn a_point_builds_as_told_on_ringed_bodies() {
 fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
     let s = solid(
         "r4-point-figures",
-        vec![rect(80.0, 50.0), circle(12.0, 12.0, 4.0)],
+        vec![rect(80.0, 50.0).into(), circle(12.0, 12.0, 4.0).into()],
         100.0,
     );
     let mut seen = 0;
@@ -658,8 +673,11 @@ fn a_refusals_search_blends_at_most_the_stated_number_of_edges() {
     let mut searched_any = 0;
     let mut broken = Vec::new();
     for (tag, loops) in [
-        ("plain", vec![rect(80.0, 50.0)]),
-        ("corner", vec![rect(80.0, 50.0), circle(12.0, 12.0, 4.0)]),
+        ("plain", vec![rect(80.0, 50.0).into()]),
+        (
+            "corner",
+            vec![rect(80.0, 50.0).into(), circle(12.0, 12.0, 4.0).into()],
+        ),
     ] {
         let s = solid(&format!("r4-tries-{tag}"), loops, 100.0);
         let mut requests = singles(&s);
@@ -705,7 +723,7 @@ fn a_refusals_search_blends_at_most_the_stated_number_of_edges() {
 /// still build.
 #[test]
 fn a_range_builds_down_to_a_quarter_on_a_hollow_body() {
-    let base = solid("r4-hollow", vec![rect(80.0, 50.0)], 30.0);
+    let base = solid("r4-hollow", vec![rect(80.0, 50.0).into()], 30.0);
     let faces = editor_core::all_faces(&eval(&base.doc), base.target);
     let mut t = Tally::default();
     let mut bodies = 0;
@@ -747,7 +765,7 @@ fn the_point_told_on_a_saws_tooth_builds() {
         .find(|f| f.0 == "saw")
         .expect("the saw")
         .1;
-    let s = solid("r4-saw-100", vec![chain(&points)], 100.0);
+    let s = solid("r4-saw-100", vec![chain(&points).into()], 100.0);
     let mut points_told = 0;
     let mut broken = Vec::new();
     for (i, edge) in s.edges.iter().enumerate() {

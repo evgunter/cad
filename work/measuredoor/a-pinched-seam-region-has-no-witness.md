@@ -55,3 +55,25 @@ it would read a figure-eight's turning, not its area. Splitting the
 cycle at its repeated vertex into simple loops would let the census
 read it, but no body reaches the branch for a row to pin that, so the
 row stays open as it is.
+
+## A face's own loop can be pinched, and a wrap tip does not pinch one (2026-12-25)
+
+An instrument in `read_seam_regions` logged every sphere region that the
+fast sets of `topo`, `sweep`, `editor-core` and `step-import` read.
+
+- **Four are pinched, so a body does reach the branch.** All are in
+  `the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds`
+  (`crates/sweep/tests/a_plane_through_a_pole_cuts_a_cap.rs`), which cuts
+  a hemisphere by a plane through its pole that touches its rim. The
+  region is one face of one loop, and that loop passes a vertex twice. So
+  "Why no witness" above holds for a second face that meets the region at a
+  vertex, and misses a face that meets itself there. By that file's account
+  the rest of the cut refuses its measure for a zero-angle corner; whether a
+  sound body can have such a face is not shown.
+- **A wrap tip pinches nothing**: 10,344 regions held one, and none of them
+  was pinched. Both halves of a wrap edge lie in one face, so
+  `surface_boundary::boundary_cycles` never takes them for the boundary, and
+  passes the vertex where the edge leaves it once.
+
+No row pins the branch yet: the four are of one member, so no census reads
+them, and a mutant that ignores `pinched` has not been run on them.

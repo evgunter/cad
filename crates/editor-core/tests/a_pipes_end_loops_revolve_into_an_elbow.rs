@@ -45,7 +45,7 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
     let (doc, ring) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![circle(1.0), circle(0.6)],
+            loops: vec![circle(1.0).into(), circle(0.6).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -55,6 +55,7 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
         Node::Extrude {
             profile: ring.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -66,7 +67,7 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
         &doc,
         BodyRead::plain(Operand::output(pipe, 0)),
         cap,
-        vec![circle(1.0), circle(0.6)],
+        vec![circle(1.0).into(), circle(0.6).into()],
         OnFace::nearest(),
         &opts,
         &cancel,

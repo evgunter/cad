@@ -68,12 +68,12 @@ use geom::Surface;
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
-use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey};
 
-use super::end_face::{CapSliver, CutRims, EndCut, cut_off, end_rims, fold_sliver};
+use super::end_face::{CapSliver, CutRims, EndCut, SpineAt, cut_off, end_rims, fold_sliver};
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
-use crate::blend::band_end::EndSection;
+use crate::blend::band_end::CutOffs;
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
@@ -112,7 +112,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         body: &Body<T>,
         link: AdmittedOpen<'a, T>,
         opens: &[AdmittedOpen<'_, T>],
-        end_faces: &[(VertexKey, EndSection<T>)],
+        end_faces: &CutOffs<T>,
         band: Band,
     ) -> Result<Self, BlendError> {
         let l = link.link();
@@ -166,7 +166,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
             // The battery's classification, read rather than re-made:
             // predicate 6 tagged this end `EndFace` and the verdict
             // carries it.
-            let Some((_, section)) = end_faces.iter().find(|(e, _)| *e == v) else {
+            let Some(section) = end_faces.at(edge, v) else {
                 return Err(disagrees(
                     EntityId::Vertex(v),
                     "a ruled link's end is not among the end faces the verdict classified",
@@ -190,7 +190,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
                 (q_a, q_b),
                 tau,
                 section.clone(),
-                (&l.blend.surface, band),
+                (SpineAt::of_cylinder(&l.blend.surface), band),
             )?);
         }
         let Ok(ends) = <[EndCut<T>; 2]>::try_from(ends) else {

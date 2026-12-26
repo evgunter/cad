@@ -277,7 +277,7 @@ fn certified(
                     selector: geom_brep::CurveSelector::Witness(witness),
                 }
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },

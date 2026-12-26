@@ -18,7 +18,7 @@ use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
-use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
+use crate::{ConeSlope, Frame, Radius, RingTorus, SpindleSheet, Surface};
 
 type P = [f64; 3];
 
@@ -55,7 +55,7 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame,
-                half_angle: HalfAngle::fixture(0.5),
+                slope: ConeSlope::fixture_half_angle(0.5),
             },
         ),
         (
@@ -126,17 +126,18 @@ fn a_spheroids_cover_holds_it_and_says_no_level() {
                         PI * f64::from(j) / 12.0 - FRAC_PI_2,
                     );
                     for e in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
-                        let (lo, hi) = cover.range_along(site, e);
-                        let at = (p - site).dot(e);
+                        let (lo, hi) = cover.range_along(Point3::origin(), e);
+                        let at = (p - Point3::origin()).dot(e);
                         assert!(lo - rounding() <= at && at <= hi + rounding(), "{p:?}");
                     }
                     let d = (p - site).norm();
                     assert!(near - rounding() <= d && d <= far + rounding(), "{p:?}");
                 }
             }
-            let (lo, hi) = cover.range_along(frame.origin(), frame.axis());
-            assert!((hi - c).abs() < rounding() && (lo + c).abs() < rounding());
-            let (lo, hi) = cover.range_along(frame.origin(), frame.u_ref());
+            let centre = (frame.origin() - Point3::origin()).dot(frame.axis());
+            let (lo, hi) = cover.range_along(Point3::origin(), frame.axis());
+            assert!((hi - centre - c).abs() < rounding() && (centre - lo - c).abs() < rounding());
+            let (lo, hi) = cover.range_along(Point3::origin(), frame.u_ref());
             assert!((hi - lo - 2.0 * a).abs() < rounding());
         }
     }

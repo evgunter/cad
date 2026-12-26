@@ -85,14 +85,14 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let to = |x, y| ProgramTarget::Point(len2([x, y]));
     let meridian = if cone {
         vec![
-            ProgramStep::At(len2([0.0, 1.5])),
+            ProgramStep::Start(len2([0.0, 1.5])),
             ProgramStep::LineTo(to(0.75, 0.0)),
             ProgramStep::LineTo(to(0.0, 0.0)),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]
     } else {
         vec![
-            ProgramStep::At(len2([0.0, -1.25])),
+            ProgramStep::Start(len2([0.0, -1.25])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(0.0, 1.25),
                 b: scl(1.0),
@@ -104,7 +104,8 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(4.0, 4.0), (5.0, 4.0), (5.0, 5.0), (4.0, 5.0)])
-                .expect("finite block corners"),
+                .expect("finite block corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -112,6 +113,7 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let block = r.insert(Node::Extrude {
         profile: block_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let placed = placed_in(
         &mut r,
@@ -335,11 +337,13 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 [len(1.0), len(0.0)],
                 [len(1.0), len(1.0)],
                 [len(0.0), len(1.0)],
-            ]),
+            ])
+            .into(),
             LoopProgram::Circle {
                 centre: [len(0.5), len(0.625)],
                 radius: len(0.125),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -347,6 +351,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // A taker, as the plate has: a body no node takes is finished off
     // the node's log at `f64` and never at a leaf, so its mass
@@ -355,7 +360,8 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let tab_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
-                .expect("finite tab corners"),
+                .expect("finite tab corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -363,6 +369,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let tab = r.insert(Node::Extrude {
         profile: tab_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let placed = r.against(
         block,

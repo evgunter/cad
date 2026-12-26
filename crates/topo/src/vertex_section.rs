@@ -46,7 +46,7 @@ use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
 use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
-use crate::star::{Bound, Corner, Datum, Orbit, Star, StarFault};
+use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
@@ -484,14 +484,20 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .corner(body, i, tips, band)
                     .map_err(VertexRefusal::Star)?;
-                let pieces = sectors.len();
                 bounds.push(orbit.edges[(i + 1) % n]);
-                sectors.push(sectors[pieces - 1]);
+                sectors.push(sectors[sectors.len() - 1]);
                 let mut corner = Star {
                     vertex,
                     bounds,
                     sectors,
                 };
+                crate::star::place(
+                    &mut [(body, &mut corner)],
+                    Around::plane(plane.normal.get()),
+                    band,
+                );
+                // The corner's own pieces, all but the edge after it.
+                let pieces = corner.sectors.len() - 1;
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
@@ -558,7 +564,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },

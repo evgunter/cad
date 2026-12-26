@@ -32,11 +32,10 @@ Whether the parameter earns its spread once a second bound-carrying site wants a
   (`crates/topo/src/spline_trim.rs:133-160`), each "a `T` or a bound"
   with its own `decide`. The fix pass grew the second. A third mixed
   site is the trigger to give the pair one home.
-- `replace_face::bound_within_eps`
-  (`crates/topo/src/replace_face.rs:4236-4249`) copies
-  `gap_within_eps`'s body and restates `ladder::decided`'s non-finite
-  rule by hand, because `decided` takes `Margin<T>` and reads
-  `.value()`. One rule in two places; they agree while ε is finite.
+- `replace_face::bound_within_eps` is gone. `within_eps_along` still
+  restates `ladder::decided`'s non-finite rule by hand, since `decided`
+  takes `Margin<T>` and reads `.value()`. One rule in two places; they
+  agree while ε is finite.
 - `Margin<f64, Allowance>::at_f64`
   (`crates/geom-core/src/predicate.rs:1004-1008`) is `pub` with only
   test callers.

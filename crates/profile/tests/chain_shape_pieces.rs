@@ -21,7 +21,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "far end",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 fillet(0.5),
                 up,
@@ -34,7 +34,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "far end, exact fit",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 fillet(2.0),
                 up,
@@ -48,7 +48,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "rides on",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 fillet(1.0),
                 Step::At(p(10.0, 10.0)),
@@ -63,7 +63,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "line_to arrival",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 fillet(1.0),
                 Step::At(p(10.0, 5.0)),
@@ -77,7 +77,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "two fillets",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 fillet(1.0),
                 Step::At(p(10.0, 5.0)),
@@ -94,7 +94,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "two fillets, the second's run in zero",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 fillet(0.5),
                 Step::At(p(2.0, 1.0)),
@@ -110,7 +110,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "arc onto",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 east,
                 Step::Line(5.0),
                 Step::ArcOnto(Target::Point(p(10.0, 3.0))),
@@ -124,7 +124,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "fused arrival, exact fit",
             vec![
-                Step::At(p(0.0, 2.0)),
+                Step::Start(p(0.0, 2.0)),
                 lt(0.0, 0.0),
                 Step::Toward { dx: 2.0, dy: 0.0 },
                 Step::FilletArc {
@@ -141,11 +141,12 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "arc leg, fillet",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::ArcTo(ArcData::Bulge {
                     target: Target::Point(p(10.0, 0.0)),
                     b: 0.2,
                 }),
+                Step::Tangent,
                 fillet(1.0),
                 up,
                 Step::FarEndTo(p(12.0, 10.0)),
@@ -157,10 +158,11 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "seam",
             vec![
-                Step::At(p(4.0, 0.0)),
+                Step::Start(p(4.0, 0.0)),
                 lt(10.0, 0.0),
                 lt(10.0, 10.0),
                 lt(5.0, 5.0),
+                Step::Tangent,
                 fillet(1.0),
                 Step::CloseTo,
             ],
@@ -168,9 +170,10 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "continue",
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 lt(10.0, 0.0),
-                Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                Step::Tangent,
+                Step::LineTo(Target::Point(p(20.0, 0.0))),
                 lt(20.0, 10.0),
                 Step::LineTo(Target::Start),
             ],
@@ -245,52 +248,53 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
         trails: false,
     };
     let seam: Vec<Step<f64>> = vec![
-        Step::At(p(4.0, 0.0)),
+        Step::Start(p(4.0, 0.0)),
         lt(10.0, 0.0),
         lt(10.0, 10.0),
         lt(5.0, 5.0),
+        Step::Tangent,
         Step::Fillet { radius: 1.0 },
         Step::CloseTo,
     ];
     let forms: Vec<_> = seam.iter().map(Step::form).collect();
     let shape = chain_shape(&forms).expect("the seam chain walks");
-    let (first, run_in, arc) = (piece(1, R::Leg), piece(4, R::RunIn), piece(4, R::Arc));
+    let (first, run_in, arc) = (piece(1, R::Leg), piece(5, R::RunIn), piece(5, R::Arc));
     assert_eq!(
-        shape.schedule.step(5),
+        shape.schedule.step(6),
         [
-            item(Settles::Fill(run_in), &[4, 5]),
+            item(Settles::Fill(run_in), &[4, 5, 6]),
             item(
                 Settles::Joint {
                     at: run_in,
                     continues: true
                 },
-                &[4, 5]
+                &[4, 5, 6]
             ),
-            item(Settles::Fill(arc), &[4, 5]),
+            item(Settles::Fill(arc), &[4, 5, 6]),
             item(
                 Settles::Joint {
                     at: arc,
                     continues: false
                 },
-                &[4, 5]
+                &[4, 5, 6]
             ),
             item(
                 Settles::Joint {
                     at: first,
                     continues: false
                 },
-                &[0, 1, 4, 5]
+                &[0, 1, 4, 5, 6]
             ),
-            item(Settles::Retrim(first), &[0, 1, 4, 5]),
+            item(Settles::Retrim(first), &[0, 1, 4, 5, 6]),
         ],
         "the close's schedule"
     );
     assert!(
-        shape.schedule.step(4).is_empty(),
+        shape.schedule.step(5).is_empty(),
         "the fillet fills nothing"
     );
     let onto: Vec<Step<f64>> = vec![
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Line(5.0),
         Step::ArcOnto(Target::Point(p(10.0, 3.0))),
@@ -313,7 +317,7 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
         "the director fills the arc_onto's leg"
     );
     let bound: Vec<Step<f64>> = vec![
-        Step::At(p(0.0, 0.0)),
+        Step::Start(p(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Fillet { radius: 1.0 },
         Step::At(p(5.0, 5.0)),

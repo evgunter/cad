@@ -32,6 +32,24 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
     let one = |e| vec![(format!("{kind:?}"), SectionUnbuilt::Carry(e))];
     match kind {
         CarryRefusalKind::Unminted => each("Unminted", NoCarrier::VARIANTS, CarryRefusal::Unminted),
+        CarryRefusalKind::OpenArc => [
+            geom_brep::ConicArcError::SpansUnsettled,
+            geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
+                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+            )),
+            geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
+                geom_core::SplineError::KnotRunsNotIncreasing { index: 2 },
+            )),
+        ]
+        .into_iter()
+        .map(|source| {
+            let conic = geom_brep::OpenConic::Hyperbola;
+            (
+                format!("OpenArc({source:?})"),
+                SectionUnbuilt::Carry(CarryRefusal::OpenArc { conic, source }),
+            )
+        })
+        .collect(),
         CarryRefusalKind::NoLane => one(CarryRefusal::NoLane { scalar: "Interval" }),
         CarryRefusalKind::March => one(CarryRefusal::March(geom_brep::SsiError::InvalidMarchTol {
             value: -1.0,
@@ -85,7 +103,7 @@ fn samples(kind: SectionUnbuiltKind) -> Vec<(String, SectionUnbuilt)> {
         SectionUnbuiltKind::Refused => vec![(
             "Refused".to_owned(),
             SectionUnbuilt::Refused(geom_brep::SectionError::DegenerateOperand {
-                what: "a cone's half-angle is not definitely positive",
+                what: "a net's height is poisoned",
             }),
         )],
         SectionUnbuiltKind::Carry => CarryRefusalKind::iter().flat_map(carried).collect(),
@@ -209,12 +227,12 @@ const ADMITTED: &[Admission<'static>] = &[
     Admission {
         row: "March",
         span: "ssi:",
-        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
     },
     Admission {
         row: "SideRow",
         span: "ssi:",
-        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
     },
 ];
 
