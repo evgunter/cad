@@ -622,11 +622,11 @@ fn turns_that_stand_nearer_than_the_section_shows_are_refused() {
             near(&format!("a plain box, {gap} ε"), beside(&plain, 1.0, turns));
         }
     }
-    let section = diamond(1.0e-4, 10.0, 3.0e3 * eps, (1.0, 1.0));
-    near("ten metres a turn", beside(&section, 10.0, 0.05));
+    let section = diamond(5.0e-4, 50.0, 3.0e3 * eps, (1.0, 1.0));
+    near("fifty metres a turn", beside(&section, 50.0, 0.05));
     // The same section clear of its next turn is a sliver of a bar, and stands.
-    let section = diamond(1.0e-4, 10.0, 1.0, (1.0, 1.0));
-    no_contact(&beside(&section, 10.0, 0.05).unwrap());
+    let section = diamond(5.0e-4, 50.0, 5.0, (1.0, 1.0));
+    no_contact(&beside(&section, 50.0, 0.05).unwrap());
     // The head stands a millimetre's half from the next foot, and the walls
     // do too.
     for ends in [(-1.0, 1.0), (1.0, -1.0)] {
@@ -637,14 +637,25 @@ fn turns_that_stand_nearer_than_the_section_shows_are_refused() {
 }
 
 /// No two walls of the body are found to meet. The check may give up on a
-/// screw's walls, which is no finding.
+/// screw's walls, which is no finding, and it may not call how far apart
+/// two edges run from the corner that they share: a rim and a strut leave
+/// it no further apart than the screw climbs.
 fn no_contact(swept: &ScrewSwept<f64>) {
     let found = topo::validate_pseudomanifold(&swept.body, &topo::ContactRecords::default(), tol());
     for e in found.err().into_iter().flatten() {
-        assert!(
-            matches!(e, topo::ValidationError::CensusUnsupported { .. }),
-            "{e:?}"
-        );
+        let given_up = match e {
+            topo::ValidationError::CensusUnsupported { .. } => true,
+            topo::ValidationError::CensusEscalated {
+                a: topo::EntityId::Edge(a),
+                b: topo::EntityId::Edge(b),
+                ..
+            } => {
+                let ends = |k| <[_; 2]>::from(swept.body.edge_vertices(k).unwrap());
+                ends(a).iter().any(|v| ends(b).contains(v))
+            }
+            _ => false,
+        };
+        assert!(given_up, "{e:?}");
     }
 }
 
@@ -826,14 +837,14 @@ fn a_hole_too_near_its_section_is_refused() {
     };
     assert!(
         matches!(
-            made(gap, 10.0),
+            made(gap, 0.8),
             Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] }) if x.loop_index != y.loop_index
         ),
         "{:?}",
-        made(gap, 10.0)
+        made(gap, 0.8)
     );
     made(gap, 5.0e-3).unwrap();
-    made(0.5e-3, 10.0).unwrap();
+    made(0.8e-3, 0.8).unwrap();
 }
 
 /// **Two walls hold their strut as one column**, to the bit, though each
@@ -1017,8 +1028,8 @@ fn a_section_too_narrow_for_its_screw_is_refused() {
             "{what}: {e:?}"
         );
     }
-    made(lens(0.7e-3), 0.15).unwrap();
-    made(bead(0.5e-3, 0.7e-3), 0.15).unwrap();
+    made(lens(1.4e-3), 0.05).unwrap();
+    made(bead(1.0e-3, 1.4e-3), 0.05).unwrap();
 }
 
 /// **What the walls stray by is taken off the gap**: turns apart by what

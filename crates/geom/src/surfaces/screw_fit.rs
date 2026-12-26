@@ -2286,8 +2286,9 @@ mod tests {
         )
         .expect_err("a wide climb");
 
+        // Numbers this far out are spaced wider than ε.
         let away = Frame::new(
-            Point3::new(1.0e9, 0.0, 0.0),
+            Point3::new(1.0e18 * tol().eps(), 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
