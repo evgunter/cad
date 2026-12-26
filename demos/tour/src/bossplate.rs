@@ -60,6 +60,7 @@ fn boss<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     // pins the count. `circle` authors no seam at all (its private
     // lowering is the conventional two-semicircle split), so the split
     // count has to be said out loud; `circle_split` is the door that
+    // says it.
     let rim = circle_split(p2(2.0, 2.0), S::from_f64(0.5), 3, S::from_f64(0.0), tol)
         .expect("the three-arc rim authors");
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, 0.4));

@@ -383,9 +383,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // 2026-08-30): `diechamfer` carries the chamfer verb on the
         // sheet, on a better part and at the SAME setback as
         // `diefillet`'s radius, so the two panels compare verbs. This
-        // scene's content is not its silhouette but the three
-        // FRICTIONS its note records about the plain-body seat, and a
-        // friction is narration. Standalone render, probe/corpus roles
+        // scene's content is not its silhouette but the friction its
+        // note records about the plain-body seat, and a friction is
+        // narration. Standalone render, probe/corpus roles
         // and the whole note are untouched.
         off_sheet(stop(
             "spacer",

@@ -8,8 +8,7 @@
 //! plane extruded +z, a "T" on the yz plane extruded +x, a "C" on the
 //! zx plane extruded +y. Every face is a plane and every edge a line,
 //! so the operand gate (`reduce::gate_operand_pairs`) passes and no
-//! curved geometry goes near a boolean (round letterforms are the M5
-//! upgrade).
+//! curved geometry goes near a boolean.
 //!
 //! The letters meet where a person drawing them would make them meet:
 //! the T's stem spans exactly the H's bar band (y ∈ [1.25, 1.75]), and

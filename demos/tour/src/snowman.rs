@@ -216,10 +216,10 @@ pub fn assert_volume(what: &str, body: &Body<f64>, expected: f64, tol: Tol) -> f
 /// faces, then `rim_of` on each, which hands back the whole rim for an
 /// arc on two surfaces and refuses a seam meridian `CoSurface`.
 ///
-/// The census is pinned because the filed finding quotes it: the
-/// description names the waist's two arcs and four co-surface
-/// meridians, two per ball.
-fn waist(body: &Body<f64>) -> Vec<EdgeKey> {
+/// Returns the rim and how many seam meridians the description named
+/// beside it: the waist is one closed edge, and each ball's one sphere
+/// face has one seam.
+fn waist(body: &Body<f64>) -> (Vec<EdgeKey>, usize) {
     let spheres = SurfaceKindSet::just(SurfaceKind::Sphere);
     let named: Vec<EdgeKey> = query::all_edges(body)
         .into_iter()
@@ -246,7 +246,7 @@ fn waist(body: &Body<f64>) -> Vec<EdgeKey> {
         (3, 1, 2),
         "(Sphere, Sphere) names the waist rim and two co-surface meridians, one per ball"
     );
-    rim
+    (rim, meridians)
 }
 
 /// The cell's bodies sit side by side along `x`.
@@ -284,7 +284,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     .into_iter()
     .fold(0.0, f64::max);
 
-    let rim = waist(&snowman.body);
+    let (rim, meridians) = waist(&snowman.body);
     let rolled = fillet_edges(&snowman.body, &rim, ROLL, tol)
         .unwrap_or_else(|e| panic!("the snowman's waist fillets: {e:?}"));
     let dv = band_delta_v();
@@ -329,7 +329,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     }
     println!(
         "   [snowman] the waist: {} arc(s) named by (Sphere, Sphere) and kept by rim_of, \
-         4 seam meridians refused CoSurface; {} band face(s), spine at y = \
+         {meridians} seam meridian(s) refused CoSurface; {} band face(s), spine at y = \
          {y:.6}, ρ = {rho:.6}; ΔV = {dv:.6e} m³; worst relative volume residual \
          {worst:.1e}",
         rim.len(),
@@ -352,9 +352,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              radical plane at y = {x:.6}; every volume meets the spherical-cap closed form, \
              and the rolled waist's meets it plus the band's Pappus ΔV = {dv:.4e} m³. The \
              band is a torus on BlendArm::SphereSphereTorus, its spine at {R1} + r and \
-             {R2} + r from the two centres. A head moved off the axis in the seam plane \
-             builds too, tilted section and all, and so does one spun about the axis; one \
-             moved out of the seam plane still stops at its tilted section's ring",
+             {R2} + r from the two centres. A head moved off the axis, in the \
+             seam plane or out of it, builds too, tilted section and all, and so does one \
+             spun about the axis",
             x = waist_height()
         )),
         view: View {

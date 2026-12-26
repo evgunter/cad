@@ -63,26 +63,13 @@
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
-//! 1. **The ring KEEPS its document, and this scene proves it rather
-//!    than assuming it.** The obvious guess — that a hole cannot reach
-//!    `Node::Revolve`, the way a chamfer cannot reach any node at all
-//!    (`diechamfer` finding 1) — is FALSE, and it is false in a way
-//!    only execution settles: `ProfileProgram::loops` is a list read
-//!    outer-then-holes, `LoopProgram::Circle` is a loop form, and the
-//!    revolve wires the holed profile through and names the cavity
-//!    shells. So [`through_the_document`] builds this same ring as a
-//!    two-node recipe and the scene ASSERTS the two doors agree —
-//!    same shell count, same census, same volume. The rendered body
-//!    comes off the plain sweep door because that is where the tour's
-//!    other revolves are authored and where the verb lives; the
-//!    document path is not a workaround for anything.
-//!
-//!    What this leaves standing is `diechamfer`'s finding on its own
-//!    scene: the kernel verb takes arena KEYS, so a document's own
-//!    selection cannot be handed to it, and THAT die has no document
-//!    because the scene calls the verb directly. The two verbs are not
-//!    in the same position, and saying they were would have been a
-//!    finding invented from symmetry.
+//! 1. **The ring is the same ring through the document.** A profile's
+//!    loops are a list read outer-then-holes, and `Node::Revolve`
+//!    wires the holed profile through and names the cavity shells. So
+//!    [`through_the_document`] builds it as a two-node recipe and the
+//!    scene asserts that the two doors agree: same shell count, same
+//!    census, same volume. The rendered body comes off the plain sweep
+//!    door, where the tour's other revolves are authored.
 //! 2. **The cavity's props door is [`pncad::topo::classify_shells`]**
 //!    (this finding used to record its absence; the checks unit built
 //!    it). A consumer wanting the bore's own volume or area (a coolant

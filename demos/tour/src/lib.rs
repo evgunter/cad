@@ -583,8 +583,7 @@ fn run_body(
     // on the plain geometric gate (on contact-free bodies the two
     // agree). The measurement continues the finish's own certificate
     // (`AtRestBody::measure`), so a body is measured by the gate it
-    // passed and not a second time after it
-    // (`work/perf/gate-then-measure-pays-two-quadratures.md`).
+    // passed and not a second time after it.
     //
     // The at-rest arm TOLERATES a 3′ refusal: the scene asserts the
     // verdict at the assembly door, so the tour narrates it and carries
