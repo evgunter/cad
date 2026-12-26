@@ -37,4 +37,15 @@ faces. What is owed for each:
 The planes' own reading (`census/in_plane.rs`) keeps the sweep's pad too: its
 argument needs each pad to be wider than 2ε.
 
-**Done** when each kind has its own error at that site.
+**A reader that keeps the sweep's boxes, and why.** `SolidSeparation` holds two
+boxes a face: its own, which certifies, and the sweep's. The second is for the
+cut. `SolidPairs::within` (`boolean/solid_pairs.rs`) asks whether what two
+solids and a reach share is thicker than what padding alone makes, `sheet`, which
+is twice `sweep_pad` and a band's zero. All three boxes must carry that pad. A
+narrower box against the same `sheet` would read an overlap up to the difference
+as a sheet of no thickness. It is no test of whether two things are apart by a
+distance less an error, so it asks for no derived error; what it needs is one pad
+stated once for the box and the sheet.
+
+**Done** when each kind has its own error at that site, and `within`'s boxes and
+its `sheet` read one pad.
