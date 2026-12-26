@@ -65,7 +65,12 @@ fn scene() -> (
         editor_core::BodyRead::plain(Operand::from(copy)),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let mate = Mate {
@@ -186,7 +191,7 @@ fn the_door_refuses_what_an_insert_refuses() {
         Operand::from(boss),
         vec![fixture::fname(
             boss,
-            editor_core::test_support::cap_role(&doc, boss, CapEnd::End),
+            editor_core::test_support::cap_role(&doc, boss, CapEnd::End, geom_core::Tol::witness()),
         )],
     );
     let (doc, _) = fixture::mated(

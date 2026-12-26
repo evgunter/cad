@@ -84,7 +84,10 @@ fn block(w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
 }
 
 fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
-    fname(node, editor_core::test_support::cap_role(doc, node, end))
+    fname(
+        node,
+        editor_core::test_support::cap_role(doc, node, end, geom_core::Tol::witness()),
+    )
 }
 
 /// A disc of radius `r` about the profile's origin.

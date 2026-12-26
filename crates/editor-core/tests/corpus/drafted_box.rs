@@ -42,7 +42,7 @@ pub fn document() -> CorpusDoc {
             Operand::output(block, 0),
             vec![fname(
                 block,
-                editor_core::test_support::cap_role(&r.doc, block, end),
+                editor_core::test_support::cap_role(&r.doc, block, end, geom_core::Tol::witness()),
             )],
         ))
     };

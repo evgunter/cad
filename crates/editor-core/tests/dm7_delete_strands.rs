@@ -151,7 +151,7 @@ fn every_payload_kind_that_carries_a_name_reports_its_strand() {
     let f2 = fname(victim, wall(&doc, victim, 2));
     let f4 = fname(
         victim,
-        editor_core::test_support::cap_role(&doc, victim, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, victim, CapEnd::Start, geom_core::Tol::witness()),
     );
     let e0 = crate::fixture::end_rim(&doc, victim, 0);
     let e1 = crate::fixture::end_rim(&doc, victim, 1);

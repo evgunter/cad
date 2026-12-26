@@ -137,7 +137,10 @@ fn cap(
 ) -> SitedRef {
     SitedRef::new(
         copy,
-        fname(of, editor_core::test_support::cap_role(doc, of, end)),
+        fname(
+            of,
+            editor_core::test_support::cap_role(doc, of, end, geom_core::Tol::witness()),
+        ),
     )
 }
 
@@ -414,7 +417,7 @@ fn resting(rest: Rest) -> (ProfileDoc, SitedRef, SitedRef) {
     };
     let top = fname(
         block,
-        editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End, geom_core::Tol::witness()),
     );
     (doc, SitedRef::new(p, top), SitedRef::new(q, cell))
 }
@@ -1250,7 +1253,12 @@ fn a_gap_over_a_pick_of_the_piece_quiets_its_contact() {
         let piece_var = doc.output(picked, 0).expect("a piece");
         let top = fname(
             picked,
-            editor_core::test_support::cap_role(&doc, picked, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                picked,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         );
         let (doc, measure) = crate::fixture::measure_node(
             &doc,
@@ -1264,7 +1272,12 @@ fn a_gap_over_a_pick_of_the_piece_quiets_its_contact() {
                     Operand::Node(rest),
                     vec![fname(
                         cap,
-                        editor_core::test_support::cap_role(&doc, cap, CapEnd::Start),
+                        editor_core::test_support::cap_role(
+                            &doc,
+                            cap,
+                            CapEnd::Start,
+                            geom_core::Tol::witness(),
+                        ),
                     )],
                 ),
             ],

@@ -297,7 +297,7 @@ fn wall_name(
 fn cap_name(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> editor_core::StableName {
     fixture::fname(
         node,
-        editor_core::test_support::cap_role(doc, node, CapEnd::Start),
+        editor_core::test_support::cap_role(doc, node, CapEnd::Start, geom_core::Tol::witness()),
     )
 }
 

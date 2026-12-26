@@ -928,7 +928,9 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
             PinSeat::Wall => {
                 editor_core::RoleSeg::Lateral(fixture::piece(&r.doc, solid, 0, 0).into())
             }
-            PinSeat::Cap(end) => editor_core::test_support::cap_role(&r.doc, solid, end),
+            PinSeat::Cap(end) => {
+                editor_core::test_support::cap_role(&r.doc, solid, end, geom_core::Tol::witness())
+            }
         };
         SitedRef::new(solid, fixture::fname(solid, role))
     };

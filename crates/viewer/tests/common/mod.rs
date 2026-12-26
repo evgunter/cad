@@ -786,6 +786,7 @@ pub fn cut_across(
                 session.committed_doc(),
                 node,
                 pncad::select::CapEnd::Start,
+                geom_core::Tol::witness(),
             )],
         }],
     );

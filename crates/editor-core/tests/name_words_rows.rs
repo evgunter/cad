@@ -686,7 +686,7 @@ fn a_resolve_row_names_the_slot_that_failed() {
     let (block, split) = block_and_split(&mut r);
     let cap = fixture::fname(
         block,
-        editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+        editor_core::test_support::cap_role(&r.doc, block, CapEnd::End, geom_core::Tol::witness()),
     );
     let measured = r.measure(
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],
@@ -814,7 +814,12 @@ fn a_resolve_row_names_a_payload_slot_above_zero() {
             vec![
                 fixture::fname(
                     block,
-                    editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+                    editor_core::test_support::cap_role(
+                        &r.doc,
+                        block,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
                 ),
                 unheld(&r, block, EntityKind::Face),
             ],

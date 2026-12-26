@@ -156,7 +156,12 @@ fn top(doc: &editor_core::ProfileDoc, body: RecipeNodeId, on: RecipeNodeId) -> F
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![editor_core::test_support::cap_role(doc, body, CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: on,
         body: 0,
@@ -1580,7 +1585,12 @@ fn top_name(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![editor_core::test_support::cap_role(doc, body, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -1939,6 +1949,7 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
             session.committed_doc(),
             body,
             CapEnd::Start,
+            geom_core::Tol::witness(),
         )],
     };
     let top = top_name(session.committed_doc(), body);

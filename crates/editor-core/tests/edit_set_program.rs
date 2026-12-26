@@ -207,7 +207,12 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
                 at,
                 fname(
                     at,
-                    editor_core::test_support::cap_role(&doc, at, CapEnd::Start),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        at,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
                 ),
             ),
         ],

@@ -215,7 +215,12 @@ fn crossing_slots_recipe_document_evaluates_and_resolves() {
             read: fixture::out(&doc, b1),
             of: fname(
                 b1_block,
-                editor_core::test_support::cap_role(&doc, b1_block, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    b1_block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             )
             .into(),
         },

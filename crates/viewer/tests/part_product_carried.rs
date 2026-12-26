@@ -469,7 +469,12 @@ fn in_part(
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![editor_core::test_support::cap_role(doc, body, cap)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                cap,
+                geom_core::Tol::witness(),
+            )],
         },
     }
 }

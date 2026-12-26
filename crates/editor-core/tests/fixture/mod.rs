@@ -265,7 +265,12 @@ pub fn floor(
     );
     let top = fname(
         slab,
-        editor_core::test_support::cap_role(&doc, slab, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            slab,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let plane = plane(editor_core::Operand::select(
         editor_core::Operand::output(outer, 0),
@@ -290,7 +295,12 @@ pub fn start_cap_at(
                 extrude,
                 vec![fname(
                     extrude,
-                    editor_core::test_support::cap_role(doc, extrude, CapEnd::Start),
+                    editor_core::test_support::cap_role(
+                        doc,
+                        extrude,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
                 )],
             ))),
         }))
@@ -2589,7 +2599,12 @@ impl Recorder {
         });
         // The copy slid `param` along the cube's own x: a plane mate of
         // its start cap to the cube's, the slide a value.
-        let start = editor_core::test_support::cap_role(&self.doc, cube, CapEnd::Start);
+        let start = editor_core::test_support::cap_role(
+            &self.doc,
+            cube,
+            CapEnd::Start,
+            geom_core::Tol::witness(),
+        );
         let cap = || {
             plane(editor_core::Operand::select(
                 cube,
@@ -3373,7 +3388,10 @@ pub fn cap_ref(
 ) -> editor_core::SitedRef {
     editor_core::SitedRef::new(
         node,
-        fname(node, editor_core::test_support::cap_role(doc, node, end)),
+        fname(
+            node,
+            editor_core::test_support::cap_role(doc, node, end, geom_core::Tol::witness()),
+        ),
     )
 }
 
@@ -3960,8 +3978,8 @@ pub fn flush_segs(doc: &editor_core::ProfileDoc, ext: RecipeNodeId) -> [RoleSeg;
     [
         wall(doc, ext, 0),
         wall(doc, ext, 2),
-        editor_core::test_support::cap_role(doc, ext, CapEnd::Start),
-        editor_core::test_support::cap_role(doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::Start, geom_core::Tol::witness()),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::End, geom_core::Tol::witness()),
     ]
 }
 

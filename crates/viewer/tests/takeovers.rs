@@ -497,6 +497,7 @@ fn a_face_of_a_union_of_the_copy_is_rebound() {
             &doc,
             block,
             pncad::prelude::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     let face = {
@@ -518,6 +519,7 @@ fn a_face_of_a_union_of_the_copy_is_rebound() {
                 &doc,
                 small,
                 pncad::prelude::CapEnd::Start,
+                geom_core::Tol::witness(),
             )],
             node: small,
             kind: block_top.kind,

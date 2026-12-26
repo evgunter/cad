@@ -77,6 +77,7 @@ fn top_cap(doc: &editor_core::ProfileDoc, plate: RecipeNodeId) -> viewer::sessio
                 doc,
                 plate,
                 pncad::select::CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: plate,

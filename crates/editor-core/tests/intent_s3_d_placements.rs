@@ -94,7 +94,12 @@ fn start_cap(doc: &editor_core::ProfileDoc, box_: RecipeNodeId) -> Operand {
         box_,
         vec![fixture::fname(
             box_,
-            editor_core::test_support::cap_role(doc, box_, editor_core::CapEnd::Start),
+            editor_core::test_support::cap_role(
+                doc,
+                box_,
+                editor_core::CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     ))
 }
@@ -417,7 +422,12 @@ fn the_door_admits_a_bundle_with_no_mate_only_whole() {
     // first spin about z stay, now on the plane's chart.
     let top = fixture::fname(
         b,
-        editor_core::test_support::cap_role(&doc, b, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            b,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let mate = Mate {
         on: start_cap(&doc, b).into(),
@@ -590,7 +600,12 @@ fn a_sketch_on_a_face_stands_on_the_face_it_names() {
     let (doc, b) = unit_box(doc);
     let top = fixture::fname(
         b,
-        editor_core::test_support::cap_role(&doc, b, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            b,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let drawn = editor_core::draw_on_face(
         &doc,

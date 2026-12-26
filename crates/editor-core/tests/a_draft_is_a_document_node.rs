@@ -412,7 +412,12 @@ fn a_placed_copy_drafts_as_its_source_does() {
         read.clone(),
         vec![fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let plane = fixture::plane(base);
@@ -664,7 +669,7 @@ fn a_wall_the_plane_misses_a_cap_and_a_right_angle_refuse() {
     assert_eq!(cited, std::slice::from_ref(&wall));
     let cap = fname(
         block,
-        editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End, geom_core::Tol::witness()),
     );
     let (error, cited) = one(&[&cap], 1.0, TWO);
     assert!(
@@ -691,7 +696,12 @@ fn a_drafted_part_rests_by_a_face_the_box_named() {
         draft,
         fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         ),
     );
     let (doc, _) = fixture::constrain_at(doc, copy, fixture::opposed(fixture::plane(base), floor));
@@ -714,7 +724,7 @@ fn a_face_the_draft_left_alone_is_the_boxs_own() {
     };
     let cap = fname(
         block,
-        editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, block, CapEnd::Start, geom_core::Tol::witness()),
     );
     assert_eq!(maps(draft, &cap), maps(block, &cap));
     let edge = fixture::prism_edges(&doc, block, 4)[0].clone();
@@ -774,8 +784,12 @@ impl Scene {
 
 /// The two caps of the extrude `solid`, start first.
 fn caps(doc: &ProfileDoc, solid: RecipeNodeId) -> [StableName; 2] {
-    [CapEnd::Start, CapEnd::End]
-        .map(|end| fname(solid, editor_core::test_support::cap_role(doc, solid, end)))
+    [CapEnd::Start, CapEnd::End].map(|end| {
+        fname(
+            solid,
+            editor_core::test_support::cap_role(doc, solid, end, geom_core::Tol::witness()),
+        )
+    })
 }
 
 /// Two blocks of the outline `[0,4] × [0,3]`, 2 and 2.5 tall, one per

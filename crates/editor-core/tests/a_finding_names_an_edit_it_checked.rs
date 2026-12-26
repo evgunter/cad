@@ -204,7 +204,10 @@ fn cap(
 ) -> Operand {
     Operand::select(
         body,
-        vec![fname(of, editor_core::test_support::cap_role(doc, of, end))],
+        vec![fname(
+            of,
+            editor_core::test_support::cap_role(doc, of, end, geom_core::Tol::witness()),
+        )],
     )
 }
 

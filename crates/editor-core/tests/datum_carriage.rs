@@ -80,7 +80,7 @@ fn datum_on(
         editor_core::BodyRead::plain(Operand::from(copy)),
         vec![fixture::fname(
             body,
-            editor_core::test_support::cap_role(&doc, body, end),
+            editor_core::test_support::cap_role(&doc, body, end, geom_core::Tol::witness()),
         )],
     );
     let mate = Mate {
@@ -164,7 +164,12 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
         Operand::from(source),
         vec![fixture::fname(
             source,
-            editor_core::test_support::cap_role(&doc, source, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                source,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let mate = Mate {
@@ -285,7 +290,7 @@ fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
         editor_core::BodyRead::plain(Operand::from(copy)),
         vec![fixture::fname(
             body,
-            editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
         )],
     );
     let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), 500.0, backwards());
@@ -330,7 +335,12 @@ fn cube_on_oriented(
         Operand::from(source),
         vec![fixture::fname(
             source,
-            editor_core::test_support::cap_role(&doc, source, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                source,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let mate = Mate {
@@ -585,7 +595,12 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
                 editor_core::BodyRead::plain(Operand::from(copy)),
                 vec![fixture::fname(
                     body,
-                    editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        body,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
                 )],
             );
             let chart = Operand::Pose(Box::new(PoseDef::FaceChart {
@@ -724,7 +739,12 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
             editor_core::BodyRead::plain(Operand::from(copy)),
             vec![fixture::fname(
                 body,
-                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             )],
         );
         let mate = Mate {
@@ -937,7 +957,12 @@ fn a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face() {
             editor_core::BodyRead::plain(Operand::from(copy)),
             vec![fixture::fname(
                 body,
-                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             )],
         );
         let (direct, placed) = cube_on_oriented(doc, fixture::plane(cap).into(), side, backwards());
@@ -1344,7 +1369,7 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
         editor_core::BodyRead::plain(Operand::from(copy)),
         vec![fixture::fname(
             body,
-            editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+            editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
         )],
     ));
     let (doc, node, mate) = match placing {
@@ -1378,7 +1403,12 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                         Operand::from(body),
                         vec![fixture::fname(
                             body,
-                            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+                            editor_core::test_support::cap_role(
+                                &doc,
+                                body,
+                                CapEnd::Start,
+                                geom_core::Tol::witness(),
+                            ),
                         )],
                     );
                     Mate {
@@ -1716,7 +1746,12 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
             editor_core::BodyRead::plain(Operand::from(copy)),
             vec![fixture::fname(
                 body,
-                editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             )],
         );
         let mate = Mate {

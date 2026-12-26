@@ -23,7 +23,12 @@ fn cap(
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![editor_core::test_support::cap_role(doc, body, end)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                end,
+                geom_core::Tol::witness(),
+            )],
         },
         node,
         body: 0,

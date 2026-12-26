@@ -67,7 +67,8 @@ fn scene(exchanged: bool) -> CorpusDoc {
         distance: len(FLOOR_H),
         slide: editor_core::straight(),
     });
-    let end = editor_core::test_support::cap_role(&r.doc, floor, CapEnd::End);
+    let end =
+        editor_core::test_support::cap_role(&r.doc, floor, CapEnd::End, geom_core::Tol::witness());
     let top = || Operand::select(floor, vec![fname(floor, end.clone())]);
 
     let mut copies = Vec::new();
@@ -77,7 +78,12 @@ fn scene(exchanged: bool) -> CorpusDoc {
             block,
             vec![fname(
                 block,
-                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             )],
         );
         let placed = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(

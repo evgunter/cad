@@ -87,6 +87,7 @@ impl Scene {
                     self.session.committed_doc(),
                     self.bodies[body],
                     end,
+                    geom_core::Tol::witness(),
                 )],
             },
         )
@@ -1486,6 +1487,7 @@ fn rv_a_mirrored_copy_is_offered_the_pivot() {
                 session.committed_doc(),
                 bodies[RIGHT],
                 CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: bodies[RIGHT],

@@ -219,6 +219,7 @@ fn what_reads_the_inner_family_stays() {
             session.committed_doc(),
             raw_of(session.committed_doc(), body),
             end,
+            geom_core::Tol::witness(),
         )],
     };
     let union = |members| Node::Union {

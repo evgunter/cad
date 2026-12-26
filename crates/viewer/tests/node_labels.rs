@@ -638,6 +638,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         session.committed_doc(),
         cylinder,
         pncad::prelude::CapEnd::Start,
+        geom_core::Tol::witness(),
     );
     run(
         &mut session,
@@ -722,6 +723,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                     session.committed_doc(),
                     own,
                     pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: own,
@@ -766,6 +768,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                 session.committed_doc(),
                 block,
                 end,
+                geom_core::Tol::witness(),
             )],
         },
         node: block,

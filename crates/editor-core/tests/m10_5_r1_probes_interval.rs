@@ -335,7 +335,12 @@ fn an_l_shaped_face_holds_where_it_has_no_material() {
         body: 0,
         faces: FaceScope::Named(vec![fixture::fname(
             plate,
-            editor_core::test_support::cap_role(&doc, plate, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )]),
     };
     let bottom = Selection {
@@ -343,7 +348,12 @@ fn an_l_shaped_face_holds_where_it_has_no_material() {
         body: 0,
         faces: FaceScope::Named(vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )]),
     };
     let leaf = box_of(&doc, "lift");

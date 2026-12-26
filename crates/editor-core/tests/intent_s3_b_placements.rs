@@ -166,7 +166,7 @@ fn two_placements_of_one_body_are_two_copies() {
     let product = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("it gathers");
     let cap = fixture::fname(
         body,
-        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
     );
     // The product's `⊔` keys each copy's names by the copy.
     for placement in [first, second] {
@@ -250,7 +250,7 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
     let space = doc.output(space, 0).expect("a new space defines its space");
     let cap = fixture::fname(
         a,
-        editor_core::test_support::cap_role(&doc, a, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, a, CapEnd::Start, geom_core::Tol::witness()),
     );
     let placed_cap = cap;
     // A copy's bottom on a face, square to its target's coordinates
@@ -264,7 +264,12 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
         let mut mate = fixture::same(
             fixture::plane(fixture::head(fixture::fname(
                 body,
-                editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             ))),
             fixture::plane(target),
         );
@@ -360,7 +365,12 @@ fn a_place_copy_resting_on_the_world_asks_no_lever() {
     let rest = editor_core::Mate {
         on: fixture::plane(fixture::head(fixture::fname(
             body,
-            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )))
         .into(),
         to: top.into(),
@@ -995,7 +1005,7 @@ fn a_carried_pose_moves_with_its_copy() {
     let (doc, placement) = place_by_values(doc, body, &Frame::translation([3.0, 0.0, 2.0]));
     let top = fixture::fname(
         body,
-        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
     );
     let plane = |carried: bool| {
         let face = Operand::Pose(Box::new(PoseDef::Plane {

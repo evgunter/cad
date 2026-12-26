@@ -148,7 +148,12 @@ fn free_to_datum_and_back_is_the_document_it_was() {
         editor_core::BodyRead::plain(Operand::from(r.block_copy)),
         vec![fixture::fname(
             r.block,
-            editor_core::test_support::cap_role(&r.doc, r.block, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &r.doc,
+                r.block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let (doc, _datum, frame) = datum_on(r.doc, top);
@@ -205,7 +210,12 @@ fn a_datum_reading_the_profile_through_a_chain_cycles() {
         editor_core::BodyRead::plain(Operand::from(r.boss_copy)),
         vec![fixture::fname(
             r.boss,
-            editor_core::test_support::cap_role(&r.doc, r.boss, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &r.doc,
+                r.boss,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let (doc, _a, a_frame) = datum_on(r.doc, boss_top);

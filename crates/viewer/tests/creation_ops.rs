@@ -480,6 +480,7 @@ fn new_document_refuses_a_blank_name_and_a_gesture_in_flight() {
                         session.committed_doc(),
                         extrude,
                         CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: extrude,
@@ -760,6 +761,7 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
                         session.committed_doc(),
                         block,
                         CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: block,
@@ -1069,6 +1071,7 @@ fn a_boss_is_authored_on_a_picked_face() {
             session.committed_doc(),
             block,
             CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     let picked = FaceSelection {
@@ -1652,7 +1655,12 @@ fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> FaceSe
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![editor_core::test_support::cap_role(doc, body, end)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                end,
+                geom_core::Tol::witness(),
+            )],
         },
         node: body,
         body: 0,
@@ -1787,7 +1795,14 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
             kind: EntityKind::Face,
             node: block,
             path: [CapEnd::Start, CapEnd::End]
-                .map(|end| editor_core::test_support::cap_role(session.committed_doc(), block, end))
+                .map(|end| {
+                    editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        block,
+                        end,
+                        geom_core::Tol::witness(),
+                    )
+                })
                 .into(),
         },
         ..start.clone()
@@ -2465,6 +2480,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
                 session.committed_doc(),
                 block,
                 CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: block,

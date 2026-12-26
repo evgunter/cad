@@ -124,7 +124,7 @@ fn on_floor(
     );
     let bottom = fixture::fname(
         body,
-        editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start, geom_core::Tol::witness()),
     );
     let mut mate = if direction {
         // A direction mate: the bottom's normal (`−z`) opposed to the
@@ -216,7 +216,7 @@ fn hung_bundle(
     );
     let top = fixture::fname(
         boss,
-        editor_core::test_support::cap_role(&doc, boss, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::End, geom_core::Tol::witness()),
     );
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
     mate.sensed = Some(editor_core::Sensed {

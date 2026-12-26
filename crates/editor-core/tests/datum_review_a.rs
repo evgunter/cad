@@ -68,7 +68,7 @@ fn cap(doc: &editor_core::ProfileDoc, block: RecipeNodeId, end: CapEnd) -> Opera
         Operand::output(block, 0),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(doc, block, end),
+            editor_core::test_support::cap_role(doc, block, end, geom_core::Tol::witness()),
         )],
     )
 }

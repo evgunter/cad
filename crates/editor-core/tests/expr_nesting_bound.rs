@@ -156,7 +156,7 @@ fn pose_chain_document(levels: usize, slides: usize) -> Recorder {
             extrude,
             vec![fixture::fname(
                 extrude,
-                editor_core::test_support::cap_role(&doc, extrude, end),
+                editor_core::test_support::cap_role(&doc, extrude, end, geom_core::Tol::witness()),
             )],
         ))
     };

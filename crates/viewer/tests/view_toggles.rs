@@ -722,6 +722,7 @@ fn an_outline_shown_through_a_copy_is_toggled_where_it_is_drawn() {
                 session.committed_doc(),
                 cube,
                 CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: cube,
@@ -848,7 +849,12 @@ fn drawn_on_a_box(
     let (doc, other) = extrude(&doc, 3.0 * SIDE, tol);
     let (doc, third) = extrude(&doc, 6.0 * SIDE, tol);
     let (mut session, _) = landed(doc, tol);
-    let top = editor_core::test_support::cap_role(session.committed_doc(), cube, CapEnd::End);
+    let top = editor_core::test_support::cap_role(
+        session.committed_doc(),
+        cube,
+        CapEnd::End,
+        geom_core::Tol::witness(),
+    );
     let drawn = common::session_insert(
         &mut session,
         SessionOp::DrawOnFace {

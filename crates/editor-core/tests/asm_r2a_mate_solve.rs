@@ -943,6 +943,7 @@ fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
             &doc,
             block,
             CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     let (doc, _) = add(

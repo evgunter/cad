@@ -121,7 +121,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         under,
         vec![fixture::fname(
             under,
-            editor_core::test_support::cap_role(&r.doc, under, end),
+            editor_core::test_support::cap_role(&r.doc, under, end, geom_core::Tol::witness()),
         )],
     );
     let rim = editor_core::Operand::select(
@@ -151,7 +151,12 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         boss,
         vec![fixture::fname(
             boss,
-            editor_core::test_support::cap_role(&r.doc, boss, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &r.doc,
+                boss,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     r.constrain(
@@ -327,7 +332,12 @@ fn boss_on_spun(
         under,
         vec![fixture::fname(
             cube,
-            editor_core::test_support::cap_role(&r.doc, cube, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &r.doc,
+                cube,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
@@ -337,7 +347,12 @@ fn boss_on_spun(
         boss,
         vec![fixture::fname(
             boss,
-            editor_core::test_support::cap_role(&r.doc, boss, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &r.doc,
+                boss,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     r.constrain(

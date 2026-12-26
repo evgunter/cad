@@ -98,14 +98,24 @@ fn gap_from(doc: ProfileDoc, bolt: RecipeNodeId, body: Operand) -> (ProfileDoc, 
                 body,
                 vec![fname(
                     bolt,
-                    editor_core::test_support::cap_role(&doc, bolt, CapEnd::End),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        bolt,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
                 )],
             ),
             Operand::select(
                 Operand::Node(lid),
                 vec![fname(
                     lid_block,
-                    editor_core::test_support::cap_role(&doc, lid_block, CapEnd::Start),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        lid_block,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
                 )],
             ),
         ],

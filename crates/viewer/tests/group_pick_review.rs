@@ -112,7 +112,12 @@ fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> Stable
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![editor_core::test_support::cap_role(doc, body, end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 fn face(node: RecipeNodeId, name: StableName) -> FaceSelection {

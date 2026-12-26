@@ -458,7 +458,12 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
             pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: plate,
-                path: vec![editor_core::test_support::cap_role(&held, plate, end)],
+                path: vec![editor_core::test_support::cap_role(
+                    &held,
+                    plate,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
         )
     };

@@ -853,6 +853,7 @@ fn top_of(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> viewer::session:
                 doc,
                 body,
                 pncad::prelude::CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: body,

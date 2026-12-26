@@ -213,6 +213,7 @@ fn row4_appearance_edit_moves_pin() {
             &doc,
             extrude,
             CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     let read = crate::fixture::painted_in(&doc, &cap);

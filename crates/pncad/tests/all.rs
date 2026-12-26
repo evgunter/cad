@@ -3334,7 +3334,12 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     let (doc, copy) = place(doc, body);
     let doc = product_is(doc, &[copy]);
     let text = pncad::document::save(&doc, Tol::witness()).expect("the document saves");
-    let region = pncad::select::swept_region(&doc, body, pncad::select::CapEnd::End);
+    let region = pncad::select::swept_region(
+        &doc,
+        body,
+        pncad::select::CapEnd::End,
+        pncad::tolerance::witness(),
+    );
     (doc, text, PartBody { body, region })
 }
 
@@ -8604,7 +8609,12 @@ mod the_hollowed_box_through_the_facade {
         let top = StableName {
             kind: EntityKind::Face,
             node: blank,
-            path: vec![pncad::select::cap_role(&doc, blank, CapEnd::End)],
+            path: vec![pncad::select::cap_role(
+                &doc,
+                blank,
+                CapEnd::End,
+                pncad::tolerance::witness(),
+            )],
         };
         let (doc, cup) = super::insert(doc, Node::shell(blank, super::len(0.125), vec![top]));
         (doc, cup)
@@ -8973,7 +8983,12 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
     let cap = |end| pncad::prelude::StableName {
         kind: pncad::select::EntityKind::Face,
         node: body,
-        path: vec![pncad::select::cap_role(&drawn, body, end)],
+        path: vec![pncad::select::cap_role(
+            &drawn,
+            body,
+            end,
+            pncad::tolerance::witness(),
+        )],
     };
     let (doc, measure) = insert(
         doc,
@@ -9171,6 +9186,7 @@ mod pattern_presets_are_recognised_as_themselves {
                         doc,
                         body,
                         pncad::select::CapEnd::End,
+                        pncad::tolerance::witness(),
                     )],
                 }],
             },

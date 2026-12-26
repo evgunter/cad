@@ -256,7 +256,12 @@ fn a_delete_hands_a_sources_definition_back() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![editor_core::test_support::cap_role(&doc, b, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, f) = insert(
         doc,
@@ -494,7 +499,12 @@ fn a_body_source_redefined_onto_a_family_is_refused_at_its_placement() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![editor_core::test_support::cap_role(&doc, b, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, _) = insert(
         doc,
@@ -535,7 +545,7 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     let source = doc.copied_read(copy).expect("a source");
     let bottom = fname(
         b,
-        editor_core::test_support::cap_role(&doc, b, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, b, CapEnd::Start, geom_core::Tol::witness()),
     );
     let m = opposed(
         plane(Operand::select(Operand::Var(source), vec![bottom])),
@@ -559,7 +569,12 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![editor_core::test_support::cap_role(&doc, b, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let refused = insert_placed(
         &doc,

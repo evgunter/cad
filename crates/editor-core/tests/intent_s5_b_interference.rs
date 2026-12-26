@@ -479,7 +479,12 @@ fn a_gap_whose_face_vanished_quiets_nothing_and_gates_nothing() {
     let (doc, a, b, p, q) = slab_overlap();
     let vanished = fname(
         a,
-        editor_core::test_support::cap_role(&doc, a, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            a,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let (doc, assertion) = asserted_gap(
         doc.clone(),

@@ -291,6 +291,7 @@ fn a_two_index_read_picks_its_member() {
             &doc,
             cube,
             editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     for &(i, j, p) in &reads {

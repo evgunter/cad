@@ -368,6 +368,7 @@ fn a_selection_naming_a_face_refuses_on_kind_at_the_insert() {
             &doc,
             body(&doc),
             editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     let err = fixture::insert_refused(&doc, Node::fillet(body(&doc), len(0.125), vec![face]));

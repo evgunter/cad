@@ -261,7 +261,12 @@ fn rested(
 fn bottom(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> Operand {
     fixture::plane(fixture::head(fixture::fname(
         body,
-        editor_core::test_support::cap_role(doc, body, editor_core::CapEnd::Start),
+        editor_core::test_support::cap_role(
+            doc,
+            body,
+            editor_core::CapEnd::Start,
+            geom_core::Tol::witness(),
+        ),
     )))
 }
 
@@ -345,7 +350,12 @@ fn the_mated_slide_refuses_beside_a_rest() {
     );
     let top = fixture::plane(fixture::head(fixture::fname(
         wedge,
-        editor_core::test_support::cap_role(&doc, wedge, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            wedge,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     )));
     let bundle = Placed {
         mates: vec![fixture::opposed(bottom(&doc, wedge), top)],

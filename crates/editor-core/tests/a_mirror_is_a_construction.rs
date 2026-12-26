@@ -108,7 +108,7 @@ fn a_mirror_is_its_sources_reflection_under_its_sources_names() {
     assert_eq!(corners(image), reflected, "the image's corners");
     let cap = fixture::fname(
         plate,
-        editor_core::test_support::cap_role(&doc, plate, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, plate, CapEnd::Start, geom_core::Tol::witness()),
     );
     let out = doc.output(mirror, 0).expect("the mirror defines its body");
     assert!(
@@ -172,7 +172,12 @@ fn a_body_and_its_mirror_across_its_own_face_union_to_one_solid() {
         Operand::output(plate, 0),
         vec![fixture::fname(
             plate,
-            editor_core::test_support::cap_role(&doc, plate, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let (doc, mirror) = fixture::insert(
@@ -642,7 +647,12 @@ fn a_symmetric_parts_seam_is_its_face_read_twice() {
         assert_eq!(walk(image, &seam), walk(source, &seam), "across {what}");
         let off = fixture::fname(
             plate,
-            editor_core::test_support::cap_role(&doc, plate, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         );
         assert_eq!(
             walk(image, &off).maps,
@@ -1220,7 +1230,10 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         "the two square walls, each against its image"
     );
     for end in [CapEnd::Start, CapEnd::End] {
-        let cap = fixture::fname(plate, editor_core::test_support::cap_role(&doc, plate, end));
+        let cap = fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(&doc, plate, end, geom_core::Tol::witness()),
+        );
         assert!(meets(&ev, union, &cap), "the {end:?} cap meets its image");
     }
 

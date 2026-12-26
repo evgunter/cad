@@ -58,7 +58,7 @@ fn hung(tilt: f64, slide: f64) -> (ProfileDoc, RecipeNodeId) {
             Operand::Node(at),
             vec![fname(
                 prism,
-                editor_core::test_support::cap_role(&doc, prism, end),
+                editor_core::test_support::cap_role(&doc, prism, end, geom_core::Tol::witness()),
             )],
         )
     };

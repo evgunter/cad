@@ -99,7 +99,7 @@ fn boss_on_the_plate(turn: f64, through_union: bool) -> editor_core::Frame {
     let (doc, placement) = insert(doc, fixture::stood(BodyRead::plain(Operand::from(boss))));
     let start = fixture::fname(
         boss,
-        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
     );
     let placed = Placed {
         mates: vec![fixture::rest(head(start), target)],
@@ -489,7 +489,7 @@ fn a_slide_value_sets_its_translation_with_no_width() {
     let (doc, placement) = insert(doc, fixture::stood(BodyRead::plain(Operand::from(boss))));
     let start = fixture::fname(
         boss,
-        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
     );
     let placed = Placed {
         mates: vec![editor_core::Mate {
@@ -643,11 +643,11 @@ fn a_mate_reports_each_value_it_drops() {
     let tilt = doc.var_named("tilt").expect("declared");
     let top = fixture::fname(
         floor,
-        editor_core::test_support::cap_role(&doc, floor, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, floor, CapEnd::End, geom_core::Tol::witness()),
     );
     let start = fixture::fname(
         boss,
-        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
     );
     let mate = fixture::rest(head(start), head_at(f, top));
     let applied = doc
@@ -744,11 +744,11 @@ fn a_variable_dropped_twice_is_named_once() {
     let (doc, copy) = fixture::in_world_by(doc, boss, Placed::unmated(moves).values);
     let top = fixture::fname(
         floor,
-        editor_core::test_support::cap_role(&doc, floor, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, floor, CapEnd::End, geom_core::Tol::witness()),
     );
     let start = fixture::fname(
         boss,
-        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::Start, geom_core::Tol::witness()),
     );
     let mate = fixture::rest(head(start), head_at(f, top));
     let applied = doc

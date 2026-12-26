@@ -78,11 +78,16 @@ fn p1_shrunk_supports_keep_exactly_the_targets_face_names() {
     let expected: BTreeSet<StableName> = [
         fixture::fname(
             cube,
-            editor_core::test_support::cap_role(&doc, cube, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                cube,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         ),
         fixture::fname(
             cube,
-            editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+            editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
         ),
         fixture::fname(cube, fixture::wall(&doc, cube, 0)),
         fixture::fname(cube, fixture::wall(&doc, cube, 1)),

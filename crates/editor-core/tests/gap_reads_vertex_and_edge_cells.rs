@@ -83,7 +83,7 @@ fn resting(rest: Rest, lift: f64) -> (ProfileDoc, SitedRef, SitedRef) {
     };
     let top = fname(
         block,
-        editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, block, CapEnd::End, geom_core::Tol::witness()),
     );
     (doc, SitedRef::new(p, top), SitedRef::new(q, cell))
 }

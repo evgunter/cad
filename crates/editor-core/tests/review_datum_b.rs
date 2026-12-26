@@ -177,7 +177,12 @@ fn review_b_a_mates_far_side_reads_a_datums_zx_and_refuses_its_axis() {
         Operand::output(block, 0),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let wrong = editor_core::Mate {
@@ -259,7 +264,12 @@ fn review_b_a_datum_saves_and_loads_equal() {
         Operand::output(block, 0),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let mate = editor_core::Mate {
@@ -472,7 +482,7 @@ fn stacked(through_a_datum: bool) -> (ProfileDoc, RecipeNodeId) {
             Operand::output(of, 0),
             vec![fixture::fname(
                 block,
-                editor_core::test_support::cap_role(&doc, block, end),
+                editor_core::test_support::cap_role(&doc, block, end, geom_core::Tol::witness()),
             )],
         )
     };

@@ -214,14 +214,19 @@ fn every_one_body_seat_refuses_a_family_at_the_door() {
             body,
             vec![fname(
                 body,
-                editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             )],
         )))
     };
     let edge = fixture::ename(body, RoleSeg::LateralEdge(vpiece(&doc, body, 0, 0)));
     let cap = fname(
         body,
-        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
     );
     let _ = ename;
     let sel = |read: BodyRead<Formula>, n: editor_core::StableName| Operand::Select {
@@ -316,14 +321,19 @@ fn every_one_body_seat_refuses_a_family_at_load() {
             body,
             vec![fname(
                 body,
-                editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    body,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             )],
         )))
     };
     let edge = ename(body, RoleSeg::LateralEdge(vpiece(&doc, body, 0, 0)));
     let cap = fname(
         body,
-        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End, geom_core::Tol::witness()),
     );
     let sel = |read: BodyRead<Formula>, n: editor_core::StableName| Operand::Select {
         body: Box::new(read),
@@ -544,7 +554,12 @@ fn an_orphan_k_reader_is_admitted_and_reported_unused() {
         body,
         vec![fname(
             body,
-            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     )));
     let _ = len;

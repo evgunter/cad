@@ -58,6 +58,7 @@ fn cap_end(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> FaceSelection {
                 doc,
                 body,
                 pncad::select::CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: body,

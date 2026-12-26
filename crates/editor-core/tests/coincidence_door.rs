@@ -125,7 +125,7 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
     let (doc, plate) = block_on(doc, base, (0.5, 1.5), (0.5, 1.5), 1.0, 0.5);
     let top = fname(
         base,
-        editor_core::test_support::cap_role(&doc, base, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, base, CapEnd::End, geom_core::Tol::witness()),
     );
     let bottom = own_name(
         &doc,
@@ -135,6 +135,7 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
             &doc,
             plate,
             CapEnd::Start,
+            geom_core::Tol::witness(),
         )],
     );
     let (doc, union) = insert(

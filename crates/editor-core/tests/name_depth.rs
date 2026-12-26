@@ -197,6 +197,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, StableName, StableName) {
             &doc,
             extrude,
             CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     (doc, extrude, rim, cap)

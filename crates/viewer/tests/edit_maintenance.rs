@@ -1003,6 +1003,7 @@ fn the_delete_button_counts_a_name_an_instances_record_holds() {
             &doc,
             target,
             CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     };
     let face = |name: StableName| FaceName::new(name).expect("a face name");

@@ -104,7 +104,12 @@ fn selection_member() -> ProfileDoc {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![editor_core::test_support::cap_role(&doc, b, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let gap = editor_core::measure(
         &doc,

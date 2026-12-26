@@ -126,6 +126,7 @@ fn shelled(
             doc,
             extrude,
             pncad::select::CapEnd::Start,
+            geom_core::Tol::witness(),
         )],
     };
     common::inserted(
@@ -342,6 +343,7 @@ fn a_body_a_built_mirror_and_a_failed_subtract_read_is_drawn() {
                     session.committed_doc(),
                     block_source,
                     pncad::select::CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: block,
@@ -656,6 +658,7 @@ fn shelled_member(
             doc,
             body,
             pncad::select::CapEnd::Start,
+            geom_core::Tol::witness(),
         )],
     };
     common::inserted(

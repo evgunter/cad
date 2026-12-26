@@ -74,6 +74,7 @@ fn name(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> SitedRef {
             doc,
             node,
             editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     })
 }

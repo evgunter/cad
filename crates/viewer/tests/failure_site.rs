@@ -713,6 +713,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
                 session.committed_doc(),
                 cube,
                 pncad::prelude::CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: cube,

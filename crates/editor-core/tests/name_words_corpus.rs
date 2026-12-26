@@ -1047,7 +1047,12 @@ fn two_copies_of_one_body_read_apart_where_a_sentence_names_both() {
     // The copies' end caps carry one name: the extrude's.
     let face = fixture::fname(
         block,
-        editor_core::test_support::cap_role(&doc, block, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            block,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let by = Speaker::of(&doc).within(&ev);
     let (at_one, at_two) = (

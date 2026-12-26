@@ -4936,6 +4936,7 @@ mod verdict_tests {
                 &doc,
                 block,
                 CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         };
         let face = |resolution: Resolution| Standing::Face {
@@ -5040,6 +5041,7 @@ mod verdict_tests {
                     &doc,
                     block,
                     CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: block,
@@ -5127,6 +5129,7 @@ mod verdict_tests {
                     &doc,
                     block,
                     CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: block,

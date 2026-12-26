@@ -75,7 +75,7 @@ pub fn document() -> CorpusDoc {
             node,
             vec![fname(
                 node,
-                editor_core::test_support::cap_role(&r.doc, node, end),
+                editor_core::test_support::cap_role(&r.doc, node, end, geom_core::Tol::witness()),
             )],
         )
     };

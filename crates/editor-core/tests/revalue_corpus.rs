@@ -2019,7 +2019,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     );
     let top = fixture::fname(
         upright,
-        editor_core::test_support::cap_role(&doc, upright, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, upright, CapEnd::End, geom_core::Tol::witness()),
     );
     let cap = editor_core::all_faces(&ev, cylinder)
         .into_iter()

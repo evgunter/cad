@@ -429,6 +429,7 @@ mod driven {
                 session.committed_doc(),
                 body,
                 end,
+                geom_core::Tol::witness(),
             )],
         };
         common::commit_mate(

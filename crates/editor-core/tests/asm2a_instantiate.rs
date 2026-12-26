@@ -1044,7 +1044,12 @@ fn row4_the_world_pin_moves_undoes_and_refuses() {
         editor_core::Operand::Node(block),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&part_doc, block, editor_core::CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &part_doc,
+                block,
+                editor_core::CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     ));
     let pin = editor_core::Mate {

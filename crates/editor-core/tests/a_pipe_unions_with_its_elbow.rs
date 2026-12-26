@@ -151,7 +151,12 @@ fn join_drawn(
     let cap = StableName {
         kind: EntityKind::Face,
         node: pipe,
-        path: vec![editor_core::test_support::cap_role(&doc, pipe, end)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            pipe,
+            end,
+            geom_core::Tol::witness(),
+        )],
     };
     let drawn = editor_core::draw_on_face(
         &doc,

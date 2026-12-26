@@ -143,7 +143,10 @@ fn cap_plane(
     body: RecipeNodeId,
     end: CapEnd,
 ) -> editor_core::Operand {
-    let name = fixture::fname(body, editor_core::test_support::cap_role(doc, body, end));
+    let name = fixture::fname(
+        body,
+        editor_core::test_support::cap_role(doc, body, end, geom_core::Tol::witness()),
+    );
     fixture::plane(editor_core::Operand::select(site, vec![name]))
 }
 

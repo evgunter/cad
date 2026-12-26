@@ -6566,6 +6566,7 @@ mod tests {
                         &doc,
                         body,
                         pncad::select::CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 }],
             );
@@ -6707,6 +6708,7 @@ mod tests {
                     &doc,
                     body,
                     pncad::select::CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             }],
         );
@@ -17626,6 +17628,7 @@ mod properties_pane_tests {
                     session.committed_doc(),
                     block,
                     pncad::prelude::CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: copy,
@@ -17670,6 +17673,7 @@ mod properties_pane_tests {
                         session.committed_doc(),
                         bodies[at],
                         end,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: copies[at],
@@ -17823,6 +17827,7 @@ mod properties_pane_tests {
                 session.doc(),
                 bodies[1],
                 CapEnd::Start,
+                geom_core::Tol::witness(),
             )],
         };
         let face = Operand::select(Operand::from(bodies[1]), vec![bottom]);
@@ -17950,6 +17955,7 @@ mod properties_pane_tests {
                     session.committed_doc(),
                     bodies[1],
                     CapEnd::Start,
+                    geom_core::Tol::witness(),
                 )],
             },
             copies[1],
@@ -18782,6 +18788,7 @@ mod properties_pane_tests {
                             self.driven.app.session.committed_doc(),
                             self.blocks[at],
                             end,
+                            geom_core::Tol::witness(),
                         )],
                     },
                     node: self.copies[at],
@@ -20609,7 +20616,12 @@ mod properties_pane_tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: extrude(),
-                path: vec![editor_core::test_support::cap_role(doc, extrude(), end)],
+                path: vec![editor_core::test_support::cap_role(
+                    doc,
+                    extrude(),
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: placement(),
             body: 0,
@@ -23484,7 +23496,8 @@ mod properties_pane_tests {
                     editor_core::test_support::cap_role(
                         driven.app.session.committed_doc(),
                         extrude(),
-                        pncad::prelude::CapEnd::End
+                        pncad::prelude::CapEnd::End,
+                        geom_core::Tol::witness()
                     );
                     2
                 ],
@@ -23592,6 +23605,7 @@ mod properties_pane_tests {
                     session.committed_doc(),
                     cylinder,
                     end,
+                    geom_core::Tol::witness(),
                 )],
             };
             let name = match kind {
@@ -32030,6 +32044,7 @@ mod properties_pane_tests {
                             driven.app.session.committed_doc(),
                             slab,
                             pncad::select::CapEnd::End,
+                            geom_core::Tol::witness(),
                         )],
                     };
                     let on = MatePick::from(FaceSelection {
@@ -32320,6 +32335,7 @@ mod properties_pane_tests {
                                 driven.app.session.committed_doc(),
                                 boss,
                                 pncad::select::CapEnd::End,
+                                geom_core::Tol::witness(),
                             )],
                         },
                         node: copies[1],
@@ -32378,6 +32394,7 @@ mod properties_pane_tests {
                                 driven.app.session.committed_doc(),
                                 boss,
                                 pncad::select::CapEnd::End,
+                                geom_core::Tol::witness(),
                             )],
                         },
                         node: copies[1],
@@ -32847,6 +32864,7 @@ mod properties_pane_tests {
                         doc,
                         crate::world::original_of(doc, copy),
                         pncad::select::CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: copy,
@@ -34337,6 +34355,7 @@ mod properties_pane_tests {
                         driven.app.session.committed_doc(),
                         extrude(),
                         pncad::select::CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: placement(),
@@ -34401,6 +34420,7 @@ mod properties_pane_tests {
                         driven.app.session.committed_doc(),
                         extrude(),
                         pncad::select::CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: placement(),
@@ -34720,6 +34740,7 @@ mod properties_pane_tests {
                         driven.app.session.committed_doc(),
                         extrude(),
                         pncad::select::CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: placement(),
@@ -35670,6 +35691,7 @@ mod properties_pane_tests {
                         doc,
                         op,
                         pncad::prelude::CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: copy,

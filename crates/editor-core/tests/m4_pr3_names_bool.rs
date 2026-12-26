@@ -107,7 +107,12 @@ fn union_names_operand_descent_seams_and_rim_pieces_by_their_ends() {
                 of: minted(
                     EntityKind::Face,
                     a,
-                    editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        a,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
                 )
                 .into(),
             },
@@ -120,7 +125,12 @@ fn union_names_operand_descent_seams_and_rim_pieces_by_their_ends() {
                 of: minted(
                     EntityKind::Face,
                     b,
-                    editor_core::test_support::cap_role(&doc, b, CapEnd::End),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        b,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
                 )
                 .into(),
             },
@@ -261,7 +271,7 @@ fn slot_subtract_names_cap_fragments_by_the_walls_they_border() {
     let end = minted(
         EntityKind::Face,
         a,
-        editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
     );
     // Exactly two pieces of A's end cap, `Borders`-qualified, with
     // DISTINCT wall sets (each Unique — no tie: each borders its own

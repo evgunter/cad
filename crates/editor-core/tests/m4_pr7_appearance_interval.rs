@@ -68,7 +68,12 @@ fn f64_and_interval_lanes_resolve_appearance_identically() {
             StableName {
                 kind: EntityKind::Face,
                 node: a,
-                path: vec![editor_core::test_support::cap_role(&doc, a, CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    a,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             Attr::Color(Rgba8::opaque(200, 10, 10)),
         ),
@@ -83,6 +88,7 @@ fn f64_and_interval_lanes_resolve_appearance_identically() {
                     &doc,
                     uni,
                     CapEnd::Start,
+                    geom_core::Tol::witness(),
                 )],
             },
             Attr::Visibility(false),

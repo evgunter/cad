@@ -77,7 +77,12 @@ fn top(doc: &editor_core::ProfileDoc, b: editor_core::RecipeNodeId) -> StableNam
     StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![editor_core::test_support::cap_role(doc, b, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -428,7 +433,7 @@ fn a_member_placements_on_side_in_its_member_source() {
     );
     let bottom = fname(
         b,
-        editor_core::test_support::cap_role(&doc, b, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, b, CapEnd::Start, geom_core::Tol::witness()),
     );
     let on = Operand::select(name("u"), vec![bottom]);
     let placed_by = squared(&doc, opposed(plane(on), ground), &[]);

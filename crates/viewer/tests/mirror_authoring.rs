@@ -162,6 +162,7 @@ fn own_cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> pncad::prelude:
             doc,
             node,
             pncad::select::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     }
 }

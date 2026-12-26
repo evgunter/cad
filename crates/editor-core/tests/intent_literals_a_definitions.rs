@@ -1133,7 +1133,8 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    let start = editor_core::test_support::cap_role(&r.doc, cube, CapEnd::Start);
+    let start =
+        editor_core::test_support::cap_role(&r.doc, cube, CapEnd::Start, geom_core::Tol::witness());
     let cap = || {
         crate::fixture::plane(editor_core::Operand::select(
             cube,

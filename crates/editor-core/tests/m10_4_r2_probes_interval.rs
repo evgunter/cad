@@ -285,14 +285,24 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
             block,
             fname(
                 block,
-                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
         SitedRef::new(
             block,
             fname(
                 block,
-                editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
     ];
@@ -432,14 +442,24 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
             a,
             fname(
                 a,
-                editor_core::test_support::cap_role(&r.doc, a, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    a,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
         SitedRef::new(
             b_at,
             fname(
                 b,
-                editor_core::test_support::cap_role(&r.doc, b, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    b,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
     ];

@@ -136,7 +136,7 @@ fn over(doc: ProfileDoc, bolt: RecipeNodeId, pick: &Operand, verb: Verb) -> (Pro
     let (doc, here) = insert(doc, stood(BodyRead::plain(pick.clone())));
     let base = fname(
         bolt,
-        editor_core::test_support::cap_role(&doc, bolt, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, bolt, CapEnd::Start, geom_core::Tol::witness()),
     );
     let base = fixture::plane(Operand::select(Operand::output(here, 0), vec![base]));
     let normal = RoleRead::through(base.clone(), PoseRole::Normal);

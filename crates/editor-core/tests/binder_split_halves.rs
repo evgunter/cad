@@ -370,7 +370,12 @@ fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_ha
         BodyRead::indexed(below, at0()),
         vec![fixture::fname(
             the_box,
-            editor_core::test_support::cap_role(&doc, the_box, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                the_box,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     ));
     let (doc, mirror) = insert(
@@ -402,7 +407,12 @@ fn a_split_of_one_members_upper_half_by_its_lower_halfs_cap_is_the_upper_half() 
         BodyRead::indexed(below, at0()),
         vec![fixture::fname(
             the_box,
-            editor_core::test_support::cap_role(&doc, the_box, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                the_box,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     ));
     let (doc, split) = insert(
@@ -482,7 +492,12 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
             0,
             fixture::fname(
                 the_box,
-                editor_core::test_support::cap_role(&doc, the_box, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    the_box,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         )),
         by: RoleRead::plain(face_of(1, wall)),

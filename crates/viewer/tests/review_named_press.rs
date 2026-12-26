@@ -234,6 +234,7 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
                     session.committed_doc(),
                     node,
                     end,
+                    geom_core::Tol::witness(),
                 )],
             };
             let Some(src) = doc.copied_read(on) else {
@@ -914,6 +915,7 @@ fn held_copy_as(
             session.committed_doc(),
             body,
             end,
+            geom_core::Tol::witness(),
         )],
     };
     common::commit_mate(

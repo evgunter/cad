@@ -143,7 +143,12 @@ fn a_half_turn_names_its_one_cap_by_its_start_role() {
     );
     let ev = run(&doc);
     let t = table(&ev, rev);
-    let region = editor_core::test_support::swept_region(&doc, rev, editor_core::CapEnd::Start);
+    let region = editor_core::test_support::swept_region(
+        &doc,
+        rev,
+        editor_core::CapEnd::Start,
+        geom_core::Tol::witness(),
+    );
     let cap = |m| {
         t.lookup(&minted(
             EntityKind::Face,

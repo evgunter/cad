@@ -80,7 +80,7 @@ fn extrude_names_every_boundary_entity_with_the_d2_roles() {
             t.lookup(&minted(
                 EntityKind::Face,
                 ext,
-                editor_core::test_support::cap_role(&doc, ext, end)
+                editor_core::test_support::cap_role(&doc, ext, end, geom_core::Tol::witness())
             ))
             .is_some()
         );
@@ -184,7 +184,12 @@ fn partial_revolve_offset_names_bands_rims_caps_meridians() {
     // 8 meridians) + 8 meridian vertices.
     assert_eq!(t.len(), 27);
     for m in [MeridianEnd::Start, MeridianEnd::End] {
-        let region = editor_core::test_support::swept_region(&doc, rev, CapEnd::Start);
+        let region = editor_core::test_support::swept_region(
+            &doc,
+            rev,
+            CapEnd::Start,
+            geom_core::Tol::witness(),
+        );
         assert!(
             t.lookup(&minted(
                 EntityKind::Face,
@@ -560,7 +565,7 @@ fn split_names_sections_fragments_and_crossings() {
         half(side).lookup(&minted(
             EntityKind::Face,
             ext,
-            editor_core::test_support::cap_role(&doc, ext, end),
+            editor_core::test_support::cap_role(&doc, ext, end, geom_core::Tol::witness()),
         ))
     };
     match (
@@ -687,7 +692,7 @@ fn a_placement_wraps_names_once_and_a_family_wraps_members() {
     let master_end = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
     );
     for i in 0..3u32 {
         let wrapped = minted(
@@ -721,7 +726,12 @@ fn authored_face_names_resolve_in_the_named_nodes_tables() {
             minted(
                 EntityKind::Face,
                 a,
-                editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    a,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
         SitedRef::new(
@@ -729,7 +739,12 @@ fn authored_face_names_resolve_in_the_named_nodes_tables() {
             minted(
                 EntityKind::Face,
                 b,
-                editor_core::test_support::cap_role(&doc, b, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    b,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
     );

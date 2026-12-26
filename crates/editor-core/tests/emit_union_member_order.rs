@@ -182,7 +182,12 @@ fn a_unions_seam_chain_is_named_by_its_ends() {
             slab_read,
             fname(
                 slab,
-                editor_core::test_support::cap_role(&doc, slab, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    slab,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         );
         let body = body_of(&ev, u);
@@ -194,7 +199,12 @@ fn a_unions_seam_chain_is_named_by_its_ends() {
                     &doc,
                     rib,
                     EntityKind::Face,
-                    vec![editor_core::test_support::cap_role(&doc, rib, cap)],
+                    vec![editor_core::test_support::cap_role(
+                        &doc,
+                        rib,
+                        cap,
+                        geom_core::Tol::witness(),
+                    )],
                 ),
             );
             let (a, b) = if top <= rib_cap {
@@ -526,7 +536,7 @@ fn glued_rim_names(lift: f64) -> GluedRim {
         member_face_of(
             &doc,
             a,
-            editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+            editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
         ),
         member_face_of(
             &doc,

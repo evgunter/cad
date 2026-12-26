@@ -81,7 +81,7 @@ fn set_appearance_validates_and_applies_purely() {
     let cap = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
     );
 
     let applied = doc
@@ -260,7 +260,7 @@ fn appearance_edits_replay_bit_identically_and_diff_reports_them() {
     let cap = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc2, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc2, ext, CapEnd::End, geom_core::Tol::witness()),
     );
     let doc3 = set(doc2.clone(), cap.clone(), red());
 
@@ -391,7 +391,7 @@ fn a_split_pass_through_carries_the_attribute_downstream() {
     let cap = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
     );
     let doc = set(doc, cap.clone(), red());
     let ev = run(&doc);
@@ -426,7 +426,7 @@ fn deleting_the_minting_node_strands_the_attribute_loudly() {
     let cap = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
     );
     let doc = set(doc, cap.clone(), red());
     // Deleting the extrude is allowed (N5 dangling semantics — the
@@ -469,7 +469,7 @@ fn failed_target_node_is_a_typed_indeterminate_loss() {
     let cap = minted(
         EntityKind::Face,
         ext,
-        editor_core::test_support::cap_role(&doc, ext, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
     );
     let doc = set(doc, cap.clone(), red());
     // Degenerate the extrusion: the node fails, the attachment is
@@ -730,7 +730,7 @@ fn operand_paint_does_not_follow_the_face_through_a_boolean() {
     let cap = minted(
         EntityKind::Face,
         a,
-        editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
     );
     let doc = set(doc, cap.clone(), red());
     let ev = run(&doc);

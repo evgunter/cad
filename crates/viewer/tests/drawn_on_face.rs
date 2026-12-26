@@ -54,7 +54,12 @@ fn top_of(doc: &editor_core::ProfileDoc, cube: RecipeNodeId) -> FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![editor_core::test_support::cap_role(doc, cube, CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                cube,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: cube,
         body: 0,
@@ -138,6 +143,7 @@ fn an_empty_profile_on_a_face_evaluates() {
                     session.committed_doc(),
                     cube,
                     end,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: cube,
@@ -481,6 +487,7 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
                 session.committed_doc(),
                 cube,
                 CapEnd::Start,
+                geom_core::Tol::witness(),
             )],
         },
         node: cube,
@@ -617,7 +624,12 @@ fn cap_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> Sta
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![editor_core::test_support::cap_role(doc, node, end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 

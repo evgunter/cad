@@ -386,8 +386,13 @@ fn place_of(
 /// # Panics
 ///
 /// As [`swept_region`].
-pub fn cap_role(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) -> crate::RoleSeg {
-    crate::RoleSeg::Cap(end, swept_region(doc, node, end))
+pub fn cap_role(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    end: crate::CapEnd,
+    tol: geom_core::Tol,
+) -> crate::RoleSeg {
+    crate::RoleSeg::Cap(end, swept_region(doc, node, end, tol))
 }
 
 /// A cap's role in a name that no document holds, for a test of what is
@@ -405,7 +410,12 @@ pub fn synthetic_cap(end: crate::CapEnd) -> crate::RoleSeg {
 ///
 /// Where no sweep of a written profile stands at `node` or above it, or
 /// that profile has several loops and does not validate.
-pub fn swept_region(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) -> crate::RegionRef {
+pub fn swept_region(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    end: crate::CapEnd,
+    tol: geom_core::Tol,
+) -> crate::RegionRef {
     let at = |id: RecipeNodeId| {
         doc.node(id)
             .unwrap_or_else(|| panic!("node {id} is not live"))
@@ -429,7 +439,7 @@ pub fn swept_region(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) ->
             }
         }
         Node::Profile(program) => program
-            .pieces_listed(&doc.var_env::<f64>(), geom_core::Tol::witness(), doc)
+            .pieces_listed(&doc.var_env::<f64>(), tol, doc)
             .and_then(|pieces| pieces.region(0))
             .unwrap_or_else(|| panic!("profile {node} draws no region")),
         other => {
@@ -439,7 +449,7 @@ pub fn swept_region(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) ->
                 _ => above.first(),
             };
             let input = input.unwrap_or_else(|| panic!("node {node} sweeps no profile"));
-            swept_region(doc, *input, end)
+            swept_region(doc, *input, end, tol)
         }
     }
 }
@@ -2075,7 +2085,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
             StableName {
                 kind: crate::EntityKind::Face,
                 node: block,
-                path: vec![cap_role(&doc, block, end)],
+                path: vec![cap_role(&doc, block, end, tol)],
             },
         )
     };

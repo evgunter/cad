@@ -84,7 +84,7 @@ fn pick(body: Operand, name: StableName) -> Operand {
 fn cap(doc: &editor_core::ProfileDoc, cylinder: RecipeNodeId, end: CapEnd) -> StableName {
     fixture::fname(
         cylinder,
-        editor_core::test_support::cap_role(doc, cylinder, end),
+        editor_core::test_support::cap_role(doc, cylinder, end, geom_core::Tol::witness()),
     )
 }
 

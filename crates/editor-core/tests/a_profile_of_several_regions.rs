@@ -222,7 +222,7 @@ fn a_cap_is_named_by_the_step_that_opens_its_region() {
         assert!((at - x).abs() < 1e-12, "loop {l}'s cap starts at {at}");
     }
     assert_eq!(
-        cap_role(&doc, extrude, CapEnd::End),
+        cap_role(&doc, extrude, CapEnd::End, geom_core::Tol::witness()),
         cap_over(extrude, CapEnd::End, ids[0][0]).path[0]
     );
 }
@@ -385,7 +385,10 @@ fn a_loop_drawn_round_a_region_takes_the_cap() {
 #[test]
 fn a_document_whose_cap_names_no_region_refuses_typed() {
     let (doc, _, extrude) = word("word-old-file");
-    let cap = fname(extrude, cap_role(&doc, extrude, CapEnd::End));
+    let cap = fname(
+        extrude,
+        cap_role(&doc, extrude, CapEnd::End, geom_core::Tol::witness()),
+    );
     let text = save(&holding(doc, extrude, &cap), tol()).expect("saves");
     let (header, body) = text.split_once('\n').expect("an id line, then the body");
     let compact = serde_json::from_str::<serde_json::Value>(body)

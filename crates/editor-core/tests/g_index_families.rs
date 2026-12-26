@@ -313,14 +313,24 @@ fn sunk_fins(n: i64) -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
                 editor_core::BodyRead::indexed(fins, vec![Formula::var(k, Dimension::Count)]),
                 vec![fixture::fname(
                     fin,
-                    editor_core::test_support::cap_role(&doc, fin, CapEnd::Start),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        fin,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
                 )],
             ),
             SitedRef::new(
                 base_copy,
                 fixture::fname(
                     base,
-                    editor_core::test_support::cap_role(&doc, base, CapEnd::End),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        base,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
                 ),
             )
             .into(),

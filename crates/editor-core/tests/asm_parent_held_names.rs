@@ -416,7 +416,12 @@ fn sibling_versions_mint_two_node_ids_and_neither_resolves_the_others_names() {
         let eval = corpus::eval::<f64>(doc);
         let top = fixture::fname(
             carried,
-            editor_core::test_support::cap_role(made_in, carried, editor_core::CapEnd::End),
+            editor_core::test_support::cap_role(
+                made_in,
+                carried,
+                editor_core::CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         );
         match crate::fixture::resolve_at_mint(editor_core::RunCtx { doc, eval: &eval }, &top) {
             editor_core::Resolution::Failed(f) => assert!(

@@ -4810,6 +4810,7 @@ mod tests {
                     &doc,
                     extrude,
                     CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: drawn,
@@ -5759,6 +5760,7 @@ mod sketch_face_said {
                     &doc,
                     block,
                     CapEnd::End,
+                    geom_core::Tol::witness(),
                 )],
             },
             node: block,
@@ -5920,7 +5922,12 @@ mod tools_respeak {
             name: StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![editor_core::test_support::cap_role(doc, node, CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    doc,
+                    node,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node,
             body: 0,
@@ -5990,7 +5997,12 @@ mod tools_respeak {
                     name: StableName {
                         kind: EntityKind::Edge,
                         node: block,
-                        path: vec![editor_core::test_support::cap_role(doc, block, CapEnd::End)],
+                        path: vec![editor_core::test_support::cap_role(
+                            doc,
+                            block,
+                            CapEnd::End,
+                            geom_core::Tol::witness(),
+                        )],
                     },
                     node: block,
                     body: 0,

@@ -182,8 +182,9 @@ static REGIONS: std::sync::Mutex<BTreeMap<RecipeNodeId, [editor_core::RegionRef;
     std::sync::Mutex::new(BTreeMap::new());
 
 fn record_regions(doc: &ProfileDoc, body: RecipeNodeId) {
-    let regions = [CapEnd::Start, CapEnd::End]
-        .map(|end| editor_core::test_support::swept_region(doc, body, end));
+    let regions = [CapEnd::Start, CapEnd::End].map(|end| {
+        editor_core::test_support::swept_region(doc, body, end, geom_core::Tol::witness())
+    });
     REGIONS
         .lock()
         .expect("the region record")

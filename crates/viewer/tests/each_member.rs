@@ -49,6 +49,7 @@ fn end_cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> viewer::session
                 doc,
                 body,
                 pncad::select::CapEnd::End,
+                geom_core::Tol::witness(),
             )],
         },
         node: body,

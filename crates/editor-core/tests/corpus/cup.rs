@@ -138,7 +138,7 @@ pub fn top(
 ) -> editor_core::StableName {
     fname(
         blank,
-        editor_core::test_support::cap_role(doc, blank, CapEnd::End),
+        editor_core::test_support::cap_role(doc, blank, CapEnd::End, geom_core::Tol::witness()),
     )
 }
 
@@ -149,6 +149,6 @@ pub fn bottom(
 ) -> editor_core::StableName {
     fname(
         blank,
-        editor_core::test_support::cap_role(doc, blank, CapEnd::Start),
+        editor_core::test_support::cap_role(doc, blank, CapEnd::Start, geom_core::Tol::witness()),
     )
 }

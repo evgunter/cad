@@ -207,7 +207,7 @@ fn union_names_resolve_uniquely_and_pass_through_transforms() {
     let cap = minted(
         EntityKind::Face,
         s.a,
-        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End),
+        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End, geom_core::Tol::witness()),
     );
     let wrapped = minted(
         EntityKind::Face,
@@ -220,7 +220,7 @@ fn union_names_resolve_uniquely_and_pass_through_transforms() {
     let cap_b = minted(
         EntityKind::Face,
         s.b0,
-        editor_core::test_support::cap_role(&s.doc, s.b0, CapEnd::End),
+        editor_core::test_support::cap_role(&s.doc, s.b0, CapEnd::End, geom_core::Tol::witness()),
     );
     let wrapped_b = minted(
         EntityKind::Face,
@@ -336,7 +336,7 @@ fn deleting_a_named_node_strands_names_as_node_gone() {
     let cap_b = minted(
         EntityKind::Face,
         b,
-        editor_core::test_support::cap_role(&doc, b, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, b, CapEnd::End, geom_core::Tol::witness()),
     );
     // b has no DAG dependents: deletion is allowed and strands cap_b —
     // N5's ratified dangling semantics.
@@ -598,7 +598,12 @@ fn family_count_shrink_vanishes_the_member_it_drops_without_a_flip() {
     let master_cap = minted(
         EntityKind::Face,
         body,
-        editor_core::test_support::cap_role(&doc, body, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            body,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let inst2 = fixture::in_copy(pattern, k, 2, master_cap);
     assert!(matches!(
@@ -748,7 +753,7 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
     let cap_a = minted(
         EntityKind::Face,
         a,
-        editor_core::test_support::cap_role(&doc, a, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
     );
     assert_eq!(
         crate::fixture::resolve_at_mint(ctx, &cap_a),
@@ -777,7 +782,7 @@ fn rebind_suggestions_offer_wrapping_derivations() {
     let cap = minted(
         EntityKind::Face,
         s.a,
-        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End),
+        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End, geom_core::Tol::witness()),
     );
     let suggestions = rebind_suggestions(&ev, &cap);
     // M4 PR 5 (N3 live): the FromA(cap) wrap retired into the Merged
@@ -1165,7 +1170,12 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
             of: minted(
                 EntityKind::Face,
                 placed_body(&doc1, m),
-                editor_core::test_support::cap_role(&doc, placed_body(&doc1, m), CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    placed_body(&doc1, m),
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             )
             .into(),
         }],
@@ -1317,7 +1327,12 @@ fn single_run_vanished_falls_back_to_cause_not_in_evidence() {
     let master_cap = minted(
         EntityKind::Face,
         body,
-        editor_core::test_support::cap_role(&doc, body, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            body,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let inst5 = fixture::in_copy(pattern, k, 5, master_cap);
     let res = crate::fixture::resolve_at_mint(

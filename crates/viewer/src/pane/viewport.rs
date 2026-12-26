@@ -6689,6 +6689,7 @@ mod tests {
                         session.committed_doc(),
                         cube,
                         CapEnd::End,
+                        geom_core::Tol::witness(),
                     )],
                 },
                 node: cube,

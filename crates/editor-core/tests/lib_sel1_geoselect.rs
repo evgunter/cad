@@ -65,7 +65,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
     );
     let floor = fixture::fname(
         cube,
-        editor_core::test_support::cap_role(&doc, cube, CapEnd::Start),
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::Start, geom_core::Tol::witness()),
     );
     (doc, cube, floor)
 }

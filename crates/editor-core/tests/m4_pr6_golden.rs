@@ -288,7 +288,7 @@ fn golden() -> ProfileDoc {
             bulged,
             fixture::fname(
                 bulged,
-                editor_core::test_support::cap_role(&doc, bulged, end),
+                editor_core::test_support::cap_role(&doc, bulged, end, geom_core::Tol::witness()),
             ),
         )
     };
@@ -393,7 +393,12 @@ fn golden() -> ProfileDoc {
         },
     );
     let block = last(&doc);
-    let top = editor_core::test_support::cap_role(&doc, block, editor_core::CapEnd::End);
+    let top = editor_core::test_support::cap_role(
+        &doc,
+        block,
+        editor_core::CapEnd::End,
+        geom_core::Tol::witness(),
+    );
     doc = push(
         &doc,
         &DocEdit::InsertNode {

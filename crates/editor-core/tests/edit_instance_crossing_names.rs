@@ -97,7 +97,12 @@ fn spelled_on(doc: &editor_core::ProfileDoc, node: RecipeNodeId, cap: CapEnd) ->
     FaceName::new(StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![editor_core::test_support::cap_role(doc, node, cap)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            cap,
+            geom_core::Tol::witness(),
+        )],
     })
     .expect("a crossing's references are face names")
 }

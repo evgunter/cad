@@ -142,7 +142,10 @@ fn near(a: f64, b: f64, what: &str) {
 fn a_face_reads_as_its_plane_with_the_outward_normal() {
     for (end, z, nz) in [(CapEnd::End, 2.0, 1.0), (CapEnd::Start, 0.0, -1.0)] {
         let (doc, cyl) = cylinder();
-        let cap = fixture::fname(cyl, editor_core::test_support::cap_role(&doc, cyl, end));
+        let cap = fixture::fname(
+            cyl,
+            editor_core::test_support::cap_role(&doc, cyl, end, geom_core::Tol::witness()),
+        );
         let (doc, plane) = split_by(
             doc,
             cyl,
@@ -469,7 +472,7 @@ fn a_pose_moved_by_a_measured_length_is_observed() {
     let out = fixture::output(&doc, measure);
     let cap = fixture::fname(
         cube,
-        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
     );
     let refused = fixture::insert_refused(
         &doc,
@@ -802,7 +805,7 @@ fn a_pose_whose_scalar_becomes_observed_refuses_the_redefinition() {
     );
     let cap = fixture::fname(
         cube,
-        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
     );
     let (doc, _split) = split_by(
         doc,
@@ -853,7 +856,7 @@ fn flipped_standoff() -> (ProfileDoc, VarId) {
     let (doc, cube) = unit_box();
     let cap = fixture::fname(
         cube,
-        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
     );
     let (doc, tool) = split_by(
         doc,
@@ -879,7 +882,7 @@ fn the_door_normalises_a_flip_of_a_flip() {
     let (doc, cube) = unit_box();
     let cap = fixture::fname(
         cube,
-        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End, geom_core::Tol::witness()),
     );
     let plane = || {
         pose(PoseDef::Plane {

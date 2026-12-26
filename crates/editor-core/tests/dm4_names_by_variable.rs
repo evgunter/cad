@@ -72,7 +72,10 @@ fn measured(doc: &ProfileDoc, ext: RecipeNodeId) -> (ProfileDoc, editor_core::Va
     let cap = |end| {
         editor_core::SitedRef::new(
             ext,
-            fixture::fname(ext, editor_core::test_support::cap_role(doc, ext, end)),
+            fixture::fname(
+                ext,
+                editor_core::test_support::cap_role(doc, ext, end, geom_core::Tol::witness()),
+            ),
         )
     };
     let (doc, m) = fixture::measure_node(
@@ -572,6 +575,7 @@ fn a_repoint_that_takes_a_keys_name_out_of_reach_strands_it() {
             &doc,
             t,
             editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     );
     let (doc, _) = fixture::step(
@@ -646,6 +650,7 @@ fn cube_and_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
             &doc,
             moved,
             editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     );
     (doc, cube, moved, cap)
@@ -761,7 +766,12 @@ fn a_read_that_holds_no_body_is_refused_and_a_gone_node_handle_says_so() {
     // The cube's own cap, which the cube minted and the copy did not.
     let own_cap = fixture::fname(
         cube,
-        editor_core::test_support::cap_role(&doc, cube, editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            cube,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let (gone, _) = fixture::step(doc.clone(), DocEdit::DeleteNode { id: moved });
     assert_eq!(

@@ -44,7 +44,7 @@ fn insert(node: AuthoredNode) -> DocEdit<ProfileProgram> {
 fn moved(doc: &editor_core::ProfileDoc, body: RecipeNodeId, by: Formula) -> editor_core::Operand {
     let cap = crate::fixture::plane(crate::fixture::head(crate::fixture::fname(
         body,
-        editor_core::test_support::cap_role(doc, body, CapEnd::End),
+        editor_core::test_support::cap_role(doc, body, CapEnd::End, geom_core::Tol::witness()),
     )));
     editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Slide {
         pose: editor_core::pose::RoleRead::plain(cap.clone()),
@@ -59,7 +59,12 @@ fn on_the_world(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> editor_cor
     editor_core::Mate {
         on: crate::fixture::plane(crate::fixture::head(crate::fixture::fname(
             body,
-            editor_core::test_support::cap_role(doc, body, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )))
         .into(),
         to: moved(doc, body, len(0.3)).into(),

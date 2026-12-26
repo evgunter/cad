@@ -225,7 +225,7 @@ fn cap(doc: &ProfileDoc, body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd)
         body,
         vec![fname(
             extrude,
-            editor_core::test_support::cap_role(doc, extrude, end),
+            editor_core::test_support::cap_role(doc, extrude, end, geom_core::Tol::witness()),
         )],
     )
 }
@@ -1536,7 +1536,12 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
             };
             let top = fname(
                 posts.post,
-                editor_core::test_support::cap_role(doc, posts.post, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    doc,
+                    posts.post,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             );
             let source = editor_core::BodyRead::plain(Operand::Node(posts.post));
             let Ok(placed) = doc.apply(

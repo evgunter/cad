@@ -423,14 +423,24 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
             block,
             fname(
                 block,
-                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
         SitedRef::new(
             block,
             fname(
                 block,
-                editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
     ];

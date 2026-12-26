@@ -331,7 +331,7 @@ fn meridian(
 fn host_support(doc: &ProfileDoc, block: RecipeNodeId) -> StableName {
     fixture::fname(
         block,
-        editor_core::test_support::cap_role(doc, block, CapEnd::End),
+        editor_core::test_support::cap_role(doc, block, CapEnd::End, geom_core::Tol::witness()),
     )
 }
 

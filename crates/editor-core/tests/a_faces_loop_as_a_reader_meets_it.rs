@@ -103,6 +103,7 @@ fn end_cap(doc: &ProfileDoc, extrude: RecipeNodeId) -> StableName {
             doc,
             extrude,
             CapEnd::End,
+            geom_core::Tol::witness(),
         )],
     }
 }

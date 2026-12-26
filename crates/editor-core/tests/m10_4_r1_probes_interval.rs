@@ -173,14 +173,24 @@ fn stepped_shaft_sized(
             base,
             fname(
                 base,
-                editor_core::test_support::cap_role(&r.doc, base, CapEnd::Start),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    base,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
         SitedRef::new(
             boss,
             fname(
                 boss_raw,
-                editor_core::test_support::cap_role(&r.doc, boss_raw, CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    boss_raw,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             ),
         ),
     ];

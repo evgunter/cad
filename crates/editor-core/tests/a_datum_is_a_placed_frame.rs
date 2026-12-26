@@ -118,7 +118,12 @@ fn a_datum_flush_on_a_face_follows_the_face() {
         Operand::output(block, 0),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let mate = editor_core::Mate {
@@ -161,7 +166,12 @@ fn a_copy_rests_on_a_datums_xy_plane() {
         Operand::output(block, 0),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let mate = fixture::opposed(
@@ -211,7 +221,12 @@ fn a_datums_mate_reads_its_own_xy_z_or_origin() {
         Operand::output(block, 0),
         vec![fixture::fname(
             block,
-            editor_core::test_support::cap_role(&doc, block, CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let own_plane = || RoleRead::through(Operand::Var(own), PoseRole::Xy);

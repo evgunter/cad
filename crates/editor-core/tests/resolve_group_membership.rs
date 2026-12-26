@@ -498,6 +498,7 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
             &doc,
             parent.node,
             editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
         )) {
             top += 1;
             1
@@ -1090,7 +1091,12 @@ fn from_plate(n: &StableName, plate: RecipeNodeId, seg: &RoleSeg) -> bool {
 
 /// The plate's top.
 fn top(doc: &ProfileDoc, plate: RecipeNodeId) -> RoleSeg {
-    editor_core::test_support::cap_role(doc, plate, editor_core::CapEnd::End)
+    editor_core::test_support::cap_role(
+        doc,
+        plate,
+        editor_core::CapEnd::End,
+        geom_core::Tol::witness(),
+    )
 }
 
 /// The plate's top rim edge over profile segment `segment`.

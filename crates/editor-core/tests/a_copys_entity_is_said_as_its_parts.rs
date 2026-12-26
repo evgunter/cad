@@ -69,7 +69,12 @@ fn end_cap(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![editor_core::test_support::cap_role(doc, body, CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -1473,6 +1478,7 @@ mod review_b {
                 &doc,
                 plate,
                 CapEnd::Start,
+                geom_core::Tol::witness(),
             )],
         };
         let (doc, _) = edited(

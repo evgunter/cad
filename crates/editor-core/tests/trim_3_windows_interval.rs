@@ -305,7 +305,12 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
         ell,
         vec![fixture::fname(
             ell,
-            editor_core::test_support::cap_role(&doc, ell, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                ell,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         )],
     );
     let block = Selection::body_of(block_node);

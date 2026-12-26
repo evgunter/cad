@@ -224,11 +224,17 @@ fn a_selection_of_a_pick_is_read_again_when_its_piece_moves() {
                     Operand::pick(Operand::Node(copy), vec![pair]),
                     vec![bolt_out],
                 ),
-                vec![fname(bolt, cap_role(&doc, bolt, CapEnd::End))],
+                vec![fname(
+                    bolt,
+                    cap_role(&doc, bolt, CapEnd::End, geom_core::Tol::witness()),
+                )],
             ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, cap_role(&doc, lid_block, CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    cap_role(&doc, lid_block, CapEnd::Start, geom_core::Tol::witness()),
+                )],
             ),
         ],
     );
@@ -328,11 +334,17 @@ fn a_selection_is_read_again_when_its_name_goes_to_another_pick() {
         vec![
             Operand::select(
                 Operand::Var(at.s),
-                vec![fname(at.bolt, cap_role(&doc, at.bolt, CapEnd::End))],
+                vec![fname(
+                    at.bolt,
+                    cap_role(&doc, at.bolt, CapEnd::End, geom_core::Tol::witness()),
+                )],
             ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, cap_role(&doc, lid_block, CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    cap_role(&doc, lid_block, CapEnd::Start, geom_core::Tol::witness()),
+                )],
             ),
         ],
     );

@@ -93,14 +93,19 @@ fn stacked_copies(label: &str) -> (ProfileDoc, SitedRef, SitedRef) {
         p,
         fname(
             big,
-            editor_core::test_support::cap_role(&doc, big, CapEnd::End),
+            editor_core::test_support::cap_role(&doc, big, CapEnd::End, geom_core::Tol::witness()),
         ),
     );
     let bottom = SitedRef::new(
         q,
         fname(
             small,
-            editor_core::test_support::cap_role(&doc, small, CapEnd::Start),
+            editor_core::test_support::cap_role(
+                &doc,
+                small,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
         ),
     );
     (crate::fixture::assemble_world_copies(doc), top, bottom)

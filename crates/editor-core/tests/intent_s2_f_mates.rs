@@ -452,7 +452,10 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
     let (doc, x) = cube(doc, 0.0);
     let (doc, y) = cube(doc, 3.0);
     let (doc, t) = fixture::xform(doc, x, [0.0, 0.0, 5.0], [0.0, 0.0, 1.0], 0.0);
-    let x_end = fixture::fname(x, editor_core::test_support::cap_role(&doc, x, CapEnd::End));
+    let x_end = fixture::fname(
+        x,
+        editor_core::test_support::cap_role(&doc, x, CapEnd::End, geom_core::Tol::witness()),
+    );
     let (doc, px) = fixture::place(doc, x);
     let (doc, _) = fixture::place(doc, y);
     let (doc, _) = fixture::measure_node(
@@ -464,7 +467,12 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
                 x,
                 fixture::fname(
                     x,
-                    editor_core::test_support::cap_role(&doc, x, CapEnd::Start),
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        x,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
                 ),
             ),
         ],
