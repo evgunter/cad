@@ -77,3 +77,15 @@ and the tube half as a radius under its producer's row
 `TorusConvention::{Tube, Ring}` ends in those mints' refusals
 (`geom::NotARingTorus`, the radius mint's) instead; the question this
 row asks is unchanged.
+
+## Read 2026-12-26 (nothing run)
+
+- Is `decision: None` still minted? Yes: `contain::solid_err`
+  (`crates/topo/src/contain.rs`) for every `PointInSolidError::Escalated`, and
+  one arm of `crates/topo/src/spline_region.rs`. The census still reads it as
+  `Undecided::WitnessTooClose(None)`.
+- A region's escalation reaches that door through one conversion in
+  `crates/topo/src/region.rs`: `RegionRefusal::Escalated(diag)` to
+  `PointInSolidError::Escalated { face, diag }`. The sphere and torus regions
+  share the refusal type, so a decision has to be put on it first, or it is
+  lost before the door's own type sees it.

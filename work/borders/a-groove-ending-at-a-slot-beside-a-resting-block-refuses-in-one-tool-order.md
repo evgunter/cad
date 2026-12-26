@@ -31,3 +31,19 @@ that rests on the top with its side on the groove's line. With the groove first 
 refuses "a copy of a corner held as several meets no recorded discard between them",
 and with the block first it names. With the block over `y` in `[1,3]`, inside the top,
 both orders name.
+
+## Read 2026-12-26 (nothing run)
+
+The two scenes refuse on two different readings of `Obstacles`
+(`crates/editor-core/src/names/borders.rs`), so one need not cure the other.
+- "a piece of a face": the pass over held faces in `emit_topo.rs`, which on a
+  plane reads lost regions by shared lines and overlap (`plane_walls`). It
+  refuses where a piece meets no divider and another holds the same faces, or
+  shares its name.
+- "a copy of a corner": `Obstacles::walls` with a `refusal`, which reads by
+  shared edges and lineage (`seams`, `touches`, `bounds`) on any carrier, and
+  refuses where any one copy meets no divider.
+
+In both a loss divides only where two or more pieces border it (`dividing`). So
+"loses the record" is one candidate, and a record present that borders one piece
+only is the other.

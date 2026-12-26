@@ -54,3 +54,13 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+What the two lines are now: `ComposeError::SeamGap` and `ComposeError::SeamNotTangent` in `crates/geom/src/curves/compose.rs`. Their payloads are bare `f64`s written through `geom_core::Readable` with " m" after, so they are already short numbers, always in metres.
+
+Pattern A misses others written through `Readable`: `ComposeError` has a third (`total`), and `curves/fit.rs` (`tolerance`) and `curves/one_foot.rs` (`last`) have more. I did not check the dimension of those.
+
+The recourses in `curves/fit.rs` are about the caller's data (supply the missing samples, drop the duplicate point, make every row agree). One of the two in `surfaces/radius.rs` is a test's assertion.
+
+Next step: convert the `f64` fields to `Told`, counting by uses of `Readable` and not by Pattern A.
