@@ -53,7 +53,7 @@ fn prism<T: AtRestPolicy>() -> Body<T> {
         SketchPlane::xy_at(Point3::new(0.5 * SCALE, 0.0, SCALE)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * SCALE)),
     ];
-    sweep::loft_body::<T>(
+    sweep::test_support::loft_body_on_nets::<T>(
         &sweep::test_support::lift_sections::<T>(&[square(), square(), square()]),
         &sweep::test_support::lift_places::<T>(&places, geom_core::Tol::witness()),
         &sweep::LoftMatch::InOrder,

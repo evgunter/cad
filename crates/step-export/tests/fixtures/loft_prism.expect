@@ -1,9 +1,11 @@
 # The M6-3 loft body (R5 shape iii): a three-section POLYLINE loft --
 # squares [-1,1]^2 at z = 0 and z = 2, the trapezoid
 # (-1.375,-1)(1.375,-1)(1,1)(-1,1) at z = 1 -- skinned at v-degree 2.
-# The corpus's first NURBS-walled body: 4 B_SPLINE_SURFACE_WITH_KNOTS
-# walls (non-rational, degree 1x2), 2 planar caps, 4 NURBS seam
-# carriers (the wall-wall corner paths), 8 exact line rims.
+# The corpus's first NURBS-walled body: 2 B_SPLINE_SURFACE_WITH_KNOTS
+# walls (non-rational, degree 1x2), 2 walls that are planes (the ones
+# over y = -1 and y = 1, flat, so stored and written as PLANEs), 2
+# planar caps, 4 NURBS seam carriers (the wall-wall corner paths), 8
+# exact line rims.
 #
 # Census 6/12/8 is the kernel's own (extrude's topology with skinned
 # geometry): 2 caps + 4 walls; 8 cap rims + 4 wall-wall seams; 4+4
@@ -49,13 +51,17 @@
 # its span as the blossom (every level the certified two-point step):
 # the pad fell by 1.93x (2.01e-5 -> 1.04e-5 mm^3) and the midpoint
 # stays ON the exact 9e9.
+#
+# RE-PINNED when a loft's flat wall became a plane: the two flat walls
+# are measured in closed form, so the pad fell by 1.53x
+# (1.09e-5 -> 7.70e-6 mm^3) and the midpoint stays ON the exact 9e9.
 KERNEL_SOLIDS=1
 KERNEL_SHELLS=1
 KERNEL_FACES=6
 KERNEL_EDGES=12
 KERNEL_VERTICES=8
 KERNEL_VOLUME_MM3=9000000000.0
-KERNEL_VOLUME_PAD_MM3=1.021405182655144E-5
+KERNEL_VOLUME_PAD_MM3=7.697546304067753E-6
 EXPECT_SOLIDS=1
 EXPECT_SHELLS=1
 EXPECT_FACES=6

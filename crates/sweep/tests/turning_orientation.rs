@@ -72,8 +72,9 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6};
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Mat3, Point3, Tol, Vec3};
+use sweep::Lofted;
 use sweep::skin::sweep_geometry;
-use sweep::{Lofted, sweep_body};
+use sweep::test_support::sweep_body_on_nets;
 
 use crate::common;
 use common::orient::{
@@ -220,7 +221,7 @@ fn torsion_path() -> NurbsCurve3<f64> {
 /// tier-2 checked.
 fn swept_square(path: &NurbsCurve3<f64>, stations: usize, what: &str) -> Lofted<f64> {
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
-    let swept = sweep_body::<f64>(
+    let swept = sweep_body_on_nets::<f64>(
         &profile,
         normal_start_place(path),
         path,
@@ -348,7 +349,8 @@ fn the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll() {
     let tol = Tol::witness();
     let build = |place| {
         let geometry = sweep_geometry(&profile, place, &path, 13, 3, tol).expect("the duct skins");
-        let body = sweep_body::<f64>(&profile, place, &path, 13, 3, tol).expect("the duct sweeps");
+        let body =
+            sweep_body_on_nets::<f64>(&profile, place, &path, 13, 3, tol).expect("the duct sweeps");
         (geometry, body)
     };
     let (base, base_body) = build(place);

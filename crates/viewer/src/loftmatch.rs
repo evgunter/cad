@@ -477,7 +477,10 @@ impl Blames {
             | LoftError::ClearanceUndecided { .. }
             | LoftError::FarSectionNotForward { .. }
             | LoftError::FarStackingEscalated { .. }
-            | LoftError::StackingEscalated { .. } => Self::Values,
+            | LoftError::StackingEscalated { .. }
+            | LoftError::SliverSeam { .. }
+            | LoftError::SliverRim { .. }
+            | LoftError::MergeUndecided { .. } => Self::Values,
             // Read before the match is.
             LoftError::SectionNotFinite { .. }
             | LoftError::PlacementNotFinite { .. }

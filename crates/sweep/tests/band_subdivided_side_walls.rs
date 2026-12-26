@@ -29,7 +29,7 @@ use sweep::ExtrudeSide;
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::{ClosedLoop, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start};
 use sweep::test_support::finished;
-use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
+use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{AtRestBody, Body, BooleanError, EdgeKey, FaceKey, union, validate_closed};
 
 use crate::common::oracles;
@@ -378,8 +378,9 @@ fn revolved_continuation_builds_one_wall_per_run_and_unions_as_built() {
     }
 }
 
-/// **Loft: one key per segment, so nothing merges.** Two copies of the
-/// subdivided square stacked 2 apart: every wall is its own NURBS
+/// **Loft on nets: one key per segment, so nothing merges.** Two copies of
+/// the subdivided square stacked 2 apart, every wall held as its net (a
+/// loft stores a flat wall as a plane, and glues these): each is its own
 /// surface, and the structural rung finds no run. The boolean reads the
 /// cube's planes against the walls on their section values and builds:
 /// the union validates, its volume the operands' less their
@@ -392,7 +393,7 @@ fn lofted_continuation_walls_carry_one_key_per_segment() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let l = loft_body::<f64>(
+    let l = sweep::test_support::loft_body_on_nets::<f64>(
         &[vec![lp.clone()], vec![lp]],
         &places,
         &sweep::LoftMatch::InOrder,

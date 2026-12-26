@@ -25,6 +25,8 @@ fn about_corner(angle: f64, off: f64) -> Affine3<f64> {
         * turn_about([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], angle)
 }
 
+/// The loft with every wall held as its net: a flat wall is otherwise
+/// stored as a plane, whose chart collapses nowhere.
 fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let section = if sections == 4 {
@@ -40,7 +42,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
             (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
         ])]
     };
-    sweep::loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &vec![section; ms.len()],
         &rigid_places(ms, tol),
         &sweep::LoftMatch::InOrder,
@@ -52,7 +54,8 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
 }
 
 /// A 20 × 10 rectangle to a circle of radius 4 at a distance of 6, the
-/// circle below where `turned`: 4 triangles and 4 pieces of cone.
+/// circle below where `turned`: 4 triangles and 4 pieces of cone, the
+/// triangles held as nets too ([`loft`]).
 fn hull(turned: bool) -> AtRestBody<f64> {
     use sweep::test_support::{rectangle_to_circle, vertex_struts};
     let (mut sections, places, mut struts) = rectangle_to_circle(4.0, 6.0);
@@ -63,7 +66,7 @@ fn hull(turned: bool) -> AtRestBody<f64> {
             (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
         ]]);
     }
-    sweep::loft_body::<f64>(&sections, &places, &struts, 1, Tol::witness())
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, &struts, 1, Tol::witness())
         .unwrap_or_else(|e| panic!("the hull builds: {e}"))
         .body
 }
@@ -669,7 +672,7 @@ fn every_arc_to_a_corner_reads_affine_across_its_rulings() {
                 sections.reverse();
                 table.reverse();
             }
-            let Ok(l) = sweep::loft_body::<f64>(
+            let Ok(l) = sweep::test_support::loft_body_on_nets::<f64>(
                 &sections,
                 &sweep::test_support::stacked_at(&[0.0, 0.7 * r]),
                 &sweep::test_support::vertex_struts(&[&table]),

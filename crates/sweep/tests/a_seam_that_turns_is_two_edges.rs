@@ -348,20 +348,28 @@ fn a_strut_to_a_walls_point_turns_flat_and_refuses_a_fold_and_a_pinch() {
 
 /// The pointed wall's neighbour leaves its point `by` below the way of the
 /// pointed wall, whose side is `wide` long: the crease the strut's pieces
-/// read, `None` for one that is open.
-fn beside_a_point(wide: f64, by: f64) -> Result<Vec<Option<Convexity>>, LoftError> {
+/// read, `None` for one that is open. The pointed wall is flat: a plane as
+/// the loft stores it, and a net with no normal at its point where
+/// `on_nets`.
+fn beside_a_point(wide: f64, by: f64, on_nets: bool) -> Result<Vec<Option<Convexity>>, LoftError> {
     use geom_brep::WedgeVerdict;
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let foot = [(0.0, 0.0), (wide, 0.0), (2.0, 2.0), (0.0, 2.0)];
     let head = [(0.5, 1.0), (1.5, 1.0 - by), (1.5, 2.0)];
     let ends: [(usize, &[usize]); 2] = [(4, &[0, 1, 2, 3]), (3, &[0, 0, 1, 2])];
-    let built = loft_body::<f64>(
-        &[vec![polygon(&foot)], vec![polygon(&head)]],
-        &stacked_at(&[0.0, 1.0]),
-        &vertex_struts(&[&ends]),
-        1,
-        Tol::witness(),
-    )?;
+    let sections = [vec![polygon(&foot)], vec![polygon(&head)]];
+    let (places, struts) = (stacked_at(&[0.0, 1.0]), vertex_struts(&[&ends]));
+    let built = if on_nets {
+        sweep::test_support::loft_body_on_nets::<f64>(
+            &sections,
+            &places,
+            &struts,
+            1,
+            Tol::witness(),
+        )
+    } else {
+        loft_body::<f64>(&sections, &places, &struts, 1, Tol::witness())
+    }?;
     let run = built.seam_edges[0][1][0].own().unwrap();
     let read = |edge| match topo::edge_wedge(&built.body, edge, band) {
         Some(WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
@@ -379,21 +387,35 @@ fn beside_a_point(wide: f64, by: f64) -> Result<Vec<Option<Convexity>>, LoftErro
 /// Within a hundred the last piece is no decided crease, so the strut stays
 /// whole with its class open, which DESIGN allows of a stretch that is not
 /// decided. Where the side stops short of that way the strut is convex
-/// whole.
+/// whole. The pointed wall's plane has a normal at the point, so beside it a
+/// lean of no more than a band is no lean, and the strut is convex there too.
 #[test]
 fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
-    let read = |by: f64| beside_a_point(2.0, by).unwrap_or_else(|e| panic!("{by:e}: {e}"));
     let turned = [Some(Convexity::Convex), Some(Convexity::Concave)];
-    for by in [1e-1, 2e-3, 1e-3f64.max(1e3 * zero), 1e3 * zero] {
-        assert_eq!(read(by), turned, "{by:e} past the pointed wall's way");
+    for on_nets in [true, false] {
+        let what = |by: f64| format!("{by:e} past the pointed wall's way, on nets {on_nets}");
+        let read = |by: f64| {
+            beside_a_point(2.0, by, on_nets).unwrap_or_else(|e| panic!("{}: {e}", what(by)))
+        };
+        for by in [1e-1, 2e-3, 1e-3f64.max(1e3 * zero), 1e3 * zero] {
+            assert_eq!(read(by), turned, "{}", what(by));
+        }
+        for bands in [100.0, 30.0] {
+            assert_eq!(read(bands * zero), [None], "{}", what(bands * zero));
+        }
+        let level = if on_nets {
+            None
+        } else {
+            Some(Convexity::Convex)
+        };
+        assert_eq!(read(0.3 * zero), [level], "{}", what(0.3 * zero));
+        for by in [0.0, -1e-3] {
+            assert_eq!(read(by), [Some(Convexity::Convex)], "{}", what(by));
+        }
     }
-    for bands in [100.0, 30.0, 1.0, 0.3] {
-        assert_eq!(read(bands * zero), [None], "{bands} bands past it");
-    }
-    for by in [0.0, -1e-3] {
-        assert_eq!(read(by), [Some(Convexity::Convex)], "{by:e}");
-    }
+    let read = beside_a_point(2.0, zero, true).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(read, [None], "a band past it, on nets");
 }
 
 /// **A turn whose kind is not told stays whole only where all that is past
@@ -403,13 +425,19 @@ fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
 /// there to its point. At a tenth of a band the strut is whole and open. At
 /// a few bands neither whether the wall has a direction there nor whether
 /// it keeps to the strut is decided, and the loft refuses as undecided.
+///
+/// That is a net's. The plane the loft stores that wall as has one direction
+/// everywhere, so the turn is told flat, and the strut is whole and open as
+/// beside any point it runs into that near.
 #[test]
 fn a_turn_that_is_not_told_stays_whole_within_the_band_alone() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let by = 50.0 * zero;
-    let read = beside_a_point(0.004, by).unwrap_or_else(|e| panic!("{e}"));
+    let read = beside_a_point(0.004, by, true).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(read, [None], "a tenth of a band wide");
-    let read = beside_a_point(0.12, by);
+    let read = beside_a_point(0.12, by, false).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(read, [None], "three bands wide, beside the plane");
+    let read = beside_a_point(0.12, by, true);
     assert!(
         matches!(read, Err(LoftError::TurnUndecided { .. })),
         "three bands wide: {read:?}"

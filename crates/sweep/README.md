@@ -20,7 +20,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | Extrude: translational sweep along the sketch normal, or leaning off it as far as the profile lets it, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
-| Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| Loft and station sweep bodies (`sweep_body`): extrude's topology over plane and NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/loft/wall_kind.rs` (the kind a wall is of), `crates/sweep/src/skin.rs` (`body_walls`) |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
@@ -47,7 +47,9 @@ The six predicates of the battery are CURVED-DESIGN C8, in
   by the sweep, that first axis. A wall, a rim and a strut each turn a
   direction the sketch holds. No sweep fits a plane to vertices it
   placed, or divides the difference of two of them by its own length
-  (DESIGN `[intent.stored]`, `[scalars]`).
+  (DESIGN `[intent.stored]`, `[scalars]`). A loft's wall is the one that
+  no frame states: its record is the sections it joins, so its plane is
+  read off them ("What kind a loft's wall is", below).
 - **A full revolve sweeps every wall in one band.** A curved wall's
   meridian is its seam, a wrap edge, whose tip is the pole or apex where
   the wall reaches the axis. So the smallest sphere is one face, one
@@ -166,7 +168,8 @@ at: two of them where a side faces so, one from each of its ends.
 between them then has that corner for its rim there.** From a straight
 side it is a flat triangle, and from an arc a piece of an oblique cone
 with its apex at the corner. Both are the ruled wall that any two
-sections have, with one row of its net a single stored point, so the
+sections have. The triangle is stored as its plane ("What kind a loft's
+wall is", below). A net has one row that is a single stored point, so the
 apex is a chart singularity at a vertex and the other rim is the
 section's own curve. The corner's row carries the side's own weights, so
 the wall is `(1 − v)·apex + v·side(u)` however the arc is written. Any
@@ -320,8 +323,38 @@ collapses beside it or its contact has no one class, for an arc rim, and
 where a wall writes it in other knots than the edge's, or in weights a
 rounding away, which the certificate can't compare, it is stated in one
 wall and recorded with why (`Lofted::one_wall_junctions`). A copy that is
-off the edge at the edge's own parameter refuses the loft. Slab walls that
-happen to be coplanar stay apart, since no merge glues spline surfaces.
+off the edge at the edge's own parameter refuses the loft. A net's edge
+beside a plane wall is stated in the net alone. An edge between two planes
+rests as its wedge demands, as an extrusion's does.
+
+### What kind a loft's wall is
+
+**A wall that is a plane is stored as one** (DESIGN `[surfaces]`), so a
+box is one body however it was swept. The loft puts one question of each
+wall, once it is cut (`loft/wall_kind.rs`): is it a kind of its own? Every
+kind is asked for there.
+
+- **It is read off the sections the wall joins, by a margin.** A wall
+  whose every piece is a line is a plane where no point of it stands off
+  that plane, and where the wall runs over it without folding back.
+  Through two sections the margin is the height of the fourth corner over
+  the plane of the other three, taken from the two sides' directions, so
+  that parallel sides are flat at every scalar. A side and a corner are
+  flat as they stand. A wall through more
+  sections is read at its control points, whose offsets from the plane
+  are the sections' offsets skinned by the same linear map.
+- **Only a decided yes stores the plane.** In the band the wall keeps its
+  net. The net is the wall either way, so nothing refuses
+  (`[verdicts.consumers]`).
+- **The loft ends with the merge**, as a partial revolve does. So slabs of
+  one plane are one face, and their seams on one line one edge, and a
+  strut that cuts a flat side leaves no seam there. The loft
+  reads no pair itself; `Lofted::closing_merge` reports what was glued.
+  Edges are read for a turn first ("A seam that turns", above). Two planes
+  meet at one angle all along, so only an edge beside a net can turn, and a
+  turn's vertex is one that no merge takes.
+- *Not yet*: a cylinder or a cone
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`).
 
 ## The exact path sweep
 

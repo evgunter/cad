@@ -553,8 +553,25 @@ fn a_370_degree_flat_ribbon_reads_violated() {
 /// lofted at `v_degree = 1`; joint 1 turns +170° in one section and
 /// −170° in the other, so the ruled edges at its joints turn from convex
 /// to concave along their length and tier 3 refuses the body
-/// (`MixedDihedral`). It is asked on [`carved`]'s fixture facts.
+/// (`MixedDihedral`), as the loft does its fold. It is asked on [`carved`]'s
+/// fixture facts. Wall 0 is flat, and every wall is held as its net here:
+/// [`flat_walled_carvetail`] holds it as its plane.
 fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
+    let (sections, places) = carvetail_sections();
+    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, tol())
+        .expect("the carvetail's walls build")
+}
+
+/// [`carvetail`] with its flat wall stored as the loft stores one: wall 0
+/// on the plane `y = 0`.
+fn flat_walled_carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
+    let (sections, places) = carvetail_sections();
+    sweep::test_support::loft_body_unparted_by_kind::<T>(&sections, &places, 1, tol())
+        .expect("the carvetail's walls build")
+}
+
+/// [`carvetail`]'s two pentagons and their planes.
+fn carvetail_sections<T: Scalar>() -> ([sweep::Section<ProfileLoop<T>>; 2], [SketchPlane<T>; 2]) {
     let pent = |pts: [(f64, f64); 5]| {
         lifted(&[ProfileLoop::polygon(
             pts.iter().map(|&(x, y)| Point2::new(x, y)),
@@ -577,8 +594,7 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail's walls build")
+    (sections, places)
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -606,9 +622,11 @@ fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, 
 /// walls (`Budget { Pairs }`, the cost
 /// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`).
 /// The change of side (`topo::injective::shown_to_cross`) does not
-/// convict it: the crossed wall is NURBS, not a plane or a cylinder, so
-/// no side of it is read
+/// convict it: the crossed wall is held as NURBS, not a plane or a
+/// cylinder, so no side of it is read
 /// (`work/embed/a-crossing-between-free-form-faces-that-meet-has-no-side-to-read.md`).
+/// Stored as its plane it is convicted
+/// ([`the_carvetail_fold_through_its_plane_wall_reads_crossed`]).
 #[test]
 fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds()
 {
@@ -3610,6 +3628,27 @@ fn the_carvetail_loft_reads_violated_over_every_face() {
     assert_eq!(walls, ["wall 0", "wall 3"], "{w:?}");
 }
 
+/// **The carvetail fold is convicted through its plane wall.** The loft
+/// stores the crossed wall 0 as the plane `y = 0`, which has a side to
+/// read, so wall 1 is shown to pass from one side of it to the other.
+#[test]
+fn the_carvetail_fold_through_its_plane_wall_reads_crossed() {
+    let lofted = flat_walled_carvetail::<f64>();
+    let twin = flat_walled_carvetail::<Interval>();
+    let report = injective_on(&carved(&lofted), None, BUDGET);
+    same_class(
+        "the carvetail loft",
+        &report,
+        &injective_on(&carved(&twin), None, BUDGET),
+    );
+    let BoundVerdict::Crossed(change) = report.verdict else {
+        panic!("wall 1 crosses wall 0: {:?}", report.verdict)
+    };
+    let mut walls = [role(&lofted, change.faces.0), role(&lofted, change.faces.1)];
+    walls.sort();
+    assert_eq!(walls, ["wall 0", "wall 1"], "{change:?}");
+}
+
 /// Each interior `v` knot of `wall`'s surface that lies within four ulps
 /// of the dyadic `m/2^d` (`d ≤ 6`) nearest it without being on it: the
 /// bisection lands on `m/2^d`, and a cell ending there meets the next
@@ -3701,11 +3740,13 @@ fn arc_spine_walls_with_knots_ulps_off_their_splits_hold_against_themselves() {
     }
 }
 
-/// **The tour's S-duct walls hold against themselves**: the square swept
+/// **The tour's S-duct's bent walls hold against themselves**: the square swept
 /// along the tour's `skinned` S path (two quarter arcs of radius 2, 17
 /// points, cubic) at 13 stations. A regression row for a body the tour
 /// renders, not a sliver row: its interior knots are `k/12` with `½`
-/// exact, so none sits ulps off a split point.
+/// exact, so none sits ulps off a split point. The path bends in one
+/// plane, so the two walls along that plane are planes and the row asks
+/// the other two.
 #[test]
 fn the_s_duct_walls_hold_against_themselves() {
     fn duct<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
@@ -3727,27 +3768,24 @@ fn the_s_duct_walls_hold_against_themselves() {
         sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 13, 3, tol())
             .expect("the S path sweeps")
     }
-    let float = duct::<f64>();
-    let walls: Vec<FaceKey> = float
-        .side_faces
-        .iter()
-        .flatten()
-        .flatten()
-        .flatten()
-        .flatten()
+    fn bent<T: Scalar>(duct: &sweep::Lofted<T, Body<T>>) -> [FaceKey; 2] {
+        let walls: Vec<FaceKey> = (duct
+            .side_faces
+            .iter()
+            .flatten()
+            .flatten()
+            .flatten()
+            .flatten())
         .copied()
+        .filter(|&f| matches!(surface(&duct.body, f), Surface::Nurbs(_)))
         .collect();
+        walls.try_into().expect("two of the duct's walls bend")
+    }
+    let float = duct::<f64>();
+    let walls = bent(&float);
     walls_hold_against_themselves("the S duct", &float.body, &walls);
     let twin = duct::<Interval>();
-    let walls: Vec<FaceKey> = twin
-        .side_faces
-        .iter()
-        .flatten()
-        .flatten()
-        .flatten()
-        .flatten()
-        .copied()
-        .collect();
+    let walls = bent(&twin);
     walls_hold_against_themselves("the S duct at Interval", &twin.body, &walls);
 }
 

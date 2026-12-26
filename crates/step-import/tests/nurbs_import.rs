@@ -527,7 +527,7 @@ fn arc_loft_natively_computes_its_rational_volume() {
 /// exists to keep dead.
 #[test]
 fn loft_prism_walls_get_distinct_surface_keys() {
-    let (body, _) = import_body("loft_prism");
+    let (body, _) = import_body("spline-plane-walls/loft_prism");
     let keys: std::collections::BTreeSet<_> = body.faces().map(|(_, f)| f.surface).collect();
     assert_eq!(
         keys.len(),
@@ -569,7 +569,7 @@ fn loft_prism_walls_get_distinct_surface_keys() {
 /// it matches.
 #[test]
 fn loft_prism_descriptions_land_in_the_native_classes() {
-    let (body, _) = import_body("loft_prism");
+    let (body, _) = import_body("spline-plane-walls/loft_prism");
     let mut on_wall_chart = 0;
     let mut on_cap_plane = 0;
     let mut on_spline_wall = 0;
@@ -627,7 +627,7 @@ fn loft_prism_descriptions_land_in_the_native_classes() {
 /// seam falls to another rung (or the import dies).
 #[test]
 fn an_adopted_iso_column_is_a_knot_domain_end() {
-    let orig = common::fixture("loft_prism", "step");
+    let orig = common::fixture("spline-plane-walls/loft_prism", "step");
     let text = orig.replace(
         "#111 = B_SPLINE_SURFACE_WITH_KNOTS('', 1, 2, ((#105, #106, #107), (#108, #109, \
          #110)), .UNSPECIFIED., .U., .U., .U., (2, 2), (3, 3), (0.0, 1.0), (0.0, 1.0), \
@@ -690,7 +690,7 @@ fn an_adopted_iso_column_is_a_knot_domain_end() {
 fn promoted_ruling_seams_reexport_as_line() {
     let tol = Tol::witness();
     let s = 1.0e5 * tol.get().eps;
-    let native = loft_body::<f64>(
+    let native = sweep::test_support::loft_body_on_nets::<f64>(
         &[common::arc_section(s), common::arc_section(s)],
         &common::stacked(&[0.0, 1.0], s),
         &sweep::LoftMatch::InOrder,

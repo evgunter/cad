@@ -2,8 +2,9 @@
 id: a-lofts-flat-wall-is-stored-as-a-spline
 kind: issue
 title: A loft's flat wall is stored as a spline and not as a plane
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -26,3 +27,10 @@ a NURBS, since this only chooses a form. Flip the pinned rows of
 `crates/sweep/tests/degree1_loft_slabs.rs`. Cylinders and cones are
 `a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline`. Ruled by Ev on PR 10347
 (2026-12-24): "yes, definitely, good catch!"
+
+## Closed
+
+The loft reads each wall's kind off the sections it joins
+(`crates/sweep/src/loft/wall_kind.rs`), stores a plane where the margin
+decides one, and ends with the ordinary merge, so the flat slabs of one plane
+are one face. `crates/sweep/README.md`, "What kind a loft's wall is".

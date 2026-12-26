@@ -845,7 +845,8 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished, CornerRimFlat, TurnUndecided,
+            StackingEscalated, SliverSeam, SliverRim, MergeUndecided, NotFinished, CornerRimFlat,
+            TurnUndecided,
         ];
     }
 
@@ -4527,6 +4528,40 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             E::StackingEscalated {
                 slab: 1,
                 source: diag(),
+            },
+        ),
+        (
+            "SliverSeam",
+            E::SliverSeam {
+                loop_index: 1,
+                segment: 12,
+                sub_arc: 3,
+                slab: 10,
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Wedge,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
+            "SliverRim",
+            E::SliverRim {
+                loop_index: 1,
+                segment: 12,
+                section: 10,
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Wedge,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
+            "MergeUndecided",
+            E::MergeUndecided {
+                refusal: Box::new(topo::MergeCoplanarError::Escalated {
+                    decision: topo::MergeDecision::NeighbourCoincidence,
+                    diag: diag(),
+                }),
             },
         ),
         (

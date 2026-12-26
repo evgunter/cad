@@ -716,10 +716,19 @@ fn census(rows: &Rows) {
 }
 
 /// The brick `[−3, 3]² × [−1, 3]` around the loft prism, and the
-/// prism.
+/// prism, all four of its walls held as nets (the loft stores the two flat
+/// ones as planes), so that each is a spline wall the rows below read.
 fn prism_in_a_brick() -> (AtRestBody<f64>, AtRestBody<f64>) {
     let t = tol();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = sweep::test_support::loft_body_on_nets::<f64>(
+        &sweep::test_support::loft_prism_sections(),
+        &stacked_at(&sweep::test_support::PRISM_Z),
+        &sweep::LoftMatch::InOrder,
+        sweep::test_support::PRISM_V_DEGREE,
+        t,
+    )
+    .expect("the prism's sections skin")
+    .body;
     let (b, _) = brick((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0));
     (finished("the brick around", b, t), prism)
 }
@@ -913,7 +922,7 @@ fn every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls() {
     };
     every_subset("f64", &cavity.body);
     let prism =
-        sweep::loft_body::<Interval>(
+        sweep::test_support::loft_body_on_nets::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(
                 &sweep::test_support::loft_prism_sections(),
             ),
@@ -949,7 +958,7 @@ fn needle(h: f64) -> topo::Body<f64> {
                 .map(|(x, y)| Point2::new(x, y)),
         )]
     };
-    sweep::loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &[section(h), section(1.375 * h), section(h)],
         &stacked_at(&[0.0, 1.0, 2.0]),
         &sweep::LoftMatch::InOrder,
@@ -1433,7 +1442,11 @@ fn one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge() {
 #[test]
 fn a_walls_wide_window_is_taken_off_its_side_once() {
     let t = tol();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished(
+        "the loft prism",
+        sweep::test_support::loft_prism_on_nets(t),
+        t,
+    );
     let (b, _) = brick((-0.9, 0.9), (0.5, 1.6), (0.1, 1.9));
     let window = finished("the brick through a wall", b, t);
     let framed = topo::subtract(&prism, &window, t).expect("the framed wall builds");

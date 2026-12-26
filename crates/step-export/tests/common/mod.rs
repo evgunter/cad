@@ -812,7 +812,7 @@ pub fn composed_die() -> Body<f64> {
 /// The M6-3 loft: R5 shape (iii)'s three-section polyline loft —
 /// squares at z = 0 and z = 2, a non-affine trapezoid at z = 1,
 /// skinned at v-degree 2 (`sweep::loft_body`). The corpus's first
-/// NURBS-walled body: 4 described non-rational NURBS walls, 2 planar
+/// NURBS-walled body: 2 described non-rational NURBS walls, 2 flat ones, 2 planar
 /// caps, NURBS seam carriers on the 4 wall–wall edges. Same sections
 /// as `sweep/tests/m6_loft_body.rs` (where V = 9 m³ is derived) and
 /// the editor-core corpus document `loft_prism`.

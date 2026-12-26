@@ -76,6 +76,37 @@ pub(crate) fn square_loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
+/// [`square_loft_doc`] with every side of the upper section turned, so that
+/// each wall twists: four spline walls, and four rails that are splines.
+pub(crate) fn twisted_loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
+    let quad = |corners: [[Formula; 2]; 4]| {
+        let mut steps: Vec<_> = corners
+            .into_iter()
+            .enumerate()
+            .map(|(k, at)| match k {
+                0 => editor_core::ProgramStep::At(at),
+                _ => editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(at)),
+            })
+            .collect();
+        steps.push(editor_core::ProgramStep::LineTo(
+            editor_core::ProgramTarget::Start,
+        ));
+        LoopProgram::Chain(steps)
+    };
+    let at = |x: f64, y: f64| [fixture::len(x), fixture::len(y)];
+    let wide = |y: f64| [Formula::named(p(), Dimension::Length), fixture::len(y)];
+    loft_doc_of(
+        nominal,
+        quad([at(0.0, 0.0), wide(0.0), wide(1.0), at(0.0, 1.0)]),
+        quad([
+            at(0.125, -0.125),
+            at(1.125, 0.125),
+            at(0.875, 1.125),
+            at(-0.125, 0.875),
+        ]),
+    )
+}
+
 /// `p` at `nominal`; `lower` on the xy frame, `upper` on a frame one
 /// unit up, and the loft between them.
 fn loft_doc_of(
