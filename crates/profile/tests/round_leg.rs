@@ -305,7 +305,7 @@ fn a_turn_and_a_miss_at_one_joint_add() {
     assert!(round(0.0, 0.9));
     // Within ε, and not by the sixteenth left for the readers' own bounds.
     assert!(!round(0.0, 0.97));
-    assert!(!round(0.45, 0.7));
+    assert!(!round(0.45, 0.58));
     // Into a second round leg: 0.31 of a radian from both legs' axes, each
     // stands a fifth of an ε off the vertex and turns by a quarter.
     let two = |turn: f64| {
@@ -334,7 +334,7 @@ fn a_turn_and_a_miss_at_one_joint_add() {
         beside(table(lp), &format!("two legs, turn {turn}")).is_some()
     };
     assert!(two(0.0));
-    assert!(two(0.3) && !two(0.5));
+    assert!(two(0.3) && !two(0.4));
 }
 
 /// **At a cusp the second leg runs back**, so the two legs' bends count
