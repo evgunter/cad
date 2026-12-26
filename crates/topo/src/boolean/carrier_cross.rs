@@ -128,7 +128,7 @@ pub(super) fn boundary_crossing<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<BoundaryCrossing<T>, BooleanError> {
     let swept = Span::new(carrier, (t0, t1));
-    let (t, met) = match read_boundary(y, face, &swept, band)? {
+    let (t, met) = match read_boundary(y, face, &swept, &|_| false, band)? {
         Some(Ok(HeldBoundary::Meets { t, met })) => (t, met),
         Some(Ok(HeldBoundary::Along | HeldBoundary::Clear)) => {
             return Ok(BoundaryCrossing::Clear);
@@ -169,6 +169,9 @@ pub(super) fn boundary_crossing<T: geom::StoresFoot>(
 /// read such a face ([`crate::contain::curved_boundary_containment`]).
 /// Its clear, its run along an edge and its refusals stand as they are.
 ///
+/// An edge that is `elsewhere` is left out of the pass, which then says
+/// nothing of it: the caller has it from another reading.
+///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where `face` does not
@@ -181,9 +184,11 @@ pub(super) fn read_boundary<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     swept: &Span<'_, T>,
+    elsewhere: &dyn Fn(EdgeKey) -> bool,
     band: Band,
 ) -> Result<Option<Result<HeldBoundary<T>, BoundaryRefusal>>, BooleanError> {
-    Ok(face_boundary(y, face)?.and_then(|b| {
+    Ok(face_boundary(y, face)?.and_then(|mut b| {
+        b.edges.retain(|edge| !elsewhere(edge.key));
         let held = |boundary: Boundary<T>| match boundary {
             Boundary::Meets { t, at, .. } => HeldBoundary::Meets {
                 t,

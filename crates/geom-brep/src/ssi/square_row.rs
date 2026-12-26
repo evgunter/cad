@@ -275,7 +275,7 @@ pub(crate) fn column_limbs(
     let off_wall_point = point(off_wall);
     // The column's own points: the wall's there, moved by what it is off it.
     let off_round = certified_hi(
-        point(net.off_radius(column.at, about.radius)) + point(about.apart) + off_wall_point,
+        point(net.off_radius(column.at, about.radius).1) + point(about.apart) + off_wall_point,
     );
     let sup = max_bound(off_round, off_wall);
     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };

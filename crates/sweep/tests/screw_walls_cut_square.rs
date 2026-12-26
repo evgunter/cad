@@ -109,7 +109,7 @@ impl Pose {
 }
 
 /// The body that `op` makes, with no general reading of a screw's wall.
-fn made(
+pub(super) fn made(
     what: &str,
     op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
 ) -> BooleanBody<f64> {
@@ -126,6 +126,11 @@ fn made(
 /// stray from its screw; four walls of it are the screw's; and what each of
 /// their edges states names the walls that the edge lies on.
 fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
+    holds_walls(what, made, want, 4);
+}
+
+/// [`holds`], for a body of `count` walls of a screw.
+pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
     let body = &made.body;
     let (measured, general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -145,7 +150,7 @@ fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
     let walls = (body.faces())
         .filter(|&(f, _)| body.face_surface(f).unwrap().screw().is_some())
         .count();
-    assert_eq!(walls, 4, "{what}");
+    assert_eq!(walls, count, "{what}");
     states_its_walls(what, body);
 }
 
@@ -175,7 +180,12 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
 
 /// The census of the whole body, and its mesh.
 fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
-    holds(what, made, want);
+    stands_walls(what, made, want, 4);
+}
+
+/// [`stands`], for a body of `count` walls of a screw.
+pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
+    holds_walls(what, made, want, count);
     let ((), general) = general_routes_of(|| {
         topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
             .unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -185,7 +195,7 @@ fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
 }
 
 /// What a bar of `radius` and `height` holds.
-fn bar_volume(radius: f64, height: f64) -> f64 {
+pub(super) fn bar_volume(radius: f64, height: f64) -> f64 {
     PI * radius * radius * height
 }
 

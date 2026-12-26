@@ -288,16 +288,28 @@ impl ScrewNet {
         (across.is_finite() && across > 0.0).then_some(RadiusColumn { u, across, end })
     }
 
-    /// **The most that a point of the wall's column `u` is off a cylinder
-    /// of `radius` about the axis**, in metres: not finite where a number
-    /// that it needs is not, or `u` is off the chart.
+    /// **Between what distances every point of the wall's column `u` is off a
+    /// cylinder of `radius` about the axis**, in metres: the least and the
+    /// most. The least is nothing and the most not finite where a number that
+    /// it needs is not, or `u` is off the chart.
     #[must_use]
-    pub fn off_radius(&self, u: f64, radius: f64) -> f64 {
+    pub fn off_radius(&self, u: f64, radius: f64) -> (f64, f64) {
         let Some((q, _)) = self.section_at(u) else {
-            return f64::INFINITY;
+            return (0.0, f64::INFINITY);
         };
         let r = (q.0.powi(2) + q.1.powi(2)).sqrt() * self.turn().square_range.sqrt();
         let slack = point(self.net_sup) + r * point(self.skew()) * point(2.0);
-        certified_hi((r - point(radius)).abs() + slack)
+        let off = (r - point(radius)).abs();
+        (
+            certified_lo(off - slack).max(0.0),
+            certified_hi(off + slack),
+        )
+    }
+
+    /// About where the flat section stands at `u`, in the axis's frame.
+    #[must_use]
+    pub fn section_point(&self, u: f64) -> Option<(f64, f64)> {
+        let (q, _) = self.section_at(u)?;
+        q.0.middle().zip(q.1.middle())
     }
 }

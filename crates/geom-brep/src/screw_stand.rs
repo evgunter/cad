@@ -49,6 +49,12 @@ geom_core::decisions! {
         /// How far past an end of the wall's heights another run of
         /// heights along the axis starts.
         Past,
+        /// The most that a column of the wall is off a cylinder about the
+        /// axis.
+        OnRadius,
+        /// The least that a column of the wall is off a cylinder about the
+        /// axis.
+        OffRadius,
     }
 }
 
@@ -186,6 +192,137 @@ pub fn screw_parts<T: Decide>(
             .map(|s| s != Sign::Negative)
             .map_err(|e| e.erased()),
     )
+}
+
+/// **How the column `u` of `wall`, a screw's, stands to `other`**, all of
+/// it: whether it lies on it to within the band's zero, a cylinder about the
+/// axis whose radius the section is at there, or keeps off it, past the
+/// band. `None` where neither is decided, and for any other pair.
+#[must_use]
+pub fn column_on<T: Decide>(
+    wall: &Surface<T>,
+    u: T,
+    other: &Surface<T>,
+    band: Band,
+) -> Option<bool> {
+    let Surface::Cylinder { frame, radius } = other else {
+        return None;
+    };
+    let approx = wall.approx()?;
+    let (stated, net) = (approx.screw()?, approx.screw_net()?);
+    let (least, most) = net.off_radius(u.point_value()?, radius.get().point_value()?);
+    let bound = Standing::<T>::bound;
+    let apart = axes_apart(stated, frame);
+    // Undecided is an answer here, and withholds what the caller asked for.
+    let on = decide_magnitude(
+        ScrewStandRead::OnRadius,
+        Margin::of(bound(most) + apart),
+        band,
+    );
+    if on.is_ok_and(|m| m == Magnitude::Zero) {
+        return Some(true);
+    }
+    let off = decide(
+        ScrewStandRead::OffRadius,
+        Margin::of(bound(least) - apart),
+        band,
+    );
+    off.is_ok_and(|s| s == Sign::Positive).then_some(false)
+}
+
+/// How much of a turn is left on each side of where a column may meet an
+/// edge ([`column_stretches`]). A stretch is so well clear of the meeting
+/// that neither the net nor the band has a say at its ends, and shorter than
+/// the turn between two meetings.
+const BESIDE: f64 = 0.3;
+
+/// The most of a turn that an edge may go round the axis by and be read as
+/// standing on one ray of it ([`column_stretches`]).
+const ON_A_RAY: f64 = 0.02;
+
+/// **The parts of the column `u` of `wall`, a screw's, that an edge may
+/// meet**, as runs of the chart's `v` in order, none touching the next: the
+/// edge's heights along the axis are `heights`, measured as
+/// [`geom::Frame::origin`] is by its dot with it. A column passes each height
+/// once and each ray from the axis once a turn, so an edge that keeps to one
+/// height, or a ruling, meets a short part of it and the rest, however many
+/// turns it has, is not read. `None` where a number of it is not a point, or
+/// a turn is so short that the band reaches across it.
+#[must_use]
+pub fn column_stretches<T: Decide>(
+    wall: &Surface<T>,
+    u: T,
+    (edge, span): (&geom::Curve3<T>, (T, T)),
+    heights: (T, T),
+    band: Band,
+) -> Option<Vec<(T, T)>> {
+    let approx = wall.approx()?;
+    let (stated, net) = (approx.screw()?, approx.screw_net()?);
+    let frame = &stated.screw.frame;
+    let q = net.section_point(u.point_value()?)?;
+    let turn = stated.screw.climb.point_value()?;
+    let least = turn.abs().min(q.0.hypot(q.1)) * (BESIDE - 2.0 * ON_A_RAY) / 2.0;
+    if !(least > 64.0 * (band.escalate() + net.height_slack())) {
+        return None;
+    }
+    // Turns from the chart's start, which run up it whichever the hand.
+    let whole = (stated.rise.point_value()? / turn).abs();
+    let from = (frame.origin() - Point3::origin()).dot(frame.axis());
+    let at = |h: T| {
+        Some(
+            (h - from).point_value()? / turn
+                * (stated.rise.point_value()?.signum() * turn.signum()),
+        )
+    };
+    let (a, b) = (at(heights.0)?, at(heights.1)?);
+    let low = (a.min(b) - BESIDE).max(0.0);
+    let high = (a.max(b) + BESIDE).min(whole);
+    let mut runs = Vec::new();
+    match ray(frame, edge, span) {
+        Some(azimuth) => {
+            let hand = turn.signum() * stated.rise.point_value()?.signum();
+            let ahead = (azimuth - q.1.atan2(q.0)) / core::f64::consts::TAU * hand;
+            let mut k = (low - BESIDE - ahead).ceil();
+            while k + ahead <= high + BESIDE {
+                runs.push((
+                    (k + ahead - BESIDE).max(low),
+                    (k + ahead + BESIDE).min(high),
+                ));
+                k += 1.0;
+            }
+        }
+        None => runs.push((low, high)),
+    }
+    let chart = |t: f64| {
+        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — where a part
+        // of the chart that is read ends, which nothing rests on past what it keeps clear of
+        T::from_f64(if t >= whole {
+            net.chart_end()
+        } else {
+            t / whole * net.chart_end()
+        })
+    };
+    let kept = runs.into_iter().filter(|r| r.0 < r.1);
+    Some(kept.map(|r| (chart(r.0), chart(r.1))).collect())
+}
+
+/// The azimuth of the ray from the axis of `frame` that a straight edge
+/// stands on, all along it; `None` for any other edge.
+fn ray<T: Decide>(frame: &geom::Frame<T>, edge: &geom::Curve3<T>, span: (T, T)) -> Option<f64> {
+    let geom::Curve3::Line(_) = edge else {
+        return None;
+    };
+    let round = |t: T| {
+        let d = edge.eval(t) - frame.origin();
+        let (x, y) = (d.dot(frame.u_ref()), d.dot(frame.v_ref()));
+        Some(y.point_value()?.atan2(x.point_value()?))
+    };
+    let (a, b) = (round(span.0)?, round(span.1)?);
+    // Between two points less than half a turn apart a segment goes the
+    // short way round.
+    let tau = core::f64::consts::TAU;
+    let by = (b - a) - tau * ((b - a) / tau).round();
+    (by.abs() < ON_A_RAY * tau).then_some(a)
 }
 
 /// The farthest that a screw's axis stands from a cylinder's, over the

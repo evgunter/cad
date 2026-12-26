@@ -4386,7 +4386,15 @@ fn run_loop_arcs<T: Decide>(
             continue;
         };
         let arc = match (carrier, curve.carrier()) {
-            (_, geom::Curve3::Nurbs(_)) => SplineArc::of_edge(curve, own).map(LoopArc::Spline),
+            (_, geom::Curve3::Nurbs(_)) => SplineArc::of_edge(curve, own)
+                .or_else(|| match curve.description() {
+                    geom_brep::EdgeDescription::Chart(row) => {
+                        let wall = body.get_surface(row.surface).ok()?;
+                        SplineArc::of_column(curve, wall, surface, band)
+                    }
+                    _ => None,
+                })
+                .map(LoopArc::Spline),
             (Carrier::Wall(_), _) => None,
             (Carrier::Quadric(quadric), _) => {
                 quadric_loop_arc(quadric, curve.carrier(), curve.params(), band)
