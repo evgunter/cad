@@ -2035,8 +2035,9 @@ pub struct VariableRow {
 /// reads it (`Doc::written` replaces it by what it holds), so no door
 /// names it and a row for it would repeat every literal in the
 /// document. An anonymous index is not written away — a placement
-/// reads it as itself — so it has a row, spelled by its tag, for its
-/// doors to land on (`pane::properties::edit_doors`).
+/// reads it as itself — so it has a row, spelled as
+/// [`crate::nodes::UNNAMED_VARIABLE`], for its doors to land on
+/// (`pane::properties::edit_doors`).
 pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     let Some(held) = doc.var(var) else {
         return false;
@@ -2365,9 +2366,7 @@ pub fn slot_formula_edit(
 pub struct Offered {
     /// The variable accepting the offer makes the slot read.
     pub var: VarId,
-    /// How the offer names it: its name, or for an anonymous variable
-    /// the slot that reads it (`the depth of "base" (3fa9c1d2a0b1)`), as VR2
-    /// says an unnamed variable reads; its tag where no slot reads it.
+    /// How the offer names it ([`variable_label`]).
     pub label: String,
 }
 

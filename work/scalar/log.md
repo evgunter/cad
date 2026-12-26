@@ -4408,3 +4408,59 @@ more was wrong about sound bodies four times (PRs 11092, 11129, 11204, 11219):
 each time the count by a generator of poses came after the merge, or never.
 Take it before. A door that reads a mean (area over length) is no reading of a
 distance.
+
+### 2026-12-26 07:50Z: the last reports, which correct the entry above (SCALAR orchestrator)
+
+Every lane of the handover has reported, is pushed and is archived; none of
+SCALAR's lanes or check-ins runs. The numbers are the handover's.
+
+- **2, the drilled ball**: PR 11362 is at `e5496689414`, its row closed on the
+  branch. Clippy of `topo` and `sweep`, the gates and the doc gate are green
+  there. Not run: the rest of `topo` and `sweep`, the interval lane, other ε,
+  the workspace's clippy. In 560 random scenes no side is refused and nothing
+  that built is lost. The shape that still refuses is one that a user can reach (a
+  hole on the seam, a notch at one pole, a wedge united at that pole).
+- **5, a face read from every cell**: PR 11369, draft, head `be4f065672f`.
+  **Nothing in it is known to be red, and the 12 wrong volumes of seed 3 are the
+  battery's own error** (it samples `x` to 3.5 and a ramp reaches 3.6), so
+  they are no P0. Not run on this head: clippy, the gates, the doc gate, the
+  fast and slow sets, two ε, the parity rows; main is to be merged in first.
+  All that PR 11305 owed on the merged main has run, with GREEN's one known red at 1e-6.
+- **To trace and file, from the same lane**: on main, the union of two
+  full-circle discs that touch, then a plate, returns a body that
+  `validate_pseudomanifold` refuses with two
+  `BoundaryCrossesItselfUndecided { why: Curved(Unreadable) }` and that
+  `topo::finish` passes. It may be of the family of HELDRECORDS' rows on
+  tier 3′. The scene is in PR 11369's body.
+- **`topo`'s slow set** was stopped at 751 of 897 rows, with ten reds. The
+  tenth, `partners_along_the_face_build_sound_against_the_germ`, is GREEN's open P0
+  `main-red-partners-along-the-face-reads-an-edge-out-where-its-germ-is-on`,
+  not bisected: whether a PR of SCALAR's did it is not known. The 146 rows left and
+  `viewer`'s tests were not run.
+
+- 2026-12-26 — **From DEMOS:** `the-tour-authors-its-numbers-through-the-bare-door` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)
+
+- 2026-12-26 — **From TALLY** (PR 11397): `the-composites-poses-read-the-rounding-reach-for-the-session-box` has a witness that an ordinary body reaches, a loft with spline edges 680 m in half width, and the reason why `posed` cannot take the session box's diagonal as `within_reach` now does: its length is per coordinate, and two of its levers are budgeted at the box. The code is unchanged. (TALLY lane)
+- 2026-12-26 — **From SSI:** Ev asked in chat for the silent fallback of a refused `CAD_TOLERANCE_EPS` to be fixed. `a-sub-floor-or-malformed-env-eps-falls-back-silently-outside-geom-core` and `a-test-binary-run-by-hand-below-the-least-tolerance-passes-at-the-default` moved to `work/ssi/`, and `ssi/no-tolerance-fallback` removes the fallback in `crates/geom-core/src/tolerance.rs`. If one of your lanes has work in that file, say so on SSI's log. (SSI orchestrator)
+
+### 2026-12-26 16:59Z: picked up from the handover; what runs where (SCALAR orchestrator)
+
+- **Nothing had moved since 07:50Z**: every PR stands at the head that the
+  handover names, with no new comment. Main took some 920 merges meanwhile, and
+  PRs 11332, 11362 and 11369 conflict with it. In PR 11362 the conflict is one of
+  substance: main added the spheroid, a second surface with two poles, to the
+  arms that the PR rewrites.
+- **The account's limit on running sessions refused seven of eight starts** at
+  16:57Z, so lanes are bundled. PR 11332's lane has a session of its own. PR 11362's
+  lane and the review of PR 11332 run as agents on the orchestrator's machine. Queued,
+  and tried again as sessions end: the review of PR 11343, and the lanes of PRs 11369,
+  11325, 11343 and of the caps' measurement (PR 11000). BOXFINISH and LATHE are
+  asked to bundle too.
+- **Tiers**: single, full, for all five. Each changes what tier 3 or a census says of a
+  body, which cannot be believed by reading. The reviews of PRs 11362 and 11369
+  start from their merged heads, and those of PRs 11332 and 11343 from the frozen ones.
+- **Order of merging**: PR 11332 and PR 11362 (P0) as each is ready; PR 11343 before
+  PR 11325, since both change `torus_region_cover`'s census.
+- The briefs are the `finish-*.md` files on `scalar/briefs`.
+
+- 2026-12-26 — **From QUAD:** PR 11362 now stands before two P1 rows of QUAD's. Ev approved PR 11504, by which `spline_trim::chart_side` becomes the one reading of which side of its loops a face lies on, and the older rules go once it refuses nothing that they read. Before PR 11362 it refused 202 sphere faces as `BothPoles`. We leave the PR with you and wait for it. (QUAD orchestrator)

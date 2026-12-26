@@ -1,11 +1,6 @@
-//! **What `shell` survives, tabulated** — the teapot scene's two
-//! findings, generalized past the teapot.
-//!
-//! `demos/tour/src/teapot.rs` pins both of them LIVE, on the teapot's
-//! own bodies: wall 1 is the bellied pot's hollow and wall 2 is the
-//! opened pot's mesh. A pin on one body says the door refused THAT
-//! body. This file is the other half — the claim the scene's prose
-//! makes about the CLASS, executed:
+//! **What `shell` survives, tabulated.** The teapot scene
+//! (`demos/tour/src/teapot.rs`) hollows one pot and opens it. This
+//! table holds the two claims that generalize it:
 //!
 //! 1. **the hollow refuses at OBLIQUE junctions, and curvature has
 //!    nothing to do with it.** A box and a right prism on an L hollow;
@@ -92,12 +87,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::census::{genus, rings};
+use demo_tour::bool_bodies::slab;
 use demo_tour::booleans::at_rest;
 use demo_tour::torusvessel::plane_chart_at;
 use pncad::authoring::{p2, validated};
 use pncad::geom::Surface;
 use pncad::geom_core::{Point2, Tol, Vec2};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
@@ -135,7 +131,7 @@ fn extruded(lp: ConstructedLoop<f64>, h: f64, tol: Tol) -> Body<f64> {
 /// A cylinder of radius `r` between two caps normal to its axis.
 fn drum(r: f64, tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(r, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(r, TOP), tol)
@@ -153,7 +149,7 @@ fn drum(r: f64, tol: Tol) -> Body<f64> {
 /// drum's, tilted.
 fn frustum(tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(4.0 / 64.0, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(2.0 / 64.0, TOP), tol)
@@ -170,7 +166,7 @@ fn frustum(tol: Tol) -> Body<f64> {
 /// A sphere zone between the same two caps.
 fn barrel(tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0 / 64.0, 0.0), tol)
             .expect("base")
             .arc_to(
@@ -198,7 +194,7 @@ fn barrel(tol: Tol) -> Body<f64> {
 /// chord's perpendicular bisector.
 fn torus_barrel(tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0 / 64.0, 0.0), tol)
             .expect("base")
             .arc_to(
@@ -229,7 +225,7 @@ fn lifted_dome(tol: Tol) -> Body<f64> {
     let d: f64 = 0.02;
     let rr = (r * r + d * d).sqrt();
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(r, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(r, TOP), tol)
@@ -259,7 +255,7 @@ fn wedge(tol: Tol) -> Body<f64> {
     let profile = validated(
         SketchPlane::xy(),
         vec![
-            Open.at(Point2::new(0.0, 0.0))
+            start(Point2::new(0.0, 0.0))
                 .line_to(Point2::new(r, 0.0), tol)
                 .expect("base")
                 .line_to(Point2::new(r, TOP), tol)
@@ -292,7 +288,7 @@ fn wedge(tol: Tol) -> Body<f64> {
 fn bullet(tol: Tol) -> Body<f64> {
     let r = 3.0 / 64.0;
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(r, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(r, TOP), tol)
@@ -318,27 +314,14 @@ fn bullet(tol: Tol) -> Body<f64> {
 
 /// A right prism on a rectangle: every dihedral square.
 fn boxy(tol: Tol) -> Body<f64> {
-    extruded(
-        Open.at(Point2::new(0.0, 0.0))
-            .line_to(Point2::new(0.2, 0.0), tol)
-            .expect("a")
-            .line_to(Point2::new(0.2, 0.3), tol)
-            .expect("b")
-            .line_to(Point2::new(0.0, 0.3), tol)
-            .expect("c")
-            .line_to(Start, tol)
-            .expect("d")
-            .into(),
-        0.25,
-        tol,
-    )
+    slab((0.0, 0.2), (0.0, 0.3), (0.0, 0.25), tol).into_body()
 }
 
 /// A right prism on an L: every dihedral square, the footprint not
 /// convex.
 fn l_prism(tol: Tol) -> Body<f64> {
     extruded(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(0.6, 0.0), tol)
             .expect("a")
             .line_to(Point2::new(0.6, 0.2), tol)
@@ -362,7 +345,7 @@ fn l_prism(tol: Tol) -> Body<f64> {
 /// footprint's own interior angles, 58°, 58° and 64°.
 fn triangular_prism(tol: Tol) -> Body<f64> {
     extruded(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(0.5, 0.0), tol)
             .expect("a")
             .line_to(Point2::new(0.25, 0.4), tol)
@@ -730,7 +713,7 @@ fn the_opened_rim_is_an_annulus_on_every_revolve() {
 /// not share a meridian.
 fn teapot_pot(tol: Tol) -> Body<f64> {
     revolved(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0 / 64.0, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(3.0 / 64.0, 1.0 / 64.0), tol)
@@ -778,7 +761,7 @@ fn the_annular_mouth_opens_to_two_disjoint_rims() {
     let tol = Tol::witness();
     let (ri, ro, h, t) = (0.30, 0.50, 0.40, 0.05);
     let body = revolved(
-        Open.at(Point2::new(ri, 0.0))
+        start(Point2::new(ri, 0.0))
             .line_to(Point2::new(ro, 0.0), tol)
             .expect("base annulus")
             .line_to(Point2::new(ro, h), tol)

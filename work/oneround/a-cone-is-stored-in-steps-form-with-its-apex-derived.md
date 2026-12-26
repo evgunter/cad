@@ -2,10 +2,11 @@
 id: a-cone-is-stored-in-steps-form-with-its-apex-derived
 kind: unit
 title: a cone is stored in STEP's form (an axis point, its radius there, its slope) with its apex derived
-status: open
+status: dispatched
 opened: 2026-12-19
 priority: P1
 cost: H
+branch: oneround/cone-held-at-its-circle
 ---
 
 

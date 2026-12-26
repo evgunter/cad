@@ -203,7 +203,10 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 arc(center + r * major_radius, r, axis, minor_radius, a, span)
             }
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             unreachable!("the projected lane's charts only")
         }
     }
@@ -1309,7 +1312,7 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "the cone's lever is load-bearing"
     );
@@ -1427,7 +1430,7 @@ fn the_wrong_nappe_refuses_on_the_cone_lever() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "{err:?}"
     );
@@ -2063,7 +2066,7 @@ fn each_conversion_reads_its_stated_floors() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            }) if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            }) if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "{mirror:?}"
     );

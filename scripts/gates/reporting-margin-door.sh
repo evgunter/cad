@@ -25,8 +25,8 @@
 # what it mints for.
 #
 # THE CURABILITY VERDICT IS HELD HERE TOO, rather than by the type.
-# `Indeterminate::terminal_sliver` tells the subdivision driver that
-# subdividing is futile; its fields are public, so a production literal
+# `Indeterminate::terminal_sliver`, and `OpenSign`'s, tells the
+# subdivision driver that subdividing is futile; the fields are public, so a production literal
 # `terminal_sliver: true` is pinned to no site at all.
 #
 # THE SENTENCE IS A THIRD ROUTE, and it is counted too.
@@ -502,7 +502,7 @@ plant_sign_certain_outside() {
 # classifier.
 plant_forged_sliver() {
   mkdir -p "$1/crates/topo/src"
-  printf 'fn f(b: Band) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: None, terminal_sliver: true } }\n' \
+  printf 'fn f(b: Band, p: Predicate) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: p, terminal_sliver: true } }\n' \
     > "$1/crates/topo/src/props.rs"
 }
 

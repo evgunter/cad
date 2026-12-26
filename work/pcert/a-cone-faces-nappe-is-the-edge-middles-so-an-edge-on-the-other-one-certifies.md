@@ -29,3 +29,14 @@ which nappe a face lies on being decided in several places.
 **What would close it:** the edge's door is told the face's nappe, or a
 decision at the face that every one of its edges lies on one nappe, with a
 row for each of the two cases.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. `Limb2Net::of` (`geom-brep/src/pcurve_cache.rs`) hands
+`face_locus` the height of `carrier.mid_point(window.0, window.1)` and
+`face_locus` returns `Locus::Nappe` from that alone. Neither takes a face
+or a nappe. The touch's shared partition builds both its operands' nets
+with `Limb2Locus::Face`, so it takes the nappe the same way. The enum
+already is the switch between the face's reading and the carrier's, so a
+nappe told by the caller would likely enter as data on
+`Limb2Locus::Face`.

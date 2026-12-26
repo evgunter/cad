@@ -36,3 +36,13 @@ vertex selection. The spelling of an entity in a person's words is
 naming work the `names` module's owners hold (`work.py territory
 --files -` on `crates/editor-core/src/names/`), so the vocabulary is
 theirs to agree.
+
+## Read 2026-12-26 (nothing run)
+
+- `site_lines` is in `crates/viewer/src/nodes.rs` now, and still makes a
+  sentence and no entity mention.
+- `relations::link` takes the document alone and answers from node and variable
+  ids. An entity arm likely needs the evaluation as well, to find the drawn
+  body and the name in it, so its signature and callers change too.
+- What a click would select is partly at hand: `SiteSaid::unlit` already says,
+  from `marks::SiteMark`, when a named entry lights nothing in the picture.

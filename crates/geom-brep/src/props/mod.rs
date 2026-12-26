@@ -7,7 +7,8 @@
 //! below is the CLOSED-FORM lane: the M2 analytic surfaces over every
 //! loop of a face their closed forms read — a cylinder or torus face
 //! over any region its rims and rulings bound, a cone face over its
-//! boundary's vector area, a sphere face over any loops of circle arcs.
+//! boundary's vector area, a sphere face over any loops of circle arcs, a
+//! spheroid face over an iso rectangle of its chart.
 //! The other is
 //! [`quad`], the certified-quadrature lane — NURBS patches, conic-
 //! trimmed faces, an enclosure with a `pad` rather than an exact
@@ -46,7 +47,8 @@
 //!   and that point's offset from the anchor (`curved::torus_loop`). A
 //!   sphere face as wide as its radius is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
-//!   normal, `radius·Area_f`. `s_f = ±1` records whether the face's
+//!   normal, `radius·Area_f`. A spheroid's is its sphere's, stretched
+//!   (`curved::spheroid`). `s_f = ±1` records whether the face's
 //!   outward normal is the chart normal or its negation, recovered from
 //!   stored boundary data (below).
 //!
@@ -549,6 +551,14 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
+    /// A face on an analytic kind that no lane measures at its shape: a
+    /// spheroid's that is no iso rectangle of its chart. The face is valid.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    KindUnbuilt {
+        /// The surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// The boundary shape is outside the M2 iso-rectangle inventory:
     /// a carrier that is no rim or meridian of the face's chart (an
     /// ellipse, a tilted circle, a line off a ruling), a rim away from
@@ -653,7 +663,8 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     NappeSpanning,
-    /// A sphere face (`curved::sphere_face`) fails a premise of its
+    /// A sphere face (`curved::sphere_face`), or a spheroid's read on its
+    /// sphere (`curved::spheroid`), fails a premise of its
     /// Gauss–Bonnet closed form: an edge not a circle on the sphere,
     /// a loop that does not close, a cusp, or a degenerate area.
     /// Name-only, as [`Self::NotIsoRectangle`]: `what` is the deciding
@@ -979,6 +990,7 @@ impl PropsError {
         match self {
             Self::Escalated { cause, .. } => Ok(geom_core::ladder::Refusal::Margin(*cause)),
             Self::Unimplemented
+            | Self::KindUnbuilt { .. }
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. }
@@ -1020,6 +1032,14 @@ impl PropsError {
                 "no closed form here measures a NURBS or Approx carrier. Recourse: state the \
                  face on an analytic surface, where one is",
             ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "the area and volume of a {} face of this shape are not measured yet; the \
+                 face is valid. A face between two parallels or poles, and between two \
+                 meridians or all the way round, is. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
+            ),
             Self::NotIsoRectangle { what } => write!(
                 f,
                 "this face's boundary is not one the closed forms here fold ({what}). \
@@ -1042,9 +1062,9 @@ impl PropsError {
             ),
             Self::SphereLoop { what } => write!(
                 f,
-                "a sphere face's boundary does not bound a region of its sphere ({what}). \
-                 Recourse: state its edges as circles ON the sphere, meeting end to end with \
-                 no cusp, around an area short of the whole sphere"
+                "a sphere or spheroid face's boundary does not bound a region of its surface \
+                 ({what}). Recourse: state its edges as sections ON the surface, meeting end \
+                 to end with no cusp, around an area short of the whole surface"
             ),
             Self::ConeLoop { what } => write!(
                 f,
@@ -1074,13 +1094,13 @@ impl PropsError {
             ),
             Self::SenseContradicted => write!(
                 f,
-                "a sphere face's orientation sense contradicts the side its boundary encodes: \
-                 either the face is inside-out, or it holds a pole of its sphere in its \
-                 interior, which import must make a vertex of the face{defect}"
+                "a sphere or spheroid face's orientation sense contradicts the side its \
+                 boundary encodes: either the face is inside-out, or it holds a pole of its \
+                 surface in its interior, which import must make a vertex of the face{defect}"
             ),
             Self::SenseInverted => write!(
                 f,
-                "a sphere face with holes is inside-out: its orientation sense contradicts \
+                "a sphere or spheroid face with holes is inside-out: its orientation sense contradicts \
                  the side of its boundary that has positive area{defect}"
             ),
             Self::RingWoundWithFace => write!(
@@ -1480,7 +1500,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.erased()),
+                predicate: FaceRead::Extent.erased(),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,
@@ -1511,7 +1531,7 @@ mod tests {
                 cause: Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(RimRead::Fit.erased()),
+                    predicate: RimRead::Fit.erased(),
                     terminal_sliver: false,
                 },
                 check,
@@ -1570,7 +1590,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.erased()),
+                predicate: FaceRead::Extent.erased(),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,

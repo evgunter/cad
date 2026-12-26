@@ -113,7 +113,8 @@ impl PatchClass {
             Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
                 Some(Self::Enclosed)
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => None,
+            // A spheroid's enclosing patch is not built.
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
 }
@@ -121,7 +122,7 @@ impl PatchClass {
 /// A spline chart operand of limb 2's composite, owned: its two knot
 /// vectors, weights and certified control coordinates
 /// (`ssi::certify::ChartOperand`).
-pub(crate) type Patch = (KnotVector, KnotVector, Vec<f64>, Vec<Vec<Interval>>);
+pub(crate) type Patch = (KnotVector, KnotVector, Vec<Interval>, Vec<Vec<Interval>>);
 
 /// Why no patch was formed over a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +174,7 @@ pub(crate) fn patch(
             }
         }
     }
-    Ok((ku, kv, vec![1.0; 4], coords))
+    Ok((ku, kv, vec![Interval::from_bounds(1.0, 1.0); 4], coords))
 }
 
 /// The degree an enclosing patch reads each angle at.
@@ -512,7 +513,10 @@ fn enclosed(
                 .collect();
             (ka, kb, controls)
         }
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Plane { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             unreachable!("an enclosing patch is a curved analytic chart's (`PatchClass::along`)")
         }
     };
@@ -522,5 +526,5 @@ fn enclosed(
         controls.iter().map(|p| p.y).collect(),
         controls.iter().map(|p| p.z).collect(),
     ];
-    Ok((ku, kv, vec![1.0; count], coords))
+    Ok((ku, kv, vec![Interval::from_bounds(1.0, 1.0); count], coords))
 }
