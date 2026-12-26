@@ -71,4 +71,6 @@ would not do.
 It reads brackets, so a scalar without a quadrature lane (a dual)
 refuses an edge aslant, typed, as it does every quadrature face.
 
-- 2026-12-26 — Built so far: the edge integral over a given circle. Not yet: the parallels' closed form in `measure`, the loops' sum in place of `latitudes`, the pull-back of an ellipse aslant, the face's own door to the quadrature, and what an edge within ε of a plane section adds to the area's stated error.
+- 2026-12-26 — Built: faces of parallels and meridians with any loops, in closed form, at the measure's own door; and the edge integral over a given circle. Not yet: the pull-back of an ellipse aslant, the face's own door to the quadrature, what an edge within ε of a plane section adds to the area's stated error, whole bodies.
+- 2026-12-26 — Closed form or quadrature is a choice of method and not of meaning (OVOID's orchestrator). An edge not decided a parallel or a meridian goes to the quadrature, which is right for every plane section, and none refuses for standing in the band. A row holds one edge just either side of the seam.
+- 2026-12-26 — From the plane cut's lane: a section whose semi-axes read as one length is a `Circle` with a tilted normal, so aslant is read off the normal and not the carrier's kind; and at 100:1 the pull-back magnifies the rounding of the normal by `(a/c)²`, cured there by reading the centre as the plane's foot and its part in the plane.

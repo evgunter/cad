@@ -11,14 +11,17 @@
 //!   cone from `p` over the face, and the stretch carries the anchor, the
 //!   mean of the face's vertices, to the anchor. Its position term reads
 //!   the face's own vector area.
-//! - **Its area is its sphere face's times a mean stretch**
-//!   ([`mean_stretch`]), a function of its two latitudes alone, since an
-//!   iso rectangle's `u`-width is one at every latitude it spans.
+//! - **Its area is its sphere face's times the whole surface's mean
+//!   stretch, less a sum over its edges** ([`OnSphere::over_the_poles`]):
+//!   a parallel adds a closed form and a meridian nothing, over every
+//!   loop alike, and no pole is a case. Where the face is an iso
+//!   rectangle its `u`-width is one at every latitude it spans, so the
+//!   area is its sphere face's times the mean over its own two latitudes
+//!   ([`mean_stretch`]), which keeps a narrow band's digits.
 //!
-//! **Which faces.** The volume needs each edge to be a plane section,
-//! whose image is a circle; the area needs an iso rectangle. A face
-//! carries both or neither, so what is read is an iso rectangle, and any
-//! other face refuses by its kind.
+//! **Which faces.** Those of any loops whose edges are parallels and
+//! meridians. A face with an edge aslant refuses by its kind. *Not yet*
+//! (`work/ovoid/a-spheroid-face-measures-with-any-loops.md`).
 //!
 //! **Lengths.** The carry back multiplies a length by between `1`, across
 //! the axis, and `a/c`, along it. What says that a length is nothing (an
@@ -356,8 +359,41 @@ impl<T: Decide> OnSphere<T> {
         sphere_boundary(center, radius, metre, self.arm(), self.by.axis, edges, band)
     }
 
+    /// **The face's area over its sphere's `a²`, off its edges.** With
+    /// `w(s)` the area element's stretch at the sine `s`, `W(s) = ∫₀ˢ w` and
+    /// `M = W(1)`, the form `(W(s) − M·s) dφ` is smooth over the whole
+    /// sphere, being zero at both poles, and what `w − M` integrates to over
+    /// the face is less its integral along the boundary. It is zero along a
+    /// meridian, and along a parallel the turn times [`off_the_chord`]. So
+    /// the area is `M` times the sphere face's, less the parallels' sum, over
+    /// every loop alike.
+    fn over_the_poles(
+        &self,
+        b: &super::LinearBoundary<T, UnitLevel<T>>,
+        sphere_area: T,
+        sense: crate::FaceSense,
+    ) -> T {
+        let ratio = self.by.ratio();
+        let whole = mean_to_the_pole(ratio, UnitLevel(T::zero(), T::one()));
+        let parallels = self
+            .loops
+            .iter()
+            .flatten()
+            .zip(&b.sides)
+            .filter(|&(_, side)| *side == IsoFamily::V)
+            .map(|(e, _)| e.t1 - e.t0);
+        let sum = parallels.zip(&b.rims).fold(T::zero(), |sum, (turn, rim)| {
+            let turn = match rim.d_u_sign {
+                NonzeroSign::Positive => turn,
+                NonzeroSign::Negative => -turn,
+            };
+            sum + turn * off_the_chord(ratio, whole, rim.level)
+        });
+        whole * sphere_area - self.by.radius.get().powi(2) * sense.signed(sum)
+    }
+
     /// **The face's two extreme latitudes, where it is an iso rectangle on
-    /// the side its bit says.** A rim whose interior is above it bounds
+    /// the side its bit says**, and `None` where it is not. A rim whose interior is above it bounds
     /// the face from below, and one whose interior is below it from above.
     /// The face is a rectangle where the first are all at one latitude
     /// `lo`, the second at one latitude `hi`, and no edge leaves `[lo,
@@ -371,10 +407,10 @@ impl<T: Decide> OnSphere<T> {
     /// ([`super::sphere_region`]), or that the boundary does not encode.
     fn latitudes(
         &self,
+        b: &super::LinearBoundary<T, UnitLevel<T>>,
         sense: crate::FaceSense,
         band: Band,
-    ) -> Result<[UnitLevel<T>; 2], PropsError> {
-        let b = iso_or_unbuilt(self.boundary(&self.loops.concat(), band))?;
+    ) -> Result<Option<[UnitLevel<T>; 2]>, PropsError> {
         let (a, c) = (self.by.radius.get(), self.by.polar);
         // How far `to` stands above `from` on the meridian's section, its
         // chord in the spheroid's metres.
@@ -395,7 +431,7 @@ impl<T: Decide> OnSphere<T> {
             let end = usize::from(!up);
             if stated[end] {
                 if above(ends[end], rim.level)? != Sign::Zero {
-                    return Err(unbuilt());
+                    return Ok(None);
                 }
             } else {
                 (ends[end], stated[end]) = (rim.level, true);
@@ -404,10 +440,10 @@ impl<T: Decide> OnSphere<T> {
         let [lo, hi] = ends;
         for &level in &b.levels {
             if above(lo, level)? == Sign::Negative || above(level, hi)? == Sign::Negative {
-                return Err(unbuilt());
+                return Ok(None);
             }
         }
-        Ok(ends)
+        Ok(Some(ends))
     }
 
     /// **The face's flux about the world origin and its area** (the module
@@ -431,15 +467,22 @@ impl<T: Decide> OnSphere<T> {
             sense,
             band,
         )?;
-        let [lo, hi] = self.latitudes(sense, band)?;
+        let b = iso_or_unbuilt(self.boundary(&self.loops.concat(), band))?;
+        let rectangle = self.latitudes(&b, sense, band)?;
         // The face's width from below: its sphere face's, whose area
         // shrinks on an oblate spheroid by at least the element's stretch
-        // at the middle of its sines, the element being convex in the sine
+        // at the mean of its sines, the element being convex in the sine
         // there, and whose boundary only shortens; a prolate one shrinks no
-        // length. It is not read off the area: at `Sym` that is a form too
+        // length. The mean is the middle one on a rectangle, and off it the
+        // normal's mean along the axis, which the loops' vector area is. The
+        // width is not read off the area: at `Sym` that is a form too
         // long to decide where a box leaves the width open.
-        let middle = (lo.0 + hi.0) * T::from_f64(0.5);
-        let shrunk = area_stretch_sq(by.ratio(), middle, T::one() - middle.powi(2));
+        let mean = match rectangle {
+            Some([lo, hi]) => (lo.0 + hi.0) * T::from_f64(0.5),
+            None => sense.signed(region.vector_area.dot(by.axis.get())) / region.area,
+        };
+        let cos_sq = (T::one() - mean.powi(2)).max(T::zero());
+        let shrunk = area_stretch_sq(by.ratio(), mean, cos_sq);
         let width = region.area * shrunk.sqrt().min(T::one());
         if region_width_side(
             SphereFaceRead::FaceArea,
@@ -455,9 +498,28 @@ impl<T: Decide> OnSphere<T> {
         let vector_area = loops_vector_area(loops, anchor.lever)?;
         Ok(FaceContribution {
             flux: anchor.from(Point3::origin()).dot(vector_area) + by.ratio() * region.shape_term,
-            area: region.area * mean_stretch(by.ratio(), lo, hi),
+            area: match rectangle {
+                Some([lo, hi]) => region.area * mean_stretch(by.ratio(), lo, hi),
+                None => self.over_the_poles(&b, region.area, sense),
+            },
         })
     }
+}
+
+/// The mean of the area element's stretch from `at` up to the north pole.
+fn mean_to_the_pole<T: Real>(ratio: T, at: UnitLevel<T>) -> T {
+    mean_stretch(ratio, at, UnitLevel(T::one(), T::zero()))
+}
+
+/// `W(s) − M·s` at a latitude ([`OnSphere::over_the_poles`]), `whole` being
+/// `M`. It is odd in the sine, and `(1 − s)·(M − m)` north of the equator,
+/// `m` the mean of `w` from there to the pole: nothing near a pole is
+/// differenced but the two means.
+fn off_the_chord<T: Real>(ratio: T, whole: T, at: UnitLevel<T>) -> T {
+    let up = at.0.select_le_zero(-T::one(), T::one());
+    let sin = at.0.abs();
+    let rise = at.1.powi(2) / (T::one() + sin);
+    up * rise * (whole - mean_to_the_pole(ratio, UnitLevel(sin, at.1)))
 }
 
 /// The square of a spheroid's area element over its sphere's, `w² = κ²·cos²v
