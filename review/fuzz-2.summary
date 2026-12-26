@@ -1,0 +1,12 @@
+     32 ok 1.37e-12 a_joint_that_the_instance
+     39 ok 1.37e-12 every_draw_of
+     32 ok 1.37e-12 every_joint_of
+     39 ok 1.37e-12 every_rival_of
+     16 ok 1e-6 a_joint_that_the_instance
+     16 ok 1e-6 every_draw_of
+     16 ok 1e-6 every_joint_of
+     16 ok 1e-6 every_rival_of
+     16 ok 1e-9 a_joint_that_the_instance
+     16 ok 1e-9 every_draw_of
+     16 ok 1e-9 every_joint_of
+     16 ok 1e-9 every_rival_of

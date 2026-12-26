@@ -1,0 +1,114 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 7e1bd1438..56490cebb 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -1833,7 +1833,7 @@ impl<T: Decide> Found<T> {
+         let took_in = all.iter().zip(&of).enumerate();
+         let took_in = took_in
+             .filter(|&(k, (_, &of))| k != of)
+-            .map(|(_, (m, &of))| (nth(of), *m))
++            .map(|(_, (m, &of))| (if pose::mt(9) { 0 } else { nth(of) }, *m))
+             .collect();
+         let fault = match first_unanswered(&held, &points, band) {
+             Some(fault) => Some(fault),
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 6bf868bc4..63031b317 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -343,7 +343,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
+         let given = |m| self.given(m);
+         match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
+             Ok(m) => Ok(Meetings {
+-                took_in: m.took_in.iter().map(|&(k, m)| (k, given(m))).collect(),
++                took_in: m.took_in.iter().map(|&(k, m)| (k, if super::pose::mt(18) { m } else { given(m) })).collect(),
+                 points: m.points.into_iter().map(given).collect(),
+                 ..m
+             }),
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 908872d10..72d5bf329 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1197,6 +1197,11 @@
+ //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
+ //! escalates. No escalation prunes a candidate.
+ 
++/// Whether mutant `n` is on.
++pub fn mt(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0)) == n
++}
+ mod window;
+ pub use window::PairWindowRead;
+ 
+@@ -3927,7 +3932,7 @@ fn coplanar_circles<T: Decide>(
+     // How far a root stands from the flatter circle's tangent at an extreme, from
+     // the chord between them on the first (module docs, "A root at a found
+     // meeting").
+-    let flatter = ra.max(rb);
++    let flatter = if mt(14) { ra.min(rb) } else { ra.max(rb) };
+     let one_with = |at: T, root: T| {
+         let rise = ra.powi(2) * (T::one() - (root - at).cos()) / flatter;
+         in_zero(rise, band)
+@@ -3936,7 +3941,7 @@ fn coplanar_circles<T: Decide>(
+     let touches = |extreme: T, at: T| {
+         let height = kb.height_of(ka.point_at(at));
+         in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
+-            && (planes == Coplanarity::Read || range.rootless(ra + rb) || one_with(at, ahead))
++            && (mt(3) || (planes == Coplanarity::Read && !mt(24)) || range.rootless(ra + rb) || one_with(at, ahead))
+     };
+     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
+         Owed::Touch(at) => (range.touch_offered(at, ra + rb, planes), Root::Unread),
+@@ -4026,6 +4031,7 @@ fn subdivided<T: Decide>(
+     }
+     let cut = |t: &crate::half_angle::Touch<T>| match planes {
+         Coplanarity::Read => None,
++        Coplanarity::Given if mt(7) => None,
+         Coplanarity::Given => cut_deep(conics, t, residual, place, band),
+     };
+     Ok(match (roots, &found.touches[..]) {
+@@ -4063,7 +4069,7 @@ fn rise<T: Decide>(
+         let up = ka.axis().cross(k.derivative_at(at)).normalize();
+         (k.point_at(to) - k.point_at(at)).dot(up).abs()
+     };
+-    off(ka, from.ta, to.ta).min(off(kb, from.tb, to.tb))
++    { let (x, y) = (off(ka, from.ta, to.ta), off(kb, from.tb, to.tb)); if mt(12) { x.max(y) } else if mt(19) { x } else if mt(20) { y } else { x.min(y) } }
+ }
+ 
+ /// **The two crossings of a touch that is none**: where the first conic passes
+@@ -4086,7 +4092,7 @@ fn cut_deep<T: Decide>(
+     let cut = [t.clear.0, t.clear.1].map(|clear| {
+         let share = deep / (residual(clear).abs() + deep);
+         let apart = rise(conics, &nearest, &place(clear, Root::Unread)) * share;
+-        let at = t.at + (clear - t.at) * share.sqrt();
++        let at = t.at + (clear - t.at) * if mt(21) { share } else { share.sqrt() };
+         (in_zero(apart, band), at)
+     });
+     (!cut.iter().all(|&(at_the_touch, _)| at_the_touch))
+@@ -4116,7 +4122,7 @@ fn not_at_the_found<T: Decide>(
+                 && (0..roots.len()).all(|l| l == k || nearer(k, l))
+         });
+         if let Some(k) = nearest
+-            && super::ringed_by([found.point], roots[k].point, band).ringed
++            && !mt(6) && (mt(5) || super::ringed_by([found.point], roots[k].point, band).ringed)
+         {
+             roots.remove(k);
+         }
+@@ -4480,7 +4486,8 @@ impl<T: Decide> Range<T> {
+     /// the charge is past it.
+     fn rootless(&self, size: T) -> bool {
+         // bare-rounding: pose — whether two curves touch is read at rounding's zero, owed a decision at the band.
+-        let charge = geom_core::rounding_charge(size);
++        let charge = geom_core::rounding_charge(size) * if mt(16) { T::from_f64(3.0) } else if mt(17) { T::from_f64(0.1) } else if mt(22) { T::from_f64(0.5) } else if mt(23) { T::from_f64(1.8) } else { T::one() };
++        if mt(1) { return false; } if mt(2) { return true; }
+         let below = |x: T| {
+             first_road(Sign::Negative, || {
+                 geom_core::k_stats::param_order(EdgePairPose::RootSide, x, charge)
+@@ -4495,7 +4502,7 @@ impl<T: Decide> Range<T> {
+     /// two have no root but their rounding's.
+     fn touch_offered(&self, at: T, size: T, planes: Coplanarity) -> Harmonic<T> {
+         let none = planes == Coplanarity::Read || self.rootless(size);
+-        Harmonic::Cross(if none { Vec::new() } else { vec![at] })
++        Harmonic::Cross(if none || mt(11) { Vec::new() } else { vec![at] })
+     }
+ 
+     /// The reflection of `theta` across the extremes: the one root where
