@@ -24,12 +24,15 @@ use std::sync::Arc;
 
 type Edit = DocEdit<editor_core::ProfileProgram>;
 
-fn out(doc: &ProfileDoc, id: RecipeNodeId) -> VarId {
+pub(crate) fn out(doc: &ProfileDoc, id: RecipeNodeId) -> VarId {
     doc.output(id, 0).expect("an output")
 }
 
 /// `node` inserted, and the product left as it is.
-fn insert(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn insert(
+    doc: ProfileDoc,
+    node: editor_core::AuthoredNode,
+) -> (ProfileDoc, RecipeNodeId) {
     let edit = Edit::InsertNode {
         node: Box::new(node),
         fresh: Vec::new(),
@@ -87,7 +90,7 @@ fn delete(doc: ProfileDoc, id: RecipeNodeId) -> ProfileDoc {
 }
 
 /// The pick `read` under the name `name`, which nothing reads yet.
-fn named(doc: ProfileDoc, read: Operand, name: &str) -> (ProfileDoc, VarId) {
+pub(crate) fn named(doc: ProfileDoc, read: Operand, name: &str) -> (ProfileDoc, VarId) {
     let (doc, seat) = at(doc, read, [0.0; 3]);
     let seat = doc.operation_of(seat).expect("a placement");
     let source = doc.copied_read(seat).expect("a placement's source");
@@ -95,7 +98,7 @@ fn named(doc: ProfileDoc, read: Operand, name: &str) -> (ProfileDoc, VarId) {
     (delete(rename(doc, pick, name), seat), pick)
 }
 
-fn source(doc: ProfileDoc, name: &str, read: VarId) -> (ProfileDoc, VarId) {
+pub(crate) fn source(doc: ProfileDoc, name: &str, read: VarId) -> (ProfileDoc, VarId) {
     let declare = Edit::DeclareVar {
         name: VarName::new(name).expect("a name"),
         def: VarDecl::Source(BodyRead::plain(Operand::Var(read))),
@@ -105,7 +108,7 @@ fn source(doc: ProfileDoc, name: &str, read: VarId) -> (ProfileDoc, VarId) {
     (doc, var)
 }
 
-fn pick(copy: VarId, of: &[VarId]) -> Operand {
+pub(crate) fn pick(copy: VarId, of: &[VarId]) -> Operand {
     Operand::pick(copy, of.to_vec())
 }
 
@@ -232,7 +235,7 @@ fn space(doc: ProfileDoc) -> (ProfileDoc, VarId) {
 
 /// `body` copied into `space`, slid by `by`; the identity as written where
 /// `by` is `None`.
-fn into(
+pub(crate) fn into(
     doc: ProfileDoc,
     body: impl Into<Operand>,
     space: VarId,
@@ -253,7 +256,7 @@ fn into(
     (doc, copy)
 }
 
-fn union(doc: ProfileDoc, of: Vec<Operand>) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn union(doc: ProfileDoc, of: Vec<Operand>) -> (ProfileDoc, RecipeNodeId) {
     let members = Bodies::spelled(of.into_iter().map(BodyRead::plain).collect());
     insert(doc, Node::Union { members })
 }
@@ -429,18 +432,18 @@ fn kept(doc: &ProfileDoc, host: &Host) -> [ProfileDoc; 2] {
 
 /// A new space `n` holding a list `m` of a low bolt `b` and a high post
 /// `q`, and `x`, a copy of the list slid within `n`.
-struct Scene {
-    doc: ProfileDoc,
-    bolt: RecipeNodeId,
-    post: RecipeNodeId,
-    n: VarId,
-    b: VarId,
-    q: VarId,
-    m: VarId,
-    x: VarId,
+pub(crate) struct Scene {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) bolt: RecipeNodeId,
+    pub(crate) post: RecipeNodeId,
+    pub(crate) n: VarId,
+    pub(crate) b: VarId,
+    pub(crate) q: VarId,
+    pub(crate) m: VarId,
+    pub(crate) x: VarId,
 }
 
-fn scene(label: &str) -> Scene {
+pub(crate) fn scene(label: &str) -> Scene {
     let (doc, bolt) = block(ProfileDoc::empty_derived(label, Tol::witness()), 0.2, 1.0);
     let (doc, post) = block(doc, 0.5, 3.0);
     let (doc, n) = space(doc);
@@ -470,7 +473,11 @@ fn from(at: RecipeNodeId, read: VarId, of: StableName) -> StableName {
     )
 }
 
-fn side_block(doc: ProfileDoc, height: f64, x: f64) -> (ProfileDoc, VarId, RecipeNodeId) {
+pub(crate) fn side_block(
+    doc: ProfileDoc,
+    height: f64,
+    x: f64,
+) -> (ProfileDoc, VarId, RecipeNodeId) {
     let (doc, y) = block(doc, 0.3, height);
     let (doc, copy) = at(doc, y, [x, 0.0, 0.0]);
     (doc, copy, y)
@@ -1463,7 +1470,7 @@ fn a_selection_over_a_pick_goes_with_a_cut() {
             .filter(|&id| id != RecipeNodeId::WORLD)
             .collect();
         let (doc, kept, _) = side_block(doc, 0.7, 9.0);
-        let split = cut_out(&product(doc, kept), &cut);
+        let split = cut_out(&product(doc, kept), &cut).unwrap_or_else(|e| panic!("{e}"));
         if through_sources {
             let [s1, s2] = ["S1", "S2"].map(|name| split.part.var_named(name).unwrap());
             assert_eq!(split.part.source(s2).unwrap().read, s1);
@@ -1480,7 +1487,7 @@ fn a_selection_over_a_pick_goes_with_a_cut() {
 fn cut_out(
     doc: &ProfileDoc,
     cut: &std::collections::BTreeSet<RecipeNodeId>,
-) -> editor_core::SplitOutcome {
+) -> Result<editor_core::SplitOutcome, editor_core::SplitError> {
     editor_core::split(
         doc,
         cut,
@@ -1489,7 +1496,6 @@ fn cut_out(
         None,
         &editor_core::Stop::default(),
     )
-    .unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// What stands over the named sources `S1`, `S2` and `S3` of a copy.
@@ -1830,7 +1836,7 @@ fn a_cut_beside_names_keyed_by_a_source_and_a_pick_keeps_them() {
                 .filter(|id| !before.contains(id))
                 .collect();
             let doc = product(doc, body);
-            let split = cut_out(&doc, &cut);
+            let split = cut_out(&doc, &cut).unwrap_or_else(|e| panic!("{e}"));
             let mut store = PartStore::default();
             store.insert(split.part.clone(), Tol::witness());
             let held = names(&doc);
@@ -1839,5 +1845,292 @@ fn a_cut_beside_names_keyed_by_a_source_and_a_pick_keeps_them() {
                 tells(&doc, &store, &held)
             );
         }
+    }
+}
+
+/// Where the named pick `P` of the copy stands in a chain of named sources.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// Under `S1`, `S2` and `S3`.
+    Under,
+    /// Over `S1` and `S2`, and under `S3` and `S4`.
+    Among,
+    /// Over `S1`, `S2` and `S3`.
+    Over,
+}
+
+impl Place {
+    /// Each name of the chain, and what it reads, from the copy up.
+    fn links(self) -> Vec<&'static str> {
+        match self {
+            Self::Under => vec!["P", "S1", "S2", "S3"],
+            Self::Among => vec!["S1", "S2", "P", "S3", "S4"],
+            Self::Over => vec!["S1", "S2", "S3", "P"],
+        }
+    }
+}
+
+const PLACES: [(Place, bool); 4] = [
+    (Place::Under, false),
+    (Place::Among, false),
+    (Place::Among, true),
+    (Place::Over, true),
+];
+
+/// `doc` with the chain `place` says over its copy `c`, each link read by a
+/// measure and a copy of its own, in the chain's order or with `back` in the
+/// other, and the last by a union.
+fn each_link_read(
+    doc: ProfileDoc,
+    c: VarId,
+    (b, face, whole): (VarId, StableName, StableName),
+    (place, back): (Place, bool),
+    painted: bool,
+) -> ProfileDoc {
+    let (mut doc, mut under, mut shown) = (doc, c, whole);
+    let mut links = Vec::new();
+    for name in place.links() {
+        (doc, under) = if name == "P" {
+            shown = face.clone();
+            named(doc, pick(under, &[b]), name)
+        } else {
+            source(doc, name, under)
+        };
+        links.push((under, shown.clone()));
+    }
+    if back {
+        links.reverse();
+    }
+    let (last, last_face) = links.last().expect("a link").clone();
+    for (i, (link, face)) in links.into_iter().enumerate() {
+        doc = gap(doc, link, face).0;
+        doc = at(doc, link, [10.0 * (i + 1) as f64, 0.0, 0.0]).0;
+    }
+    let (doc, y, _) = side_block(doc, 0.7, 0.0);
+    let (doc, u) = union(doc, vec![last.into(), y.into()]);
+    let body = out(&doc, u);
+    let through = from(u, last, last_face);
+    let (doc, _) = gap(doc, body, through.clone());
+    let doc = match painted {
+        true => paint(doc, body, through),
+        false => doc,
+    };
+    product(doc, body)
+}
+
+/// Each link of the chain `place` says reads the one under it; but the pick,
+/// where the copy it reached into is gone, reads what it picked.
+#[track_caller]
+fn still_linked(after: &ProfileDoc, place: Place) {
+    let held = |name: &str| after.var_named(name).unwrap_or_else(|| panic!("no {name}"));
+    for pair in place.links().windows(2) {
+        let (under, over) = (held(pair[0]), held(pair[1]));
+        let read = match after.pick(over) {
+            Some(pick) => pick.placement,
+            None if pair[1] == "P" => continue,
+            None => after.source(over).expect("a source").read,
+        };
+        assert_eq!(read, under, "{} reads {}", pair[1], pair[0]);
+    }
+}
+
+/// Every link of a chain keeps its name and what it reads, wherever the pick
+/// is in it and whichever link is read first.
+#[test]
+fn a_chain_read_at_every_link_is_kept() {
+    for case in PLACES {
+        println!("{case:?}");
+        let (part, host) = bolted("every-link");
+        let of = (part.b, cap(part.bolt), part.whole_cap());
+        let doc = each_link_read(host.doc.clone(), host.c, of, case, true);
+        let after = kept(&doc, &host);
+        let inlined = &after[0];
+        assert!(inlined.pick(inlined.var_named("P").unwrap()).is_some());
+        for after in &after {
+            assert_eq!(names(after), names(&doc));
+            still_linked(after, case.0);
+        }
+    }
+}
+
+/// The part `label` with the chain over a copy of its product.
+fn part_read_at_every_link(label: &str, case: (Place, bool), painted: bool) -> (ProfileDoc, VarId) {
+    let inner = part(label);
+    let whole = inner.doc.product().unwrap();
+    let (doc, c) = at(inner.doc.clone(), whole, [0.0; 3]);
+    let list = doc.operation_of(whole).unwrap();
+    let of = (
+        inner.b,
+        cap(inner.bolt),
+        from(list, inner.b, cap(inner.bolt)),
+    );
+    (each_link_read(doc, c, of, case, painted), c)
+}
+
+/// The chain is in the part.
+#[test]
+fn a_chain_read_at_every_link_crosses_with_its_part() {
+    for case in PLACES {
+        println!("{case:?}");
+        let (doc, c) = part_read_at_every_link("every-link-in-part", case, true);
+        let doc = product(doc, c);
+        let before = tells(&doc, &PartStore::default(), &names(&doc));
+        let host = host("every-link-host", PartStore::default(), &doc);
+        for after in kept(&host.doc, &host) {
+            assert_eq!(tells(&after, &host.store, &names(&doc)), before);
+            assert_eq!(names(&after), names(&doc));
+            still_linked(&after, case.0);
+        }
+    }
+}
+
+/// The chain and all that reads it are cut out.
+#[test]
+fn a_chain_read_at_every_link_goes_with_a_cut() {
+    for case in PLACES {
+        println!("{case:?}");
+        let (doc, _) = part_read_at_every_link("every-link-cut", case, false);
+        let cut = doc.ids().into_iter().collect();
+        let (doc, other, _) = side_block(doc, 0.7, 90.0);
+        let doc = product(doc, other);
+        let split = cut_out(&doc, &cut).unwrap_or_else(|e| panic!("{e}"));
+        let less_product = |of: &ProfileDoc| -> Vec<String> {
+            (tells(of, &PartStore::default(), &names(&doc)).into_iter())
+                .filter(|line| !line.starts_with("the product"))
+                .collect()
+        };
+        assert_eq!(less_product(&split.part), less_product(&doc));
+        assert_eq!(names(&split.part), names(&doc));
+        assert!(names(&split.remainder).is_empty());
+        still_linked(&split.part, case.0);
+        assert!(split.part_maintenance.is_empty());
+        let empty = ProfileDoc::empty(split.part.id(), Tol::witness());
+        let again = (split.part_edits.iter()).fold(empty, |doc, edit| {
+            let applied = editor_core::apply(&doc, edit, Tol::witness());
+            applied.expect("replays").doc
+        });
+        assert!(again.bit_eq(&split.part), "replayed");
+    }
+}
+
+/// `name`, a source of the member at 1 of the family `of`.
+fn member_source(doc: ProfileDoc, name: &str, of: VarId) -> (ProfileDoc, VarId) {
+    let declare = Edit::DeclareVar {
+        name: VarName::new(name).expect("a name"),
+        def: VarDecl::Source(BodyRead::member(of, &[1])),
+    };
+    let doc = step(doc, declare).0;
+    let var = doc.var_named(name).expect("just declared");
+    (doc, var)
+}
+
+/// `after` holds `doc`'s sources `S1`, `S2`, … where they were, `S1` still of
+/// one member and each other of the one before it.
+#[track_caller]
+fn sources_of_a_member_kept(doc: &ProfileDoc, after: &ProfileDoc) {
+    let sources: Vec<String> = (names(doc).into_iter())
+        .filter(|name| name.starts_with('S'))
+        .collect();
+    let told = |of: &ProfileDoc| -> Vec<String> {
+        (tells(of, &PartStore::default(), &sources).into_iter())
+            .filter(|line| line.starts_with('S'))
+            .collect()
+    };
+    assert_eq!(told(after), told(doc));
+    let mut under = None;
+    for name in &sources {
+        let var = after.var_named(name).unwrap_or_else(|| panic!("no {name}"));
+        let read = after.source(var).expect("a source");
+        match under {
+            None => assert!(read.is_indexed(), "{name}"),
+            Some(under) => assert_eq!(read.read, under, "{name}"),
+        }
+        under = Some(var);
+    }
+}
+
+/// A named source of one member of a row crosses, alone or under others, read
+/// or not. One that nothing reads does not go with a cut, and `split` says so.
+#[test]
+fn a_named_source_of_one_member_crosses() {
+    // How many sources there are, and which are read, in which order.
+    let cases: [(usize, &[usize]); 6] = [
+        (1, &[0]),
+        (1, &[]),
+        (2, &[1]),
+        (2, &[0, 1]),
+        (3, &[0, 1, 2]),
+        (3, &[2, 1, 0]),
+    ];
+    for (count, read) in cases {
+        println!("{count} {read:?}");
+        let (doc, bolt) = block(
+            ProfileDoc::empty_derived("member-source", Tol::witness()),
+            0.2,
+            1.0,
+        );
+        let (doc, _, row) = fixture::row(doc, bolt, ("k", 3), editor_core::TargetAxis::Y, 2.0);
+        let family = out(&doc, row);
+        let (mut doc, first) = member_source(doc, "S1", family);
+        let mut sources = vec![first];
+        for i in 1..count {
+            let (with, next) = source(doc, &format!("S{}", i + 1), sources[i - 1]);
+            doc = with;
+            sources.push(next);
+        }
+        for (i, &link) in read.iter().enumerate() {
+            doc = at(doc, sources[link], [10.0 * (i + 1) as f64, 0.0, 0.0]).0;
+        }
+        let (doc, last) = at(doc, bolt, [50.0, 0.0, 0.0]);
+        let doc = product(doc, last);
+
+        let cut = doc.ids().into_iter().collect();
+        let (whole, other, _) = side_block(doc.clone(), 0.7, 90.0);
+        match cut_out(&product(whole, other), &cut) {
+            Ok(split) => {
+                assert!(!read.is_empty());
+                sources_of_a_member_kept(&doc, &split.part);
+                assert!(split.part_maintenance.is_empty());
+            }
+            Err(editor_core::SplitError::NamedReadUncarried { var, .. }) if read.is_empty() => {
+                assert_eq!(var.id(), first);
+            }
+            Err(refused) => panic!("{refused}"),
+        }
+
+        let inner = editor_core::test_support::assemble_world_copies(doc.clone(), Tol::witness());
+        let host = host("member-source-host", PartStore::default(), &inner);
+        for after in kept(&host.doc, &host) {
+            sources_of_a_member_kept(&doc, &after);
+        }
+    }
+}
+
+/// The copy that a flatten takes away is a row's, and a named source is of one
+/// member of it.
+#[test]
+fn a_named_source_of_one_member_of_the_copy_is_kept() {
+    for how in ["read", "unread", "chain"] {
+        println!("{how}");
+        let s = scene("member-of-copy");
+        let (doc, _, row) = fixture::row(s.doc, s.bolt, ("k", 2), editor_core::TargetAxis::X, 2.0);
+        let mut doc = doc;
+        let mut of = row;
+        for space in [s.n, VarId::WORLD] {
+            let here = fixture::member_here(&doc, of.into());
+            let node = Node::place(here, Operand::Var(space), editor_core::stand().bundle());
+            (doc, of) = insert(doc, node);
+            doc = fixture::yielded(doc, of);
+        }
+        let family = out(&doc, of);
+        let (doc, s1) = member_source(doc, "S1", family);
+        let doc = match how {
+            "read" => at(doc, s1, [10.0, 0.0, 0.0]).0,
+            "chain" => source(doc, "S2", s1).0,
+            _ => doc,
+        };
+        let (doc, y, _) = side_block(doc, 0.7, 30.0);
+        let doc = product(doc, y);
+        sources_of_a_member_kept(&doc, &flattened(&doc, of, &PartStore::default()));
     }
 }

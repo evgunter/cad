@@ -1169,7 +1169,7 @@ fn carry_body<E>(
     read: crate::Operand,
     refused: &dyn Fn(EditError) -> E,
 ) -> Result<Option<(VarId, VarId)>, E> {
-    let indices = source.member_rank(var).unwrap_or(0);
+    let indices = source.indices_to_one(var);
     moved_reads::body_by_seat(target, read, indices, refused, &mut |target, made| {
         name_selections(source, target, vars, [var], [made]).map_err(refused)
     })

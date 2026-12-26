@@ -427,10 +427,12 @@ impl<'a> MovedReads<'a> {
         refused: &dyn Fn(EditError) -> E,
     ) -> Result<(), E> {
         // A placement copies one body, so one of a family reads a member.
-        let family = if self.reads_whole(var) {
-            (current.doc().member_rank(self.onto.read)).filter(|_| !self.onto.is_indexed())
+        let indices = if !self.reads_whole(var) {
+            self.doc.indices_to_one(var)
+        } else if self.onto.is_indexed() {
+            0
         } else {
-            self.doc.member_rank(var)
+            current.doc().indices_to_one(self.onto.read)
         };
         let read = self.definition(var);
         let mut named = |current: &mut Recording<'_, ProfileProgram>, made| {
@@ -438,7 +440,7 @@ impl<'a> MovedReads<'a> {
                 current.apply(edit).map(|_| ()).map_err(refused)
             })
         };
-        let link = body_by_seat(current, read, family.unwrap_or(0), refused, &mut named)?;
+        let link = body_by_seat(current, read, indices, refused, &mut named)?;
         self.over.extend(link);
         Ok(())
     }
