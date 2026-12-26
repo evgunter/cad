@@ -95,7 +95,8 @@
 //! - **Genuinely undetected until C9/C6**: the other SAME-solid
 //!   distinct-key curved pairs (the backstop is cross-solid); and one
 //!   cross-solid residue named at that loop: a pair whose ONLY
-//!   meetings are declared has some of its records taken on their word
+//!   meetings are declared is refused for a decided crossing at one, or a
+//!   fault, and what a record's sides leave undecided is taken on its word
 //!   (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
 //!   Cross-solid
 //!   pairs the reach filter CLEARS are cleared soundly (the pads are
@@ -16225,8 +16226,8 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // What it cannot see: a pair whose ONLY meetings are
                 // declared. It is probed, and a declared touch of any kind but
                 // the face pair that decidedly crosses refuses, but one the
-                // analysis cannot read and the events a declared face pair
-                // backs are taken on the records' word — reading them
+                // analysis cannot read, or reads in band, and the events a
+                // declared face pair backs are taken on the records' word — reading them
                 // refuses ratified declared seats
                 // (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
                 // A point the two share a key at is no declaration: such a
