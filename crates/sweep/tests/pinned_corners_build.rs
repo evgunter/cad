@@ -783,10 +783,9 @@ fn a_held_tangent_is_one_expression_at_a_symbolic_scalar() {
         max_degree: 128,
     };
     let (held, _) = geom_core::sym::with_session(budget, || {
-        let l = loft_body::<S>(
+        let l = sweep::test_support::loft_body_unparted::<S>(
             &sweep::test_support::lift_sections::<S>(&vec![dee(); 2]),
             &sweep::test_support::lift_places::<S>(&places(&ms, tol), tol),
-            &sweep::LoftMatch::InOrder,
             1,
             tol,
         )
