@@ -364,10 +364,11 @@ fn coaxial_touches<T: Decide>(
         Some(CoaxialArm::CylinderTorus) => match CylinderTorusPose::decide(a, b, band) {
             Some(pose) => {
                 let p = pose?;
-                let axes = match p.stance() {
-                    CtStance::Coaxial { .. } => Axes::One,
-                    _ if p.off_axis() => Axes::Apart,
-                    _ => Axes::Unsaid,
+                let on_axis = matches!(p.stance(), CtStance::Coaxial { .. });
+                let axes = if p.off_axis() {
+                    Axes::Apart
+                } else {
+                    Axes::one(on_axis)
                 };
                 (p.tangent_parallel().zip(p.tangent_margin()), axes)
             }

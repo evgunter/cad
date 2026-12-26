@@ -201,14 +201,15 @@ pub fn axis_pose<T: Decide>(
 ) -> AxisPose<T> {
     let at = ball.foot_on(partner);
     let tilt = a.get().cross(d.get()).norm();
-    match geom_core::k_stats::decide(
+    let tilt_reads = torus_arms::sign_as(
         TorusPairRead::AxesTilt,
         Margin::levered(tilt, lever(at, ball)),
         band,
-    ) {
-        Ok(Sign::Zero) => {}
-        Ok(Sign::Positive | Sign::Negative) => return AxisPose::Tilted,
-        Err(_) => return AxisPose::Other,
+    );
+    match tilt_reads {
+        Some(Sign::Zero) => {}
+        Some(Sign::Positive | Sign::Negative) => return AxisPose::Tilted,
+        None => return AxisPose::Other,
     }
     let (perp, e) = square_part(at - c, a.get());
     let swing = line_tilt(a.get(), d.get()) * ball.lever_from(at).length()
@@ -1164,13 +1165,14 @@ pub fn touches_no_tube_circle<T: Decide>(
         (Some(ring), None) => (b, ring),
         _ => return None,
     };
-    let (axis, ball) = (ring.axis.get(), ring.ball());
+    let axis = ring.axis.get();
+    let from = |at| lever(at, ring.ball());
     let (radius, at, lean) = match *partner {
         Surface::Sphere { frame, radius } => (radius.get(), frame.origin(), None),
         Surface::Cylinder { radius, .. } => {
             let line = partner.axis_line()?;
             let at = line.foot(ring.center);
-            let lean = Margin::levered(axis.dot(line.dir.get()), lever(at, ball));
+            let lean = Margin::levered(axis.dot(line.dir.get()), from(at));
             (radius.get(), at, Some(lean))
         }
         _ => return None,
