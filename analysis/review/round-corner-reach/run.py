@@ -1,13 +1,14 @@
 """run.py <seed> <n> <jobs> <out>: random scenes; each with its feature and without, judged by orc.py"""
 import sys,os,time,collections,re
-sys.path[:0]=['/tmp/w','/tmp/w/br']
+sys.path[:0]=[os.path.dirname(os.path.abspath(__file__)),os.path.join(os.path.dirname(os.path.abspath(__file__)),'../bore-rim-split')]
 from sp import *
 from gen import *
+from genb import sceneb,hair,tanr
 def prof(doc,V):
     p=Open.at((L(V[0][0]),L(V[0][1]))); n=len(V)
     for i in range(n):
         q=V[(i+1)%n]; T=Start if i==n-1 else (L(q[0]),L(q[1])); b=V[i][2]
-        p=p.line_to(T) if b==0 else p.arc_to(Bulge(T,b))
+        p=p.tangent().arc_to(End(T)) if len(V[i])>3 else p.line_to(T) if b==0 else p.arc_to(Bulge(T,b))
     return doc.insert(Node.profile(p))
 def build(s,feat=True):
     H=1.0; r=s['r']; doc=Doc(); pose=s.get('pose')
@@ -64,6 +65,8 @@ def judge1(s):
 def blend(s,feat):
     doc,b,ev,B,E,z=build(s,feat)
     if len(E)!=len(s['V']) : return 'EDGES%d/%d'%(len(E),len(s['V'])),None,None
+    if s.get('mask'):
+        E=sorted(E,key=lambda e:int(re.search(r'"step": ?"(\d+)',e if isinstance(e,str) else json.dumps(e))[1])); E=[e for e,m_ in zip(E,s['mask']) if m_]
     v0=vol(B); n=doc.insert((Node.fillet if s['verb']=='fillet' else Node.chamfer)(b,L(s['r']),E)); ev=evaluate(doc)
     try: O=ev.value(n).body()
     except Exception as e: return 'REF',re.sub(r'^\w+ \w+ failed: ','',str(e)),None
@@ -73,7 +76,8 @@ def blend(s,feat):
     except Exception as e: q='NOMESH '+str(e)[:100]
     return 'OK',vol(O)-v0,q
 def job(sd):
-    R=random.Random(sd); s=scene(R); s['seed']=sd
+    import orc; orc.MASK[0]=None
+    R=random.Random(sd); s=(tanr if os.environ.get('TAN') else hair if os.environ.get('HAIR') else sceneb if os.environ.get('FAR') else scene)(R); s['seed']=sd
     s['t2']=s['t1']+R.uniform(.05,.9)*s['r'] if s['kind']=='void' else None
     if os.environ.get('TURN'):
         g=lambda:tuple(R.gauss(0,1) for _ in range(3)); s['pose']=((R.uniform(-9,9),R.uniform(-9,9),R.uniform(-9,9)),g(),g())
@@ -90,6 +94,19 @@ def job(sd):
             else: pass
             s['more']=[q]; break
         else: return s,'?',0,'NOPAIR',0.0
+    if os.environ.get('PART'):
+        for _ in range(4000):
+            n=len(s['V'])
+            if n>=4:
+                k0=R.randrange(2,n); a0=R.randrange(n); W=[v[2] for v in s['V']]; e=(a0+k0-1)%n
+                if not(W[a0-1] or W[a0] or W[e] or W[(e+1)%n]) : break
+            s=(sceneb if os.environ.get('FAR') else scene)(R); s['seed']=sd; s['t2']=s['t1']+R.uniform(.05,.9)*s['r'] if s['kind']=='void' else None
+        s['mask']=[(i-a0)%n<k0 for i in range(n)]; s['pocket']=False
+        if s['kind'] in('through','post'): s['kind']='blind'; s['t1']=R.uniform(.02,.97)*s['r']
+        import orc
+        orc.MASK[0]=s['mask']
+        try: chain(s['V'],s['r'])
+        except (ValueError,ZeroDivisionError): orc.MASK[0]=None; return s,'?',0,'NOCHAIN',0.0
     if os.environ.get('LEAN'):
         for _ in range(60):
             q=dict(s); lean(q,R); S,ch=chain(q['V'],q['r'])

@@ -5,7 +5,7 @@ import math,cmath,random
 def carriers(V):
     """each side: ('l',p,u) or ('c',centre,R,sg): sg=+1 where the arc bulges out of the material (ccw)."""
     out=[]; n=len(V)
-    for i,(x,y,b) in enumerate(V):
+    for i,(x,y,b) in enumerate(v[:3] for v in V):
         p=complex(x,y); q=complex(*V[(i+1)%n][:2]); c=q-p
         if b==0: out.append(('l',p,c/abs(c)))
         else:
@@ -27,12 +27,16 @@ def cross(a,b):
     x=(L*L+a[2]**2-b[2]**2)/(2*L); D=a[2]**2-x*x
     return [] if D<0 else [a[1]+v/L*complex(x,e*math.sqrt(D)) for e in(-1,1)]
 def tang(s,p): return s[2] if s[0]=='l' else (p-s[1])/abs(p-s[1])*1j*s[3]
+MASK=[None]      # which sides are blended; None: all
+SG=[1]           # -1: the face lies outside the outline
 class Off:
     """the outline moved in by d, or None where a side is gone or two corners' crossings part"""
     def __init__(o,V,S,d,prev=None):
-        o.S=[off(s,d) for s in S]; n=len(S); P=[]
+        o.S=[off(s,SG[0]*d if MASK[0] is None or MASK[0][i] else 0.0) for i,s in enumerate(S)]; n=len(S); P=[]
         for i in range(n):
-            c=cross(o.S[i-1],o.S[i]); at=prev.P[i] if prev else complex(*V[i][:2])
+            at=prev.P[i] if prev else complex(*V[i][:2]); v_=complex(*V[i][:2])
+            if (len(V[i])>3 and V[i][3]=='t'): P.append(v_+tang(S[i],v_)*1j*SG[0]*(d if MASK[0] is None or MASK[0][i] else 0.0)); continue
+            c=cross(o.S[i-1],o.S[i])
             if not c: raise ValueError('part')
             P.append(min(c,key=lambda z:abs(z-at)))
         o.P=P; o.d=d
