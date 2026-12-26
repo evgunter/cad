@@ -16043,7 +16043,7 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// and to the far vertex where it is read from both ends), for [`leaving_edge`],
 /// [`leaves_curve`] and [`curve_onward`], and for the fold-back past a
 /// curved edge, whose strip from the vertex's column to the edge's reach is
-/// read at the vertex's other coordinate ([`graph`]); and the presented rectangle,
+/// read at the vertex's other coordinate ([`graph_read`]); and the presented rectangle,
 /// in its frame's coordinates ([`Presented::jet`]), for [`leaves_line`]
 /// and [`lens_leaves`], which [`present_closed_line`] does not widen to the
 /// vertex: its line is the cell's own, `V` on it, on a cylinder, whose
@@ -17974,12 +17974,14 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// is read over the columns' `g′` and `g″` (`ts`), so halving the piece
 /// does not tighten those.
 ///
-/// **Defence, not load-bearing.** The height alone keeps the edge on
-/// the face's side wherever it is in the columns, since `g′` is read
-/// over every column (`ts`); the advance and the walk's `gone` each keep
-/// it from coming back into `R` once it has left, so each is the other's
-/// defence, and no row reaches a return (dropping both leaves every row
-/// green; [`walk_from_vertex`] says why). [`on_vertex`] states that the
+/// **What keeps the edge from coming back into `R`.** The height alone
+/// keeps the edge on the face's side wherever it is in the columns, since
+/// `g′` is read over every column (`ts`); the advance and the walk's
+/// `gone` each keep it from coming back into `R` once it has left. Under
+/// [`ColumnsRead::Advance`] each is the other's defence. Under
+/// [`ColumnsRead::Reach`] the advance is not asked and `gone` is the one
+/// guard: `a_next_edge_returning_into_r_on_the_curves_far_side_is_not_folded_back`
+/// is red without it ([`walk_from_vertex`]). [`on_vertex`] states that the
 /// edge's chart point at the vertex is the curve's, which the B-rep's
 /// topology makes it on any body whose edges' chart curves pass through
 /// their vertices; no row reads a body where they do not.
@@ -17997,18 +17999,33 @@ fn leaves_curve(
     band: Band,
 ) -> Option<Leaves> {
     let side = (rising, above);
+    let columns = ColumnsRead::Advance;
     leaves_curve_as(
-        piece, th, column, tau, order_two, side, vertex, r, None, band,
+        piece, th, column, tau, order_two, side, vertex, r, columns, band,
     )
     .map(|(l, _)| l)
 }
 
-/// [`leaves_curve`], and how far the next edge reaches along the columns.
-/// With `fold` (the way onward past the vertex along the columns), a piece's
-/// advance is not asked ([`graph_read`]'s fold-back past a curved edge): the
-/// reach is then the farthest bound, that way, of the column readings of the
-/// pieces read onto the face's side, which are every piece meeting `R` where
-/// the walk holds ([`walk_from_vertex`]), and the start's. Without, it is
+/// **How [`leaves_curve_as`] reads a next edge along the columns.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ColumnsRead {
+    /// Every piece read onto the face's side holds the run's one strict
+    /// advance ([`leaves_curve`]).
+    Advance,
+    /// No advance asked; the farthest column bound the pieces read onto the
+    /// face's side reach the way onward past the vertex, up the column axis
+    /// or down it ([`graph_read`]'s fold-back past a curved edge).
+    Reach {
+        /// Whether onward is up the column axis.
+        up: bool,
+    },
+}
+
+/// [`leaves_curve`], read along the columns as `columns` says, and how far
+/// the next edge reaches along them: under [`ColumnsRead::Reach`] the
+/// farthest bound, that way, of the column readings of the pieces read onto
+/// the face's side, which are every piece meeting `R` where the walk holds
+/// ([`walk_from_vertex`]), and the start's; under [`ColumnsRead::Advance`]
 /// the start's.
 #[allow(clippy::too_many_arguments)]
 fn leaves_curve_as(
@@ -18020,7 +18037,7 @@ fn leaves_curve_as(
     (rising, above): (bool, bool),
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
-    fold: Option<bool>,
+    columns: ColumnsRead,
     band: Band,
 ) -> Option<(Leaves, f64)> {
     let surface = piece.surface;
@@ -18073,13 +18090,12 @@ fn leaves_curve_as(
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
     let from = a.of((start[0], start[1]));
-    let mut reach = match fold {
-        Some(false) => certified_lo(from),
-        _ => certified_hi(from),
+    let mut reach = match columns {
+        ColumnsRead::Reach { up: false } => certified_lo(from),
+        ColumnsRead::Reach { up: true } | ColumnsRead::Advance => certified_hi(from),
     };
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
-        let on = column_advance(ha * away);
         let side_read = match (order, &graph) {
             (AtOrder::First, _) => {
                 let hb = h.rate(b, t);
@@ -18100,7 +18116,7 @@ fn leaves_curve_as(
             }
             (AtOrder::Two, _) => None,
         };
-        if let Some(up) = fold {
+        if let ColumnsRead::Reach { up } = columns {
             // A piece read onto the face's side widens the reach.
             if side_read == Some(Sign::Positive) {
                 let [xu, xv] = shifted(h.at(t), k);
@@ -18114,7 +18130,7 @@ fn leaves_curve_as(
             return side_read;
         }
         // A piece read onto the face's side holds the run's one advance.
-        match (side_read, on) {
+        match (side_read, column_advance(ha * away)) {
             (Some(Sign::Positive), Some(s)) if advance.is_none_or(|w| w == s) => {
                 advance = Some(s);
                 Some(Sign::Positive)
@@ -21617,12 +21633,13 @@ enum Walked {
 ///
 /// The rise keeps the run from the vertex on the face's side while it
 /// is in `R`. `gone` keeps a piece that comes back into `R` after the run
-/// has left, from any side, at any rate, from being read as the run. No
-/// unit row reaches such a return: a curve that comes back into `R`
-/// moving onto the face's side without passing the vertex again ends
-/// inside `R`, at a vertex the readers' reach refuses ([`only`]), or
-/// crosses another edge. So `gone` is defence beside that, as
-/// [`leaves_curve`]'s column advance is
+/// has left, from any side, at any rate, from being read as the run. It is
+/// load-bearing: a spline next edge that leaves `R`, turns outside it and
+/// comes back in on the curve's far side moving onto the face's side, then
+/// leaves again and ends outside `R`, is read by no other guard where
+/// [`leaves_curve`]'s column advance is not asked ([`ColumnsRead::Reach`]),
+/// and `a_next_edge_returning_into_r_on_the_curves_far_side_is_not_folded_back`
+/// is red without `gone`. Where the advance is asked, it is a second guard
 /// (`work/embedchart/a-corner-curves-return-into-r-is-guarded-twice-and-reached-by-no-row.md`).
 ///
 /// The scan of the other copies is load-bearing:
@@ -22003,14 +22020,19 @@ fn graph(
 ///   as at a corner square to the chart's axes), at a vertex the curve
 ///   alone is shared at ([`OnShared::Read`]), on a chart with no periodic
 ///   axis, with no wall beside and not read from both ends: `O` decided
-///   onto the face's side wherever it is in `R` ([`leaves_curve_as`], its
-///   advance not asked), and the farthest column reading onward of its
-///   pieces meeting `R` within the band of the vertex's ([`on_vertex`]).
-///   `R` stops there. Sound as at a straight `O`: the curve up to the
-///   vertex and every piece of `O` in `R` lie in the closed half behind
-///   that column, and `O` leaves the vertex onto the face's side, so the
-///   part of `R` past it lies outside the face's sector beside the
-///   vertex and meets no boundary of the face.
+///   onto the face's side wherever it is in `R` ([`leaves_curve_as`],
+///   [`ColumnsRead::Reach`]), and the farthest column reading onward of
+///   its pieces meeting `R` within the band of the vertex's column
+///   ([`on_vertex`]). `R` stops there, clipped to its own columns. Sound:
+///   over the unclipped `R` no other run of the curve meets it and no wall
+///   is beside; the curve up to the vertex and every piece of `O` in `R`
+///   lie in the closed half behind the clip, so the part of `R` past it
+///   meets no boundary of the face, and it is connected. `O` lies strictly
+///   on the face's side of the curve continued (`η > 0`) wherever it is in
+///   `R`, so the curve's far side in `R` holds no point of `O`; it reaches
+///   the part past the clip along `R`'s far side, and next to the curve it
+///   is outside the face. So the part past the clip holds no point of the
+///   face, whether the clip is at the vertex's column or past it.
 ///
 /// No other arm reads such a curve: [`through_of`] refuses one whose `O`
 /// continues its conic, a curved `O` decided onto the face's side is
@@ -22057,10 +22079,12 @@ fn graph_read(
         Axis::U => [vc, vo],
         Axis::V => [vo, vc],
     };
-    // A curve that stops at the vertex folds back at the other edge's own
-    // column there, which [`on_vertex`] holds only within the band of the
-    // vertex's: the cell is widened to that edge's end too, so the
-    // fold-back's `R` lies in the columns step 2 clears.
+    // A curve that stops at the vertex folds back past a straight other
+    // edge at that edge's own column there, which [`on_vertex`] holds only
+    // within the band of the vertex's: the cell is widened to that edge's
+    // end too, so the fold-back's `R` lies in the columns step 2 clears.
+    // Past a curved other edge the cell is not widened: `R` stops at the
+    // edge's reach clipped to the cell's columns.
     //
     // So is the cell of two edges that are one run ([`Through::one_run`]):
     // where its columns end at the vertex's, the next edge starts a
@@ -22316,6 +22340,30 @@ fn graph_read(
                     ends_at: None,
                 }))
             };
+            // The fold-back: `R` stops at `stop` the way onward, clipped to
+            // its own columns, the curve up to the vertex its zero. `stop`
+            // holds the vertex's column and, within the band of it, the
+            // farthest of `O` on the way onward; the part of `R` past it
+            // holds no point of the face. The vertex in `R`'s columns is the
+            // premise of step 2's clearing (a defence: the cell is widened to
+            // it).
+            let fold_at = |stop: Interval| {
+                if !within(column.of((vertex[0], vertex[1])), (a0, a1)) {
+                    return None;
+                }
+                let clipped = if onward {
+                    (a0, certified_hi(stop).min(a1))
+                } else {
+                    (certified_lo(stop).max(a0), a1)
+                };
+                to_vertex(
+                    match column {
+                        Axis::U => (clipped, y),
+                        Axis::V => (x, clipped),
+                    },
+                    GraphRun::Alone,
+                )
+            };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
                 let l = leaving(
                     piece,
@@ -22342,30 +22390,14 @@ fn graph_read(
                     && l.leaves == Leaves::Face
                     && stays_behind(&l, column, onward)
                 {
-                    // `R` stops at the vertex's column, or the other
-                    // edge's there, which [`on_vertex`] holds only to
-                    // within the band of it: the hull of the two, which
-                    // the cell was widened to (a defence: refused where
-                    // it is not in the columns step 2 cleared).
-                    let vc = hull(
+                    // `R` stops at the vertex's column, or the other edge's
+                    // there, which [`on_vertex`] holds only to within the
+                    // band of it: the hull of the two, which the cell was
+                    // widened to.
+                    return fold_at(hull(
                         column.of((vertex[0], vertex[1])),
                         column.of((l.near[0], l.near[1])),
-                    );
-                    if !within(vc, (a0, a1)) {
-                        return None;
-                    }
-                    let clipped = if onward {
-                        (a0, certified_hi(vc))
-                    } else {
-                        (certified_lo(vc), a1)
-                    };
-                    return to_vertex(
-                        match column {
-                            Axis::U => (clipped, y),
-                            Axis::V => (x, clipped),
-                        },
-                        GraphRun::Alone,
-                    );
+                    ));
                 }
                 // A plane's horn: the line runs back along the curve's own
                 // ray and tier 3's tie puts the curve past it toward its
@@ -22406,8 +22438,9 @@ fn graph_read(
             } else {
                 // A curved next edge is read alone where it is decided onto
                 // the face's side, but past a curve with no form past the
-                // vertex or at a vertex the pair shares alone, which are
-                // read on only as one run; else, on a chart with no
+                // vertex, which is read on as one run or folded back, or at
+                // a vertex the pair shares alone, which is read on only as
+                // one run; else, on a chart with no
                 // periodic axis, at a vertex the pair shares alone, for
                 // two wall images on a torus ([`walls_run`]) or for two
                 // edges that are one run ([`StraightRun`]), with the curve
@@ -22449,12 +22482,8 @@ fn graph_read(
                         },
                     ));
                 }
-                // The fold-back past a curved `O`, where the curve has no
-                // form past the vertex and is not read on as one run: `O`
-                // decided onto the face's side wherever it is in `R`, its
-                // advance not asked, and every piece of it meeting `R`
-                // within the band of the vertex's column on the way onward.
-                // `R` stops at the farthest of them, as at a straight `O`.
+                // The fold-back past a curved `O`, where it is not read on as
+                // one run; this function's doc argues it.
                 let fold_back = |jet: RectJet| {
                     if !(th.stops
                         && th.corner.on == OnShared::Read
@@ -22474,40 +22503,25 @@ fn graph_read(
                         (rising, above),
                         vertex,
                         (x, y),
-                        Some(onward),
+                        ColumnsRead::Reach { up: onward },
                         band,
                     )?;
                     if leaves != Leaves::Face {
                         return None;
                     }
-                    let vc = column.of((vertex[0], vertex[1]));
-                    let vc = hull(vc, Interval::from_bounds(reach, reach));
+                    let stop = hull(
+                        column.of((vertex[0], vertex[1])),
+                        Interval::from_bounds(reach, reach),
+                    );
                     let held = other.of((vertex[0], vertex[1]));
                     let strip = match column {
-                        Axis::U => [vc, held],
-                        Axis::V => [held, vc],
+                        Axis::U => [stop, held],
+                        Axis::V => [held, stop],
                     };
                     if !on_vertex(strip, vertex, jet, band) {
                         return None;
                     }
-                    // A piece of `O` meeting `R` is in `R`'s columns, so `R`
-                    // stops at the nearer of the reach and its own side. The
-                    // vertex in them is step 3's premise (a defence).
-                    if !within(column.of((vertex[0], vertex[1])), (a0, a1)) {
-                        return None;
-                    }
-                    let clipped = if onward {
-                        (a0, certified_hi(vc).min(a1))
-                    } else {
-                        (certified_lo(vc).max(a0), a1)
-                    };
-                    to_vertex(
-                        match column {
-                            Axis::U => (clipped, y),
-                            Axis::V => (x, clipped),
-                        },
-                        GraphRun::Alone,
-                    )
+                    fold_at(stop)
                 };
                 let runs_on = runs_through(surface)
                     || th.corner.on == OnShared::Alone

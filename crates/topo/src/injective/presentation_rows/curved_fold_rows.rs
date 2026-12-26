@@ -221,6 +221,73 @@ fn a_reflex_square_corner_of_two_splines_is_not_folded_back() {
     assert!(got.is_err(), "the corner is not presented: {got:?}");
 }
 
+/// A degree-1 next edge on [`SQUARE`]'s corner from `(0, 0)` to the vertex
+/// that, run from the vertex, leaves `R` toward the face, goes round below
+/// the vertex outside `R`, comes back into `R` on the curve's far side at
+/// `u ≈ 1.005…1.02`, `v ≈ 0.01`, moving onto the face's side the whole time
+/// it is in `R`, then leaves `R` up `v` and goes on round to `(0, 0)`,
+/// crossing nothing.
+fn returning_next_edge() -> Rim {
+    let ctrl = [
+        (0.0, 0.0),
+        (0.9, 0.0),
+        (0.9, -0.15),
+        (1.15, -0.15),
+        (1.15, 0.025),
+        (1.001, 0.025),
+        (1.005, 0.01),
+        (1.1, 0.01),
+        (1.1, -0.1),
+        (0.95, -0.1),
+        (0.95, 0.0),
+        (1.0, 0.0),
+    ];
+    let n = ctrl.len();
+    let knots: Vec<f64> = [0.0, 0.0]
+        .into_iter()
+        .chain((1..n - 1).map(|i| i as f64 / (n - 1) as f64))
+        .chain([1.0, 1.0])
+        .collect();
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, 1).expect("knots"),
+        ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+        vec![1.0; n],
+    )
+    .expect("the curve");
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
+    Rim {
+        stated: None,
+        key: edge(20),
+        arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))),
+        ends: [vertex(3), vertex(1)],
+        uses: vec![Use {
+            plus: true,
+            image: None,
+            iso: None,
+            curve: None,
+        }],
+        ..Rim::bare()
+    }
+}
+
+/// **A next edge that comes back into `R` on the curve's far side is not
+/// folded back.** [`returning_next_edge`]: where it comes back into `R` the
+/// face holds points on the curve's far side (`(1.01, 0.012)`), so `R`
+/// stopped at the vertex's column, the curve its zero, would misread them.
+/// The fold-back asks no column advance of the next edge, so the walk's
+/// `gone` is the one guard that refuses the return ([`walk_from_vertex`]).
+///
+/// Red if `gone` is dropped on the fold-back's walk.
+#[test]
+fn a_next_edge_returning_into_r_on_the_curves_far_side_is_not_folded_back() {
+    let b = spline_corner(&SQUARE, returning_next_edge(), Vec::new());
+    assert_eq!(
+        read(&b).map(|(v, ..)| v),
+        Err(Unpresented::Local(None)),
+        "the corner is not presented"
+    );
+}
+
 /// **A wall in reach below the vertex's column refuses the fold-back.** As
 /// [`a_square_corner_of_two_splines_folds_back_at_the_vertexs_column`], with
 /// a third edge across the cell at `v = −0.01`: it bounds the face below the
