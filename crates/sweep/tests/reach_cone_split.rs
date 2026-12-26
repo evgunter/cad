@@ -816,7 +816,7 @@ fn a_tilt_in_the_parabolas_band_escalates() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneConeType.erased()),
+            geom_brep::SectionPoseRead::PlaneConeType.erased(),
             "{k}ε"
         );
     }

@@ -8,7 +8,7 @@
 use eframe::egui;
 use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{ArcData, Step, Target, TipState, Verb};
+use pncad::profile::{ArcData, DirectedTarget, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
@@ -1375,7 +1375,7 @@ fn unclosed(preview: Option<&Result<ProfilePreview, PreviewError>>, index: usize
 }
 
 /// **The row that closes a loop whose last row ends on its start**: a
-/// last row targeting the point its `at` row starts from, retargeted to
+/// last row targeting the point its `start` row names, retargeted to
 /// the start itself — the same leg, now the one that closes the loop
 /// (PATHS-DESIGN: a loop closes on a step that targets `Start`, never
 /// on a point that happens to be there). Its row among `shown`, and the
@@ -1386,7 +1386,7 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         StepRow::Step(step) => Some((at, step)),
         StepRow::Blank | StepRow::Written(..) => None,
     });
-    let (_, Step::At(start)) = steps.next()? else {
+    let (_, Step::Start(start)) = steps.next()? else {
         return None;
     };
     let (at, last) = steps.next_back()?;
@@ -1394,7 +1394,9 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
-        Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
+        Step::ArcOnto(at @ DirectedTarget::Point { p, .. }) if p.equals_exactly(*start) => {
+            Step::ArcOnto(sketch::re_ended(at, Target::Start))
+        }
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
         }),
@@ -1566,8 +1568,7 @@ impl StepRow {
 ///
 /// **A step is one row**: `☰ N <verb> <its fields>`, wrapping onto a
 /// second line only where the pane is too narrow for its fields.
-/// The verb is said as a person's phrase for it at the row's tip
-/// ([`Verb::phrase_at`]).
+/// The verb is said as a person's phrase for it ([`Verb::phrase`]).
 /// Changing a row's verb replaces the step with a fresh one of that
 /// verb rather than carrying numbers across: two verbs' fields mean
 /// different things (a `line`'s length is not a `turn`'s angle), so a
@@ -1788,9 +1789,9 @@ pub(crate) fn step_rows_ui(
                     StepRow::Step(step) => Some(step.verb()),
                     StepRow::Blank => None,
                     StepRow::Written(words, verb) => {
-                        // The verb said as a viewed row of it says it at
-                        // this tip, then what is written after it.
-                        let phrase = verb.map_or("", |verb| verb.phrase_at(state));
+                        // The verb said as a viewed row of it says it,
+                        // then what is written after it.
+                        let phrase = verb.map_or("", |verb| verb.phrase());
                         let label = ui.label(format!("{phrase}{words}"));
                         if let Some(verb) = verb {
                             label.on_hover_text(sketch::verb_hover(*verb, read));
@@ -1798,7 +1799,7 @@ pub(crate) fn step_rows_ui(
                         return handle;
                     }
                 };
-                let shown = verb.map_or(PICK_A_VERB, |verb| verb.phrase_at(state));
+                let shown = verb.map_or(PICK_A_VERB, |verb| verb.phrase());
                 let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH);
                 // Every verb in view at once, as far as the window
                 // allows: a list scrolled past half its verbs hides the
@@ -1826,7 +1827,7 @@ pub(crate) fn step_rows_ui(
                                     &driven,
                                     &sketch::step_args(was),
                                     &sketch::step_args(&step),
-                                    option.phrase_at(state),
+                                    option.phrase(),
                                 )
                             }
                             _ => None,
@@ -1854,11 +1855,8 @@ pub(crate) fn step_rows_ui(
                             // `Response`'s door.
                             let choice = ui.add_enabled(
                                 refusal.is_none(),
-                                egui::Button::selectable(
-                                    Some(option) == verb,
-                                    option.phrase_at(state),
-                                )
-                                .min_size(egui::vec2(VERB_WIDTH, 0.0)),
+                                egui::Button::selectable(Some(option) == verb, option.phrase())
+                                    .min_size(egui::vec2(VERB_WIDTH, 0.0)),
                             );
                             // One line per verb, so the whole list is in
                             // view; the sentence in full is the hover.
@@ -2350,8 +2348,8 @@ fn move_refused(
     let verb = moved[at].verb();
     let tip = sketch::tip_state_at(&moved, at, tol);
     let why = match sketch::admits_at(tip, verb) {
-        Err(state) => sketch::not_here(verb.phrase_at(Some(state)), state),
-        Ok(()) => format!("{} does not build there", verb.phrase_at(tip)),
+        Err(state) => sketch::not_here(verb.phrase(), state),
+        Ok(()) => format!("{} does not build there", verb.phrase()),
     };
     Some(format!("there, step {at} would refuse: {why}"))
 }
@@ -2454,7 +2452,7 @@ mod tests {
         use pncad::profile::{Step, Target};
 
         let mut rows: Vec<super::StepRow> = [
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             Step::LineTo(Target::Point(Point2::new(0.0311, 0.0))),
             Step::LineTo(Target::Point(Point2::new(0.0311, 0.0577))),
             Step::LineTo(Target::Start),
@@ -2513,7 +2511,7 @@ mod tests {
                 tol,
             )
         };
-        let mut chains = vec![vec![Step::At(Point2::new(0.0, 0.0))]];
+        let mut chains = vec![vec![Step::Start(Point2::new(0.0, 0.0))]];
         let (mut bad, mut tried) = (Vec::new(), 0);
         for depth in 0..3 {
             let mut grown = Vec::new();
@@ -2581,7 +2579,7 @@ mod tests {
         let tol = Tol::witness();
         // A leg's end, and the same end with a bearing: a verb that takes
         // one is picked there.
-        let leg_end = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let leg_end = [Step::Start(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
         let headed = [leg_end[0], leg_end[1], Step::Tangent];
         let target = Target::Point(Point2::new(0.02, 0.02));
         let mut turned = Vec::new();
@@ -2672,7 +2670,7 @@ mod tests {
         use pncad::geom_core::ArcSweep;
         use pncad::profile::ArcData;
         let tol = Tol::witness();
-        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let before = [Step::Start(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
         let (mut bad, mut tried) = (Vec::new(), 0);
         for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
             let spec = |target| {
@@ -2717,7 +2715,7 @@ mod tests {
         use pncad::geom_core::ArcSweep;
         use pncad::profile::{ArcData, ArcMode, TargetKind};
         let tol = Tol::witness();
-        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let before = [Step::Start(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
         let end = Target::Point(Point2::new(0.016, 0.012));
         let (mut bad, mut tried) = (Vec::new(), 0);
         let centre = Point2::new(0.012, 0.004);
@@ -2822,7 +2820,10 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{
+        ArcData, DirectedTarget, Direction, PathErrorKind, SketchPlane, Step, Target, TipState,
+        Verb,
+    };
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -2982,10 +2983,10 @@ mod tests {
         assert!(!edit.differs_from_base(), "drawing alone moved the draft");
     }
 
-    /// A row's step as a person writing a chain first picks it: `at`
+    /// A row's step as a person writing a chain first picks it: `start`
     /// to open it, `line_to` after.
     fn fresh_row(at: usize) -> Step<f64> {
-        sketch::fresh_step(if at == 0 { Verb::At } else { Verb::LineTo })
+        sketch::fresh_step(if at == 0 { Verb::Start } else { Verb::LineTo })
     }
 
     /// What a pointer resting on `target` reads once the `nth` row's
@@ -3059,7 +3060,7 @@ mod tests {
                 &mut steps,
             );
         });
-        says_its_hover(&closed, Verb::At, "the closed combo");
+        says_its_hover(&closed, Verb::Start, "the closed combo");
         let offered = hovering_a_choice(vec![fresh_row(0)], "start at", "head at angle");
         says_its_hover(&offered, Verb::Angle, "an offered choice");
         let mut rows = vec![
@@ -3082,7 +3083,7 @@ mod tests {
     /// **The verb menu lists every verb by its phrase, its sentence
     /// beside it** — opened on a lone `start at` row, every verb of
     /// `Verb::ALL` is offered (greyed or live) under
-    /// [`Verb::phrase_at`] at the entry, and its [`Verb::meaning`] is painted with
+    /// [`Verb::phrase`], and its [`Verb::meaning`] is painted with
     /// it (cut to the row with `…`, whole on hover), so a person
     /// choosing reads what each does without hovering.
     #[test]
@@ -3098,7 +3099,7 @@ mod tests {
             );
         });
         for &verb in Verb::ALL {
-            let phrase = verb.phrase_at(Some(TipState::Entry));
+            let phrase = verb.phrase();
             assert!(
                 opened.lines().any(|line| line == phrase),
                 "{verb:?}: the menu does not say {phrase:?}: {opened}"
@@ -3262,25 +3263,16 @@ mod tests {
         );
     }
 
-    /// Three sides of a rounded square written as `at, angle, fillet`
+    /// Three sides of a rounded square, each a point, an angle and a fillet
     /// (the form the lattice takes a fillet in), then a fourth fillet
     /// straight after the third: `fillet` at `Open`, which the lattice
     /// refuses, at step 9.
     fn filleted_chain() -> Vec<Step<f64>> {
         use core::f64::consts::{FRAC_PI_2, PI};
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::At(Point2::new(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.006 },
-            ]
-        };
-        let mut steps = [
-            side(0.03, 0.0, 0.0),
-            side(0.06, 0.02, FRAC_PI_2),
-            side(0.03, 0.04, PI),
-        ]
-        .concat();
+        let mut steps = crate::test_support::filleted_sides(
+            0.006,
+            &[(0.03, 0.0, 0.0), (0.06, 0.02, FRAC_PI_2), (0.03, 0.04, PI)],
+        );
         steps.push(Step::Fillet { radius: 0.006 });
         steps
     }
@@ -3351,7 +3343,7 @@ mod tests {
         };
         let asked = |radius: f64| {
             let mut steps = vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.04, 0.0),
                 Step::Tangent,
                 Step::Fillet { radius },
@@ -3430,8 +3422,8 @@ mod tests {
         previewed(&[steps])
     }
 
-    fn at(x: f64, y: f64) -> Step<f64> {
-        Step::At(Point2::new(x, y))
+    fn start(x: f64, y: f64) -> Step<f64> {
+        Step::Start(Point2::new(x, y))
     }
 
     /// **A chain being written is quiet, drawn or not.** The drawn
@@ -3451,7 +3443,7 @@ mod tests {
             Some(voices.weak)
         );
 
-        let ended = path(vec![at(0.0, 0.0)]);
+        let ended = path(vec![start(0.0, 0.0)]);
         let Err(error) = &ended else {
             panic!("a one-point chain does not replay: {ended:?}")
         };
@@ -3470,7 +3462,7 @@ mod tests {
     /// verb, and a leg whose geometry refused.
     #[test]
     fn a_refusal_of_a_written_step_is_loud() {
-        let ill_typed = path(vec![at(0.0, 0.0), Step::Tangent]);
+        let ill_typed = path(vec![start(0.0, 0.0), Step::Tangent]);
         assert!(
             matches!(
                 &ill_typed,
@@ -3688,7 +3680,7 @@ mod tests {
         );
 
         let square = path(vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             line_to(0.01, 0.0),
             line_to(0.01, 0.01),
             Step::LineTo(Target::Start),
@@ -3910,7 +3902,7 @@ mod tests {
         let tol = Tol::witness();
         let loop_ = sketch::path_program(
             &[
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(0.0311, 0.0))),
                 Step::LineTo(Target::Point(Point2::new(0.0311, 0.0577))),
                 Step::LineTo(Target::Start),
@@ -4528,7 +4520,7 @@ mod tests {
         let tol = Tol::witness();
         let hole = |x0: f64| {
             vec![
-                Step::At(Point2::new(x0, -0.002)),
+                Step::Start(Point2::new(x0, -0.002)),
                 line_to(x0 + 0.004, -0.002),
                 line_to(x0 + 0.004, 0.002),
                 line_to(x0, 0.002),
@@ -4775,7 +4767,7 @@ mod tests {
         use pncad::profile::{ArcData, Step, Target};
         let ending = |x, y| {
             [
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
                 Step::Toward { dx: 0.0, dy: 1.0 },
                 Step::ArcTo(ArcData::End {
@@ -5809,7 +5801,7 @@ mod tests {
         use core::f64::consts::FRAC_PI_2;
         let p = Point2::new;
         vec![
-            Some(Step::At(p(0.0, 0.0))),
+            Some(Step::Start(p(0.0, 0.0))),
             Some(line_to(0.03, 0.0)),
             Some(line_to(0.03, 0.02)),
             Some(line_to(0.0, 0.02)),
@@ -5891,17 +5883,17 @@ mod tests {
     /// zero-length leg, and the round-2 reviewer's filleted chain both
     /// ways.
     fn hand_lists() -> Vec<Vec<Option<Step<f64>>>> {
-        let at = Some(Step::At(Point2::new(0.0, 0.0)));
+        let start = Some(Step::Start(Point2::new(0.0, 0.0)));
         let l = |x: f64, y: f64| Some(line_to(x, y));
         let close = Some(Step::LineTo(Target::Start));
         let mut swapped: Vec<Option<Step<f64>>> = filleted_chain().into_iter().map(Some).collect();
         swapped.swap(1, 2);
         vec![
             // The last leg lands on the start by its point, not by `Start`.
-            vec![at, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
+            vec![start, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
             // ... and a trailing fillet, its next side not written.
             vec![
-                at,
+                start,
                 l(0.03, 0.0),
                 l(0.03, 0.02),
                 Some(Step::Tangent),
@@ -5909,7 +5901,7 @@ mod tests {
             ],
             // A blank row past the first refusal.
             vec![
-                at,
+                start,
                 Some(Step::Fillet { radius: 0.004 }),
                 l(0.03, 0.0),
                 None,
@@ -5918,7 +5910,7 @@ mod tests {
             ],
             // A zero-length leg, then a blank row.
             vec![
-                at,
+                start,
                 l(0.03, 0.0),
                 l(0.03, 0.0),
                 None,
@@ -5927,7 +5919,7 @@ mod tests {
                 close,
             ],
             // A crossing: the box's corners in bow-tie order.
-            vec![at, l(0.03, 0.02), l(0.03, 0.0), l(0.0, 0.02), close],
+            vec![start, l(0.03, 0.02), l(0.03, 0.0), l(0.0, 0.02), close],
             filleted_chain().into_iter().map(Some).collect(),
             swapped,
         ]
@@ -6203,7 +6195,7 @@ mod tests {
     fn moves_touching_a_written_row_are_offered_and_before_it_judged() {
         let rows = || {
             vec![
-                super::StepRow::Step(Step::At(Point2::new(0.0, 0.0))),
+                super::StepRow::Step(Step::Start(Point2::new(0.0, 0.0))),
                 super::StepRow::Step(line_to(0.03, 0.0)),
                 super::StepRow::Step(line_to(0.03, 0.02)),
                 super::StepRow::Written(
@@ -6254,7 +6246,7 @@ mod tests {
         };
         let counts: RefCell<Vec<(usize, usize)>> = RefCell::new(Vec::new());
         let mut steps: Vec<Step<f64>> = vec![
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             line_to(0.03, 0.0),
             line_to(0.03, 0.02),
             line_to(0.01, 0.03),
@@ -6307,6 +6299,7 @@ mod tests {
         const HUGE: f64 = 1.0e308;
         let far = Point2::new(HUGE, HUGE);
         Some(match step {
+            Step::Start(_) => Step::Start(far),
             Step::At(_) => Step::At(far),
             Step::FarEndTo(_) => Step::FarEndTo(far),
             Step::Angle(_) => Step::Angle(HUGE),
@@ -6320,7 +6313,10 @@ mod tests {
             }) => Step::ArcTo(ArcData::End {
                 target: Target::Point(far),
             }),
-            Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
+            Step::ArcOnto(DirectedTarget::Point { .. }) => Step::ArcOnto(DirectedTarget::Point {
+                p: far,
+                dir: Direction::Angle(HUGE),
+            }),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
                 along: pncad::geom_core::Vec2::new(HUGE, HUGE),
@@ -6372,7 +6368,13 @@ mod tests {
             Step::ArcTo(ArcData::End {
                 target: Target::Start,
             }),
-            Step::ArcOnto(Target::Start),
+            Step::ArcOnto(DirectedTarget::Start {
+                dir: Direction::Angle(1.0),
+            }),
+            Step::ArcOnto(DirectedTarget::Start {
+                dir: Direction::Toward { dx: 0.0, dy: 1.0 },
+            }),
+            Step::ArcOnto(DirectedTarget::StartArriving),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
                 b: 0.5,
@@ -6390,7 +6392,7 @@ mod tests {
                 .expect("lowers")
                 .args()
                 .is_empty();
-            let mut steps = vec![Step::At(Point2::new(0.0, 0.0)), step];
+            let mut steps = vec![Step::Start(Point2::new(0.0, 0.0)), step];
             let painted =
                 crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 1)], |ui| {
                     let _ = path_steps_ui(
@@ -6481,7 +6483,7 @@ mod tests {
         let p = Point2::new;
         let fillet = Step::Fillet { radius: 0.006 };
         let before: Vec<Option<Step<f64>>> = [
-            Step::At(p(0.03, 0.0)),
+            Step::Start(p(0.03, 0.0)),
             Step::Angle(0.0),
             fillet,
             Step::At(p(0.06, 0.02)),
@@ -6541,7 +6543,7 @@ mod tests {
         let tol = Tol::witness();
         let p = Point2::new;
         let rows: Vec<Option<Step<f64>>> = [
-            Step::At(p(0.0, 0.0)),
+            Step::Start(p(0.0, 0.0)),
             line_to(0.03, 0.0),
             Step::Cusp,
             Step::Line(0.01),
@@ -6584,7 +6586,7 @@ mod tests {
     fn a_leg_doubling_back_before_a_written_row_is_let_through_at_the_open_end() {
         let tol = Tol::witness();
         let rows: Vec<Option<Step<f64>>> = [
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             line_to(0.0, 0.02),
             line_to(0.03, 0.02),
             line_to(0.0, 0.0),
@@ -6782,7 +6784,7 @@ mod tests {
     fn reviewer5_a_move_keeping_the_whole_paths_prefix_before_a_written_row_is_offered() {
         let tol = Tol::witness();
         let rows: Vec<Option<Step<f64>>> = vec![
-            Some(Step::At(Point2::new(0.0, 0.0))),
+            Some(Step::Start(Point2::new(0.0, 0.0))),
             Some(line_to(0.03, 0.0)),
             Some(Step::Tangent),
             Some(Step::Fillet { radius: 0.004 }),

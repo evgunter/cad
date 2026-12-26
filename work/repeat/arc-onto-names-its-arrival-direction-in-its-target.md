@@ -2,12 +2,14 @@
 id: arc-onto-names-its-arrival-direction-in-its-target
 kind: unit
 title: arc_onto(target, dir) is one step, and is checked where a bearing is bound
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 branch: repeat/arc-onto
+pr: 11501
+closed: 2026-12-26
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2a item 6, §2
@@ -33,3 +35,9 @@ Which arm the check reads is `the-pages-walk-reads-a-joint-over-one-arm-and-vali
 
 Review: single, full. The step is stored, and the `Directed` row is new
 behaviour. Difficulty M.
+
+## Closed
+
+2026-12-26, PR 11501. `arc_onto` takes a `DirectedTarget` and is one step
+on every surface, from a point or a directed tip. A flat one leaves along
+the line it draws and arrives as `arc_to`'s flat leg does.
