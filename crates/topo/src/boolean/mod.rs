@@ -240,6 +240,8 @@ mod join;
 pub mod levers;
 mod nary;
 mod node;
+#[cfg(test)]
+mod off_touch_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -3036,13 +3038,12 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// glued a junction, the pose tells them apart, and the coaxial pair is
 /// covered by that ([`JunctionRim::alone`]), as a cone and a sphere are; a
 /// circle glued on the two faces covers them read off the circle
-/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane leaves its second nappe on the other side. An edge
-/// clear of the rim of such a junction is read by its ends
-/// (`reduce::off_the_rim`) and does not reach the end-root door
-/// (`reduce::junction_end_window`), unless the side its face is on is
-/// unread. A spline (STEP adoption, blends) carries no global
-/// convexity. Two planes, two spheres or a plane and a sphere are never
-/// tangent along a curve on distinct carriers.
+/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane
+/// leaves its second nappe on the other side. An edge clear of the rim of such a
+/// junction is read by its ends (`reduce::off_the_rim`) and does not reach the
+/// end-root door (`reduce::junction_end_window`). A spline (STEP adoption,
+/// blends) carries no global convexity. Two planes, two spheres or a plane and a
+/// sphere are never tangent along a curve on distinct carriers.
 ///
 /// A tangency along a line from the witness lane is a global side by
 /// the lane's own contract, both ways, and needs no row.
@@ -11536,12 +11537,12 @@ fn both_reach_a_touch<T: geom_brep::ScalarLanes>(
         let around = geom::cover::Around::Circle(site.parallel);
         shared.covers.iter().all(|cover| {
             // A looser cover reads the face nearer, and keeps the refusal.
-            let past = (cover.nearest_about(&around) - strip).max(T::zero());
+            let past = geom_core::DistanceFloor::of(cover.nearest_about(&around)).less(strip);
             let read = geom_core::k_stats::sealed(|| {
-                geom_core::k_stats::decide_past(TouchLocusRead::OffTouch, Margin::of(past), band)
+                geom_core::k_stats::decide_apart(TouchLocusRead::OffTouch, past, band)
             })
             .splice_where(Result::is_ok);
-            !matches!(read, Ok(geom_core::k_stats::BandSide::Past))
+            !matches!(read, Ok(geom_core::k_stats::Apart::Shown(_)))
         })
     })
 }
@@ -12559,6 +12560,18 @@ mod tests {
             (gate(one_arc), limit),
             (gate(in_band(CertCheck::Transversality)), limit),
             (gate(in_band(CertCheck::ChartResidual)), limit),
+            (gate(in_band(CertCheck::GeneralLane)), limit),
+            (
+                gate(CertifyError::NoGeneralLane {
+                    chart: geom::SurfaceKind::Sphere,
+                    carrier: geom::CurveKind::Circle,
+                    gap: geom_brep::LaneGap::Pose {
+                        piece: 0,
+                        channel: geom_brep::SectorChannel::Azimuth,
+                    },
+                }),
+                limit,
+            ),
             (gate(past(CertCheck::ChartResidual)), defect),
             (gate(past(surface)), defect),
             (gate(in_band(surface)), defect),

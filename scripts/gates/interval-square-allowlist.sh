@@ -291,6 +291,9 @@ CENSUS_REGISTER=(
   # multiplies two distinct quantities, ρ and cos v — there is no x·x
   # here for `powi` to tighten.
   "two-statement|crates/geom/src/curves.rs|let rho = major + minor * c|1|not a square: rho = R + r·cos v is affine in c, and rho * c (deriv2's f″ term) is a product of two distinct quantities, ρ and cos v"
+  # A cone's parallel through a point, in the importer: `slant * s` does
+  # hold `rho * s²`, at `f64` alone, where no enclosure is widened.
+  "two-statement|crates/step-import/src/build.rs|let slant = along * c + rho * s|1|a square of s, read at f64 only: the importer builds from Surface<f64>, so no interval is dependent on itself here"
 )
 
 # Set by `--register FILE`, which replaces the array above. It exists so

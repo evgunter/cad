@@ -67,7 +67,8 @@ caller with what it could answer before and answers now. A miss is told where a
 point of the pair shows it (`k_stats::decide_measured`, `decide_miss`).
 
 The measured case is the row
-`a_pair_translated_over_a_box_is_never_refused_as_a_miss`. No document that was
+`a_pair_translated_over_a_box_is_never_refused_as_a_miss` (since PR 9980, on an
+offset with no expression). No document that was
 driven reaches it: the slid and widened lofts certify in one leaf, over boxes up
 to ±1e-2. So the cost by the drive stays a reading, and has no row.
 
