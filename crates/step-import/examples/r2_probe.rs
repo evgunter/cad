@@ -198,7 +198,7 @@ fn side_mid(o: &[(f64, f64)], i: usize) -> (f64, f64) { let (a, b) = (o[i], o[(i
 
 struct Tab(BTreeMap<String, (usize, String)>);
 impl Tab {
-    fn add(&mut self, k: &str, ex: &str) { let e = self.0.entry(k.to_string()).or_insert((0, ex.to_string())); e.0 += 1; }
+    fn add(&mut self, k: &str, ex: &str) { if std::env::var("R2_LINES").is_ok() { println!("LINE {} => {k}", ex.split(" :: ").next().unwrap()); } let e = self.0.entry(k.to_string()).or_insert((0, ex.to_string())); e.0 += 1; }
     fn show(&self) { for (k, (n, ex)) in &self.0 { println!("{n:6}  {k}\n          e.g. {ex}"); } }
 }
 fn short(e: &str) -> String { let mut s = cut(e, 260); for d in '0'..='9' { s = s.replace(d, "#"); } while s.contains("##") { s = s.replace("##", "#"); } s }
@@ -231,6 +231,7 @@ fn main() {
         Some("poly") => polys(num(2, 1), num(3, 200) as usize, num(4, 0) != 0),
         Some("more") => more(),
         Some("near") => near(),
+        Some("survey") => survey(num(2, 1), num(3, 200) as usize),
         Some("bosses") => bosses(num(2, 1), num(3, 200) as usize, num(4, 0)),
         Some("wedges") => wedges(num(2, 1), num(3, 200) as usize, num(4, 0)),
         Some("use") => usable(),
@@ -294,7 +295,7 @@ fn fixed() {
 }
 
 fn polys(seed: u64, n: usize, via: bool) {
-    let mut rng = Rng(seed);
+    let mut rng = Rng(seed); let mut chk = Rng(99);
     let mut tab = Tab(BTreeMap::new());
     let mut done = 0;
     while done < n {
@@ -322,7 +323,7 @@ fn polys(seed: u64, n: usize, via: bool) {
         if c.is_empty() { continue; }
         let s = c[rng.i(0, c.len() as i32 - 1) as usize];
         done += 1;
-        let r = prism_case("", &o, &[s], t, 25., via, &mut rng);
+        let r = prism_case("", &o, &[s], t, 25., via, &mut chk);
         let ex = format!("open {s} t {t} {o:?} :: {}", cut(&r, 500));
         let key = if r.contains(": ok") && r.contains("step ok") { "OK".into() } else if r.contains("REFUSED") { short(&r) } else { let mut s = short(&r); s.truncate(s.char_indices().nth(150).map_or(s.len(), |x| x.0)); s };
         tab.add(&key, &ex);
@@ -350,7 +351,7 @@ impl V {
 /// Random boxes joined and cut on a unit grid, one face opened, thickness 1;
 /// the reference is an erosion of the grid.
 fn vox(seed: u64, n: usize, mode: u64) {
-    let mut rng = Rng(seed);
+    let mut rng = Rng(seed); let mut chk = Rng(99);
     let mut tab = Tab(BTreeMap::new());
     let mut done = 0;
     while done < n {
@@ -382,7 +383,7 @@ fn vox(seed: u64, n: usize, mode: u64) {
             let out = if nn[ax] > 0. { 1 } else { -1 }; let c = tris[0][0][ax].round() as i32;
             let (u, w) = ((ax + 1) % 3, (ax + 2) % 3);
             let mut sq = Vec::new();
-            for i in 0..G as i32 { for j in 0..G as i32 { let q = (f64::from(i) + 0.503, f64::from(j) + 0.497);
+            for i in 0..G as i32 { for j in 0..G as i32 { let q = (f64::from(i) + 0.51371, f64::from(j) + 0.47193);
                 if tris.iter().any(|t| inside(&[(t[0][u], t[0][w]), (t[1][u], t[1][w]), (t[2][u], t[2][w])], q)) { sq.push((i, j)); } } }
             // risen?
             let cell = |i: i32, j: i32, k: i32| { let mut p = [0; 3]; p[ax] = k; p[u] = i; p[w] = j; p };
@@ -411,7 +412,7 @@ fn vox(seed: u64, n: usize, mode: u64) {
                     if let Err(e) = topo::validate_geometric(&k, Tol::witness()) { bads.push(format!("TIER3 {}", cut(&format!("{e:?}"), 100))); }
                     match mesh_of(&k, 1e-5) { Err(e) => bads.push(e), Ok(mm) => {
                         let mut wr = 0;
-                        for _ in 0..800 { let p = [rng.i(0, 29), rng.i(0, 29), rng.i(0, 29)]; let x = [f64::from(p[0]) + 0.51, f64::from(p[1]) + 0.47, f64::from(p[2]) + 0.53]; if (mm.wind(x) - f64::from(u8::from(want.at(p)))).abs() > 0.01 { wr += 1; } }
+                        for _ in 0..800 { let p = [chk.i(0, 29), chk.i(0, 29), chk.i(0, 29)]; let x = [f64::from(p[0]) + 0.51, f64::from(p[1]) + 0.47, f64::from(p[2]) + 0.53]; if (mm.wind(x) - f64::from(u8::from(want.at(p)))).abs() > 0.01 { wr += 1; } }
                         if wr > 0 { bads.push(format!("MEMBERSHIP {wr}")); }
                         let ov = covers(&mm, ax, f64::from(c), 0., f64::from(G as i32), 0.5);
                         if ov > 1 { bads.push(format!("OVERLAP {ov} faces cover one place of the opened plane")); } } }
@@ -507,7 +508,7 @@ fn union_area(s: &[S]) -> f64 {
 }
 /// A plate with convex bosses through its rim or on it, the plate opened at its top.
 fn bosses(seed: u64, n: usize, mode: u64) {
-    let mut rng = Rng(seed); let mut tab = Tab(BTreeMap::new()); let mut done = 0;
+    let mut rng = Rng(seed); let mut chk = Rng(99); let mut tab = Tab(BTreeMap::new()); let mut done = 0;
     while done < n {
         let plate = if rng.f() < 0.5 { S::Poly(vec![(0., 0.), (60., 0.), (60., 40.), (0., 40.)]) } else { S::Disc((30., 20.), rng.r(18., 28.)) };
         let k = rng.i(1, 3); let mut f = Vec::new();
@@ -539,7 +540,7 @@ fn bosses(seed: u64, n: usize, mode: u64) {
                     let inn = if z < h { z > 0. && all.iter().any(|x| x.has(q)) } else { z < top && f.iter().any(|x| x.has(q)) };
                     let hol = if z < h { z > t && low.iter().any(|x| x.has(q)) } else { z < top - t && ft.iter().any(|x| x.has(q)) };
                     inn && !hol };
-                let mut r = judge(&c, None, Some((&mem, [[-15., -20., -1.], [75., 60., 31.]])), &mut rng, 2e-5, 1500);
+                let mut r = judge(&c, None, Some((&mem, [[-15., -20., -1.], [75., 60., 31.]])), &mut chk, 2e-5, 1500);
                 if let Ok((v, _)) = volume(&c) { if (v - want).abs() > 2e-5 * want { r = format!("BAD VOL {v} want {want} {r}"); } }
                 if let Ok(m) = mesh_of(&c, 2e-5) { let k = covers(&m, 2, h, -20., 80., 0.4); if k > 1 { r = format!("BAD OVERLAP {k} faces over one place {r}"); } }
                 if mode & 2 == 2 { match step(&c) { Err(e) => r = format!("BAD STEP operand {:?} {} {r}", step(&b).map(|_| ()), &e[e.len().saturating_sub(120)..]), Ok(z) => if let (Ok((a, _)), Ok((b, _))) = (volume(&z), volume(&c)) { if (a - b).abs() > 1e-5 * b { r = format!("BAD STEPVOL {a} {b}"); } } } }
@@ -553,7 +554,7 @@ fn show(s: &S) -> String { match s { S::Disc(c, r) => format!("disc({:.4},{:.4};
 
 /// Part turns of a stepped outline, opened at a round wall or a step.
 fn wedges(seed: u64, n: usize, mode: u64) {
-    let mut rng = Rng(seed); let mut tab = Tab(BTreeMap::new()); let mut done = 0;
+    let mut rng = Rng(seed); let mut chk = Rng(99); let mut tab = Tab(BTreeMap::new()); let mut done = 0;
     while done < n {
         let k = rng.i(2, 4) as usize; let bore = if rng.f() < 0.5 { 0. } else { rng.r(3., 8.) };
         let mut o = vec![(bore, 0.)]; let mut y = 0.; let mut last = 0.;
@@ -582,7 +583,7 @@ fn wedges(seed: u64, n: usize, mode: u64) {
                 let sg = if hi > -lo { 1. } else { -1. };
                 let hol = |p: P3| { let r = p[0].hypot(p[2]); let z = p[2] * sg; inside(&hh, (r, p[1])) && z > t && p[0] * th.sin() - z * th.cos() > t };
                 let mem = |p: P3| { let r = p[0].hypot(p[2]); let a = (p[2] * sg).atan2(p[0]); inside(&o, (r, p[1])) && a > 0. && a < th && !hol(p) };
-                let mut r = judge(&c, None, Some((&mem, [[-31., -1., -31.], [31., y + 1., 31.]])), &mut rng, 2e-5, 2500);
+                let mut r = judge(&c, None, Some((&mem, [[-31., -1., -31.], [31., y + 1., 31.]])), &mut chk, 2e-5, 2500);
                 let high = |o: &[(f64, f64)], r: f64| { let nn = o.len(); let mut y: Vec<f64> = (0..nn).filter_map(|i| { let (a, b) = (o[i], o[(i + 1) % nn]); ((a.0 > r) != (b.0 > r)).then(|| (b.1 - a.1) * (r - a.0) / (b.0 - a.0) + a.1) }).collect(); y.sort_by(f64::total_cmp); y.chunks(2).map(|c| c[1] - c[0]).sum::<f64>() };
                 let nn2 = 300_000; let h = 31. / nn2 as f64; let mut want = 0.;
                 for i in 0..nn2 { let r = (i as f64 + 0.5) * h; want += th * r * high(&o, r) * h; let g = th - 2. * (t / r).min(1.).asin(); if r > t && g > 0. { want -= g * r * high(&hh, r) * h; } }
@@ -664,4 +665,40 @@ fn near() {
     if let Ok(b) = with(&bar, &stem) { for (what, b) in [("joined", Ok(b.clone())), ("joined and read back", step(&b))] { let Ok(b) = b else { println!("{what}: no operand"); continue };
         let (l, r) = (faces_at(&b, [10., 0., 9.]), faces_at(&b, [50., 0., 9.])); let both = [l.clone(), r.clone()].concat();
         for (w, f) in [("left", l), ("right", r), ("both", both)] { println!("T {what}, {w}: {}", match open(&b, &f, 2.) { Ok(k) => judge(&k, None, None, rng, 1e-5, 0), Err(e) => format!("REFUSED {e}") }); } } }
+}
+
+/// One line a case, the same on both sides unless something moved: census,
+/// the volume's bits, and the record's rows that both sides have.
+fn survey(seed: u64, n: usize) {
+    let mut rng = Rng(seed);
+    let mut done = 0;
+    while done < n {
+        let kind = rng.i(0, 5);
+        let b = quiet(|| match kind {
+            0 | 1 => { let (w, d, h) = (rng.r(30., 60.), rng.r(30., 50.), rng.r(15., 30.)); let mut b = blk([0., 0., 0.], [w, d, h]);
+                for _ in 0..rng.i(0, 2) { let r = rng.r(2., 6.); let (x, y) = (rng.r(10., w - 10.), rng.r(10., d - 10.)); let c = match rng.i(0, 2) { 0 => rod(x, y, r, (-5., h + 5.)), 1 => rod(x, y, r, (h * 0.5, h + 5.)), _ => blk([x - r, y - r, -5.], [x + r, y + r, h + 5.]) }; if let Ok(c) = less(&b, &c) { b = c; } }
+                b }
+            2 => { let b = blk([0., 0., 0.], [rng.r(30., 60.), rng.r(30., 50.), rng.r(15., 30.)]); let es: Vec<_> = b.edges().map(|(e, _)| e).collect(); let k = rng.i(1, 3) as usize; let pick: Vec<_> = (0..k).map(|_| es[rng.i(0, 11) as usize]).collect(); let r = rng.r(2., 6.);
+                match sweep::blend::fillet_edges(&b, &pick, r * MM, Tol::witness()) { Ok(f) => finished("r", Body::clone(&f.body), Tol::witness()), Err(_) => b } }
+            3 => { let a = if rng.f() < 0.5 { 0. } else { rng.r(5., 10.) }; let (r, s, h) = (rng.r(16., 30.), rng.r(16., 30.), rng.r(10., 30.)); turned(&[(a, 0.), (r, 0.), (s, h), (a, h)], if rng.f() < 0.5 { Revolution::Full } else { Revolution::Partial(rng.r(0.7, 6.)) }) }
+            4 => { let b = rng.r(-0.6, 0.9); prism(&[(0., 0., 0.), (50., 0., b), (50., 35., 0.), (0., 30., rng.r(-0.5, 0.8))], (0., rng.r(10., 30.))) }
+            _ => { let r = rng.r(10., 20.); let v = vec![(Point2::new(0., -r * MM), 1.0), (Point2::new(0., r * MM), 0.)]; let s = finished("ball", revolved_about_y(v, Revolution::Full, Tol::witness()), Tol::witness()); less(&s, &blk([-30., rng.r(-5., 10.), -30.], [30., 40., 30.])).unwrap() }
+        });
+        let Ok(b) = b else { rng.next(); continue };
+        done += 1;
+        let fs: Vec<FaceKey> = b.faces().map(|(f, _)| f).collect(); let k = rng.i(1, 2) as usize;
+        let mut f: Vec<FaceKey> = (0..k).map(|_| fs[rng.i(0, fs.len() as i32 - 1) as usize]).collect(); f.dedup();
+        // a wall in two halves opens as one
+        let key = |f: FaceKey| b.get_face(f).unwrap().surface; let ks: Vec<_> = f.iter().map(|&x| key(x)).collect();
+        for &g in &fs { if ks.contains(&key(g)) && !f.contains(&g) { f.push(g); } }
+        let t = [0.5, 1., 2.][rng.i(0, 2) as usize];
+        let line = match quiet(|| topo::shell_open(&b, t * MM, &f, Tol::witness(), geom_core::WorkAllowance::ONE)) {
+            Err(e) => e, Ok(Err(e)) => format!("REFUSED {}", cut(&e.to_string(), 200)),
+            Ok(Ok(s)) => { let v = volume(&s.body); let mut rec = String::new();
+                for r in &s.naming.rims { rec += &format!("{:?}{:?}{:?}{:?}{:?}{:?}{:?}", r.sources, r.side, r.rim, r.ring, r.ring_edges, r.ring_vertices, r.seam_pieces); for h in &r.holes { rec += &format!("{:?}{:?}{:?}{:?}", h.face, h.ring, h.ring_edges, h.ring_vertices); } }
+                let inner = format!("{:?}{:?}{:?}", s.naming.inner, s.naming.inner_edges, s.naming.inner_vertices); let dead = format!("{:?}", s.naming.dead); let cells = format!("{:?}{:?}{:?}", s.body.faces().map(|f| f.0).collect::<Vec<_>>(), s.body.edges().map(|f| f.0).collect::<Vec<_>>(), s.body.vertices().map(|f| f.0).collect::<Vec<_>>());
+                let h = |s: &str| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() & 0xffff_ffff };
+                format!("{} vol {:?} rims {:08x} inner {:08x} dead {:08x} cells {:08x} holes {}", census(&s.body), v.map(|v| (v.0 * 1e6).round() / 1e6), h(&rec), h(&inner), h(&dead), h(&cells), s.naming.rims.iter().map(|r| r.holes.len()).sum::<usize>()) } };
+        println!("{done} kind{kind} open {} t {t}: {line}", f.len());
+    }
 }

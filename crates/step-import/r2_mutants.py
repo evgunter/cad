@@ -52,3 +52,9 @@ rep('''cuts.is_empty() && inside(outlines.hollow) != given;
 ''','''cuts.is_empty() && inside(outlines.hollow) != given && !r2_mut("hole_given");
 ''')
 open(p,'w').write(s)
+p=root+'crates/editor-core/src/names/emit_shell.rs'
+s=open(p).read()
+rep('''(edges, twin) in [(&piece.edges, false), (&piece.hollow_edges, true)] {''','''(edges, twin) in [(&piece.edges, false), (&piece.hollow_edges, true)] {
+                if twin && std::env::var("R2_MUT").is_ok_and(|v| v == "nohollow") { continue; }''')
+rep('''                enters: at.enters,''','''                enters: at.enters || std::env::var("R2_MUT").is_ok_and(|v| v == "enters1"),''')
+open(p,'w').write(s)

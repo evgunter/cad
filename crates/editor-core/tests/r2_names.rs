@@ -6,7 +6,7 @@ mod lib_g17_shell_node;
 use corpus::{body_of, eval, failures};
 use editor_core::{EntityKind, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, names::Entry};
 use geom_core::Tol;
-fn sketch(o: &[(f64, f64)]) -> Node { Node::Profile(ProfileProgram { loops: vec![LoopProgram::polygon(o.iter().copied()).unwrap().into()], ids: Vec::new(), on: None }) }
+fn sketch(o: &[(f64, f64)]) -> editor_core::AuthoredNode { Node::Profile(ProfileProgram { loops: vec![LoopProgram::polygon(o.iter().copied()).unwrap().into()], ids: Vec::new(), on: None }) }
 type Row = (String, String);
 fn rows(doc: &ProfileDoc, shell: RecipeNodeId) -> Vec<Row> {
     let ev = eval::<f64>(doc);
@@ -44,7 +44,8 @@ fn r2_pocket_then_notch() {
         let p = r.insert(sketch(&[(0., 0.), (6., 0.), (6., 4.), (0., 4.)]));
         let block = r.insert(Node::Extrude { profile: p.into(), distance: fixture::len(3.0), slide: editor_core::straight() });
         let q = r.insert(sketch(&[(2., y0), (4., y0), (4., 3.), (2., 3.)]));
-        let tool = r.insert(Node::Extrude { profile: q.into(), distance: fixture::len(1.0), slide: editor_core::straight() });
+        let tool = r.insert(Node::Extrude { profile: q.into(), distance: fixture::len(1.5), slide: editor_core::straight() });
+        let tool = r.against(block, tool, &editor_core::Frame::translation([0.0, 0.0, -0.5]));
         let cut = r.insert(Node::Subtract { from: block.into(), tool: tool.into() });
         let ev = eval::<f64>(&r.doc);
         let body = body_of(&ev, cut);
