@@ -1083,6 +1083,40 @@ impl Run {
             _ => bands,
         })
     }
+
+    /// **[`Self::banded`], with a strip that the trim leaves past a cut kept a
+    /// band of its own** ([`is_trim_strip`]). Its nodes on the cut are held to
+    /// the clearance of the band beside it and not laid, so a count of them
+    /// says nothing, and joined to its neighbours it would charge them for a
+    /// row of cells that the face hardly enters.
+    fn trimmed(
+        pieces: &[(NurbsFaceBound, (f64, f64))],
+        window: Window,
+    ) -> Result<Vec<Self>, TessellateError> {
+        let apart = |strip: usize, beside: usize| -> Result<bool, TessellateError> {
+            if window.shape != Shape::Lattice || pieces.len() < 2 {
+                return Ok(false);
+            }
+            let end = |i: usize| {
+                let (_, (lo, hi)) = pieces[i];
+                lo <= window.v.0 || hi >= window.v.1
+            };
+            let counts = |i: usize| -> Result<_, TessellateError> {
+                Ok(Self::sized(pieces[i].0, pieces[i].1, window)?.counts)
+            };
+            Ok(end(strip) && is_trim_strip(&[counts(strip)?, counts(beside)?], 0))
+        };
+        let last = pieces.len() - 1;
+        let low = usize::from(apart(0, 1.min(last))?);
+        let high = last + usize::from(last <= low || !apart(last, last.saturating_sub(1))?);
+        let alone = |i: usize| Self::sized(pieces[i].0, pieces[i].1, window);
+        let mut bands = (0..low).map(alone).collect::<Result<Vec<_>, _>>()?;
+        bands.extend(Self::banded(&pieces[low..high], window)?);
+        for i in high..=last {
+            bands.push(alone(i)?);
+        }
+        Ok(bands)
+    }
 }
 
 /// The shipped band schedule ([`NurbsCellGrid::band_schedule`]): the
@@ -1661,7 +1695,7 @@ impl NurbsCellGrid {
         let runs = pieces.chunk_by(|a, _| !self.creases_v.iter().any(|c| *c == a.1.1));
         let mut bands: Vec<BandCounts> = Vec::new();
         for run in runs {
-            bands.extend(Run::banded(run, window)?.iter().map(|r| r.counts));
+            bands.extend(Run::trimmed(run, window)?.iter().map(|r| r.counts));
         }
         for i in 0..bands.len() {
             bands[i].strip = is_trim_strip(&bands, i);
