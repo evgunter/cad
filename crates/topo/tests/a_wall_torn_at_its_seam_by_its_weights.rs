@@ -15,11 +15,11 @@ use core::cell::Cell;
 use geom::NurbsSurface;
 use geom_brep::ChartAxis;
 use geom_core::Tol;
-use topo::PcurveMintError;
 use topo::test_support::{
     Stored, barrel, barrel_solid_one_face, barrel_volume, finished, pinned_volume,
     restate_geometry, weighted,
 };
+use topo::{PcurveMintError, ValidationError};
 
 /// Every way the one-face barrel is stated: its closed channel, and the side
 /// its seam is stated on.
@@ -97,7 +97,8 @@ fn a_wall_whose_seam_weights_are_in_proportion_builds() {
 /// finished and [`topo::mass_properties`], which takes finished bodies, is
 /// never asked its volume.
 ///
-/// *Breaks if* tier 3 reads the seam's second use off the stored rows alone.
+/// *Breaks if* tier 3 reads the seam's second use off the stored rows alone,
+/// or finds the wall changed and not that its seam does not meet.
 #[test]
 fn a_wall_torn_under_its_stored_rows_is_refused_at_tier_three() {
     // The last column's weights, in one proportion to the others and equal to
@@ -122,21 +123,21 @@ fn a_wall_torn_under_its_stored_rows_is_refused_at_tier_three() {
             });
             assert_eq!(marks.get(), 3, "the last column's weights");
             let read = topo::validate_geometric(&body, tol);
-            println!("TIER3 {axis:?} {side} {factor}: {read:?}");
-            println!(
-                "RAW {:?}",
-                topo::test_support::mass_properties_with_face_terms(
-                    &body,
-                    tol,
-                    topo::test_support::pinned_resolution(tol)
-                )
-                .map(|(m, _)| m.enclosure.volume)
-            );
-            assert_eq!(
-                read.is_ok(),
-                factor == 1.0,
-                "{axis:?}, {side}, by {factor}: {read:?}"
-            );
+            let unmet = |findings: &Vec<ValidationError>| {
+                findings.iter().any(|finding| {
+                    matches!(
+                        finding,
+                        ValidationError::Pcurve {
+                            finding: PcurveMintError::LoopDiscontinuity { .. }
+                        }
+                    )
+                })
+            };
+            let as_told = match &read {
+                Ok(()) => factor == 1.0,
+                Err(findings) => factor != 1.0 && unmet(findings),
+            };
+            assert!(as_told, "{axis:?}, {side}, by {factor}: {read:?}");
         }
     }
 }

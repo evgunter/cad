@@ -522,16 +522,17 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
     }
 }
 
-/// **An image past the side of a wall its weights tear is refused as leaving
-/// the chart**, in either channel, and it is this certificate that refuses it:
+/// **An image past the side of a wall its weights tear is refused as off the
+/// chart**, in either channel, and it is this certificate that refuses it:
 /// the volume lane reads such a trim on the net's own domain, as it does past
 /// any open side. The image runs along the rim where the two sides meet, so
-/// its edge is on the wall on both of them.
+/// its edge is on the wall on both of them, and certifies on the wall that is
+/// not torn.
 ///
 /// *Breaks if* a net closes by its control points alone: the image then
 /// crosses a seam, and certifies.
 #[test]
-fn an_image_past_a_torn_walls_side_is_refused_as_leaving_the_chart() {
+fn an_image_past_a_torn_walls_side_is_refused_as_off_the_chart() {
     let tube = tube();
     let mut weights = tube.weights().to_vec();
     weights[16] = 2.0;
@@ -544,11 +545,19 @@ fn an_image_past_a_torn_walls_side_is_refused_as_leaving_the_chart() {
     .unwrap();
     let (a, b) = ((0.9, 1.0), (1.1, 1.0));
     let (carrier, image) = (on_wall(&torn, a, b), line(a, b));
-    let (turned, turned_image) = exchanged(&torn, &image);
-    for (wall, image) in [(&torn, &image), (&turned, &turned_image)] {
-        let read = certify(&carrier, image, wall);
-        let said = format!("{read:?}");
-        assert!(read.is_err() && said.contains("ChartDomain"), "{said}");
+    for (wall, closes) in [(&tube, true), (&torn, false)] {
+        let (turned, turned_image) = exchanged(wall, &image);
+        for (wall, image) in [(wall, &image), (&turned, &turned_image)] {
+            let read = certify(&carrier, image, wall);
+            if closes {
+                assert!(read.is_ok(), "{read:?}");
+            } else {
+                assert!(
+                    matches!(read, Err(PcurveCertifyError::Incidence(_))),
+                    "{read:?}"
+                );
+            }
+        }
     }
 }
 

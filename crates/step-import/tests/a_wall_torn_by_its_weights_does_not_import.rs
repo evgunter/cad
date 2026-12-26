@@ -64,9 +64,8 @@ fn a_wall_torn_by_its_weights_does_not_import() {
         imported.is_empty(),
         "torn by a factor {imported:?}, it imports"
     );
-    for (factor, answer) in answers {
+    for (_, answer) in answers {
         let said = answer.err().map(|e| e.render()).unwrap_or_default();
-        println!("TORN {factor}: {said}");
         assert!(said.contains("two sides part along its seam"), "{said}");
     }
 }
