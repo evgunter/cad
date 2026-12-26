@@ -4681,8 +4681,13 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // over the edge, at the stations tier 3's must-carry arm
                 // re-reads (`must_carry_reading`). A seam that reads a
                 // corner at some station and smooth at another is
-                // certifiable as neither, and refuses (D2).
-                let reading = {
+                // certifiable as neither, and refuses (D2). Two faces of
+                // one spline surface determine no locus between them, and
+                // the rule reads a spline only by its chart, so it is not
+                // asked: tier 3 folds the edge's stations there.
+                let reading = if s1 == s2 && surf1.spline_chart().is_some() {
+                    SeamReading::Conventional
+                } else {
                     let c = existing.as_ref().ok_or_else(corrupt)?;
                     let (t0, t1) = c.params();
                     let (_, [sa, sb]) = geom_brep::SurfacePair::sorted(s1, surf1, s2, surf2);

@@ -3169,6 +3169,11 @@ Flagged, NOT fixed here (dispositions):
   both places' reaches summed and rounded up (`Margin::less_reach_in`). Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
+  `CarriedComponent::at_its_start`, under `section_site_foot_at_start`, picks
+  in the same way between a site's foot on a fitted loop and the loop's own
+  start: the start where the arc between them, at the sup of the speed, is
+  under the band's zero, in metres. Either witnesses the site.
+
 - **F67** (added by BOXFINISH's foot-reading unit)
   `geom-brep/src/curve_pair/span.rs` `Span::witness_params`: a foot's
   place on its span (`Span::place_param`: its chord to each end, then its

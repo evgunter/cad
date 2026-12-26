@@ -195,6 +195,8 @@ geom_core::decisions! {
         SiteFootPastEnd,
         /// A site's foot is at the end it stands past.
         SiteFootAtEnd,
+        /// A site's foot is within the zero of its loop's own start.
+        SiteFootAtStart,
         /// A foot is within its open arc's span.
         SiteInSpan,
         /// A witness is past the span's end by more than the zero's
@@ -4848,7 +4850,8 @@ impl<T: Decide> CarriedComponent<T> {
     /// band, so the foot is certified too: its along-residual is decided
     /// zero ([`Self::foot_along`]), and the parameter returned is the
     /// site's orthogonal foot within the band's zero, its place along the
-    /// component, or the span's end of an open one it stands past;
+    /// component, or the span's end of an open one it stands past, or a
+    /// fitted loop's own start where it stands at that ([`Self::at_its_start`]);
     /// otherwise the reading escalates. A point in no piece is not on the component: every point
     /// of it lies in its tube's pieces. A component with no runs (a closed
     /// form) reads its foot on the whole carrier. Where the component is
@@ -4870,7 +4873,35 @@ impl<T: Decide> CarriedComponent<T> {
         let Some(witness) = self.witness(p, band)? else {
             return Ok(None);
         };
-        self.foot_along(p, witness, band).map(Some)
+        let t = self.foot_along(p, witness, band)?;
+        Ok(Some(self.at_its_start(t, band)))
+    }
+
+    /// **A site's foot `t` read at a fitted loop's own start** where it
+    /// stands within the band's zero of it, and `t` otherwise. A ring round
+    /// a closed wall ([`crate::ssi::BranchEnd::Ring`]) starts where it
+    /// crosses the wall's seam, and an edge along the seam is cut there, so
+    /// its vertex is the loop's start by construction and its foot a
+    /// rounding to either side of it. The loop has a knot there, and a chord
+    /// cut a rounding from a knot has a span that narrow, off which no
+    /// derivative is read. Either parameter witnesses the site, so which one
+    /// is no reading, and it is off the record (ledger row F66).
+    fn at_its_start(&self, t: T, band: Band) -> T {
+        let Curve3::Periodic(p) = self.carrier.curve() else {
+            return t;
+        };
+        let turn = geom_core::period::Period::new(p.period());
+        let start = turn.near(p.base_span_in().0, t);
+        let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, start);
+        let arc = Margin::metered_sup(-(t - start).abs(), sup);
+        match geom_core::k_stats::steer(
+            SectionSiteRead::SiteFootAtStart,
+            arc.less_reach_in(band.zero(), None),
+            "F66",
+        ) {
+            geom_core::k_stats::Pick::Positive => start,
+            geom_core::k_stats::Pick::Negative | geom_core::k_stats::Pick::Tie => t,
+        }
     }
 
     /// **Whether `p` lies on this component, and where the carrier
