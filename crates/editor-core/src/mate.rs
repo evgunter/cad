@@ -38,6 +38,7 @@ use crate::sentence;
 
 pub mod corner;
 pub mod coset;
+pub mod finer;
 pub mod member;
 pub mod orient;
 pub mod pin;
@@ -50,6 +51,7 @@ pub(crate) mod value;
 
 pub use corner::{PinRefusal, corner_frame, corner_frame_in};
 pub use coset::{Coset, PoseSymmetry, Subgroup, SubgroupFamily};
+pub use finer::{FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose};
 pub use member::{Headed, Member, Placing, head_face, head_of, member_of, member_reading};
 pub use orient::{Orientation, SignedAxis};
 pub use pin::{FrameMove, Placed, moved_frame, stand};
@@ -301,6 +303,15 @@ impl SenseWritten {
 }
 
 impl Mating {
+    /// The pose of `side`.
+    #[must_use]
+    pub fn side(&self, side: MateSide) -> &crate::pose::RoleRead<crate::Operand> {
+        match side {
+            MateSide::On => &self.on,
+            MateSide::To => &self.to,
+        }
+    }
+
     /// The orientation written beside its sense, where one is.
     #[must_use]
     pub fn orient(&self) -> Option<Orientation> {
@@ -411,31 +422,73 @@ pub(crate) fn unwound<P>(
     (read, flipped)
 }
 
-/// **The sides of a sensed mate that read their plane, axis, pivot or
-/// direction reversed** (D10 `[placement.mates]`), and the sense to
-/// write once each is read unflipped: an odd count of the flips that
-/// reverse what a side reads, along its definition in this document, up
-/// to a copy's carried pose ([`value::reversed_here`]). A flip inside a
-/// carried pose is that pose's own. The first such side, whether the
-/// other is reversed too, and the sense: the mate's own where both are,
-/// since the two flips cancel, the other where one is. `None` for a
-/// mate that holds no sense, and for one whose sides each read their
-/// own sense.
-#[must_use]
-pub fn reversed_side<P>(
-    doc: &crate::doc::Doc<P>,
-    mate: &Mate,
-) -> Option<(MateSide, bool, MateSense)> {
-    let sense = mate.sense()?;
-    match (
-        value::reversed_here(doc, mate.on),
-        value::reversed_here(doc, mate.to),
-    ) {
-        (true, true) => Some((MateSide::On, true, sense)),
-        (true, false) => Some((MateSide::On, false, sense.reversed())),
-        (false, true) => Some((MateSide::To, false, sense.reversed())),
-        (false, false) => None,
+/// **The flips a sensed mate's side is refused for** ([`Reversal`]), of
+/// which one or the other is odd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedFlips {
+    /// Along its definition, up to a copy's carried pose.
+    pub outside: bool,
+    /// Inside a carried pose, of the plane a line is cut by or of the axis
+    /// a frame is built through.
+    pub beside: bool,
+}
+
+impl RefusedFlips {
+    /// Whether the side turns over once they are taken out: one outside a
+    /// carried pose and one inside it leave it the way it reads.
+    fn turns(self) -> bool {
+        self.outside != self.beside
     }
+}
+
+/// **The sides of a sensed mate that read their plane, axis, pivot or
+/// direction reversed** (D10 `[placement.mates]`), and what to write
+/// instead ([`reversed_side`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reversal {
+    /// The first such side.
+    pub side: MateSide,
+    /// Its flips.
+    pub flips: RefusedFlips,
+    /// The other side's, where it is reversed too.
+    pub other: Option<RefusedFlips>,
+    /// The sense to write once each flip refused is taken out.
+    pub write: MateSense,
+    /// Whether a copy that this mate already stood, before every flip was
+    /// counted, keeps its place only with its spin, and its slide along the
+    /// mate's own direction, negated: they are measured along the target's
+    /// direction with no flip.
+    pub negate: bool,
+}
+
+/// **How a sensed mate reads its sides reversed** ([`Reversal`]): an odd
+/// count of the flips that reverse what a side reads, along its definition
+/// in this document, up to a copy's carried pose, and two inside one
+/// ([`value::reversed_here`]). Any other flip inside a carried pose is that
+/// pose's own. `None` for a mate that holds no sense, and for one whose
+/// sides each read their own sense.
+#[must_use]
+pub fn reversed_side<P>(doc: &crate::doc::Doc<P>, mate: &Mate) -> Option<Reversal> {
+    let sense = mate.sense()?;
+    let on = value::reversed_here(doc, mate.on);
+    let to = value::reversed_here(doc, mate.to);
+    let (side, flips, other) = match (on, to) {
+        (Some(on), to) => (MateSide::On, on, to),
+        (None, Some(to)) => (MateSide::To, to, None),
+        (None, None) => return None,
+    };
+    let write = if flips.turns() != other.is_some_and(RefusedFlips::turns) {
+        sense.reversed()
+    } else {
+        sense
+    };
+    Some(Reversal {
+        side,
+        flips,
+        other,
+        write,
+        negate: value::turned_the_other_way(doc, mate),
+    })
 }
 
 /// **How a placement copies the body a selection reads**
@@ -1088,6 +1141,62 @@ pub const OVERCONSTRAINED_RECOURSE: &str = "delete one of the named constraints,
      it held that the rest leave as a value (an axis mate with a spin is a prismatic joint); where \
      the two copies also meet, an assertion says so";
 
+/// **The one mate an overconstrained bundle's mates say together**, as its
+/// recourse begins: what each side of it reads, each mate by `one`'s
+/// numeral.
+fn finer_order_said(
+    finer: &FinerOrder,
+    one: impl Fn(crate::node::ConstraintId) -> String,
+) -> String {
+    use crate::VarKind as K;
+    use crate::pose::{PoseDef, RoleRead};
+    let FinerOrder { kind, order } = finer;
+    let said = |&(id, kind): &(_, K)| format!("constraint {}'s {kind}", one(id));
+    let [held, by @ ..] = order.as_slice() else {
+        return String::new();
+    };
+    let mut sides = said(held);
+    let mut so_far = held.1;
+    let mut through = false;
+    for (cuts, next) in by.iter().enumerate() {
+        let made: Option<PoseDef<K, ()>> =
+            finer_pose(&RoleRead::plain(so_far), &RoleRead::plain(next.1), |read| {
+                Some(read.read)
+            });
+        through = matches!(made, Some(PoseDef::Through { .. }));
+        let by = said(next);
+        sides = match (through, cuts) {
+            (true, _) => format!("the frame through {sides} and {by}"),
+            (false, 0) => format!("{sides} cut by {by}"),
+            (false, _) => format!("{sides}, then by {by}"),
+        };
+        so_far = made
+            .and_then(|made| made.kind_over(|&kind| Some(kind)))
+            .unwrap_or(so_far);
+    }
+    let (holds, leaves) = match kind {
+        K::Pivot => (
+            "where the axis is square to the plane",
+            ", and write the spin it leaves as a value",
+        ),
+        _ if through => ("where the point is off the axis", ""),
+        K::Flag => (
+            "where they cross",
+            ", and write the slide it leaves as a value",
+        ),
+        _ => ("where they cross", ""),
+    };
+    let sense = if holds_sense(*kind) {
+        format!("in constraint {}'s sense", one(held.0))
+    } else {
+        "a pose of `to` flipped where its mate is opposed".to_string()
+    };
+    format!(
+        "{holds}, write one {kind} mate in their place, each side {sides} ({sense}; \
+         `Doc.finer_mate` writes it){leaves}; or "
+    )
+}
+
 /// **The recourse a [`MateFault::Unpinned`] ends on**: what an author
 /// writes for a bundle that leaves a freedom unwritten.
 pub const UNPINNED_RECOURSE: &str = "write each freedom the mates leave as a value, the constant 0 \
@@ -1278,6 +1387,10 @@ pub enum MateFault {
         /// Every constraint an equation of which the rest of the bundle
         /// already fixes.
         constraints: Vec<crate::node::ConstraintId>,
+        /// The one mate that says what they say together, where their
+        /// poses cross; `None` where no one mate does, or a value is among
+        /// them.
+        finer: Option<FinerOrder>,
         /// How many of the copy's six freedoms the whole bundle leaves.
         free: u8,
     },
@@ -1369,14 +1482,10 @@ pub enum MateFault {
     Reversed {
         /// The mate.
         mate: MateRef,
-        /// The side.
-        side: MateSide,
-        /// The variable the side reads.
+        /// The variable the first reversed side reads.
         var: crate::VarId,
-        /// Whether the mate's other side reads its sense reversed too.
-        both: bool,
-        /// The sense to write, every reversed side read unflipped.
-        write: MateSense,
+        /// Which sides, by what flips, and what to write.
+        how: Reversal,
     },
     /// **A mate's pose did not evaluate**, in the evaluation layer's
     /// own words: the face it reads is gone or has no plane, a
@@ -1606,14 +1715,33 @@ impl crate::spoken::Say for MateFault {
             Self::Overconstrained {
                 placement,
                 constraints,
+                finer,
                 free,
             } => {
+                let one = |id| {
+                    by.constraint_numeral(MateRef {
+                        placement: *placement,
+                        id,
+                    })
+                };
+                let pivot = finer
+                    .as_ref()
+                    .is_some_and(|one| one.kind == crate::VarKind::Pivot);
+                let finer = finer
+                    .as_ref()
+                    .map_or(String::new(), |finer| finer_order_said(finer, one));
                 let which = match constraints.as_slice() {
                     [_] => "constraint",
                     _ => "each of constraints",
                 };
                 let it = placed(*placement);
                 let left = match free {
+                    // The kinds count an axis and a plane as they stand
+                    // to each other at large.
+                    0 if pivot => format!(
+                        "the bundle pins its {it}, unless the axis is square to the plane, where \
+                         it leaves a spin"
+                    ),
                     0 => format!("the bundle pins its {it}"),
                     1 => format!("the bundle leaves its {it} one freedom"),
                     n => format!("the bundle leaves its {it} {n} freedoms"),
@@ -1623,7 +1751,7 @@ impl crate::spoken::Say for MateFault {
                     by.node(*placement),
                     format_args!(
                         "'s {which} {} fixes an equation the rest of its bundle already fixes \
-                     ({left}). Recourse: {OVERCONSTRAINED_RECOURSE}",
+                     ({left}). Recourse: {finer}{OVERCONSTRAINED_RECOURSE}",
                         ids(*placement, constraints)
                     )
                 )
@@ -1659,15 +1787,9 @@ impl crate::spoken::Say for MateFault {
             Self::Unleverable { mate, refusal } => {
                 say!(f, mate_(*mate), ": ", Said(&**refusal, by))
             }
-            Self::KindsDiffer { mate, on, to } => say!(
-                f,
-                mate_(*mate),
-                format_args!(
-                    " equates an `on` pose of kind {on} with a `to` pose of kind {to}; a mate's two \
-                 poses are of one kind, which is its primitive. Recourse: read both poses as one kind, through a role where one \
-                 is finer"
-                )
-            ),
+            Self::KindsDiffer { mate, on, to } => {
+                say!(f, mate_(*mate), kinds_differ_said(*on, *to))
+            }
             Self::NoChart {
                 value,
                 why: NoChartWhy::SlideTurnsABall,
@@ -1741,58 +1863,13 @@ impl crate::spoken::Say for MateFault {
                     placed(mate.placement)
                 )
             ),
-            Self::Unoriented { mate, kind } if holds_sense(*kind) => say!(
+            Self::Unoriented { mate, kind } => say!(f, mate_(*mate), unoriented_said(*kind)),
+            Self::Reversed { mate, var, how } => say!(
                 f,
                 mate_(*mate),
-                format_args!(
-                    " holds no sense, and {} {kind} mate holds its sense, same or opposed, \
-                 beside its orientation. Recourse: write its sense",
-                    article(*kind)
-                )
-            ),
-            Self::Unoriented { mate, kind } => say!(
-                f,
-                mate_(*mate),
-                format_args!(
-                    " holds a sense, and {} {kind} mate fixes no one direction, so it holds no \
-                 sense and no orientation. Recourse: write neither, a rotation it leaves as \
-                 spin values, and a flag or a frame turned over as a flip on its side",
-                    article(*kind)
-                )
-            ),
-            Self::Reversed {
-                mate,
-                side,
-                var,
-                both: false,
-                write,
-            } => say!(
-                f,
-                mate_(*mate),
-                format_args!("'s `{}` side reads ", side.name()),
+                format_args!("'s `{}` side reads ", how.side.name()),
                 by.read(*var),
-                format_args!(
-                    " reversed, by an odd count of flips along its definition, and the mate \
-                 holds the sense. Recourse: read it unflipped, and write the sense {write}"
-                )
-            ),
-            Self::Reversed {
-                mate,
-                side,
-                var,
-                both: true,
-                write,
-            } => say!(
-                f,
-                mate_(*mate),
-                format_args!("'s `{}` side reads ", side.name()),
-                by.read(*var),
-                format_args!(
-                    " reversed, and so does its `{}` side, each by an odd count of flips along \
-                 its definition, and the mate holds the sense. Recourse: read both unflipped, \
-                 and keep the sense {write}",
-                    side.other().name()
-                )
+                reversed_said(how)
             ),
             // The refusal is the pose's own, drawn on the carried line.
             Self::SideUnevaluated { mate, side, .. } => say!(
@@ -1813,6 +1890,97 @@ impl crate::spoken::Say for MateFault {
             ),
         }
     }
+}
+
+/// What a mate of two kinds is refused for ([`MateFault::KindsDiffer`]),
+/// after the mate's name.
+fn kinds_differ_said(on: crate::VarKind, to: crate::VarKind) -> String {
+    format!(
+        " equates an `on` pose of kind {on} with a `to` pose of kind {to}; a mate's two poses are \
+         of one kind, which is its primitive. Recourse: read both poses as one kind, through a \
+         role where one is finer"
+    )
+}
+
+/// What a mate holding a sense against its kind is refused for
+/// ([`MateFault::Unoriented`]), after the mate's name.
+fn unoriented_said(kind: crate::VarKind) -> String {
+    let a = article(kind);
+    if holds_sense(kind) {
+        format!(
+            " holds no sense, and {a} {kind} mate holds its sense, same or opposed, beside its \
+             orientation. Recourse: write its sense"
+        )
+    } else {
+        format!(
+            " holds a sense, and {a} {kind} mate fixes no one direction, so it holds no sense and \
+             no orientation. Recourse: write neither, a rotation it leaves as spin values, and a \
+             flag or a frame turned over as a flip on its side"
+        )
+    }
+}
+
+/// What a sensed mate reading a side reversed is refused for
+/// ([`MateFault::Reversed`]), after what the side reads.
+fn reversed_said(how: &Reversal) -> String {
+    const CUTTER: &str = "the plane its line is cut by, or of the axis its frame is built through";
+    let by = |flips: RefusedFlips| {
+        let outside = "by an odd count of flips along its definition";
+        match (flips.outside, flips.beside) {
+            (_, false) => outside.to_string(),
+            (false, true) => format!("by a flip, inside a copy's carried pose, of {CUTTER}"),
+            (true, true) => {
+                format!("{outside}, and by one more, inside a copy's carried pose, of {CUTTER}")
+            }
+        }
+    };
+    let out = |flips: RefusedFlips| match (flips.outside, flips.beside) {
+        (_, false) => "read it unflipped",
+        (false, true) => "take out that flip and no other",
+        (true, true) => "take out both, and no other flip inside the carried pose",
+    };
+    let (reversed, take_out) = match how.other {
+        None => (by(how.flips), out(how.flips).to_string()),
+        Some(other) if other == how.flips && !other.beside => (
+            format!(
+                "and so does its `{}` side, each {}",
+                how.side.other().name(),
+                by(other)
+            ),
+            "read both unflipped".to_string(),
+        ),
+        Some(other) => {
+            let (side, second) = (how.side.name(), how.side.other().name());
+            (
+                format!(
+                    "{}, and so does its `{second}` side, {}",
+                    by(how.flips),
+                    by(other)
+                ),
+                format!(
+                    "for `{side}`, {}; for `{second}`, {}",
+                    out(how.flips),
+                    out(other)
+                ),
+            )
+        }
+    };
+    let negate = if how.negate {
+        ". Where a document already stood a copy by this mate, negate its spin too, and its slide \
+         along the mate's own direction, or the copy moves"
+    } else {
+        ""
+    };
+    let write = if how.flips.turns() == how.other.is_some_and(RefusedFlips::turns) {
+        "keep"
+    } else {
+        "write"
+    };
+    format!(
+        " reversed, {reversed}, and the mate holds the sense. Recourse: {take_out}, and {write} \
+         the sense {}{negate}",
+        how.write
+    )
 }
 
 /// The article before a pose kind's word.
