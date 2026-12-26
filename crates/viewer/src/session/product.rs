@@ -174,6 +174,20 @@ impl Door {
         product: &[Entry],
         (read, asked): (VarId, Asked),
     ) -> Result<Self, Refusal> {
+        Self::find(doc, standing, product, (read, asked)).map_err(|refusal| match asked {
+            Asked::Whole | Asked::AsListed => used_or_there(refusal, doc, standing, product, read),
+            Asked::Member(_) | Asked::Shown(_) | Asked::AsItIs => refusal,
+        })
+    }
+
+    /// [`Self::of`], which says of a family that the product has it where there
+    /// is nothing to add as it is.
+    fn find(
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        product: &[Entry],
+        (read, asked): (VarId, Asked),
+    ) -> Result<Self, Refusal> {
         let not_a_body = || Refusal::NotABodyRead {
             read: Box::new(Operand::Var(read)),
         };
@@ -198,25 +212,20 @@ impl Door {
             Asked::Member(at) if lists::is_a_family(doc, body) => Some(at),
             _ => None,
         };
-        // Of a family that other bodies stand for, member by member, there is
-        // nothing to add, where the product has those.
-        let used_up = asked == Asked::Whole
-            && lists::member_count(doc, body).is_some_and(|count| {
-                let elsewhere = group::stand_elsewhere(doc, standing, body);
-                (0..count).all(|at| elsewhere.contains(&at))
-            });
-        let missing = if used_up {
-            group::took_outside_the_product(doc, standing, body)
-        } else {
-            Vec::new()
+        // Of a family there is nothing to add where the product shows
+        // something of each member, and none to add as it is where features
+        // have every one.
+        let every = |some: &dyn Fn() -> BTreeSet<u32>| {
+            let count = lists::member_count(doc, body).filter(|_| asked == Asked::Whole);
+            count.is_some_and(|count| {
+                let some = some();
+                (0..count).all(|at| some.contains(&at))
+            })
         };
-        if used_up && missing.is_empty() {
+        if every(&|| group::shown_by_the_product(doc, standing, product, body)) {
             return already(node);
         }
-        let is_used_up = || Refusal::UsedUp {
-            family: doc.spoken(node),
-            by: missing.iter().map(|&by| doc.spoken(by)).collect(),
-        };
+        let used_up = every(&|| group::stand_elsewhere(doc, standing, body));
         if let Some(at) = member
             && let Some(copy) = group::repeated_in_world(doc, Some(product), body)
                 .into_iter()
@@ -226,7 +235,7 @@ impl Door {
         }
         if doc.space_of(body) == Some(VarId::WORLD) {
             if used_up {
-                return Err(is_used_up());
+                return already(node);
             }
             if !in_product(body) {
                 return Ok(member.map_or(Self::Add(body), |at| Self::Member {
@@ -268,6 +277,9 @@ impl Door {
         }
         let group = Group::of(doc, standing, (read, asked), &reads, None)
             .map_err(|held| no_press(doc, held))?;
+        // With no list to have what features made of it, a family used up
+        // brings nothing, and what is mated to it does not come without it.
+        let group = group.filter(|group| !used_up || group.list.is_some());
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
             return match &group.in_world {
@@ -286,7 +298,7 @@ impl Door {
             };
         }
         if used_up {
-            return Err(is_used_up());
+            return already(node);
         }
         let shown = match asked {
             Asked::Shown(at) => Some(at),
@@ -390,8 +402,16 @@ impl Door {
     /// ([`crate::combine::into_words`]), the bodies it brings that the
     /// product does not hold, and each member it replaces with what that
     /// has become; `read` is the body it was asked of.
-    fn says(&self, doc: &Doc<ProfileProgram>, (read, body): (VarId, Option<u32>)) -> String {
-        let member = group::member_said(doc, read, body);
+    ///
+    /// `rest` where the family comes without the members that others stand for.
+    fn says(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        (read, body): (VarId, Option<u32>),
+        rest: bool,
+    ) -> String {
+        let of_the_rest = || format!("the rest of {}", group::named(doc, &[read]));
+        let member = group::member_said(doc, read, body).or_else(|| rest.then(of_the_rest));
         let then = match self {
             Self::Add(_) | Self::Member { .. } => {
                 let of = member.unwrap_or_else(|| group::named(doc, &[read]));
@@ -418,6 +438,27 @@ impl Door {
                 crate::combine::into_words(doc, &relations, &then)
             }
         }
+    }
+}
+
+/// `refusal`, and in place of [`Refusal::InTheProduct`] of the family `read` by
+/// which bodies have the members that the product shows nothing of, where some
+/// do.
+fn used_or_there(
+    refusal: Refusal,
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    product: &[Entry],
+    read: VarId,
+) -> Refusal {
+    match refusal {
+        Refusal::InTheProduct { copy } => {
+            group::used_outside_the_product(doc, standing, product, read)
+                .map_or(Refusal::InTheProduct { copy }, |used| {
+                    Refusal::UsedUp(Box::new(used))
+                })
+        }
+        other => other,
     }
 }
 
@@ -549,9 +590,19 @@ impl Bench {
                     Way::Back(listed, asked, members) => {
                         self.staged_edits(|run| put_back(run, read, &listed, asked, &members))
                     }
-                    Way::There(at) => Err(Refusal::InTheProduct {
-                        copy: doc.spoken(at),
-                    }),
+                    Way::There(at) => {
+                        let there = Refusal::InTheProduct {
+                            copy: doc.spoken(at),
+                        };
+                        let product = lists::of_the_product(doc);
+                        let of_one =
+                            body.is_some_and(|body| lists::member_at(doc, read, body).is_some());
+                        Err(if of_one {
+                            there
+                        } else {
+                            used_or_there(there, doc, &self.standing, &product, read)
+                        })
+                    }
                     Way::Door(asked) => {
                         let mut next = Some(read);
                         self.staged_doors(press, asked, |_, _| next.take())
@@ -841,7 +892,7 @@ impl Bench {
         // A family on its own is asked for as it is, beside what features
         // made of it.
         let asked = match (group.list, &group.joining[..], asked) {
-            (None, [_], Asked::Whole) => Asked::Shown(0),
+            (None, [_], Asked::Whole) => Asked::AsItIs,
             _ => asked,
         };
         if !group::lists_each_body_once(run.doc(), &self.standing, list, (body, asked)) {
@@ -963,7 +1014,12 @@ impl Bench {
         )
         .map(|door| door.of_one_body(doc, &self.standing, asked));
         let mut named = match &door {
-            Ok(door) => door.says(doc, (read, body)),
+            Ok(door) => {
+                let rest = asked == Asked::Whole
+                    && lists::is_a_family(doc, read)
+                    && !group::elsewhere_keys(doc, &self.standing, read).is_empty();
+                door.says(doc, (read, body), rest)
+            }
             Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
         named += &beside;
@@ -1881,7 +1937,7 @@ fn put_back(
             Asked::Member(at) | Asked::Shown(at) => {
                 lists::with_member(doc, entries, (read, at), is_it)
             }
-            Asked::Whole | Asked::AsListed => {
+            Asked::Whole | Asked::AsItIs | Asked::AsListed => {
                 let less = listed.left_out_after(members);
                 lists::with_the_family(doc, entries, (read, &less), is_it)
             }

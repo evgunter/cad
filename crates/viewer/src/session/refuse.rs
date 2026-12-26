@@ -923,14 +923,10 @@ pub enum Refusal {
         /// The copy's placement.
         copy: SpokenNode,
     },
-    /// **Add to the product** was asked of a family of which features have
-    /// every member, and the product does not show what some of them made.
-    UsedUp {
-        /// The family.
-        family: SpokenNode,
-        /// Those features.
-        by: Vec<SpokenNode>,
-    },
+    /// **Add to the product** was asked of a family of which features have the
+    /// members that the product shows nothing of
+    /// ([`crate::group::used_outside_the_product`]).
+    UsedUp(Box<crate::group::UsedOutside>),
     /// **Take out of the product** was asked of a body the product does
     /// not hold ([`super::SessionOp::TakeFromProduct`]).
     NotInTheProduct {
@@ -1113,10 +1109,7 @@ impl Refusal {
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::Stopped(stopped) => Self::Stopped(stopped),
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
-            Self::UsedUp { family, by } => Self::UsedUp {
-                family: again(family),
-                by: by.into_iter().map(again).collect(),
-            },
+            Self::UsedUp(used) => Self::UsedUp(used),
             Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
             Self::PieceRead { node, pick } => Self::PieceRead {
                 node: again(node),
@@ -1276,7 +1269,7 @@ impl Refusal {
             | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
-            | Self::UsedUp { .. }
+            | Self::UsedUp(_)
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
@@ -1349,7 +1342,7 @@ impl Refusal {
             | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
-            | Self::UsedUp { .. }
+            | Self::UsedUp(_)
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
@@ -2189,14 +2182,46 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
-            Self::UsedUp { family, by } => say!(
-                out,
-                "each member of ",
-                node(family),
-                " is used by ",
-                each(by),
-                ", which the product does not have: add that instead"
-            ),
+            Self::UsedUp(used) => {
+                let listed = |mut said: Vec<Sentence>| match said.pop() {
+                    Some(last) if !said.is_empty() => {
+                        let rest = Sentence::joined(said, ", ");
+                        pncad::document::sentence!(rest, " and ", last)
+                    }
+                    last => Sentence::joined(last, ""),
+                };
+                let members = |(var, keys): (VarId, &[Vec<u32>])| match keys {
+                    [] => vec![by.body(var, &[])],
+                    keys => keys.iter().map(|key| by.body(var, key)).collect(),
+                };
+                let made: Vec<Sentence> = (used.by.iter())
+                    .flat_map(|(var, keys)| members((*var, keys)))
+                    .collect();
+                let (one, those) = match made.len() {
+                    1 => ("is", "that"),
+                    _ => ("are", "those"),
+                };
+                let of = members((used.family, &used.members));
+                let is = if of.len() == 1 { "is" } else { "are" };
+                let said = if used.members.is_empty() && one == "is" {
+                    pncad::document::sentence!("each member of ", listed(of), " is")
+                } else if used.members.is_empty() {
+                    pncad::document::sentence!("the members of ", listed(of), " are")
+                } else {
+                    pncad::document::sentence!(listed(of), " ", is)
+                };
+                say!(
+                    out,
+                    said,
+                    " used by ",
+                    listed(made),
+                    ", which the product does not have"
+                )
+                .and_then(|()| match used.doubles {
+                    true => Ok(()),
+                    false => say!(out, ": add ", those, " instead"),
+                })
+            }
             Self::NotInTheProduct { node: held } => {
                 say!(out, node(held), " is not in the product")
             }

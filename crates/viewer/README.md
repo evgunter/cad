@@ -1917,8 +1917,10 @@ the product has it, and takes out or adds that one and no other, also where
 the product lists none of its family. Only a group brings more (below). The
 family clicked in the graph is about all of it, and its control names the
 family: taking it out takes every member, and adding it brings in each member
-that nothing else in the product stands for. So a member that a deleted
-combine left outside is one press from being back. An add of a member that a
+that no feature has and nothing else in the product stands for. So a member
+that a deleted combine left outside is one press from being back. Where
+features have every member, the control says which of them the product shows
+nothing of, and what has those: that is to be added instead. An add of a member that a
 feature still uses, or of a family that a feature reads whole, says what it
 will stand beside. A copy of one member in the world is that member, and is
 no copy of the family. A pattern of a family has each member of it once where

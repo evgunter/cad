@@ -1420,8 +1420,9 @@ fn a_member_added_after_another_was_taken_out_comes_alone() {
 
 /// **An add of what is in the product is held as that, and moves nothing**,
 /// also where a feature uses a member that is in it, or the world still has
-/// the copy that an earlier press made of one member. Red if it brings the
-/// union in place of member 0, or says that mated bodies stand apart.
+/// the copy that an earlier press made of one member. Of the pattern, of which
+/// member 0 is in a union alone, it says that. Red if it brings the union in
+/// place of member 0, or says that mated bodies stand apart.
 #[test]
 fn an_add_of_a_member_that_is_in_is_held() {
     let (start, xs) = used_in_its_space();
@@ -1444,7 +1445,9 @@ fn an_add_of_a_member_that_is_in_is_held() {
         let stood = session.committed_doc().clone();
         for body in held {
             let why = add_held(&mut session, xs, body).expect("it is in");
-            assert!(why.ends_with("in the product already"), "{body:?}: {why}");
+            let there = why.ends_with("in the product already");
+            let used = why.starts_with("member 0 of ") && why.contains("used by Union");
+            assert!(if body.is_some() { there } else { used }, "{body:?}: {why}");
             assert!(session.perform(add(body)).refusal.is_some());
             assert!(session.committed_doc().bit_eq(&stood), "{body:?}");
         }
@@ -1620,7 +1623,7 @@ fn a_pattern_used_up_by_features_is_not_added() {
         let refused = session.perform(add).refusal;
         match refused {
             Some(Refusal::InTheProduct { .. }) => assert!(in_it),
-            Some(Refusal::UsedUp { by, .. }) => assert!(!in_it && by.len() == 3, "{by:?}"),
+            Some(Refusal::UsedUp(used)) => assert!(!in_it && used.by.len() == 3, "{used:?}"),
             other => panic!("{other:?}"),
         }
         assert!(session.committed_doc().bit_eq(&stood));
