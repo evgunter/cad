@@ -5,7 +5,7 @@ title: A bore with a web across it is not split by a plane that leans
 status: closed
 opened: 2026-12-26
 priority: P1
-cost: S
+cost: E
 closed: 2026-12-26
 ---
 
