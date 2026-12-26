@@ -7,7 +7,7 @@
 ### MAJOR
 
 **1. A square plane at a knot of the wall refuses. DEMONSTRATED.**
-Raised at `crates/geom-brep/src/curve_face/composite/walk.rs:787` (`Unsettled::Floor`, sometimes `Tangency`), reached from the strut × plane reading in `crates/topo/src/boolean/reduce.rs` (`spline_face`'s sibling for a plane face).
+The refusal is `Unsettled::Floor`, sometimes `Tangency`, for a strut against the plane. By reading, it is raised at `crates/geom-brep/src/curve_face/composite/walk.rs:787`, where a piece ends at a knot.
 The walls of an M6 x 1 thread have 24 knot spans a turn, so 1/4, 1/3, 1/2 and 1 turn are all knots. A strut crosses the plane cleanly there, and the Boolean answers `SplineCrossingUnsettled`: "it comes too near the face … it may touch the face, run along it, or cross it more than once". None of that is true.
 
 Thread of 2 turns, start 0.1 P, less a block from height `h` up (upright; leaning = axis (2,-2,1)/3 off the origin):
@@ -64,8 +64,8 @@ A square-wire spring exports and reads back. The same spring cut at 0.31 of its 
 
 ## The claims
 
-1. **The stand: held.** 8,040 planes and cylinders at ε = 1e-9, and the same at 1e-7, 1e-6 and 1.37e-12: threads, round wire and an off-centre twisted bar, both hands, 0.07 to 2.3 turns, axes up to 50 m off and at random angles, leans from 0 to 1.5, radii within a few ε of the crest and root. No false "clear", no row off its plane, compared with sampled points of both the fit and the described surface. The derivation also checks by hand; `rise` is positive for both hands.
-2. **The one row: held.** Every other row was off the plane by its own height. The limbs are sound by reading, and two of the four certificate mutants I made fail a test outright, a third fails one (see claim 11).
+1. **The stand: held.** 8,040 planes and cylinders at ε = 1e-9, and about as many at each of 1e-7, 1e-6 and 1.37e-12: threads, round wire and an off-centre twisted bar, both hands, 0.07 to 2.3 turns, axes up to 50 m off and at random angles, leans from 0 to 1.5, radii within a few ε of the crest and root. No false "clear", no row off its plane, compared with sampled points of both the fit and the described surface. The derivation also checks by hand; `rise` is positive for both hands.
+2. **The one row: held.** Every other row was off the plane by its own height. The limbs are sound by reading, and three of the four mutants of the certificate fail its unit tests (claim 11).
 3. **The chord's statement: held where it was reached.** The rewritten topo test is right: a line of the chart run back is `at0 - rate·t`, and a mutant that keeps the rate fails four tests. The shared-row arm was not reached (finding 8).
 4. **Never given up or invented: held, but STEP is broken** (finding 5). A second cut, a flush cut, a rigid move, a mirror (the climb changes sign), a cut of the mirror image, mesh, mass and validation all keep four screws and the right volume.
 5. **No wrong body: held; refusals are not** (findings 1 and 2). About 115 of 198 awkward taps came back whole, with volumes to 1e-7 and no point on the wrong side by a winding number of my own against the thread's formula. The others refused, or were the slivers of note 9. A tap 100 m from the origin and all 24 start angles at 20 turns also held.
@@ -117,4 +117,4 @@ Release builds on this branch: `crates/sweep/tests/cutprobe.rs` (the probes, wit
 
 I saw nothing of the other reviewer's.
 
-Started 2026-12-26 07:17 UTC, reported 08:45 UTC. No time lost to a queue. About 45 minutes went to four builds, one of which was killed for memory because I ran probes beside it.
+Started 2026-12-26 07:17 UTC, reported 08:41 UTC. No time lost to a queue. About 45 minutes went to four builds, one of which was killed for memory because I ran probes beside it.
