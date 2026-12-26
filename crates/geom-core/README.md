@@ -555,16 +555,17 @@ can claim that three numbers are unit already, and nothing measures how
 far from unit they are. One type serves every direction that is stored
 or moved.
 
-Today a direction is made by deciding that a vector has one and dividing
-by its length, at `Interval` by each component's range over the box.
-An operation that moves a direction keeps its length over the reals, so
-the moved direction is the unit vector nearest the image: at `f64` the
-image over its length, and at `Interval` and in symbols the image's own
-box or form. Where the motion only permutes the axes, the image is unit
-as it stands and nothing is divided. So no read divides. A direction that took the root of its
-image's length in symbols would part a moved line from its moved vertex,
-since the symbolic tier does not know that a frame's axes are
-orthonormal.
+Today a direction is made unit where it is made and where it is moved,
+and no read divides. At `f64` a vector is divided by its length, and
+again only while that brings the length nearer one. So a direction made
+again from its own numbers keeps every bit, which a file's reader relies
+on: written and read back, it does not move. At `Interval` making takes
+each component's range over the box. A move keeps length over the reals,
+so at `Interval` and in symbols it stores the image's own box or form,
+undivided: the symbolic tier does not know that a frame's axes are
+orthonormal, and the root of the image's length would part a moved line
+from its moved vertex. A move that only permutes and signs the axes
+keeps the numbers at every scalar.
 
 A frame is not three directions. It means the rotation nearest its axes,
 which are corrected together (above), and it hands an axis out as a
