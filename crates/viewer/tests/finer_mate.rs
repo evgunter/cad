@@ -1638,6 +1638,9 @@ fn a_reload_gives_each_pair_back_its_own() {
     assert_eq!(tool.rows()[0].offset(), None, "premise: undone");
     assert!(tool.unused_offset(1).is_some() && tool.unused_offset(0).is_none());
     assert_eq!(tool.active(), Some(1));
+    tool.choose_kind(1, VarKind::Plane, scene.session.landed_pair());
+    let by = tool.rows()[1].offset().and_then(Formula::literal_value);
+    assert_eq!(by, Some(0.003), "its own, and not the first pair's");
 }
 
 impl Scene {
