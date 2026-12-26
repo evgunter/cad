@@ -2429,15 +2429,15 @@ class TestKlein(unittest.TestCase):
     annulus along a `Node.path` of two `arc_to(End(...))` legs, so its
     walls are the same exact tori.
 
-    The bulb is one FULL revolve of one meridian band, and that band
-    is the reason this row is interesting: it walks the neck down,
+    The scene hollows its bulb out of one outline. Here the bulb is one
+    FULL revolve of a band that draws both faces of the wall, and that
+    band is the reason this row is interesting: it walks the neck down,
     blends, flares, turns through the wide rim, comes back up the
     inner tube and closes — `.toward`/`.fillet`/`.to`/`.tangent`/
     `.arc_to(End(...))`/`.line` — and every one of those verbs is on the
     bound lattice, in an order the lattice admits.
 
-    Oracle: the bulb carries no closed form, so this row asserts the
-    scene's own discriminating pin — twelve faces, of which exactly
+    This row asserts a discriminating pin: twelve faces, of which exactly
     four are cylinders: the neck wall and the inner tube wall are the
     SAME cylinder about the SAME axis, and the revolve's cosurface
     merge is a run-ADJACENCY decision, so each of the four runs keeps
@@ -2454,8 +2454,7 @@ class TestKlein(unittest.TestCase):
 
     def meridian(self):
         """The band's derived geometry, in sketch coordinates
-        (radius, height) — the scene's own `meridian_at`, at the
-        bottle's own proportions."""
+        (radius, height), at the scene's own proportions."""
         half = self.WALL / 2.0
         sa, ca = math.sin(self.ALPHA), math.cos(self.ALPHA)
         gx = self.R + self.RRIM * (1.0 + ca)
@@ -2823,22 +2822,6 @@ class TestTeapot(unittest.TestCase):
     SPOUT_BORE: ClassVar[float] = 3.0 / 4.0
     #: How many sections the skin is fitted through.
     SPOUT_STATIONS: ClassVar[int] = 7
-    #: And how many ARCS each circular section is authored as. The split
-    #: is left from a mesher refusal that is gone, and a plain `circle`
-    #: is what a person would draw
-    #: (`work/demos/the-teapot-splits-its-spouts-circles-for-a-refusal-that-is-gone.md`).
-    #:
-    #: The sections are ROUND, and at a tight eps that costs the body
-    #: its volume NUMBER rather than its certificate. A circle is
-    #: RATIONAL, so these walls are quadrature faces whose enclosure is
-    #: chased to a reporting target derived from eps, and at
-    #: eps = 1e-12 the walls stop at the budget short of it.
-    #: Tier 3 admits the body anyway -- its +V check consumes only the
-    #: SIGN of the enclosure, and the sign is decided at the round the
-    #: chase stops on, about 450 half-widths clear of zero -- so the Rust scene
-    #: certifies at every eps and its volume ribbon reports the
-    #: SIGN-level bracket where it has no number to report.
-    SPOUT_ARCS: ClassVar[int] = 4
     #: The spout's total bend, root tangent to tip tangent.
     SPOUT_BEND: ClassVar[float] = math.pi / 4
     SPOUT_ROOT: ClassVar[tuple] = (-1.0 / 32.0, 3.0 / 64.0, 0.0)
@@ -3031,22 +3014,12 @@ class TestTeapot(unittest.TestCase):
         return out
 
     def spout_loft(self, doc, stations):
-        """The canal: one `Node.loft` through annular sections, each
-        one `SPOUT_ARCS` arcs."""
+        """The canal: one `Node.loft` through annular sections."""
+        centre = (0 * m, 0 * m)
         profiles = []
         for station, outer in stations:
-
-            def arcs(radius):
-                return circle_split(
-                    (0 * m, 0 * m), radius * m, self.SPOUT_ARCS, 0 * rad
-                )
-
-            profiles.append(
-                (
-                    doc.insert(Node.profile([arcs(outer), arcs(outer * self.SPOUT_BORE)])),
-                    station,
-                )
-            )
+            ring = [circle(centre, r * m) for r in (outer, outer * self.SPOUT_BORE)]
+            profiles.append((doc.insert(Node.profile(ring)), station))
         (first, _), then = profiles[0], profiles[1:]
         return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 
