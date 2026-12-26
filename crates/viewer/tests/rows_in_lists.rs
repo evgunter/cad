@@ -1030,18 +1030,27 @@ fn a_used_up_family_says_which_members_are_missing() {
         assert!(there, "{what}: {refusal:?}");
     }
     // The product shows each box by a pattern of the pattern, so it has them,
-    // whatever else was made of one.
-    for made in [Made::EachShell, Made::Shell(0)] {
-        let made = [Made::EachPattern, made];
-        let (mut session, family, features) = a_group_with(None, (false, &made, false));
-        let (node, body) = (features[0], None);
-        does(&mut session, SessionOp::AddToProduct { node, body });
-        an_add(
-            session.committed_doc(),
-            (family, None),
-            None,
-            "under its pattern",
-        );
+    // whatever else was made of one; and each shell by a pattern of it.
+    let of_one = [
+        Made::Shell(0),
+        Made::RowOfLast,
+        Made::Shell(1),
+        Made::Shell(2),
+    ];
+    let there: [(&[Made], &[usize]); 4] = [
+        (&[Made::EachPattern, Made::EachShell], &[0]),
+        (&[Made::EachPattern, Made::Shell(0)], &[0]),
+        (&[Made::EachShell, Made::RowOfLast], &[1]),
+        (&of_one, &[1, 2, 3]),
+    ];
+    for (made, first) in there {
+        let (mut session, family, features) = a_group_with(None, (false, made, false));
+        for &feature in first {
+            let (node, body) = (features[feature], None);
+            does(&mut session, SessionOp::AddToProduct { node, body });
+        }
+        let what = format!("{made:?} by its pattern");
+        an_add(session.committed_doc(), (family, None), None, &what);
     }
     // A pattern of the family takes no member of it: it comes in beside.
     let (session, family, _) = a_group_of(None, (false, Made::EachPattern, false));
