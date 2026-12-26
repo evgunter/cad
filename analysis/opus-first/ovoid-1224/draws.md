@@ -145,3 +145,5 @@ PR 10743: fixes of the second reading read by the orchestrator at 31018c63ba, cl
 PR 11541: fixes of both reviews read by the orchestrator at a26d32f538, closed, 14:06Z; its last runs are out.
 
 PR 11541, correction: the entry above said the fixes were read at a26d32f538, but that commit had been cut off my view. Read whole, with the merge of main, at eae5a16539, 14:15Z; nothing to send back in the code.
+
+PR 10651: fixes frozen at 4f54eab5d0, 14:46Z. Second reading sent to j4 (R1, whose MAJORs were two), 14:46Z; it may read s9's report.
