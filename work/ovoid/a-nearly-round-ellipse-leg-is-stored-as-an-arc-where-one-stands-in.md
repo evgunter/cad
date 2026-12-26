@@ -2,10 +2,13 @@
 id: a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in
 kind: unit
 title: A nearly round ellipse leg is stored as an arc of a circle where one stands in for it, and refuses nowhere
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
+branch: ovoid/nearly-round-leg
+pr: 10743
 ---
 
 Ev, PR 10422 (2026-12-24): a sketch's ellipse arc may be stretched by any
@@ -48,7 +51,7 @@ no longer reads the wedge again.
 
 Single (FULL), difficulty M.
 
-## Closed (2026-12-24)
+## Closed (2026-12-26)
 
 The choice is on `crates/profile/README.md` ("Where an arc's consistency is
 decided") and is `round_leg::circle_for`. The verbs do not call it, since the
