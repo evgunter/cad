@@ -502,9 +502,9 @@ on it. Since 2026-11-02 a run at 1e-12 is below the least ε admitted
 
 | ε | PR 11224 | with `ssi/walk-cost` | · the march | · · the narrow rung |
 |---|---|---|---|---|
-| 1e-6 | 3.68 | 2.05 | 1.00 | 0.45 |
-| 1e-9 | 5.90 | 3.86 | 2.00 | 1.28 |
-| 1.37e-12 | 12.61 | 9.99 | 3.56 | 1.47 |
+| 1e-6 | 3.68 | 2.01 | 0.96 | 0.41 |
+| 1e-9 | 5.90 | 3.80 | 1.93 | 1.21 |
+| 1.37e-12 | 12.61 | 9.92 | 3.49 | 1.40 |
 
 Of what this row named, `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`
 is closed. `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`

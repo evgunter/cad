@@ -3474,6 +3474,7 @@ pub(crate) fn refused_box() -> Box3 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod tests {
     use super::*;
+    use crate::implicit::{implicit_gradient, implicit_residual};
     use geom_core::scalar_map::Included as _;
     use geom_core::test_support::RawEnds as _;
 
@@ -3487,12 +3488,12 @@ pub(super) mod tests {
     fn win((u0, u1, v0, v1): (f64, f64, f64, f64)) -> UvWindow {
         UvWindow::new(u0, u1, v0, v1).expect("an ordered window")
     }
-    use crate::implicit::{implicit_gradient, implicit_residual};
 
     /// **A form read once over a box gives what its own functions give**:
-    /// the gradient over the box and the value at the box's centre, on every kind with a form, a cone box off its gate among
-    /// them, and on a face piece and a point as on a box. Red under the
-    /// centre's value taken over the box, or answered at another point.
+    /// the gradient over the box and the value at the box's centre, on every
+    /// kind with a form, a cone box off its gate among them, and on a face
+    /// piece and a point as on a box. Red under the centre's value taken
+    /// over the box, or answered at another point.
     #[test]
     fn a_form_read_once_gives_what_its_functions_give() {
         let up = |at| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());

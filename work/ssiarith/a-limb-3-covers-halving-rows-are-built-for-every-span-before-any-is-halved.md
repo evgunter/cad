@@ -29,8 +29,8 @@ once or twice more in the carry. It was five for a loop before
 `ssi/walk-cost` handed the narrow chain on.
 
 Callgrind, `--release`, share of the whole operation at ε 1e-6, 1e-9 and
-1.37e-12, the three builds together: ball ∪ rod 3.7, 3.7 and 5.8 %; the
-cone bite 7.4, 8.3 and 13.7 %; ball ∪ donut 4.4, 5.4 and 7.9 %. Over nine
+1.37e-12, the three builds together: ball ∪ rod 3.8, 3.8 and 5.8 %; the
+cone bite 7.4, 8.3 and 13.8 %; ball ∪ donut 4.5, 5.4 and 7.9 %. Over nine
 tenths of a build is the restriction of the four channels to each span.
 
 ## Fix

@@ -104,8 +104,8 @@ Both parts named here are cured, stacked on PR 11224:
 - **The reading.** The mean-value form has formed the gradient over a face
   piece, and the value at its centre, by the time it has the piece's value.
   The walk threw both away and formed them again: five evaluations of the
-  cylinder's form a piece, and now two. The enclosures are the same, bit
-  for bit.
+  cylinder's form a piece, and now two, or three where the piece's middle
+  rounds two ways. The enclosures are the same, bit for bit.
 
 All the one-arc walks of an operation, callgrind, `--release`, 10⁹
 instructions, PR 11224's head against this branch. The rows are the
@@ -114,9 +114,9 @@ last section:
 
 | | 1e-6 | 1e-9 | 1.37e-12 |
 |---|---|---|---|
-| ball ∪ rod | 0.68 → 0.27 | 1.94 → 1.10 | 2.59 → 1.40 |
+| ball ∪ rod | 0.68 → 0.26 | 1.94 → 1.08 | 2.59 → 1.38 |
 | the cone bite | 1.44 → 0.68 | 2.98 → 1.58 | 4.40 → 2.22 |
-| ball ∪ donut | 4.17 → 2.17 | 9.54 → 5.80 | 13.08 → 7.32 |
+| ball ∪ donut | 4.17 → 2.14 | 9.54 → 5.75 | 13.08 → 7.25 |
 
 What is left of the walk is mostly the narrow rung's, and goes by how many
 links that rung reads, which is that row's question.

@@ -2647,7 +2647,8 @@ fn box_graph_margin<T: CertifiedBounds>(
 /// decision runs once, upstairs, on the chosen radius.
 ///
 /// The cover is what the rung was read over. `None` when the chain is empty
-/// or broken, a definite structural refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
+/// or broken, a definite structural refusal; [`Rung::unmeasured`] where a
+/// box's transversality enclosure is.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
@@ -3797,8 +3798,8 @@ pub(crate) fn counted_chain(
 }
 
 /// The narrow chain a certificate's `narrow` rung derives, or `None` where
-/// it has not the `boxes` counted: what a row checks the proof's own chain
-/// against.
+/// it has not the `boxes` counted: what a row reads the pad and the box
+/// count of a carried branch against.
 #[cfg(test)]
 pub(crate) fn counted_narrow(
     carrier: &NurbsCurve3<f64>,

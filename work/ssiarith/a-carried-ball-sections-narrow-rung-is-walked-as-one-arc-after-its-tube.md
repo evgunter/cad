@@ -1,7 +1,7 @@
 ---
 id: a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube
 kind: issue
-title: A carried section's narrow rung is a sixth to three fifths of a curved boolean, and the length of its links, which sets that, has no stated reason
+title: A carried section's narrow rung is a seventh to three fifths of a curved boolean, and the length of its links, which sets that, has no stated reason
 status: open
 opened: 2026-12-23
 priority: P1
@@ -168,20 +168,21 @@ cures:
 
 | | ε | whole op | `narrow_rung` | its share now | links a branch |
 |---|---|---|---|---|---|
-| ball ∪ rod | 1e-6 | 3.68 → 2.05 | 1.32 → 0.45 | 22 % | 584 |
-| | 1e-9 | 5.90 → 3.86 | 2.51 → 1.28 | 33 % | 592 |
-| | 1.37e-12 | 12.61 → 9.99 | 2.74 → 1.47 | 15 % | 712 |
-| cone ∖ the rod's sector (the bite) | 1e-6 | 2.41 → 1.20 | 1.54 → 0.72 | 60 % | 474 |
-| | 1e-9 | 4.26 → 2.42 | 2.80 → 1.53 | 63 % | 506 |
-| | 1.37e-12 | 7.09 → 4.40 | 3.40 → 1.96 | 45 % | 626 |
-| ball ∪ donut | 1e-6 | 13.31 → 9.97 | 4.31 → 2.16 | 22 % | 681 |
-| | 1e-9 | 21.11 → 15.98 | 9.36 → 5.78 | 36 % | 734 |
-| | 1.37e-12 | 36.81 → 29.17 | 11.93 → 7.30 | 25 % | 1,081 |
+| ball ∪ rod | 1e-6 | 3.68 → 2.01 | 1.32 → 0.41 | 20 % | 584 |
+| | 1e-9 | 5.90 → 3.80 | 2.51 → 1.21 | 32 % | 592 |
+| | 1.37e-12 | 12.61 → 9.92 | 2.74 → 1.40 | 14 % | 712 |
+| cone ∖ the rod's sector (the bite) | 1e-6 | 2.41 → 1.19 | 1.54 → 0.71 | 59 % | 474 |
+| | 1e-9 | 4.26 → 2.41 | 2.80 → 1.52 | 63 % | 506 |
+| | 1.37e-12 | 7.09 → 4.38 | 3.40 → 1.95 | 45 % | 626 |
+| ball ∪ donut | 1e-6 | 13.31 → 9.90 | 4.31 → 2.11 | 21 % | 681 |
+| | 1e-9 | 21.11 → 15.89 | 9.36 → 5.71 | 36 % | 734 |
+| | 1.37e-12 | 36.81 → 29.04 | 11.93 → 7.19 | 25 % | 1,081 |
 
 (The bite is one operation, and refuses at its cap plane, so its section is
 nearly all of it. The donut is `germ_sphere_torus_placements`' ring.)
 
-**What `NARROW_LINK` buys.** The volume and its pad are the same at all
+**What `NARROW_LINK` buys** (measured at `65af3d14f8`, whose whole operations
+read up to 2 % above the table's). The volume and its pad are the same at all
 three lengths, to every digit printed, at each of the three ε, at the default
 resolution and at a sixteenth of it. What moves is the component's own pad
 (`CarriedComponent::pad`), about as the link's length:

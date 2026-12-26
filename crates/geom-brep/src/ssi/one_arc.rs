@@ -2834,10 +2834,15 @@ mod tests {
             };
             assert_eq!(near(&asked), near(&every), "{what}: narrowed alike");
             assert!(lies(&asked, to), "{what}: narrowed, it shows the link");
-            let ends = [ChainEnd::At(from, 0), ChainEnd::At(to, 0)];
-            assert_ne!(
+            // The chain between the slices through the boxes' middles.
+            let end = |b: Box3| {
+                let along = super::dominant_axis([b.x, b.y, b.z].map(super::extent));
+                ChainEnd::At(Box3::point_of(b.center()), along)
+            };
+            let ends = [end(from), end(to)];
+            assert_eq!(
                 one_arc_r3(s.0, s.1, (&[from, to], None), ends, 1e-9),
-                Err(Shortfall::Unlinked),
+                Ok(()),
                 "{what}: the boxes link"
             );
         }
