@@ -163,3 +163,5 @@ PR 11690: byte 195, 2026-12-26T18:17Z, arm OF. Protocol 1a8bbd3642.
 PR 11690: both reviewers were refused a machine at 18:18Z and 18:21Z (container limit). They run as local agents of the orchestrator from 18:24Z, on the same words, each in a worktree of its own: w5 (R1, Opus), m8 (R2, Fable).
 
 PR 10614: fixes of the second reading read by the orchestrator at 0f95ce53b9, accepted, 18:46Z. PR 10788: fixes read at a96799e59d, accepted, 18:43Z.
+
+PR 10651, 19:35Z: the fresh reader of the fixes found no fault in the fix of M1, and one MAJOR of its own: `cut_deep` uses the ends of a touch without naming them about it, so an arc of an ellipse of more than about 5.5 rad loses crossings. The PR is held for it. The orchestrator had read `cut_deep` and missed it.
