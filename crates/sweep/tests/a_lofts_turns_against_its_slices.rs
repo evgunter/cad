@@ -795,3 +795,87 @@ fn an_elbows_rims_turn_where_its_chords_leave_the_caps() {
     }
     assert!(turned > 0 && folds > 0, "{turned} turned, {folds} folds");
 }
+
+/// **An edge that is refused is left in a body that stands**, with the
+/// pieces that were cut before the refusal: a caller that goes on with the
+/// body (a Boolean, which leaves the edge for its description to say what
+/// is wrong) finds each a legal split. Read at bands of millimetres, where
+/// a seam of these sections is cut and one of its pieces is then not told.
+#[test]
+fn a_refused_edge_leaves_a_body_that_stands() {
+    use topo::construction::Construct;
+    // Each section's vertices, with the bulge of the side that leaves each.
+    let sections = [
+        [
+            (
+                -0.058680058278384455,
+                -0.472478315847987,
+                0.3896470637849351,
+            ),
+            (0.670393253708654, 0.2812225755297753, 0.4277544805117923),
+            (0.0913629575645837, 0.8887282091335024, 0.3228409671071488),
+            (
+                -0.7160039831435463,
+                -0.31030201200901847,
+                0.14785595341536112,
+            ),
+        ],
+        [
+            (0.5984477756048123, -0.6242527867347598, 0.07021140433553003),
+            (0.5642594055144103, 0.5553487159765973, 0.3613835025656351),
+            (-0.7355089200915915, 0.4165969332250509, 0.13390441785883445),
+            (
+                -0.38684524941560017,
+                -0.8451974064552747,
+                0.26600320743224026,
+            ),
+        ],
+        [
+            (0.5183145631244688, -0.821376827408453, 0.29157100308275585),
+            (0.6050666704098481, 0.391106072572362, 0.2371299767533983),
+            (-0.4795218544027667, 0.5620649640138009, 0.41057921976682843),
+            (
+                -0.4787194929106797,
+                -0.40807656741917003,
+                0.21959920632633423,
+            ),
+        ],
+    ]
+    .map(|ring| {
+        let points = ring.map(|(x, y, b)| (Point2::new(x, y), b));
+        vec![profile::test_support::bulge_loop(points.to_vec())]
+    });
+    let tol = Tol::witness();
+    let places = stacked_at(&[0.0, 1.3, 2.6]);
+    let lofted = sweep::test_support::loft_body_unparted::<f64>(&sections, &places, 2, tol)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut cut = 0;
+    for step in 0..12 {
+        let band = geom_core::Band::linear_at(tol, 1e-3 + 1.4e-4 * f64::from(step));
+        let band = band.expect("a band wider than the run's");
+        let mut body = lofted.body.clone();
+        for seam in lofted.seam_edges[0].iter().flatten() {
+            let Some(run) = seam.own() else { continue };
+            let edges = body.edges().count();
+            let Err(stopped) = body.part_at_changes(run.first(), band, tol) else {
+                continue;
+            };
+            let made = body.edges().count() - edges;
+            assert_eq!(stopped.run.turns().count(), made, "every cut is told");
+            cut += usize::from(made > 0);
+            // The pieces, end to end, with a turn between each two.
+            assert_eq!(stopped.run.first(), run.first());
+            let mut ends = stopped.run.pieces().map(|piece| {
+                let (from, to) = body.edge_vertices(piece).expect("a piece of the body");
+                [from, to]
+            });
+            let mut last = ends.next().expect("a first piece")[1];
+            for (turn, [from, to]) in stopped.run.turns().zip(ends) {
+                assert_eq!([last, from], [turn.vertex; 2]);
+                last = to;
+            }
+            topo::validate_closed(&body).expect("the body stands");
+        }
+    }
+    assert!(cut > 0, "no edge is refused after a cut");
+}
