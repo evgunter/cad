@@ -149,7 +149,9 @@ thing it is about.
   it describes), never merely close to something else that is; and
   topology is decided once, by a verdict, after which cells are one or
   apart by topology and nothing re-asks the question from values
-  ([verdicts.closeness]).
+  ([verdicts.closeness]). Whether two neighbouring faces can be one is a
+  question about how far they run, so an operation that changes that asks
+  it again, and no other does ([topology.conventions]).
 - **ε is a pointwise length.** `[intrinsic.epsilon]` "Correct to within
   ε" means every point lies within distance ε of where it should; a
   margin is a distance at which that does or does not hold
@@ -542,6 +544,13 @@ answers *shown* (Zero), *ruled out* (definite) or *in band*, and in band
 means only that the case is not shown. Its consumer is one of two kinds,
 and says which.
 
+A **simplification** takes a simpler description of what is already right
+in a more general one, and leaves the solid as it is. It acts only where
+the simpler description is shown to hold, and otherwise keeps the general
+one. It never refuses for want of an answer, since to leave a right
+description as it is is no guess, and a body that lacks one has no defect.
+There are two of them.
+
 A **lane choice** picks a form for one certified statement the body has
 either way: a pcurve row's class, an edge's rest locus, the kind a wall
 or a profile's leg is stored as where one is a special case of the other
@@ -559,17 +568,22 @@ lane, whose certificate does not rest on the answer.
   closed form's pose as its lever and never a tolerance offer. It never
   ends as a kernel defect at a build.
 
-A **structural act** changes which cells the result has on the answer: a
-boolean's glue, a vertex fusion, an edge join, a split's ON verdict, a
-section trilean that decides how many curves meet and where.
+A **merge of neighbouring faces** replaces several faces by one, where one
+surface is shown to hold them all, and takes them all or none
+([topology.conventions]).
+
+A **structural act** changes which cells the result has on the answer, and
+is no simplification: a boolean's glue, a vertex fusion, an edge
+join, a split's ON verdict, a section trilean that decides how many curves
+meet and where.
 
 - Zero acts and is recorded ([coincidence]); in band refuses with the
   decision's own lever, at the reading or at the result's finished-body
   gate; definite keeps apart.
-- Where each link of a class of cells reads Zero but no one description
-  holds the class, the act refuses with the class's lever, naming the
-  worst cell: which link to leave unglued would be a guess
-  ([intrinsic.no-guess]).
+- Where each link of a class of cells that a glue would make one reads
+  Zero but no one description holds the class, the act refuses with the
+  class's lever, naming the worst cell: which link to leave unglued would
+  be a guess ([intrinsic.no-guess]).
 
 At rest, only a definite contradiction of what is stored is a defect.
 
@@ -917,8 +931,13 @@ promises, and holds the tier before it.
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
      reader in chart coordinates meets a singularity only at a vertex.
-   - **Maximal faces and maximal edges**: nothing at rest that a merge
-     or a join would still take ([topology.conventions]).
+   - **Maximal faces and maximal edges**: no two neighbouring faces on one
+     side of one surface record, but for the cuts that
+     [topology.conventions] keeps, and no joinable vertex. For faces this
+     compares records and reads no value, so an operation's own result
+     cannot fail it. *Not yet:* it reads values, and refuses a pair in the
+     band
+     (`work/lever/a-body-refuses-where-two-of-its-faces-are-not-decided-to-lie-on-one-surface-or-two.md`).
    - The **orientation invariant**: a solid's faces leave infinity
      outside it, read by the one reader of a shell's role
      ([coincidence.booleans]). A zero-volume lamina is a geometric
@@ -1087,15 +1106,35 @@ changes their cells, never re-derived at the gate.
   modelled nearly-touching bodies fail loudly rather than guess; the
   resolution is one construction or an explicit repair or adoption
   ([import]).
-- **Maximal faces and maximal edges.** A finished body is the unique
-  complex with maximal faces and edges over its face partition, up to
-  where each closed edge's conventional vertex and each wrap edge to a
-  chart singularity sits. So every door that can leave a mergeable pair
-  ends with a merge, on a Zero verdict between the carriers and always
-  reported, and every door that finishes a body ends with a join of its
-  joinable vertices. Merging **never fuses two vertices into one**; the
-  record carry rests on it. What member order may decide within one
-  n-ary operator is [operations.operators]'s.
+- **Maximal faces.** How a finished body's boundary is divided into faces
+  is what its author drew, less what an operation showed to be one surface
+  among the faces that it made or changed. Closeness is not transitive, so
+  several divisions of one solid can each be right to within ε, and none
+  is a defect.
+  - *Neighbouring faces are one* only where one surface record that they
+    wear is shown to hold them. Otherwise they stay two, whether or not
+    their surfaces were shown to be two, and an operation that needs them
+    to be one or two asks that itself.
+  - *An operation asks* of the faces that it made or changed, reads the
+    cells that it was handed, and ends with the merge, always reported. It
+    never merges two faces that it left as they were. A face has changed
+    where what it covers has: moving the whole body changes none, and nor
+    does dividing an edge or a new record for the same surface.
+  - *Today's means:* a run links every two neighbours not decided to be
+    two, and is followed until it stops growing, before anything merges.
+    It merges whole, where one record worn in it holds it and each edge
+    inside it has a changed face, or it stays whole. Neighbours that wear
+    one record already merge first, since that moves nothing. *Not yet:* an
+    operation asks of every pair, and refuses a run that is in the band or
+    that no record holds
+    (`work/lever/a-body-refuses-where-two-of-its-faces-are-not-decided-to-lie-on-one-surface-or-two.md`).
+- **Maximal edges.** Over its faces, a finished body is the unique complex
+  with maximal edges, up to where each closed edge's conventional vertex
+  and each wrap edge to a chart singularity sits. So every door that
+  finishes a body ends with a join of its joinable vertices.
+- **Merging never fuses two vertices into one**; the record carry rests on
+  it. What member order may decide within one n-ary operator is
+  [operations.operators]'s.
 - **An edge ends where its two faces' crease changes sign.** Along one
   edge they meet as a convex crease, a concave crease or a tangency.
   Where a crease passes from one side, decided past the band, to the other
@@ -1289,9 +1328,12 @@ rather than guessing.
      faces moving onto it stays (`[topo.one-record.kept]`). A net side
      whose control points read one point is made exactly the first of
      them.
-   - Two records that read *undecided* as one locus, over faces that
-     share no edge, stay two records: nothing import builds stands on
-     that reading.
+   - Records not shown to be one locus stay as the file states them, and
+     so does a set of them that no one record holds: a body is right with
+     its faces divided as its author divided them ([topology.conventions]).
+     *Not yet:* such a set refuses, and so do two undecided records whose
+     faces share an edge
+     (`work/lever/a-body-refuses-where-two-of-its-faces-are-not-decided-to-lie-on-one-surface-or-two.md`).
    - A relation no construction makes exact, an edge whose description
      the kernel cannot construct, and data no description satisfies
      within ε_in refuse, naming the entity and the lane that would
