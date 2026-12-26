@@ -28,9 +28,21 @@ A bar lofted at degree 1 through three pentagons `l` apart, `(x, 0)`,
 `(x − d, ±l)`, `(−0.5, ±l)`, with `x = 1 − d`, `1`, `1 − d`. With `l = 0.01`,
 `d = 1e-4` and with `l = 0.02`, `d = 4e-4`, `(0, 0, l)` and `(0.1, 0, l)` are
 well inside and read `Out` at 1e-6, 1e-9 and 1.37e-12; at `l = 0.05`, at 1e-6
-and 1e-9. A ball of radius `0.3 l` about `(0, 0, 0.7 l)` united with the bar
-came back as two overlapping solids, the bar less the ball as the bar, and
-their meet empty.
+and 1e-9.
+
+A ball of radius `0.3 l` about `(0, 0, 0.7 l)`, inside the bar, for the first
+two, in either order:
+
+| | at `bfbf289ab6` (12-25) | at `cf201157aa` (12-26) | is |
+|---|---|---|---|
+| the union | two overlapping solids | the bar | the bar |
+| the bar less the ball | the bar | refused, `ResultInvalid` | the bar with a cavity |
+| their meet | empty | the ball | the ball |
+
+What between the two changed the union and the meet was not traced. The point
+query is wrong at both. At the second, 112 poses of balls, boxes and wedges
+inside the first two bars, at each of the three tolerances, gave no wrong body:
+52 of each 112 refused the bar less the solid, and every other answer was right.
 
 ## The cure
 
