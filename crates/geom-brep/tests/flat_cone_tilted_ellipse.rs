@@ -17,7 +17,9 @@
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
     "crates/geom-brep/tests/shared/",
-    "crates/geom-brep/src/curve_face/conic_oracle/cone_cut.rs"
+    "crates/geom-brep/src/curve_face/conic_oracle/cone_cut.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use crate::shared::surf::at_apex;
@@ -69,7 +71,7 @@ impl Pose {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(self.apex, a, seam(a)),
-            half_angle: geom::HalfAngle::fixture(self.alpha),
+            slope: geom::ConeSlope::fixture_half_angle(self.alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(self.apex - n * self.gap, n, seam(n)),
@@ -106,7 +108,7 @@ impl Pose {
         let cut = ConeCut::new(
             p(self.apex),
             w(self.axis),
-            self.alpha,
+            self.alpha.tan(),
             (p(origin), w(normal)),
         );
         let miss = cut.ellipse_miss(p(center), w(axis), semi_u, semi_v, w(u_ref));

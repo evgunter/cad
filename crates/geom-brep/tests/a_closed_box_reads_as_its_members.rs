@@ -12,7 +12,7 @@
 use core::f64::consts::{PI, TAU};
 
 use geom::{Curve3, StoresFoot, Surface};
-use geom_brep::curve_pair::Span;
+use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_core::{Band, Interval, Point3, Real, Size, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
@@ -88,7 +88,7 @@ fn face<T: geom_core::Decide>(f: &Face) -> Surface<T> {
         },
         2 => Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(k(f.r)),
+            slope: geom::ConeSlope::fixture_half_angle(k(f.r)),
         },
         _ => Surface::Torus {
             frame,
@@ -429,14 +429,33 @@ impl Held {
     }
 }
 
+/// Whether a member refuses about no meeting of its box: it finds as many
+/// meetings outside its windows as the box answers, and leaves nothing open but
+/// its own walk's cuts and where the window they left stands.
+fn refused_by_its_own_walk(whole: &Read, member: &Read) -> bool {
+    let found = |read: &Read| read.0.rsplit(' ').next().map(str::to_owned);
+    let walks = |name: &String| name.contains("::Sub") || name.contains("WindowRead::Gap");
+    !whole.0.starts_with("refused")
+        && found(whole) == found(member)
+        && member.0.starts_with("refused")
+        && !member.2.is_empty()
+        && member.2.iter().all(walks)
+}
+
 /// The draw of `seed` against a surface of `kind` (sphere, wall, cone, torus).
+///
+/// **What it does not hold of:** a member that refuses by its own walk
+/// ([`refused_by_its_own_walk`]). A walk refuses the piece that it could not
+/// settle, and a member that cuts elsewhere refuses another. The box's stands
+/// clear of the span, so every meeting that a member has is one that the box
+/// answers; a member's own may reach the span's end, where it has none.
 fn face_case(kind: usize, seed: u64) -> Option<String> {
     let mut r = Rng::from_seed(seed);
     let (k, f, m) = face_draw(&mut r, kind);
     held(&mut r, k.a.min(k.b.unwrap_or(k.a))).first_wrong(
         |d| crossed(&k, &f, m, d),
         |d| crossed(&k, &f, m, d),
-        |whole, one| whole != one,
+        |whole, one| whole != one && !refused_by_its_own_walk(whole, one),
     )
 }
 /// The draw of `seed`, two conics.
@@ -489,6 +508,24 @@ fn a_box_is_left_open_where_a_member_rests_on_the_window() {
     }
 }
 
+/// **Past the span a box may refuse a window where a member finds roots**, and
+/// neither says so: the walk goes round the whole turn, and the span has no
+/// meeting there. A cone, beside a draw whose box and member part only there.
+/// Red where a root's own readings, or its place past the span, stay on the record.
+#[test]
+fn a_root_past_the_span_leaves_nothing() {
+    assert_eq!(face_case(2, 0x0314_6625_8413_0a79), None);
+}
+
+/// **A walk that reads the surface past the span does not change the record**: a
+/// box whose walk round the turn reads a zero there, and a member whose walk does
+/// not. Neither has a meeting on the span, and the two leave one record. Red where
+/// the one is said clear and the other keeps its walk's readings.
+#[test]
+fn a_zero_read_past_the_span_does_not_change_the_record() {
+    assert_eq!(face_case(1, 0x213d_8a33_7932_848c), None);
+}
+
 #[test]
 fn a_closed_box_of_an_edge_and_a_face_reads_as_its_members() {
     let mut r = test_utils::fuzz::start("a_closed_box::faces");
@@ -516,6 +553,178 @@ fn a_closed_box_of_two_conics_answers_as_its_members() {
             None,
             "draw {seed:#x}; {}",
             test_utils::fuzz::replay()
+        );
+    }
+}
+
+/// The side that a conic leaves a face to, from an end of its span.
+fn leaves<T: geom_brep::ScalarLanes + StoresFoot>(
+    k: &Arc,
+    f: &Face,
+    m: Moves,
+    from: SpanEnd,
+    d: T,
+) -> Read {
+    let (c, s) = (arc(k, m, d), face::<T>(f));
+    leaves_from(&c, &s, k.span, from)
+}
+
+/// The side that `c` leaves `s` to from an end of `span`.
+fn leaves_from<T: geom_brep::ScalarLanes>(
+    c: &Curve3<T>,
+    s: &Surface<T>,
+    span: (f64, f64),
+    from: SpanEnd,
+) -> Read {
+    use geom_brep::curve_face::{CrossRead, carrier_distance::departure};
+    let span = Span::new(c, (T::from_f64(span.0), T::from_f64(span.1)));
+    recorded(
+        || match departure(CrossRead::Apart, &span, from, s, band()) {
+            Ok(side) => format!("{side:?}"),
+            Err(_) => "refused".to_owned(),
+        },
+    )
+}
+
+/// **An end of the span moved to a place where the whole turn meets the face**,
+/// or beside it, and one span in seven a whole turn from there.
+fn snapped(r: &mut Rng, k: &mut Arc, f: &Face, m: Moves, d: f64) {
+    if r.unit() < 0.2 {
+        return;
+    }
+    let (c, s) = (arc(k, m, d), face::<f64>(f));
+    let turn = Span::new(&c, (-PI, PI));
+    let (found, windows) = match geom_brep::curve_face::cross(&turn, &s, band()) {
+        Ok(x) => (x.meetings, Vec::new()),
+        Err(x) => (x.found, x.windows),
+    };
+    let middles = windows.iter().map(|w| 0.5 * (w.window.0 + w.window.1));
+    let at: Vec<f64> = found
+        .iter()
+        .map(|q| q.place.value())
+        .chain(middles)
+        .collect();
+    if at.is_empty() {
+        return;
+    }
+    let e = band().zero() / k.a;
+    let off = match (r.unit() * 5.0) as usize {
+        0 | 1 => 0.0,
+        2 => r.range(-3.0, 3.0) * e,
+        3 => r.range(-30.0, 30.0) * e,
+        _ => r.range(-1.0, 1.0) * r.log_uniform(1e-7, 1e-2),
+    };
+    let t = off + at[(r.unit() * at.len() as f64) as usize % at.len()];
+    let len = if r.unit() < 0.15 {
+        TAU
+    } else {
+        r.range(0.05, 6.0)
+    };
+    k.span = if r.unit() < 0.5 {
+        (t, t + len)
+    } else {
+        (t - len, t)
+    };
+}
+
+/// The draw of `seed`, the departure from each end.
+fn departure_case(kind: usize, seed: u64) -> Option<String> {
+    let mut r = Rng::from_seed(seed);
+    let (mut k, f, m) = face_draw(&mut r, kind);
+    let held = held(&mut r, k.a.min(k.b.unwrap_or(k.a)));
+    snapped(&mut r, &mut k, &f, m, held.members[2]);
+    [SpanEnd::Start, SpanEnd::Stop]
+        .into_iter()
+        .find_map(|from| {
+            held.first_wrong(
+                |d| leaves(&k, &f, m, from, d),
+                |d| leaves(&k, &f, m, from, d),
+                |whole, one| whole.0 != one.0,
+            )
+            .map(|wrong| format!("from {from:?}: {wrong}"))
+        })
+}
+
+/// **A box that leaves nothing open leaves the face to the side that each of its
+/// members does**, from either end, where an end stands on a root or a touch,
+/// beside one, or on the seam of a whole turn. Red where a window stepped over
+/// leaves nothing, and where a closed edge's meeting is one end's alone.
+#[test]
+fn a_closed_boxs_departure_is_its_members() {
+    let mut r = test_utils::fuzz::start("a_closed_box::departures");
+    for case in 0..test_utils::fuzz::scaled(4 * DRAWS) {
+        let seed = r.next_u64();
+        assert_eq!(
+            departure_case(case % 4, seed),
+            None,
+            "kind {}, draw {seed:#x}; {}",
+            case % 4,
+            test_utils::fuzz::replay()
+        );
+    }
+}
+
+/// The side that a circle leaves the wall of radius `1 + wider` about `z` to, from
+/// its parameter 0. Its radius is 0.5 and its centre `(1, 0, 0)`, in the plane
+/// `x = 1` turned by `turned` about its diameter along `z`. So it starts on the wall
+/// of radius 1 at every turn, and touches it there at none.
+fn beside_the_wall<T: geom_brep::ScalarLanes + StoresFoot>(turned: T, wider: T) -> Read {
+    let (k, o) = (T::from_f64, T::from_f64(0.0));
+    let (s, c) = turned.sin_cos();
+    let up = Vec3::new(o, o, k(1.0));
+    let circle = Curve3::circle(
+        Point3::new(k(1.0), o, o),
+        Vec3::new(o - c, s, o),
+        Size::fixture(k(0.5)),
+        up,
+    );
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), up, Vec3::new(k(1.0), o, o)),
+        radius: geom::Radius::fixture(k(1.0) + wider, Tol::witness()),
+    };
+    leaves_from(&circle, &wall, (0.0, 1.0), SpanEnd::Start)
+}
+
+/// **A departure rests on the window it steps over, where a member may leave to
+/// the other side inside it.** The circle turned by `h` dips `h²/2` into the wall
+/// before it leaves outward.
+///
+/// - Turned either way by up to `√ε`, it dips half the band's zero. No member
+///   enters the wall, and the box answers and leaves nothing.
+/// - A twentieth past `√(2ε)`, a member dips past the zero, and the box is left
+///   open; and so it is where the members enter and answer so.
+///
+/// Red where a window stepped over leaves nothing whatever it holds, and where
+/// it rests though the circle keeps to one side in it.
+#[test]
+fn a_departure_rests_on_a_window_its_member_may_turn_in() {
+    let zero = band().zero();
+    let over = |h: f64| beside_the_wall(Interval::from_bounds(-h, h), Interval::from_f64(0.0));
+    for h in [0.0, 0.1 * zero.sqrt(), zero.sqrt()] {
+        let (said, _, open) = over(h);
+        assert_eq!((said.as_str(), open), ("Above", Vec::new()), "±{h:e}");
+        for d in [-h, 0.0, h] {
+            assert_eq!(beside_the_wall(d, 0.0).0, "Above", "at {d:e}");
+        }
+    }
+    for h in [1.05 * (2.0 * zero).sqrt(), 1e-2] {
+        let (said, _, open) = over(h);
+        assert!(!open.is_empty(), "±{h:e} answers {said} with nothing open");
+    }
+    assert_eq!(beside_the_wall(-1e-2, 0.0).0, "Below");
+    assert_eq!(beside_the_wall(1e-2, 0.0).0, "Above");
+}
+
+/// As above, the wall's radius moved: past the band a member starts inside the
+/// wall, or clear of it.
+#[test]
+fn a_departure_over_a_boxed_wall_is_left_open() {
+    for h in [1e3 * band().zero(), 1e-2] {
+        let wider = Interval::from_bounds(-h, h);
+        let (said, _, open) = beside_the_wall(Interval::from_f64(0.0), wider);
+        assert!(
+            said == "refused" || !open.is_empty(),
+            "±{h:e} answers {said} with nothing open"
         );
     }
 }

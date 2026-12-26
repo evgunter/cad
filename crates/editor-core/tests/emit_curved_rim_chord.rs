@@ -58,7 +58,9 @@ fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
                 target: to(-1.0, 0.0),
             }),
             ProgramStep::Tangent,
-            ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::StartArriving,
+            }),
         ],
     };
     let (doc, p) = insert(

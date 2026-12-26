@@ -327,12 +327,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     assert_eq!(
         radii(&sealed, |s| match s {
-            Surface::Cone { half_angle, .. } => Some(half_angle.get()),
+            Surface::Cone { slope, .. } => Some(slope.get()),
             _ => None,
         })
         .len(),
         1,
-        "the shoulder's cavity is a cone of the SAME half-angle — the apex slides, the \
+        "the shoulder's cavity is a cone of the SAME slope — the apex slides, the \
          opening does not"
     );
     let planes = radii(&sealed, |s| match s {

@@ -1374,7 +1374,7 @@ fn along_spec<T: Decide>(
             T::zero() - own.param_start,
         )
     };
-    match carrier {
+    match carrier.curve() {
         geom::Curve3::Line(_) => geom_brep::EdgeCurveSpec::segment_of_line(carrier, t0, t1),
         geom::Curve3::Circle(..) if !closed => {
             geom_brep::EdgeCurveSpec::arc_of_circle(carrier, t0, t1)

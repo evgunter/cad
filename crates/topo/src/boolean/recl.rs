@@ -247,12 +247,9 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                         ),
                     ))
                 } else {
-                    let rim = declared.junction_at(
-                        super::Operand::A,
-                        sa.face,
-                        super::Operand::B,
-                        sb.face,
-                    );
+                    let rim = declared
+                        .junction(super::Operand::A, sa.face, super::Operand::B, sb.face)
+                        .and_then(super::JunctionCert::rim);
                     // Each bound with the edge behind it, which a bound
                     // rides the rim only by being.
                     let side = |body: &Body<T>, operand, face, bound, other| {
@@ -1799,7 +1796,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             // operand wherever the site is on the rim
             // ([`super::sectors::junction_lump`]).
             super::sectors::junction_lump(
-                declared.junction_at(own_op, own_sec.face, other_op, other_sec.face),
+                declared
+                    .junction(own_op, own_sec.face, other_op, other_sec.face)
+                    .and_then(super::JunctionCert::rim),
                 site()?,
                 (other_body, other_sec.face),
                 own_op,
@@ -2253,7 +2252,9 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
             // A junction's flanker lumps on its certificate
             // ([`super::sectors::junction_lump`]).
             super::sectors::junction_lump(
-                declared.junction_at(own_op, own_sec.face, ref_op, ref_sector.face),
+                declared
+                    .junction(own_op, own_sec.face, ref_op, ref_sector.face)
+                    .and_then(super::JunctionCert::rim),
                 site_point(own_sec)?,
                 (ref_body, ref_sector.face),
                 own_op,
@@ -3654,8 +3655,8 @@ mod tests {
         );
         assert!(
             !crate::boolean::glue::decided_glue(
-                &pa.body,
-                &pb.body,
+                &crate::face_boxes::Indexed::fresh(&pa.body, band),
+                &crate::face_boxes::Indexed::fresh(&pb.body, band),
                 &crate::boolean::Glue::none(),
                 band
             )
@@ -3735,7 +3736,10 @@ mod tests {
         // reads no carrier verdict over them, glues nothing, and leaves
         // the pair to the stage that meets it.
         let none = crate::boolean::Glue::none();
-        let glued = crate::boolean::glue::decided_glue(&ca, &cb, &none, band)
+        let (ia, ib) = [&ca, &cb]
+            .map(|body| crate::face_boxes::Indexed::fresh(body, band))
+            .into();
+        let glued = crate::boolean::glue::decided_glue(&ia, &ib, &none, band)
             .expect("an uncovered pair is left unread, not refused");
         assert!(
             glued.pairs.is_empty(),

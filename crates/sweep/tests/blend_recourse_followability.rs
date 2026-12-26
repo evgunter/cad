@@ -379,32 +379,20 @@ fn the_wedge_recourse_has_no_witness_in_this_suite() {
 /// edges of one corner, each build now (`band_planar_cut_off`).
 #[test]
 fn the_chain_recourse_is_followed_by_a_tangent_continuous_chain() {
-    let (body, front) = half_round_end();
-    let arc = query::all_edges(&body)
-        .into_iter()
-        .find(|&e| {
-            query::edge_adjacent_matches(
-                &body,
-                e,
-                query::SurfaceKindSet::just(geom::SurfaceKind::Plane),
-                query::SurfaceKindSet::just(geom::SurfaceKind::Cylinder),
-            ) && {
-                let he = body.get_edge(e).unwrap().he_plus;
-                let v = body.get_half_edge(he).unwrap().start;
-                body.get_point(body.get_vertex(v).unwrap().point).unwrap().z > 0.5
-            }
-        })
-        .expect("the half-round's top arc");
+    // The boss's base arc and a boss's side round opposite ways, so no plan
+    // builds their turn.
+    let body = crate::band_mixed_corner::disc_corner();
+    let es = crate::band_mixed_corner::at(&body, (0.0, -1.0, 0.0));
     let err = refusal(
         &body,
-        &[front, arc],
+        &es[..2],
         0.1,
-        "a line and an arc at a kink",
-        false,
+        "a line and an arc rounding opposite ways",
+        true,
     );
     assert!(
         matches!(err, BlendError::ChainNotG1 { .. }),
-        "a line meeting an arc at a kink is not tangent-continuous, got {err:?}"
+        "a line meeting an arc at a corner is not tangent-continuous, got {err:?}"
     );
     carries(&err, FILLET3_CHAIN_RECOURSE, "chain not G1");
     assert!(
@@ -932,7 +920,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|p| p.line(0.5, t))
-        .and_then(|p| p.continue_to(Point2::new(1.0, 0.0), t))
+        .and_then(|p| p.tangent().line_to(Point2::new(1.0, 0.0), t))
         .and_then(|p| p.turn(core::f64::consts::FRAC_PI_2, t))
         .and_then(|p| p.line(1.0, t))
         .and_then(|p| p.turn(core::f64::consts::FRAC_PI_2, t))

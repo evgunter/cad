@@ -47,7 +47,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use editor_core::appearance::Rgba8;
@@ -66,6 +66,7 @@ use crate::gpu::{DEPTH_BITS, ViewportRenderer};
 use crate::idpass::{IdChannel, IdQueryLog};
 use crate::input::InputMap;
 use crate::marks;
+use crate::pane::viewport::Fit;
 use crate::parts::PartChooser;
 use crate::pickcache::{self, IndexSeam, PickCache};
 use crate::pickindex::{EdgeNamesRefused, PickIndex, PictureKey};
@@ -197,14 +198,25 @@ const VARIABLES_SHARE_CAP: f32 = 0.3;
 /// on screen (`frame::Progress::Canceled`).
 const CANCELED_LINE: &str = "canceled — showing an older result";
 
+/// [`CANCELED_LINE`] where the picture is of the document as it stands,
+/// with what the run had worked out of it when it was canceled.
+const CANCELED_IN_PART_LINE: &str = "canceled — showing what was worked out";
+
 /// What the toolbar says while a run that ran out of its member budget
-/// leaves an older picture on screen (`frame::Progress::Exhausted`),
+/// leaves an older picture on screen, or `in_part` what it had worked out
+/// (`frame::Progress::Exhausted`),
 /// spoken from `doc`.
 fn exhausted_line(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    in_part: bool,
     out: crate::session::OutOfBudget,
 ) -> String {
-    format!("showing an older result: the run {}", out.said(doc))
+    let shown = if in_part {
+        "showing what was worked out"
+    } else {
+        "showing an older result"
+    };
+    format!("{shown}: the run {}", out.said(doc))
 }
 
 /// `color` as the toolkit's own colour type.
@@ -733,6 +745,8 @@ pub struct ViewerApp {
     /// The failure-site patches the scene on screen was built with
     /// (`marks::site`): a scene is a function of these too.
     scene_site: BTreeSet<u32>,
+    /// The nodes whose last body the scene on screen draws faded.
+    scene_waiting: BTreeMap<(pncad::document::RecipeNodeId, u32), crate::pickindex::Waited>,
     /// **Where every failure's site is lit, this frame** (`marks::site`):
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
@@ -867,7 +881,7 @@ pub struct ViewerApp {
     controls_shown: bool,
     /// A fit is owed, and will be taken by the viewport pane on the
     /// next frame — the only place that knows the real aspect.
-    pending_fit: bool,
+    pending_fit: Fit,
     /// The drawn corners of what was just added, which the viewport pane
     /// shows whole on the next frame ([`Camera::drawn_back_to_show`]).
     pending_added: Vec<pncad::geom_core::Point3<f64>>,
@@ -1074,9 +1088,7 @@ impl core::error::Error for StartupError {}
 fn evaluator() -> Result<Box<dyn crate::evalseam::EvalService>, StartupError> {
     #[cfg(not(target_family = "wasm"))]
     {
-        Ok(Box::new(
-            ThreadEvaluator::spawn().map_err(StartupError::Worker)?,
-        ))
+        Ok(Box::new(ThreadEvaluator::new()))
     }
     #[cfg(target_family = "wasm")]
     {
@@ -1237,6 +1249,19 @@ fn ranger() -> Result<Box<dyn crate::evalseam::RangeService>, StartupError> {
     }
 }
 
+/// **The view of a document that opens part by part**, from the fit of its
+/// first body until it is all drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum OpeningView {
+    /// The person's.
+    #[default]
+    No,
+    /// A fit is owed.
+    Fitting,
+    /// The camera that the last fit left.
+    Fitted(crate::camera::Camera),
+}
+
 /// **What the viewer owes the document under the session when its
 /// first scene lands, and what the budget said about it.**
 ///
@@ -1261,6 +1286,8 @@ pub(crate) struct DocumentDerived {
     /// The document arrives asynchronously, so fitting at the door
     /// would frame the outgoing picture.
     fit_camera: bool,
+    /// The view of a document that opens part by part.
+    opening_view: OpeningView,
     /// Whether the first landing with a body to price should have its
     /// δ CHOSEN by the triangle budget, rather than drawn at the δ
     /// already in force.
@@ -1274,11 +1301,16 @@ pub(crate) struct DocumentDerived {
     /// document was read at says nothing about this one: it is a
     /// length, and the new document may be a different size.
     fit_delta: bool,
-    /// The landing the budget was last asked about; `None` once the user
+    /// What the budget was last asked about; `None` once the user
     /// has set δ. A landing is asked about before its product is known
     /// to gather ([`crate::session::DocSession::fit_request`]), so one
     /// that has none hands the ask back, for a later landing.
-    fit_asked: Option<crate::generation::Generation>,
+    fit_asked: Option<crate::evalseam::FitKey>,
+    /// The δ the document arrived at, from the first ask to the answer that
+    /// settles the δ it opens at. A run that is shown as it goes is drawn at
+    /// a δ priced for what there is of it, never a finer one than before;
+    /// once it is whole, its product is priced from this one.
+    fit_from: Option<DisplayTolerance>,
     /// Whether the last landing asked about had no product. The ask waits
     /// for the checks from then on: every landing of a document that has
     /// none would otherwise be asked about, and the picture waits for each.
@@ -1308,8 +1340,10 @@ impl DocumentDerived {
     fn owed() -> Self {
         Self {
             fit_camera: true,
+            opening_view: OpeningView::No,
             fit_delta: true,
             fit_asked: None,
+            fit_from: None,
             fit_refused: false,
             checks_room: [0.0; 2],
             budget_delta: None,
@@ -1559,6 +1593,7 @@ impl ViewerApp {
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
+            scene_waiting: BTreeMap::new(),
             site: marks::SiteMark::default(),
             planes: crate::pane::viewport::PlanesDrawn::default(),
             scene_placing: None,
@@ -1589,7 +1624,7 @@ impl ViewerApp {
             split_dragged: false,
             side_dragged: false,
             drafts: Drafts::default(),
-            pending_fit: true,
+            pending_fit: Fit::Owed,
             pending_added: Vec::new(),
             // Whatever the preferences file had to say, in the one
             // place this crate puts a thing that went wrong.
@@ -1639,21 +1674,75 @@ impl ViewerApp {
             // No product to price: a later landing may have one, and may
             // be in already.
             if matches!(done.fit, Err(crate::scene::SceneError::NoProduct(..)))
-                && self.derived.fit_asked == Some(done.generation)
+                && self.derived.fit_asked == Some(done.of)
             {
                 self.derived.fit_delta = true;
                 self.derived.fit_refused = true;
             }
-            if Some(done.generation) != self.session.landed_generation()
-                || done.requested != self.delta
-            {
+            if self.priced_now() != Some(done.of) {
+                // A later run landed meanwhile: the δ is still to settle, and
+                // the landing in hand is asked about.
+                self.derived.fit_delta |=
+                    self.derived.fit_from.is_some() && self.derived.fit_asked == Some(done.of);
                 continue;
             }
-            if let Ok(fitted) = done.fit {
-                self.delta = fitted.delta;
-                self.derived.budget_delta = fitted.requested_cost.map(|_| fitted);
+            if self.session.landed_run().is_some_and(|run| !run.is_whole()) {
+                if let Ok(fitted) = done.fit
+                    && fitted.delta.get() > self.delta.get()
+                {
+                    self.delta = fitted.delta;
+                    self.derived.budget_delta = fitted.requested_cost.map(|_| fitted);
+                }
+                continue;
             }
+            self.derived.fit_from = None;
+            let fitted = done.fit.ok();
+            self.delta = fitted
+                .as_ref()
+                .map_or(done.of.requested, |fitted| fitted.delta);
+            self.derived.budget_delta = fitted.filter(|fitted| fitted.requested_cost.is_some());
         }
+    }
+
+    /// What a fit asked for now is of: the landing in hand, at the δ the
+    /// document arrived at.
+    fn priced_now(&self) -> Option<crate::evalseam::FitKey> {
+        let landing = self.session.landed()?;
+        let requested = self.derived.fit_from.unwrap_or(self.delta);
+        Some(crate::evalseam::FitKey { landing, requested })
+    }
+
+    /// **Ask the display budget about the landing in hand**, while the δ the
+    /// document opens at is not settled ([`DocumentDerived::fit_delta`]).
+    ///
+    /// A part of a run is priced as well, before a body of it is
+    /// tessellated: until the run is whole nobody knows what the δ of the
+    /// whole is, and no body is drawn at one that the budget may not hold
+    /// for. A document whose product refused is drawn at the δ in force,
+    /// part by part as whole.
+    fn price_the_landing(&mut self) {
+        let whole = self.session.landed_run().is_some_and(|run| run.is_whole());
+        let refused = self.derived.fit_refused;
+        if !self.derived.fit_delta
+            || self.derived.fit_asked == self.priced_now()
+            || (refused && (!whole || self.session.checking()))
+        {
+            return;
+        }
+        let from = self.derived.fit_from.unwrap_or(self.delta);
+        let Some(request) = self.session.fit_request(from) else {
+            // Nothing prices a product that refused: the δ is what it was.
+            if whole && self.derived.fit_from.take().is_some() {
+                self.delta = from;
+                self.derived.budget_delta = None;
+                self.derived.fit_refused = self.session.product_fault().is_some();
+            }
+            return;
+        };
+        self.derived.fit_delta = !whole;
+        self.derived.fit_asked = Some(request.of);
+        self.derived.fit_from = Some(from);
+        self.fit.submit(request);
     }
 
     /// **The one wait the toolbar names**, read from the session and
@@ -1683,6 +1772,11 @@ impl ViewerApp {
         // its place: its picture may be drawn after that.
         self.session.settle_checks();
         let before = self.session.landed_run().cloned();
+        // Each result is shown as it comes, the last body drawn of a node
+        // standing in its place until then. A part is priced before the next
+        // one lands: an answer about a landing that is gone prices nothing.
+        self.session
+            .show_part_way((!self.fit.busy()).then(|| self.drawn.last().clone()));
         self.session.pump();
         if let Some(before) = before
             && self.session.landed_generation() != Some(before.generation())
@@ -1722,15 +1816,7 @@ impl ViewerApp {
         // outgoing document's, which says nothing about this one. A δ
         // the user types in the meantime disarms it
         // ([`ViewerApp::set_delta`]), so it stays a default.
-        if self.derived.fit_delta
-            && self.derived.fit_asked != self.session.landed_generation()
-            && !(self.derived.fit_refused && self.session.checking())
-            && let Some(request) = self.session.fit_request(self.delta)
-        {
-            self.derived.fit_delta = false;
-            self.derived.fit_asked = Some(request.generation);
-            self.fit.submit(request);
-        }
+        self.price_the_landing();
         // **The index seam answers here.** A build that finished is
         // installed or refused now, before the currency check below
         // reads the cache — so an index that landed for the picture on
@@ -1781,8 +1867,16 @@ impl ViewerApp {
         // accepted rather than tracked: the alternative is a second
         // record of what the seam already holds, for a window under a
         // second on the frames just after a document opens.
+        //
+        // The picture of an earlier part of the same run is of the document
+        // as it stands, and stays while the next part is priced.
         let settled = (!self.fit.busy()).then_some(self.delta);
-        let step = self.picks.sync(self.session.index_inputs(), settled);
+        let step = match settled {
+            None if self.picks.asks_of(self.session.landed_generation()) => {
+                pickcache::CacheStep::Indexing
+            }
+            _ => self.picks.sync(self.session.index_inputs(), settled),
+        };
         match step {
             pickcache::CacheStep::Held => {
                 // The index's badge says it; a scene fault about the
@@ -1800,6 +1894,17 @@ impl ViewerApp {
         let picks = &self.picks;
         self.drawn
             .draw(index, self.session.landed_run(), |run| picks.builds(run));
+        self.drawn
+            .await_nodes(self.session.landed_run(), self.session.generation());
+        self.session.mark_awaited(self.drawn.marked().clone());
+        if let Some(index) = self.drawn.index() {
+            let retired = frame::awaited_status(self.status.as_ref(), |node| {
+                index.held().iter().any(|part| part.node() == node)
+                    || index.awaits().any(|awaited| awaited == node)
+            });
+            frame::deliver(&mut Vec::new(), &mut self.status, retired);
+        }
+        let waiting = self.drawn.waiting();
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
         // exactly one rebuild.
@@ -1847,6 +1952,7 @@ impl ViewerApp {
             && self.scene_display == Some(display_revision)
             && self.scene_focus == focus
             && self.scene_site == site
+            && self.scene_waiting == waiting
             && self.scene_placing == placing
         {
             return;
@@ -1860,16 +1966,22 @@ impl ViewerApp {
             .index()
             .is_some_and(|held| held.key() == index.key())
         {
-            index.corners_in_spaces(&view, &self.session.take_landed_inserts())
+            // The picture of a whole run has every part there is.
+            let whole = self.session.landed_run().is_some_and(|run| {
+                run.is_whole() && index.key().is_of(run.generation(), run.part())
+            });
+            let added = (self.session).take_landed_inserts(|space| whole || index.draws_in(space));
+            index.corners_in_spaces(&view, &added)
         } else {
             Vec::new()
         };
-        match index.scene_marked(&view, &focus, &site) {
+        match index.scene_marked(&view, &focus, &site, &waiting) {
             Ok(mesh) => {
                 self.scene_of = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
                 self.scene_site = site;
+                self.scene_waiting = waiting;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.follow_the_edited(stands, from);
@@ -1884,7 +1996,27 @@ impl ViewerApp {
                 // is owed for.
                 if self.derived.fit_camera {
                     self.derived.fit_camera = self.scene.bounds().is_none();
-                    self.pending_fit = true;
+                    self.pending_fit = Fit::Owed;
+                    self.derived.opening_view = OpeningView::Fitting;
+                }
+                // **A document that opens part by part is fitted again
+                // where a part is outside the view**, and once it is all
+                // there, so that it opens at one view whatever came in
+                // first; or until the camera is another than the fit left.
+                let all_there = self.session.landed_run().is_none_or(|run| {
+                    !run.goes_on() && index.key().is_of(run.generation(), run.part())
+                });
+                if let OpeningView::Fitted(left) = self.derived.opening_view {
+                    if left != self.camera {
+                        self.derived.opening_view = OpeningView::No;
+                    } else if all_there {
+                        self.pending_fit = Fit::Owed;
+                    } else if self.pending_fit == Fit::No {
+                        self.pending_fit = Fit::WhereOutside;
+                    }
+                }
+                if all_there {
+                    self.derived.opening_view = OpeningView::No;
                 }
                 // The gather's own verdict is NOT written here: it is
                 // a standing fact about the landed pair, not this
@@ -1905,6 +2037,7 @@ impl ViewerApp {
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
                 self.scene_site = site;
+                self.scene_waiting = waiting;
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
                 // The index stays the one to try, and minted no id of the
@@ -1935,10 +2068,18 @@ impl ViewerApp {
         };
         let resting = !matches!(
             self.session.outstanding(),
-            crate::session::Outstanding::Evaluating
+            crate::session::Outstanding::Evaluating | crate::session::Outstanding::Canceling
         );
-        let held = self.picks.held().cloned();
-        let later = arrived.filter(|index| drawn < Some(index.generation()) && forward(index));
+        // Another document's last picture stands until there is something
+        // of this one to draw.
+        let waits = drawn.is_none() && self.session.landed_run().is_some_and(|run| run.goes_on());
+        let shows = |index: &Arc<crate::pickindex::PickIndex>| {
+            !waits || !index.parts().is_empty() || !index.held().is_empty()
+        };
+        let turn = self.drawn.index().map(|index| index.key().turn());
+        let held = self.picks.held().cloned().filter(shows);
+        let later = arrived
+            .filter(|index| turn < Some(index.key().turn()) && forward(index) && shows(index));
         held.filter(|index| resting || forward(index))
             .or(later)
             .or_else(|| self.drawn.index().cloned())
@@ -1956,7 +2097,7 @@ impl ViewerApp {
         index: &crate::pickindex::PickIndex,
         view: &DisplayView,
     ) -> (SceneStands, Option<(usize, pncad::geom_core::Point3<f64>)>) {
-        let drawn: BTreeSet<_> = index.parts().iter().map(|part| part.node()).collect();
+        let drawn: BTreeSet<_> = index.every().map(|part| part.node()).collect();
         let nothing = |drawn| {
             let followed = None;
             (SceneStands { drawn, followed }, None)
@@ -2084,7 +2225,7 @@ impl ViewerApp {
         let drawn = index.generation();
         let held = self.tools.placement().map(|tool| {
             tool.draft_standing(
-                session.busy() || session.landed_generation() != Some(drawn),
+                session.run_for_draft(tool).is_err() || session.landed_generation() != Some(drawn),
                 |tool| {
                     session
                         .placement_proposal(tool)
@@ -2095,7 +2236,7 @@ impl ViewerApp {
         });
         let stood = match held {
             Some(crate::placement::HeldDraft::Waits(stood)) => stood,
-            _ => session.bundle_landing(Some(drawn))?,
+            _ => session.bundle_landing(|placement| self.drawn.last().run_of(placement))?,
         };
         let (doc, _) = self.drawn.run()?.pair();
         let copies = crate::pickindex::preview_copies(&stood, index, doc);
@@ -2163,6 +2304,7 @@ impl ViewerApp {
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
         self.scene_site = BTreeSet::new();
+        self.scene_waiting = BTreeMap::new();
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -2178,6 +2320,7 @@ impl ViewerApp {
         self.derived.budget_delta = None;
         self.derived.fit_delta = false;
         self.derived.fit_asked = None;
+        self.derived.fit_from = None;
         self.sync_scene();
     }
 
@@ -2275,7 +2418,7 @@ impl ViewerApp {
         self.scene_stands = SceneStands::default();
         // Its last picture stands until this one's first, and no index of it
         // is drawn any more.
-        self.drawn = Drawn::default();
+        self.drawn.starts_over();
         self.scene_of = None;
         self.picks.forget();
         self.pending_added.clear();
@@ -3001,7 +3144,7 @@ impl ViewerApp {
                         ui.label(if self.drawn.checking() {
                             "the checks are running"
                         } else {
-                            "nothing has been checked yet"
+                            said.unchecked.unwrap_or("nothing has been checked yet")
                         });
                     }
                     None => {}
@@ -3492,7 +3635,7 @@ impl ViewerApp {
             // The toolbar has no pane rectangle, so it asks for a fit
             // rather than performing one; the viewport takes it at the
             // real aspect.
-            Control::ZoomToFit => self.pending_fit = true,
+            Control::ZoomToFit => self.pending_fit = Fit::Owed,
             Control::Controls => self.controls_shown = !self.controls_shown,
         }
     }
@@ -3640,6 +3783,12 @@ impl ViewerApp {
                 // collect it.
                 ui.ctx().request_repaint();
             }
+            Some(frame::Progress::Canceling) => {
+                ui.separator();
+                ui.spinner();
+                ui.label("canceling…");
+                ui.ctx().request_repaint();
+            }
             Some(frame::Progress::Canceled { index }) => {
                 let indexing = index == IndexSeam::Building;
                 ui.separator();
@@ -3654,7 +3803,12 @@ impl ViewerApp {
                 }
                 // Two clauses in a wrapping row, so a sentence:
                 // `widgets::message`.
-                crate::widgets::message(ui, CANCELED_LINE);
+                let line = if self.session.shows_newest_in_part() {
+                    CANCELED_IN_PART_LINE
+                } else {
+                    CANCELED_LINE
+                };
+                crate::widgets::message(ui, line);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
                 if let Some(crate::widgets::Taken::Op(op)) =
                     crate::widgets::offer_controls(ui, &offers, &self.theme, &|_| None)
@@ -3675,7 +3829,9 @@ impl ViewerApp {
                     ui.spinner();
                     ui.ctx().request_repaint();
                 }
-                crate::widgets::message(ui, exhausted_line(self.session.doc(), out));
+                let in_part = self.session.shows_newest_in_part();
+                let doc = self.session.doc();
+                crate::widgets::message(ui, exhausted_line(doc, in_part, out));
             }
             // No Cancel button beside it, and that is the
             // seam's promise showing through the chrome: the
@@ -3896,6 +4052,7 @@ impl eframe::App for ViewerApp {
         if core::mem::take(&mut self.derived.release_focus) {
             crate::widgets::let_go_of_the_focused_edit(ui.ctx());
         }
+        self.drawn.begins(ui.input(|input| input.time));
         self.sync_scene();
         self.drawn.read_checks(
             &self.session,
@@ -3978,6 +4135,7 @@ impl eframe::App for ViewerApp {
         if let Some(latches) = self.drafts.trace_wanted(
             self.tools.on_face().filter(|_| self.profile_drawn.create),
             landed.as_ref(),
+            self.session.running() && self.session.name_run().is_none(),
         ) {
             let read = self.session.sketch_trace(&latches.0, &latches.1);
             self.drafts.show_trace(latches, landed.as_ref(), read);
@@ -4055,6 +4213,8 @@ impl eframe::App for ViewerApp {
                     budget_delta: self.derived.budget_delta,
                     scene: &self.scene,
                     index: self.picks.index(),
+                    pictured: self.drawn.index().map(|index| &**index),
+                    waiting: &self.scene_waiting,
                     scene_key: self.drawn.key(),
                     indexing: self.picks.index_seam(self.fit.as_ref()),
                     revision: self.revision,
@@ -4082,6 +4242,7 @@ impl eframe::App for ViewerApp {
                     step_edited: &mut step_edited,
                     step_note: self.step_note,
                     pending_fit: &mut self.pending_fit,
+                    opening_view: &mut self.derived.opening_view,
                     pending_added: &mut self.pending_added,
                     projection_fault: &mut self.projection_fault,
                     viewport_reads: &mut self.viewport_reads,
@@ -4177,6 +4338,15 @@ impl eframe::App for ViewerApp {
         // fed to it: one more frame shows it held.
         if self.tools.opening() {
             ui.ctx().request_repaint();
+        }
+        let index = self.drawn.index();
+        let refused = (self.tools)
+            .refuse_opening(|picked| index.and_then(|index| index.in_place_of_one_awaited(picked)));
+        if let Some(node) = refused
+            && let Some(pair) = self.session.landed_pair()
+        {
+            let refusal = crate::pickindex::PickError::NotYet { node };
+            self.notices.push(frame::pick_refusal(&refusal, pair));
         }
         let declined = self.tools.feed_drawn(
             self.session.doc(),
@@ -4277,6 +4447,13 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) budget_delta: Option<crate::scene::FittedDelta>,
     pub(crate) scene: &'a Arc<SceneMesh>,
     pub(crate) index: Option<&'a PickIndex>,
+    /// The index the picture is made of, there also while none is held for
+    /// the landed run: what the captions, which are about the picture, read.
+    pub(crate) pictured: Option<&'a PickIndex>,
+    /// The bodies the picture draws faded, each captioned as what it waits
+    /// for.
+    pub(crate) waiting:
+        &'a BTreeMap<(pncad::document::RecipeNodeId, u32), crate::pickindex::Waited>,
     /// The index identity the `scene` above carries (`ViewerApp::
     /// scene_key`), for the reads of `index` that are about the
     /// PICTURE rather than about the document.
@@ -4366,7 +4543,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// What the editor says under the step it held on the last frame
     /// ([`marks::PanelFocus::note`]), with the step it is about.
     pub(crate) step_note: Option<marks::HeldNote>,
-    pub(crate) pending_fit: &'a mut bool,
+    pub(crate) pending_fit: &'a mut Fit,
+    pub(crate) opening_view: &'a mut OpeningView,
     pub(crate) pending_added: &'a mut Vec<pncad::geom_core::Point3<f64>>,
     /// Where the viewport leaves a view matrix it could not form, for
     /// [`frame::projection_badge`] to read: a read of the camera, so
@@ -5298,7 +5476,7 @@ mod tests {
                 let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
                 let mut session = crate::session::DocSession::inline(document, tol);
                 session.pump();
-                session.perform(SessionOp::Reevaluate);
+                session.perform(super::properties_pane_tests::hole_moved(0.025));
                 session.perform(SessionOp::CancelEvaluation);
                 session.pump();
                 assert_eq!(
@@ -5342,9 +5520,10 @@ mod tests {
             held: 0,
             budget: pncad::document::DEFAULT_MEMBER_BUDGET,
         };
-        let out_line = crate::app::exhausted_line(&huge, out);
+        let out_line = crate::app::exhausted_line(&huge, false, out);
         let words = [
             "evaluating…",
+            "canceling…",
             "Cancel",
             CANCELED_LINE,
             "Re-evaluate",
@@ -5363,8 +5542,12 @@ mod tests {
                 Outstanding::Evaluating => {
                     session.perform(SessionOp::Reevaluate);
                 }
-                Outstanding::Canceled => {
+                Outstanding::Canceling => {
                     session.perform(SessionOp::Reevaluate);
+                    session.perform(SessionOp::CancelEvaluation);
+                }
+                Outstanding::Canceled => {
+                    session.perform(super::properties_pane_tests::hole_moved(0.025));
                     session.perform(SessionOp::CancelEvaluation);
                     session.pump();
                 }
@@ -5416,6 +5599,12 @@ mod tests {
                 Outstanding::Evaluating,
                 IndexSeam::Building,
                 vec!["evaluating…", "Cancel"],
+            ),
+            (Outstanding::Canceling, IndexSeam::Idle, vec!["canceling…"]),
+            (
+                Outstanding::Canceling,
+                IndexSeam::Building,
+                vec!["canceling…"],
             ),
             (
                 Outstanding::Canceled,
@@ -7177,7 +7366,7 @@ mod properties_pane_tests {
                     ui,
                     &mut held,
                     reads,
-                    &unmeasured,
+                    (unmeasured.coord.name(), &unmeasured),
                     None,
                     &mut Vec::new(),
                 );
@@ -8477,6 +8666,21 @@ mod properties_pane_tests {
         }
     }
 
+    /// The startup plate's hole moved to `at` along x, which leaves every node
+    /// after its profile to work out: a run that finds all it needs held is
+    /// whole, canceled or not.
+    pub(super) fn hole_moved(at: f64) -> SessionOp {
+        SessionOp::SetSlot {
+            node: startup_node(0),
+            slot: SlotId::Profile {
+                loop_: 1,
+                step: 0,
+                arg: pncad::document::StepArg::CenterX,
+            },
+            value: crate::props::SlotValue::Continuous(at),
+        }
+    }
+
     /// The plate fixture's node at `at` in document order, read off the
     /// plate fixture itself (`scene::plate_with_hole`): its profile,
     /// its extrude, its placement.
@@ -9727,22 +9931,27 @@ mod properties_pane_tests {
 
     /// **The plate fixture on an inline session, landed, with a
     /// cap of its extrude selected** — and, where `stale`, the feature
-    /// that made the cap deleted and the run that would drop it
-    /// canceled, so the face still resolves against the landed run
+    /// that made the cap deleted and nothing seen yet of the run that
+    /// drops it, so the face still resolves against the landed run
     /// while the committed document no longer holds its feature. Drawn
     /// by the whole app; answers the feature the header's Delete names.
     fn a_face_of_the_body(stale: bool) -> (Driven, RecipeNodeId) {
         let tol = pncad::tolerance::witness();
         let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
-        let mut session = crate::session::DocSession::inline(document, tol);
-        session.pump();
+        let paced = crate::test_support::PacedEvaluator::default();
+        let seam = Box::new(paced.clone());
+        let mut session = crate::session::DocSession::new(document, tol, seam);
+        while session.busy() {
+            session.pump();
+        }
+        paced.keep_quiet(stale);
         let face = cap_of(pncad::prelude::CapEnd::End);
         let body = face.feature(session.doc()).expect("a feature");
         session.perform(SessionOp::Select(Selection::Face(face)));
         if stale {
+            session.perform(hole_moved(0.025));
             let deleted = session.perform(SessionOp::DeleteNode { node: body });
             assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
-            session.perform(SessionOp::CancelEvaluation);
             session.pump();
             assert!(
                 session.committed_doc().node(body).is_none(),
@@ -9782,11 +9991,9 @@ mod properties_pane_tests {
     /// edit door then refuses onto the status line.
     ///
     /// **It waits for the pick index, not for [`quiescent`].** The
-    /// fixture cancels a run, so the session stays
-    /// `Outstanding::Canceled` and the app never reaches "nothing
-    /// outstanding". Nothing is running behind the cancel, though, so
-    /// once the index attempt for the picture on screen is answered no
-    /// worker is left to change the frame.
+    /// fixture's run is never seen, so the app never reaches "nothing
+    /// outstanding", and once the index attempt for the picture on screen
+    /// is answered nothing is left to change the frame.
     #[test]
     fn a_stale_faces_delete_is_disabled_with_the_refusal_it_would_get() {
         let (mut pane, body) = a_face_of_the_body(true);
@@ -10258,10 +10465,15 @@ mod properties_pane_tests {
                         pncad::profile::Step::At(p(0.020, 0.015)),
                         pncad::profile::Step::LineTo(pt(0.040, 0.015)),
                         pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pt(0.040, 0.025)),
+                        pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
+                            target: pt(0.040, 0.025),
+                        }),
+                        pncad::profile::Step::Tangent,
                         pncad::profile::Step::Line(0.020),
                         pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pncad::profile::Target::StartArriving),
+                        pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
+                            target: pncad::profile::Target::StartArriving,
+                        }),
                     ],
                     None,
                     crate::props::Notation::CANONICAL,
@@ -14739,7 +14951,7 @@ mod properties_pane_tests {
     }
 
     fn fit(driven: &mut Driven) {
-        driven.app.pending_fit = true;
+        driven.app.pending_fit = crate::pane::viewport::Fit::Owed;
         driven.quiet();
     }
 
@@ -15361,7 +15573,7 @@ mod properties_pane_tests {
     /// its picture is on its way, however many frames that takes, the
     /// badges say what the checks said of the one there, and once the new
     /// picture, or none because the index was refused, has been up for long
-    /// ([`super::drawn::MARK_AFTER`]), they say pending.
+    /// ([`super::drawn::GLANCE`]), they say pending.
     #[test]
     fn the_checks_badges_speak_of_the_picture_drawn() {
         for refused in [false, true] {
@@ -15587,13 +15799,13 @@ mod properties_pane_tests {
         }
     }
 
-    /// **A run that stopped leaves what is drawn as it was**, whether it
-    /// was canceled or ran out of its budget: the run landed before it stays
-    /// the landed one, the picture of that run still comes, and its checks
-    /// say what they said. Red if a run that stopped lands, or if its
-    /// landing drops the picture under way.
+    /// **A run that stopped lands with what it has**, whether it was canceled
+    /// or ran out of its budget: an older picture stands until its own comes,
+    /// and what the checks said stands with it; then they say that they were
+    /// not run, and nothing is ever pending. Red if the picture goes blank,
+    /// or a check is owed that nothing answers.
     #[test]
-    fn a_run_that_stopped_leaves_what_is_drawn_as_it_was() {
+    fn a_run_that_stopped_is_drawn_and_leaves_nothing_pending() {
         const FRAMES: usize = 4;
         for canceled in [false, true] {
             let mut made = None;
@@ -15653,19 +15865,19 @@ mod properties_pane_tests {
                     stopped == crate::session::Outstanding::Canceled,
                     "{why}: {stopped:?}"
                 );
-                assert_eq!(
-                    driven.app.session.landed_generation(),
-                    Some(landed),
-                    "{why}"
-                );
-                let drawn = driven.app.drawn.generation();
-                if drawn != Some(landed) {
-                    assert_eq!(drawn, from, "{why}");
-                    assert!(driven.app.picks.builds(landed), "{why}: it still comes");
+                let stopped = Some(driven.app.session.generation());
+                assert_ne!(stopped, Some(landed), "{why}: the premise");
+                assert_eq!(driven.app.session.landed_generation(), stopped, "{why}");
+                assert!(!driven.app.session.checking(), "{why}");
+                assert!(!driven.app.scene.positions().is_empty(), "{why}");
+                if driven.app.drawn.generation() == stopped {
+                    assert_eq!(now, ["checks: not run"], "{why}");
+                } else {
+                    assert_eq!(now, words, "{why}");
                 }
-                assert_eq!(now, words, "{why}");
             }
-            assert_eq!(driven.app.drawn.generation(), Some(landed), "{canceled}");
+            let drawn = driven.app.drawn.generation();
+            assert_eq!(drawn, Some(driven.app.session.generation()), "{canceled}");
         }
     }
 
@@ -16252,7 +16464,7 @@ mod properties_pane_tests {
         driven.settled(fitted, Some(Driven::ELSEWHERE));
         let derived = driven.app.derived;
         assert!(
-            derived.fit_delta && derived.fit_asked == driven.app.session.landed_generation(),
+            derived.fit_delta && derived.fit_asked == driven.app.priced_now(),
             "asked of a landing that has none, and owed still: {derived:?}"
         );
         // The picture waits for a fit that is asked, so a landing is not
@@ -16926,7 +17138,7 @@ mod properties_pane_tests {
         let recourse = driven
             .app
             .session
-            .tried_out(|session| crate::test_support::product_commits(session.current()));
+            .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
         let [crate::recourse::Commit { label, .. }] = &recourse[..] else {
             panic!("the fault offers one action: {recourse:?}")
         };
@@ -16996,7 +17208,7 @@ mod properties_pane_tests {
         let offers = driven
             .app
             .session
-            .tried_out(|session| crate::test_support::product_commits(session.current()));
+            .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
         let [crate::recourse::Commit { label, .. }] = &offers[..] else {
             panic!("the fault offers one act: {offers:?}")
         };
@@ -17082,7 +17294,7 @@ mod properties_pane_tests {
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
             driven.app.session.landed_pair().expect("landed"),
-            driven.app.session.current(),
+            driven.app.session.whole_run(),
         );
         let row = rows
             .iter()
@@ -17395,27 +17607,27 @@ mod properties_pane_tests {
     }
 
     /// **Two tubes mated coaxial and butted, by an axis mate and then a
-    /// plane mate, are offered the one frame mate that says both, and
+    /// plane mate, are offered the one pivot mate that says both, and
     /// its button stands them so in one undo step**: picks and buttons
     /// alone, through the real panel. The second mate is refused as
     /// overconstrained and the button arrives under the refusal; clicked,
-    /// the refusal goes, the placement holds one frame mate, the tube
+    /// the refusal goes, the placement holds one pivot mate, the tube
     /// stands on the target's end about the target's axis, and one undo
     /// gives the axis mate back.
     ///
     /// *Breaks if* the panel draws no offer (the button is not found),
-    /// the offer strikes a row without writing the frame or writes it
+    /// the offer strikes a row without writing the pivot or writes it
     /// without striking both (the kinds), it lands as two edits (the
-    /// history), or the frame is read off other picks (the pose).
+    /// history), or the pivot is read off other picks (the pose).
     #[test]
-    fn two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate() {
+    fn two_tubes_refused_an_axis_and_a_plane_are_offered_one_pivot_mate() {
         use crate::placement::PlacementEditor;
         use crate::session::{EdgeSelection, FaceSelection};
         use crate::test_support::{MATING_AT, MATING_HEIGHT, tube_section, two_mating_bodies};
         use pncad::document::VarKind;
         use pncad::geom_core::Point3;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        const BUTTON: &str = "replace mates 1 and 2 with one frame mate";
+        const BUTTON: &str = "replace mates 1 and 2 with one pivot mate";
         let tol = pncad::tolerance::witness();
         let (doc, bodies, copies) = two_mating_bodies([&tube_section, &tube_section], tol);
         let mut session = crate::session::DocSession::inline(doc, tol);
@@ -17498,7 +17710,7 @@ mod properties_pane_tests {
             driven.each(BUTTON).is_empty(),
             "the offer went with the refusal"
         );
-        assert_eq!(kinds(&driven), [VarKind::Frame], "one frame mate alone");
+        assert_eq!(kinds(&driven), [VarKind::Pivot], "one pivot mate alone");
         assert_eq!(
             driven.app.session.history().len(),
             states + 1,
@@ -17720,7 +17932,7 @@ mod properties_pane_tests {
         (driven, copies[1])
     }
 
-    const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
+    const RV_BUTTON: &str = "replace mates 1 and 2 with one pivot mate";
 
     /// The kinds of the mates `copy` holds in the document.
     fn rv_kinds(driven: &Driven, copy: RecipeNodeId) -> Vec<pncad::document::VarKind> {
@@ -17733,7 +17945,7 @@ mod properties_pane_tests {
     }
 
     /// **A mate on a pattern's member comes off as any other does**: by the
-    /// offer, which puts one frame mate in the place of two, and by
+    /// offer, which puts one pivot mate in the place of two, and by
     /// `remove`, which lets the mate it was refused over land. Red if there
     /// is no button, or the draft is held.
     #[test]
@@ -17742,7 +17954,7 @@ mod properties_pane_tests {
         let (mut driven, copy) = rv_refused_tubes(true);
         driven.click(RV_BUTTON);
         let _ = driven.quiet();
-        assert_eq!(rv_kinds(&driven, copy), [VarKind::Frame]);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Pivot]);
 
         let (mut driven, copy) = rv_refused_tubes(true);
         assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis], "the premise");
@@ -17818,7 +18030,7 @@ mod properties_pane_tests {
     }
 
     /// **The offer pressed while a value is dragged lands, once the drag
-    /// ends, as it would have before it**: one frame mate, the copy's end
+    /// ends, as it would have before it**: one pivot mate, the copy's end
     /// on the target's where the drag left it, or nothing pressed at all.
     #[test]
     fn rv2_the_offer_pressed_mid_drag_lands_true() {
@@ -17865,7 +18077,7 @@ mod properties_pane_tests {
                 .expect("stands")
                 .translation
                 .z;
-            assert_eq!(kinds, [pncad::document::VarKind::Frame]);
+            assert_eq!(kinds, [pncad::document::VarKind::Pivot]);
             assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
         }
     }
@@ -20142,7 +20354,7 @@ mod properties_pane_tests {
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
             driven.app.session.landed_pair().expect("landed"),
-            driven.app.session.current(),
+            driven.app.session.whole_run(),
         );
         assert!(
             rows.iter()
@@ -21270,7 +21482,7 @@ mod properties_pane_tests {
             self.asked
                 .lock()
                 .expect("the record is not poisoned")
-                .push(request.generation);
+                .push(request.of.landing.run);
             self.inner.submit(request);
         }
         fn poll(&mut self) -> Option<crate::evalseam::FitDone> {
@@ -21340,7 +21552,7 @@ mod properties_pane_tests {
         );
         assert_eq!(asked_for(), Vec::new(), "still nothing was priced");
         let framed = camera_pose(&driven.app);
-        driven.app.pending_fit = true;
+        driven.app.pending_fit = crate::pane::viewport::Fit::Owed;
         driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         assert_eq!(
             camera_pose(&driven.app),
@@ -29722,7 +29934,7 @@ mod properties_pane_tests {
                         let taken: Vec<_> = editor(&mut driven)
                             .pairs(0)
                             .iter()
-                            .map(|pair| pair.gives)
+                            .map(|pair| pair.gives.clone())
                             .collect();
                         let said = format!("{kind}, frame {frame}, {landed}");
                         assert_eq!(taken, vec![gives; want.1], "{said}");
@@ -30016,6 +30228,69 @@ mod properties_pane_tests {
             assert!(
                 rect.distance_to_pos(at) < 60.0,
                 "at the pointer: {rect:?}, {at:?}"
+            );
+        }
+
+        /// **A flag's line and a pivot's axis are drawn before the click that
+        /// gives them**: beside a held face, a hovered edge draws the line
+        /// with its arrow the way the flag's line runs, the face on its left,
+        /// a second face hovered the line it cuts the first in, and a hovered
+        /// corner the face's normal through it, with a dot there. Clicked, the
+        /// same is drawn as held. A pivot offers its own face's corners alone.
+        ///
+        /// *Red if* the second pick draws what it gives alone (an edge's own
+        /// direction, a second plane's circle, a bare point).
+        #[test]
+        fn a_flags_line_and_a_pivots_axis_are_drawn_before_their_click() {
+            const MID: f64 = CLEARANCE_SIDE / 2.0;
+            let near = |a: f64, b: f64| (a - b).abs() < CLEARANCE_SIDE * 1.0e-4;
+            let on_the_front = |line: &[[f64; 3]]| {
+                let [a, b, ..] = line else {
+                    panic!("a line: {line:?}");
+                };
+                assert!(
+                    [a, b]
+                        .iter()
+                        .all(|end| near(end[1], 0.0) && near(end[2], CLEARANCE_HEIGHT)),
+                    "along the top's front edge: {line:?}"
+                );
+                assert!(a[0] < b[0], "seen from above, the top is on its left");
+            };
+            for over in [RIGHT_FRONT, [RIGHT + MID, 0.0, CLEARANCE_HEIGHT / 2.0]] {
+                let mut driven = siding(VarKind::Flag);
+                click_on(&mut driven, RIGHT_TOP);
+                on_the_front(&drawn_over(&mut driven, over, EdgeLane::OfferedSecond));
+                click_on(&mut driven, over);
+                on_the_front(&in_lane(&driven, EdgeLane::GivenSecond));
+            }
+
+            let mut driven = siding(VarKind::Pivot);
+            click_on(&mut driven, RIGHT_TOP);
+            driven.select(Selection::None);
+            driven.quiet();
+            let asked = in_lane(&driven, EdgeLane::Candidate);
+            let foot = [RIGHT_CORNER[0], RIGHT_CORNER[1], 0.0];
+            let at = |corner: [f64; 3]| {
+                asked
+                    .iter()
+                    .any(|end| (0..3).all(|axis| near(end[axis], corner[axis])))
+            };
+            assert!(at(RIGHT_CORNER) && !at(foot), "the top's own: {asked:?}");
+            let line = drawn_over(&mut driven, RIGHT_CORNER, EdgeLane::OfferedSecond);
+            let [a, b, ..] = line.as_slice() else {
+                panic!("an axis: {line:?}");
+            };
+            assert!(
+                [a, b]
+                    .iter()
+                    .all(|end| near(end[0], RIGHT_CORNER[0]) && near(end[1], 0.0))
+                    && a[2] < b[2],
+                "the face's normal through the corner: {line:?}"
+            );
+            let dot = &line[line.len() - 2..];
+            assert!(
+                dot.iter().all(|end| near(end[2], RIGHT_CORNER[2])),
+                "and a dot on the corner: {line:?}"
             );
         }
 
@@ -30756,10 +31031,10 @@ mod properties_pane_tests {
                             let kind =
                                 pncad::select::face_carrier_kind(eval, var, &name).expect("a kind");
                             let corners = index.patch_corners(id, &display);
-                            let axis = give(face.clone().into(), Gives::Axis);
-                            let plane = give(face.clone().into(), Gives::Plane);
-                            let point = give(face.clone().into(), Gives::Point);
-                            let direction = give(face.clone().into(), Gives::Direction);
+                            let axis = give(face.clone().into(), &Gives::Axis);
+                            let plane = give(face.clone().into(), &Gives::Plane);
+                            let point = give(face.clone().into(), &Gives::Point);
+                            let direction = give(face.clone().into(), &Gives::Direction);
                             tally += 1;
                             let mut fault = |said: String| {
                                 bad.push(format!("{node:?}/{body} {kind:?}: {said}"))
@@ -30866,7 +31141,7 @@ mod properties_pane_tests {
                             body,
                         };
                         let line = index.edge_polyline_for(id, &display);
-                        let axis = give(pick.clone().into(), Gives::Axis);
+                        let axis = give(pick.clone().into(), &Gives::Axis);
                         tally += 1;
                         if axis.is_empty() {
                             continue;
@@ -31005,7 +31280,7 @@ mod properties_pane_tests {
                     let display = driven.app.display_view();
                     let eval = driven.app.session.evaluation().expect("landed");
                     let legs =
-                        crate::marks::given(index, &display, eval, witness(), &pair.what, gives);
+                        crate::marks::given(index, &display, eval, witness(), &pair.what, &gives);
                     // An axis is its line first, a plane its normal last.
                     let line = match kind {
                         VarKind::Axis => legs.first_chunk(),
@@ -31239,7 +31514,8 @@ mod properties_pane_tests {
                     node,
                     body: 0,
                 };
-                let asked = tool.point_candidates(doc, [corner(rider), corner(copy)].into_iter());
+                let asked =
+                    tool.point_candidates(doc, None, [corner(rider), corner(copy)].into_iter());
                 assert_eq!(asked, [corner(copy)], "the rider's corner is not asked for");
                 let over = Hovered::Vertex(corner(rider));
                 assert_eq!(tool.offered(landed, &over), None);
@@ -31255,33 +31531,29 @@ mod properties_pane_tests {
                 assert_eq!(tool.rows(), rows, "and nothing is seated");
             }
 
-            /// **The frame mate the button writes is drawn as one picked by
-            /// hand is**, and runs through corners a hand could have picked:
-            /// each side's point is a joint of a rim the side's body has.
+            /// **The mate the button writes is drawn as what it was made
+            /// of**: the axis picked on each side, and the face it is cut
+            /// by.
             ///
-            /// *Red if* the button's row draws nothing, or takes a point no
-            /// open seat would ask for.
+            /// *Red if* the button's row draws nothing.
             #[test]
-            fn the_frame_a_button_writes_is_drawn_like_any_other() {
+            fn the_mate_a_button_writes_is_drawn_like_any_other() {
                 let (mut driven, _) = rv_refused_tubes(false);
                 driven.click(RV_BUTTON);
                 driven.quiet();
                 assert_eq!(editor(&mut driven).lit_row(), Some(0), "the landed row");
                 let pairs = editor(&mut driven).pairs(0);
-                assert_eq!(pairs.len(), 4, "an axis and a point a side: {pairs:?}");
+                assert_eq!(pairs.len(), 4, "an axis and a face a side: {pairs:?}");
                 let axes = in_lane(&driven, EdgeLane::GivenFirst);
-                let points = in_lane(&driven, EdgeLane::GivenSecond);
                 assert_eq!(axes.len(), 2 * AXIS_ENDS, "both axes: {axes:?}");
-                assert!(!points.is_empty(), "both points");
-                let asked = askable(&driven);
-                for pair in &pairs {
-                    let Referent::Entity(name, _) = &pair.what else {
-                        panic!("an entity: {pair:?}")
-                    };
-                    if name.kind == pncad::prelude::EntityKind::Vertex {
-                        assert!(asked.contains(name), "{name:?} of {asked:?}");
-                    }
-                }
+                let faces = pairs
+                    .iter()
+                    .filter(|pair| {
+                        matches!(&pair.what, Referent::Entity(name, _)
+                        if name.kind == pncad::prelude::EntityKind::Face)
+                    })
+                    .count();
+                assert!(faces >= 2, "both faces: {pairs:?}");
             }
 
             /// Every vertex an open point seat asks for once some rim of its
@@ -31308,8 +31580,8 @@ mod properties_pane_tests {
 
             /// **Every corner of a round end a frame mate may be written
             /// through is one a person is asked for**: the ends of the arcs
-            /// round each flat face ([`pncad::select::boundary_corners`],
-            /// what the one mate for a refused pair reads), on a tube, on one
+            /// round each flat face ([`pncad::select::boundary_corners`]), on
+            /// a tube, on one
             /// whose end is chamfered, and on an elbow.
             ///
             /// *Red if* the two readings of a round rim part company.
@@ -31480,7 +31752,7 @@ mod properties_pane_tests {
                         .on(),
                     );
                     let legs =
-                        crate::marks::given(index, &display, eval, witness(), &what, Gives::Plane);
+                        crate::marks::given(index, &display, eval, witness(), &what, &Gives::Plane);
                     let [round @ .., _, _] = legs.as_slice() else {
                         continue;
                     };
@@ -31615,7 +31887,7 @@ mod properties_pane_tests {
                         eval,
                         witness(),
                         &what_read,
-                        Gives::Plane,
+                        &Gives::Plane,
                     );
                     let (round, [centre, _]) = crate::test_support::drawn_plane(&legs)
                         .unwrap_or_else(|| panic!("{what}: a circle"));
@@ -32248,7 +32520,7 @@ mod properties_pane_tests {
                             Hovered::Outline(_) => {}
                         }
                         let lit = after.active().map_or_else(Vec::new, |at| after.pairs(at));
-                        let legs = |pair: &crate::marks::Paired| match pair.gives {
+                        let legs = |pair: &crate::marks::Paired| match &pair.gives {
                             Some(gives) => crate::marks::given(
                                 index,
                                 &display,
@@ -33294,7 +33566,7 @@ mod properties_pane_tests {
             let offers = driven
                 .app
                 .session
-                .tried_out(|session| crate::test_support::product_commits(session.current()));
+                .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
             let [offer] = &offers[..] else {
                 panic!("one offer: {offers:?}")
             };
@@ -33338,7 +33610,7 @@ mod properties_pane_tests {
                 let offers = driven
                     .app
                     .session
-                    .tried_out(|session| crate::test_support::product_commits(session.current()));
+                    .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
                 let [offer] = &offers[..] else {
                     panic!("one offer: {offers:?}")
                 };
@@ -33373,7 +33645,7 @@ mod properties_pane_tests {
             // check cannot yet judge a designed contact of curved
             // faces: that is all it may say.
             let findings = &session
-                .current()
+                .whole_run()
                 .and_then(crate::session::Current::checks)
                 .expect("the checks ran")
                 .findings;
@@ -34047,8 +34319,8 @@ mod properties_pane_tests {
         }
 
         /// **A row's commit waits for the run, greyed and saying so**: its
-        /// spacing is measured off the body, and after an edit whose run
-        /// was cancelled there is no body of that document to measure. A
+        /// spacing is measured off the body, and after an edit of it whose
+        /// run was cancelled there is none of that document to measure. A
         /// ring measures nothing, and stays live.
         ///
         /// Red if a row's commit is live there, which its press would
@@ -34057,7 +34329,7 @@ mod properties_pane_tests {
         fn the_patterns_commit_waits_for_the_run_and_says_so() {
             use crate::forms::PatternLayoutChoice;
             use crate::tools::ToolKind;
-            let why = crate::generation::Waits::Run.words();
+            let why = "was not worked out: the evaluation was stopped";
             // Inline, so the run is cancelled before it begins: a worker may
             // be done with the plate by then.
             let mut driven = Driven::with_seams(Vec::new(), |app| {
@@ -34082,16 +34354,11 @@ mod properties_pane_tests {
                 painted.iter().any(|(run, _)| run.contains(why))
             };
             assert!(!said(&mut driven), "the premise: the run is landed");
-            let space = driven
-                .app
-                .session
-                .committed_doc()
-                .node_space(extrude())
-                .expect("a space");
-            driven
-                .app
-                .session
-                .perform(SessionOp::AddDatum { space, seat: None });
+            driven.app.session.perform(SessionOp::SetSlot {
+                node: extrude(),
+                slot: pncad::document::SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.013),
+            });
             driven.app.session.perform(SessionOp::CancelEvaluation);
             assert!(said(&mut driven), "the row waits, and says so");
             let states = driven.app.session.history().len();
@@ -35650,7 +35917,7 @@ mod lead_tests {
         let mut session = crate::session::DocSession::inline(doc, tol);
         session.pump();
         let leads: Vec<Lead> = session
-            .tried_out(|session| crate::test_support::finding_offers(session.current()))
+            .tried_out(|session| crate::test_support::finding_offers(session.whole_run()))
             .expect("landed and checked")
             .into_iter()
             .flatten()
