@@ -2,11 +2,10 @@
 id: a-placed-body-copies-every-name-it-holds
 kind: issue
 title: placing a body copies every name that it holds
-status: parked
+status: open
 opened: 2026-12-26
 priority: P3
 cost: E
-blocked_on: [an-instance-marks-the-names-of-its-own-copy]
 ---
 
 
