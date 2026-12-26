@@ -57,9 +57,9 @@ from 1.83√ε to 5.77√ε at the inner.
 - From 6√ε the branch reads the arc inside, the side of the dip, and the
   union still builds at the closed form to 1e-15 with tier 3 sound: the
   opposite side read changes nothing here.
-- Not traced: which of the two callers of `departure_code` asks, the
-  vertex pair's sectors (`crates/topo/src/boolean/sectors.rs`) or
-  `crates/topo/src/boolean/vtxfac.rs`.
+- `resolve_edge_edge` (`crates/topo/src/boolean/recl.rs`) asks, by its
+  `membership`: whether the bound is inside the other solid about the common
+  line.
 
 ## What it wants
 
@@ -70,3 +70,15 @@ does where the edge does not run over that face at all. An arc that dips
 and not main's answer off the far end.
 
 It follows PR 10741, which changes the same readers.
+
+## Where it stands
+
+On `lever/side-over-the-face` a face whose carrier the bound dips under in the
+band steps back where the bound is shown to stay outside the face's corner over
+the stretch that the number was read on, and is outside the face's half-plane
+about the line. It is crossed all the same; the other faces decide, and where
+all step back the refusal stands. On that branch merged with
+`lever/corner-side-2-fix` @ `664a38318a0` the elbow above builds at the closed
+form for every `δ` tried from 1.5√ε to 5.77√ε at 1e-9 and at the least ε. At
+1e-6 it builds up to 3.8√ε; from 4√ε to 7√ε it refuses `JunctionEndUnread`,
+which was not compared with main there.
