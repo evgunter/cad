@@ -728,3 +728,9 @@ found nothing wrong; it goes to its gate. Three things start from it:
 - **The two claims of DR6 in a document**, Python and the viewer
   (`newverbs/release-claims`), one full review, letter H. It is dispatched
   before 11414 lands, since the doors' form is settled.
+- 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+
+**2026-12-26, a body says whether it releases** (PR 11414, on main). Its gate
+was red on main's two source scans and a lint of main's, and on nine of its own
+rows over the 0.25 s bar, which now run in the slow set. Its row closes; what
+is left has rows of its own.

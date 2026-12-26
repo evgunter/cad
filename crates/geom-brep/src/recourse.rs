@@ -536,7 +536,9 @@ impl Unsized {
             (Self::Bound, RefusedArm::Undecided(cause)) => MissReading::Bound(cause.margin),
             (Self::Bound, RefusedArm::SignCertain(Some(margin))) => MissReading::Bound(margin),
             (_, RefusedArm::Undecided(cause)) => MissReading::Banded(cause.margin, cause.band),
-            (_, RefusedArm::Zero(Classified { margin, band })) => MissReading::Banded(margin, band),
+            (_, RefusedArm::Zero(Classified { margin, band, .. })) => {
+                MissReading::Banded(margin, band)
+            }
             (_, RefusedArm::SignCertain(Some(margin))) => MissReading::Definite(margin),
             // A straddle, or a sign-certain arm without its reading,
             // carries no single reading of the miss to compare with the
@@ -561,6 +563,8 @@ pub struct Classified {
     pub margin: MarginDiag,
     /// The band that classified it.
     pub band: Band,
+    /// The decision it was classified under.
+    pub predicate: geom_core::Predicate,
 }
 
 /// A decision's decided refusal, carrying the reporting margin it
@@ -582,10 +586,18 @@ impl Refused {
     /// sign that passes.
     #[must_use]
     pub fn of(decided: Decided, band: Band) -> Option<Self> {
-        let Decided { sign, margin } = decided;
+        let Decided {
+            sign,
+            margin,
+            predicate,
+        } = decided;
         match sign {
             Sign::Positive => None,
-            Sign::Zero => Some(Self::Zero(Classified { margin, band })),
+            Sign::Zero => Some(Self::Zero(Classified {
+                margin,
+                band,
+                predicate,
+            })),
             Sign::Negative => Some(Self::Negative { margin }),
         }
     }
@@ -601,6 +613,7 @@ impl Refused {
             Decided {
                 sign,
                 margin: cause.margin,
+                predicate: cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
             },
             cause.band,
         )
@@ -876,7 +889,7 @@ impl SizedDecision {
         let at = at.into();
         let (margin, band) = match arm {
             RefusedArm::Zero(_) if passes.passes_zero() => return lever_recourse(lever, None),
-            RefusedArm::Zero(Classified { margin, band }) => (margin, band),
+            RefusedArm::Zero(Classified { margin, band, .. }) => (margin, band),
             RefusedArm::Undecided(cause) => (cause.margin, cause.band),
             // No single margin is carried, so none sizes a tolerance.
             RefusedArm::Straddle => return lever_recourse(lever, None),
@@ -894,14 +907,18 @@ impl SizedDecision {
     /// from the run's; their class does not.
     pub fn standing(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> Standing {
         let at = at.into();
-        let (margin, band) = match arm {
+        let (margin, band, predicate) = match arm {
             RefusedArm::Zero(_) if self.passes.passes_zero() => return Ok(Refusal::InBand),
-            RefusedArm::Zero(Classified { margin, band }) => (margin, band),
-            RefusedArm::Undecided(cause) => (cause.margin, cause.band),
+            RefusedArm::Zero(Classified {
+                margin,
+                band,
+                predicate,
+            }) => (margin, band, Some(predicate)),
+            RefusedArm::Undecided(cause) => (cause.margin, cause.band, cause.predicate),
             RefusedArm::Straddle => return Ok(Refusal::InBand),
             RefusedArm::SignCertain(_) => return self.words(at).sign_certain_standing(),
         };
-        margin.sized_standing(band, self.words(at))
+        margin.sized_standing(band, predicate, self.words(at))
     }
 
     /// **Whether a refusal on `arm` is certainly on this decision's
@@ -913,7 +930,7 @@ impl SizedDecision {
     pub(crate) fn certainly_refused(self, arm: RefusedArm<'_>) -> bool {
         let (margin, band) = match arm {
             RefusedArm::Zero(_) if self.passes.passes_zero() => return false,
-            RefusedArm::Zero(Classified { margin, band }) => (margin, band),
+            RefusedArm::Zero(Classified { margin, band, .. }) => (margin, band),
             RefusedArm::Undecided(cause) => (cause.margin, cause.band),
             RefusedArm::Straddle => return false,
             RefusedArm::SignCertain(_) => return true,
@@ -1442,7 +1459,12 @@ mod tests {
                                 !negative.contains("tighten"),
                                 "{decision:?} {reading:?} {margin}: {negative}"
                             );
-                            let zero = end(Refused::Zero(Classified { margin, band }).arm());
+                            let zero = end(Refused::Zero(Classified {
+                                margin,
+                                band,
+                                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                            })
+                            .arm());
                             let cause = Indeterminate {
                                 margin,
                                 band,
@@ -1511,6 +1533,7 @@ mod tests {
                 RefusedArm::Zero(Classified {
                     margin,
                     band: band(),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
                 reading,
             )
@@ -1539,6 +1562,7 @@ mod tests {
                 RefusedArm::Zero(Classified {
                     margin: MarginDiag::value(-5e-9),
                     band: band(),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
                 eps_in,
             )
@@ -1565,6 +1589,7 @@ mod tests {
                 RefusedArm::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band: band(),
+                    predicate: geom_core::test_support::StandIn::Reading.erased()
                 }),
                 1e-8
             ),
@@ -1721,6 +1746,32 @@ mod tests {
                     ReadAt::Run(Reading::AtRest) => {}
                 }
             }
+        }
+    }
+
+    /// **A sized refusal's standing is of the decision that was made**,
+    /// decided at zero or undecided: red where either arm drops it.
+    #[test]
+    fn a_sized_refusals_standing_names_its_decision() {
+        use geom_core::k_stats::decide_reported;
+        use geom_core::test_support::StandIn;
+        let band = band();
+        let row = SizedDecision {
+            lever: "L",
+            size: "length",
+            passes: SizedPass::Positive,
+            side: RefusedSide::Lever,
+            no_size: None,
+        };
+        let asked = |m| decide_reported(StandIn::Another, geom_core::Margin::of(m), band);
+        let zero = Refused::of(asked(5e-10).unwrap(), band).unwrap();
+        let in_band = asked(5e-9).unwrap_err().erased();
+        for arm in [zero.arm(), RefusedArm::Undecided(&in_band)] {
+            let named = match row.standing(arm, Reading::Build) {
+                Ok(Refusal::Margin(read)) => read.predicate,
+                _ => None,
+            };
+            assert_eq!(named, Some(StandIn::Another.erased()), "{arm:?}");
         }
     }
 
@@ -1928,6 +1979,7 @@ mod tests {
             RefusedArm::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             RefusedArm::Undecided(&offer),
             RefusedArm::Undecided(&in_band),
@@ -2011,6 +2063,7 @@ mod tests {
             RefusedArm::Zero(Classified {
                 margin,
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             })
         };
         let plain = "Recourse: L".to_owned();
@@ -2073,6 +2126,7 @@ mod tests {
         let zero = RefusedArm::Zero(Classified {
             margin: MarginDiag::INVALID,
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         for arm in [RefusedArm::Undecided(&cause), zero] {
             for (at, note) in [
@@ -2109,6 +2163,7 @@ mod tests {
         let zero = RefusedArm::Zero(Classified {
             margin: MarginDiag::INVALID,
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let poisoned = [RefusedArm::Undecided(&cause), zero];
         let file = FileCoincidence::new(1e-6);

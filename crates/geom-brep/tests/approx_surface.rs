@@ -81,7 +81,10 @@ fn the_door_stores_what_it_was_asked_for() {
         let geom::SurfaceDescription::Offset {
             base: stored,
             d: sd,
-        } = a.description();
+        } = a.description()
+        else {
+            panic!("the fixture describes an offset")
+        };
         assert!(
             Arc::ptr_eq(stored, &base),
             "d = {d}: the base travels by Arc"
