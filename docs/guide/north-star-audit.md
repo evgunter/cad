@@ -8,7 +8,7 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > named gap, not a private exception.
 
 **Result: 50 of the 54 tour stops are authorable through Python today**
-— 34 outright, and 16 more only with a caveat the row states. 4 are
+— 35 outright, and 15 more only with a caveat the row states. 4 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
