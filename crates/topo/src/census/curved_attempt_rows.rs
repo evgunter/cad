@@ -64,10 +64,9 @@ fn holds_inside(body: &Body<f64>, face: FaceKey, inner: Point3<f64>) {
 
 /// A signed distance about the band's edges, or clear of it.
 fn near(draw: &mut Draw) -> f64 {
-    let by = [
-        0.0, 0.0, 0.3, 0.97, 1.03, 3.0, 9.95, 10.05, 30.0, 1e3, 1e6, 1e8,
-    ];
-    draw.pick(&[-1.0, 1.0]) * draw.pick(&by) * Tol::witness().eps()
+    let by = [0.0, 0.0, 0.3, 0.97, 1.03, 3.0, 9.95, 10.05, 30.0, 1e3];
+    let by = draw.pick(&by.map(|n| n * Tol::witness().eps()));
+    draw.pick(&[-1.0, 1.0]) * draw.pick(&[by, by, by, by, by, by, 1e-3, 0.1])
 }
 
 /// **Two patches of one cylinder**: each between two rulings and two rims, the
@@ -251,10 +250,9 @@ fn feature(draw: &mut Draw, patch: &Patch) -> Option<[Vec3<f64>; 2]> {
 #[test]
 fn a_place_found_on_a_sphere_is_never_a_meeting_the_pieces_deny() {
     use core::f64::consts::PI;
-    let tol = Tol::witness();
     let mut draw = Draw(0x1126_9002);
     let mut said = Said::default();
-    let mut patch = |draw: &mut Draw| -> Patch {
+    let patch = |draw: &mut Draw| -> Patch {
         let one = Cap {
             n: Vec3::unit_z(),
             z: draw.pick(&[-0.4, 0.3, 0.8, 0.95]),
