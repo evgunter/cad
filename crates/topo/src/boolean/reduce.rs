@@ -11409,7 +11409,7 @@ mod spline_face_rows {
         use crate::separating::PairHolds;
         let tol = Tol::witness();
         let at = |u: f64| Point3::new(u.cos(), u.sin(), 0.5);
-        let from = 1.01_f64;
+        let from = 1.5_f64;
         let holds = |past: f64| {
             let mut y = Body::<f64>::new();
             let round = CylFrame::canonical(1.0);
@@ -11445,7 +11445,10 @@ mod spline_face_rows {
         let (clear, event) = holds(1e-3);
         assert_eq!(clear, PairHolds::Clear, "{event}");
         assert!(event.contains("FaceFree"), "{event}");
-        let (unread, event) = holds(0.5 * (band().zero() + band().escalate()));
+        // The chord meets the cylinder at half the turn between its ends, so
+        // it passes the wall's side that much nearer than where it crosses.
+        let gap = 0.5 * (band().zero() + band().escalate());
+        let (unread, event) = holds(gap / (0.5 * (from - 1.0)).sin());
         assert_eq!(unread, PairHolds::Unanswered, "{event}");
     }
 
