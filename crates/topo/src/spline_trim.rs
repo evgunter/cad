@@ -943,11 +943,10 @@ impl<T: Decide> TrimChart<T> {
     /// [`Self::chain_wound`]'s.
     fn drawn(
         &self,
-        body: &Body<T>,
         lift: &Lift<T>,
     ) -> Result<WoundChain<side::revolved::Drawn<T::Value>>, SplineTrimGap> {
         use side::revolved::{Drawn, Image, Part};
-        self.wound(body, lift, |_, row| {
+        self.wound(lift, |_, row| {
             let (t0, t1) = row.params();
             let image = Image {
                 pcurve: geom_core::scalar_map::MapScalar::projected(row.image.placed()?)?,
@@ -967,7 +966,7 @@ impl<T: Decide> TrimChart<T> {
     /// winds; a row is moved by a period on a channel the chart is not
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
-    fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Chain<T::Value>, SplineTrimGap> {
+    fn chain(&self, lift: &Lift<T>) -> Result<Chain<T::Value>, SplineTrimGap> {
         if !Self::winding(lift)?.is_zero() {
             return Err(SplineTrimGap::NoClosedLift);
         }
@@ -978,7 +977,7 @@ impl<T: Decide> TrimChart<T> {
             .find_map(|row| geom_brep::FitAllowance::of_image(row.image.stored_form(), self.band));
         #[cfg(test)]
         let allowance = allowance.filter(|_| !mutant("spline-trim-chain-fit-dropped"));
-        self.chain_wound(body, lift).map(|wound| Chain {
+        self.chain_wound(lift).map(|wound| Chain {
             pieces: wound.pieces,
             allowance,
             rows: wound.rows,
@@ -1007,12 +1006,8 @@ impl<T: Decide> TrimChart<T> {
     /// [`TrimChart::chain`]'s, but a loop that winds a channel the chart
     /// is decided closed in reads; one through the twin sheet, or along a
     /// channel with no period, is [`SplineTrimGap::NoClosedLift`].
-    fn chain_wound(
-        &self,
-        body: &Body<T>,
-        lift: &Lift<T>,
-    ) -> Result<WoundChain<Piece<T::Value>>, SplineTrimGap> {
-        self.wound(body, lift, |i, row| {
+    fn chain_wound(&self, lift: &Lift<T>) -> Result<WoundChain<Piece<T::Value>>, SplineTrimGap> {
+        self.wound(lift, |i, row| {
             // An iso image's two ends, in its edge's forward order, as
             // the lift reads its joints: a corner's meet where a row
             // meets a column.
@@ -1045,7 +1040,6 @@ impl<T: Decide> TrimChart<T> {
     /// [`Self::chain_wound`]'s.
     fn wound<P: side::Stretch<T::Value>>(
         &self,
-        body: &Body<T>,
         lift: &Lift<T>,
         image: impl Fn(usize, &crate::pcurves::LiftedRow<T>) -> Option<Vec<P>>,
     ) -> Result<WoundChain<P>, SplineTrimGap> {
@@ -1194,15 +1188,12 @@ pub(crate) fn ring_decks<T: Decide>(
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
     let trim = sheet
-        .trim(
-            sheet.chain(body, outer).map_err(unread(None))?,
-            PIECE_VISITS,
-        )
+        .trim(sheet.chain(outer).map_err(unread(None))?, PIECE_VISITS)
         .ok_or_else(|| unread(None)(SplineTrimGap::NoBox))?;
     rings
         .iter()
         .map(|&(ring, lift)| {
-            let chain = sheet.chain(body, lift).map_err(unread(Some(ring)))?;
+            let chain = sheet.chain(lift).map_err(unread(Some(ring)))?;
             let Some(first) = chain.pieces.first() else {
                 unreachable!("a chain read is not empty")
             };
@@ -1428,14 +1419,14 @@ pub(crate) fn chart_side<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         let sheet = TrimChart::revolved(surface, band).ok_or(ChartSideUnread::NoChart)?;
         let on = surface.value_view();
-        let chain = |lift: &Lift<T>| sheet.drawn(body, lift);
+        let chain = |lift: &Lift<T>| sheet.drawn(lift);
         let on = || side::revolved::Revolved(&on);
         let poles = PolePasses::of(view, surface, band).filter(PolePasses::both);
         return face_side(view, &sheet, on, chain, poles, band);
     };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let on = chart.value_view();
-    let chain = |lift: &Lift<T>| sheet.chain_wound(body, lift);
+    let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
     face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
 }
 
@@ -1846,7 +1837,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         let mut chains = Vec::new();
         for (lp, _) in view.area_loops().ok()?.cycles() {
             let lift = Lift::read_past_placeholders(body, lp.key()).ok()?;
-            chains.push(sheet.chain(body, &lift).ok()?);
+            chains.push(sheet.chain(&lift).ok()?);
         }
         let mut chains = chains.into_iter();
         let outer = sheet.trim(chains.next()?, piece_visits)?;

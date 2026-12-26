@@ -477,7 +477,10 @@ fn lune_with_a_hole(
     let round = size[0] / on.eval(0.0, 0.1).x;
     let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1]));
     let mut corners = [(u.0, v.1), (u.1, v.1), (u.1, v.0), (u.0, v.0)];
-    if alike {
+    // A tied hole's sides are built along the hole's own loop, and the lune's
+    // runs back along them.
+    let swapped = alike != tied.is_some();
+    if swapped {
         corners.swap(1, 3);
     }
     let side = |a: (f64, f64), b: (f64, f64)| {
@@ -499,7 +502,7 @@ fn lune_with_a_hole(
     };
     if end < 0.0 {
         // The tie comes up from below, so it meets the hole's lower side.
-        corners.rotate_left(if alike { 1 } else { 3 });
+        corners.rotate_left(if swapped { 1 } else { 3 });
     }
     let from = MevSite::Fan {
         he1: out_of,
@@ -526,11 +529,20 @@ fn lune_with_a_hole(
         };
         run.push(made);
     }
-    let ends = MefSite::Chords {
-        he1: run[2].he_minus,
-        he2: run[0].he_plus,
+    // The new face is the hole's, and the lune keeps its own.
+    let (he1, he2, last) = match tied {
+        Some(_) => (
+            run[0].he_plus,
+            run[2].he_minus,
+            side(corners[0], corners[3]),
+        ),
+        None => (
+            run[2].he_minus,
+            run[0].he_plus,
+            side(corners[3], corners[0]),
+        ),
     };
-    let last = side(corners[3], corners[0]);
+    let ends = MefSite::Chords { he1, he2 };
     body.mef(ends, last, on_it(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
