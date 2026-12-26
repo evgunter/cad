@@ -1759,10 +1759,10 @@ mod sphere_face_flips_are_refused;
 
 #[path = "a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs"]
 mod a_block_edge_ending_at_a_cones_wall_beside_its_rim;
-#[path = "a_body_releases_along_a_pull.rs"]
-mod a_body_releases_along_a_pull;
 #[path = "a_body_built_turned_is_the_body_turned.rs"]
 mod a_body_built_turned_is_the_body_turned;
+#[path = "a_body_releases_along_a_pull.rs"]
+mod a_body_releases_along_a_pull;
 #[path = "a_boxed_motion_moves_a_finished_body.rs"]
 mod a_boxed_motion_moves_a_finished_body;
 #[path = "a_closed_conic_in_the_partners_face.rs"]
