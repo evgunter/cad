@@ -63,26 +63,13 @@
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
-//! 1. **The ring KEEPS its document, and this scene proves it rather
-//!    than assuming it.** The obvious guess — that a hole cannot reach
-//!    `Node::Revolve`, the way a chamfer cannot reach any node at all
-//!    (`diechamfer` finding 1) — is FALSE, and it is false in a way
-//!    only execution settles: `ProfileProgram::loops` is a list read
-//!    outer-then-holes, `LoopProgram::Circle` is a loop form, and the
-//!    revolve wires the holed profile through and names the cavity
-//!    shells. So [`through_the_document`] builds this same ring as a
-//!    two-node recipe and the scene ASSERTS the two doors agree —
-//!    same shell count, same census, same volume. The rendered body
-//!    comes off the plain sweep door because that is where the tour's
-//!    other revolves are authored and where the verb lives; the
-//!    document path is not a workaround for anything.
-//!
-//!    What this leaves standing is `diechamfer`'s finding on its own
-//!    scene: the kernel verb takes arena KEYS, so a document's own
-//!    selection cannot be handed to it, and THAT die has no document
-//!    because the scene calls the verb directly. The two verbs are not
-//!    in the same position, and saying they were would have been a
-//!    finding invented from symmetry.
+//! 1. **The ring is the same ring through the document.** A profile's
+//!    loops are a list read outer-then-holes, and `Node::Revolve`
+//!    wires the holed profile through and names the cavity shells. So
+//!    [`through_the_document`] builds it as a two-node recipe and the
+//!    scene asserts that the two doors agree: same shell count, same
+//!    census, same volume. The rendered body comes off the plain sweep
+//!    door, where the tour's other revolves are authored.
 //! 2. **The cavity's props door is [`pncad::topo::classify_shells`]**
 //!    (this finding used to record its absence; the checks unit built
 //!    it). A consumer wanting the bore's own volume or area (a coolant
@@ -149,11 +136,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// loop list is `[Circle(rₒ), Circle(rᵢ)]` (outer first, then holes),
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
-/// It exists to settle finding 1 by execution rather than by reading
-/// signatures, so `stops` asserts its answer against the plain door's
-/// body. If the recipe layer ever stops carrying a hole through to the
-/// verb, this stops agreeing and the finding is rewritten from what
-/// the assertion says — not the other way round.
+/// `stops` asserts its body against the plain door's (finding 1).
 fn through_the_document(tol: Tol) -> Body<f64> {
     let (doc, revolved) = document(tol);
     crate::world::body_of(&crate::world::evaluated(&doc, tol), revolved, tol)
@@ -208,10 +191,11 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Revolve {
             profile: profile.into(),
             // The axis of revolution, written in the sketch it turns:
-            // its own +y through
-            // (0, 0), a quarter turn from its x. Two lengths and an
-            // angle in the sketch's coordinates, with no way to write
-            // one that leaves its plane.
+            // its own +y through (0, 0), a quarter turn from its x. Two
+            // lengths and an angle in the sketch's coordinates, with no
+            // way to write one that leaves its plane. `SketchAxis::Y`
+            // says it, and would move the viewer's committed copy
+            // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
             axis: pncad::document::Pose2Def::moved(
                 pncad::document::SketchAxis::X,
                 [

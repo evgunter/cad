@@ -99,8 +99,11 @@ as a `.pncad` file: `bracket`, `checks`, `ring`, `diefillet`,
 `heatsink`, `teapot`, `impeller`, `clevis`, `soapdish`, `s_duct`,
 `duct_adapter`, `plate`, `chain`, and the assembly's workspace in
 `assembly/`. It uses the functions that the tour itself uses. The other
-scenes call the kernel directly, and have no document to save. Open one
-with
+scenes call the kernel directly, and have no document to save. The
+folder is a store, as the viewer's Save makes one, so it also holds a
+`.pncad-store`. A rerun writes these files afresh, at any ε, and leaves
+the other files in the folder alone, but for `assembly/`, which it
+clears whole. Open one with
 
 ```sh
 cargo run -p viewer --features app
