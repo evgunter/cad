@@ -2,8 +2,11 @@
 
 Frozen head `a492b6c983a4911d1632eca4b3c01f56909f59c7`, the change alone
 `e5b14b1a2b1f..a492b6c983a4`. The PR's body was read again at
-2026-12-26T19:0xZ (last updated 18:33:25Z, no comments, no review
-threads). Everything below that says "ran" was run on this head in the
+2026-12-26T20:45Z: it is the text of 18:33Z, with its mutant table, and
+the PR has no comments and no review threads. **The PR's head has moved
+since** (to `5a2f057e0817`, 19:54Z). I did not read the new head: this
+is a review of the frozen one, and a finding here may already be met
+there. Everything below that says "ran" was run on this head in the
 worktree of this report branch, with the probes in `review/probes/` and
 the env-switched mutants this branch adds (`M8_MUTANT`; with it unset
 every site is the head's code, and the head's 93 spheroid rows pass in
@@ -22,10 +25,10 @@ and the curvature reading are right by derivation and by oracle.
 
 What needs fixing is on the other side: sound bodies that the sphere's
 twin passes and the spheroid's does not (M1, m1), and tests that do not
-hold what the PR says they hold (m2, m3), which the author has in part
+hold what the PR says they hold (M2, m2), which the author has in part
 already found.
 
-Counts: **1 MAJOR, 5 MINOR, 8 NOTE**, and 27 style findings.
+Counts: **2 MAJOR, 4 MINOR, 8 NOTE**, and 27 style findings.
 
 ## MAJOR
 
@@ -54,7 +57,10 @@ Counts: **1 MAJOR, 5 MINOR, 8 NOTE**, and 27 style findings.
   | (1, 10) | poled, bored | full | `Refused(BandGap …)` |
   | (1, 10) | poled | 1 rad | `Refused(BandGap …)` |
   | (1, 10) | bored | 1 rad | Embedded |
-  | (10, 1) | poled | full | `Refused(BandGap …)` |
+  | (10, 1) | poled, bored | full, 1 rad | `Refused(BandGap …)` (4 of 4) |
+  | wall 0.2: (1, 1.5), (1.5, 1), (1, 10), (1, 100) | poled, bored | full, 1 rad | Embedded (16 of 16), as the sphere's 4 |
+  | wall 0.2: (10, 1) | poled | full | `Refused(BandGap …)`; the other three Embedded |
+  | wall 0.2: (100, 1) | poled, bored | full; poled 1 rad | `Refused(BandGap …)` (3 of 4) |
 
   The two faces refused share an edge, and the part read is a rim of one
   against the other wall, which it stands 0.001 m (a million ε) from. The
@@ -81,6 +87,64 @@ Counts: **1 MAJOR, 5 MINOR, 8 NOTE**, and 27 style findings.
   (11 to 50 s), and the sphere is embedded at every wall. So a spheroid
   shell thinner than about a hundredth of its radius is not embedded,
   and a thicker one costs ten to thirty times its sphere's (claim 11).
+
+### M2. Sixteen of my 24 mutants pass every spheroid row, four of them readers that answer plainly wrong; and three rows name a mutant they cannot go red on — DEMONSTRATED (mine), author-reported (two)
+
+- `crates/topo/src/spheroid_region.rs:445-447`
+  (`a_placed_point_is_mapped_with_its_query`) and `:393-396`
+  (`beside_a_section_no_point_reads_the_wrong_side`): the PR's body now
+  says that each names a mutant it does not fail on. I did not re-run
+  those two mutants. They are still in the head as written, so the
+  rows' docs are untrue at the frozen head.
+- `crates/geom-brep/src/implicit.rs:1905-1908`: the row's doc names "the
+  outer bound with its factor σ" among mutants "each past the distance".
+  It is not past the distance (the PR's body says so too): the doc is
+  untrue at the head. With `σ²` in place of `σ` it is past it, and the
+  row catches that (`outer_squared`).
+- **Mine**: `expand` (`spheroid_region.rs:48` and
+  `geom/src/surfaces/spheroid.rs:266`: the face mapped onto the sphere of
+  the **greater** radius, an expansion by up to `M/m`) survives all 93
+  rows. The module's whole stated reason is that "the map is a
+  contraction, so no margin read on the image is more than the body's
+  own". Nothing fails when it is not one.
+- **All 24** (`M8_MUTANT=<name>`, the 93 rows; each survivor is a full
+  run of 93 passed; the sites' lines are this branch's, within a line or
+  two of the head's):
+
+  | Mutant | Site | What it does | Result |
+  |---|---|---|---|
+  | `contain_on_anywhere` | `topo/src/contain.rs:1325` | the residual read as zero: every point is "on" the spheroid for containment | **survives** |
+  | `normal_anywhere` | `topo/src/face_normal.rs:536` | the same for the normal: a normal is given at a point off the surface | **survives** |
+  | `contact_gradient_unsquared` | `geom-brep/src/contact.rs:2689` | the contact form's gradient with `a/c` in place of `(a/c)²` | **survives** |
+  | `crest_of_a_sphere` | `topo/src/cover.rs:1007` | the crest in a direction is the greater sphere's, not the spheroid's | **survives** |
+  | `roll_least` | `geom/src/cover/carrier.rs:233` | m2 | **survives**, and is past the distance at 100:1 |
+  | `expand` | `topo/src/spheroid_region.rs:48` | the image on the greater sphere | **survives** |
+  | `cap_greatest`, `channels_greatest` | `topo/src/cover.rs:644`, `:1954` | a window's allowances read on the greater sphere | **survive** |
+  | `one_sphere_least` | `topo/src/clearance.rs:5193` | a turn of the chart moves a point by the lesser radius | **survives** |
+  | `outset_unscaled` | `topo/src/clearance.rs:6922` | the window's outset without its `M/m` | **survives** |
+  | `no_pole_slivers` | `topo/src/injective.rs:7145` | a spheroid gets none of the sphere's slivers at a pole | **survives** |
+  | `turn_no_slack` | `geom-brep/src/edge_wedge.rs:1564` | the turning bound without the band's slack | **survives** |
+  | `divisor_no_squash` | `geom-brep/src/curve_face/composite/walk.rs:974` | the metre divisor without `max(1, a/c)` | **survives** |
+  | `hessian_first_term` | `geom-brep/src/implicit.rs:608` | the Hessian form's first term altered | **survives** |
+  | `arms_both_max` | `geom-brep/src/curvature_arm.rs:158` | both arms the run's greatest | **survives** |
+  | `coax_lever_greatest` | `geom-brep/src/pcurve_cache.rs:9211` | the author's own uncaught one, run again | **survives** |
+  | `ball_greatest`, `outer_squared`, `roll_no_second_order` | `carrier.rs` | the three other terms of `off_spheroid` | caught, `a_spheroids_distance_bound_is_under_its_distance` |
+  | `arm_greater`, `minrad_least` | `curvature_arm.rs:90`, `implicit.rs:533` | the curvature at a parallel | caught, `a_spheroids_bends_are_its_charts` |
+  | `sine_equatorial`, `chart_distance_zero` | `pcurve_cache.rs:9220`, `:16137` | the chart's sine, the chart's distance | caught, `a_parallels_image_is_certified_on_its_own_spheroid` |
+  | `arm_along_greatest` | `topo/src/chart_region.rs:3455` | the arm along the meridian | caught, `a_spheroids_arms_are_its_charts_least_speeds` |
+
+  I proved a fault only for `roll_least` (the oracle). The first four
+  are wrong on their face (under the first, a point a metre off a
+  spheroid reads as on its surface), and the body rows still pass, so no row asks a spheroid's
+  containment, normal, contact gradient or crest a question whose answer
+  depends on the spheroid. Some of the rest may be equivalent or on the
+  safe side (`turn_no_slack`, `arms_both_max`, `outset_unscaled`); I did
+  not settle which. The mesh crate's rows and the two symbolic rows were
+  not in the 93.
+- **Why MAJOR**: the PR's claim is that every reader reads a spheroid,
+  and its evidence is these rows. For the readers in `topo` the rows
+  hold that a sound body passes and hold almost nothing about what each
+  reader answers; claim 10 is broken for two thirds of what I tried.
 
 ## MINOR
 
@@ -134,28 +198,7 @@ refuses (below).
   past the distance, shapes to 100:1 and 1:100, sizes 1e-3 to 1e5) and is
   pinned by no test of the PR.
 
-### m3. Rows that name a mutant and cannot go red on it; and no row holds that the map onto the sphere is a contraction — DEMONSTRATED (mine), author-reported (two)
-
-- `crates/topo/src/spheroid_region.rs:445-447`
-  (`a_placed_point_is_mapped_with_its_query`) and `:393-396`
-  (`beside_a_section_no_point_reads_the_wrong_side`): the PR's body now
-  says that each names a mutant it does not fail on. I did not re-run
-  those two mutants. They are still in the head as written, so the
-  rows' docs are untrue at the frozen head.
-- `crates/geom-brep/src/implicit.rs:1905-1908`: the row's doc names "the
-  outer bound with its factor σ" among mutants "each past the distance".
-  It is not past the distance (the PR's body says so too): the doc is
-  untrue at the head. With `σ²` in place of `σ` it is past it, and the
-  row catches that (`outer_squared`).
-- **Mine**: `expand` (`spheroid_region.rs:48` and
-  `geom/src/surfaces/spheroid.rs:266`: the face mapped onto the sphere of
-  the **greater** radius, an expansion by up to `M/m`) survives all 93
-  rows. The module's whole stated reason is that "the map is a
-  contraction, so no margin read on the image is more than the body's
-  own". Nothing fails when it is not one.
-- MUTANT_SUMMARY
-
-### m4. Claim 9 does not hold to the bit: a sphere's `SpherePolarRate` margin is re-associated — BY-INSPECTION
+### m3. Claim 9 does not hold to the bit: a sphere's `SpherePolarRate` margin is re-associated — BY-INSPECTION
 
 `crates/geom-brep/src/pcurve_cache.rs:14963`. The base reads
 `T::zero() - b_r.dot(d_hat) * aa / radius.get()`, which is
@@ -174,7 +217,7 @@ the PR routes through `PoledChart` I read as the same expression
 `farthest_at` through `own_size`, `carrier_floor`'s `.or_else(round)`
 which a kind with forms never reaches).
 
-### m5. Nothing in the PR draws a spheroid past 10:1, and the far row is 60 m at the fine ε — BY-INSPECTION, with the runs above
+### m4. Nothing in the PR draws a spheroid past 10:1, and the far row is 60 m at the fine ε — BY-INSPECTION, with the runs above
 
 - `…revolves_to_a_spheroid.rs:105-106` (10:1, the whole only), `:337`
   (the embedding, to 10:1), `spheroid_region.rs:265` (`RADII`, 10:1),
@@ -245,7 +288,7 @@ which a kind with forms never reaches).
 
 | # | Claim | State | What I did |
 |---|---|---|---|
-| 1 | no unsound spheroid body passes | **held** for an edge off its face and a flipped sense; **not settled** for walls or shells that meet | Ran: 3168 bodies (11 shapes 1:100 to 100:1 and the sphere, six kinds of body, the radii moved ±1.5 to ±100 ε together, singly, and the centre shifted), all refused, at ε 1e-9; 70 flipped faces refused at each of 1e-9 and 1e-6, and 57 at 1.37e-12 (the other 13 not built); 1584 single edges at each ε, the accepted ones within 0.90 ε, 0.64 ε and 0.90 ε by oracle. Walls that meet: built none (below) |
+| 1 | no unsound spheroid body passes | **held** for an edge off its face and a flipped sense; **not settled** for walls or shells that meet | Ran: 3168 bodies (11 shapes 1:100 to 100:1 and the sphere, six kinds of body, the radii moved ±1.5 to ±100 ε together, singly, and the centre shifted), all refused, at ε 1e-9; 70 flipped faces refused at each of 1e-9 and 1e-6, and 57 at 1.37e-12 (the other 13 not built); 1584 single edges at ε 1e-9 and 1.37e-12 and 954 at 1e-6, the accepted ones within 0.90 ε, 0.64 ε and 0.90 ε of the spheroid by oracle. Walls that meet: built none (below) |
 | 2 | sound ones pass at each scalar and ε | **broken** by M1 (embedding) and m1 (finest ε); **held** otherwise | Ran: `f64` 540 bodies (36 radii pairs to 100:1, sizes 1e-3 to 500, five shapes, three turns): 540 pass at 1e-9, 520 at 1e-6 (N5), 442 at 1.37e-12 (m1). 985, 990 and 60 m off: 315 of 315 at 1e-9 and 1e-6. `Interval`, `Dual64`: 80 of 80 each at 1e-9 and 1e-6. Tilted and embedded: 80 of 80 at 1e-9 and 1e-6; at 1.37e-12, of 67 built, 60 pass tilted and 66 are embedded. `Sym`: not run |
 | 3 | the shrink is a contraction, edges go to circles at the same parameter, sides kept | **held** | Derived by hand (conjugate semi-diameters of a circle; the normal by the inverse transpose). Ran N2: 0 wrong sides of 23 744, room lost `M/m` |
 | 4 | the distance is bounded on both sides | **held** (it is a bound from below, and never past zero on the surface; "both sides" is both sides of the surface) | Own oracle (mpmath, Eberly's root, checked against brute force): 12 940 points and 750 boxes through the Rust `off_spheroid` at `f64` and `Interval`, 0 past the distance beyond 2.3e-16 of the scale (the probe's assertion trips on 110 rows, each a point of the axis or the equator's plane where the bound **is** the distance and the oracle's figure was rounded down one place). Tightness in N1 |
@@ -253,8 +296,8 @@ which a kind with forms never reaches).
 | 6 | the chart's margins, seam, pole, whole turn | **held as far as run**; read for the rest | Ran the sound bodies (full turns, 4 rad, zones at the pole). Read `PoledChart`, `certified_arms`, `ChartChannels`. Did not probe a turn within ε of whole |
 | 7 | `unprojected` refuses all and only aslant edges | **held** | Ran 891 parallels and meridians at each of three ε (at 1e-9 only N3's near-pole rows refuse; at 1.37e-12 also the kernel-limit rows of m1) and 308 leaning sections at each: 79, 137 and 23 are read, each leaning no more than 1.0 ε off a parallel or a meridian, and each that leans more is refused |
 | 8 | census and clearance, spheroid × other kind | **partly held**: M1 | Ran spheroid × plane, × cone, × itself through the embedded rows. Kind-reader sweep by a script of my own shape (sphere-only `matches!`/`if let` with no spheroid nearby): 73 hits, the production ones sampled, one stale roster (S5) |
-| 9 | no other kind's answer moved bit for bit | **broken to a rounding**, m4 | Read only; no base build |
-| 10 | the tests can go red | **broken** in part: m2, m3 | 24 mutants of my own against the 93 rows; the two removed files' rows that still apply (the tables, the offset) are held in `a_spheroid_is_read_or_refused_as_unbuilt.rs` |
+| 9 | no other kind's answer moved bit for bit | **broken to a rounding**, m3 | Read only; no base build |
+| 10 | the tests can go red | **broken**: M2, m2 | 24 mutants of my own against the 93 rows, 8 caught and 16 not; the two removed files' rows that still apply (the tables, the offset) are held in `a_spheroid_is_read_or_refused_as_unbuilt.rs` |
 | 11 | cost beside the sphere's twin | **held** for tier 3; the embedding of a bowl is 10 to 30 × (M1) | Tier 3 on ten bodies a shape, wall time on a loaded box: `f64` 0.95 to 2.0 ×, `Interval` 1.2 to 1.6 ×, `Dual64` 1.3 to 1.8 × the sphere's. `Sym` not run |
 
 ## Spec deviations
@@ -276,7 +319,7 @@ Not reported:
   and is called at `:252` with 0.4: a dome whose rims are not on its
   restated face. That row reads only the surface, so it is sound as a
   test; the sentence overstates.
-- **The far row at the fine ε** (m5).
+- **The far row at the fine ε** (m4).
 
 ## Rubric
 
@@ -286,18 +329,18 @@ Not reported:
    10:1, and nothing past 10:1 pinned.
 3. **Idiom and structure — 4/5.** One home for the distance bound, one
    chart for both poled kinds; a few twice-spelled facts (S1–S4).
-4. **Test quality — 2/5.** Three rows' docs name mutants they do not
-   catch, the contraction and the rolling radius are unpinned, and the
-   room lost is hidden behind an allowance a hundred times too wide.
+4. **Test quality — 2/5.** Sixteen of 24 mutants pass, three rows' docs
+   name mutants they do not catch, and the room lost is hidden behind an
+   allowance a hundred times too wide.
 5. **Honesty of docs and comments — 4/5.** The PR's body is unusually
    candid (it reports its own uncaught mutants). The code's docs lag it:
-   m3's three docs, S5, S6.
+   M2's three docs, S5, S6.
 
 ## Style
 
 Questions exercised: **Q1** (prose grep of the lane's two patterns over
 the added lines: no hit; data search for twice-written radii: S1–S4),
-**Q2** (S7, S8, S13), **Q3** (m2, m3, S9–S11), **Q4** (S5, S6, S14),
+**Q2** (S7, S8, S13), **Q3** (m2, M2, S9–S11), **Q4** (S5, S6, S14),
 **Q5** (S12, S15, S16), **Q6** (S17–S20), **Q7** (S21–S25), **Q8** (S26, S27;
 I read `spheroid_region.rs`, `carrier.rs`' spheroid half, `implicit.rs`'
 spheroid arms and `pcurve_cache.rs`' poled arms whole, the rest by hunk).
@@ -448,7 +491,7 @@ Ran (all on the frozen head, in `target-m8`):
   `sound_f64_far`, `sound_interval`, `sound_dual`,
   `sound_tilted_and_embedded`, `unsound_flipped_sense` at the three ε;
   `unsound_edges_off_the_surface`, `cost`, `sound_bowls`,
-  `unsound_drawn_bowl` at 1e-9.
+  `sound_bowls_by_wall`, `unsound_drawn_bowl` at 1e-9.
 - `spheroid_region::tests::review_m8_room_lost` (`topo`, in the module).
 - The 93 rows named `spheroid` or in
   `an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid` in the
@@ -464,9 +507,10 @@ Cut short or not run:
   file and are not evidence). Drawing the crossing in the profile
   (`unsound_drawn_bowl`) is refused by the profile door from 20 ε short
   of touching to 1e5 ε through (`MeetingUnread`, `MeetingUndecided`,
-  `TangentialContact`, `NonSimple`), on the one shape that finished,
-  (1, 1.5) full; the one body it built, walls 1000 ε apart at the
-  nearest, passes tier 3 and is not called embedded. A cavity breaking
+  `TangentialContact`, `NonSimple`), on (1, 1.5), (1.5, 1), (1, 1) and
+  (1, 10), full and 1 rad where they ran; the bodies it built, walls
+  1000 ε apart at the nearest, pass tier 3, and the embedding refuses
+  all of them but the sphere-walled wedge (`BandGap`, or its budget). A cavity breaking
   out, shells touching on the axis, a folded wedge and a zone with its
   rims exchanged: not built.
 - **The base** was never built: claim 9 is read, not run.
