@@ -2031,7 +2031,7 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F38** (added by ONECOPY's held-points unit) `held_on_carrier` —
-  `topo/src/held.rs` `Held::check`: in debug builds, the premise of a
+  `topo/src/held.rs` `Held::read`, for `Held::check`: in debug builds, the premise of a
   point its caller holds on a face's carrier, the point's implicit
   residual against the carrier placing it within the zero band (a point
   margin reads `Zero`; an enclosure, whose width at `Interval` grows with
@@ -2044,6 +2044,10 @@ Flagged, NOT fixed here (dispositions):
   panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
+  `Held::is_off` asks the same reading of a point another decision settled
+  on a curved face's carrier (PR 10706), in every build and before the check:
+  definitely off answers `OffCarrier`, which its callers refuse on, and zero
+  or in band changes nothing, so it finds a defect and decides nothing.
   Logged, the K counts would turn on whether debug assertions are on.
   Deciding the premise in every build moves outcomes, and is
   `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
@@ -3898,3 +3902,18 @@ Notes (verified honest, kept for the design conversation):
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
   `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+
+- **F96** (added by SECTARMS's glued-face unit)
+  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
+  from the face it is glued on. The glue's record has put the corner there
+  (C4), so the reading decides nothing. It is taken for its margin, which
+  the corner's row quotes (`[coincidence.door]`), with whether the symbolic
+  tier proved it zero. Its sign, or that it did not decide, stays inside
+  the door. Nothing is picked by it, so it states no kind.
+  - Logged, an offset in band would leave an escalation on a node that was
+    never in doubt, and refining could not answer it: the corner may stand
+    its own face's error off the partner.
+
+  **Carried as `k_stats::quote(.., "F96")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.

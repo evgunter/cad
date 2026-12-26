@@ -2,11 +2,12 @@
 id: measure-what-an-exact-nurbs-wall-of-revolution-does-today
 kind: unit
 title: Measure, on hosted CI, what a body with an exact rational NURBS wall of revolution does today at import and rest, measure, mesh, export and the boolean
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: an-ovoid-cannot-be-authored
+branch: splinewall/ovoid-probe
 ---
 
 
