@@ -398,7 +398,7 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
-    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// A block's index ([`crate::LoopEntry::Each`]): the count of
     /// copies it draws, read as the index it repeats over.
     Index,
 }
@@ -4932,11 +4932,13 @@ mod bits {
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
-                ]),
+                ])
+                .into(),
                 LoopProgram::Circle {
                     centre: [zero(), zero()],
                     radius: zero(),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

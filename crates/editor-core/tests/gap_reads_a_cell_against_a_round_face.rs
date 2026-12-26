@@ -23,9 +23,9 @@ use editor_core::mc::{McConfig, monte_carlo};
 use editor_core::stackup::{SensitivityOutcome, sensitivities};
 use editor_core::{
     AssertionRelation, CapEnd, Dimension, Distribution, DocEdit, EntityKind, Formula, Frame,
-    FreeVar, GeomPred, LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, RoleSeg, Selector, SitedRef, SurfaceKindSet, UnitSym, ValuePayload, VarDecl,
-    VarName, select_where,
+    FreeVar, GeomPred, LoopEntry, LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, RoleSeg, Selector, SitedRef, SurfaceKindSet, UnitSym,
+    ValuePayload, VarDecl, VarName, select_where,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Tol, Turns};
@@ -87,11 +87,7 @@ fn poly(pts: &[(f64, f64)]) -> LoopProgram<Formula> {
     LoopProgram::polygon(pts.to_vec()).expect("finite corners")
 }
 
-fn extrude(
-    doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
-    h: f64,
-) -> (ProfileDoc, RecipeNodeId) {
+fn extrude(doc: ProfileDoc, loops: Vec<LoopEntry<Formula>>, h: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -131,7 +127,7 @@ fn face_of(doc: &ProfileDoc, placed: RecipeNodeId, kind: geom::SurfaceKind) -> S
 fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
     let (doc, b) = extrude(
         doc,
-        vec![poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])],
+        vec![poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).into()],
         1.0,
     );
     let (doc, pb) = in_world(doc, b, &Frame::translation(corner));
@@ -209,11 +205,11 @@ fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRe
     };
     let loops = if bore {
         vec![
-            poly(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]),
-            circle,
+            poly(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]).into(),
+            circle.into(),
         ]
     } else {
-        vec![circle]
+        vec![circle.into()]
     };
     let (doc, c) = extrude(doc, loops, 2.0);
     let (doc, pc) = in_world(doc, c, &posed());
@@ -432,7 +428,7 @@ fn the_dual_pass_reads_the_radius_where_a_cell_meets_the_axis() {
             centre: [len(0.0), len(0.0)],
             radius: Formula::named(VarName::from_static("r"), Dimension::Length),
         };
-        let (doc, c) = extrude(doc, vec![circle], 2.0);
+        let (doc, c) = extrude(doc, vec![circle.into()], 2.0);
         let (doc, pc) = in_world(doc, c, &frame);
         let wall = face_of(&doc, pc, geom::SurfaceKind::Cylinder);
         let (doc, edge, foot) = cube_at(doc, corner);

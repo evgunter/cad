@@ -95,7 +95,7 @@ fn an_acts_trial_and_its_press_mint_alike() {
         node: profile,
         ids: vec![vec![None]],
         base,
-        loops: vec![common::rectangle_at([0.0, 0.0], 0.05, 0.03)],
+        loops: vec![common::rectangle_at([0.0, 0.0], 0.05, 0.03).into()],
     };
     say("steps", tried_then_pressed(&mut session, &steps));
 
