@@ -115,7 +115,8 @@ against the angle between its two faces has none: over its extent `L` two
 planes `θ` apart part by `L·sin θ`, which is read against the band. So one is
 refused up to about `Kε/sin θ` long, `K` the band's ratio: ten bands long
 between two faces at a right angle, where a corner's arm refuses a line too, and
-a thousand between two at 0.01 rad, where it does not.
+a thousand between two at 0.01 rad, where it does not
+([row](../../../../work/splitdoor/a-corner-at-a-short-spline-edge-between-nearly-level-faces-refuses.md)).
 
 - *A corner's sectors and the fate cut* refuse it (`EdgeDirectionUnread`), in
   the Boolean and the splitter.
