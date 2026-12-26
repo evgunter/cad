@@ -1050,7 +1050,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     let landed = super::records::landings(
         &cells,
         &lineage,
-        (&[body], None),
+        (&[body], &[]),
         &mut super::records::Confirms::new(1),
         band,
         T::region_lane(),

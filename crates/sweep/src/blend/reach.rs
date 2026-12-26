@@ -4814,6 +4814,52 @@ fn off_replaced_in_sheet<T: Bounds>(
         .reduce(|m, g| m.max(g))
 }
 
+/// **What touched the strip of a support that the concave band of `crease`
+/// covers is in the material the band adds**: `touch` is such a touch, and the
+/// other solid of it overlaps the band's for certain, noted in `neighbours`.
+/// A touch of one solid with itself says nothing here.
+pub(crate) fn covered<T: Real>(
+    body: &Body<T>,
+    crease: EdgeKey,
+    touch: topo::Contact,
+    neighbours: &mut Vec<Neighbour>,
+) {
+    let solid_of = |cell| topo::census_cell_solid(body, cell);
+    let own = solid_of(topo::Cell::Edge(crease));
+    let other = |cell: &topo::Cell| solid_of(*cell).filter(|s| Some(*s) != own);
+    let cells = touch.cells();
+    let Some((cell, solid)) = cells.iter().find_map(|c| Some((*c, other(c)?))) else {
+        return;
+    };
+    let face = match cell {
+        topo::Cell::Face(face) => Some(face),
+        topo::Cell::Edge(edge) => Some(topo::edge_faces(body, edge)[0]),
+        topo::Cell::Vertex(vertex) => body
+            .faces_of_vertex(vertex)
+            .and_then(|faces| faces.first().copied()),
+    };
+    let Some(face) = face else { return };
+    let sure = Neighbour {
+        band: Meet::Edge(crease),
+        solid,
+        face,
+        overlaps: true,
+    };
+    let of_own = |n: &&mut Neighbour| match n.band {
+        Meet::Edge(e) => solid_of(topo::Cell::Edge(e)) == own,
+        Meet::Contact(_) => false,
+    };
+    match neighbours
+        .iter_mut()
+        .filter(|n| n.solid == solid)
+        .find(of_own)
+    {
+        Some(held) if held.overlaps => {}
+        Some(held) => *held = sure,
+        None => neighbours.push(sure),
+    }
+}
+
 /// **What a face of another piece does to a reach that adds material**:
 /// `None` where what the request leaves of it is certified clear of the
 /// reach or touches it at most, `Some(true)` where a point of its solid is

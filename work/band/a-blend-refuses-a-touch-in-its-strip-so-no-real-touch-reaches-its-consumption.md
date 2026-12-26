@@ -2,10 +2,12 @@
 id: a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption
 kind: issue
 title: A blend refuses a touch inside its strip, so no real touch reaches the carry's consumption of a support face or a carved span
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-26
 priority: P3
 cost: M
+branch: bypiece/blend-rest-within-fill
 ---
 
 ## What
@@ -41,3 +43,13 @@ and add a row per blend consumption arm with a real touch (one is
 sketched in each bullet above).
 
 - 2026-11-02 — moved from BANDRULE to BAND by `git mv` when BANDRULE merged into BAND, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and BANDRULE had fallen far under it).
+
+## Built (BYPIECE, 2026-12-26)
+
+A blend's clearance reads its own solid only since PR 11151, so another solid's
+touch in the strip reaches the carry. The strip, and the span of a side edge
+that the carve cuts off, are named removed
+(`crates/sweep/src/blend/strips.rs`), so the touch is used up there. The three
+poses above are pinned in `crates/sweep/tests/blend_carries_records.rs`,
+`a_touch_on_what_a_blend_removes_goes_with_it`. A solid's touch with itself in
+the strip still refuses `FaceClearance`.

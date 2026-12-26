@@ -43,7 +43,7 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{Convexity, EdgeCurveSpec};
 use geom_core::UnitVec3;
 use geom_core::k_stats::TestSite;
 use geom_core::scalar_map::resting_on;
@@ -63,8 +63,8 @@ use crate::blend::surgery::{
     split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{
-    BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
-    classify_reported,
+    BlendDecision, BlendError, BlendSite, ClassifiedMargin, Link, UnbuiltEnd,
+    carrier_frame_refused, classify_reported,
 };
 
 /// **What a round section is placed about**: a point of the band's
@@ -1328,12 +1328,12 @@ pub(in crate::blend) struct CutRims {
 pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     end: &EndCut<T>,
-    crease: EdgeKey,
-    (face_a, face_b): (FaceKey, FaceKey),
+    link: &Link<T>,
     rec: &mut BlendNaming,
     tol: Tol,
 ) -> Result<(CutRims, DescribedEdge<T>), BlendError> {
     let v = end.vertex;
+    let (crease, face_a, face_b) = (link.edge(), link.face_a, link.face_b);
     // Live, not planned: an earlier carve on the same end face may have
     // split the rim this end shares with it.
     let (rim_a, rim_b, face) = end_rims(body, v, crease, face_a, face_b)?;
@@ -1369,6 +1369,12 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("end cut-off mef", e))?;
     rec.arcs.push((created.edge, v, crease));
+    // Past a convex edge's end the cut takes the corner off the end face, and
+    // past a concave one's it gives the face what lies between its two rims.
+    match link.convexity {
+        Convexity::Convex => rec.strip(body, &created, (crease, link.convexity)),
+        Convexity::Concave => rec.grown.push(end.face),
+    }
     Ok((
         CutRims { a, b },
         (

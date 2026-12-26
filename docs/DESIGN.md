@@ -1008,9 +1008,6 @@ tier 3 kept takes the bundle, never the bare body.
   operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
   decides its pieces' overlaps again
   (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
-  a blend refuses where another piece rests on the blended one within its
-  fill
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
   a draft refuses where the material it adds overlaps another piece
   (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
   and nothing quiets an overlap of added material

@@ -188,8 +188,8 @@ fn a_recorded_edge_the_blend_ends_on_keeps_its_record() {
 /// refused before any carry**: the second block's top edges end at its
 /// corner on the first block's edge, so the first block's face lies in
 /// the strip the blend would carve, and the blend refuses that touch
-/// itself (`FaceClearance`), never as a carry
-/// (`work/band/a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption.md`).
+/// itself (`FaceClearance`), never as a carry. The two blocks are one solid
+/// here, so the blend's clearance of its own solid reads the touch.
 /// Red where such a blend builds and drops the record, or refuses it as
 /// a `ContactCarry`.
 #[test]

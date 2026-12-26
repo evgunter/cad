@@ -91,9 +91,11 @@ pub struct Division {
     /// face.
     pub minted: Vec<Cell>,
     /// The cells of the division the op removed (a boolean's discarded
-    /// fragments), in the keys of the body the carry reads them in
-    /// ([`crate::ContactRecords::carried_through_removing`]). That body
-    /// is not the result (the boolean's is its operand clones), so these
+    /// fragments, the strips a blend's bands take or cover), in the keys of the
+    /// bodies the carry reads them in
+    /// ([`crate::ContactRecords::carried_through_removing`]): one for a boolean,
+    /// and one for each of a blend's carves. No such body
+    /// is the result (the boolean's is its operand clones), so these
     /// keys share no arena with `pieces` and `minted`, and no key check
     /// between them means anything: a removed member is a part of the
     /// cell no piece holds by the op's statement, not by key.
@@ -280,9 +282,9 @@ impl Lineage {
 
     /// The lineage of an op that states its fates in the result's own cells,
     /// past its merges and joins, `grown` the cells that those took others
-    /// into.
+    /// into, and the faces that the op gave more to.
     #[must_use]
-    pub(crate) fn with_grown(mut self, grown: impl IntoIterator<Item = Cell>) -> Self {
+    pub fn with_grown(mut self, grown: impl IntoIterator<Item = Cell>) -> Self {
         self.grown.extend(grown);
         self
     }
@@ -349,11 +351,12 @@ impl Lineage {
         self.glues
     }
 
-    /// The faces the op's merges took others into: each grew past the face
-    /// it was. An edge a join grew needs no such list, since an edge that
+    /// The faces the op's merges took others into, and those it says grew
+    /// ([`Self::with_grown`]): each reaches past the face it was. An edge a join grew needs no such list, since an edge that
     /// took in part of what the op made bounds a face the op made.
     pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
-        self.merged.values().map(|&by| self.joined(by))
+        let merged = self.merged.values().map(|&by| self.joined(by));
+        merged.chain(self.grown.iter().copied())
     }
 
     /// `cell`'s fate: its row, else held by itself.

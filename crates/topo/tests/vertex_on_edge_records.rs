@@ -1134,11 +1134,11 @@ fn removed_member_read(
         0,
         &lineage,
         &body,
-        &body,
+        &[(&body, vec![rf])],
         geom_core::Band::linear(tol).unwrap(),
         region,
     )
-    .map(|c| c.cell_pairs().count())
+    .map(|(c, _)| c.cell_pairs().count())
 }
 
 /// **A removed member consumes a record only where the touch is found
@@ -1175,4 +1175,156 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
         ),
         "an unread removed member refuses"
     );
+}
+
+/// **What an op removed settles a touch that a kept piece leaves unread, and
+/// the piece is handed back to be read.** P's bottom and Q's top meet along a
+/// line, so whether they share an area does not decide. The record of them,
+/// P's bottom kept as a piece of itself beside a removed member: over Q's top
+/// the member holds the touch, nothing lands, and the two faces are answered as
+/// unread. Away from it the kept pair refuses. Red where the kept pair refuses
+/// before the member is asked, and where what it left unread is not said.
+#[test]
+fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
+    let tol = Tol::witness();
+    let brick = |x, z| common::brick(x, (0.0, 1.0), z, tol);
+    for (r_x, settled) in [((1.2, 1.8), true), ((6.0, 7.0), false)] {
+        let mut body: Body<f64> = brick((0.0, 1.0), (0.0, 1.0));
+        topo::graft_disjoint_all_keyed(&mut body, &brick((1.0, 2.0), (-1.0, 0.0))).unwrap();
+        let (x, y) = (z0_face(&body, 0.0, false), z0_face(&body, 2.0, true));
+        let r = brick(r_x, (0.0, 1.0));
+        let Cell::Face(r_face) = z0_face(&r, r_x.0, false) else {
+            unreachable!("z0_face finds a face")
+        };
+        let keys = topo::graft_disjoint_all_keyed(&mut body, &r).unwrap();
+        let removed = Cell::Face(keys.face(r_face).expect("R's face grafted"));
+        let fate = topo::Fate::Divided(topo::Division {
+            pieces: vec![x],
+            minted: vec![],
+            removed: vec![removed],
+        });
+        let got = common::records(&body, [(x, y)]).carried_through_removing(
+            0,
+            &topo::Lineage::new().with(x, fate).unwrap(),
+            &body,
+            &[(&body, vec![removed])],
+            geom_core::Band::linear(tol).unwrap(),
+            Some(topo::RegionLane::certified()),
+        );
+        if settled {
+            let (records, unread) = got.expect("the member settles it");
+            assert!(records.is_empty(), "nothing lands");
+            assert_eq!(unread, topo::Contact::new(&body, x, y).unwrap().cells());
+        } else {
+            let unread = Err(topo::CarryRefusal::Unread {
+                record: 0,
+                cells: topo::Contact::new(&body, x, y).unwrap().cells(),
+            });
+            assert_eq!(got.map(|(c, _)| c.len()), unread, "nothing settles it");
+        }
+    }
+}
+
+/// **Two corners that an op minted, one on the bound of each of two faces that
+/// rest on each other, are held by that rest.** Q stands on P, flush. Each of
+/// the two faces is divided, by a hand lineage, into itself and a corner minted
+/// in it: the corners at one point of the rest's bound, and the record lands on
+/// the two faces alone. The corners of two other bricks at one point elsewhere,
+/// which no rest holds: the carry refuses the meeting, which nothing backs. Red
+/// where two minted corners are never held, and where any rest holds them.
+#[test]
+fn two_minted_corners_are_held_by_a_rest_that_they_bound() {
+    let tol = Tol::witness();
+    let unit = (0.0, 1.0);
+    let mut body: Body<f64> = common::brick(unit, unit, (-1.0, 0.0), tol);
+    for (x, y, z) in [
+        (unit, unit, unit),
+        ((4.0, 5.0), unit, unit),
+        ((5.0, 6.0), (1.0, 2.0), (1.0, 2.0)),
+    ] {
+        let more = common::brick(x, y, z, tol);
+        topo::graft_disjoint_all_keyed(&mut body, &more).unwrap();
+    }
+    let (top, rest) = (z0_face(&body, 0.5, true), z0_face(&body, 0.5, false));
+    // The two corners at `p`, one of each of the two bricks there.
+    let corners = |p: [f64; 3]| {
+        let at = |v: &topo::Vertex| {
+            let q = body.get_point(v.point).expect("a stored point");
+            [q.x, q.y, q.z] == p
+        };
+        let there = body.vertices().filter(|(_, v)| at(v));
+        let there: Vec<Cell> = there.map(|(v, _)| Cell::Vertex(v)).collect();
+        <[Cell; 2]>::try_from(there).expect("two corners")
+    };
+    let carried = |[a, b]: [Cell; 2]| {
+        let into = |face, corner| {
+            topo::Fate::Divided(topo::Division {
+                pieces: vec![face],
+                minted: vec![corner],
+                removed: vec![],
+            })
+        };
+        let lineage = topo::Lineage::new().with(top, into(top, a)).unwrap();
+        let lineage = lineage.with(rest, into(rest, b)).unwrap();
+        let one = common::records(&body, [(top, rest)]);
+        let band = geom_core::Band::linear(tol).unwrap();
+        let certified = Some(topo::RegionLane::certified());
+        let carried = one.carried_through(0, &lineage, &body, band, certified);
+        carried.map(|c| {
+            c.rows()
+                .iter()
+                .map(|r| r.record.cells())
+                .collect::<Vec<_>>()
+        })
+    };
+    let faces = topo::Contact::new(&body, top, rest).unwrap().cells();
+    assert_eq!(carried(corners([1.0, 1.0, 0.0])), Ok(vec![faces]));
+    let elsewhere = carried(corners([5.0, 1.0, 1.0]));
+    assert!(
+        matches!(
+            elsewhere,
+            Err(topo::CarryRefusal::MintedMeeting { record: 0, .. })
+        ),
+        "a meeting that no rest holds: {elsewhere:?}"
+    );
+}
+
+/// **A cell minted on the bound of a resting piece takes no record beside the
+/// piece's own.** Q rests on P's top, z = 0, over P's edge at x = 1. P's top is
+/// divided, by a hand lineage, with that edge as the cell minted in it. Where
+/// the piece is P's top itself, whose rest on Q the edge bounds, the record
+/// lands on the two faces alone. Where the piece is an edge that Q does not
+/// reach, the minted edge holds what is left of the touch, and takes the
+/// record. Red where the minted edge takes a second record of one rest, and
+/// where a minted cell never takes one.
+#[test]
+fn a_cell_minted_on_a_resting_pieces_bound_takes_no_record_of_its_own() {
+    let tol = Tol::witness();
+    let mut body: Body<f64> = common::brick((0.0, 1.0), (0.0, 1.0), (-1.0, 0.0), tol);
+    let q: Body<f64> = common::brick((0.5, 1.5), (0.2, 0.8), (0.0, 1.0), tol);
+    topo::graft_disjoint_all_keyed(&mut body, &q).unwrap();
+    let top = z0_face(&body, 0.5, true);
+    let rest = z0_face(&body, 1.0, false);
+    let bound = Cell::Edge(edge_between(&body, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]));
+    let far = Cell::Edge(edge_between(&body, [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+    let one = common::records(&body, [(top, rest)]);
+    let landed = |piece: Cell| {
+        let fate = topo::Fate::Divided(topo::Division {
+            pieces: vec![piece],
+            minted: vec![bound],
+            removed: vec![],
+        });
+        let lineage = topo::Lineage::new().with(top, fate).unwrap();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let certified = Some(topo::RegionLane::certified());
+        let carried = one
+            .carried_through(0, &lineage, &body, band, certified)
+            .expect("the record lands");
+        let rows = carried.rows().iter();
+        rows.map(|r| r.record.cells()).collect::<Vec<_>>()
+    };
+    let faces = topo::Contact::new(&body, top, rest).unwrap().cells();
+    let line = topo::Contact::new(&body, bound, rest).unwrap().cells();
+    assert_eq!(landed(top), [faces], "the piece's rest holds its bound");
+    assert_eq!(landed(far), [line], "no piece rests: the minted edge does");
 }
