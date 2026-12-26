@@ -340,9 +340,9 @@ pub use nary::{
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, OperandKeys, PairTaken, Placed,
-    PlacedBooleanError, SettleError, Settler, boolean_op_with, boolean_placed, intersect, subtract,
-    union,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, KilledSplits,
+    OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError, Settler,
+    boolean_op_with, boolean_placed, intersect, subtract, union,
 };
 #[cfg(feature = "sweep-testing")]
 pub use ops::{
@@ -1483,14 +1483,23 @@ pub struct EdgePieceClass {
     /// The vertex, in that operand's CLONE keys (as
     /// [`BooleanNaming::reduction_contacts`]).
     pub vertex: VertexKey,
-    /// The operand edge the piece lies on, in the operand's own keys:
-    /// the reduction's splits read back to the edge they divided.
-    pub edge: EdgeKey,
+    /// The operand edge the piece lies on: the reduction's splits read
+    /// back to the edge they divided ([`Self::edge`]).
+    edge: EdgeKey,
     /// Whether the piece starts at `vertex` as the edge is stored, so it
     /// lies after the vertex along the edge; `false` where it ends there.
     pub starts: bool,
     /// The piece's side of the other operand's boundary.
     pub class: SideCode,
+}
+
+impl EdgePieceClass {
+    /// What the edge the piece lies on is of its operand, as `naming`, the
+    /// boolean's own, reads it ([`BooleanNaming::operand_edge`]).
+    #[must_use]
+    pub fn edge<'n>(&self, naming: &'n BooleanNaming) -> OperandEdge<'n> {
+        naming.operand_edge(self.operand, self.edge)
+    }
 }
 
 /// **Two operand edges that run along one line from a point they share**: a

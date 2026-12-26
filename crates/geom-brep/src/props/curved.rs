@@ -2017,7 +2017,7 @@ fn cylinder_anchor_foot<T: Real>(
 /// is not carried, since its axis origin may stand far from the face and
 /// would round at that distance
 /// (`[geom-brep.face-anchored.shape]`). The same reading a plane's record
-/// takes ([`super::planar_face_at_offset`]).
+/// takes ([`super::planar_face_about`]).
 fn cylinder_face_about<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
