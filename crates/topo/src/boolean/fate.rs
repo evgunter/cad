@@ -1024,6 +1024,28 @@ impl Unplaced {
     }
 }
 
+/// What a held point that reads definitely off its face's surface is, in
+/// [`trim_at`].
+const HELD_OFF_CARRIER: &str =
+    "a fate cut holds a point on a face's surface that reads definitely off it";
+
+/// The trim's word on a point a fate cut holds on a face's surface, `None`
+/// where the trim has none.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] on `OffCarrier`: the point is
+/// off the whole surface and not only the face, against what settled it
+/// there, so it is not outside the face but a defect.
+fn trim_at(at: super::CurvedPlacement) -> Result<Option<super::FaceContainment>, BooleanError> {
+    match at {
+        super::CurvedPlacement::Trim(at) => Ok(at),
+        super::CurvedPlacement::OffCarrier => Err(BooleanError::ClassificationInvariant {
+            what: HELD_OFF_CARRIER,
+        }),
+    }
+}
+
 /// Where `p` lies among the faces divided from `root`: inside one, at
 /// vertices of their loops, or on edges of them.
 fn lies<T: geom_brep::ScalarLanes>(
@@ -1040,19 +1062,12 @@ fn lies<T: geom_brep::ScalarLanes>(
     let (mut inside, mut corners, mut on_edge) = (Vec::new(), Vec::new(), Vec::new());
     for f in pieces(body, root, divisions) {
         // A vertex of the other operand, on the face to within its contact.
-        let end = crate::held::Held::in_band(p);
-        let at = match crate::contain::placement_on_carrier(body, f, end, band)
-            .map_err(unplaced)?
-            .0
-        {
-            // OffCarrier → Out.
-            super::CurvedPlacement::OffCarrier => super::FaceContainment::Out,
-            super::CurvedPlacement::Trim(at) => {
-                at.ok_or(BooleanError::ClassificationInvariant {
-                    what: "a fate cut's end lies in a curved face its chart cannot place it in",
-                })?
-            }
-        };
+        let end = crate::held::Held::settled(p);
+        let (at, ..) =
+            crate::contain::placement_on_carrier(body, f, end, band).map_err(unplaced)?;
+        let at = trim_at(at)?.ok_or(BooleanError::ClassificationInvariant {
+            what: "a fate cut's end lies in a curved face its chart cannot place it in",
+        })?;
         match at {
             super::FaceContainment::In => inside.push(f),
             super::FaceContainment::OnVertex(v) => corners.push(v),
@@ -1274,15 +1289,14 @@ fn rehome<T: geom_brep::ScalarLanes>(
             };
             // On the carrier `new` shares as closely as the operand's own
             // reading, or the contact that minted it, puts it.
-            let held = crate::held::Held::in_band(p);
-            let at =
-                crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
-                    match at {
-                        // OffCarrier → Out.
-                        super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
-                        super::CurvedPlacement::Trim(at) => at,
-                    }
-                });
+            let held = crate::held::Held::settled(p);
+            let at = match crate::contain::placement_on_carrier(body, new, held, band) {
+                Ok((at, ..)) => match trim_at(at) {
+                    Ok(at) => Ok(at),
+                    Err(defect) => return Rung::Aborts(Err(defect)),
+                },
+                Err(e) => Err(e),
+            };
             match at {
                 Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
                 Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
@@ -2442,6 +2456,30 @@ mod tie_rows {
                 "bending into the face along {dir:?}: {:?}",
                 at(dir, into)
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod held_off_rows {
+    use super::{HELD_OFF_CARRIER, trim_at};
+    use crate::boolean::BooleanError;
+    use crate::contain::{CurvedPlacement, FaceContainment};
+
+    /// **A point that a fate cut holds on a surface and that reads off it is
+    /// a defect, not a point outside the face** ([`trim_at`]). The trim's
+    /// own word passes as it is.
+    #[test]
+    fn a_held_point_off_its_surface_is_not_outside_the_face() {
+        assert!(matches!(
+            trim_at(CurvedPlacement::OffCarrier),
+            Err(BooleanError::ClassificationInvariant {
+                what: HELD_OFF_CARRIER
+            })
+        ));
+        for at in [None, Some(FaceContainment::In), Some(FaceContainment::Out)] {
+            let read = trim_at(CurvedPlacement::Trim(at));
+            assert!(matches!(read, Ok(read) if read == at), "{at:?}: {read:?}");
         }
     }
 }

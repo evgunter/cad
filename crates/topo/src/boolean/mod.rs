@@ -3489,6 +3489,22 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         Self::key(o1, f1, o2, f2).is_some_and(|k| self.verified.one_carrier.contains_key(&k))
     }
 
+    /// **Whether a cell of operand `x_is` that bounds `faces` lies on the
+    /// carrier of `face`, the other's, by the glue's record** (C4): one of
+    /// `faces` is glued one carrier with it. The one reading of the record
+    /// for an edge, by its two faces, a vertex, by those of its corners, and
+    /// a pierced face's sectors, each by its own.
+    pub(in crate::boolean) fn bounded_on(
+        &self,
+        x_is: Operand,
+        faces: impl IntoIterator<Item = FaceKey>,
+        face: FaceKey,
+    ) -> bool {
+        faces
+            .into_iter()
+            .any(|f| self.verified_one_carrier(x_is, f, x_is.other(), face))
+    }
+
     /// **The crossing layer's one-sided cover** (C4): is the PARENT
     /// face `f1`'s carrier certified to lie in one closed side of the
     /// target `f2`'s, and which side? Directed: the answer for
@@ -13431,14 +13447,9 @@ mod tests {
     /// **A locus off a face's carrier breaks the read's premise**
     /// ([`line_through_both_faces`]): its stations are held on both
     /// faces' carriers, the locus a tangent line of the pair, so a line
-    /// fed 0.5 off B's cylinder is a defect, not a reading. A debug
-    /// build stops at the held point's own check ([`crate::held::Held`]);
-    /// a release build answers the invariant
-    /// ([`STATION_OFF_CARRIER`]), which
-    /// [`a_station_off_a_curved_carrier_reads_as_the_invariant`] pins in
-    /// every build.
+    /// fed 0.5 off B's cylinder is a defect, not a reading: the invariant
+    /// ([`STATION_OFF_CARRIER`]).
     #[test]
-    #[cfg_attr(debug_assertions, should_panic(expected = "(read in band) reads"))]
     fn a_tangent_locus_off_a_faces_carrier_is_a_defect() {
         use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
         use geom_core::Vec3;
@@ -13482,7 +13493,7 @@ mod tests {
                     what: STATION_OFF_CARRIER
                 })
             ),
-            "release: the invariant: {got:?}"
+            "the invariant: {got:?}"
         );
     }
 
