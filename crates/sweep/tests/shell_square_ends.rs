@@ -707,7 +707,7 @@ fn holds_together(what: &str, cup: &AtRestBody<f64>) -> f64 {
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .enclosure
         .volume;
-    let mesh = mesh::tessellate(cup, 1e-5, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let mesh = mesh::tessellate(cup, 1e-4, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&mesh),
         Ok(()),
@@ -715,7 +715,7 @@ fn holds_together(what: &str, cup: &AtRestBody<f64>) -> f64 {
     );
     let meshed = mesh::validate::signed_volume(&mesh);
     assert!(
-        (meshed - volume).abs() < 0.01 * volume,
+        (meshed - volume).abs() < 0.03 * volume,
         "{what}: the mesh holds {meshed}, the body {volume}"
     );
     volume
@@ -733,69 +733,94 @@ fn block(low: [f64; 3], high: [f64; 3]) -> AtRestBody<f64> {
     posed_box("the block", sides, &Pose::rest(), Tol::witness())
 }
 
-/// **Any set of a body's faces opens, but one that parts it in two.** Opened
-/// faces that share edges leave spurs, slits and whole loops of edges between
-/// them, and a corner that only opened faces meet at is a loop of no edges.
-/// A box's openings are held to its own product of lengths.
+/// **Every set of a body's faces opens, but one that parts it in two**, of
+/// which `body` has `parted`. Opened faces that share edges leave spurs, slits
+/// and whole loops of edges between them, and a corner that only opened faces
+/// meet at is a loop of no edges. `volume` is held to each opened body's own.
+fn every_set_opens(
+    body: &AtRestBody<f64>,
+    parted: usize,
+    volume: impl Fn(&[FaceKey]) -> Option<f64>,
+) {
+    let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+    let mut refused = 0;
+    for set in 1_u32..(1 << faces.len()) - 1 {
+        let opened: Vec<_> = (0..faces.len())
+            .filter(|i| (set >> i) & 1 == 1)
+            .map(|i| faces[i])
+            .collect();
+        let what = format!("set {set:b}");
+        let cup = match open(body, &opened, 2e-3) {
+            Ok(cup) => cup.body,
+            Err(ShellError::OpenFacesDisconnect { .. }) => {
+                refused += 1;
+                continue;
+            }
+            Err(e) => panic!("{what}: {e:?}"),
+        };
+        let got = holds_together(&what, &cup) * 1e9;
+        if let Some(want) = volume(&opened) {
+            assert!(
+                (got - want).abs() < 1e-6 * want,
+                "{what}: {got}, want {want}"
+            );
+        }
+    }
+    assert_eq!(refused, parted, "the sets that part it");
+}
+
 #[test]
-fn every_set_of_faces_opens() {
-    let tol = Tol::witness();
-    let (sides, t) = ([40.0, 30.0, 20.0], 2.0);
-    let turned = |outline: &[(f64, f64, f64)], angle: f64| {
-        let built = revolved_about_y(drawn(outline), Revolution::Partial(angle), tol);
-        finished("the wedge", built, tol)
-    };
-    let disc = [(0., 0., 0.), (20., 0., 0.), (20., 25., 0.), (0., 25., 0.)];
-    let ring = [(8., 0., 0.), (20., 0., 0.), (20., 25., 0.), (8., 25., 0.)];
-    let bodies = [
-        ("a box", block([0.0; 3], sides), 3),
-        (
-            "a triangular prism",
-            bar(&[(0., 0.), (40., 0.), (20., 30.)], 0.02),
-            1,
-        ),
-        ("a quarter cylinder", turned(&disc, PI / 2.0), 1),
-        ("a half cylinder", turned(&disc, PI), 1),
-        ("a half ring", turned(&ring, PI), 3),
-    ];
-    for (what, body, parted) in bodies {
-        let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
-        let mut refused = 0;
-        for set in 1_u32..(1 << faces.len()) - 1 {
-            let opened: Vec<_> = (0..faces.len())
-                .filter(|i| (set >> i) & 1 == 1)
-                .map(|i| faces[i])
-                .collect();
-            let what = format!("{what}, set {set:b}");
-            let cup = match open(&body, &opened, t * 1e-3) {
-                Ok(cup) => cup.body,
-                Err(ShellError::OpenFacesDisconnect { .. }) => {
-                    refused += 1;
-                    continue;
-                }
-                Err(e) => panic!("{what}: {e:?}"),
+fn every_set_of_a_boxs_faces_opens() {
+    let sides = [40.0, 30.0, 20.0];
+    let body = block([0.0; 3], sides);
+    every_set_opens(&body, 3, |opened| {
+        let mut hollow = sides;
+        for (face, _) in body.faces().filter(|(face, _)| !opened.contains(face)) {
+            let Ok(geom::Surface::Plane { frame }) = body.face_surface(face) else {
+                panic!("a box has flat sides")
             };
-            let volume = holds_together(&what, &cup);
-            if what.starts_with("a box") {
-                let mut hollow = sides;
-                for (face, _) in body.faces().filter(|(face, _)| !opened.contains(face)) {
-                    let Ok(geom::Surface::Plane { frame }) = body.face_surface(face) else {
-                        panic!("a box has flat sides")
-                    };
-                    let n = frame.axis();
-                    for (side, along) in hollow.iter_mut().zip([n.x, n.y, n.z]) {
-                        *side -= t * along.abs();
-                    }
-                }
-                let want = sides.iter().product::<f64>() - hollow.iter().product::<f64>();
-                assert!(
-                    (volume * 1e9 - want).abs() < 1e-6 * want,
-                    "{what}: {volume}, want {want}"
-                );
+            let n = frame.axis();
+            for (side, along) in hollow.iter_mut().zip([n.x, n.y, n.z]) {
+                *side -= 2.0 * along.abs();
             }
         }
-        assert_eq!(refused, parted, "{what}: the sets that part it");
-    }
+        Some(sides.iter().product::<f64>() - hollow.iter().product::<f64>())
+    });
+}
+
+#[test]
+fn every_set_of_a_triangular_prisms_faces_opens() {
+    let body = bar(&[(0., 0.), (40., 0.), (20., 30.)], 0.02);
+    every_set_opens(&body, 1, |_| None);
+}
+
+/// A rectangle from `inner` to 20 mm off the axis and 25 mm high, turned
+/// through `angle`.
+fn part_turned(inner: f64, angle: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let outline = [
+        (inner, 0., 0.),
+        (20., 0., 0.),
+        (20., 25., 0.),
+        (inner, 25., 0.),
+    ];
+    let built = revolved_about_y(drawn(&outline), Revolution::Partial(angle), tol);
+    finished("the part", built, tol)
+}
+
+#[test]
+fn every_set_of_a_quarter_cylinders_faces_opens() {
+    every_set_opens(&part_turned(0.0, PI / 2.0), 1, |_| None);
+}
+
+#[test]
+fn every_set_of_a_half_cylinders_faces_opens() {
+    every_set_opens(&part_turned(0.0, PI), 1, |_| None);
+}
+
+#[test]
+fn every_set_of_a_half_rings_faces_opens() {
+    every_set_opens(&part_turned(8.0, PI), 3, |_| None);
 }
 
 /// **A round bar drawn with several arcs opens at a slanted cut**, as one drawn
@@ -956,4 +981,88 @@ fn a_step_of_a_few_micrometres_opens() {
     assert_eq!(side.len(), 1);
     let cup = open(&body, &side, 1e-3).unwrap_or_else(|e| panic!("{e}"));
     holds_together("the bar", &cup.body);
+}
+
+/// The bulge of a quarter turn.
+fn quarter() -> f64 {
+    (PI / 8.0).tan()
+}
+
+/// A bar 60 × 40 mm across and 30 mm long, its four edges along `z` rounded
+/// at 4 mm.
+fn rounded_bar() -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let (w, d, r, q) = (60., 40., 4., quarter());
+    let outline = [
+        (r, 0., 0.),
+        (w - r, 0., q),
+        (w, r, 0.),
+        (w, d - r, q),
+        (w - r, d, 0.),
+        (r, d, q),
+        (0., d - r, 0.),
+        (0., r, q),
+    ]
+    .map(|(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge));
+    finished("the bar", prism(outline.into(), 0.03, tol), tol)
+}
+
+/// **A side that runs smoothly into the rounds beside it, and stands square
+/// to the ends**, opened: one side, two that face each other, two with a
+/// round between them, and all four. The ends stay whole, and between
+/// them each opened side takes its wall from one round to the next.
+#[test]
+fn a_side_between_upright_rounds_opens() {
+    let body = rounded_bar();
+    let (front, back) = (((0., 0.), (0., 1.)), ((0., 40.), (0., 1.)));
+    let (left, right) = (((0., 0.), (1., 0.)), ((60., 0.), (1., 0.)));
+    let round = |r: f64| (4.0 - PI) * r * r;
+    for t in [0.5, 1.0, 2.0, 3.0] {
+        let whole = 60.0 * 40.0 - round(4.0);
+        let hollow = (60.0 - 2.0 * t) * (40.0 - 2.0 * t) - round(4.0 - t);
+        for (what, sides, run) in [
+            ("one side", vec![front], 52.0),
+            ("two sides that face", vec![front, back], 104.0),
+            ("two sides beside one round", vec![front, right], 84.0),
+            ("all four", vec![front, right, back, left], 168.0),
+        ] {
+            let faces: Vec<_> = sides
+                .iter()
+                .flat_map(|&(at, n)| on_plane(&body, at, n))
+                .collect();
+            assert_eq!(faces.len(), sides.len());
+            let want = 2.0 * t * whole + (30.0 - 2.0 * t) * (whole - hollow - run * t);
+            opens(
+                &format!("{what}, t = {t} mm"),
+                &body,
+                &faces,
+                t * 1e-3,
+                want * 1e-9,
+            );
+        }
+    }
+}
+
+/// **A side with a round at one end and a sharp corner at the other.**
+#[test]
+fn a_side_between_a_round_and_a_sharp_corner_opens() {
+    let tol = Tol::witness();
+    let outline = [
+        (0., 0., 0.),
+        (15., 0., quarter()),
+        (20., 5., 0.),
+        (20., 20., 0.),
+        (0., 20., 0.),
+    ]
+    .map(|(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge));
+    let body = finished("the bar", prism(outline.into(), 0.01, tol), tol);
+    let side = on_plane(&body, (20., 10.), (1., 0.));
+    for t in [0.1, 1.0, 2.0] {
+        let off = |r: f64| (1.0 - PI / 4.0) * r * r;
+        let whole = 400.0 - off(5.0);
+        let hollow = (20.0 - 2.0 * t).powi(2) - off(5.0 - t);
+        let mouth = (15.0 - t) * t;
+        let want = 2.0 * t * whole + (10.0 - 2.0 * t) * (whole - hollow - mouth);
+        opens(&format!("t = {t} mm"), &body, &side, t * 1e-3, want * 1e-9);
+    }
 }

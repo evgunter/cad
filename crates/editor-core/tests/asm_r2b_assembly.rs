@@ -459,6 +459,39 @@ fn row3_b_the_mated_touching_pair_is_recorded_as_the_unmated_one_is() {
     }
 }
 
+/// INVARIANT: a solid that rests on a face does not stop that face from
+/// opening. The base's walls end in the plane the other cube rests on, and
+/// that contact is on the assembly's record.
+#[test]
+fn row3_c_a_cube_that_rests_on_an_opened_face_does_not_stop_it() {
+    let (doc, _, _, store, _) = stacked("asm-r2b-row3c", 1.0);
+    let ev = run(&doc, &with_resolver(store));
+    let result = at_rest(&doc, &ev);
+    let (fa, fb) = gate_records(&result).face_face().next().expect("the seat");
+    let body = &result.as_ref().expect("it gathers").product.body;
+    for seat in [fa, fb] {
+        let cup = topo::shell_open(
+            body,
+            0.1,
+            &[seat],
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let volume = topo::mass_properties(
+            &cup.body,
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        )
+        .expect("a volume")
+        .enclosure
+        .volume;
+        // Both cubes are hollow, and one of them has no wall at the seat.
+        let want = 2.0 - 0.8 * 0.8 * (0.8 + 0.9);
+        assert!((volume - want).abs() < 1e-9, "{volume}, want {want}");
+    }
+}
+
 /// INVARIANT (spec row 4's in-band clause): a seat whose gap is
 /// AUTHORED INTO THE BAND — a standoff off the base's top, which places
 /// the cube and declares nothing — is neither certified nor

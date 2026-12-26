@@ -29,6 +29,7 @@ enum Rounded {
     Bottom,
     TwoBottomThatMeet,
     OneBottom,
+    Vertical,
     OneVertical,
 }
 
@@ -44,6 +45,7 @@ impl Rounded {
             Self::Bottom => bottom,
             Self::TwoBottomThatMeet => bottom && (front || left),
             Self::OneBottom => bottom && front,
+            Self::Vertical => vertical,
             Self::OneVertical => vertical && front && left,
         }
     }
@@ -72,6 +74,7 @@ impl Rounded {
                 Self::Bottom => 2.0 * (along(w, 2.0) + along(d, 2.0)) + 4.0 * mitred,
                 Self::TwoBottomThatMeet => along(w, 1.0) + along(d, 1.0) + mitred,
                 Self::OneBottom => along(w, 0.0),
+                Self::Vertical => 4.0 * along(h, 0.0),
                 Self::OneVertical => along(h, 0.0),
             }
     }
@@ -232,4 +235,45 @@ fn one_round_beside_a_creased_wall_shells_closed() {
             props.volume_pad,
         );
     }
+}
+
+/// **The upright edges round, and a long side opened**: the side runs smoothly
+/// into two rounds and stands square to the top and the bottom. The hole is
+/// 52 × 26 mm. Between the rounds the rim is flat, in the opened face, and
+/// along each round it is a strip `t` deep.
+#[test]
+fn vertical_edges_rounded_shell_open_at_a_side() {
+    let tol = Tol::witness();
+    let body = finished("the block", Rounded::Vertical.body(tol), tol);
+    let ([w, d, h], t) = (BLOCK, WALL);
+    let side = |f: &FaceKey| {
+        matches!(body.face_surface(*f), Ok(geom::Surface::Plane { frame, .. })
+            if frame.origin().y.abs() < 1e-9 && frame.axis().y.abs() > 0.5)
+    };
+    let open: Vec<_> = body.faces().map(|(f, _)| f).filter(side).collect();
+    assert_eq!(open.len(), 1);
+    let shelled = topo::shell_open(&body, t, &open, tol, geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(topo::validate_geometric(&shelled.body, tol), Ok(()));
+    assert_eq!(shelled.body.shells().count(), 1);
+    assert_eq!(shelled.naming.rims.len(), 1);
+    assert_eq!(shelled.naming.rims[0].ends.len(), 4);
+    let mesh = mesh::tessellate(&shelled.body, 1e-4, tol).expect("it meshes");
+    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()));
+    let props = topo::mass_properties(
+        &shelled.body,
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .expect("it has a volume")
+    .enclosure;
+    let hollow = Rounded::Vertical.volume([w - 2.0 * t, d - 2.0 * t, h - 2.0 * t], ROUND - t);
+    let mouth = (w - 2.0 * ROUND) * (h - 2.0 * t) * t;
+    let want = Rounded::Vertical.volume(BLOCK, ROUND) - hollow - mouth;
+    assert!(
+        (props.volume - want).abs() <= 1e-15 + props.volume_pad,
+        "volume {} (pad {}), want {want}",
+        props.volume,
+        props.volume_pad,
+    );
 }
