@@ -4211,7 +4211,14 @@ where
             body: place.unwrap_or(ent.body),
             ..ent
         };
-        read.push((at, ent, framed));
+        // A pick reads one piece of its copy (`pick_of`): its path is
+        // part of the seat's address, for the rebuild and for `same_body`.
+        let body_read = match doc.selection(var) {
+            Some(select) => doc.selected_body(select),
+            None => doc.through_sources(var),
+        };
+        let pick = doc.pick_path(body_read.read).map(|(_, path)| path);
+        read.push((at, ent, pick, framed));
     }
     let Some(lane) = T::clearance_lane() else {
         return answer(ClearanceReport::refused(
@@ -4236,10 +4243,11 @@ where
         .map(|(.., framed)| computing.seat(framed).map_err(NodeErrorKind::Motion))
         .collect::<Result<Vec<_>, _>>()?;
     let side = |i: usize| {
-        let (at, ent, _) = read[i];
+        let (at, ent, ref pick, _) = read[i];
         crate::measure::ClearanceSeat {
             at,
             index: ent.body,
+            pick: pick.clone(),
             read: bodies[i],
             faces: match ent.key {
                 names::EntityKey::Body => bodies[i].body().faces().map(|(k, _)| k).collect(),
@@ -4263,7 +4271,12 @@ where
     // The `f64` bodies the verifier reads, in the same frame.
     let bodies = witness
         .ok_or_else(|| "no f64 rebuild stands beside this evaluation".to_owned())
-        .and_then(|w| w.bodies([sides[0], sides[1]]));
+        .and_then(|w| {
+            w.bodies([
+                (sides[0], sa.pick.as_deref()),
+                (sides[1], sb.pick.as_deref()),
+            ])
+        });
     let verified = std::cell::Cell::new(false);
     let sweep = topo::clearance::Sweep {
         bound: bounds.sweep_bound(),
@@ -4355,6 +4368,10 @@ where
     answer(ClearanceReport::of(verdict, &report).having_read(read))
 }
 
+/// **Where a clearance's side is read**: output `index` of node `at`,
+/// and the path of the pick it reads one piece of that output by, if any.
+type SideAt<'p> = ((RecipeNodeId, u32), Option<&'p [crate::VarId]>);
+
 /// **The `f64` rebuild a clearance's verifier reads**, and the parameter
 /// point it stands at: the nominal document where the evaluation is
 /// over no box, the box's midpoint where it is over one
@@ -4390,26 +4407,42 @@ impl Witnessing<'_> {
     }
 
     /// The two seats' bodies in the rebuild — output `index` of node
-    /// `at`, each — read into the frame the lane's pair is decided in.
+    /// `at`, or the piece of it a pick's path reaches, each — read into
+    /// the frame the lane's pair is decided in.
     ///
     /// # Errors
     ///
     /// The prose of what the rebuild could not read.
-    fn bodies(&self, sides: [(RecipeNodeId, u32); 2]) -> Result<[topo::Seat<'_, f64>; 2], String> {
-        let framed = |(at, index): (RecipeNodeId, u32)| {
+    fn bodies(&self, sides: [SideAt<'_>; 2]) -> Result<[topo::Seat<'_, f64>; 2], String> {
+        let framed = |((at, index), pick): SideAt<'_>| {
             let no_body = |e| format!("the f64 rebuild has no body for a seat: {e:?}");
-            match super::stand_in(self.results.get(&at), at, || {
+            let stand = super::stand_in(self.results.get(&at), at, || {
                 super::NodeStanding::NotInDocument { node: at }
-            }) {
+            });
+            match (stand, pick) {
+                // A pick's seat is the piece its path reaches, as the lane
+                // read it (`pick_of`).
+                (Ok(Stand::Value(value)), Some(path)) => {
+                    let (piece, _) = piece_reached(value, path).map_err(|at| {
+                        format!("the f64 rebuild's copy holds no piece at step {at} of a pick")
+                    })?;
+                    match &piece.bodies[..] {
+                        [Some(body)] if !piece.family => Ok(body),
+                        _ => Err("the f64 rebuild's piece at a pick is no one body".to_owned()),
+                    }
+                }
+                (Ok(Stand::Family(_)), Some(_)) => {
+                    Err("the f64 rebuild's copy at a pick is a family".to_owned())
+                }
                 // A family's seat is its member at `index`, among the
                 // bodies its read gathers (`FamilyResult::bodies`).
-                Ok(Stand::Family(family)) => {
+                (Ok(Stand::Family(family)), None) => {
                     crate::names::interrogate::family_output_body(family, index).map_err(no_body)
                 }
-                Ok(Stand::Value(value)) => {
+                (Ok(Stand::Value(value)), None) => {
                     crate::names::interrogate::output_body(&value.payload, index).map_err(no_body)
                 }
-                Err(_) => {
+                (Err(_), _) => {
                     let kind = NodeErrorKind::MissingInput { input: at };
                     Err(format!("the f64 rebuild has no value for a seat: {kind}"))
                 }
@@ -4888,7 +4921,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
             let indexed = node
                 .body_read(seat)
                 .is_some_and(crate::BodyRead::is_indexed);
-            let (at, _, value) = pick_of((var, &path), placement, indexed, results)?;
+            let (at, value) = pick_of((var, &path), placement, indexed, results)?;
             replaced.push(reads::Replacement {
                 at,
                 value,
@@ -4970,24 +5003,10 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     placement: RecipeNodeId,
     indexed: bool,
     results: &View<'_, T>,
-) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
+) -> Result<(RecipeNodeId, super::NodeValue<T>), NodeErrorKind> {
     let value = value_as(results, placement, super::family::BODY)?;
-    let mut pieces = value.carry.pieces.as_ref();
-    let mut reached: Option<&super::Piece<T>> = None;
-    // The instances that the path goes through, each holding the names of
-    // what is in it bare, outermost first.
-    let mut entered: Vec<names::Bare> = Vec::new();
-    for (at, &step) in path.iter().enumerate() {
-        let piece = pieces
-            .and_then(|held| held.piece(step))
-            .ok_or(NodeErrorKind::NoSuchPiece { pick: var, at })?;
-        pieces = piece.carry.pieces.as_ref();
-        entered.extend(piece.table.bare().cloned());
-        reached = Some(piece);
-    }
-    let Some(piece) = reached else {
-        return Err(NodeErrorKind::NoSuchPiece { pick: var, at: 0 });
-    };
+    let (piece, entered) =
+        piece_reached(value, path).map_err(|at| NodeErrorKind::NoSuchPiece { pick: var, at })?;
     if piece.family || indexed {
         return Err(NodeErrorKind::PieceShape {
             pick: var,
@@ -5003,10 +5022,9 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
         super::carry::Stands::Still,
         &crate::coincide::CitedInput::Read(piece.read),
     )?;
-    let ordinal = u32::MAX - var.0.ordinal();
     // A piece that is ∅ is read as ∅.
     let Some(body) = body else {
-        return Ok((placement, ordinal, OpOut::empty_in(value, carry)));
+        return Ok((placement, OpOut::empty_in(value, carry)));
     };
     // Which of the pieces it is of, its names say: each has the mark of
     // every instance that holds the piece in what was picked from. Where
@@ -5018,7 +5036,6 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
         .map_err(NodeErrorKind::Naming)?;
     Ok((
         placement,
-        ordinal,
         super::NodeValue {
             payload: ValuePayload::Body(body),
             outputs: Arc::new([super::OutputNames::new(Arc::new(table), Arc::default())]),
@@ -5026,6 +5043,26 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
             ..value.clone()
         },
     ))
+}
+
+/// **The piece of `value`'s copy that `path` reaches**, its pieces
+/// walked one step at a time, and the names of each instance it went
+/// through, held bare, outermost first. `Err` names the first step that
+/// reaches no piece; an empty path reaches none, at step 0.
+fn piece_reached<'v, T: topo::AtRestPolicy + Decide>(
+    value: &'v super::NodeValue<T>,
+    path: &[crate::VarId],
+) -> Result<(&'v super::Piece<T>, Vec<names::Bare>), usize> {
+    let mut pieces = value.carry.pieces.as_ref();
+    let mut reached = None;
+    let mut entered = Vec::new();
+    for (at, &step) in path.iter().enumerate() {
+        let piece = pieces.and_then(|held| held.piece(step)).ok_or(at)?;
+        pieces = piece.carry.pieces.as_ref();
+        entered.extend(piece.table.bare().cloned());
+        reached = Some(piece);
+    }
+    reached.map(|piece| (piece, entered)).ok_or(0)
 }
 
 /// [`reads_projected`] of the one selection `var` read at `slot` where
