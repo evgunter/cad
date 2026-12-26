@@ -286,6 +286,7 @@ pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
+pub(crate) mod curved_probe;
 pub(crate) mod loop_crossing;
 pub mod loop_points;
 pub(crate) mod loop_side;

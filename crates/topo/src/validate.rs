@@ -9670,6 +9670,7 @@ pub(crate) fn tier3_local_checks_marked<
         Ok(band) => band,
         Err(error) => return (vec![ValidationError::Band { error }], None),
     };
+    let mut timed = crate::curved_probe::Timed::start::<T>();
     let mut errors = Vec::new();
     let mut certificate = None;
     // The faces check 6 enters to read their sides, which check 7 reads.
@@ -10955,6 +10956,7 @@ pub(crate) fn tier3_local_checks_marked<
     // the proof its volume rests on. On a plane the nesting arm above is
     // that statement's reading.
     // ------------------------------------------------------------------
+    crate::curved_probe::read(body, band, &mut timed);
     let inverted: Vec<FaceKey> = orientation_refused(&errors).collect();
     let region = crate::one_region::region_errors(body, band, &inverted, &errors);
     errors.extend(region);
