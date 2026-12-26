@@ -359,10 +359,11 @@ impl<T: Decide> AlongFaces<'_, T> {
             .into_iter()
             .filter(|face| !(held && matches!(face, Surface::Cone { .. })))
             .try_fold((None, None), |bounds: Bounds<T>, face| {
-                // Only a cone's arm varies along the carrier; any other
-                // face's is one over every stretch, the edge's.
+                // Only a cone's and a spheroid's arm varies along the
+                // carrier; any other face's is one over every stretch,
+                // the edge's.
                 let stretch = match face {
-                    Surface::Cone { .. } => piece,
+                    Surface::Cone { .. } | Surface::Spheroid { .. } => piece,
                     _ => self.span,
                 };
                 let arms = crate::curvature_arm::arms_along(face, self.carrier, stretch)?;
@@ -2640,11 +2641,12 @@ fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homo
 /// where that is defined, so it reads the same normal as the stations.
 /// A plane's normal; `p − c` on a sphere; the radial part `w` on a
 /// cylinder; `cos²α·w − sin²α·h·a` on a cone (`h` the height over the
-/// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
+/// apex along the axis `a`), `ρ·cos α` times its unit normal;
+/// `w + (a/c)²·h·e` on a spheroid of radii `a`, `c` about the axis `e`
+/// (`h` the height over its centre), `a²` times `w/a² + e·h/c²`; and on a
 /// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
 /// times its unit normal, `R` signed (negative on a lemon). `None` for a
-/// spheroid, whose field is not built, and for a face with no implicit
-/// form. [`Field`] says which multiple a face reads.
+/// face with no implicit form. [`Field`] says which multiple a face reads.
 fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<T>> {
     let rel = |o: geom_core::Point3<T>| {
         let o = Vec3::new(o.x, o.y, o.z);
@@ -2679,8 +2681,14 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
-        // A spheroid's identity means are not built.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Spheroid { frame, radii } => {
+            let axis = frame.axis();
+            let q = rel(frame.origin());
+            let (w, height) = radial(&q, axis);
+            let ratio = radii.equatorial_radius() / radii.polar_radius();
+            bvec_plus(&w, &bvec_along(axis, &height.scaled(ratio.powi(2))))
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 
@@ -2967,6 +2975,7 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
             s,
             Surface::Plane { .. }
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Torus { .. }

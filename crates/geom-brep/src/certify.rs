@@ -5981,11 +5981,7 @@ fn resolve_spec<T: Decide>(
     // would meter poison. A plane × spline `Intersection`, fitted or
     // not, never reaches it: `plane_nurbs_pair` takes that pair first.
     let described = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
-        let s = surfaces(key).map_err(|miss| CertifyError::missed(key, miss))?;
-        match crate::edge_nurbs::unbuilt_kind(&s) {
-            Some(kind) => Err(CertifyError::KindUnbuilt { kind }),
-            None => Ok(s),
-        }
+        surfaces(key).map_err(|miss| CertifyError::missed(key, miss))
     };
     let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
         let s = described(key)?;

@@ -863,7 +863,10 @@ pub fn bends_into_material<T: Decide>(
 ) -> Result<WallBend, WallBendError> {
     match surface.kind() {
         geom::SurfaceKind::Plane => return Ok(WallBend::Flat),
-        geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone | geom::SurfaceKind::Sphere => {}
+        geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid => {}
         kind @ (geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs

@@ -275,6 +275,32 @@ impl<T: Real> SpheroidForm<T> {
     }
 }
 
+/// **A point's distance from a spheroid, from below**, and exact to
+/// first order from outside. The distance itself is a root of a quartic.
+///
+/// With `σ = √(ρ²/a² + h²/c²)`, `p` is the surface's point `p/σ` scaled by
+/// `σ` about the centre, and `σ − 1 = 2G/(σ + 1)`.
+/// - Outside (`σ ≥ 1`) the spheroid lies behind its tangent plane at
+///   `p/σ`, which `p` stands `(σ − 1)·σ/|∇G(p)|` before.
+/// - Inside, the spheroid holds the hull of `p/σ` and the ball of radius
+///   `min(a, c)` about the centre, so the ball of radius
+///   `(1 − σ)·min(a, c)` about `p`.
+///
+/// The outer bound is taken without its factor `σ ≥ 1`, so that at the
+/// centre, where `∇G = 0`, it is the lesser.
+pub(crate) fn spheroid_distance_below<T: Real>(
+    frame: geom::Frame<T>,
+    radii: geom::SpheroidRadii<T>,
+    p: Point3<T>,
+) -> T {
+    let form = SpheroidForm::at(frame, radii, p);
+    let two = T::from_f64(2.0);
+    // σ² = 2G + 1, at least zero in ℝ.
+    let scale = (two * form.g + T::one()).max(T::zero()).sqrt();
+    let past = two * form.g / (scale + T::one());
+    (past / form.grad.norm()).max(T::zero() - past * radii.least())
+}
+
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a
@@ -433,7 +459,7 @@ pub fn implicit_outward_normal<T: Real>(
 /// conservative direction: a sagitta is charged over an arm that leaves
 /// `p`. A spindle or horn torus (`R ≤ r`) has a curvature singularity on
 /// the axis and gets ZERO, so every charge read from it refuses. A
-/// spheroid's is not read yet, and is poison.
+/// spheroid's is `min(a, c)²/max(a, c)`, global too.
 pub fn min_radius_of_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     let toward = |side| min_radius_of_curvature_toward(s, p, side);
     toward(SurfaceSide::Inner).min(toward(SurfaceSide::Outer))
@@ -480,7 +506,9 @@ pub enum SurfaceSide {
 ///
 /// Per kind, inner | outer: plane — none | none; sphere/cylinder — the
 /// radius | none; cone — the radial distance ρ of `p` | none, the
-/// generator being straight; torus — the tube radius `r` | `R − r`.
+/// generator being straight; torus — the tube radius `r` | `R − r`;
+/// spheroid — `min(a, c)²/max(a, c)`, its least principal radius
+/// anywhere | none.
 ///
 /// The cone's `ρ` bounds its osculating radius `ρ/cos α` from below at
 /// `p` itself, not at points nearer the apex, where `ρ` is smaller. On
@@ -512,9 +540,13 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         // the apple's outward where `ρ < R`. Zero on both sides is the
         // bound that holds on either sheet.
         (Surface::Spindle { .. }, _) => T::zero(),
-        // A spheroid's bends are not read yet: poison, which decides
-        // nothing.
-        (Surface::Spheroid { .. }, _) => poison(),
+        // Convex, so neither principal curvature turns outward.
+        (Surface::Spheroid { .. }, SurfaceSide::Outer) => T::from_f64(f64::MAX),
+        // The hardest bend on it, at the equator of an oblate one and at
+        // the poles of a prolate one.
+        (Surface::Spheroid { radii, .. }, SurfaceSide::Inner) => {
+            radii.least().powi(2) / radii.greatest()
+        }
         // The rest bend toward their inside at their principal radius:
         // a sphere's or a cylinder's radius, a torus's tube, a cone's
         // parallel at `p`; a spline is poison.
@@ -542,8 +574,9 @@ pub fn min_radius_of_curvature_toward<T: Real>(
 /// Derived per kind from the module-doc forms (fixed order, D9);
 /// squares of possibly-zero components go through `powi(2)` (the
 /// interval-square rule). Honest poison at surface singularities
-/// (cone axis, torus axis) and for [`Surface::Nurbs`], and for a
-/// spheroid, whose curvature is not read yet.
+/// (cone axis, torus axis) and for [`Surface::Nurbs`]. A spheroid's is
+/// the Hessian of `G/|∇G|` at `G = 0`, which its residual is near the
+/// surface: exact on the surface, where alone a normal curvature is read.
 pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> T {
     match *s {
         // F = (p − o)·n̂: linear, Hessian 0.
@@ -580,10 +613,17 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
             let d_perp2 = d.norm_squared() - d_ax.powi(2) - d_w.powi(2);
             (d_perp2 * (rho - major_radius) / rho + d_w.powi(2) + d_ax.powi(2)) / minor_radius
         }
+        // F = G/|∇G| with ∇²G = M constant, so on G = 0, with
+        // n = ∇G/|∇G|: ∇²F = (M − n(Mn)ᵀ − (Mn)nᵀ)/|∇G|.
+        Surface::Spheroid { frame, radii } => {
+            let form = SpheroidForm::at(frame, radii, p);
+            let (n, len) = form.grad.direction_and_length();
+            let along = form.under_metric(d);
+            (d.dot(along) - T::from_f64(2.0) * d.dot(n) * along.dot(n)) / len
+        }
         // As `implicit_residual`: no implicit form, so no Hessian of
-        // one — for the spline fit or the description behind it. A
-        // spheroid has the form, and its curvature is not read yet.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => poison(),
+        // one — for the spline fit or the description behind it.
+        Surface::Nurbs(_) | Surface::Approx(_) => poison(),
     }
 }
 

@@ -98,12 +98,20 @@ pub(super) fn critical_fractions<T: SpanLocate>(
     // out, in units of `|u|` as the span's ends are.
     let centre_foot = |c: Point3<f64>| (c - o).dot(u) / u.norm_squared();
     let ts = match *surface {
-        // The incidence test refuses a spheroid before it asks
-        // (`incidence_chart`).
-        Surface::Plane { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Vec::new(),
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+        // The bound under the distance falls and rises with the point's
+        // scale about the centre, least where the line passes nearest it
+        // in the spheroid's metric.
+        Surface::Spheroid { frame, radii } => {
+            let axis = mid3(frame.axis());
+            let (a, c) = (
+                middle(radii.equatorial_radius()),
+                middle(radii.polar_radius()),
+            );
+            let under = |v: Vec3<f64>| v + axis * (v.dot(axis) * ((a / c).powi(2) - 1.0));
+            let w = under(u);
+            vec![(mid_point(frame.origin()) - o).dot(w) / u.dot(w)]
+        }
         Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             vec![centre_foot(mid_point(center))]

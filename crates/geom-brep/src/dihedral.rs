@@ -551,7 +551,7 @@ pub(crate) fn read_faces<T: Decide>(
 /// Refuses a surface of a kind whose curvature is not read, so that no
 /// arm is folded from its poison.
 fn curvature_read<T: Real>(surface: &Surface<T>, band: Band) -> Result<(), FirstOrderEscalation> {
-    match crate::unbuilt_kind(surface) {
+    match None::<geom::SurfaceKind>.filter(|_| surface.frame().is_some()) {
         Some(kind) => Err(FirstOrderEscalation::Kind(
             kind,
             crate::dihedral_side::unread(WedgeRead::Arm, band),
