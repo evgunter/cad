@@ -3788,12 +3788,15 @@ fn coplanar_circles<T: Decide>(
     // `level` is negative), and against the second itself at level zero.
     // `excess` is how far it stands past `rim²` at an extreme, with no root
     // taken, and `metres` is that over a divisor which makes it the distance
-    // past `rim`; only its scale away from zero is the divisor's. The
-    // crossings read `rim` by its square alone.
+    // past `rim`; only its scale away from zero is the divisor's.
     let past = |(r, other): (T, T), level: T, at_hi: T| {
         let (near, far) = ((r - d).abs(), r + d);
         let swing = T::from_f64(4.0) * r * d;
-        let rim = other + level;
+        // Within a circle smaller than the level, no place is so far inside: a
+        // negative radius would be squared into a circle that is not there. The
+        // centres stand more than the escalation apart, which keeps an exact
+        // touch off that one, and not a touch that crosses within the zero.
+        let rim = (other + level).max(T::zero());
         let excess = |x: T| (x - rim) * (x + rim) + along.powi(2);
         let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rim);
         Range {

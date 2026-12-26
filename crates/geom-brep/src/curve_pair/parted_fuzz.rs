@@ -335,7 +335,10 @@ fn plain(ovals: &[Oval; 2], band: Band, swap: bool) -> Option<Vec<Said>> {
 
 /// **An arc ends as far off as its curve gets**, where that is less than
 /// twice the escalation: a circle within one whose radius is short of that
-/// ends at its far side.
+/// ends at its far side. So does one that crosses the other by `0.8ε` where
+/// they touch, its centre `1.01` of the escalation from the other's. Red, with
+/// ends in the band, where the circle twice the escalation inside the other is
+/// let have a negative radius, which squares into one that the curve meets.
 #[test]
 fn an_arc_ends_as_far_off_as_its_curve_gets() {
     for eps in [1e-6, 1e-9] {
@@ -349,6 +352,10 @@ fn an_arc_ends_as_far_off_as_its_curve_gets() {
             };
             let within = [round(0.65 * e, left), round(1.7 * e, true)];
             assert_eq!(judge(&within, eps, &plain), 1);
+            let mut past = [round(0.55 * e, left), round(1.48 * e, true)];
+            past[0].at[0] = 0.8 * eps - 0.55 * e;
+            assert!((past[0].at[0] - past[1].at[0] - 1.01 * e).abs() < 1e-3 * e);
+            assert_eq!(judge(&past, eps, &plain), 1);
         }
     }
 }
