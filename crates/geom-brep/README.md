@@ -784,7 +784,9 @@ is within the band at any of its samples
   edge is decided to lie within ε of an end, measured along the edge from
   that end, is the vertex's: a wall's breakpoint there cuts off nothing
   that is read, and a lean that lasts no farther than that counts neither
-  for the crease nor against it.
+  for the crease nor against it. *Not yet*: a lean past the band is
+  counted however short it is, unless a wall's breakpoint cuts it off
+  (`work/embedsmooth/a-lean-that-lasts-no-farther-than-the-band-from-an-end-counts-against-the-crease.md`).
 - **The class does not say that the faces part.** Where they lie flat (the
   outward normals agree) nothing is in doubt: they run on to opposite
   sides. Where they are folded (the normals oppose, one face over the
