@@ -2039,7 +2039,9 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                     .collect(),
                 fault: CornerFault::Splits,
             },
-            E::ReanchorCollapse { edge, .. } | E::MovedCornersPass { edge } => self.passed(edge),
+            E::ReanchorCollapse { edge, .. } | E::MovedCornersPass { edge, .. } => {
+                self.passed(edge)
+            }
             E::NeighborPairUnroutable { .. } | E::NeighborPoseUnroutable { .. } => self.unserved(
                 cell,
                 L::Method("the kernel has no curve for where the two meet"),

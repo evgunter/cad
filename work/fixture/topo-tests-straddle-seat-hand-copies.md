@@ -2,10 +2,11 @@
 id: topo-tests-straddle-seat-hand-copies
 kind: issue
 title: topo tests hand-copy straddle_seat and the crossing post beside the shared builder, and six more fixture copies say so in their own docs
-status: open
+status: dispatched
 opened: 2026-09-16
 priority: P4
 cost: E
+branch: embedsmooth/quick-topofixtures
 ---
 
 ## Finding
