@@ -1831,6 +1831,8 @@ mod a_cone_apex_meets_a_vertex;
 mod a_cone_apex_on_a_plane_through_it;
 #[path = "a_cone_apex_on_an_edge.rs"]
 mod a_cone_apex_on_an_edge;
+#[path = "a_cone_tip_touching_a_curved_face.rs"]
+mod a_cone_tip_touching_a_curved_face;
 #[path = "a_cross_drilled_rod_is_embedded.rs"]
 mod a_cross_drilled_rod_is_embedded;
 #[path = "a_cylinder_resting_on_a_box_top_grazes_along_a_line.rs"]

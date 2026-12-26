@@ -27,9 +27,9 @@
 //!
 //! A box whose face holds the apex, cutting the cone's one face along
 //! two rulings, leaves a face pinched at the apex, two lobes meeting
-//! only there, which builds at its closed form. A cylinder wall
-//! resting on the apex refuses `CurvedBooleanUnsupported` on the
-//! cylinder: the pierce at an apex reads a plane only.
+//! only there, which builds at its closed form. A plane within the band of
+//! the apex is read by its pose in the split and the Boolean alike. A curved
+//! face touching the apex is `a_cone_tip_touching_a_curved_face`'s.
 //!
 //! A plane tangent to the cone along a ruling is a tangency between
 //! distinct carriers, and an undeclared one refuses typed at the
@@ -432,39 +432,122 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     }
 }
 
-/// **A cylinder wall resting on the apex refuses by name**: the rod of
-/// radius `ρ` along `z`, its wall's lowest ruling through the apex, the
-/// cone wholly below it, either cone and either rod. The wall's tangent
-/// plane at the apex meets the cone there alone, so the pair's section
-/// lists the apex as a touch, no node, and no arc leaves it for the
-/// pierce's germs to ride: `CurvedBooleanUnsupported` on the cylinder,
-/// before the extent fallback refuses the pose unnamed.
+/// How a plane within the band of the apex answers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum InBand {
+    /// The section runs through the apex: both lanes build.
+    Through,
+    /// How far it stands off the apex is in band.
+    StandOff,
+    /// It is a hyperbola clear of the apex, a chord no lane cuts yet.
+    Clear,
+}
+
+/// **A plane within the band of a cone's apex reads one pose, in the split
+/// and in every op**: the 45° cones against the plane `k·ε` off the apex,
+/// `|k| < 1`, whose normal stands `tilt` off the axis at azimuth 0.4. Its
+/// offset alone puts the apex on it. Its section leaves the apex on the
+/// farther nappe `k·ε` over the sine the plane dips inside the cone by:
+/// `1.44·k·ε` at `tilt` 1.55, so the section runs through the apex at
+/// `k = ½` and stands off it in band at 0.9, where both lanes refuse on the
+/// pose's one reading, the split before it walks the apex and the Boolean
+/// at its germ. A milliradian past tangent it is hundreds of ε: the split
+/// reads the apex off the plane, and both lanes stop at the hyperbola they
+/// cut no chord of, not at a walk and a section that disagree.
 #[test]
-fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
-    for alpha in [30.0, 45.0] {
-        for (form, c) in [("tipped", tipped(alpha)), ("revolved", revolved(alpha))] {
-            for rho in [0.5, 2.0] {
-                let rod = finished(
-                    "the rod",
-                    crate::common::cavity::rod(Point2::new(0.0, 1.0 + rho), rho, -1.0, 1.0),
-                    tol(),
-                );
-                for (op, r) in [
-                    ("c ∪ r", union(&c, &rod, tol())),
-                    ("c ∩ r", intersect(&c, &rod, tol())),
-                    ("c ∖ r", subtract(&c, &rod, tol())),
-                    ("r ∖ c", subtract(&rod, &c, tol())),
-                ] {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(BooleanError::CurvedBooleanUnsupported {
-                                kind: geom::SurfaceKind::Cylinder,
-                                ..
-                            })
-                        ),
-                        "{alpha}°, {form}, ρ {rho}, {op}: {r:?}"
-                    );
+fn a_plane_within_the_band_of_the_apex_reads_one_pose_in_the_split_and_every_op() {
+    use topo::splitting::{SplitError, SplitReduceError};
+    let eps = tol().eps();
+    let whole = PI / 3.0;
+    let steep = 1.55;
+    let grazing = core::f64::consts::FRAC_PI_4 + 1e-3;
+    for (form, c) in [("tipped", tipped(45.0)), ("revolved", revolved(45.0))] {
+        for (tilt, k, want) in [
+            (steep, 0.5, InBand::Through),
+            (steep, -0.5, InBand::Through),
+            (steep, 0.9, InBand::StandOff),
+            (steep, -0.9, InBand::StandOff),
+            (grazing, 0.5, InBand::Clear),
+            (grazing, -0.5, InBand::Clear),
+        ] {
+            let what = format!("{form}, tilt {tilt}, {k}ε off");
+            let n = Vec3::new(
+                tilt.sin() * 0.4f64.cos(),
+                tilt.cos(),
+                tilt.sin() * 0.4f64.sin(),
+            );
+            let share = cone_beyond(1.0, n);
+            let shift = n * (k * eps);
+            let near = |v: f64, want: f64| (v - want).abs() <= 1e-9 + 100.0 * eps;
+            let volume = |b: Option<&AtRestBody<f64>>| {
+                b.map_or(0.0, |b| {
+                    topo::test_support::pinned_volume(&what, b, tol()).volume
+                })
+            };
+            let plane = topo::test_support::split_plane(NORTH + shift, n, tol());
+            let stand_off = match (topo::splitting::split(&c, &plane, tol()), want) {
+                (Ok(r), InBand::Through) => {
+                    assert!(near(volume(r.above.body()), share), "{what}: above");
+                    assert!(near(volume(r.below.body()), whole - share), "{what}: below");
+                    None
+                }
+                (
+                    Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })),
+                    InBand::StandOff,
+                ) => Some(diag),
+                (
+                    Err(SplitError::Join(topo::JoinError::OpenConicChord {
+                        conic: geom_brep::OpenConic::Hyperbola,
+                        ..
+                    })),
+                    InBand::Clear,
+                ) => None,
+                (got, _) => panic!("{what}: the split: {got:?}"),
+            };
+            let h = finished(
+                "the half-space",
+                topo::transform_rigid(
+                    &half_space(n),
+                    &geom_core::test_support::rigid(&Affine3::translation(shift), tol()),
+                )
+                .unwrap(),
+                tol(),
+            );
+            for (op, result, volume_of) in [
+                ("c ∩ h", intersect(&c, &h, tol()), share),
+                ("h ∩ c", intersect(&h, &c, tol()), share),
+                ("c ∪ h", union(&c, &h, tol()), 512.0 + whole - share),
+                ("h ∪ c", union(&h, &c, tol()), 512.0 + whole - share),
+                ("c ∖ h", subtract(&c, &h, tol()), whole - share),
+                ("h ∖ c", subtract(&h, &c, tol()), 512.0 - share),
+            ] {
+                let what = format!("{what}, {op}");
+                match (result, want) {
+                    (Ok(r), InBand::Through) => {
+                        let v = volume(r.body().map(|b| &b.body));
+                        assert!(near(v, volume_of), "{what}: {v}, not {volume_of}");
+                    }
+                    (
+                        Err(BooleanError::GermSectionUnbuilt {
+                            why:
+                                topo::SectionUnbuilt::Refused(geom_brep::SectionError::ApexStandOff(
+                                    diag,
+                                )),
+                            ..
+                        }),
+                        InBand::StandOff,
+                    ) => {
+                        let split = stand_off.expect("the split read the stand-off");
+                        assert_eq!(diag.predicate, split.predicate, "{what}: one decision");
+                    }
+                    (
+                        Err(BooleanError::GermSectionOpenConic {
+                            conic: geom_brep::OpenConic::Hyperbola,
+                            ..
+                        }),
+                        InBand::Clear,
+                    ) => {}
+                    (got, _) => panic!("{what}: {got:?}"),
                 }
             }
         }
