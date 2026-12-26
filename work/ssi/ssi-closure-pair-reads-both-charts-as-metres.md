@@ -40,6 +40,8 @@ test reads `O(1)` angles. The margins are mis-stated, not yet wrong.
 
 ## Fix
 
+(For `back` this was tried and is wrong: see the last section.)
+
 Read `back`, and the pop's distance, as the carrier's
 `(point(a) − point(b)).norm()` against a length in metres, and the angle
 between the carrier's tangents (`carrier_jet`'s `C′`, the chart-A
