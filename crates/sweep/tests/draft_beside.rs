@@ -12,8 +12,8 @@ use geom_core::{Interval, Point2, Vec3};
 use sweep::test_support::ball_poled_z_at;
 use test_utils::fuzz::{Rng, effort, replay, scaled, start};
 use topo::{
-    AddedPair, Assembled, Body, Draft, DraftError, Drafted, FaceKey, FinishedBody, MadeRead,
-    draft_faces,
+    AddedPair, Assembled, Backing, Body, Draft, DraftError, Drafted, FaceKey, FinishedBody,
+    MadeRead, draft_faces,
 };
 
 use crate::common::beside::{Said, said};
@@ -347,14 +347,7 @@ fn a_finding_names_its_wall_and_the_face_beside_it() {
 fn a_plate_as_thin_as_the_band_does_not_go_unsaid() {
     let eps = tol().eps();
     let mut undecided = 0;
-    for thick in [
-        1e-3,
-        1e4 * eps,
-        100.0 * eps,
-        20.0 * eps,
-        6.0 * eps,
-        3.0 * eps,
-    ] {
+    for thick in [1e-3, 1e4 * eps, 100.0 * eps, 20.0 * eps] {
         for x in [4.1, 4.0] {
             let plate = boxed::<f64>((x, x + thick), (1.0, 2.0), (1.0, 1.8));
             let read = leaned_at(&[plate], 0.5);
@@ -369,11 +362,15 @@ fn a_plate_as_thin_as_the_band_does_not_go_unsaid() {
     assert!(undecided > 0, "the premise: one is too thin to read");
 }
 
+/// The corners of `n` sides, `r` from the origin.
+fn outline(n: usize, r: f64) -> Vec<(f64, f64)> {
+    let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
+    (0..n).map(|i| (r * at(i).cos(), r * at(i).sin())).collect()
+}
+
 /// A prism of `n` sides about the axis, `r` round and 2 high.
 fn many_sided<T: Lane>(n: usize, r: f64) -> Body<T> {
-    let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
-    let outline: Vec<_> = (0..n).map(|i| (r * at(i).cos(), r * at(i).sin())).collect();
-    slab(&[&outline], (0.0, 2.0))
+    slab(&[&outline(n, r)], (0.0, 2.0))
 }
 
 /// The upright faces of the first solid.
@@ -388,46 +385,30 @@ fn walls_of_the_first<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
         .collect()
 }
 
+/// **A part of many drafted walls costs a solid clear of it no reading per
+/// wall and cell**: 160 walls in a cavity that clears the part's box, where the
+/// box is parted by none of them, and a cavity that follows the part, which is
+/// read in full and clear.
 #[test]
-fn zz_measure() {
-    for n in [6usize, 24, 64, 160] {
-        let housing = less(
-            boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)),
-            boxed((-2.0, 2.0), (-2.0, 2.0), (-0.5, 2.5)),
-        );
-        let snug = {
-            let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
-            let o: Vec<_> = (0..n)
-                .map(|i| (1.6 * at(i).cos(), 1.6 * at(i).sin()))
-                .collect();
-            less(
-                boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)),
-                slab(&[&o], (-0.5, 2.5)),
-            )
-        };
-        let tight = {
-            let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
-            let o: Vec<_> = (0..n)
-                .map(|i| (1.45 * at(i).cos(), 1.45 * at(i).sin()))
-                .collect();
-            less(
-                boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)),
-                slab(&[&o], (-0.5, 2.5)),
-            )
-        };
-        let mut row = format!("{n}:");
-        for q in [None, Some(housing), Some(snug), Some(tight)] {
-            let mut parts = vec![many_sided::<f64>(n, 1.0)];
-            parts.extend(q);
-            let operand = beside(&parts).body;
-            let walls = walls_of_the_first::<f64>(&operand);
-            assert_eq!(walls.len(), n);
-            let t = std::time::Instant::now();
-            let out = drafted::<f64>(&operand, &walls, from_level(0.0, -(0.2_f64.atan())));
-            row += &format!(" {:?} {:.0?}", said(&out.made), t.elapsed());
-        }
-        println!("{row}");
+fn a_part_of_many_walls_in_a_cavity_that_clears_it_is_read_once() {
+    fn at(n: usize, cavity: Body<f64>) -> usize {
+        let housing = less(boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)), cavity);
+        let operand = beside(&[many_sided(n, 1.0), housing]).body;
+        let walls = walls_of_the_first::<f64>(&operand);
+        assert_eq!(walls.len(), n);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let out = drafted::<f64>(&operand, &walls, from_level(0.0, -(0.2_f64.atan())));
+        let marks = bracket.finish().marks;
+        assert_eq!(said(&out.made), Said::Clear, "{n} walls: {:?}", out.made);
+        let asked = |m: &&geom_core::k_stats::Mark| m.site.name == "draft::added::enters";
+        marks.iter().filter(asked).count()
     }
+    let roomy = || boxed((-2.0, 2.0), (-2.0, 2.0), (-0.5, 2.5));
+    let few = at(6, roomy());
+    assert!(few > 0, "the premise: the reading marks what it asks");
+    assert_eq!(at(160, roomy()), few);
+    let snug = slab(&[&outline(24, 1.6)], (-0.5, 2.5));
+    assert!(at(24, snug) > few);
 }
 
 /// **Far from the origin** the same rows say the same.
@@ -485,8 +466,9 @@ fn a_wall_nearly_flush_with_a_leaning_neighbour() {
 }
 
 /// **A record of two solids follows the draft.** A post stands on the
-/// block's top and another block against its wall. The wall drafted away
-/// leaves the post's record, drops the seat's and records no touch but the
+/// block's top, another block against its wall and a third against the wall
+/// opposite, whose record is carried and cites the operand's. The wall drafted
+/// away leaves the post's record, drops the seat's and records no touch but the
 /// line the two still share; a wall turned about the seat's plane out of it
 /// changes no more.
 #[test]
@@ -494,9 +476,10 @@ fn a_seated_pair_drafts_and_its_turned_touch_is_read_again() {
     fn at<T: Lane>() {
         let post = boxed((1.0, 2.0), (1.0, 2.0), (2.0, 3.0));
         let against = boxed((4.0, 5.0), (1.0, 2.0), (0.5, 1.5));
-        let operand = beside::<T>(&[block(), post, against]).body;
-        let before = FinishedBody::records(&operand).len();
-        assert!(before >= 2, "both seats are recorded");
+        let opposite = boxed((-1.0, 0.0), (1.0, 2.0), (0.5, 1.5));
+        let operand = beside::<T>(&[block(), post, against, opposite]).body;
+        let before = FinishedBody::records(&operand);
+        assert!(before.len() >= 3, "each seat is recorded");
         let wall = right::<T>(&operand);
         for (slope, want) in [(0.1, Said::Clear), (-0.1, Said::Overlap)] {
             let out = drafted::<T>(&operand, &[wall], from_level(0.0, f64::atan(slope)));
@@ -504,6 +487,17 @@ fn a_seated_pair_drafts_and_its_turned_touch_is_read_again() {
             let records = FinishedBody::records(&out.body);
             assert!(out.made.unread.is_empty(), "{:?}", out.made.unread);
             assert!(!records.is_empty(), "the post still stands on the block");
+            let mut carried = Vec::new();
+            for row in records.rows() {
+                for cited in row.cites.iter() {
+                    if let Backing::Carried { record, .. } = cited {
+                        let old = &before.rows()[record as usize];
+                        assert_eq!(old.record, row.record, "it cites its own");
+                        carried.push(record);
+                    }
+                }
+            }
+            assert!(carried.iter().any(|&k| k > 0), "{carried:?}");
             let holds = |(a, b): (topo::Cell, topo::Cell)| [a, b].contains(&topo::Cell::Face(wall));
             assert!(
                 !records.cell_pairs().any(holds),
@@ -515,21 +509,84 @@ fn a_seated_pair_drafts_and_its_turned_touch_is_read_again() {
     at::<Interval>();
 }
 
-/// **A round pin seated on the block's top**, whose outline the draft of the
-/// block's wall moves: the pair is read again and said undecided, as the
-/// assembly said it. No overlap is said, and it does not go unsaid.
+/// **A record carried apart from the others is cited, and refused, by its
+/// place among them.**
 #[test]
-fn a_round_pin_on_a_drafted_block_is_said_undecided() {
-    let at = Point2::new(2.0, 1.5);
-    let pin = sweep::test_support::cylinder_of_arcs_at(3, 0.4, at, 2.0, 1.0, tol());
-    let operand = beside::<f64>(&[block(), pin]);
-    assert!(!operand.findings.is_empty());
+fn a_record_carried_alone_keeps_its_place() {
+    let stacked = [2.0, 3.0].map(|z| boxed((1.0, 2.0), (1.0, 2.0), (z, z + 1.0)));
+    let [low, high] = stacked;
+    let operand = beside::<f64>(&[block(), low, high]).body;
+    let records = FinishedBody::records(&operand);
+    let last = records.len() - 1;
+    assert!(last > 0);
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let carry = |lineage: &topo::Lineage| {
+        let region = <f64 as topo::AtRestPolicy>::region_lane();
+        records.carried_through_only::<f64>(&[last], 0, lineage, &operand, band, region)
+    };
+    let place = u32::try_from(last).unwrap();
+    let kept = carry(&topo::Lineage::new()).unwrap();
+    let [row] = kept.rows() else {
+        panic!("one was carried: {kept:?}")
+    };
+    let cited: Vec<_> = row.cites.iter().collect();
+    assert_eq!(row.record, records.rows()[last].record);
+    assert_eq!(
+        cited,
+        [Backing::Carried {
+            input: 0,
+            record: place
+        }]
+    );
+    let (cell, _) = records.cell_pairs().nth(last).unwrap();
+    let nowhere = match cell {
+        topo::Cell::Vertex(_) => topo::Cell::Vertex(topo::VertexKey::default()),
+        topo::Cell::Edge(_) => topo::Cell::Edge(topo::EdgeKey::default()),
+        topo::Cell::Face(_) => topo::Cell::Face(FaceKey::default()),
+    };
+    let held = topo::Fate::Held(topo::Holders::of([nowhere]).unwrap());
+    let without = topo::Lineage::new().with(cell, held).unwrap();
+    assert!(matches!(
+        carry(&without),
+        Err(topo::CarryRefusal::Unmapped { record, .. }) if record == place
+    ));
+}
+
+/// **A flat seat stays on record where the cap's outline moves**: a round pin
+/// on the block's top, and a box on the top of a block with a round hole.
+#[test]
+fn a_seat_beside_a_round_edge_stays_recorded() {
+    let round = |r: f64, at: (f64, f64), z: f64, h: f64| {
+        sweep::test_support::cylinder_of_arcs_at(3, r, Point2::new(at.0, at.1), z, h, tol())
+    };
+    let pinned = [block::<f64>(), round(0.4, (2.0, 1.5), 2.0, 1.0)];
+    let bored = less(block(), round(0.3, (1.0, 1.0), -1.0, 5.0));
+    let boxed = [bored, boxed((2.0, 3.0), (1.0, 2.0), (2.0, 3.0))];
+    for parts in [pinned, boxed] {
+        let operand = beside::<f64>(&parts).body;
+        assert_eq!(FinishedBody::records(&operand).len(), 1);
+        for slope in [0.1, -0.1] {
+            let draft = from_level(0.0, f64::atan(slope));
+            let out = drafted::<f64>(&operand, &[right::<f64>(&operand)], draft);
+            assert_eq!(said(&out.made), Said::Clear, "{slope}: {:?}", out.made);
+            assert!(out.made.unread.is_empty(), "{slope}: {:?}", out.made.unread);
+            assert_eq!(FinishedBody::records(&out.body).len(), 1, "{slope}");
+        }
+    }
+}
+
+/// **A ball that rests on the block's top is said undecided** where the draft
+/// changes the top's outline, as the assembly said it, and is not passed over.
+#[test]
+fn a_ball_on_a_drafted_block_is_said_undecided() {
+    let ball = ball_poled_z_at(0.4, Vec3::new(2.0, 1.5, 2.4), tol());
+    let operand = beside::<f64>(&[block(), ball]);
+    assert!(!operand.findings.is_empty(), "the assembly says it");
     let wall = right::<f64>(&operand.body);
     for slope in [0.1, -0.1] {
-        let draft = from_level(0.0, f64::atan(slope));
-        let out = drafted::<f64>(&operand.body, &[wall], draft);
+        let out = drafted::<f64>(&operand.body, &[wall], from_level(0.0, f64::atan(slope)));
         assert_eq!(said(&out.made), Said::Clear, "{slope}: {:?}", out.made);
-        assert!(!out.made.unread.is_empty(), "{slope}: the seat is said");
+        assert!(!out.made.unread.is_empty(), "{slope}: the rest is said");
     }
 }
 

@@ -1021,14 +1021,19 @@ fn leaning<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
 
 /// **A wall that may have turned over a corner leaves the refusal without a
 /// name for the wall**: the bar's upper half moves into the block, all of them
-/// voids of one solid, its corner at `x = 8` on one drafted wall. That one is
-/// named, but not where another
-/// selected wall, far off, stands in the band's gap from the corner.
+/// voids of one solid, and its corners are each on a drafted wall. One is
+/// named, but not where other selected walls, far off, stand in the band's gap
+/// from the corners.
 #[test]
 fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
     let gap = 5.0 * tol().eps();
-    let far = boxed((8.0 + gap, 14.0), (50.0, 51.0), (0.0, 2.0));
-    let operand = as_voids(Body::clone(&with(&cut_bar_by_a_block(), &far)));
+    // Where the half's corners are along `x`.
+    let far = [(8.0, 50.0), (9.0, 52.0), (10.0, 54.0), (11.0, 56.0)].map(|(x, y)| (x + gap, y));
+    let mut shells = cut_bar_by_a_block();
+    for (x, y) in far {
+        shells = with(&shells, &boxed((x, 14.0), (y, y + 1.0), (0.0, 2.0)));
+    }
+    let operand = as_voids(Body::clone(&shells));
     let mut walls = leaning(&operand);
     let draft = |walls: &[FaceKey]| draft_faces(&operand, walls, from_level(1.0, 0.0), tol());
     let named = draft(&walls);
@@ -1037,13 +1042,13 @@ fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
         "{:?}",
         named.err()
     );
-    walls.push(facing(&operand, [1.0, 0.0, 0.0], [8.0 + gap, 50.5, 1.0]));
+    walls.extend(far.map(|(x, y)| facing(&operand, [1.0, 0.0, 0.0], [x, y, 1.0])));
     let Err(DraftError::Passes {
         wall: None,
         feature,
     }) = draft(&walls)
     else {
-        panic!("the far wall may have turned over the corner");
+        panic!("a far wall may have turned over the corner");
     };
     let block = facing(&operand, [0.0, 0.0, -1.0], [0.0, 0.0, 12.0]);
     let shell = |f: FaceKey| operand.get_face(f).unwrap().shell;
@@ -1051,9 +1056,10 @@ fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
 }
 
 /// [`cut_bar`] beside a block whose wall `x = 10 - z` leans away from it, and the
-/// walls that lean, the block's first: voids of one solid. From the level `z0` the bar's upper half
-/// ends inside the block, and the block's wall ends at `x = 10 - z0`: whether it
-/// turned over the half's corner at `x = 9` is whether `z0` is under 1.
+/// walls that lean, the block's first: voids of one solid. From the level `z0`
+/// the bar's upper half ends inside the block, and the block's wall ends at
+/// `x = 10 - z0`: whether it turned over the half's corner at `x = 9` is
+/// whether `z0` is under 1.
 fn a_bar_and_a_block_that_close<T: Lane>() -> (Done<T>, Vec<FaceKey>) {
     let block: Body<T> = on_its_side(
         &[(-5.0, 0.0), (10.0, 0.0), (-2.0, 12.0), (-5.0, 12.0)],

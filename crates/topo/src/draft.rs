@@ -90,7 +90,11 @@
 //!
 //! A draft acts on each solid by itself (`docs/DESIGN.md`
 //! `[operations.operators]`), so each question above is asked within one
-//! solid. What the draft made is read against the other solids and refuses
+//! solid, but for the pivot line's: walls of two solids that share a surface
+//! turn as one wall, and the line has to cross one of them or the span between
+//! (*not yet* each solid's own:
+//! `work/bypiece/whether-a-wall-drafts-depends-on-another-solids-wall-on-its-surface.md`).
+//! What the draft made is read against the other solids and refuses
 //! nothing ([`Drafted::made`]): a touch of a cell it changed is recorded, in
 //! place of any record that such a cell held, and material it added that
 //! overlaps another solid is stated (`draft/added.rs`).
@@ -985,10 +989,10 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 
     // ---- One finish. ----
     let lineage = crate::Lineage::new().from_source(source.clone());
-    let carried = carried_records(operand, &lineage, &staged, band)?;
     let material = added::added_material((body, &staged), &plan, band, tol);
     // A draft decides no coincidence, so its gate's rows are its first.
     let made = crate::Made::of(body, &lineage, &staged, 0, material);
+    let carried = carried_records(operand, (&lineage, &made), &staged, band)?;
     let crate::FinishedMade { body, read } =
         T::finish_made(crate::Built::of(staged).recording(carried), &made, tol)
             .map_err(|findings| DraftError::NotValid { findings })?;
@@ -1004,18 +1008,20 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 /// records it where it still touches ([`crate::Made`]).
 fn carried_records<T: crate::props::AtRestPolicy>(
     operand: &T::Finished,
-    lineage: &crate::Lineage,
+    (lineage, made): (&crate::Lineage, &crate::Made),
     staged: &Body<T>,
     band: Band,
 ) -> Result<crate::ContactRecords, DraftError<T>> {
-    let body: &Body<T> = operand;
     let records = crate::FinishedBody::records(operand);
-    let cells = crate::made::MadeCells::of(body, lineage, staged);
     let of = |cell| (cell, crate::census_cell_solid(staged, cell));
+    let read_again = |(a, b): (Cell, Cell)| {
+        let cells = made.cells.as_ref();
+        cells.is_some_and(|cells| cells.reads(of(a), of(b)))
+    };
     let kept: Vec<usize> = records
         .cell_pairs()
         .enumerate()
-        .filter(|&(_, (a, b))| !cells.reads(of(a), of(b)))
+        .filter(|&(_, pair)| !read_again(pair))
         .map(|(k, _)| k)
         .collect();
     records
