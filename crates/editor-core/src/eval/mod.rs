@@ -2262,6 +2262,22 @@ impl<T: topo::AtRestPolicy + Decide> Pieces<T> {
         }
     }
 
+    /// Whether a piece of the holder's, or a piece within one, has `name`,
+    /// as a read of that piece spells it.
+    pub(crate) fn names(&self, name: &crate::names::StableName) -> bool {
+        let mut own = std::borrow::Cow::Borrowed(name);
+        for &instance in self.marks.iter().rev() {
+            match (crate::names::PlacedPart { instance }).unmarked(&own) {
+                Some(of) => own = std::borrow::Cow::Owned(of),
+                None => return false,
+            }
+        }
+        self.pieces.iter().any(|piece| {
+            piece.table.denotes(&own).is_some()
+                || (piece.carry.pieces.as_ref()).is_some_and(|within| within.names(&own))
+        })
+    }
+
     /// The one piece read through `read`; `None` where no piece is, and
     /// where two are (a `⊔` reading one body twice), which a read
     /// cannot tell apart.

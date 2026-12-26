@@ -875,6 +875,12 @@ pub fn head_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::Si
     editor_core::SitedFace::new(at, face(name))
 }
 
+/// **A part's face `name`, as its instance `at` holds it**: a mate side
+/// that reads the instance's copy.
+pub fn worn_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::SitedFace {
+    head_at(at, marked(at, name.into()))
+}
+
 /// **`name`'s product name**, read where it is read ([`Sited`]): the
 /// name itself where the product is the copy that carries it, else the
 /// product `⊔`'s name keyed by the copy it came from (`From { read }`),
@@ -942,8 +948,8 @@ pub fn assemble_world_copies(doc: ProfileDoc) -> ProfileDoc {
 }
 
 /// **A name and where it is read**: a name this document minted, at
-/// its mint; a part's name ([`resolver::PartName`]), at the instance whose
-/// copy carries it.
+/// its mint; a part's name ([`resolver::PartName`]), at the instance that
+/// marks it.
 pub trait Sited {
     /// The node the name is read at.
     fn site(&self) -> RecipeNodeId;
@@ -1019,7 +1025,7 @@ impl Sited for resolver::PartName {
         self.at
     }
     fn name(self) -> StableName {
-        self.name
+        self.marked()
     }
 }
 
@@ -4647,4 +4653,28 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
         Err(editor_core::NodeStanding::Failed { .. }) => ev.node_error(id),
         _ => None,
     }
+}
+
+/// `name`, a part's in the part's ids, as the copy `instance` holds it.
+pub fn marked(instance: RecipeNodeId, name: StableName) -> StableName {
+    StableName {
+        kind: name.kind,
+        node: instance,
+        path: vec![RoleSeg::Copy(editor_core::NameRef::new(name))],
+    }
+}
+
+/// `name` without the marks of the placed parts it was copied out of: the
+/// innermost part's own name, in that part's ids.
+pub fn unmarked(name: &StableName) -> &StableName {
+    match name.copied() {
+        Some((_, of)) if name.path.len() == 1 => unmarked(of),
+        _ => name,
+    }
+}
+
+/// `name` in its part's ids, where `instance` marked it.
+pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableName> {
+    let (at, of) = name.copied()?;
+    (at == instance && name.path.len() == 1).then_some(of)
 }

@@ -18,8 +18,8 @@ use crate::fixture::{self, insert, len, on_frame, place, square};
 use editor_core::appearance::{Attr, Rgba8};
 use editor_core::{
     CapEnd, DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Label, Maintenance,
-    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SiteSpeaker, Speaker, Spelled, SplitHalf,
-    StableName, Took, VarDecl, VarName, held_within, leaf_role, sentence,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SiteSpeaker, Speaker, StableName, Took,
+    held_within, leaf_role, sentence,
 };
 use geom_core::Tol;
 
@@ -103,26 +103,21 @@ fn said_by(by: SiteSpeaker<'_>, name: &StableName) -> String {
     words
 }
 
-/// **One name is the host's where the host's block is read, and the
-/// part's where the copy is**, and is said so, though both documents
-/// spell it alike. Red if whose it is is asked of its id, which the host
-/// holds, or if the copy is not said.
+/// **One spelling is the host's, and under a copy's mark the part's**, and
+/// is said so, though both documents minted its id. Red if what stands under
+/// a mark is asked of its id, which the host holds, or if the copy is not
+/// said.
 #[test]
-fn one_spelling_is_the_hosts_or_the_parts_by_where_it_is_read() {
+fn one_spelling_is_the_hosts_and_under_a_mark_the_parts() {
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
     let cap = end_cap(plate);
-    assert_eq!(host.spelled_at(plate, cap.node), Some(Spelled::Here));
-    assert!(matches!(
-        host.spelled_at(copy, cap.node),
-        Some(Spelled::Part(at)) if at == copy
-    ));
     assert_eq!(
         said(&host, &run, plate, &cap),
         r#"the end cap of "the plate""#
     );
     assert_eq!(
-        said(&host, &run, copy, &cap),
+        said(&host, &run, copy, &fixture::marked(copy, cap)),
         r#""pin 1"'s copy of the end cap of "the pin's block""#
     );
 }
@@ -157,7 +152,7 @@ fn a_part_not_at_hand_says_the_copy_and_the_kind() {
     let (host, plate, copy, _) = colliding();
     let blind = fixture::run(&host, &with_resolver(PartStore::new()));
     assert_eq!(
-        said(&host, &blind, copy, &end_cap(plate)),
+        said(&host, &blind, copy, &fixture::marked(copy, end_cap(plate))),
         r#""pin 1"'s copy of a face"#
     );
 }
@@ -216,29 +211,26 @@ impl editor_core::Say for Picked {
     }
 }
 
-/// **A name nothing places is said by its kind alone, and is of no node**:
-/// read at a copy that is gone, or read nowhere in a document that holds a
-/// part. Red if either comes out as the host's extrude, which has the
-/// name's id.
+/// **A name of a copy that is gone is said by the copy and by its kind
+/// alone**, and one that this document never minted by its kind: a document
+/// saved before a copy marked its names can hold one. Red if either comes
+/// out as the host's extrude, which has the first one's id.
 #[test]
-fn a_name_nothing_places_is_said_by_its_kind_alone() {
+fn a_name_whose_part_is_not_at_hand_is_said_by_its_kind_alone() {
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
-    let cap = end_cap(plate);
-    let unread = Speaker::of(&host).within(&run).unread();
-    assert_eq!(said_by(unread, &cap), "a face");
-    assert_eq!(leaf_role(&cap).feature(unread), None);
+    let foreign = end_cap(RecipeNodeId::new(u32::MAX, 7));
+    let by = Speaker::of(&host).within(&run).unread();
+    assert_eq!(said_by(by, &foreign), "a face");
+    assert_eq!(leaf_role(&foreign).feature(by), None);
+    assert!(leaf_role(&foreign).nodes(by).is_empty());
 
+    let cap = fixture::marked(copy, end_cap(plate));
     let without = fixture::step(host, DocEdit::DeleteNode { id: copy }).0;
     let gone = Speaker::of(&without).at(copy);
-    assert_eq!(said_by(gone, &cap), "a face");
-    assert_eq!(leaf_role(&cap).feature(gone), None);
-    assert!(leaf_role(&cap).nodes(gone).is_empty());
-    // A document that holds no part holds no part's name.
-    assert_eq!(
-        said_by(Speaker::of(&without).unread(), &cap),
-        r#"the end cap of "the plate""#
-    );
+    let words = said_by(gone, &cap);
+    assert!(words.ends_with("'s copy of a face"), "{words}");
+    assert_eq!(leaf_role(&cap).feature(gone), Some(copy));
 }
 
 /// **A value goes on saying a copy's face as it did when it was made**,
@@ -248,13 +240,14 @@ fn a_name_nothing_places_is_said_by_its_kind_alone() {
 fn a_kept_name_outlives_its_copy() {
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
-    let kept = held_within(&Picked(end_cap(plate), copy), &host, &run);
+    let cap = fixture::marked(copy, end_cap(plate));
+    let kept = held_within(&Picked(cap.clone(), copy), &host, &run);
     let without = fixture::step(host, DocEdit::DeleteNode { id: copy }).0;
     let kept = kept.respoken(&without);
     let run = fixture::run(&without, &opts);
     let by = Speaker::of(&without).within(&run).or_held(&kept).at(copy);
     assert_eq!(
-        said_by(by, &end_cap(plate)),
+        said_by(by, &cap),
         r#""pin 1"'s copy of the end cap of "the pin's block""#
     );
 }
@@ -297,70 +290,7 @@ fn a_copys_own_body_is_the_hosts() {
         .find(|name| name.kind == EntityKind::Body)
         .expect("a copy names its body");
     assert_eq!(body.node, copy, "the premise");
-    assert_eq!(host.spelled_at(copy, copy), Some(Spelled::Here));
     assert!(!said(&host, &run, copy, &body).contains("copy of"));
-}
-
-/// **A split that both documents minted, re-pointed in the host at the
-/// part's copy, spells names either could have**: the host's own cuts and
-/// the part's, passed on whole, have one minter, and nothing here tells
-/// them apart. One the host minted after the copy is the host's. Red if
-/// the first is said as the host's.
-#[test]
-fn a_split_the_part_also_made_places_neither() {
-    let cut = |id: &str| {
-        let (doc, body) = block(id, "block");
-        let name = VarName::from_static("cut");
-        let doc = fixture::step(
-            doc,
-            DocEdit::DeclareVar {
-                name: name.clone(),
-                def: VarDecl::source(Operand::Node(body)),
-            },
-        )
-        .0;
-        let var = doc.var_named(name.as_str()).expect("declared");
-        let tool = fixture::plane_on(&doc, body, [0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
-        let (doc, split) = insert(
-            doc,
-            Node::Split {
-                target: Operand::Var(var).into(),
-                tool: tool.clone(),
-            },
-        );
-        (doc, body, split, tool)
-    };
-    let (part, _, split, _) = cut("split-part");
-    let half = part.output(split, SplitHalf::Above.port()).expect("a half");
-    let mut store = PartStore::new();
-    let whole = editor_core::BodyRead::plain(Operand::Var(half));
-    let part = fixture::assemble_world_copies(insert(part, fixture::stood(whole)).0);
-    let part = store.insert(part, Tol::witness());
-    let (host, body, theirs, tool) = cut("split-host");
-    assert_eq!(split, theirs, "the premise: one id in both");
-    let (host, copy) = with_copy(host, part, "copy");
-    // The copy stands in the tool's space.
-    let (host, stood) = fixture::stood_in(host, copy, body);
-    let host = fixture::step(
-        host,
-        DocEdit::DefineVar {
-            var: VarName::from_static("cut").into(),
-            def: VarDecl::source(Operand::Node(stood)),
-            fresh: Vec::new(),
-        },
-    )
-    .0;
-    assert_eq!(host.spelled_at(copy, split), Some(Spelled::Part(copy)));
-    assert_eq!(host.spelled_at(split, split), None);
-    let (host, later) = insert(
-        host,
-        Node::Split {
-            target: stood.into(),
-            tool,
-        },
-    );
-    assert_eq!(host.spelled_at(later, later), Some(Spelled::Here));
-    assert_eq!(host.spelled_at(later, split), Some(Spelled::Part(copy)));
 }
 
 /// The edge of `copy`'s body up the first corner of its section.
@@ -371,7 +301,7 @@ fn upright(host: &ProfileDoc, opts: &EvalOptions, copy: RecipeNodeId) -> StableN
         .iter()
         .map(|(name, _)| name.clone())
         .find(|name| {
-            name.kind == EntityKind::Edge && matches!(name.path[0], RoleSeg::LateralEdge(_))
+            name.kind == EntityKind::Edge && matches!(bare(name).path[0], RoleSeg::LateralEdge(_))
         })
         .unwrap()
 }
@@ -468,10 +398,10 @@ fn a_deleted_host_feature_strands_no_name_of_a_copys() {
         .iter()
         .map(|(name, _)| name.clone())
         .find(|name| {
-            name.kind == EntityKind::Edge && matches!(name.path[0], RoleSeg::LateralEdge(_))
+            name.kind == EntityKind::Edge && matches!(bare(name).path[0], RoleSeg::LateralEdge(_))
         })
         .unwrap();
-    assert_eq!(edge.node, plate, "the premise: the ids collide");
+    assert_eq!(bare(&edge).node, plate, "the premise: the ids collide");
     let selection = Operand::select(Operand::output(copy, 0), vec![edge]);
     let (mut doc, fillet) = insert(
         host,
@@ -524,7 +454,8 @@ fn a_copys_edge_is_picked_and_loaded_after_the_hosts_feature_is_deleted() {
 fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
     let (host, plate, copy, opts) = colliding();
     let cap = end_cap(plate);
-    let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
+    let of_copy = fixture::marked(copy, cap.clone());
+    let paints = [paint(&host, plate, &cap), paint(&host, copy, &of_copy)];
     let (doc, notices) = edited(host, paints);
     assert!(notices.is_empty(), "{notices:?}");
     let (on_plate, on_copy) = (doc.output(plate, 0).unwrap(), doc.output(copy, 0).unwrap());
@@ -550,13 +481,14 @@ fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
         "the copy's paint is still found"
     );
     let (_, notices) = deleted(doc, copy);
-    assert_eq!(stranded(&notices), [(on_copy, Took::Body)]);
+    assert_eq!(stranded(&notices), [(on_copy, Took::Node)]);
     // The copy first: its paint is reported once, and the block's delete
     // takes the block's alone.
     let (host, plate, copy, _) = colliding();
-    let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
+    let of_copy = fixture::marked(copy, cap.clone());
+    let paints = [paint(&host, plate, &cap), paint(&host, copy, &of_copy)];
     let (doc, notices) = deleted(edited(host, paints).0, copy);
-    assert_eq!(stranded(&notices), [(on_copy, Took::Body)]);
+    assert_eq!(stranded(&notices), [(on_copy, Took::Node)]);
     let (_, notices) = deleted(doc, plate);
     assert_eq!(stranded(&notices), [(on_plate, Took::Node)]);
 }
@@ -568,13 +500,13 @@ fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
 #[test]
 fn a_dropped_step_of_the_hosts_strands_no_edge_of_a_copys() {
     let (host, plate, copy, opts) = colliding();
-    let edge = upright(&host, &opts, copy);
-    let (doc, on_copy) = rounded(host, copy, vec![edge.clone()]);
+    let (edge, own) = (upright(&host, &opts, copy), upright(&host, &opts, plate));
+    let (doc, on_copy) = rounded(host, copy, vec![edge]);
     // A name that carries the part's inside the host's own.
     let carried = carried_upright(&doc, &opts, on_copy);
     let (doc, over) = rounded(doc, on_copy, vec![carried]);
     assert_eq!(failure(&doc, &opts, over), None, "the premise");
-    let (doc, on_plate) = rounded(doc, plate, vec![edge]);
+    let (doc, on_plate) = rounded(doc, plate, vec![own]);
     let profile = doc
         .ids()
         .into_iter()
@@ -644,7 +576,7 @@ fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| name.kind == EntityKind::Face && name.node == fillet)
+        .find(|name| name.kind == EntityKind::Face && bare(name).node == fillet)
         .expect("the premise: the ids collide");
     let carried = carried_upright(&host, &opts, copy);
     let (doc, again) = rounded(host, copy, vec![carried]);
@@ -673,11 +605,12 @@ fn an_inline_moves_a_copys_names_and_not_the_hosts() {
     let (host, plate) = block("said-host", "the plate");
     let (host, copy) = with_copy(host, part, "pin 1");
     let opts = with_resolver(store.clone());
-    let edge = upright(&host, &opts, copy);
+    let (own_edge, edge) = (upright(&host, &opts, plate), upright(&host, &opts, copy));
     let cap = end_cap(plate);
-    let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
+    let of_copy = fixture::marked(copy, cap.clone());
+    let paints = [paint(&host, plate, &cap), paint(&host, copy, &of_copy)];
     let (doc, _) = edited(host, paints);
-    let (doc, on_plate) = rounded(doc, plate, vec![edge.clone()]);
+    let (doc, on_plate) = rounded(doc, plate, vec![own_edge]);
     let (doc, on_copy) = rounded(doc, copy, vec![edge]);
     let resolver = std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>;
     let done = editor_core::inline(&doc, copy, &resolver, Tol::witness())
@@ -735,12 +668,12 @@ fn a_re_point_away_from_the_hosts_feature_strands_no_name_of_a_copys() {
             tool: tool.into(),
         },
     );
-    let through = |read: RecipeNodeId| StableName {
+    let through = |read: RecipeNodeId, of: StableName| StableName {
         kind: EntityKind::Face,
         node: cut,
         path: vec![RoleSeg::From {
             read: host.output(read, 0).unwrap(),
-            of: editor_core::NameRef::new(end_cap(plate)),
+            of: editor_core::NameRef::new(of),
         }],
     };
     let away = |name: StableName| {
@@ -752,8 +685,12 @@ fn a_re_point_away_from_the_hosts_feature_strands_no_name_of_a_copys() {
         };
         edited(host.clone(), [paint(&host, cut, &name), re_point]).1
     };
-    assert_eq!(away(through(target)), [], "the copy's");
-    let own = away(through(tool));
+    assert_eq!(
+        away(through(target, fixture::marked(copy, end_cap(plate)))),
+        [],
+        "the copy's"
+    );
+    let own = away(through(tool, end_cap(plate)));
     assert!(
         matches!(
             own.as_slice(),
@@ -849,8 +786,8 @@ fn a_split_asks_no_node_of_the_hosts_for_a_copys_name() {
     let held = done.part.selection(*selection).unwrap();
     assert_eq!(
         held.names,
-        std::slice::from_ref(&edge),
-        "the part's name is as it was"
+        [fixture::marked(done.node_map[&copy], bare(&edge).clone())],
+        "the part's name is as it was, under the mark of the copy that went"
     );
     // The block goes with what it is made of, the copy and its fillet stay.
     let doc = edited(doc, [DocEdit::SetProduct { product: None }]).0;
@@ -899,7 +836,7 @@ fn a_takeover_rebinds_no_name_of_a_copys() {
         .iter()
         .map(|(name, _)| name.clone())
         .find(|name| {
-            matches!(name.path.as_slice(), [RoleSeg::From { read: at, of }]
+            matches!(bare(name).path.as_slice(), [RoleSeg::From { read: at, of }]
                 if *at == read && matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
         })
         .expect("an edge the part's fillet carried from its copy");
@@ -1020,14 +957,14 @@ fn corner_edge(doc: &ProfileDoc, opts: &EvalOptions, body: RecipeNodeId) -> Stab
 /// Red if the door looks for the name in the host's block.
 #[test]
 fn a_name_read_in_a_new_pick_of_a_copy_is_the_parts() {
-    let (host, plate, _, pick, store) = picked();
+    let (host, plate, copy, pick, store) = picked();
     let opts = with_resolver(store);
     let edge = corner_edge(&host, &opts, plate);
     let host = reshaped(host);
     let run = fixture::run(&host, &opts);
     let fillet = Node::Fillet {
         radius: len(0.1),
-        selection: Operand::select(pick, vec![edge]),
+        selection: Operand::select(pick, vec![fixture::marked(copy, edge)]),
     };
     let edit = DocEdit::InsertNode {
         node: Box::new(fillet),
@@ -1256,9 +1193,9 @@ fn an_unsited_repair_takes_a_name_that_carries_a_copys() {
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| matches!(name.path[0], RoleSeg::Lateral(_)))
+        .find(|name| matches!(bare(name).path[0], RoleSeg::Lateral(_)))
         .unwrap();
-    let RoleSeg::Lateral(run) = &side.path[0] else {
+    let RoleSeg::Lateral(run) = &bare(&side).path[0] else {
         panic!("a swept side: {side:?}")
     };
     let Some(editor_core::ProfileEdgeRef::Piece { step, .. }) = run.single() else {
@@ -1355,10 +1292,18 @@ mod review_b {
         let opts = with_resolver(store.clone());
         let edge = upright(&host, &opts, copy);
         let own = upright(&host, &opts, plate);
-        assert_eq!(edge == own, alike, "the premise: the ids collide or not");
+        assert_eq!(
+            *bare(&edge) == own,
+            alike,
+            "the premise: the ids collide or not"
+        );
         let paints = [
             paint(&host, plate, &end_cap(plate)),
-            paint(&host, copy, &end_cap(edge.node)),
+            paint(
+                &host,
+                copy,
+                &fixture::marked(copy, end_cap(bare(&edge).node)),
+            ),
         ];
         let (doc, _) = edited(host, paints);
         let (doc, on_copy) = rounded(doc, copy, vec![edge]);
@@ -1479,7 +1424,8 @@ mod review_b {
             .map(|key| (key.at, key.name.clone()))
             .collect();
         assert!(keys.contains(&(at(plate), start)), "the host's moved");
-        assert!(keys.contains(&(at(copy), cap)), "the copy's stayed");
+        let of_copy = fixture::marked(copy, cap);
+        assert!(keys.contains(&(at(copy), of_copy)), "the copy's stayed");
     }
 
     /// **A sited repair on the copy takes a part's name once the host's
@@ -1494,7 +1440,8 @@ mod review_b {
             .iter()
             .map(|(name, _)| name.clone())
             .filter(|name| {
-                name.kind == EntityKind::Edge && matches!(name.path[0], RoleSeg::LateralEdge(_))
+                name.kind == EntityKind::Edge
+                    && matches!(bare(name).path[0], RoleSeg::LateralEdge(_))
             })
             .nth(2)
             .unwrap();

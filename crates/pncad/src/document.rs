@@ -168,7 +168,6 @@ pub use editor_core::{
 // one spelling of a mention, the speaker a refusal holding bare ids is
 // said by, the nodes a door kept beside a refusal it carries whole, and
 // the full-width id a machine channel prints.
-pub use editor_core::PassedOn;
 pub use editor_core::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
     SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,

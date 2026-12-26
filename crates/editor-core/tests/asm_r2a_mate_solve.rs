@@ -112,7 +112,7 @@ impl Kit {
 
 /// **A read of `name` in the instance it is headed at.**
 fn read(name: PartName) -> Operand {
-    Operand::select(Operand::Node(name.at), vec![name.name])
+    Operand::select(Operand::Node(name.at), vec![name.marked()])
 }
 
 /// An assembly of `n` instances of one part, and the kit that reads
@@ -1004,17 +1004,15 @@ fn row6j_the_name_door_reads_a_mates_heads_like_any_payload_name() {
         .is_ok(),
         "the instance-qualified heads resolve in the instance's own table"
     );
-    // A head wearing a role the part product has no entity for. A
-    // part's name is spelled in the part's ids, which this document's
-    // evaluation holds no value for, so the door defers it, and the
-    // placement refuses it where it evaluates (issue
-    // `a-part-name-in-the-host-is-spelled-in-the-parts-ids`).
+    // A head wearing a role the part product has no entity for. Under
+    // the instance's mark it is a name of the instance, which this
+    // evaluation holds a value for, so the door refuses it.
     let bogus = StableName {
         kind: EntityKind::Face,
         node: kit.body,
         path: vec![RoleSeg::Lateral(fixture::no_piece().into())],
     };
-    let deferred = editor_core::resolve::apply_with_names(
+    let refused = editor_core::resolve::apply_with_names(
         &doc,
         &add(rest(
             on,
@@ -1026,17 +1024,10 @@ fn row6j_the_name_door_reads_a_mates_heads_like_any_payload_name() {
         &ev,
         Tol::witness(),
     )
-    .expect("a part's name is deferred to the evaluation")
-    .doc;
-    let refused = run(&deferred, &kit.opts());
+    .map(|done| done.record.minted);
     assert!(
-        matches!(
-            refused.node_error(ids[1]).map(|e| &e.kind),
-            Some(NodeErrorKind::Mate(fault))
-                if matches!(**fault, editor_core::MateFault::SideUnevaluated { .. })
-        ),
-        "the placement refuses the head it cannot read: {:?}",
-        refused.node_error(ids[1])
+        matches!(refused, Err(EditError::NameUnresolvedInEvaluation { .. })),
+        "the door refuses a name its instance does not hold: {refused:?}"
     );
 }
 
@@ -1249,7 +1240,7 @@ fn a_lone_point_mates_chain_turns_its_copy_in_the_order_written() {
     );
     let ev = run(&placed, &o);
     let at = |end, v| {
-        let p = editor_core::vertex_position(&ev, ids[0], &kit.corner(ids[0], end, v))
+        let p = editor_core::vertex_position(&ev, ids[0], &kit.corner(ids[0], end, v).marked())
             .expect("the first copy's corner");
         [p.x, p.y, p.z]
     };

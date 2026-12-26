@@ -204,11 +204,17 @@ impl Parts {
     }
     /// The bolt's lateral edge `k`, as an axis `bolt` places.
     fn bolt_edge(&self, bolt: RecipeNodeId, k: usize) -> Operand {
-        fixture::axis(SitedRef::new(bolt, self.bolt_names.lateral[k].clone()))
+        fixture::axis(SitedRef::new(
+            bolt,
+            fixture::marked(bolt, self.bolt_names.lateral[k].clone()),
+        ))
     }
     /// The slab's lateral edge `k`, as an axis `slab` places.
     fn slab_edge(&self, slab: RecipeNodeId, k: usize) -> Operand {
-        fixture::axis(SitedRef::new(slab, self.slab_names.lateral[k].clone()))
+        fixture::axis(SitedRef::new(
+            slab,
+            fixture::marked(slab, self.slab_names.lateral[k].clone()),
+        ))
     }
     /// **One of the slab's two side directions**, as an axis: the `x`
     /// of the frame standing on its edge at canonical vertex 0 and aimed
@@ -218,7 +224,10 @@ impl Parts {
         RoleRead::through(
             through(
                 self.slab_edge(slab, 0),
-                fixture::point_of(SitedRef::new(slab, self.slab_names.corner[k].clone())),
+                fixture::point_of(SitedRef::new(
+                    slab,
+                    fixture::marked(slab, self.slab_names.corner[k].clone()),
+                )),
             ),
             PoseRole::X,
         )
@@ -623,7 +632,10 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
                 },
             ),
         };
-        through(edge, fixture::point_of(SitedRef::new(at, corner.clone())))
+        through(
+            edge,
+            fixture::point_of(SitedRef::new(at, fixture::marked(at, corner))),
+        )
     };
     let (doc, _) = editor_core::test_support::beside_past_the_bundle_rule(
         &doc,

@@ -2410,9 +2410,7 @@ pub(super) mod tests {
                 of: r,
             };
             assert_eq!(
-                wrapped(piece, DEEP, 8, copy)
-                    .spelled_outside(&|_| false)
-                    .steps(),
+                wrapped(piece, DEEP, 8, copy).spelled(&|_| true).steps(),
                 [StepId::new(0, 7)].into(),
                 "the step at the foot of a chain of members"
             );
@@ -2483,7 +2481,7 @@ pub(super) mod tests {
             3,
             vec![RoleSeg::Merged((0..WIDE).map(member).collect())],
         );
-        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps());
+        let (steps, asked, levels) = counted(|| wide.spelled(&|_| true).steps());
         assert_eq!(steps.len(), WIDE, "every member's step");
         assert_eq!(
             levels,

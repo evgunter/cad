@@ -156,12 +156,11 @@ fn a_body_unioned_with_itself_rebinds_the_top_once() {
 }
 
 /// **An instance's copy taken over**: a world copy of an instance, a
-/// shell holding a lateral face of it (a name spelled in the part's ids,
-/// its `Lateral` step the part's), and a fillet of the instance as the
-/// result. The result's name for the face holds the instance's mark, a
-/// node of the host, around the part's name: the rebind is written,
-/// the shell's selection holds a name the copy answers as one face, and
-/// the document saves and loads.
+/// shell holding a lateral face of it (the instance's mark over a name in
+/// the part's ids, its `Lateral` step the part's), and a fillet of the
+/// instance as the result. The fillet passes the face's name on as it is,
+/// so nothing is rebound: the shell's selection holds a name the copy
+/// answers as one face, and the document saves and loads.
 #[test]
 fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     use crate::fixture::resolver::{PartStore, with_resolver};
@@ -182,11 +181,21 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     let ev = crate::fixture::run(&host, &o);
     let lateral_face = all_faces(&ev, copy)
         .into_iter()
-        .find(|n| n.path.iter().any(|s| matches!(s, RoleSeg::Lateral(_))))
+        .find(|n| {
+            matches!(
+                crate::fixture::unmarked(n).path.as_slice(),
+                [RoleSeg::Lateral(_)]
+            )
+        })
         .expect("the copy holds a lateral face");
     let lateral_edge = all_edges(&ev, inst)
         .into_iter()
-        .find(|n| n.path.iter().any(|s| matches!(s, RoleSeg::LateralEdge(_))))
+        .find(|n| {
+            matches!(
+                crate::fixture::unmarked(n).path.as_slice(),
+                [RoleSeg::LateralEdge(_)]
+            )
+        })
         .expect("the instance holds a lateral edge");
     let copy_out = out(&host, copy);
     let (host, _) = insert(
@@ -212,23 +221,24 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         &editor_core::CancelToken::new(),
         Tol::witness(),
     )
-    .expect("a part-spelled face is rebound, not refused");
+    .expect("a face of a part is taken over, not refused");
     let written: Vec<_> = done
         .edits
         .iter()
         .filter(|e| matches!(e, DocEdit::Rebind { .. }))
         .collect();
-    let [DocEdit::Rebind { from, to, .. }] = written.as_slice() else {
-        panic!("one rebind: {written:?}");
-    };
-    assert_eq!(*from, lateral_face, "the part's name, moved");
-    assert_eq!(to.node, inst, "onto the name that the fillet marks");
-    assert!(
-        matches!(to.path.as_slice(), [RoleSeg::Copy(of)] if *of.name() == lateral_face),
-        "{to:?}"
+    assert_eq!(
+        written,
+        Vec::<&DocEdit<_>>::new(),
+        "one name before and after"
     );
-    // The shell's selection holds the fillet's name, which the copy's
-    // table now answers as one face. (The shell itself then refuses the
+    assert_eq!(
+        lateral_face.node, inst,
+        "the instance's mark: {lateral_face:?}"
+    );
+    let to = &lateral_face;
+    // The shell's selection holds the name as it did, which the copy's
+    // table answers as one face. (The shell itself then refuses the
     // filleted block's corner, which is geometry's, not the name's.)
     let held = done
         .doc
@@ -240,7 +250,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     assert_eq!(
         held.names,
         vec![to.clone()],
-        "the selection holds the new name"
+        "the selection holds the name it held"
     );
     let ev = crate::fixture::run(&done.doc, &o);
     assert!(
@@ -251,8 +261,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         "the copy holds it as one face"
     );
     // The appearance door holds the same name to the same rule: the
-    // fillet's level is the host's, the part's name inside it the
-    // part's.
+    // mark is the host's, the part's name under it the part's.
     let doc = editor_core::apply(
         &done.doc,
         &DocEdit::SetAppearance {
@@ -267,7 +276,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         },
         Tol::witness(),
     )
-    .expect("a colour on the new name is admitted")
+    .expect("a colour on the name is admitted")
     .doc;
     let text = editor_core::persist::save(&doc, Tol::witness()).expect("it saves");
     let loaded = editor_core::persist::load(&text, Tol::witness()).expect("and loads");

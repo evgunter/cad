@@ -122,8 +122,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, Whose, leaf_role,
-    resolve,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, leaf_role, resolve,
 };
 
 use crate::frame::Tone;
@@ -2497,12 +2496,7 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read)
-                        .is_some_and(|on| match doc.read_at(on).whose(name) {
-                            Whose::Part(instance) => instance == Some(on),
-                            Whose::Here => name.node == on,
-                            Whose::Unknown => false,
-                        })
+                    doc.operation_of(at.read).is_some_and(|on| name.node == on)
                 }
                 _ => false,
             };

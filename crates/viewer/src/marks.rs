@@ -94,11 +94,10 @@ use editor_core::At;
 use editor_core::names::{CarriedAs, SegOrigin, origin};
 use pncad::document::pose::{PoseRole, PoseValue};
 use pncad::document::{
-    Doc, Evaluation, Node, PassedOn, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
+    Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
 use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
 use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
-use pncad::select::Whose;
 
 use crate::display::DisplayView;
 use crate::narrowing::Narrow;
@@ -2330,26 +2329,16 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     }
     // One walk of the names per call, not one per selected node: a
     // variable selection asks the same question of every node it
-    // drives. What a drawn node passes on is asked once for the node, and
-    // every name an instance's copy holds is then the instance's.
-    let mut passed: BTreeMap<RecipeNodeId, PassedOn> = BTreeMap::new();
+    // drives.
     let made: Vec<Made> = index
         .ids()
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
             let on = index.ids().key_of(id)?.node;
-            let passed = passed.entry(on).or_insert_with(|| doc.passed_on(on));
-            if let Some(instance) = passed.entered(name.node) {
-                return Some(Made {
-                    id,
-                    spelled: BTreeSet::new(),
-                    feature: Some(instance),
-                });
-            }
             Some(Made {
                 id,
-                spelled: spelled_here(doc, on, name),
+                spelled: spelled_here(name),
                 feature: crate::nodes::feature_of(name, on, doc),
             })
         })
@@ -2371,37 +2360,23 @@ struct Made {
     feature: Option<RecipeNodeId>,
 }
 
-/// **The nodes of `doc` the name `level`, read at the node `site`,
-/// passes through**: the node each of its carried levels is spelled at,
-/// down to the first that is not `doc`'s own.
-fn spelled_here(
-    doc: &Doc<ProfileProgram>,
-    mut site: RecipeNodeId,
-    mut level: &StableName,
-) -> BTreeSet<RecipeNodeId> {
-    let mut nodes = BTreeSet::new();
-    while doc.read_at(site).whose(level) == Whose::Here {
-        nodes.insert(level.node);
-        let Some((Some(next), inner)) = carried_level(doc, level) else {
-            break;
-        };
-        site = next;
-        level = inner;
-    }
-    nodes
+/// **The nodes that the name `level` passes through**: the node each of
+/// its carried levels is spelled at, an instance's among them and nothing
+/// that stands under its mark.
+fn spelled_here(level: &StableName) -> BTreeSet<RecipeNodeId> {
+    core::iter::successors(Some(level), |level| carried_level(level))
+        .map(|level| level.node)
+        .collect()
 }
 
-/// The level `level` carries, and the node it is read at (see
-/// [`swept_by`]): `None` within where `doc` holds no such read, and
-/// `None` where it carries none. The carry classification is
-/// `names::origin`'s, the one the attribution walk reads.
-fn carried_level<'n>(
-    doc: &Doc<ProfileProgram>,
-    level: &'n StableName,
-) -> Option<(Option<RecipeNodeId>, &'n StableName)> {
+/// The level of this document's that `level` carries: `None` where it
+/// carries none, or carries what an instance marked, which is spelled in
+/// the part's ids. The carry classification is `names::origin`'s, the one
+/// the attribution walk reads.
+fn carried_level(level: &StableName) -> Option<&StableName> {
     match level.path.first().map(origin)? {
-        SegOrigin::Carried(inner, CarriedAs::From(read)) => Some((doc.read_operation(read), inner)),
-        SegOrigin::Carried(inner, _) => Some((Some(level.node), inner)),
+        SegOrigin::Carried(_, CarriedAs::Copy) => None,
+        SegOrigin::Carried(inner, _) => Some(inner),
         SegOrigin::Minted | SegOrigin::Unclassified => None,
     }
 }
@@ -2471,9 +2446,8 @@ pub struct StepWalls {
 
 /// **Why [`step_focus`] lights nothing**: drawn faces built from the
 /// profile carry names the walk cannot read — the naming layer named
-/// no entity there, the role path is one the attribution walk cannot
-/// classify, or a carried level's site does not reach the node that
-/// spelled it — so whether any of them is the step's wall is not known.
+/// no entity there, or the role path is one the attribution walk cannot
+/// classify — so whether any of them is the step's wall is not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepFocusUnread {
     /// How many faces built from the profile have such a name.
@@ -2548,7 +2522,7 @@ pub fn step_focus(
         let read = index.name_of(id).ok().zip(index.ids().key_of(id));
         match read.and_then(|(name, patch)| {
             attribute(name).minted_by()?;
-            swept_by(doc, patch.node, name, edited.step)
+            swept_by(name, edited.step)
         }) {
             Some(Swept::Wall) => {
                 walls.lit.insert(id);
@@ -2582,44 +2556,20 @@ enum Swept {
     Merged,
 }
 
-/// **What the face `name`, read at the node `site`, is to `step`** (see
-/// [`step_focus`]), or `None` where that cannot be read: a carried
-/// level whose site does not reach the node that spelled it, or a
-/// merged face retiring such a face.
-///
-/// The name is walked down its carried levels, each read at its own
-/// site: a `From`'s at the operation its read depends on
-/// (`Doc::read_operation`, which takes a selection to its body's), any other carry's at
-/// the node that spelled the level carrying it. A level whose site
-/// reaches an instance before the node that spelled it is the part's,
-/// spelled in the part's ids (`ReadIn::whose`), and is no wall of this
-/// document's step whatever its ids say: a mint chain starts empty in
-/// every document, so a part and a host whose first edits are alike
-/// mint the same ids, and the ids alone cannot tell a part's wall from
-/// the host's.
-fn swept_by(
-    doc: &Doc<ProfileProgram>,
-    mut site: RecipeNodeId,
-    mut level: &StableName,
-    step: StepId,
-) -> Option<Swept> {
-    loop {
-        match doc.read_at(site).whose(level) {
-            Whose::Here => {}
-            Whose::Part(_) => return Some(Swept::No),
-            Whose::Unknown => return None,
-        }
-        let Some((next, inner)) = carried_level(doc, level) else {
-            break;
-        };
-        site = next?;
+/// **What the face `name` is to `step`** (see [`step_focus`]): read at the
+/// level that made the face, down its carried levels. `None` for a name with
+/// no role. What stands under an instance's mark is its part's, and no wall
+/// of this document's step whatever ids it is spelled in.
+fn swept_by(name: &StableName, step: StepId) -> Option<Swept> {
+    let mut level = name;
+    while let Some(inner) = carried_level(level) {
         level = inner;
     }
     match level.path.first()? {
         RoleSeg::Merged(retired) => {
             let mut any = false;
             for face in retired {
-                any |= swept_by(doc, level.node, face, step)? != Swept::No;
+                any |= swept_by(face, step)? != Swept::No;
             }
             Some(if any { Swept::Merged } else { Swept::No })
         }

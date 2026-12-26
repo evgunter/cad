@@ -828,8 +828,8 @@ fn a_seat_under_a_parametric_pin_poses_alike_in_every_lane() {
     assert_seated(
         &doc,
         &ev,
-        (&p.base_cap(base), base),
-        (&p.top_cap(top), top),
+        (&p.base_cap(base).marked(), base),
+        (&p.top_cap(top).marked(), top),
         &seat_control,
         "the seat under the pin",
     );
@@ -1088,12 +1088,17 @@ fn a_face_target_crosses_split_and_inline_with_its_head() {
     let [side] = fixture::face_reads(&out.remainder, target)[..] else {
         panic!("the crossed target reads one face: {crossed:?}");
     };
-    let face = p.base_cap(base).name;
+    // The name under the cut instance's mark, in the new part's ids.
+    let cut_base = out.node_map[&base];
+    let face = fixture::marked(
+        out.instance,
+        fixture::marked(cut_base, p.base_cap(base).name),
+    );
     let head = fixture::side_head(&out.remainder, side);
     assert_eq!(
         (head.at, head.name.into_name()),
         (out.instance, face.clone()),
-        "the head is read at the instance, under the base's own name"
+        "the head is read at the instance, and says the base inside it"
     );
     let ev = run(&out.remainder, &store_opts);
     assert!(ev.node_error(top).is_none(), "{:?}", ev.node_error(top));
@@ -1108,6 +1113,10 @@ fn a_face_target_crosses_split_and_inline_with_its_head() {
         Tol::witness(),
     )
     .expect("and inlines back with its head");
+    // Inlined, the base's own instance is this document's again, and its mark
+    // stands alone.
+    let spliced = back.node_map[&cut_base];
+    let landed = fixture::marked(spliced, p.base_cap(base).name);
     let host = fixture::constraint(&back.doc, mate);
     let [side] = fixture::face_reads(&back.doc, host.to.read)[..] else {
         panic!("the host target reads one face: {host:?}");
@@ -1115,7 +1124,7 @@ fn a_face_target_crosses_split_and_inline_with_its_head() {
     let head = fixture::side_head(&back.doc, side);
     assert_eq!(
         (head.at, head.name.into_name()),
-        (back.placement, face.clone()),
+        (back.placement, landed.clone()),
         "the head is read at the new placement's copy"
     );
     let ev = run(&back.doc, &o);
@@ -1132,7 +1141,7 @@ fn a_face_target_crosses_split_and_inline_with_its_head() {
     let head = fixture::side_head(&flat, side);
     assert_eq!(
         (head.at, head.name.into_name()),
-        (back.node_map[&out.node_map[&base]], face),
+        (spliced, landed),
         "flattened, the head is read at the inner instance"
     );
     let ev = run(&flat, &o);

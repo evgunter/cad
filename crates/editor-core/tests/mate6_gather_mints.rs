@@ -484,7 +484,7 @@ fn copy_cap(
         .expect("an instance defines its copies");
     NamedCell::Entity {
         input,
-        name: in_part(instance, body, cap).name,
+        name: in_part(instance, body, cap).marked(),
     }
 }
 
@@ -995,7 +995,7 @@ fn a_mates_wall_states_the_rim_on_it_and_a_standoff_states_nothing() {
             let input = doc
                 .output(instance, 0)
                 .expect("an instance defines its copies");
-            let name = in_part_entity(instance, body, kind, seg).name;
+            let name = in_part_entity(instance, body, kind, seg).marked();
             assert!(
                 ev.table(input).is_some_and(|t| t.lookup(&name).is_some()),
                 "{label}: the premise, the copy names {name:?}"

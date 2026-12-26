@@ -206,8 +206,8 @@ fn a_family_headed_mate_is_an_edge_and_reads_the_familys_placement() {
 /// the kept pattern copy the cut severs. The whole cut carries both
 /// ends, so its record is empty.
 ///
-/// *Breaks if* a crossing is minted from a part's name, or a cut
-/// placement's read of a kept copy is carried in silence.
+/// *Breaks if* the crossing onto a kept instance's face goes unrecorded,
+/// or a cut placement's read of a kept copy is carried in silence.
 #[test]
 fn a_family_headed_mate_edge_crosses_a_cut_of_its_target_and_severs_a_cut_of_its_placement() {
     let o = legs_reach();
@@ -221,13 +221,19 @@ fn a_family_headed_mate_edge_crosses_a_cut_of_its_target_and_severs_a_cut_of_its
         &editor_core::Stop::default(),
     )
     .expect("a cut of the family side splits");
-    // The kept top is an instance, so its face is its part's name, which
-    // a record has no spelling for: the crossing goes unrecorded
-    // (`work/refs/a-part-name-in-the-host-is-spelled-in-the-parts-ids.md`).
+    // The kept top is an instance, whose mark makes its face a name of this
+    // document's, so the crossing is on the record: its outer end the top's
+    // face, its inner one the leg's in the new part.
     let record = crossings(&across.remainder, across.instance);
+    let [editor_core::InterfaceCrossing::Mate { outer, inner }] = record.crossings.as_slice()
+    else {
+        panic!("one crossing: {record:?}");
+    };
+    let marked_by = |name: &editor_core::FaceName| name.copied().map(|(at, _)| at);
+    assert_eq!(marked_by(outer), Some(top), "the kept top's: {outer:?}");
     assert!(
-        record.crossings.is_empty(),
-        "a kept instance's face crosses unrecorded: {record:?}"
+        !across.remainder.ids().contains(&inner.node),
+        "the new part's: {inner:?}"
     );
 
     // The top alone: its constraint goes with it, and reads the kept

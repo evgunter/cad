@@ -101,7 +101,14 @@ fn target_world(
     let Some(Node::InstantiatePart { doc_ref, .. }) = doc.node(instance) else {
         panic!("the member stands on an instance");
     };
-    let pose = part_face_pose(o, doc_ref, &face);
+    let face = fixture::in_the_part(instance, &face.into_name())
+        .expect("the instance marks its copy's faces")
+        .clone();
+    let pose = part_face_pose(
+        o,
+        doc_ref,
+        &editor_core::FaceName::new(face).expect("a face"),
+    );
     let placed = solve(doc, o, Tol::witness())
         .placement(doc, instance)
         .expect("the member is placed")
@@ -467,7 +474,7 @@ fn a_mate_reading_a_copy_in_a_space_of_its_own_refuses_at_split() {
         .expect("a face")
         .into_name();
     // Read at the instance: a face its copy does not carry.
-    let (host, _) = face_mate(host, k, head(p.top_cap(k)), fixture::head_at(i, through));
+    let (host, _) = face_mate(host, k, head(p.top_cap(k)), fixture::worn_at(i, through));
     let poses = solve(&host, &with_sub, Tol::witness());
     assert!(
         matches!(
@@ -532,10 +539,15 @@ fn a_mate_on_a_family_member_reads_the_masters_face_at_the_member() {
     let master = editor_core::head_face(&doc, b).expect("the strip");
     assert_eq!(
         master.clone().into_name(),
-        fixture::resolver::in_world(p.top_body, CapEnd::End),
-        "the master's own row, as the part's world names it"
+        p.top_upper_cap(leg).marked(),
+        "the master's own row, as the leg's copy names it"
     );
-    let pose = part_face_pose(&o, &p.top, &master);
+    let own = fixture::resolver::in_world(p.top_body, CapEnd::End);
+    let pose = part_face_pose(
+        &o,
+        &p.top,
+        &editor_core::FaceName::new(own).expect("a face"),
+    );
     let placed = solve(&doc, &o, Tol::witness())
         .placement(&doc, mover)
         .expect("the mover is placed");
@@ -719,8 +731,8 @@ fn a_rename_update_and_rebind_carry_the_face_side_with_the_head() {
         doc,
         DocEdit::Rebind {
             body: Some(base_out),
-            from: old_head.name,
-            to: in_part(base, new_body, CapEnd::End).name,
+            from: old_head.marked(),
+            to: in_part(base, new_body, CapEnd::End).marked(),
         },
     );
     let ev = run(&doc, &o);
@@ -831,7 +843,7 @@ fn a_selection_of_two_members_of_a_grouped_family_refuses_at_flatten() {
     let with_part = with_resolver(store.clone());
     let ev = run(&out.remainder, &with_part);
     // One edge of member 0 and one of member 1, as the `⊔` names them.
-    let in_member = |name: &StableName, value: u32| match name.path.as_slice() {
+    let in_member = |name: &StableName, value: u32| match fixture::unmarked(name).path.as_slice() {
         [editor_core::RoleSeg::From { of, .. }] => matches!(
             of.path.as_slice(),
             [editor_core::RoleSeg::Member { at, .. }] if at.iter().map(|&(_, v)| v).eq([value])
@@ -925,7 +937,7 @@ fn a_selection_of_two_members_of_the_copy_refuses_at_inline() {
             .iter()
             .find(|name| {
                 matches!(
-                    name.path.as_slice(),
+                    fixture::unmarked(name).path.as_slice(),
                     [editor_core::RoleSeg::Member { at, .. }]
                         if at.iter().map(|&(_, v)| v).eq([value])
                 )

@@ -173,10 +173,11 @@ fn row2_a_sub_assembly_instantiates_into_four_solids() {
 // ---- Row 3: names across all N solids, doubly wrapped ----
 
 /// Row 3 — every name of a doubly-nested instance is the sub-assembly's
-/// product's: P's own name, keyed by the read B assembled it through,
-/// beside the instance's own body row; the four copies' name sets are
-/// pairwise disjoint read at their instances; and each name resolves to
-/// its own copy (the cross-wiring probe).
+/// product's under the instance's mark: P's own name under its instance's
+/// mark in B, keyed by the read B assembled it through, beside the
+/// instance's own body row; the four copies' name sets are pairwise
+/// disjoint; and each name resolves to its own copy (the cross-wiring
+/// probe).
 #[test]
 fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let (store, a_doc, _, _, a_ids) = nested_fixture();
@@ -187,19 +188,29 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let b = names_of(&ev, a_ids[1]);
     assert!(!a.is_empty(), "an instance has names at all");
     assert_eq!(a.len(), b.len(), "the two instances name the same entities");
-    // A copy names its entities as its source does: the two instances
-    // carry the sub-assembly's product names, each its own body row.
-    let entities = |names: &[StableName]| -> Vec<StableName> {
-        names
-            .iter()
-            .filter(|n| n.kind != EntityKind::Body)
-            .cloned()
-            .collect()
+    // Under its instance's mark, each holds the sub-assembly's product
+    // names, beside its own body row.
+    let under = |at: RecipeNodeId, name: &StableName| -> StableName {
+        crate::fixture::in_the_part(at, name)
+            .unwrap_or_else(|| panic!("a mark over the part's name: {name:?}"))
+            .clone()
     };
+    let entities =
+        |at: RecipeNodeId, names: &[StableName]| -> std::collections::BTreeSet<StableName> {
+            names
+                .iter()
+                .filter(|n| n.kind != EntityKind::Body)
+                .map(|name| under(at, name))
+                .collect()
+        };
     assert_eq!(
-        entities(&a),
-        entities(&b),
-        "the two instances carry one table's names"
+        entities(a_ids[0], &a),
+        entities(a_ids[1], &b),
+        "the two instances copied one table"
+    );
+    assert!(
+        a.iter().all(|name| !b.contains(name)),
+        "no name is both copies'"
     );
 
     // Shape: the body name is the instance's own output; every other
@@ -208,17 +219,21 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let mut inner_reads = std::collections::BTreeSet::new();
     for (names, node) in [(&a, a_ids[0]), (&b, a_ids[1])] {
         for name in names {
-            match &name.path[..] {
-                [RoleSeg::From { read, of }] => {
-                    assert_eq!(of.kind, name.kind, "the key preserves the kind");
-                    inner_reads.insert(*read);
-                }
-                [RoleSeg::OutputBody] => {
-                    assert_eq!(name.kind, EntityKind::Body);
-                    assert_eq!(name.node, node, "the body row is the instance's own");
-                }
-                other => panic!("unexpected instance role path {other:?}"),
+            assert_eq!(name.node, node, "the instance's own: {name:?}");
+            if matches!(name.path[..], [RoleSeg::OutputBody]) {
+                assert_eq!(name.kind, EntityKind::Body);
+                continue;
             }
+            let inner = under(node, name);
+            let [RoleSeg::From { read, of }] = &inner.path[..] else {
+                panic!("keyed by the piece it came from: {inner:?}");
+            };
+            assert_eq!(of.kind, name.kind, "the key preserves the kind");
+            assert!(
+                of.copied().is_some(),
+                "marked by the sub-assembly's instance: {of:?}"
+            );
+            inner_reads.insert(*read);
         }
     }
     assert_eq!(
@@ -227,14 +242,15 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
         "the two solids come from the sub-assembly's two placements"
     );
 
-    // Cross-wiring probe: one part-local vertex name, keyed by each of
-    // the sub-assembly's two reads, lands in FOUR distinct positions
-    // across the two instances — one per copy.
+    // Cross-wiring probe: one part-local vertex name, under each of the
+    // sub-assembly's two instances and each of the assembly's, lands in
+    // FOUR distinct positions — one per copy.
     let part_local = |name: &StableName| -> StableName {
-        let [RoleSeg::From { of, .. }] = &name.path[..] else {
-            panic!("keyed: {name:?}");
+        let inner = under(a_ids[0], name);
+        let [RoleSeg::From { of, .. }] = &inner.path[..] else {
+            panic!("keyed: {inner:?}");
         };
-        (**of).clone()
+        crate::fixture::unmarked(of).clone()
     };
     let vertex = a
         .iter()
@@ -250,7 +266,12 @@ fn row3_doubly_wrapped_names_are_distinct_and_resolve_to_their_own_copy() {
     let mut seen = std::collections::BTreeSet::new();
     for outer in &a_ids {
         for inner in &inners {
-            let p = editor_core::vertex_position(&ev, *outer, inner).expect("resolves");
+            let p = editor_core::vertex_position(
+                &ev,
+                *outer,
+                &crate::fixture::marked(*outer, under(a_ids[0], inner)),
+            )
+            .expect("resolves");
             assert!(seen.insert(p.x.to_bits()), "each copy has its own position");
         }
     }

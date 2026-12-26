@@ -426,7 +426,7 @@ fn a_mates_side_strands_as_a_read() {
             [
                 Maintenance::StrandedRead { slot: editor_core::OperandSlot::Member(0), .. },
                 Maintenance::StrandedSelection { readers, name, .. },
-            ] if readers == &vec![doc.spoken(mate.placement)] && *name.name() == *head_a
+            ] if readers == &vec![doc.spoken(mate.placement)] && *name.name() == head_a.marked()
         ),
         "and its selection, once, naming the side's face: {rows:?}"
     );

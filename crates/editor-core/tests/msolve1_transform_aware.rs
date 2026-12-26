@@ -90,7 +90,7 @@ impl Part {
         end: CapEnd,
         at: &dyn Fn(StableName) -> Operand,
     ) -> Operand {
-        let name = |kind, seg| in_part_of(kind, instance, self.body, seg).name;
+        let name = |kind, seg| in_part_of(kind, instance, self.body, seg).marked();
         fixture::corner_frame(
             at(name(
                 EntityKind::Edge,
@@ -398,11 +398,11 @@ impl Scene {
     }
     /// The base's top cap where the seat reads it: at its placed copy,
     /// or at the base.
-    fn face_a(&self) -> crate::fixture::resolver::PartName {
-        crate::fixture::resolver::PartName {
-            at: self.a_at,
-            name: self.base_part.cap(self.base, CapEnd::End).name,
-        }
+    fn face_a(&self) -> (RecipeNodeId, StableName) {
+        (
+            self.a_at,
+            self.base_part.cap(self.base, CapEnd::End).marked(),
+        )
     }
     fn face_b(&self) -> crate::fixture::resolver::PartName {
         self.top_part.cap(self.top, CapEnd::Start)
@@ -665,7 +665,7 @@ fn two_operands(
     let (doc, m1) = seat(doc, top, &top_part, &at1, &base_part, base);
     let second = rest(
         head(top_part.cap(top, CapEnd::Start)),
-        at2(base_part.cap(base, CapEnd::End).name),
+        at2(base_part.cap(base, CapEnd::End).marked()),
     );
     (doc, opts, m1, second, top)
 }
@@ -739,7 +739,7 @@ fn a6_a_residual_bundle_refuses_on_the_target_or_its_copy() {
         } else {
             (doc, base)
         };
-        let to = read_at(&doc, at)(base_part.cap(base, CapEnd::End).name);
+        let to = read_at(&doc, at)(base_part.cap(base, CapEnd::End).marked());
         let mate = rest(head(top_part.cap(top, CapEnd::Start)), to);
         let refused = fixture::bundle_edits(
             &doc,
@@ -784,7 +784,7 @@ fn a8a_an_operand_that_never_existed_refuses_at_the_insert_door() {
         .apply(
             &DocEdit::AddConstraint {
                 placement: s.top,
-                mate: Box::new(rest(head(s.face_b()), head_at(ghost, s.face_a()))),
+                mate: Box::new(rest(head(s.face_b()), head_at(ghost, s.face_a().1))),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -978,7 +978,7 @@ fn a10_a_nested_family_head_is_read_at_its_member() {
     let (doc, i, inner) = row_on(doc, base, ([1.0, 0.0, 0.0], SPACING), 3, None);
     let (doc, j, outer) = row_on(doc, inner, ([0.0, 1.0, 0.0], SPACING), 2, Some(i));
     let nest = |n: StableName| in_member(outer, vec![(i, 1), (j, 1)], n);
-    let a = nest(base_part.cap(base, CapEnd::End).name);
+    let a = nest(base_part.cap(base, CapEnd::End).marked());
     let b = top_part.cap(top, CapEnd::Start);
     let (doc, _) = seat(
         doc,
@@ -1127,7 +1127,7 @@ fn a8f_an_accepted_cut_carries_the_operand_through_the_remap() {
     let (doc, base) = insert_pinned(doc, crate::fixture::mated_instance(base_part.doc_ref), &o);
     let (doc, top) = insert(doc, fixture::mated_instance(top_part.doc_ref));
     let (doc, xf) = place_moved(doc, base, [0.0, 0.0, 10.0], [0.0, 0.0, 1.0], 0.0, &o);
-    let to = read_at(&doc, xf)(base_part.cap(base, CapEnd::End).name);
+    let to = read_at(&doc, xf)(base_part.cap(base, CapEnd::End).marked());
     let (doc, _) = constrain_at(doc, top, rest(head(top_part.cap(top, CapEnd::Start)), to));
     let doc = world(doc, &o, &[local, xf]);
     // Cut the LOCAL block out into its own part, with the world
@@ -1204,8 +1204,9 @@ fn a8f_an_accepted_cut_carries_the_operand_through_the_remap() {
 /// **A8(g) — a KEPT placement whose constraint reads a body inside
 /// the cut refuses.** The rest in `top`'s bundle reads the base through
 /// a placed copy at its `to` pose; the cut takes the base and that
-/// copy, and keeps `top`. A face is a read, so this is D-2's
-/// ordinary severed read.
+/// copy, and keeps `top`. The part's world holds that copy where its
+/// placement puts it, off the identity, so the kept read has no body to
+/// cross onto.
 ///
 /// *Breaks if* the cut is accepted, or its refusal speaks a node id in
 /// decimal.
@@ -1225,17 +1226,13 @@ fn a8g_a_kept_constraint_whose_operand_is_cut_refuses_at_the_door() {
     assert!(
         matches!(
             &err,
-            editor_core::SplitError::SeveredEdge {
-                consumer,
-                slot: Some(editor_core::OperandSlot::Side { constraint, side: MateSide::To }),
-                input,
-                consumer_is_cut: false,
-            } if *consumer == doc.spoken(mate.placement)
-                && *constraint == mate.id
-                && *input == doc.spoken(xf)
+            editor_core::SplitError::RemainderReadUncarried {
+                reader,
+                why: editor_core::Uncarried::Posed { placement },
+            } if *reader == doc.spoken(mate.placement) && *placement == doc.spoken(xf)
         ),
-        "expected the severed-read refusal naming the placement and the body \
-         its constraint reads, got {err:?}"
+        "expected the refusal naming the placement and the posed copy its \
+         constraint reads, got {err:?}"
     );
     let text = err.to_string();
     for id in [mate.placement, xf] {
@@ -1333,7 +1330,7 @@ fn a11_a_placement_between_two_patterns_composes_outer_t_inner() {
     let (doc, t) = place_each_moved(doc, inner, [0.0, 0.0, 10.0], [0.0, 0.0, 1.0], spin, &opts);
     let (doc, _, outer) = row_over(doc, t, ([0.0, 1.0, 0.0], 20.0), j);
     let nest = |n: StableName| in_member(outer, vec![(i, 1), (j, 1)], n);
-    let a = nest(base_part.cap(base, CapEnd::End).name);
+    let a = nest(base_part.cap(base, CapEnd::End).marked());
     let b = top_part.cap(top, CapEnd::Start);
     let (doc, _) = seat(
         doc,

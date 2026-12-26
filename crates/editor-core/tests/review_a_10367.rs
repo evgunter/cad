@@ -92,7 +92,7 @@ fn named(
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| is(&name.path[0]));
+        .find(|name| is(&fixture::unmarked(name).path[0]));
     found.expect("the entity is drawn")
 }
 
@@ -321,8 +321,6 @@ fn a_repoint_says_what_it_strands(apart: bool, onto_the_copy: bool) {
 
 /// A placement of `from` with a fillet on an edge of it, handed `to`:
 /// whether the edit says the fillet's edge strands is whether it fails.
-/// Where the host's name is now read in the copy, only the part can say
-/// whether it has one alike, so the notice is given and says that.
 fn a_repoint_is_said(
     doc: ProfileDoc,
     (from, to): (RecipeNodeId, RecipeNodeId),
@@ -356,11 +354,8 @@ fn a_repoint_is_said(
     let failed = fixture::run(&applied.doc, opts)
         .node_error(fillet)
         .is_some();
-    let into_a_part = matches!(doc.node(to), Some(Node::InstantiatePart { .. }));
-    match into_a_part {
-        true => assert_eq!(took, [Took::IntoPart], "said, and on what it hangs"),
-        false => assert_eq!(!took.is_empty(), failed, "said stranded, and failed"),
-    }
+    assert!(failed, "no name of one is a name of the other");
+    assert_eq!(took, [Took::Reach], "said stranded, and failed");
     assert_eq!(reopened(&applied.doc).map(drop), Ok(()));
 }
 
@@ -491,7 +486,11 @@ fn a_copys_paint_outlives_a_failed_feature_of_the_hosts() {
     let doc = fixture::assemble_world_copies(doc);
     let opts = with_resolver(store);
     let cap = end_cap(&doc, &opts, copy);
-    assert_eq!(cap.node, plate, "the premise: the ids collide");
+    assert_eq!(
+        fixture::unmarked(&cap).node,
+        plate,
+        "the premise: the ids collide"
+    );
     let doc = painted(doc, copy, cap);
     let flat: Edit = DocEdit::SetParam {
         node: plate,

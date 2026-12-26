@@ -2196,7 +2196,7 @@ fn walk<P: crate::program::ProfilePayload>(
     copied: &mut Option<(crate::VarId, StableName)>,
 ) -> Result<Construction, Unwalked> {
     use crate::names::VerbatimEdge;
-    use crate::names::attribute::{SegOrigin, origin};
+    use crate::names::attribute::{CarriedAs, SegOrigin, origin};
     let node = |at: RecipeNodeId| doc.node(at).ok_or(Unwalked::Absent(at));
     let mut maps = Vec::new();
     let (mut read, mut name) = (read, name.clone());
@@ -2228,15 +2228,9 @@ fn walk<P: crate::program::ProfilePayload>(
                     maps.push(Map::World(at));
                     doc.through_sources(source).read
                 }
-                // A part's entity enters at its instance, where the
-                // walk stops: its name is the part's, in the part's ids.
+                // An instance names all that its copy holds itself.
                 Some(VerbatimEdge::Copied { source: None }) => {
-                    copied.get_or_insert_with(|| (read, name.clone()));
-                    maps.push(Map::World(at));
-                    return Ok(Construction {
-                        origin: Origin::Minted(name),
-                        maps,
-                    });
+                    return Err(Unwalked::Through(at));
                 }
                 Some(VerbatimEdge::Intact { target }) => target,
                 Some(VerbatimEdge::Reflected { body, plane }) => {
@@ -2300,6 +2294,20 @@ fn walk<P: crate::program::ProfilePayload>(
                 };
             }
             SegOrigin::Unclassified => return Err(Unwalked::Unclassified(at)),
+            // A part's entity enters at its instance, where the walk stops:
+            // what is under the mark is spelled in the part's ids.
+            SegOrigin::Carried(of, CarriedAs::Copy) => {
+                let held = StableName {
+                    path: vec![seg.clone()],
+                    ..name.clone()
+                };
+                copied.get_or_insert_with(|| (read, held));
+                maps.push(Map::World(at));
+                return Ok(Construction {
+                    origin: Origin::Minted(of.clone()),
+                    maps,
+                });
+            }
             SegOrigin::Carried(of, _) => of.clone(),
         };
         // A member is its operation at one value of its indices: its

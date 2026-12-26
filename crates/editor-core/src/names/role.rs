@@ -3336,7 +3336,7 @@ mod tests {
         let carried_wall = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), wall(1, 4));
         assert_eq!(
             carried_wall
-                .spelled_outside(&|_| false)
+                .spelled(&|_| true)
                 .steps()
                 .into_iter()
                 .collect::<Vec<_>>(),
@@ -3345,7 +3345,7 @@ mod tests {
         let [_, section] = edges();
         let section = band(N, section);
         assert!(
-            section.spelled_outside(&|_| false).steps().is_empty(),
+            section.spelled(&|_| true).steps().is_empty(),
             "a section has no step"
         );
     }
@@ -3422,13 +3422,67 @@ mod tests {
                 path: vec![seg.clone()],
             };
             let want: std::collections::BTreeSet<Referent> = want.into_iter().collect();
-            assert_eq!(name.spelled_outside(&|_| false).referents, want, "{seg:?}");
+            assert_eq!(name.spelled(&|_| true).referents, want, "{seg:?}");
             let outer = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), name);
-            assert_eq!(
-                outer.spelled_outside(&|_| false).referents,
-                want,
-                "{seg:?}, carried"
-            );
+            assert_eq!(outer.spelled(&|_| true).referents, want, "{seg:?}, carried");
+        }
+    }
+
+    /// **What stands under an instance's mark is no name of this
+    /// document's**, though its ids be this document's: a rewriter does not
+    /// see it, and it spells nothing here. *Breaks if* a mark is descended
+    /// as any other carry is. The same name under a `Member` is seen.
+    #[test]
+    fn a_rewriter_keeps_what_stands_under_a_mark() {
+        struct Sees(Vec<RecipeNodeId>);
+        impl super::SegRewrite for Sees {
+            type Error = core::convert::Infallible;
+            fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
+                self.0.push(level.name.node);
+                Ok(super::Carry::Descend)
+            }
+            fn section(
+                &mut self,
+                s: crate::node::SectionId,
+            ) -> Result<crate::node::SectionId, Self::Error> {
+                Ok(s)
+            }
+            fn strut(
+                &mut self,
+                s: crate::node::StrutId,
+            ) -> Result<crate::node::StrutId, Self::Error> {
+                Ok(s)
+            }
+            fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
+                Ok(index)
+            }
+        }
+        let inner = band_rim(N, edges()[0].start());
+        let [copy, outer] = [8, 9].map(|n| RecipeNodeId::new(0, n));
+        let under = |node, seg: RoleSeg| StableName {
+            kind: inner.kind,
+            node,
+            path: vec![seg],
+        };
+        let of = || NameRef::new(inner.clone());
+        let member = RoleSeg::Member {
+            at: Vec::new(),
+            of: of(),
+        };
+        for (seg, want) in [(RoleSeg::Copy(of()), vec![copy]), (member, vec![copy, N])] {
+            let name = carried(outer, crate::VarId::new(1, 7), under(copy, seg));
+            let mut sees = Sees(Vec::new());
+            let Ok(same) = name.clone().rewrite_path(&mut sees);
+            // A level is asked again once what it carries is descended.
+            sees.0.sort();
+            sees.0.dedup();
+            let mut want = want;
+            want.sort();
+            assert_eq!((same, &sees.0), (name.clone(), &want));
+            let nodes: Vec<_> = name.spelled(&|_| true).nodes.into_iter().collect();
+            let mut want: Vec<_> = want.into_iter().chain([outer]).collect();
+            want.sort();
+            assert_eq!(nodes, want);
         }
     }
 

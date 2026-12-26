@@ -6,6 +6,7 @@ status: dispatched
 opened: 2026-12-24
 priority: P1
 branch: perf/names-pass-through-what-continues-a-body
+pr: 11250
 ---
 
 **The rule** is N1's (`crates/editor-core/src/names/README.md`) and A3's

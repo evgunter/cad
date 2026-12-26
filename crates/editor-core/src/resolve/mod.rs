@@ -3013,8 +3013,14 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     }
     for name in names {
         // Checkable = the minting node evaluated Ok. (Node existence
-        // itself is apply's own door.)
-        if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
+        // itself is apply's own door.) A piece of the copy that it marks
+        // has names that no output's table holds, since the copy's own keys
+        // them by the piece; a pick reads them.
+        let of_a_piece = || {
+            let pieces = (eval.value(name.node)).and_then(|value| value.carry.pieces.as_ref());
+            pieces.is_some_and(|pieces| pieces.names(name))
+        };
+        if eval.built(name.node).is_ok() && lookup(eval, name).is_none() && !of_a_piece() {
             return Err(EditError::NameUnresolvedInEvaluation {
                 name: doc.spoken_name(name),
             });
