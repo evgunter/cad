@@ -71,26 +71,24 @@ fn next_edge(lift: f64, lift_near: f64) -> Rim {
 /// The cell about the vertex every row reads.
 const CELL: ((f64, f64), (f64, f64)) = ((0.98, 1.02), (-0.02, 0.02));
 
-/// The presented rectangle's `v` range and its curve's `past` and `run`, or
-/// why the cell is not presented.
-fn read(b: &Boundary) -> Result<((f64, f64), bool), Unpresented> {
+/// The presented rectangle's `v` range, whether its curve is read past
+/// nothing (no `past`, no `run`), and its `u` range; or why the cell is not
+/// presented.
+fn read(b: &Boundary) -> Result<((f64, f64), bool, (f64, f64)), Unpresented> {
     at_spline_corner(b, CELL.0, CELL.1, |p| {
         let p = p?;
         let Presentation::Of(q) = &p else {
             panic!("one piece: {:?}", p.pieces().len());
         };
-        let Zero::Curve(Side::XLo, c) = &q.zero else {
-            panic!(
-                "the curve is the zero, the face toward the origin: {:?}",
-                q.zero
-            );
+        let Zero::Curve(Side::XHi, c) = &q.zero else {
+            panic!("the curve is the zero, read over `v`: {:?}", q.zero);
         };
         assert!(
             q.x.0 <= 0.99 && 0.99 <= q.x.1,
             "R holds the face's columns beside the vertex: {:?}",
             q.x
         );
-        Ok((q.y, c.past.is_none() && c.run.is_none()))
+        Ok((q.y, c.past.is_none() && c.run.is_none(), q.x))
     })
 }
 
@@ -113,7 +111,7 @@ fn stops_at_column(v: (f64, f64)) -> bool {
 #[test]
 fn a_square_corner_of_two_splines_folds_back_at_the_vertexs_column() {
     let b = spline_corner(&SQUARE, next_edge(0.0, 0.0), Vec::new());
-    let (v, alone) = read(&b).expect("the corner is presented");
+    let (v, alone, _) = read(&b).expect("the corner is presented");
     assert!(alone, "the curve is read up to the vertex and past nothing");
     assert!(stops_at_column(v), "R stops at the vertex's column: {v:?}");
     assert!(v.1 >= 0.01, "R holds the face above the column: {v:?}");
@@ -129,7 +127,7 @@ fn a_square_corner_of_two_splines_folds_back_at_the_vertexs_column() {
 #[test]
 fn a_square_corner_of_two_splines_folds_back_at_the_curves_finish() {
     let b = spline_corner_at_finish(&SQUARE, next_edge(0.0, 0.0), Vec::new());
-    let (v, alone) = read(&b).expect("the corner is presented");
+    let (v, alone, _) = read(&b).expect("the corner is presented");
     assert!(alone, "the curve is read up to the vertex and past nothing");
     assert!(stops_at_column(v), "R stops at the vertex's column: {v:?}");
 }
@@ -145,29 +143,37 @@ fn a_square_corner_of_two_splines_folds_back_at_the_curves_finish() {
 #[test]
 fn a_next_edge_bowed_back_over_the_curves_columns_folds_back() {
     let b = spline_corner(&SQUARE, next_edge(0.004, 0.004), Vec::new());
-    let (v, alone) = read(&b).expect("the corner is presented");
+    let (v, alone, _) = read(&b).expect("the corner is presented");
     assert!(alone, "the curve is read up to the vertex and past nothing");
     assert!(stops_at_column(v), "R stops at the vertex's column: {v:?}");
 }
 
 /// **A next edge that bows past the vertex's column within the band folds
 /// back at its farthest piece.** The inner point nearer the vertex dropped
-/// to `v = −3·10⁻¹³`: the next edge dips below the vertex's column by about
-/// a seventh of a picometre, well within the band of the vertex, and the
-/// face reaches down there with it. `R` stops past that dip, so it holds
-/// the face's points there.
+/// to `v = −3·10⁻¹³`: the next edge, `(t, 3t²(1 − t)·lift)` (its control
+/// points' `u` evenly spaced), dips below the vertex's column, by some
+/// hundredths of a picometre where it is in the cell's columns, well within
+/// the band of the vertex, and the face reaches down there with it. `R`
+/// stops past that dip, so it holds the face's points there.
 ///
 /// Red if `R` stops at the vertex's column, not at the next edge's reach.
 #[test]
 fn a_next_edge_bowed_past_the_column_within_the_band_folds_back_at_its_reach() {
     let lift = -3e-13;
     let b = spline_corner(&SQUARE, next_edge(0.0, lift), Vec::new());
-    // The cubic's lowest point: `3·t²·(1 − t)·lift`, least at `t = ⅔`.
-    let dip = 4.0 / 9.0 * lift;
-    let (v, alone) = read(&b).expect("the corner is presented");
+    let (v, alone, u) = read(&b).expect("the corner is presented");
     assert!(alone, "the curve is read up to the vertex and past nothing");
+    // Over `R`'s columns `u ≥ u₀ > ⅔` the edge's height is least at `u₀`.
+    let dip = height(u.0, lift);
+    assert!(dip < 0.0, "the edge dips in R's columns: {dip} at {u:?}");
     assert!(v.0 <= dip, "R reaches the next edge's dip {dip}: {v:?}");
     assert!(v.0 > -1e-9, "R stops within the band of the column: {v:?}");
+}
+
+/// The next edge's height `3u²(1 − u)·lift` at `u`, where its inner point
+/// nearer the vertex is lifted by `lift` ([`next_edge`]).
+fn height(u: f64, lift: f64) -> f64 {
+    3.0 * u * u * (1.0 - u) * lift
 }
 
 /// **A next edge that bows past the vertex's column beyond the band is not
@@ -185,7 +191,7 @@ fn a_next_edge_bowed_past_the_column_within_the_band_folds_back_at_its_reach() {
 fn a_next_edge_bowed_past_the_column_beyond_the_band_is_not_folded_back() {
     let b = spline_corner(&SQUARE, next_edge(0.0, -0.004), Vec::new());
     assert_eq!(
-        read(&b).map(|(v, _)| v),
+        read(&b).map(|(v, ..)| v),
         Err(Unpresented::Local(None)),
         "the corner is not presented"
     );
@@ -251,18 +257,22 @@ fn from_below(lift: f64) -> Boundary {
 /// **The fold-back the other way along the columns.** [`from_below`]: the
 /// run read comes up to the vertex, so the way onward past it is up `v`, and
 /// `R` stops at the vertex's column from below. The next edge's inner point
-/// nearer the vertex lifted to `3·10⁻¹³`: it rises past the column by about
-/// a seventh of a picometre, within the band, and `R` reaches up past it.
+/// nearer the vertex lifted to `3·10⁻¹³`: it rises past the column by some
+/// hundredths of a picometre in the cell's columns, within the band, and `R`
+/// reaches up past it.
 ///
 /// Red if the reach is read the same way whichever way the run comes to the
 /// vertex.
 #[test]
 fn a_square_corner_folds_back_the_other_way_along_the_columns() {
     let lift = 3e-13;
-    let dip = 4.0 / 9.0 * lift;
-    let (v, alone) = read(&from_below(lift)).expect("the corner is presented");
+    let (v, alone, u) = read(&from_below(lift)).expect("the corner is presented");
     assert!(alone, "the curve is read up to the vertex and past nothing");
-    assert!(v.1 >= dip, "R reaches the next edge's rise {dip}: {v:?}");
+    // Run from the vertex, the edge is `(1 − s, 3s(1 − s)²·lift)`, so at `u`
+    // its height is [`height`]'s, greatest over `R`'s columns at their least.
+    let rise = height(u.0, lift);
+    assert!(rise > 0.0, "the edge rises in R's columns: {rise} at {u:?}");
+    assert!(v.1 >= rise, "R reaches the next edge's rise {rise}: {v:?}");
     assert!(v.1 < 1e-9, "R stops within the band of the column: {v:?}");
     assert!(v.0 <= -0.01, "R holds the face below the column: {v:?}");
 }
