@@ -72,7 +72,7 @@
 //! A tessellated mesh has area at every triangle in f64
 //! (`crates/mesh/README.md` `[mesh.winding]`), so it reaches the refusal
 //! only where a triangle is as small as f32's spacing at its distance from
-//! the origin (0.06 mm at a kilometre): a fine δ on a part far out.
+//! the origin (0.06 mm near a kilometre): a fine feature on a part far out.
 //!
 //! The normal's *direction* is therefore whatever the winding says,
 //! and STL's own rule (facet normal ≈ outward, agreeing with the

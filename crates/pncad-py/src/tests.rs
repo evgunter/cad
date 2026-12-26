@@ -2186,19 +2186,17 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' own arms, by construction: none is reachable
-/// from Python.
+/// The STL writers' arms, by construction: all but
+/// `degenerate_triangle` are unreachable from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` needs a triangle as small as f32's spacing where
-/// it stands (a fine δ on a part kilometres out),
 /// `no_triangles` needs a body with no faces (the typed empty body hands
 /// out no `Body` to tessellate), and `too_many_triangles` needs more than
-/// `u32::MAX` facets. The two OPTION refusals are the reachable half
-/// and are driven through the real doors in `tests/test_mesh.py`.
+/// `u32::MAX` facets. `degenerate_triangle` and the two OPTION refusals
+/// are driven through the real doors in `tests/test_mesh.py`.
 #[test]
-fn the_stl_writers_arms_are_construction_only() {
+fn the_stl_writers_arms_have_their_tags() {
     use crate::tags::stl_error_tag;
     use pncad::stl::StlError;
 

@@ -30,4 +30,6 @@ Deciding which mesh a written facet answers to. If the file's (f32), a triangle 
 
 A triangle with no area there is refused, not dropped. Dropping one whose three corners are distinct would leave its neighbours' edges unbalanced in the file.
 
-The reason the crate's docs gave for the f64 normal, that apex-fan slivers go collinear in f32 at every practical δ, no longer holds. Measured over the 13 acceptance bodies at δ = 1e-3, 2e-4 and (nine of them) 5e-5, each also moved off the origin: no triangle loses its area at the origin, or with the body 100 or 1,000 units out along x. At 10,000 units, 6 of 35 meshes hold one. The boundary read already refuses four of those. The other two (the ball and the lemon at 2e-4, about 50,000 triangles each) were not put to the read. If it passes them, they were written before and are refused now.
+The reason the crate's docs gave for the f64 normal, that apex-fan slivers go collinear in f32 at every practical δ, no longer holds. Measured over the 13 acceptance bodies at δ = 1e-3, 2e-4 and (nine of them) 5e-5, at the origin and moved 100 and 1,000 units out along x: no triangle loses its area. A model cannot go further, since its coordinates stop at the 1,000 m session box.
+
+The refusal is still reachable: a wall 10 µm wide at 998 m, where f32 values stand 61 µm apart, has area in the mesh and none in the file (`crates/pncad-py/tests/test_mesh.py`, `TestATriangleWithNoAreaInTheFileIsNotWritten`).
