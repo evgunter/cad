@@ -56,3 +56,12 @@ red the day the weld builds at `Probe`. Measured by SECTCONE's
 lantern-weld lane (PR 9518), whose other axis, ε 1e-6 at `f64`, had a
 different cause.
 
+## The witness's operand changed (DEMOS, 2026-12-26)
+
+Wall 2 is `union(lant, stem)` now, the lantern against the glued stem (PR 11511); the pin in `demos/tour/src/probe.rs` reads "the lantern welds onto the stem". The neck cone × arch torus pair is the same. The `Probe` sweep was not run on that change.
+
+## What the pin hides from the k-lint rows (DEMOS, 2026-12-26)
+
+While `lily_walls` is pinned, the K sweep records NOTHING of it: `pinned_stop` (`demos/tour/src/probe.rs`) drops every sample of a scene that stopped, those of the walls before the stop included. So a fresh sweep reads zero for every `demo/lily_walls` count, at every ε, and **that zero is not a fix**. A row whose counts are `demo/lily_walls`'s can be measured again only once the weld builds at `Probe`, or by a sweep that keeps a stopped scene's samples.
+
+`demo/lily`, the plant itself, is not pinned and still records. PR 11511 changed what it records: `plant` unions the stem's two tubes, where only `demo/lily_walls` did (as wall 1); the short leaves' walls are tori and not splines; and two of each three sepals and pre-tepals are moved copies of the first. `demo/lily_walls` starts from the same plant, so its counts from before that PR are of other bodies too.

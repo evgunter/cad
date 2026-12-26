@@ -26,6 +26,7 @@ use crate::geometry;
 use crate::interpret;
 use crate::interpret::{Frame, Reading};
 use crate::normalize;
+use crate::origin::{Made, MadeEdge, SingularPoint};
 use crate::parse::{Instance, Record, StepFile, Value};
 use crate::recognize;
 use crate::recognize_curve;
@@ -68,7 +69,7 @@ pub(crate) struct Model {
 /// at materialization (each its own body, each mapped through
 /// [`topo::transform_rigid`] and grafted in), never by sharing
 /// topology.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct SolidInstance {
     /// Index into the model's `Shape::Solids` vector.
     pub(crate) solid: usize,
@@ -86,7 +87,7 @@ pub(crate) struct SolidInstance {
 
 /// The assembly's statement about one instance (see
 /// [`SolidInstance::placed`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Placed {
     /// The rigid motion, composed along the placement chain — `None` is
     /// the identity (the component is where its own representation
@@ -102,6 +103,9 @@ pub(crate) struct Placed {
     /// to through `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION` /
     /// `PRODUCT_DEFINITION_SHAPE`, where the file states one.
     pub(crate) occurrence: Option<u64>,
+    /// The placements of the assemblies that hold this one, the nearest
+    /// first ([`crate::PlacedInstance::within`]).
+    pub(crate) within: Vec<crate::HeldBy>,
 }
 
 /// The shape content of the data section.
@@ -170,13 +174,9 @@ pub(crate) struct SolidSpec {
     /// source); the finished shell holds exactly the records its faces
     /// wear.
     pub(crate) surfaces: BTreeMap<u64, SurfaceRecord>,
-    /// Edge ids of seam generators MINTED by the band re-mint
-    /// (M7-5): D1 states each one spatially as its surface's u_ref
-    /// half-plane, so adoption must certify it as
-    /// the seam image or refuse — the conventional
-    /// mapped-curve fallback is withheld for these ids
-    /// ([`crate::adopt`]).
-    pub(crate) band_seams: std::collections::BTreeSet<u64>,
+    /// What the import added to the shell: each edge and vertex it minted,
+    /// and each edge it divided.
+    pub(crate) made: Made,
 }
 
 impl SolidSpec {
@@ -300,6 +300,14 @@ pub(crate) struct EdgeUse {
     pub(crate) forward: bool,
 }
 
+/// The edges and vertices a shell's faces read into it, and what the
+/// import adds to them.
+type Cells<'c> = (
+    &'c mut BTreeMap<u64, EdgeSpec>,
+    &'c mut BTreeMap<u64, Point3<f64>>,
+    &'c mut Made,
+);
+
 /// One `EDGE_CURVE`: vertices, exact carrier, and the derived
 /// carrier-parameter interval.
 #[derive(Clone, Debug)]
@@ -348,6 +356,8 @@ pub(crate) struct Resolver<'a> {
     /// sphere). Seeded past every id in the file, so a minted vertex or
     /// edge can never collide with a stated one.
     next_id: std::cell::Cell<u64>,
+    /// The least id a mint takes, past every id the file states.
+    first_minted: u64,
     /// The normalizations minted so far, carried out as data
     /// ([`crate::StructureNormalization`]) — never silent.
     normalizations: std::cell::RefCell<Vec<StructureNormalization>>,
@@ -1644,8 +1654,7 @@ impl Within<'_, '_> {
         &self,
         from: u64,
         id: u64,
-        edges: &mut BTreeMap<u64, EdgeSpec>,
-        vertices: &mut BTreeMap<u64, Point3<f64>>,
+        (edges, vertices, made): Cells<'_>,
         surfaces: &mut BTreeMap<u64, SurfaceRecord>,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let args = self.simple(from, id, "ADVANCED_FACE")?;
@@ -1730,8 +1739,7 @@ impl Within<'_, '_> {
                 (surface_id, surface),
                 sense,
                 &bound_specs,
-                edges,
-                vertices,
+                (edges, vertices, made),
             );
         }
 
@@ -1936,8 +1944,7 @@ impl Within<'_, '_> {
         (record, surface): (u64, Surface<f64>),
         sense: bool,
         bounds: &[BoundSpec],
-        edges: &mut BTreeMap<u64, EdgeSpec>,
-        vertices: &mut BTreeMap<u64, Point3<f64>>,
+        (edges, vertices, made): Cells<'_>,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let [bound] = bounds else {
             return Err(StepImportError::Topology {
@@ -1992,7 +1999,10 @@ impl Within<'_, '_> {
         let (nv, sv) = (self.mint_id(), self.mint_id());
         vertices.insert(nv, north);
         vertices.insert(sv, south);
+        made.singular(nv, id, SingularPoint::North);
+        made.singular(sv, id, SingularPoint::South);
         let meridian = self.mint_id();
+        made.edge(meridian, MadeEdge::Meridian { face: id });
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
             radius.size(),
@@ -2332,9 +2342,15 @@ impl Within<'_, '_> {
         let mut vertices = BTreeMap::new();
         let mut surfaces = BTreeMap::new();
         let mut faces = Vec::new();
+        let mut made = Made::past(self.first_minted);
         for face_ref in as_list(shell_id, face_list, sexpected)? {
             let face_id = as_ref(shell_id, face_ref, sexpected)?;
-            faces.extend(self.face(shell_id, face_id, &mut edges, &mut vertices, &mut surfaces)?);
+            faces.extend(self.face(
+                shell_id,
+                face_id,
+                (&mut edges, &mut vertices, &mut made),
+                &mut surfaces,
+            )?);
         }
         if reversed {
             faces.iter_mut().for_each(reverse_face);
@@ -2377,7 +2393,7 @@ impl Within<'_, '_> {
             edges,
             vertices,
             surfaces,
-            band_seams: std::collections::BTreeSet::new(),
+            made,
         };
         // Two records the file's faces read as one locus become one,
         // before anything is built.
@@ -3572,10 +3588,17 @@ fn resolve_instances(
         // Each entry is an edge still to walk and the motion of the path up
         // to it. Continuations go on in descending id order, so that they
         // come off ascending: the instances are in the file's own order.
-        let mut stack: Vec<(usize, Option<geom_core::RigidMotion<f64>>)> = vec![(start, None)];
-        while let Some((edge, inner)) = stack.pop() {
+        //
+        // `holders` is the path up to the edge being walked, less the
+        // component's own edge: each entry says how much of it is its own.
+        let mut stack: Vec<(usize, Option<geom_core::RigidMotion<f64>>, usize)> =
+            vec![(start, None, 0)];
+        let mut holders: Vec<crate::HeldBy> = Vec::new();
+        while let Some((edge, inner, depth)) = stack.pop() {
             used[edge] = true;
-            let Edge { id, into, map, .. } = relationships[edge];
+            let Edge {
+                id, into, map, tid, ..
+            } = relationships[edge];
             // Compose outermost-last: a point of the component goes
             // through its own frame first, then through each holder's.
             let map =
@@ -3590,8 +3613,16 @@ fn resolve_instances(
                         }
                     })?),
                 };
+            if let Some(above) = depth.checked_sub(1) {
+                holders.truncate(above);
+                holders.push(crate::HeldBy {
+                    relationship: id,
+                    transform: tid,
+                    occurrence: occurrences.get(&id).copied(),
+                });
+            }
             if let Some(next) = from.get(&into) {
-                stack.extend(next.iter().rev().map(|&edge| (edge, map)));
+                stack.extend(next.iter().rev().map(|&edge| (edge, map, depth + 1)));
                 continue;
             }
             for &solid in mine {
@@ -3603,6 +3634,7 @@ fn resolve_instances(
                         transform: e.tid,
                         relationship: e.id,
                         occurrence: occurrences.get(&e.id).copied(),
+                        within: holders.clone(),
                     }),
                 });
             }
@@ -3655,20 +3687,22 @@ const ASSEMBLY_COPIES: Cap = Cap::new(
     1 << 16,
 );
 
-/// The placements that the walks from one file's parts may compose.
+/// The placements above the copies of one file's parts, a copy at a time.
 ///
-/// A copy composes one placement for each level above it, so few copies
-/// far down cost as many copies near the root do. A step takes some 100
-/// ns (a release build) and holds nothing once it is taken, so the size
-/// is some 7 s of them. No assembly that is worth reading nears it: 2¹⁶
-/// copies reach it at a thousand levels.
+/// A copy has one placement for each level above it, so few copies far
+/// down cost as many copies near the root do. Each is composed, in some 100
+/// ns (a release build), and is held in the copy's record in 32 bytes
+/// ([`crate::PlacedInstance::within`]), which the import holds once, so the
+/// size is 128 MB of them. No
+/// assembly that is worth reading nears it: 2¹⁶ copies reach it at 64
+/// levels.
 // work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
 const ASSEMBLY_STEPS: Cap = Cap::new(
     &Counted {
         name: "assembly_steps",
         unit: "placements composed along the paths of the file's assembly",
     },
-    1 << 26,
+    1 << 22,
 );
 
 /// What the walk up from one representation comes to.
@@ -3677,8 +3711,8 @@ struct Walk {
     /// The paths to a representation that nothing places, each one copy of
     /// what the representation holds.
     paths: usize,
-    /// The placements composed along them, one shared by several paths up
-    /// to where they part counted once.
+    /// The placements along them, one that several paths share counted for
+    /// each.
     steps: usize,
 }
 
@@ -3703,7 +3737,8 @@ fn count_walks(
     for (&rep, mine) in owners {
         let walk = walk_above(edges, from, rep, &mut counted)?;
         let made = walk.paths.saturating_mul(mine.len());
-        for (work, cost) in [(&mut copies, made), (&mut steps, walk.steps)] {
+        let above = walk.steps.saturating_mul(mine.len());
+        for (work, cost) in [(&mut copies, made), (&mut steps, above)] {
             if !work.admits(cost) {
                 return Err(StepImportError::AssemblySpent {
                     id: rep,
@@ -3732,10 +3767,13 @@ fn walk_above(
     rep: u64,
     counted: &mut BTreeMap<u64, Option<Walk>>,
 ) -> Result<Walk, StepImportError> {
-    // A placement into a holder adds the holder's walk, and itself.
+    // A placement into a holder adds the holder's walk, and itself to each
+    // of its paths.
     let add = |walk: &mut Walk, holder: Walk| {
         walk.paths = walk.paths.saturating_add(holder.paths);
-        walk.steps = walk.steps.saturating_add(holder.steps).saturating_add(1);
+        walk.steps = (walk.steps)
+            .saturating_add(holder.steps)
+            .saturating_add(holder.paths);
     };
     if let Some(Some(known)) = counted.get(&rep) {
         return Ok(*known);
@@ -3942,6 +3980,7 @@ fn resolver(file: &StepFile, tol: geom_core::Tol, next_id: u64) -> Resolver<'_> 
         kept: std::cell::RefCell::default(),
         tol,
         next_id: std::cell::Cell::new(next_id),
+        first_minted: next_id,
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
     }
@@ -4231,6 +4270,12 @@ mod part_bands {
         let mut deep = tower.clone();
         deep.extend((115..70_000).map(|k| (k, k + 1)));
         assert_eq!(count(&deep, &[(1, 1)]), "assembly_steps at #1");
+        // As many where the copies part at the top, over a chain they share:
+        // each holds the whole of it.
+        let mut shared: Vec<_> = (1..100).map(|k| (k, k + 1)).collect();
+        shared.push((99, 100));
+        shared.extend((100..115).flat_map(|k| [(k, k + 1); 2]));
+        assert_eq!(count(&shared, &[(1, 1)]), "assembly_steps at #1");
         let chain: Vec<_> = (1..70_000).map(|k| (k, k + 1)).collect();
         assert_eq!(count(&chain, &[(1, 1)]), "laid out");
         // A cycle above the last part, the first being past the copies.
@@ -4341,8 +4386,11 @@ mod part_bands {
                     .face(
                         157,
                         104,
-                        &mut BTreeMap::new(),
-                        &mut BTreeMap::new(),
+                        (
+                            &mut BTreeMap::new(),
+                            &mut BTreeMap::new(),
+                            &mut crate::origin::Made::default(),
+                        ),
                         &mut BTreeMap::new(),
                     )
                     .unwrap();

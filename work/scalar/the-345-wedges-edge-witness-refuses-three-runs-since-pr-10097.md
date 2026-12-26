@@ -62,3 +62,9 @@ brought it back was not looked for. The pin can come out.
 
 The witness builds its five at 1e-6 again, seen on main before that PR, which takes the pin out.
 What cured it was not looked for.
+
+**The cure** (GREEN, lane A, 2026-12-26): SPLICE's PR 10816 ("the face's
+boundary on a joined run is the span's meeting", `46556a5b3c1`). Bisected
+locally at 1e-6 over first-parent merges from the 12-25 nightly
+`977a256b55`: still pinned at `1184617e4c2`, the merge before it, and
+passing at `46556a5b3c1`.
