@@ -242,6 +242,18 @@ impl<T: Real> SideCarrier<T> {
             Self::Circle { .. } => None,
         }
     }
+
+    /// The carrier's direction of travel at `p`, a point on it whose
+    /// distance from a circle's centre a gate has decided. It decides
+    /// nothing; [`carrier_tangent`] is the reading that owns that gate.
+    pub(super) fn tangent_at(self, p: Point2<T>) -> UnitVec2<T> {
+        match self {
+            Self::Ray(dir) => dir,
+            Self::Circle { centre, winding } => UnitVec2::normalized(p - centre)
+                .quarter_turn()
+                .sensed(winding),
+        }
+    }
 }
 
 impl<T: Real> FilletSide<T> {

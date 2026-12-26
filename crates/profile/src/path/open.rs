@@ -25,17 +25,30 @@ use crate::{ConstructedSegment, Link};
 #[derive(Clone, Debug)]
 pub struct PlanarChain<T: Real> {
     start: Point2<T>,
-    heading: UnitVec2<T>,
     first: Stored<T>,
-    rest: Vec<(JointKind<T>, Stored<T>)>,
+    rest: Vec<(Meeting, Stored<T>)>,
 }
 
-/// One leg as the chain stores it: where it ends, and its segment with
-/// the directions its construction made ([`ConstructedSegment`]).
+/// One leg as the chain stores it: where it ends, its segment with
+/// the directions its construction made ([`ConstructedSegment`]), and the
+/// directions the path holds its two ends to ([`Leg::departs`],
+/// [`Leg::arrives`], [`Leg::own_turn`]).
 #[derive(Clone, Copy, Debug)]
 struct Stored<T: Real> {
     to: Point2<T>,
     segment: ConstructedSegment<T>,
+    departs: UnitVec2<T>,
+    arrives: UnitVec2<T>,
+    own_turn: bool,
+}
+
+/// How a leg meets the one before it: [`JointKind`] without its
+/// directions, which are the two legs' own.
+#[derive(Clone, Copy, Debug)]
+enum Meeting {
+    Tangent,
+    Cusp,
+    Corner,
 }
 
 /// **One leg of a [`PlanarChain`]**, read off it.
@@ -49,6 +62,31 @@ pub struct Leg<T: Real> {
     /// chord) or an arc's or ellipse arc's carrier and signed sweep, each with the unit
     /// directions its construction made ([`ConstructedSegment`]).
     pub segment: ConstructedSegment<T>,
+    /// **The direction the path leaves `from` along**: the chain's
+    /// heading at its first leg, and past a joint the direction the joint
+    /// was made with, the arriving leg's at a tangent joint and the bound
+    /// one at a corner.
+    ///
+    /// It is the segment's own start tangent where the one was built from
+    /// the other. An arc whose own data fix its tangents (a bulge, a
+    /// through-point, a centre) is checked against a direction already
+    /// bound, and a line to a written point against its ray, so each may
+    /// lie off it by up to the tolerance over the leg's arm. On a short
+    /// leg that is a large angle, so what follows a leg takes its
+    /// direction from here and not from the segment.
+    pub departs: UnitVec2<T>,
+    /// **The direction the path arrives at `to` along**, and goes on from:
+    /// what the next leg's joint is read against. A line arrives along
+    /// the direction it departs, and an arc along its own end tangent,
+    /// except that a fillet's arc whose run out has no length arrives
+    /// along the side it ends on.
+    pub arrives: UnitVec2<T>,
+    /// **Whether the leg turns the path by its own sweep**: over the
+    /// reals, the turn from `departs` to `arrives` is the segment's signed
+    /// sweep, zero on a line. False of a curve held to a direction by a
+    /// decision, whose turn differs from its sweep by what the tolerance
+    /// allows over its arm.
+    pub own_turn: bool,
 }
 
 impl<T: Real> Leg<T> {
@@ -70,7 +108,9 @@ impl<T: Real> Leg<T> {
 #[derive(Clone, Copy, Debug)]
 pub enum JointKind<T: Real> {
     /// A declared tangent joint: the leaving leg departs along the
-    /// arriving leg's end tangent (a fillet, a tangent continuation).
+    /// arriving leg's end tangent (a fillet, a tangent continuation). It
+    /// does so by construction or to a check at the tolerance
+    /// ([`Leg::departs`]).
     Tangent,
     /// A declared cusp (`.cusp()`): the leaving leg departs along the
     /// arriving leg's end tangent reversed.
@@ -117,23 +157,28 @@ pub struct Joint<T: Real> {
 }
 
 impl<T: Real> PlanarChain<T> {
-    /// The chain from the core's lowering: its entry `heading`, its
+    /// The chain from the core's lowering: its entry `heading` and the
+    /// direction its last leg `arrives` along, its
     /// stored `links` (each the vertex a leg leaves, with the leg), the
     /// vertex the last leg ends at, the constructed `joints` and
-    /// `cusps` as vertex indices, and the `junctions` the chain read.
-    /// Every other joint is a corner, turning by its junction's reading.
+    /// `cusps` as vertex indices, and the `junctions`, the directions
+    /// each joint was made with or read at. Every joint that is not
+    /// constructed is a corner. The curves leaving the vertices
+    /// `held_to_turn` turn by their joints' directions
+    /// ([`Leg::own_turn`]).
     ///
     /// A path's two ends join nothing, so a construction recorded at
     /// either is a door that claimed a joint it did not make; that, a
-    /// corner no junction check read, and a chain with no leg refuse as
+    /// joint with no directions, and a chain with no leg refuse as
     /// the lowering's own defects.
     pub(in crate::path) fn of(
-        heading: UnitVec2<T>,
+        [heading, arrives]: [UnitVec2<T>; 2],
         links: Vec<Link<T, ConstructedSegment<T>>>,
         end: Point2<T>,
         joints: &[usize],
         cusps: &[usize],
         junctions: &[(usize, UnitVec2<T>, UnitVec2<T>)],
+        held_to_turn: &[usize],
     ) -> Result<Self, PathError<T>> {
         let verts = links.len() + 1;
         if joints
@@ -145,43 +190,53 @@ impl<T: Real> PlanarChain<T> {
                 site: "a joint constructed at an end of an open chain",
             });
         }
+        let met: Vec<(Meeting, [UnitVec2<T>; 2])> = (1..links.len())
+            .map(|j| {
+                let &(_, arriving, leaving) =
+                    junctions.iter().rev().find(|(at, ..)| *at == j).ok_or(
+                        PathError::UnderdeterminedLeg {
+                            site: "a joint of an open chain that is neither constructed nor read \
+                               by a junction check",
+                        },
+                    )?;
+                let how = if cusps.contains(&j) {
+                    Meeting::Cusp
+                } else if joints.contains(&j) {
+                    Meeting::Tangent
+                } else {
+                    Meeting::Corner
+                };
+                Ok((how, [arriving, leaving]))
+            })
+            .collect::<Result<_, PathError<T>>>()?;
+        // A leg departs where the joint before it leaves and arrives where
+        // the one after it is arrived at; the path's ends bound the rest.
+        let departing =
+            core::iter::once(heading).chain(met.iter().map(|(_, [_, leaving])| *leaving));
+        let arriving = met
+            .iter()
+            .map(|(_, [arriving, _])| *arriving)
+            .chain([arrives]);
         let ends = links.iter().skip(1).map(|link| link.0).chain([end]);
         let mut legs = links
             .iter()
-            .zip(ends)
-            .map(|(&(from, segment), to)| (from, Stored { to, segment }));
-        let (start, first) = legs.next().ok_or(PathError::UnderdeterminedLeg {
-            site: "an open chain with no leg",
-        })?;
-        let rest = legs
             .enumerate()
-            .map(|(k, (_, leg))| {
-                let j = k + 1;
-                let kind = if cusps.contains(&j) {
-                    JointKind::Cusp
-                } else if joints.contains(&j) {
-                    JointKind::Tangent
-                } else {
-                    let (_, arriving, leaving) = junctions
-                        .iter()
-                        .rev()
-                        .find(|(at, ..)| *at == j)
-                        .copied()
-                        .ok_or(PathError::UnderdeterminedLeg {
-                            site: "a joint of an open chain that is neither constructed nor read \
-                                   by a junction check",
-                        })?;
-                    JointKind::Corner { arriving, leaving }
-                };
-                Ok((kind, leg))
-            })
-            .collect::<Result<_, PathError<T>>>()?;
-        Ok(Self {
-            start,
-            heading,
-            first,
-            rest,
-        })
+            .zip(ends)
+            .zip(departing.zip(arriving))
+            .map(|(((k, &(_, segment)), to), (departs, arrives))| Stored {
+                to,
+                segment,
+                departs,
+                arrives,
+                own_turn: !held_to_turn.contains(&k),
+            });
+        let (start, first) = links.first().map(|link| link.0).zip(legs.next()).ok_or(
+            PathError::UnderdeterminedLeg {
+                site: "an open chain with no leg",
+            },
+        )?;
+        let rest = met.iter().map(|(how, _)| *how).zip(legs).collect();
+        Ok(Self { start, first, rest })
     }
 
     /// The entry: where the first leg starts.
@@ -194,7 +249,7 @@ impl<T: Real> PlanarChain<T> {
     /// entry along, as the program bound it.
     #[must_use]
     pub fn heading(&self) -> UnitVec2<T> {
-        self.heading
+        self.first.departs
     }
 
     /// Where the last leg ends.
@@ -211,19 +266,30 @@ impl<T: Real> PlanarChain<T> {
             from,
             to: leg.to,
             segment: leg.segment,
+            departs: leg.departs,
+            arrives: leg.arrives,
+            own_turn: leg.own_turn,
         })
     }
 
     /// The joints, in order: joint `k` is where leg `k` meets leg
     /// `k + 1`, so there is one fewer than there are legs.
     pub fn joints(&self) -> impl Iterator<Item = Joint<T>> + '_ {
-        let ats = core::iter::once(&self.first)
-            .chain(self.rest.iter().map(|(_, leg)| leg))
-            .map(|leg| leg.to);
+        let before = core::iter::once(&self.first).chain(self.rest.iter().map(|(_, leg)| leg));
         self.rest
             .iter()
-            .zip(ats)
-            .map(|(&(kind, _), at)| Joint { at, kind })
+            .zip(before)
+            .map(|((meets, after), before)| Joint {
+                at: before.to,
+                kind: match meets {
+                    Meeting::Tangent => JointKind::Tangent,
+                    Meeting::Cusp => JointKind::Cusp,
+                    Meeting::Corner => JointKind::Corner {
+                        arriving: before.arrives,
+                        leaving: after.departs,
+                    },
+                },
+            })
     }
 }
 
@@ -256,6 +322,9 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
     /// carry, an arc that does not read back through its authored
     /// points, a cusp that doubles back over a straight leg).
     pub fn end(self, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
-        self.core.build_open(tol)
+        let arriving = self.arriving().ok_or(PathError::UnderdeterminedLeg {
+            site: "a chain ended open at a tip without incoming data",
+        })?;
+        self.core.build_open(arriving, tol)
     }
 }

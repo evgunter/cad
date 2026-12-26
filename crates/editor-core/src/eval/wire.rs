@@ -7589,11 +7589,18 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
 /// turned a quarter turn counterclockwise in the profile's plane: the
 /// direction of every turn's axis.
 ///
-/// A line leg is carried by its length. An arc leg turns by its sweep
-/// about the axis through its centre, which stands `heading` times the
-/// centre's offset to the left of the leg's start; the offset is read
-/// off the leg's own chord and sweep, so no leg's reading carries
-/// another's rounding. A corner turns, by the turn from its arriving
+/// **The sweep runs along each joint's own direction**
+/// ([`profile::Leg::departs`], [`profile::Leg::arrives`]), so a leg that
+/// lies off its joint by what the tolerance allows moves what follows by
+/// tolerances, and never by an angle times the length of what follows.
+/// A line leg is carried by its length. An arc leg keeps its length and
+/// turns from the direction it departs along to the one it arrives along,
+/// about the axis that stands `heading` times the radius to the left of
+/// its start: its own sweep and radius where they are the turn
+/// ([`profile::Leg::own_turn`]), and otherwise the turn between the two
+/// directions and the radius that its length then has. Its own radius is the centre's offset, read off the
+/// leg's own chord and sweep, so no leg's reading carries another's
+/// rounding. A corner turns, by the turn from its arriving
 /// tangent to its leaving one, about the axis through the corner itself,
 /// and is a leg of the sweep's own. A cusp has no side to turn toward,
 /// and refuses.
@@ -7641,10 +7648,17 @@ fn path_legs<T: Decide>(
                 let chord = leg.to - leg.from;
                 let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
                 let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
-                let offset = (arc.centre - leg.from).dot(left(start)) / chord.norm();
+                let own = (arc.centre - leg.from).dot(left(start)) / chord.norm();
+                let (angle, offset) = if leg.own_turn {
+                    (arc.sweep, own)
+                } else {
+                    let (from, to) = (leg.departs.get(), leg.arrives.get());
+                    let turn = geom::Azimuth::of(from.perp_dot(to), from.dot(to)).near(arc.sweep);
+                    (turn, own * (arc.sweep / turn))
+                };
                 legs.push(sweep::PathLeg::Turn {
                     axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
-                    angle: arc.sweep,
+                    angle,
                 });
             }
         }

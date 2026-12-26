@@ -61,7 +61,14 @@ fn bits(c: &PlanarChain<f64>) -> String {
         c.start(),
         c.heading().get(),
         c.legs()
-            .map(|leg| (leg.from, leg.to, leg.segment))
+            .map(|leg| (
+                leg.from,
+                leg.to,
+                leg.segment,
+                leg.departs,
+                leg.arrives,
+                leg.own_turn
+            ))
             .collect::<Vec<_>>(),
         c.joints().map(|j| j.kind).collect::<Vec<_>>()
     )
@@ -505,6 +512,16 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
     );
     for (k, (a, b)) in lane.legs().zip(f64_chain.legs()).enumerate() {
         point(a.to, b.to, &format!("leg {k}'s end"));
+        for (what, a, b) in [
+            ("departs", a.departs, b.departs),
+            ("arrives", a.arrives, b.arrives),
+        ] {
+            let (a, b) = (a.get(), b.get());
+            assert!(
+                holds(a.x, b.x) && holds(a.y, b.y),
+                "the direction leg {k} {what} along: {a:?} holds {b:?}"
+            );
+        }
         match (a.segment.segment(), b.segment.segment()) {
             (Segment::Line, Segment::Line) => {}
             (Segment::Arc(a), Segment::Arc(b)) => {
