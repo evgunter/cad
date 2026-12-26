@@ -376,7 +376,7 @@ pub(super) fn debug_assert_area_gauge(
     }
 }
 
-/// The window between two adjacent cuts of a [`PatchRect`] side.
+/// The window between two adjacent cuts of a [`super::net::PatchRect`] side.
 /// [`knot_aligned_cuts`] of a finite range is a sorted list of numbers,
 /// so the pair is ordered and neither end is NaN.
 pub(super) fn cut_window(a: f64, b: f64) -> ParamRange {
