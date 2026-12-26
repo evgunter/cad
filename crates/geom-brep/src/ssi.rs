@@ -7113,7 +7113,7 @@ mod budget_tests {
 /// axis, a slab holding both, and the two circles they meet in as the ℝ³
 /// march finds them at ε 1e-6, ball first.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 pub(crate) fn tests_of_two_loops() -> ([Surface<f64>; 2], SsiDomain, Vec<SsiBranch>) {
     let frame = geom::Frame::new(
         Point3::origin(),
@@ -7142,7 +7142,7 @@ pub(crate) fn tests_of_two_loops() -> ([Surface<f64>; 2], SsiDomain, Vec<SsiBran
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod finer_tests {
     use geom_core::Band;
 

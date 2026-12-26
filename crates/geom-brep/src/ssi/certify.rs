@@ -5868,7 +5868,7 @@ mod tests {
     ///
     /// Red against twice the proved radius taken unread.
     #[test]
-    #[allow(clippy::unwrap_used)]
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     fn an_accountings_wider_tube_is_proved_at_its_own_radius() {
         use geom_core::Band;
 

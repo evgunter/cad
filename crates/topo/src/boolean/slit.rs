@@ -6386,6 +6386,7 @@ mod piece_rung_rows {
     /// **A refusal of the whole query stops the reading, and is never set aside
     /// as a piece not placed**: a corrupt face, ahead of a piece in it.
     #[test]
+    #[allow(clippy::result_large_err)] // the Err is the door's typed refusal
     fn a_refusal_of_the_whole_query_is_told_from_a_piece_not_placed() {
         use super::ContainError;
         let unread = |why: Option<ContainError>| BooleanError::ClassificationInvariant {
