@@ -142,7 +142,7 @@ was found**.
 | centre cut out | 4 stubs, 6.0; 4 edge–edge records + 8 vertex–edge at their ends, each citing the cut's own decided rows; the `⊔`'s 1 finding | four edge records citing the cut | holds at the editor door: the distribution's census reads the made cells (the "read by nothing" of fact 4 is refuted here; it holds at the whole-body doors) |
 | shell of the `⊔` | f64 builds, 2 hollows, 1 finding; **Interval refuses `CavityCrosses`** (each bar alone builds there) | builds | SHELL `a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval` (P1) |
 | fillet of `x`'s far edge | builds, 2 solids, 1 finding | same | holds |
-| fillet of an L's concave edge reaching a neighbouring piece | refuses `FaceClearance` at both; the L alone builds | builds, a new finding at the fillet | BAND `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` (P1) |
+| fillet of an L's concave edge reaching a neighbouring piece | builds at both, a new finding at the fillet | same | holds |
 | kernel Boolean of a split side holding both crossed pieces | `−`/`∪`/`∩` t refuse `JoinDesync`; a slab through `x`'s piece alone refuses `SectionLoopMixed`; through `y`'s builds; the same slab builds against an apart side or one bar | the cut and the meet by piece | `a-boolean-of-a-body-whose-solids-overlap-refuses` (P1) |
 
 What this settles for the cut: fact (F)'s suspicion holds for a tee and
