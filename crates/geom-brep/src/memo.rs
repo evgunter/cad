@@ -11,8 +11,9 @@
 //! owner threaded through the doors that read it, and an entry left
 //! from another body or document is still that key's value, never
 //! stale. One whose values outlive the thread that worked them out is a
-//! static that every thread reads ([`read_shared`]): `patch_bound`'s sup
-//! tables, which a face is meshed from again at each edit.
+//! static that every thread reads ([`read_shared`]): what a mesh reads
+//! again at each edit, `patch_bound`'s sup tables and the speeds of a
+//! projected net's image (`pcurve_cache::speed`).
 //!
 //! **One capacity rule**: a memo has a room, and it is cleared whole
 //! before an entry that would take it past that. The room is a count of
@@ -112,6 +113,11 @@ impl Words {
     /// A word that states itself: a tag, or a rule's own key.
     pub(crate) fn word(&mut self, word: u64) {
         self.0.push(word);
+    }
+
+    /// What the key holds in memory.
+    pub(crate) const fn bytes(&self) -> usize {
+        size_of::<Self>() + self.0.len() * size_of::<u64>()
     }
 
     /// A count: a degree, a multiplicity, a list's length.

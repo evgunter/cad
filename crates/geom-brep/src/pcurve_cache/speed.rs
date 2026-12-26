@@ -49,6 +49,9 @@
 //! The rows that pin each bound against the sampled image are
 //! `speed_rows`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
+
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
@@ -59,6 +62,8 @@ use geom_core::{Vec2, Vec3};
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
 };
+use crate::memo::{Memo, Words, read_shared};
+
 use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
@@ -354,27 +359,34 @@ pub(super) fn projected_speeds(
     params: (f64, f64),
 ) -> Result<(f64, f64), NoSpeedBound> {
     let read = levers_read(image);
-    let stretches = match image.carrier() {
+    let stretch = match image.carrier() {
         FramedCarrier::Conic {
             centre: c, a, b, ..
-        } => vec![Stretch {
+        } => Stretch {
             speed: conic_speed(*a, *b)?,
             levers: conic_levers(*c, *a, *b, params),
-        }],
-        FramedCarrier::Line { point, dir, .. } => vec![Stretch {
+        },
+        FramedCarrier::Line { point, dir, .. } => Stretch {
             speed: line_speed(*dir)?,
             levers: line_levers(*point, *dir, params),
-        }],
-        FramedCarrier::Net(net) => net_stretches(image, net, params, read)?,
+        },
+        FramedCarrier::Net(net) => return net_speeds(image, net, params, read),
     };
-    let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
-    let channel = |lever: Option<Lever>| lever.map_or(Ok(speed), |arm| over(&stretches, arm));
     let u = if image.pole().is_some() && matches!(image.chart(), ProjectedChart::Sphere) {
         pole_azimuth_speed(image)?
     } else {
-        channel(read[0])?
+        channel(&[stretch], read[0])?
     };
-    Ok((u, channel(read[1])?))
+    Ok((u, channel(&[stretch], read[1])?))
+}
+
+/// The largest speed a channel dividing by `lever` has over `stretches`:
+/// the carrier's own where it divides by none.
+fn channel(stretches: &[Stretch], lever: Option<Lever>) -> Result<f64, NoSpeedBound> {
+    lever.map_or_else(
+        || Ok(stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed))),
+        |arm| over(stretches, arm),
+    )
 }
 
 /// Which lever each channel of the image's chart divides by, `None`
@@ -431,6 +443,207 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
     })
 }
 
+/// **What a net's image holds of its speed**, whatever span is asked of
+/// it: each knot span's `sup|C′|`, and the stretches of each of its whole
+/// parts, the span cut at the image's own piece breaks. A chord schedule
+/// asks tens of spans of one image, and each holds most of its parts whole.
+struct NetTable {
+    /// Which table this is, one number to a table formed in this process:
+    /// what [`NET_ANSWERS`] names the image by.
+    id: u64,
+    spans: Vec<NetSpan>,
+}
+
+/// One nonempty knot span of a [`NetTable`].
+struct NetSpan {
+    ends: (Interval, Interval),
+    /// A bound on `|C′|` over the span; its refusal is met by an ask that
+    /// meets the span, and by no other.
+    sup: Result<f64, NoSpeedBound>,
+    /// Each whole part, by its ends.
+    parts: Vec<((f64, f64), PartStretches)>,
+}
+
+type PartStretches = Result<Vec<Stretch>, NoSpeedBound>;
+
+/// The bytes [`NET_TABLES`] holds: over a thousand section edges, at some
+/// fifty kilobytes to a dense one.
+// work-bound: unspendable — no loop: the size of a memo, past which a table is formed again
+const TABLES_ROOM: usize = 64 << 20;
+
+/// The answers [`NET_ANSWERS`] holds, some fifty bytes each. A section
+/// edge's schedule asks about a hundred spans.
+// work-bound: unspendable — no loop: the size of a memo, past which an answer is worked out again
+const ANSWERS_ROOM: usize = 1 << 17;
+
+/// The tables of the images lately read, under their numbers
+/// ([`net_key`]), on [`crate::patch_bound::chart_sups`]' terms: an edit
+/// builds again every edge that stands on the edited step, and one it does
+/// not change comes back as another value of the same bits.
+static NET_TABLES: LazyLock<Mutex<Memo<Words, Arc<NetTable>>>> = LazyLock::new(|| {
+    Mutex::new(Memo::weighing(TABLES_ROOM, |key: &Words, table| {
+        key.bytes() + table.bytes()
+    }))
+});
+
+/// An image and an asked span: [`NetTable::id`], and the span's ends' bits.
+type NetAsk = (u64, u64, u64);
+
+type Speeds = Result<(f64, f64), NoSpeedBound>;
+
+/// The bounds lately read off a table. A tessellation of an edge that did
+/// not change asks its image the same spans again.
+static NET_ANSWERS: LazyLock<Mutex<Memo<NetAsk, Speeds>>> =
+    LazyLock::new(|| Mutex::new(Memo::weighing(ANSWERS_ROOM, |_, _| 1)));
+
+/// How many tables this thread has formed and how many spans it has
+/// worked out, where it asked for what was not held ([`net_speeds`]).
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn net_speeds_formed() -> (usize, usize) {
+    (FORMED.with(|c| c[0].get()), FORMED.with(|c| c[1].get()))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static FORMED: [core::cell::Cell<usize>; 2] =
+        const { [const { core::cell::Cell::new(0) }; 2] };
+}
+
+/// Counts a table (`0`) or an answer (`1`) formed on this thread.
+#[cfg(any(test, feature = "test-support"))]
+fn count_formed(which: usize) {
+    FORMED.with(|c| c[which].set(c[which].get() + 1));
+}
+
+/// Everything a net's table reads: the net's degree, knots, weights and
+/// controls, the image's piece breaks, and the levers its channels divide
+/// by.
+fn net_key(
+    image: &ProjectedImage<f64>,
+    net: &geom::NurbsCurve3<f64>,
+    read: [Option<Lever>; 2],
+) -> Words {
+    let mut key = Words::new();
+    key.count(net.knot_values().degree());
+    key.floats(net.knot_values().values());
+    key.floats(net.weights());
+    for x in net.control().iter().flat_map(|p| [p.x, p.y, p.z]) {
+        key.word(x.to_bits());
+    }
+    key.floats(image.breaks().knots());
+    for lever in read {
+        let (tag, major) = match lever {
+            None => (0, 0.0),
+            Some(Lever::Axis) => (1, 0.0),
+            Some(Lever::Origin) => (2, 0.0),
+            Some(Lever::Core { major }) => (3, major),
+        };
+        key.word(tag);
+        key.word(major.to_bits());
+    }
+    key
+}
+
+/// [`projected_speeds`] of a net's image: the bound over each channel's
+/// lever, off the net's stretches over the asked span ([`net_stretches`]).
+/// The table they are read from and the answer are held ([`NET_TABLES`],
+/// [`NET_ANSWERS`]), so an image asked again answers a lookup.
+fn net_speeds(
+    image: &ProjectedImage<f64>,
+    net: &geom::NurbsCurve3<f64>,
+    (t0, t1): (f64, f64),
+    read: [Option<Lever>; 2],
+) -> Speeds {
+    let (d0, d1) = net.domain();
+    if !(t0 >= d0 && t1 <= d1) {
+        return Err(NoSpeedBound::OutsideDomain);
+    }
+    let table = read_shared(&NET_TABLES, net_key(image, net, read), || {
+        #[cfg(any(test, feature = "test-support"))]
+        count_formed(0);
+        Arc::new(NetTable::of(image, net, read))
+    });
+    let ask = (table.id, t0.to_bits(), t1.to_bits());
+    read_shared(&NET_ANSWERS, ask, || {
+        #[cfg(any(test, feature = "test-support"))]
+        count_formed(1);
+        let stretches = net_stretches(&table, image, net, (t0, t1), read)?;
+        Ok((channel(&stretches, read[0])?, channel(&stretches, read[1])?))
+    })
+}
+
+impl NetTable {
+    fn of(
+        image: &ProjectedImage<f64>,
+        net: &geom::NurbsCurve3<f64>,
+        read: [Option<Lever>; 2],
+    ) -> Self {
+        static FORMED_SO_FAR: AtomicU64 = AtomicU64::new(0);
+        let held = net.held_brackets();
+        let inet = held.read();
+        let breaks = image.breaks().knots();
+        let (d0, d1) = net.domain();
+        let ends: Vec<Interval> = inet.knot_values().breakpoints().collect();
+        let ends: Vec<(Interval, Interval)> = ends
+            .windows(2)
+            .map(|w| (w[0], w[1]))
+            .filter(|(a, b)| certified_lo(*a) >= d0 && certified_hi(*b) <= d1)
+            .collect();
+        // A span reads its own window alone, and the map's results stand in
+        // the spans' order (D9).
+        let spans = geom_core::k_stats::par_map(ends, |(a, b)| {
+            let (lo, hi) = (certified_lo(a), certified_hi(b));
+            #[allow(clippy::float_cmp)]
+            let own = inet.span_speed_upper_bounds_where(|x, _| certified_lo(x) == lo);
+            let sup = own
+                .as_deref()
+                .and_then(<[_]>::first)
+                .map(|&(_, sup)| certified_hi(sup))
+                .filter(|sup| sup.is_finite())
+                .ok_or(NoSpeedBound::NetUnbounded);
+            let parts = sup.map_or_else(
+                |_| Vec::new(),
+                |sup| {
+                    parts_between(breaks, lo, hi)
+                        .map(|(p, q)| ((p, q), part_stretches(inet, (p, q), sup, read)))
+                        .collect()
+                },
+            );
+            NetSpan {
+                ends: (a, b),
+                sup,
+                parts,
+            }
+        });
+        Self {
+            id: FORMED_SO_FAR.fetch_add(1, Ordering::Relaxed),
+            spans,
+        }
+    }
+
+    /// What the table holds in memory.
+    fn bytes(&self) -> usize {
+        let part = |(_, stretches): &((f64, f64), PartStretches)| {
+            size_of::<((f64, f64), PartStretches)>()
+                + stretches.as_ref().map_or(0, |s| size_of_val(&s[..]))
+        };
+        self.spans
+            .iter()
+            .map(|s| size_of::<NetSpan>() + s.parts.iter().map(part).sum::<usize>())
+            .sum()
+    }
+}
+
+/// `[lo, hi]` cut at the `breaks` inside it.
+fn parts_between(breaks: &[f64], lo: f64, hi: f64) -> impl Iterator<Item = (f64, f64)> {
+    let mut cuts = vec![lo];
+    cuts.extend(breaks.iter().copied().filter(|&k| k > lo && k < hi));
+    cuts.dedup();
+    cuts.push(hi);
+    (1..cuts.len()).map(move |i| (cuts[i - 1], cuts[i]))
+}
+
 /// A net's stretches over `[t0, t1]`: the span cut at the net's knots and
 /// at the image's own piece breaks, each part with its knot span's own
 /// `sup|C′|` ([`geom::NurbsCurve3::span_speed_upper_bounds`], rational nets
@@ -461,55 +674,36 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// proved; `speed_net_rows::a_net_through_the_axis_refuses` holds the
 /// true case.
 ///
-/// The net in certification arithmetic, and each of its spans' speeds once
-/// it is read, are held with the net
-/// ([`geom_core::lift::HoldsBrackets::held_brackets`]), so an ask costs the spans it
-/// meets.
+/// The spans' speeds and their whole parts are the table's
+/// ([`NetTable`]); a part the asked span ends inside is read here, on its
+/// own ends, so an ask costs the parts at its two ends.
 fn net_stretches(
+    table: &NetTable,
     image: &ProjectedImage<f64>,
     net: &geom::NurbsCurve3<f64>,
     (t0, t1): (f64, f64),
     read: [Option<Lever>; 2],
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
-    let (d0, d1) = net.domain();
-    if !(t0 >= d0 && t1 <= d1) {
-        return Err(NoSpeedBound::OutsideDomain);
-    }
     let held = net.held_brackets();
-    let inet = held.read();
-    let meet = |a: Interval, b: Interval| {
-        (
-            max_bound(certified_lo(a), t0),
-            min_bound(certified_hi(b), t1),
-        )
-    };
-    // A span clear of the asked one is not read. One whose ends do not
-    // compare (a NaN) is kept, and refused below.
-    let spans = inet
-        .span_speed_upper_bounds_where(|a, b| {
-            let (lo, hi) = meet(a, b);
-            lo.partial_cmp(&hi) != Some(std::cmp::Ordering::Greater)
-        })
-        .ok_or(NoSpeedBound::NetUnbounded)?;
     let breaks = image.breaks().knots();
     let mut stretches = Vec::new();
-    for ((a, b), sup) in spans {
-        let (lo, hi) = meet(a, b);
-        // Ends that do not compare bound nothing.
-        if lo.partial_cmp(&hi).is_none() {
-            return Err(NoSpeedBound::NetUnbounded);
+    for span in &table.spans {
+        let (a, b) = span.ends;
+        let lo = max_bound(certified_lo(a), t0);
+        let hi = min_bound(certified_hi(b), t1);
+        match lo.partial_cmp(&hi) {
+            // A span clear of the asked one is not read.
+            Some(core::cmp::Ordering::Greater) => continue,
+            // Ends that do not compare bound nothing.
+            None => return Err(NoSpeedBound::NetUnbounded),
+            Some(_) => {}
         }
-        let sup = certified_hi(sup);
-        if !sup.is_finite() {
-            return Err(NoSpeedBound::NetUnbounded);
-        }
-        let mut cuts = vec![lo];
-        cuts.extend(breaks.iter().copied().filter(|&k| k > lo && k < hi));
-        cuts.dedup();
-        cuts.push(hi);
-        for part in cuts.windows(2) {
-            let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(inet, part, sup, read)?);
+        let sup = span.sup?;
+        for part in parts_between(breaks, lo, hi) {
+            match span.parts.iter().find(|(whole, _)| *whole == part) {
+                Some((_, whole)) => stretches.extend_from_slice(whole.as_deref().map_err(|e| *e)?),
+                None => stretches.extend(part_stretches(held.read(), part, sup, read)?),
+            }
         }
     }
     assert!(
@@ -566,10 +760,11 @@ const PART_RESTRICTIONS: usize = 512;
 /// `work/tesslane/the-projected-speed-bounds-spread-over-chart-turns-is-measured-not-proved.md`.
 fn part_stretches(
     inet: &geom::NurbsCurve3<Interval>,
-    part: ParamRange,
+    (a, b): (f64, f64),
     speed: f64,
     arms: [Option<Lever>; 2],
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
+    let part = ParamRange::new(a, b).ok_or(NoSpeedBound::NotASpan)?;
     let mut stretches = Vec::new();
     let mut open = vec![(part, 0_u32)];
     let mut read = 0_usize;
@@ -1077,4 +1272,18 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
             chart && carrier && pole && all(&[u_off, v_off, v_sign])
         }
     }
+}
+
+/// `image`'s bound over `params` with every part read for this ask, none
+/// off a table: what a held one has to answer.
+#[cfg(test)]
+pub(super) fn net_speeds_unheld(image: &ProjectedImage<f64>, params: (f64, f64)) -> Speeds {
+    let FramedCarrier::Net(net) = image.carrier() else {
+        unreachable!("a net's image")
+    };
+    let read = levers_read(image);
+    let mut table = NetTable::of(image, net, read);
+    table.spans.iter_mut().for_each(|s| s.parts.clear());
+    let stretches = net_stretches(&table, image, net, params, read)?;
+    Ok((channel(&stretches, read[0])?, channel(&stretches, read[1])?))
 }
