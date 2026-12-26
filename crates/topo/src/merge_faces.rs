@@ -56,6 +56,7 @@ use crate::boolean::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::face_balls::FaceBalls;
+use crate::face_boxes::Subject;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
@@ -1371,18 +1372,20 @@ impl UnmergedPair {
 /// stands at rest where the merge records its run as skipped (a period
 /// cut, a shape outside its inventory), and only there, so the merge is
 /// run on a copy of the body to learn which, where any curved pair
-/// continues; a curved pair it glues is reported, and where that run
+/// continues ([`Body::merged`]); a curved pair it glues is reported, and where that run
 /// refuses its call, every continuing curved pair is reported with the
 /// refusal, except on a body that is not a closed solid, which tier 2
 /// names and the merge does not read.
-pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
+pub(crate) fn unmerged_pairs<'b, T: crate::props::AtRestPolicy>(
+    body: impl Into<Subject<'b, T>>,
     band: Band,
     tol: Tol,
 ) -> Vec<UnmergedPair> {
+    let subject = body.into();
+    let body = subject.body();
     let mut found = Vec::new();
     let mut curved = Vec::new();
-    let mut balls = FaceBalls::of(body, band);
+    let mut balls = FaceBalls::of(subject, band);
     for (at, (edge, plus, minus)) in body.adjacent_pairs().enumerate() {
         let faces = [plus.face, minus.face];
         let records = faces.map(|f| body.proven_face(f).record());
@@ -1407,8 +1410,7 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
         ));
     }
     if !curved.is_empty() {
-        let mut trial = body.clone();
-        let outcome = trial.merge_coplanar_faces_unjoined(tol);
+        let outcome = Body::merged(subject, tol, &[]).map(|(outcome, _)| outcome);
         for (at, edge, faces) in curved {
             let reading = match &outcome {
                 Ok(outcome) => {
@@ -2505,9 +2507,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         self.merge_coplanar_faces_staged(tol, true, &classes)
     }
 
-    /// [`Body::merge_coplanar_faces`]'s body, reading `glued` with its
-    /// runs ([`Body::merge_coplanar_faces_glued_unjoined`]) and ending with
-    /// the join where `join` is set: on the staged result before it is
+    /// [`Body::merge_coplanar_faces`]'s body: [`Body::merged`], ending with
+    /// the join where `join` is set: on the merged copy before it is
     /// adopted, so a refusal of either leaves the body untouched.
     fn merge_coplanar_faces_staged(
         &mut self,
@@ -2529,8 +2530,36 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         refusal: crate::boolean::JoinRefusal::of(&refusal),
                     })
             };
+        let (mut outcome, merged) = Self::merged((&*self).into(), tol, glued)?;
+        match merged {
+            Some(mut merged) => {
+                outcome.joins = joined(&mut merged)?;
+                self.adopt(merged);
+            }
+            // Nothing merged, so `self` is as found: the join door
+            // stages its own clone.
+            None => outcome.joins = joined(self)?,
+        }
+        Ok(outcome)
+    }
+
+    /// **What the merge makes of `subject`**, which it leaves as it is,
+    /// reading `glued` with its runs
+    /// ([`Body::merge_coplanar_faces_glued_unjoined`]): the merged copy,
+    /// unjoined, or `None` where nothing merges. Every act and surgery is on a copy, which is no
+    /// [`Subject`] of a finish, so what the finish read of a face is read
+    /// of it as it stood and never once it is glued.
+    fn merged(
+        subject: Subject<'_, T>,
+        tol: Tol,
+        glued: &[Vec<crate::one_record::Wearer>],
+    ) -> Result<(MergeCoplanarOutcome, Option<Self>), MergeCoplanarError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let this = subject.body();
         // ---- Gate: tier-valid before. ----
-        if let Err(errors) = validate_closed(self) {
+        if let Err(errors) = validate_closed(this) {
             return Err(MergeCoplanarError::InputNotClosed { errors });
         }
         let ctx = MergeCtx {
@@ -2547,7 +2576,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             kinds,
             records,
             pending,
-        } = self.kind_census()?;
+        } = this.kind_census()?;
         let mut outcome = MergeCoplanarOutcome {
             pending,
             ..MergeCoplanarOutcome::default()
@@ -2569,12 +2598,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // Each mergeable edge, with the continuation it stands on.
         let mut neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>> = BTreeMap::new();
         let mut any = false;
-        let mut balls = FaceBalls::of(self, ctx.band);
-        for (_, hp, hm) in self.adjacent_pairs() {
+        let mut balls = FaceBalls::of(subject, ctx.band);
+        for (_, hp, hm) in this.adjacent_pairs() {
             let (fp, fm) = (hp.face, hm.face);
             let continues = match (glued_at.get(&fp), glued_at.get(&fm)) {
                 (Some(&(i, p)), Some(&(j, m))) if i == j => {
-                    let sense = |f| self.proven_face(f).record().sense;
+                    let sense = |f| this.proven_face(f).record().sense;
                     Continuation::glued((sense(fp) == sense(fm)) == (p == m))
                 }
                 _ => Self::faces_continue(&mut balls, hp, hm, &records)?,
@@ -2593,10 +2622,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
         }
         if !any && glued.is_empty() {
-            // Nothing merged, so `self` is as found: the join door
-            // stages its own clone.
-            outcome.joins = joined(self)?;
-            return Ok(outcome);
+            return Ok((outcome, None));
         }
         // ---- Group labeling (face-arena order seeds, DFS worklist). ----
         //
@@ -2606,7 +2632,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // spellable at all.
         let mut label: SecondaryMap<FaceKey, usize> = SecondaryMap::new();
         let mut groups: Vec<(FaceKey, Vec<FaceKey>)> = Vec::new();
-        for (face_key, _) in self.faces() {
+        for (face_key, _) in this.faces() {
             if !neighbors.contains_key(&face_key) || label.contains_key(face_key) {
                 continue;
             }
@@ -2651,7 +2677,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let roots: Vec<usize> = (0..parent.len()).map(|i| root(&mut parent, i)).collect();
         // Each class's faces in face-arena order, taken in one pass.
         let mut runs: BTreeMap<usize, Vec<FaceKey>> = BTreeMap::new();
-        for (face, _) in self.faces() {
+        for (face, _) in this.faces() {
             if let Some(&g) = label.get(face) {
                 runs.entry(roots[g]).or_default().push(face);
             }
@@ -2669,7 +2695,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 .filter(|&(_, &c)| c == r)
                 .map(|(class, _)| class.as_slice())
                 .collect();
-            tokens.insert(r, self.class_token(&run, &classes, ctx.band));
+            tokens.insert(r, this.class_token(&run, &classes, ctx.band));
         }
         let act =
             |body: &mut Self, token: Option<Result<Option<crate::one_record::OneRecord>, _>>| {
@@ -2706,15 +2732,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // run is staged on `work`); a run that reaches the closing
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
-        let edge_order = self.edge_order();
+        let edge_order = this.edge_order();
         // Read before any act: one that moves a run onto its class's record
         // describes a parted wrap edge where it rests, without the flag.
-        let parted: BTreeSet<EdgeKey> = self
+        let parted: BTreeSet<EdgeKey> = this
             .adjacent_pairs()
             .map(|(edge, ..)| edge)
-            .filter(|&edge| crate::validate::wraps(self, edge))
+            .filter(|&edge| crate::validate::wraps(this, edge))
             .collect();
-        let mut work = self.clone();
+        let mut work = this.clone();
         let mut surgery = work.begin_surgery();
         let runless: Vec<usize> = tokens
             .keys()
@@ -2854,9 +2880,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .flat_map(|g| work.proven_face(g.kept).half_edges())
             .collect();
         work.drop_rows(merged);
-        outcome.joins = joined(&mut work)?;
-        self.adopt(work);
-        Ok(outcome)
+        Ok((outcome, Some(work)))
     }
 
     /// **Merges the curved run `faces` into `self`, or says why it is left

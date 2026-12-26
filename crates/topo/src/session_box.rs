@@ -66,6 +66,7 @@ use slotmap::SecondaryMap;
 use crate::body::Body;
 use crate::cover::EdgeUncovered;
 use crate::entity::{EdgeKey, FaceKey};
+use crate::face_boxes::Subject;
 use crate::validate::ValidationError;
 
 /// **One axis of the world**, as a face of the session box is named.
@@ -581,13 +582,17 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
 /// for a body in the box, [`ValidationError::PastRoundingReach`] naming
 /// each face, or edge of a face, whose carrier's stored extent is past
 /// the scaled box.
-pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+pub(crate) fn in_session_box<'b, T: geom_brep::ScalarLanes>(
+    body: impl Into<Subject<'b, T>>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
-    let reads = unmoved_reads(body, edge_cover_where);
-    if !within(&reads.cover, band) {
-        past_its_carriers(body, reads.points, band)?;
+    let subject = body.into();
+    let body = subject.body();
+    if !within_its_boxes(subject, band) {
+        let reads = unmoved_reads(body, edge_cover_where);
+        if !within(&reads.cover, band) {
+            past_its_carriers(body, reads.points, band)?;
+        }
     }
     let past = faces_past_reach(
         body,
@@ -597,6 +602,21 @@ pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     )
     .unwrap_or_else(|never| match never {});
     if past.is_empty() { Ok(()) } else { Err(past) }
+}
+
+/// **Whether the covers a finish makes show its body in the box**: every
+/// vertex, and the world box of every face's own cover. It is what
+/// [`past_its_carriers`] reads before any face's support narrows a wall,
+/// decided at once over the six, so it admits no body that one refuses.
+/// `false` says nothing of the body: no finish holds it, a face has no
+/// cover, a bound is not finite, or the bound reaches past the box.
+fn within_its_boxes<T: geom_brep::ScalarLanes>(subject: Subject<'_, T>, band: Band) -> bool {
+    let Some(world) = subject.finishing().and_then(|made| made.world(band)) else {
+        return false;
+    };
+    let reach = points_only(subject.body(), |p| p).max(geom::cover::box_reach(world));
+    let past = geom_brep::session_box::past_the_box_as;
+    reach.is_bounded() && past(geom_brep::SessionBoxRead::Reach, reach, band).is_none()
 }
 
 /// **`geom_brep::SessionBoxRead::Reach` of `body` where it stands under `motion`**:

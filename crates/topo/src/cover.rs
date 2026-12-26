@@ -350,11 +350,11 @@ pub(crate) fn hull_of_covers<T: Real>(
     })
 }
 
-/// [`hull_of_covers`]' extent, read off covers held: `None` where one is a
-/// refusal, and for no cover. A hull's extent is its parts' hull, to the
+/// [`hull_of_covers`]' extent, of the covers' own extents: `None` where a face
+/// has no cover, and for no face. A hull's extent is its parts' hull, to the
 /// bit ([`Extent`]).
-pub(crate) fn hull_extent<T: Real>(covers: &[FaceCovered<T>]) -> Option<Extent<T>> {
-    let mut extents = covers.iter().map(|c| c.as_ref().ok().map(Cover::extent));
+pub(crate) fn hull_extent<T: Real>(extents: &[Option<Extent<T>>]) -> Option<Extent<T>> {
+    let mut extents = extents.iter().copied();
     let first = extents.next()??;
     extents.try_fold(first, |hull, own| Some(hull.hull(own?)))
 }

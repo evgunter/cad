@@ -2153,7 +2153,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
                 })
             }
             SelectionBoxes::Finishing(finishing) => {
-                let boxes = finishing.boxes(sel.body, self.band);
+                let boxes = finishing.boxes(self.band);
                 // `selection_ball`'s covers, read once with the finish's boxes.
                 ball_over(sel.faces(), q, |face| {
                     let cover = boxes.of_face(face).0.as_ref().map_err(Clone::clone)?;

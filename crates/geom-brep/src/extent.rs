@@ -496,7 +496,14 @@ impl<T: Real> ExtentBall<T> {
     /// cover's region, and so the entity the cover was read of.
     #[must_use]
     pub fn of_cover(cover: &Cover<T>) -> Self {
-        let (center, radius) = cover.ball();
+        Self::of_extent(cover.extent())
+    }
+
+    /// [`Self::of_cover`] of a region held by its extent
+    /// ([`Cover::extent`]).
+    #[must_use]
+    pub fn of_extent(extent: Extent<T>) -> Self {
+        let (center, radius) = extent.ball();
         Self::new(center, radius)
     }
 

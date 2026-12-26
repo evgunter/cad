@@ -10,6 +10,7 @@ use geom_core::k_stats::{Got, Replayable, replay_or_derive};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::face_boxes::Subject;
 
 /// **A face's consumed extent**: a ball enclosing every point of it, the
 /// region over which a verdict about its carrier is consumed: its
@@ -39,7 +40,7 @@ pub(crate) fn face_ball<T: ScalarLanes>(
 /// made only in this crate.
 #[derive(Debug)]
 pub struct FaceBalls<'b, T: ScalarLanes> {
-    body: &'b Body<T>,
+    of: Subject<'b, T>,
     band: Band,
     read: BTreeMap<FaceKey, Option<ExtentBall<T>>>,
     /// Each ball's record, where every asker replays it.
@@ -50,11 +51,12 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
     /// The balls of `body`'s faces at `band`, none read yet, each logged at
     /// its first asker alone. That is whole for a sweep over the body's own
     /// structure, as check 12's and the merge scan's over its edges: they
-    /// ask in one order in every run, and no pair's record is dropped.
+    /// ask in one order in every run, and no pair's record is dropped. A
+    /// body being finished has them off its finish's covers.
     #[must_use]
-    pub(crate) fn of(body: &'b Body<T>, band: Band) -> Self {
+    pub(crate) fn of(body: impl Into<Subject<'b, T>>, band: Band) -> Self {
         Self {
-            body,
+            of: body.into(),
             band,
             read: BTreeMap::new(),
             replayed: None,
@@ -77,7 +79,7 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
 
     /// The body whose faces' balls these are.
     pub(crate) fn body(&self) -> &'b Body<T> {
-        self.body
+        self.of.body()
     }
 
     /// The band they are read at.
@@ -87,12 +89,15 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
 
     /// [`face_ball`] of `face`.
     pub(crate) fn ball(&mut self, face: FaceKey) -> Option<ExtentBall<T>> {
-        let (body, band) = (self.body, self.band);
+        let (body, band) = (self.of.body(), self.band);
         let Some(records) = &mut self.replayed else {
             return *self
                 .read
                 .entry(face)
-                .or_insert_with(|| face_ball(body, face, band));
+                .or_insert_with(|| match self.of.finishing() {
+                    Some(finishing) => finishing.ball(face, band),
+                    None => face_ball(body, face, band),
+                });
         };
         let held = self.read.get(&face).copied().zip(records.get(&face));
         // By text, which is a ball's every value: a bound that is no number
