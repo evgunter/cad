@@ -20482,19 +20482,19 @@ mod limb2_memo_rows {
     }
 
     /// **Two readings whose operands have the same ends and other
-    /// expressions share no round.** Over a box a wall's axis turns with
-    /// an angle, once a parameter's expression and once an opaque value
-    /// of the same bracket. Every number stored of the two walls has the
-    /// same ends, and the twin limb 2 forms of each in the scalar
-    /// differs: the length its axis is squared by is read as 1 where the
-    /// angle has an expression and as wide as the box where it has none.
+    /// expressions share no round.** Over a box a leaning wall's axis
+    /// turns with an angle, once a parameter's expression and once an
+    /// opaque value of the same bracket. Every number stored of the two
+    /// walls has the same ends, and the twin limb 2 forms of each in the
+    /// scalar differs: its reference is a coordinate axis less its part
+    /// along the wall's, which the angle enters more than once.
     /// Read after the first, the second is its own fresh reading. Red
     /// under a key of the operands' ends alone, which serves the second
     /// the first's hull, of a twin that is not its own.
     #[test]
     fn operands_with_equal_ends_and_other_expressions_share_no_round() {
         use geom_core::sym::{ParamSymbol, with_session};
-        use geom_core::{Interval, RigidMotion, Sym, SymBudget, UnitVec3};
+        use geom_core::{Interval, Sym, SymBudget};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let budget = SymBudget {
             max_terms: 64,
@@ -20506,12 +20506,35 @@ mod limb2_memo_rows {
             let angle = Sym::param_over(ParamSymbol::new(0xc0), over, lo, hi);
             let blind = Sym::opaque(over);
             let n = |v: f64| <Sym<Interval> as Real>::from_f64(v);
+            // The frame at one member, each number that turns with the
+            // angle then read over the box.
+            let (at, lean) = (0.55_f64, 0.3_f64);
+            let member = geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(at.sin() * lean.cos(), lean.sin(), at.cos() * lean.cos()),
+                Vec3::new(at.cos(), 0.0, -at.sin()),
+            )
+            .fixture_at(Interval::from_f64);
+            let key = |x: Interval| x.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits()));
             let wall = |angle: Sym<Interval>| Surface::Cylinder {
-                frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(
-                    Point3::origin(),
-                    UnitVec3::checked(Vec3::new(angle.sin(), n(0.0), angle.cos())),
-                    Vec3::unit_y(),
-                )),
+                frame: member.fixture_at(|v| {
+                    let (w, u, q) = (member.axis(), member.u_ref(), member.v_ref());
+                    let (sin, cos) = (angle.sin(), angle.cos());
+                    [
+                        (w.x, sin * n(lean.cos())),
+                        (w.z, cos * n(lean.cos())),
+                        (u.x, cos),
+                        (u.z, n(0.0) - sin),
+                        (q.x, sin * n(-lean.sin())),
+                        (q.z, cos * n(-lean.sin())),
+                    ]
+                    .into_iter()
+                    .find(|&(number, _)| key(number) == key(v))
+                    .map_or_else(
+                        || n(geom_core::SpanLocate::middle(v).unwrap()),
+                        |(_, turned)| turned,
+                    )
+                }),
                 radius: geom::Radius::fixture(WALL, geom_core::Tol::witness())
                     .lifted(&geom_core::lift::Stated(&n)),
             };
