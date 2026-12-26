@@ -1172,7 +1172,10 @@ The type is `EdgeDescription<T>`
   over a strip that can be far wider than ε. Every curve in it lies on both,
   so the pair and a point name no one of them. So a curve that has a closed
   form in both charts is stated in them, at whatever angle the surfaces meet,
-  and a reader takes the edge's place from that statement. Today's form is
+  and a reader takes the edge's place from that statement. The statement says
+  where the two faces hand over, and not where the surfaces exactly cross. In
+  the strip that crossing is unstable, so an operation that needs it reads it
+  from the surfaces, and refuses where it is undecided. Today's form is
   one image in each chart. *Not yet* for a line between two planes
   (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
