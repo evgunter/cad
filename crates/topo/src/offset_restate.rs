@@ -582,16 +582,16 @@ fn point_on<T: Decide>(
 /// **The turn-keeping rule**: a re-read sweep `read` of a periodic
 /// carrier, taken the whole number of turns from it that lands nearest
 /// the `old` sweep it replaces — the moved edge keeps the old one's
-/// side of every cut. Shared by the axial door's `forward_window` and an
-/// arc's sweep in [`reauthor`].
+/// side of every cut. Shared by `offset_axial::on_the_old_turn` and
+/// an arc's sweep in [`reauthor`].
 ///
 /// The number of turns is decided as structure
 /// ([`geom_brep::Period::decide`]): sign decisions at the half-turn
 /// marks of `read − old`, metered at `rate` ([`Margin::metered`]), so
-/// it is a literal at every scalar, and
-/// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is. A mark decided either way admits
-/// a turn, so the rate is the carrier's speed FLOOR; an arc's re-authored sweep
-/// meters at its circle's radius.
+/// it is a literal at every scalar, and `offset_axial::on_the_old_turn`'s
+/// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is.
+/// A mark decided either way admits a turn, so the rate is the carrier's
+/// speed FLOOR; an arc's re-authored sweep meters at its circle's radius.
 ///
 /// **Why a miss refuses rather than reading both branches** (as
 /// `chart_region`'s fold and `solid_contain`'s torus walk do): the two

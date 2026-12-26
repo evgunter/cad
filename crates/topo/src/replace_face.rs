@@ -265,6 +265,12 @@ geom_core::decisions! {
         MovedEdgeInRegion,
         /// A moved edge's ends keep their order along its section.
         MovedEdgeRun,
+        /// A face's corners go round an area, before the move.
+        FaceWidth,
+        /// The moved corners go round it the same way.
+        MovedFaceWidth,
+        /// A side of a face runs the way it ran before the move.
+        MovedSideRun,
         /// Two surfaces cross at a corner on them alone.
         CornerNode,
         /// Which way an edge runs along the fit's row.
@@ -284,6 +290,43 @@ pub enum MovedEdgeCause {
     /// outside the ball its poses were read across
     /// (`replace_face::inside_its_reading`).
     OffItsReading,
+}
+
+/// **What two corners passing each other says of the body**
+/// ([`ReplaceFaceError::MovedCornersPass`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PassCause<T> {
+    /// A face beside the edge is left no width: the walls on either side
+    /// of it meet across it.
+    UsedUp(UsedUp<T>),
+    /// No face reads so, and one of the corners is on a round wall's seam,
+    /// which stays at its own angle as the walls move.
+    Seam,
+    /// Neither reads so.
+    Unnamed,
+}
+
+/// **A face that a move leaves no width** ([`PassCause::UsedUp`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UsedUp<T> {
+    /// The face.
+    pub face: FaceKey,
+    /// Its surface's kind.
+    pub kind: geom::SurfaceKind,
+    /// How wide it was where the corners pass: the straight distance
+    /// across it, square to the side it runs along from there.
+    pub width: T,
+}
+
+impl<T: Real> core::fmt::Display for UsedUp<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the {} face, {} across,",
+            self.kind.adjective(),
+            geom_core::prose::computed(&self.width, geom_core::Dimension::Length)
+        )
+    }
 }
 
 /// Typed refusal of the face-replacement door. Scalar payloads echo the
@@ -481,14 +524,17 @@ pub enum ReplaceFaceError<T: Real> {
         why: geom_brep::curve_pair::MeetUnread,
     },
     /// **A moved edge's two corners pass each other along the curve it
-    /// moves onto** ([`turned_over`]): each slides along the moved walls'
-    /// section with a wall's own seam, and one reached or passed the
-    /// other.
+    /// moves onto** ([`corners_in_order`], which every offset door asks):
+    /// one reached or passed the other. Either the walls at the edge's two
+    /// ends move in past each other, and a face between them is left no
+    /// width, or a corner slides along the edge with a wall's own seam.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedCornersPass {
         /// The edge between them.
         edge: EdgeKey,
+        /// What it says of the body ([`pass_cause`]).
+        cause: PassCause<T>,
     },
     /// **The C5 boundary, asked about the POSE.** The pair has a route
     /// arm, but that arm is configuration-scoped and the moved surface
@@ -1302,11 +1348,27 @@ impl<T: Real> ReplaceFaceError<T> {
                     None => String::new(),
                 }
             ),
-            Self::MovedCornersPass { .. } => f.write_str(
-                "the move carries two corners of a face past each other along the edge between \
-                 them. Recourse: use a smaller offset, or turn a round wall so that its seam \
-                 stands farther from the other corner",
+            Self::MovedCornersPass {
+                cause: PassCause::UsedUp(face),
+                ..
+            } => write!(
+                f,
+                "the move leaves {face} no width: the faces on either side of it meet across \
+                 it. Recourse: use a smaller offset"
             ),
+            Self::MovedCornersPass { cause, .. } => {
+                f.write_str(
+                    "the move carries two corners of a face past each other along the edge \
+                     between them. Recourse: use a smaller offset",
+                )?;
+                match cause {
+                    PassCause::Seam => f.write_str(
+                        ", or turn a round wall so that its seam stands farther from the other \
+                         corner",
+                    ),
+                    PassCause::UsedUp(_) | PassCause::Unnamed => Ok(()),
+                }
+            }
             Self::NeighborPoseUnroutable {
                 kind, other_kind, ..
             } => write!(
@@ -1782,9 +1844,9 @@ fn transport_curve<T: Decide>(
                 Some((translate_curve(curve, delta), Some(delta)))
             }
         },
-        // The offset door mints no spindle sheet, so no edge is moved
-        // with one.
-        Surface::Spindle { .. } | Surface::Approx(_) => None,
+        // The offset door mints no spheroid and no spindle sheet, so no
+        // edge is moved with one.
+        Surface::Spheroid { .. } | Surface::Spindle { .. } | Surface::Approx(_) => None,
     })
 }
 
@@ -2660,14 +2722,19 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
             end_derived(plan, &moved, band, tol, T::spline_foot())?;
-            if turned_over(plan, band)? {
-                return Err(ReplaceFaceError::MovedCornersPass { edge: plan.edge });
-            }
         } else if rooted(plan.start) || rooted(plan.end) {
             // A transported edge whose corner a root placed ends there.
             let seeds = (plan.spec.param_start, plan.spec.param_end);
             read_ends(plan, &moved, Some(seeds), band, tol, T::spline_foot())?;
         }
+        let spec = &plan.spec;
+        corners_in_order(
+            body,
+            plan.edge,
+            (&spec.carrier, (spec.param_start, spec.param_end)),
+            |v| moved.get(&v).copied(),
+            band,
+        )?;
     }
     // ---- Decide: the apex window again, on the boundary as derived. ----
     // The window above shifts the face's old rims by the action's own
@@ -3816,7 +3883,10 @@ fn carried_alike<T: Decide>(
     tol: Tol,
 ) -> Result<Transported<T>, ReplaceFaceError<T>> {
     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
-        Surface::Nurbs(_) | Surface::Approx(_) | Surface::Spindle { .. } => false,
+        Surface::Nurbs(_)
+        | Surface::Approx(_)
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. } => false,
         Surface::Cylinder { .. } | Surface::Cone { .. } => !matches!(old, Curve3::Nurbs(_)),
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
@@ -5876,28 +5946,226 @@ fn moved_region<T: Decide>(
     ))))
 }
 
-/// **Whether a derived edge's ends landed on each other or out of order
-/// along a spline section**, which no turn choice explains: each end's
-/// foot is read by the edge's own old one, so the move carried one corner
-/// past the other, two seams of the walls sliding past each other along
-/// their section, say.
+/// **A moved edge's corners keep their order along the curve it moves
+/// onto**, its ends read there at `t0` and `t1` and its corners landed
+/// `at` their new places. No turn choice explains a run that is not
+/// forward: each door names its ends on the old edge's turn first. So the
+/// move carried one corner to or past the other: the walls at the two ends
+/// moved in past each other, or a corner slid along the edge with a wall's
+/// own seam.
+///
+/// Every offset door asks this of every edge that it gives a new curve, so
+/// they refuse in one sentence. *Not yet*: a cone and cap's conic arc, which
+/// the axial door mints between the moved corners themselves and so always
+/// runs forward. An edge that keeps its curve and only takes a new end
+/// refuses by its own name ([`ReplaceFaceError::ReanchorCollapse`]). The run is read in metres at the least
+/// speed of a closed form, and at a spline's speed at its start.
 ///
 /// # Errors
 ///
+/// [`ReplaceFaceError::MovedCornersPass`], and
 /// [`ReplaceFaceError::Escalated`] for a run in the band: the edge is as
 /// long as the band, and which way it runs is not known.
-fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, ReplaceFaceError<T>> {
-    let spec = &plan.spec;
-    if !matches!(*spec.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)) {
-        return Ok(false);
-    }
-    let speed = spec.carrier.ders1(spec.param_start).1.norm();
-    let run = Margin::of((spec.param_end - spec.param_start) * speed);
-    decide(ReplaceFaceRead::MovedEdgeRun, run, band)
-        .map(|sign| sign != Sign::Positive)
-        .map_err(|source| ReplaceFaceError::Escalated {
+pub(crate) fn corners_in_order<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    at: impl Fn(VertexKey) -> Option<Point3<T>>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
+    let run = match carrier {
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+            Margin::of((t1 - t0) * carrier.ders1(t0).1.norm())
+        }
+        closed => Margin::metered(t1 - t0, geom::carrier_speed::speed_inf(closed)),
+    };
+    match decide(ReplaceFaceRead::MovedEdgeRun, run, band) {
+        Ok(Sign::Positive) => Ok(()),
+        Ok(Sign::Zero | Sign::Negative) => Err(ReplaceFaceError::MovedCornersPass {
+            edge,
+            cause: pass_cause(body, edge, at, band),
+        }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
             source: source.erased(),
+        }),
+    }
+}
+
+/// **What the corners of `edge` passing each other says of the body**: the
+/// one face beside it that the move uses up ([`is_used_up`]); where that is
+/// neither face, or both, a wall's seam at one of the corners. Two faces
+/// that both read so are not told apart, and a wrong name is worse than
+/// none.
+fn pass_cause<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    at: impl Fn(VertexKey) -> Option<Point3<T>>,
+    band: Band,
+) -> PassCause<T> {
+    let (a, b) =
+        crate::readback::edge_sides_of(body, edge, proven(&body.edges, edge, EntityId::Edge))
+            .faces();
+    let gone = |face| ring_sides(body, face).filter(|ring| is_used_up(ring, &at, band));
+    let (face, ring) = match (gone(a), gone(b)) {
+        (Some(ring), None) => (a, ring),
+        (None, Some(ring)) => (b, ring),
+        (None, None) | (Some(_), Some(_)) => {
+            return if ends_on_a_seam(body, edge) {
+                PassCause::Seam
+            } else {
+                PassCause::Unnamed
+            };
+        }
+    };
+    let Some(k) = ring.iter().position(|side| side.edge == edge) else {
+        unreachable!("{edge:?} bounds {face:?}, and a ring with no seam holds each side once")
+    };
+    // Both sides that run from it, and the narrower reading: a face that
+    // tapers is narrower at the end the corners pass at.
+    let n = ring.len();
+    let across = ring[k].to - ring[k].from;
+    let square_to = |side: &Side<T>| {
+        let along = side.to - side.from;
+        across.cross(along).norm() / along.norm()
+    };
+    PassCause::UsedUp(UsedUp {
+        face,
+        kind: body.proven_face(face).expect_described().kind(),
+        width: square_to(&ring[(k + 1) % n]).min(square_to(&ring[(k + n - 1) % n])),
+    })
+}
+
+/// Whether `edge` ends at a corner that a round wall's seam ends at too,
+/// the seam an edge with one curved surface on both its sides. An edge
+/// that is itself such a seam has its wall's other faces at its corners,
+/// and turning the wall moves it along them.
+fn ends_on_a_seam<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
+    let seam = |e: EdgeKey| {
+        let [a, b] = edge_side_keys(body, e, proven(&body.edges, e, EntityId::Edge));
+        a == b && !matches!(body.get_surface(a), Ok(Surface::Plane { .. }) | Err(_))
+    };
+    let (start, end) = crate::query::edge_ends(body, edge);
+    !seam(edge)
+        && body.edges().any(|(e, _)| {
+            let (s, t) = crate::query::edge_ends(body, e);
+            ([start, end].contains(&s) || [start, end].contains(&t)) && seam(e)
         })
+}
+
+/// One side of a face's outer ring, the way the ring runs, before a move.
+struct Side<T: Real> {
+    edge: EdgeKey,
+    corners: (VertexKey, VertexKey),
+    from: Point3<T>,
+    to: Point3<T>,
+    /// Twice the vector area between the side and its chord.
+    bulge: Vec3<T>,
+}
+
+/// **The sides of `face`'s outer ring**, or `None` where it has fewer than
+/// three corners or meets one twice, as at a seam, and so has no ring whose
+/// turning can be read.
+fn ring_sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Side<T>>> {
+    /// The chords an edge's bulge is summed over: a half circle's is short
+    /// by under a hundredth.
+    // work-bound: unspendable — it always runs in full, and only a refusal's words turn on it
+    const CHORDS: u32 = 16;
+    let halves = body.loop_halves(proven(&body.faces, face, EntityId::Face).outer)?;
+    let sides = halves
+        .iter()
+        .map(|&he| {
+            let half = proven(&body.half_edges, he, EntityId::HalfEdge);
+            let view = body.proven_edge(half.edge);
+            let curve = view.certified()?;
+            let (t0, t1) = curve.params();
+            let with = view.record().he_plus == he;
+            let (t0, t1) = if with { (t0, t1) } else { (t1, t0) };
+            let point = |k| {
+                let share = T::share(geom_core::Share::of(k, CHORDS));
+                curve.carrier().eval(t0 + (t1 - t0) * share)
+            };
+            let from = point(0);
+            let bulge = (1..CHORDS).fold(Vec3::zero(), |sum, k| {
+                sum + (point(k) - from).cross(point(k + 1) - from)
+            });
+            Some(Side {
+                edge: half.edge,
+                corners: (half.start, body.proven_half_edge_end(he)),
+                from,
+                to: point(CHORDS),
+                bulge,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let seamed =
+        (1..sides.len()).any(|i| sides[..i].iter().any(|s| s.corners.0 == sides[i].corners.0));
+    (sides.len() >= 3 && !seamed).then_some(sides)
+}
+
+/// **Whether a move leaves the face inside `ring` nothing**, its corners
+/// landing `at` their new places: its ring goes round the other way, or
+/// round nothing, about the direction it went round before; or every side
+/// of it runs the other way, as a square whose walls all pass each other,
+/// whose area keeps its sign. A strip between two walls that pass each
+/// other turns so, and the end face that shares its short edge does not.
+///
+/// The area counts what a side bows off its chord, at the shape it had and
+/// the length its chord has now: an end face with a long round side keeps
+/// its area though its corners alone go round the other way.
+///
+/// It says which face a refusal is about, and decides nothing, so a
+/// reading in the band answers no.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal: the edge's run is decided, and this names the face it leaves no width"
+)]
+fn is_used_up<T: Decide>(
+    ring: &[Side<T>],
+    at: &impl Fn(VertexKey) -> Option<Point3<T>>,
+    band: Band,
+) -> bool {
+    let landed = |v, old| at(v).unwrap_or(old);
+    let moved: Vec<(Point3<T>, Point3<T>)> = ring
+        .iter()
+        .map(|s| (landed(s.corners.0, s.from), landed(s.corners.1, s.to)))
+        .collect();
+    // Twice the vector area each ring goes round.
+    let (o, p) = (ring[0].from, moved[0].0);
+    let was = ring.iter().fold(Vec3::zero(), |sum, s| {
+        sum + (s.from - o).cross(s.to - o) + s.bulge
+    });
+    let is = ring
+        .iter()
+        .zip(&moved)
+        .fold(Vec3::zero(), |sum, (s, &(from, to))| {
+            let scale = (to - from).norm_squared() / (s.to - s.from).norm_squared();
+            sum + (from - p).cross(to - p) + s.bulge * scale
+        });
+    let length = ring
+        .iter()
+        .fold(T::zero(), |sum, s| sum + s.from.distance(s.to));
+    let area = was.norm();
+    // An area over the old ring's length is the width that is read.
+    let width = |name, twice: T| decide(name, Margin::of(twice / length), band);
+    let gone = geom_core::k_stats::unlogged("F97", || {
+        if width(ReplaceFaceRead::FaceWidth, area)? != Sign::Positive {
+            return Ok(false);
+        }
+        if width(ReplaceFaceRead::MovedFaceWidth, is.dot(was) / area)? != Sign::Positive {
+            return Ok(true);
+        }
+        for (s, &(from, to)) in ring.iter().zip(&moved) {
+            let old = s.to - s.from;
+            let run = Margin::of((to - from).dot(old) / old.norm());
+            // question-mark: not-a-search — every side has to read reversed, and one in the band
+            // names no face, as one that runs forward does.
+            if decide(ReplaceFaceRead::MovedSideRun, run, band)? == Sign::Positive {
+                return Ok(false);
+            }
+        }
+        Ok::<_, geom_core::decision::Escalation<ReplaceFaceRead>>(true)
+    });
+    matches!(gone, Ok(true))
 }
 
 /// **A derived edge's ends, and what is read again over the edge it

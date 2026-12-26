@@ -44,3 +44,27 @@ The coincidence door's replay either joins a session the caller holds
 (as `with_session_in`'s release arm already does, minus the receipt
 muddle it names) or says in its signature that it must be called
 outside one, and `run_checks`' documentation says which.
+
+## Read 2026-12-26 (nothing run)
+
+Still so: `with_session_in` (`geom-core/src/sym.rs`) keeps its
+`debug_assert!(!nested)`, the door opens its session through
+`with_replay_session` and `sym::deferred::with_deferred_session`, and
+`run_checks`' docs do not mention a session.
+
+**The release arm is not sound for this caller**, which the finding above
+takes on the comment's word. Nested, `with_session_in` just runs the closure
+on the outer session, and `with_deferred_session`'s closure sets
+`sess.deferred = Some(Deferred::default())` on whatever session is installed.
+That is then the caller's. It is the only assignment to the field in
+`geom-core/src`, and nothing sets it back to `None`. So after `run_checks`
+returns, every later decision in the caller's session goes through
+`deferred::defer` and takes the numeric channel's answer, where before it went
+on to the symbolic tier. The door also runs at the caller's budget and rules,
+not its own `BUDGET` and `SymRules::shipped()`.
+
+So the first fix shape ("join a session the caller holds, as the release arm
+already does") does not work as it stands: joining has at least to save and
+restore `deferred`. Setting the caller's session aside for the door's and
+putting it back would leave neither with the other's state; whether the mint
+scope (`mint::SessionRoot`) allows that was not traced.
