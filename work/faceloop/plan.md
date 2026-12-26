@@ -23,8 +23,8 @@ P2, E). The parent row is parked on U2 and the click.
 ## What runs beside it
 
 - **The elbow's two kernel refusals are closed** (LATHE's revolve on
-  one side of its axis, HELDRECORDS's union of pipe and elbow), so U2's
-  rows assert both headings of the axis, and the union.
+  one side of its axis, HELDRECORDS's union of pipe and elbow), and U2's
+  row says which poses unite.
 - **An ellipse edge has a profile spelling now** (`ellipse`, and
   `ellipse_to` for an arc), so U2 lowers one, and does not refuse it.
 - **What a name denotes when its edge is divided is moving**
