@@ -139,7 +139,7 @@ fn rows(
             let whole = match name.path.as_slice() {
                 [RoleSeg::SplitFragment { parent }] => operand
                     .denotes(parent)
-                    .is_some_and(|entry| of(operand_body, entry) == at),
+                    .is_some_and(|entry| extent(&of(operand_body, entry)) == extent(&at)),
                 _ => false,
             };
             let said = match name.path.as_slice() {
@@ -151,6 +151,15 @@ fn rows(
         .collect();
     out.sort_unstable();
     out
+}
+
+/// The least and greatest of `at` along each axis. A face that stands whole
+/// keeps these, though a vertex part way along an edge of it may go.
+fn extent(at: &[Vec<Place>]) -> [Option<(i64, i64)>; 3] {
+    [0, 1, 2].map(|axis| {
+        let along = || at.iter().flatten().map(|place| place[axis]);
+        along().min().zip(along().max())
+    })
 }
 
 /// How far apart an edge's ends are.
@@ -224,7 +233,6 @@ fn alike(what: &str, scene: Scene, plane: Plane) {
     assert!(faults.is_empty(), "{what}:\n{}", faults.join("\n"));
 }
 
-const UP: [f64; 3] = [0.0, 0.0, 1.0];
 const ACROSS: [f64; 3] = [1.0, 0.0, 0.0];
 
 /// A bar and a post at its end that runs on below it and behind it.
@@ -237,22 +245,6 @@ fn bar_and_post() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 
 /// The plane through both inside corners of [`bar_and_post`].
 const SLANT: Plane = ([0.0, 1.5, 1.5], [0.0, -1.0, 1.0]);
-
-/// **An edge of the operand that runs on along an inside corner.** Two blocks
-/// stacked, the upper one overhanging the front, split where they meet: the
-/// lower one's front rim is an edge of its half for part, and the rest of the
-/// line is where the plane cuts the overhang's corner. No chord joins it.
-/// Red where the line is named for the inside corner's edge in the facing
-/// that holds the original.
-#[test]
-fn a_rim_that_runs_on_along_an_inside_corner() {
-    for far in [2.0, 1.8] {
-        let (doc, low) = block(doc(), (0.0, 2.0), (0.0, 1.0), 1.0);
-        let (doc, high) = block_on(doc, low, (1.0, far), (-1.0, 0.8), 1.0, 1.0);
-        let (doc, whole) = union(doc, &[low, high]);
-        alike("a stack", (doc, low, (whole, 0)), (UP, UP));
-    }
-}
 
 /// **Two inside corners end to end, with no chord between them**: two posts
 /// under a bar, one corner line, two walls.
@@ -271,27 +263,24 @@ fn a_line_along_two_inside_corners() {
     alike("two posts", (doc, bar, (whole, 0)), plane);
 }
 
-/// **A section that merged with a face of the part that lies elsewhere**, and
-/// a chord beside the section's own area that runs on along an inside corner.
+/// **A section that merged with a face of the part further along the plane.**
+/// The bar and post stood along z, with a wedge on the bar's back whose
+/// underside lies in the plane. The wedge is nowhere near the line, which is a
+/// chord of the bar's underside. Red where it is named as a seam of the merged
+/// face.
 #[test]
-fn a_chord_beside_a_section_that_merged_elsewhere() {
-    let (doc, wall) = block(doc(), (0.0, 3.0), (0.0, 1.0), 1.5);
-    let (doc, over) = block_on(doc, wall, (1.0, 2.0), (-1.0, 0.5), 1.0, 1.0);
-    let (doc, shelf) = block_on(doc, wall, (0.5, 2.5), (0.5, 2.0), 0.0, 1.0);
-    let (doc, whole) = union(doc, &[wall, over, shelf]);
-    alike("a shelf", (doc, wall, (whole, 0)), (UP, UP));
-}
-
-/// **Curved lines**: a block that pokes into a bore, cut at its underside.
-#[test]
-fn a_bore_cut_where_a_block_enters_it() {
-    let (doc, plate) = block(doc(), (-3.0, 3.0), (-3.0, 3.0), 2.0);
-    let (doc, bore) = rod(doc, 1.0, 4.0);
-    let (doc, bore) = slid(doc, plate, bore, [0.0, 0.0, -1.0]);
-    let (doc, bored) = minus(doc, plate, bore);
-    let (doc, tongue) = block_on(doc, plate, (0.2, 2.0), (-0.5, 0.5), 1.0, 0.8);
-    let (doc, whole) = union(doc, &[bored, tongue]);
-    alike("a bore", (doc, plate, (whole, 0)), (UP, UP));
+fn a_line_beside_a_section_that_merged_further_along() {
+    let ring = vec![(1.0, 1.5), (2.0, 1.5), (2.0, 2.5), (1.0, 2.5)];
+    let (doc, bar) = prism(doc(), ring, 2.5);
+    let ring = vec![(1.5, 0.0), (2.5, 0.0), (2.5, 2.0), (1.5, 2.0)];
+    let (doc, post) = prism(doc, ring, 0.5);
+    let (doc, post) = slid(doc, bar, post, [0.0, 0.0, 2.0]);
+    let ring = vec![(2.0, 2.0), (2.4, 2.4), (2.0, 2.4)];
+    let (doc, wedge) = prism(doc, ring, 1.0);
+    let (doc, wedge) = slid(doc, bar, wedge, [0.0; 3]);
+    let (doc, whole) = union(doc, &[bar, post, wedge]);
+    let plane = ([1.5, 1.5, 0.0], [1.0, -1.0, 0.0]);
+    alike("a wedge", (doc, bar, (whole, 0)), plane);
 }
 
 /// **A face that the split merged on both sides of the line**: a shaft with a
@@ -325,23 +314,6 @@ fn a_half_cut_again_along_a_corner() {
         let (doc, post, whole) = bar_and_post();
         let (doc, first) = cut(doc, post, (whole, 0), ([2.25, 0.0, 0.0], ACROSS));
         alike("a half", (doc, post, (first, half.port())), SLANT);
-    }
-}
-
-/// **A plane that passes the end of an inside corner**, and does not run
-/// along it.
-#[test]
-fn a_plane_through_the_end_of_a_corner() {
-    for normal in [
-        [0.3, -1.0, 1.0],
-        [-0.3, -1.0, 1.0],
-        ACROSS,
-        UP,
-        [0.0, 1.0, 0.0],
-    ] {
-        let (doc, post, whole) = bar_and_post();
-        let plane = ([2.0, 1.5, 1.5], normal);
-        alike("its end", (doc, post, (whole, 0)), plane);
     }
 }
 

@@ -49,8 +49,8 @@ several (names README, N2, "An edge made by a closing join").
   of the operand's edge named the same line a chord all along. A name may not
   turn on the frame of a split's plane (NS1).
 - `JoinShape::ChordWithPiece` is gone, with its Python tag.
-- `JoinShape::ChordBesideMergedFace` is reached by the same argument and has
-  its own row,
-  `work/refs/a-split-that-joins-its-chord-beside-a-merged-face-refuses-the-name.md`.
-  `JoinShape::Outright` is not: a blend draws no section, so its edges are no
+- `JoinShape::ChordBesideMergedFace` is gone too: a cover's shape no longer
+  decides, so a line beside a merged face reads as any other. A shaft with a
+  lug, cut through the corner between them, was its scene.
+  `JoinShape::Outright` stays: a blend draws no section, so its edges are no
   chords.

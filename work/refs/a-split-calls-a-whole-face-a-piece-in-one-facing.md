@@ -4,8 +4,8 @@ kind: issue
 title: A split calls a face that it left whole a piece of itself, in one facing of its plane
 status: open
 opened: 2026-12-26
-priority: P3
-cost: S
+priority: P2
+cost: E
 ---
 
 
@@ -21,8 +21,10 @@ split through the corner line that the posts share: five faces of the two
 halves differ so
 (`a_line_along_two_inside_corners` in
 `crates/editor-core/tests/a_split_names_alike_whichever_way_its_plane_faces.rs`;
-three more tests there have such faces). Found by the review of PR 11503,
-which did not cause it.
+three more tests there have such faces). It is common: 174 of 848 random
+unions of blocks, split both ways by a slanted plane, have one, and it is the
+only way in which the two facings' names differ there. Found by the review of
+PR 11503, which did not cause it.
 
 **What it costs.** Flipping the plane of a split, which leaves both halves
 where they are, loses every selection of such a face.
