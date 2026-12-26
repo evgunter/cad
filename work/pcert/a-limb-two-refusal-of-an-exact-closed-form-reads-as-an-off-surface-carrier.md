@@ -62,5 +62,5 @@ goes red: it reads `HullValueChart`.
 
 **The finer image** (a knot-aware schedule plus a higher degree) is not
 this item's. The measurements are added to
-`work/ssiedge/plane-nurbs-certificate-bound-does-not-refine-with-eps`,
+`work/ssi/plane-nurbs-certificate-bound-does-not-refine-with-eps`,
 the parked design row that already holds that question.
