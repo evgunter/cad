@@ -97,11 +97,10 @@ fn dm1_no_longer_refuses_at_the_instancing_gate() {
         // the executed witness on this file's own records. If a gate
         // change ever re-exposes the ladder here, the state must be
         // re-measured, not re-derived from this comment.
-        Err(StepImportError::Adoption { id, attempts, .. }) => {
+        Err(StepImportError::Adoption { id, attempt, .. }) => {
             panic!(
                 "the D7 ladder does not refuse dm1 at any band (#388 retired \
-                 the polyline gap): #{id}, {} candidate(s)",
-                attempts.len()
+                 the polyline gap): #{id}, {attempt:?}"
             )
         }
         // **The frontier: the aggregate gate, on the instances' touches.**
@@ -347,10 +346,9 @@ fn the_l_bracket_alone_adopts_its_reversed_slit() {
                 "the l-bracket's volume [{lo}, {hi}] is its mesh's {v} within δ·A = {off}"
             );
         }
-        Err(StepImportError::Adoption { id, attempts, .. }) => panic!(
-            "the polyline gap must stay retired: edge #{id} refused with {} candidate(s)",
-            attempts.len()
-        ),
+        Err(StepImportError::Adoption { id, attempt, .. }) => {
+            panic!("the polyline gap must stay retired: edge #{id} refused: {attempt:?}")
+        }
         other => panic!("the l-bracket imports whole — re-measure: {other:?}"),
     }
 }
