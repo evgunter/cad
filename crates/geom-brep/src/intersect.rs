@@ -134,7 +134,9 @@ use geom_core::Decide;
 mod conic_arc;
 mod section_bounds;
 use conic_arc::ConeTilt;
-pub use conic_arc::{ConicArcError, ConicBranch, OpenConic, OpenConicSection, WindowEnd};
+pub use conic_arc::{
+    ConicArcError, ConicBranch, OpenConic, OpenConicSection, SPAN_WEIGHT_MAX, WindowEnd,
+};
 use geom_core::k_stats::Magnitude;
 pub use section_bounds::{SectionBounds, Unstated, tube_bounds};
 
@@ -1598,6 +1600,7 @@ pub(crate) fn ruled_section<T: Decide>(
                 gap: Decided {
                     sign: Sign::Positive,
                     margin,
+                    predicate: PC_PARALLEL_GAP[0].erased(),
                 },
             }
         }
@@ -1612,6 +1615,7 @@ pub(crate) fn ruled_section<T: Decide>(
             gap: Decided {
                 sign: Sign::Negative,
                 margin,
+                predicate: PC_PARALLEL_GAP[0].erased(),
             },
         },
     }))
@@ -3130,11 +3134,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         {
             let rows = PlaneConeRows {
                 apex: Some(on_plane.margin),
-                tangent: Decided {
-                    sign: verdict,
-                    margin: section_margin,
-                }
-                .at_zero(),
+                tangent: (verdict == Sign::Zero).then_some(section_margin),
             };
             if verdict == Sign::Negative {
                 return Ok((PlaneConeSection::ApexPoint(apex), rows));
@@ -3899,7 +3899,7 @@ fn axis_normal_reported<T: Decide>(
         },
         // The circle's margin is the cap gap's alone: the axis-normal
         // tilt enters it only as the slack the gap is decided across.
-        Decided { sign: cap, margin }.at_zero(),
+        (cap == Sign::Zero).then_some(margin),
     )))
 }
 
