@@ -104,3 +104,37 @@ and the level cut above of the smooth barrel is likely the same.
 **One pose more, not in the table:** a brick taken out across the seam of such a
 wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
 refuses `RingIslandUnread`. Clear of the seam the same brick builds.
+
+## 2026-12-26: driven again on main at `9c4e2be5cbd`
+
+Partners as above and more, by `topo::subtract`, on the bulged and the
+straight sixteen-sided wall, at 1e-6, 1e-9 and 1.37e-12, and a rounded
+square at the two larger ε. Each wall is parted on its own seam (`u` 0 and
+0.5) and off it (0.05 and 0.95). The last cannot be made at 1.37e-12: the
+test body's own edge is refused there (`StatedImage`), so that ε has walls
+parted on the seam. Volumes are held to an independent integral over
+chords; none is wrong. The three ε refuse alike but for the poses named.
+
+**Builds:** a half space tilted 1.2 rad about y or an oblique axis; a ball
+of radius 1.5; an upright half space at x = 0.6, and 1e-3 off the seam (the
+bulged wall's does not mesh to 0.02: `CertificateExceeded`); a rod parallel
+to the axis through the straight and the square wall.
+
+| Partner | Refusal | Cause |
+| --- | --- | --- |
+| level; tilted 0.3 rad; a slab; a brick across the seam | `UnpairedLooseEnds` | the ring round the wall is listed open: `work/splinewall/a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open.md` |
+| a brick or a rod into a face, a brick through the wall or at a cap's corner, a ball wholly inside the solid | `Escalated`, `LeverArm(Seam)`, `WedgeRead::Arm`, an invalid margin | the cut is made; then `describe_edges` re-describes a parting line that the cut left whole, and `must_carry_over_edge` has no reading of a spline (#10966) |
+| a ball of radius 0.3 at the seam, a rod across it, a half space tilted 1.2 rad about x | `PadsMeet { stop: Work }` | a closed loop that crosses the seam is listed as two arcs with shared ends there, and `cells::apart` refines to part arcs that touch |
+| a small ball inside one face | `FallbackExtentUnsupported` | `work/germ/interior-loop-cut-in.md` |
+| an upright half space through the seam | `PadsMeet { stop: Work }`, pads about 3e-3 | the wall's two side rows are one line, listed twice |
+| the same, 20ε off | `SplineRegionRead::Carrier`, `EntersRead::Enters` | not traced; near the band |
+
+Where the operation leaves no whole parting line (`a ∩ b`, `b − a`), the
+second line's poses build.
+
+Not traced, one pose each: a ball or a rod centred on a parting line off the
+seam (`CurvedSectorSideUnsupported`); a half space at 1.2 rad turned 80° or
+100° round the axis (`Unaccounted`: a branch of no length, or a march that
+lost its branch); tilted 0.3 rad about y at 1e-9 on walls parted on the
+seam (`DescriptionUncertified`, `HullSupChart`, in band); a ball at the seam
+of the square wall at 1e-6 (`PierceCurvature`).
