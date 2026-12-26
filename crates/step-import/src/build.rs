@@ -4336,8 +4336,8 @@ mod tests {
     /// **An edge between a spline wall and a round surface is the branch its
     /// printed middle is on**, for a cylinder, a cone, a sphere and a torus
     /// whose two loops are on the wall at once. The printed curves are arcs of
-    /// the section read whole, each loop's own; one moved off the section by
-    /// 100 ε refuses.
+    /// the section read whole, each loop's own; one read against a surface
+    /// moved by 100 ε refuses.
     ///
     /// Mutants: the branch read about a point other than the printed middle;
     /// the printed curve not held to the branch.
@@ -4391,6 +4391,9 @@ mod tests {
         let lane = Some(geom_brep::SsiLane::marched());
         let ball = geom_brep::ExtentBall::fixture(Point3::origin(), 2.0);
         for (round, loops) in rounds {
+            let mut off = round.clone();
+            let frame = off.frame_mut().unwrap();
+            *frame = frame.translated(Vec3::unit_x() * (100.0 * eps_band.zero()));
             let read = geom_brep::pair_section(&wall, &round, Some(ball), lane, eps_band).unwrap();
             let geom_brep::SectionRead::Built(section) = read else {
                 panic!("a wall's section is the section value's")
@@ -4404,19 +4407,12 @@ mod tests {
                 };
                 let turn = turn.base_opening();
                 let (t0, t1) = turn.domain();
-                let printed = |off: f64| EdgeSpec {
+                let spec = EdgeSpec {
                     start: 1,
                     end: 2,
-                    carrier: {
-                        let control = turn.control().iter();
-                        let moved = control.map(|&p| p + Vec3::unit_z() * off).collect();
-                        let weights = turn.weights().to_vec();
-                        let knots = turn.knots_f64_interim().clone();
-                        let moved = geom::NurbsCurve3::new(knots, moved, weights).unwrap();
-                        Curve3::Nurbs(std::sync::Arc::new(moved))
-                    },
                     t0: t0 + 0.1 * (t1 - t0),
                     t1: t0 + 0.7 * (t1 - t0),
+                    carrier: Curve3::Nurbs(std::sync::Arc::new(turn)),
                     reversed: false,
                     curve: None,
                 };
@@ -4424,7 +4420,6 @@ mod tests {
                 let read = |spec: &EdgeSpec, pair| {
                     round_against_wall(spec, pair, extent, eps_band, &mut Unread::of(7, file))
                 };
-                let spec = printed(0.0);
                 for pair in [(&wall, &round), (&round, &wall)] {
                     let chosen = read(&spec, pair).unwrap_or_else(|e| panic!("{e:?}"));
                     assert!(matches!(chosen.description, Description::Intersection));
@@ -4433,7 +4428,7 @@ mod tests {
                     let off = distance_to(&built, mid, file).upper;
                     assert!(off < 10.0 * eps_band.zero(), "{off:e} off its own loop");
                 }
-                let missed = read(&printed(100.0 * eps_band.zero()), (&wall, &round));
+                let missed = read(&spec, (&wall, &off));
                 assert!(
                     matches!(missed, Err(StepImportError::Interpretation { .. })),
                     "{:?}",
