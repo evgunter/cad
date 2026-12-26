@@ -2745,7 +2745,7 @@ impl ShortFloor {
 /// decided to be there, and its reader may act on it: a ray within the band of
 /// an edge meets the edge. A lower bound within the band leaves the distance
 /// anything at all above it. A caller that holds one says so in its type,
-/// [`DistanceFloor`](crate::DistanceFloor), which that door does not take.
+/// [`DistanceFloor`], which that door does not take.
 ///
 /// **What it leaves** is one verdict or one escalation under `name`:
 /// [`Sign::Positive`] shown and [`Sign::Zero`] not. Its sample where nothing is
