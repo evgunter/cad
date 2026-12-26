@@ -14,7 +14,7 @@ use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 
 use super::borders::Obstacles;
 use super::canonical;
-use super::defer::{TieRows, Upstream, mint_candidates, put, upstream_name};
+use super::defer::{Lineage, TieRows, Upstream, mint_candidates, mint_rows, put, upstream_name};
 use super::discriminate::{NameRead, band};
 use super::emit::{
     CrossingSensesShape, DisagreeShape, Incidence, JoinShape, NamingError, Rim, RimShare,
@@ -28,7 +28,7 @@ use super::role::{
     EntityKind, NameRef, Qualifier, RoleSeg, RunLine, Sense, SplitHalf, StableName, edge_line,
 };
 use super::seam_pair;
-use super::table::{EntityKey, EntityRef, Entry, NameTable};
+use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
 use crate::node::RecipeNodeId;
 use geom_core::Tol;
 
@@ -59,14 +59,15 @@ struct HalfNames {
 }
 
 /// Chases an edge through `SplitEdge` birth records
-/// (`topo::split_lineage_root`), STOPPING at the first key the operand's
-/// table names: the table is the identity boundary — records deeper than
-/// the operand's own entities belong to earlier ops (a union's rim
-/// fragment must not chase past its own union-level name into its
-/// grand-parent).
+/// (`topo::split_lineage_root`), STOPPING at the first key `stop` holds of:
+/// one the operand's table names, or that the fusing of a cut's tool made
+/// (`topo::BooleanNaming::made_by_fusing`). The table is the identity
+/// boundary: records deeper than the operand's own entities belong to
+/// earlier ops (a union's rim fragment must not chase past its own
+/// union-level name into its grand-parent).
 ///
 /// Where a key carries no split record (none, or a record of another
-/// kind) and a kill took it ([`KilledSplits`]), the walk steps to that
+/// kind) and a kill took it ([`topo::KilledSplits`]), the walk steps to that
 /// key's parent and goes on: the boolean's kills drop birth records,
 /// and `killed` holds the hops they dropped.
 ///
@@ -77,26 +78,6 @@ struct HalfNames {
 /// the boolean dropped, so the walk cycles only where the records do,
 /// which they never do (`topo::Provenance::SplitEdge`); the boolean that
 /// wrote them is the only source of the rows this emitter reads.
-fn chase_edge_to_table<T: Decide>(
-    body: &Body<T>,
-    table: &NameTable,
-    killed: &BTreeMap<EdgeKey, EdgeKey>,
-    e: EdgeKey,
-) -> EdgeKey {
-    chase_edge_until(
-        body,
-        killed,
-        |k| table.name_of(&ent(0, EntityKey::Edge(k))).is_some(),
-        e,
-    )
-}
-
-/// [`chase_edge_to_table`]'s walk, stopping at the first key `stop`
-/// holds of instead of the first a table names.
-///
-/// # Panics
-///
-/// As [`chase_edge_to_table`].
 fn chase_edge_until<T: geom_core::Real>(
     body: &Body<T>,
     killed: &BTreeMap<EdgeKey, EdgeKey>,
@@ -108,75 +89,26 @@ fn chase_edge_until<T: geom_core::Real>(
         |k| body.split_parent(k).or_else(|| killed.get(&k).copied()),
         stop,
     )
-    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_edge_to_table`'s Panics"))
+    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_edge_until`'s Panics"))
 }
 
-/// **The split hops a boolean's kills took out of the provenance**:
-/// edge → the edge it was split from, for each edge that bounded a
-/// face the boolean discarded and died with it, and each edge its
-/// output stage merged or joined away. A kill drops the edge's birth
-/// record, so a live piece split off a killed one has a lineage that
-/// stops at the killed key; the discard rows keep each such edge's
-/// chain ([`topo::DiscardRow::boundary_chains`]) and the output stage
-/// its hop (`topo::BooleanNaming::killed_lineage`), and these are its
-/// hops, with those of every edge an operand's carve killed
-/// (`topo::BooleanNaming::carved_lineage`). `arena` holds the hops in
-/// result keys (the output stage's, and an operand's whose clone is the
-/// result arena); `graft_b` a grafted B's, in B's clone keys.
-struct KilledSplits {
-    arena: BTreeMap<EdgeKey, EdgeKey>,
-    graft_b: BTreeMap<EdgeKey, EdgeKey>,
+/// [`chase_edge_until`] the first key `table` names.
+#[cfg(test)]
+fn chase_edge_to_table<T: Decide>(
+    body: &Body<T>,
+    table: &NameTable,
+    killed: &BTreeMap<EdgeKey, EdgeKey>,
+    e: EdgeKey,
+) -> EdgeKey {
+    let named = |k| table.name_of(&ent(0, EntityKey::Edge(k))).is_some();
+    chase_edge_until(body, killed, named, e)
 }
 
-impl KilledSplits {
-    fn of(naming: &topo::BooleanNaming) -> Self {
-        use topo::Operand;
-        let mut out = Self {
-            arena: BTreeMap::new(),
-            graft_b: BTreeMap::new(),
-        };
-        for row in &naming.discards {
-            if let Some(hops) = out.space(naming, row.operand) {
-                for chain in &row.boundary_chains {
-                    for w in chain.windows(2) {
-                        hops.insert(w[0], w[1]);
-                    }
-                }
-            }
-        }
-        for (operand, carved) in Operand::BOTH.into_iter().zip(&naming.carved_lineage) {
-            if let Some(hops) = out.space(naming, operand) {
-                hops.extend(carved);
-            }
-        }
-        out.arena.extend(&naming.killed_lineage);
-        out
-    }
-
-    /// The hops of `operand`'s clone keys: the arena's where its clone
-    /// is the result arena, `graft_b` for a grafted B; `None` for an
-    /// absent operand.
-    fn space(
-        &mut self,
-        naming: &topo::BooleanNaming,
-        operand: topo::Operand,
-    ) -> Option<&mut BTreeMap<EdgeKey, EdgeKey>> {
-        use topo::{Operand, OperandKeys};
-        match (operand, naming.a_keys, naming.b_keys) {
-            (Operand::A, OperandKeys::Direct, _) | (Operand::B, _, OperandKeys::Direct) => {
-                Some(&mut self.arena)
-            }
-            (Operand::B, _, OperandKeys::Grafted) => Some(&mut self.graft_b),
-            _ => None,
-        }
-    }
-}
-
-/// [`chase_edge_to_table`] over a split's two halves. The halves are
-/// carved from one scratch arena, so a key resolves in whichever half
-/// kept the entity and only there (`SplitNaming`), and so does its
-/// `SplitEdge` record: each hop reads the record from the half holding
-/// that key. An operand edge the plane crosses twice has its middle
+/// [`chase_edge_until`] over a split's two halves, to the first key `table`
+/// names. The halves are carved from one scratch arena, so a key resolves
+/// in whichever half kept the entity and only there (`SplitNaming`), and
+/// so does its `SplitEdge` record: each hop reads the record from the half
+/// holding that key. An operand edge the plane crosses twice has its middle
 /// piece on one side and the outer two on the other, so an outer
 /// piece's lineage can run through a key its own half does not hold.
 ///
@@ -315,8 +247,17 @@ pub(crate) fn name_split<T: Decide>(
         let h = &mut halves[s.slot()];
         h.t = super::emit::finish(std::mem::take(&mut h.t), s.body, 0)?;
     }
-    let [above, below] = halves;
-    Ok([above, below].map(|h| Emitted::new(h.t, h.rec)))
+    let [mut above, mut below] = halves;
+    above.t.keep_left_of_half(target_table, &below.t);
+    below.t.keep_left_of_half(target_table, &above.t);
+    Ok([above, below].map(|mut h| {
+        let bare = target_table.bare().cloned().map(|mut bare| {
+            bare.since.push(node);
+            bare
+        });
+        h.t = h.t.holding(bare);
+        Emitted::new(h.t, h.rec, EdgeDescent::default())
+    }))
 }
 
 /// The half a split's record names by its side; `row` is the record's
@@ -862,10 +803,14 @@ enum Joined {
     /// The cover lies along exactly one operand edge, and no other live
     /// edge of either side descends from it: the edge IS that operand
     /// edge, cut and joined back whole, and takes its own name.
-    Whole(Upstream),
+    Whole { up: Upstream, root: EdgeKey },
     /// The cover lies along several whole operand edges: the `Merged`
     /// set of their names.
-    Set { name: StableName, tied: bool },
+    Set {
+        name: StableName,
+        tied: bool,
+        roots: Vec<EdgeKey>,
+    },
     /// The cover lies along several operand edges, part of one or more
     /// of them: a piece of their `Merged` set, qualified by its ends
     /// where the half holds several.
@@ -881,6 +826,57 @@ enum Joined {
         tied: bool,
         parents: ParentEntities<EntityKey>,
     },
+}
+
+impl Joined {
+    /// The operand edges whose crossings joined edge `e` of `body` holds at
+    /// its ends, each with whether `e` runs its way.
+    ///
+    /// An edge that closes starts and ends at its one vertex whichever way
+    /// it runs, so no way is read: the plane touches the operand edge there,
+    /// or the vertex is no crossing.
+    ///
+    /// One that lies along whole operand edges and does not close is read as
+    /// holding no crossing. *Not yet* true of a bore's rim that the plane
+    /// touches: its material side is pinched to two cusps there, so the rim
+    /// runs whole from one vertex of the touch to the other
+    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
+    ///
+    /// # Errors
+    ///
+    /// [`EdgeCarrier::runs_with_as`]'s, and
+    /// [`NamingError::JoinedPieceOffRoot`] where `e` lies on no line of an
+    /// edge it is a piece of.
+    fn runs_along<T: Decide>(
+        &self,
+        e: EdgeKey,
+        body: &Body<T>,
+        target_body: &Body<T>,
+        bnd: geom_core::Band,
+    ) -> Result<Vec<(EdgeKey, bool)>, NamingError> {
+        let (roots, piece) = match self {
+            Self::Whole { root, .. } => (core::slice::from_ref(root), false),
+            Self::Set { roots, .. } => (roots.as_slice(), false),
+            Self::SetPiece { roots, .. } => (roots.as_slice(), true),
+            Self::Seam { .. } => (&[][..], false),
+        };
+        let (start, end) = edge_ends(body, e);
+        if start == end {
+            return Ok(roots.iter().map(|&r| (r, true)).collect());
+        }
+        if !piece {
+            return Ok(Vec::new());
+        }
+        let joined = EdgeCarrier::of_edge(body, e)?;
+        let mut runs = Vec::with_capacity(roots.len());
+        for &r in roots {
+            let same = EdgeCarrier::of_edge(target_body, r)?
+                .runs_with_as(&joined, NameRead::OnMemberEdge, bnd)?
+                .ok_or(NamingError::JoinedPieceOffRoot { edge: e })?;
+            runs.push((r, same));
+        }
+        Ok(runs)
+    }
 }
 
 /// The joined edges of both sides whose covers lie along whole operand
@@ -974,7 +970,7 @@ fn split_joined_readings<T: Decide>(
         match roots.into_iter().collect::<Vec<_>>().as_slice() {
             [r] if whole(*r) => {
                 let up = upstream_name(target_table, target_node, ent(0, EntityKey::Edge(*r)))?;
-                out.insert(kept, Joined::Whole(up));
+                out.insert(kept, Joined::Whole { up, root: *r });
             }
             [_] => {} // a piece: the fragment pass names it
             several => {
@@ -987,14 +983,11 @@ fn split_joined_readings<T: Decide>(
                 // Along part of an operand edge whose other parts live
                 // on: a piece of the set, told from its siblings by its
                 // ends, as a union's flush rim is.
+                let roots = several.to_vec();
                 let joined = if several.iter().all(|&r| whole(r)) {
-                    Joined::Set { name, tied }
+                    Joined::Set { name, tied, roots }
                 } else {
-                    Joined::SetPiece {
-                        name,
-                        tied,
-                        roots: several.to_vec(),
-                    }
+                    Joined::SetPiece { name, tied, roots }
                 };
                 out.insert(kept, joined);
             }
@@ -1131,6 +1124,9 @@ fn name_split_edges_vertices<T: Decide>(
         target_node,
         target_table,
     )?;
+    // Each side's crossings, named once both sides have theirs: a touch is
+    // confirmed against the other side ([`crossing_sense`]).
+    let mut crossed: [BTreeMap<EdgeKey, Crossed>; 2] = Default::default();
     for s in sides {
         let slot = s.slot();
         let body = s.body;
@@ -1163,21 +1159,24 @@ fn name_split_edges_vertices<T: Decide>(
             group.0 |= tied;
             group.1.push(e);
         }
-        // The side's pieces of each operand edge, for the crossings'
-        // senses.
         // The side's pieces of each operand edge, each with whether it
         // runs the operand edge's way, for the crossings' senses.
         let mut pieces_of: BTreeMap<EdgeKey, Vec<(EdgeKey, bool)>> = BTreeMap::new();
         // Remaining edges: pass-through or crossing-cut fragments.
         for (e, _) in body.edges() {
+            if let Some(joined) = joined.get(&e) {
+                for (root, same) in joined.runs_along(e, body, target_body, bnd)? {
+                    pieces_of.entry(root).or_default().push((e, same));
+                }
+            }
             match joined.get(&e) {
                 // A joined edge whose cover lies along whole operand
                 // edges: the one's own name, or the set of them.
-                Some(Joined::Whole(up)) => {
+                Some(Joined::Whole { up, .. }) => {
                     tie.carry(up.clone(), ent(0, EntityKey::Edge(e)))?;
                     continue;
                 }
-                Some(Joined::Set { name, tied }) => {
+                Some(Joined::Set { name, tied, .. }) => {
                     put(t, tie, *tied, name.clone(), ent(0, EntityKey::Edge(e)))?;
                     continue;
                 }
@@ -1197,15 +1196,6 @@ fn name_split_edges_vertices<T: Decide>(
                     continue;
                 }
                 Some(Joined::SetPiece { name, tied, roots }) => {
-                    // It holds the crossings at its ends of the operand
-                    // edges it lies along, whichever way each runs.
-                    let joined = EdgeCarrier::of_edge(body, e)?;
-                    for &r in roots {
-                        let same = EdgeCarrier::of_edge(target_body, r)?
-                            .runs_with_as(&joined, NameRead::OnMemberEdge, bnd)?
-                            .ok_or(NamingError::JoinedPieceOffRoot { edge: e })?;
-                        pieces_of.entry(r).or_default().push((e, same));
-                    }
                     let parents =
                         BTreeSet::from([roots.iter().map(|&r| EntityKey::Edge(r)).collect()]);
                     let group = edge_groups
@@ -1273,9 +1263,7 @@ fn name_split_edges_vertices<T: Decide>(
                 .or_default()
                 .push(dead);
         }
-        // Crossing vertices, by the operand edge they cross: (from a
-        // tie, the vertices).
-        let mut crossings: BTreeMap<EdgeKey, (Upstream, Vec<VertexKey>)> = BTreeMap::new();
+        let crossings = &mut crossed[slot];
         // Copies of an operand vertex the plane passed through, by that
         // vertex.
         let mut on_tool: BTreeMap<VertexKey, (Upstream, Vec<VertexKey>)> = BTreeMap::new();
@@ -1353,15 +1341,22 @@ fn name_split_edges_vertices<T: Decide>(
             };
             // Crossing vertex: minted where the plane crossed an operand
             // edge's interior.
+            let pieces = pieces_of.get(&parent_edge).map_or(&[][..], Vec::as_slice);
+            let at = CrossedAt {
+                v,
+                src,
+                runs: runs_at(body, v, pieces),
+            };
             match crossings.get_mut(&parent_edge) {
-                Some((_, vs)) => vs.push(v),
+                Some(crossed) => crossed.at.push(at),
                 None => {
                     let parent = upstream_name(
                         target_table,
                         target_node,
                         ent(0, EntityKey::Edge(parent_edge)),
                     )?;
-                    crossings.insert(parent_edge, (parent, vec![v]));
+                    let at = vec![at];
+                    crossings.insert(parent_edge, Crossed { parent, at });
                 }
             }
         }
@@ -1391,22 +1386,25 @@ fn name_split_edges_vertices<T: Decide>(
             }
             mint_qualified(t, tie, of.tied, &base, pieces)?;
         }
+    }
+    for slot in [0, 1] {
+        let HalfNames { t, tie, .. } = &mut halves[slot];
         // Each crossing carries its sense against this half; a plane
         // crosses a straight edge at most once, and an arc it crosses
         // twice leaves crossings of both senses on each side. Several
         // of one sense on one line tie (N4).
         let mut by_line: BTreeMap<(NameRef, Sense), (bool, Vec<super::table::EntityRef>)> =
             BTreeMap::new();
-        for (crossed, (parent, verts)) in &crossings {
-            let reading = edge_reading(target_body, target_table, *crossed, &parent.name);
-            let pieces = pieces_of.get(crossed).map_or(&[][..], Vec::as_slice);
-            for &v in verts {
-                let sense = reading.read(split_sense(body, v, pieces)?, |side| {
+        for (edge, Crossed { parent, at }) in &crossed[slot] {
+            let reading = edge_reading(target_body, target_table, *edge, &parent.name);
+            let across = crossed[1 - slot].get(edge).map_or(&[][..], |c| &c.at);
+            for here in at {
+                let sense = reading.read(crossing_sense(here, across)?, |side| {
                     NameRef::new(side.clone())
                 })?;
                 let on = by_line.entry((edge_line(&parent.name), sense)).or_default();
                 on.0 |= parent.tied;
-                on.1.push(ent(0, EntityKey::Vertex(v)));
+                on.1.push(ent(0, EntityKey::Vertex(here.v)));
             }
         }
         for ((line, sense), (tied, on)) in by_line {
@@ -1441,7 +1439,7 @@ fn name_split_edges_vertices<T: Decide>(
                 &mut pieces[slot],
                 &halves[slot].t,
                 *from_tie,
-                base,
+                &NameRef::new(base.clone()),
                 (s.body, 0),
                 edges,
                 lone,
@@ -1482,50 +1480,108 @@ fn least_named(
     Ok(least.map_or(first, |(_, k)| k))
 }
 
-/// **The sense of a Split's crossing at `v`** (N2) against the half
-/// whose body `body` holds it, along the crossed edge as it is stored:
-/// `Enters` where the one piece of the edge the half holds at `v`
-/// starts there along the edge, `Leaves` where it ends there. `pieces`
-/// are the half's pieces of the crossed edge, each with whether it runs
-/// the edge's way (a joined edge over several operand edges keeps one
-/// of their directions).
-///
-/// # Errors
-///
-/// [`NamingError::Emission`] unless exactly one piece meets `v`: a
-/// crossing the half holds no piece at, or two, is not a crossing of
-/// the edge into or out of the half.
-fn split_sense<T: geom_core::Real>(
+/// An operand edge that a Split's plane meets inside its extent, as one
+/// half holds it.
+struct Crossed {
+    /// The edge's name.
+    parent: Upstream,
+    /// The half's vertices where the plane meets it.
+    at: Vec<CrossedAt>,
+}
+
+/// One vertex where a Split's plane meets an operand edge, in one half.
+struct CrossedAt {
+    v: VertexKey,
+    /// The vertex it stands for, which its copy in the other half stands
+    /// for too.
+    src: VertexKey,
+    /// How the half's pieces of the edge run there ([`runs_at`]).
+    runs: Vec<Sense>,
+}
+
+impl CrossedAt {
+    /// Whether the half holds the edge on both sides of the vertex: one
+    /// piece ends there and one starts, or one closed piece does both.
+    fn holds_both(&self) -> bool {
+        matches!(
+            self.runs.as_slice(),
+            [Sense::Enters, Sense::Leaves] | [Sense::Leaves, Sense::Enters]
+        )
+    }
+}
+
+/// How the `pieces` of one crossed edge that a half holds run at its vertex
+/// `v`, along the edge as it is stored: `Enters` for each that starts there,
+/// `Leaves` for each that ends there. Each piece comes with whether it runs
+/// the edge's way (a joined edge over several operand edges keeps one of
+/// their directions).
+fn runs_at<T: geom_core::Real>(
     body: &Body<T>,
     v: VertexKey,
     pieces: &[(EdgeKey, bool)],
-) -> Result<Sense, NamingError> {
-    let mut senses = Vec::with_capacity(1);
+) -> Vec<Sense> {
+    let mut runs = Vec::with_capacity(1);
     for &(e, same) in pieces {
         let (start, end) = edge_ends(body, e);
         let (start, end) = if same { (start, end) } else { (end, start) };
         if start == v {
-            senses.push(Sense::Enters);
+            runs.push(Sense::Enters);
         }
         if end == v {
-            senses.push(Sense::Leaves);
+            runs.push(Sense::Leaves);
         }
     }
-    match senses.as_slice() {
+    runs
+}
+
+/// **The sense of a Split's crossing `here`** (N2) against the half that
+/// holds it: the edge crosses where the half holds it on one side of the
+/// vertex, and touches the plane where one half holds it on both, `Inside`
+/// that half and `Outside` the other. `across` are the other half's
+/// vertices on the same edge.
+///
+/// A half that holds no piece there says `Outside` only where the other is
+/// seen to hold both: a piece whose record is lost reads as none too.
+/// *Not yet* right for a bore's rim, whose half holds the touch as two
+/// vertices of one piece each
+/// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
+///
+/// # Errors
+///
+/// [`NamingError::Emission`] for a crossing that is neither.
+fn crossing_sense(here: &CrossedAt, across: &[CrossedAt]) -> Result<Sense, NamingError> {
+    let mut copies = across.iter().filter(|other| other.src == here.src);
+    match here.runs.as_slice() {
         [one] => Ok(one.clone()),
+        _ if here.holds_both() => Ok(Sense::Inside),
+        [] if copies.any(CrossedAt::holds_both) => Ok(Sense::Outside),
         _ => Err(NamingError::Emission {
-            what: "a split's crossing vertex does not hold exactly one piece of the edge it crosses",
+            what: "a split's crossing vertex holds neither one piece of the edge it crosses nor \
+                   both, and the other half does not hold both",
         }),
     }
+}
+
+/// **How an operand's names stand in what the operation makes** (N1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Seat {
+    /// The body the operation continues, a cut's `from`: its names pass
+    /// on as they are.
+    Continued,
+    /// A body it gathers, a cut's tool or a union fold step's side: its
+    /// names are carried in under [`RoleSeg::From`], keyed by the read.
+    ///
+    /// The seat is asked, and never the read: `xs[1] − xs[0]` reads one
+    /// variable in both.
+    From(crate::VarId),
 }
 
 /// One boolean operand under naming.
 pub(crate) struct OperandCtx<'a, T: Decide> {
     /// The operand's node (error context).
     pub node: RecipeNodeId,
-    /// The read its entities are carried in through ([`RoleSeg::From`]):
-    /// a subtract's seat, or a union fold step's side.
-    pub read: crate::VarId,
+    /// How its entities' names stand in the result.
+    pub seat: Seat,
     /// Its name table (total over its body).
     pub table: &'a NameTable,
     /// Its body (the edges and faces its crossings are read on).
@@ -1596,19 +1652,42 @@ impl<K: Copy> OpSide<K> {
         }
     }
 
-    /// The [`RoleSeg::From`] segment wrapping a name read on this side,
-    /// keyed by that side's read.
-    fn wrap<T: Decide>(
+    /// The operand's name `inner` as the result, minted at `node`, cites
+    /// it ([`Seat`]): the operand's own handle where its names pass on.
+    fn cite<T: Decide>(
         self,
+        node: RecipeNodeId,
         a: &OperandCtx<'_, T>,
         b: &OperandCtx<'_, T>,
-        inner: NameRef,
-    ) -> RoleSeg {
-        let (op, _) = self.of(a, b);
-        RoleSeg::From {
-            read: op.read,
-            of: inner,
+        inner: &NameRef,
+    ) -> NameRef {
+        match self.of(a, b).0.seat {
+            Seat::Continued => inner.clone(),
+            Seat::From(read) => NameRef::new(name1(
+                inner.kind,
+                node,
+                RoleSeg::From {
+                    read,
+                    of: inner.clone(),
+                },
+            )),
         }
+    }
+
+    /// [`Self::cite`] of an entity the result holds whole, with how its
+    /// row is written.
+    fn cite_whole<T: Decide>(
+        self,
+        node: RecipeNodeId,
+        a: &OperandCtx<'_, T>,
+        b: &OperandCtx<'_, T>,
+        up: &Upstream,
+    ) -> (NameRef, Lineage) {
+        let lineage = match self.of(a, b).0.seat {
+            Seat::Continued => up.passed(),
+            Seat::From(_) => Lineage::minted(up.tied),
+        };
+        (self.cite(node, a, b, &up.name), lineage)
     }
 }
 
@@ -1660,14 +1739,13 @@ fn operand_key<K: Copy + Ord>(
     (OpSide::on(operand, key), space)
 }
 
-/// **A boolean's graft rows read backwards**, result key → B key: the
-/// grafted edges, those and the dead-on-arrival keys standing for B
-/// edges that died before the graft, and the grafted vertices.
+/// **A boolean's graft rows read backwards**, result key → B key.
 pub(crate) struct GraftInverse {
-    /// The grafted edges.
+    /// Every edge key a grafted record can name: the grafted edges, and
+    /// the dead-on-arrival keys standing for B edges that died before the
+    /// graft. A lineage can lead to either, and a dead key looked up among
+    /// the grafted ones alone would read as A's.
     pub(crate) edges: BTreeMap<EdgeKey, EdgeKey>,
-    /// Every key a grafted record can name: `edges` and the dead ones.
-    pub(crate) lineage: BTreeMap<EdgeKey, EdgeKey>,
     /// The grafted vertices.
     pub(crate) vertices: BTreeMap<VertexKey, VertexKey>,
 }
@@ -1677,8 +1755,7 @@ impl GraftInverse {
     pub(crate) fn of(naming: &topo::BooleanNaming) -> Self {
         let back = |&(s, d): &(EdgeKey, EdgeKey)| (d, s);
         Self {
-            edges: naming.graft_edges.iter().map(back).collect(),
-            lineage: naming
+            edges: naming
                 .graft_edges
                 .iter()
                 .chain(&naming.graft_dead_edges)
@@ -1715,7 +1792,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     let inv_faces: BTreeMap<FaceKey, FaceKey> =
         naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect();
     let inv = GraftInverse::of(naming);
-    let (inv_edges, lineage_inv, inv_vertices) = (&inv.edges, &inv.lineage, &inv.vertices);
+    let inv_vertices = &inv.vertices;
     let (a_rows, b_rows) = (&naming.face_fragments_a, &naming.face_fragments_b);
     let seam_set: BTreeSet<EdgeKey> = naming.seam_edges.iter().copied().collect();
     let inc = Incidence::of(body);
@@ -1765,14 +1842,10 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
             held_by_face.entry(d).or_default().push(f);
         }
         let mut cited = Vec::new();
-        let mut tied = false;
         for &d in &holds {
-            let up = operand_face_name(d)?;
-            tied |= up.tied;
-            cited.push(name1(EntityKind::Face, node, d.wrap(a, b, up.name)));
+            cited.push(d.cite_whole(node, a, b, &operand_face_name(d)?));
         }
-        let base = held_base(node, cited);
-        held_faces.insert(f, HeldFace { base, tied, holds });
+        held_faces.insert(f, HeldFace::of(node, cited, holds));
     }
     let mut obstacles = Obstacles::new();
     obstacles.record(naming, lost, body, |row| {
@@ -1782,11 +1855,13 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
                  naming's discards (`topo::Holdings::of_records`)"
             )
         };
-        Ok(fs.iter().map(|&m| side(m)).collect())
+        // Each lost face is of one operand, whose face holds it whole.
+        Ok((fs.iter().map(|&m| side(m)).collect(), BTreeMap::new()))
     })?;
     // A wall is cited by the base name of the face across it, as a seam
     // side is (N3).
-    let wall = |g: FaceKey| -> Result<StableName, NamingError> { Ok(held_faces[&g].base.clone()) };
+    let wall =
+        |g: FaceKey| -> Result<StableName, NamingError> { Ok((*held_faces[&g].base).clone()) };
     let held_by =
         |d: &OpSide<FaceKey>| -> Vec<FaceKey> { held_by_face.get(d).cloned().unwrap_or_default() };
     // The groups the diagnosis ladder counts: an operand face's group is
@@ -1794,7 +1869,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     for (d, faces) in &held_by_face {
         let root_name = operand_face_name(*d)?;
         rec.record(
-            &name1(EntityKind::Face, node, d.wrap(a, b, root_name.name)),
+            &d.cite(node, a, b, &root_name.name),
             faces.iter().map(|&f| ent(0, EntityKey::Face(f))).collect(),
             d.map(EntityKey::Face).parent(),
         );
@@ -1834,7 +1909,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         obstacles.split_corner(body, &parent, copies, &pieces, &wall)
     };
 
-    let (edge_groups, side_holds) = name_boolean_edges(
+    let (edge_groups, side_holds, descent) = name_boolean_edges(
         node,
         op,
         &mut rec,
@@ -1842,9 +1917,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         naming,
         a,
         b,
-        inv_edges,
-        inv_vertices,
-        lineage_inv,
+        &inv,
         &seam_set,
         &inc,
         &descend_face,
@@ -1874,7 +1947,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         name_edge_pieces(
             &mut pieces,
             &t,
-            g.from_tie,
+            g.lineage,
             &g.base,
             (body, 0),
             &g.edges,
@@ -1884,26 +1957,49 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
 
+    if a.seat == Seat::Continued {
+        t.keep_left(a.table, &descent);
+    }
     let t = super::emit::finish(t, body, 0)?;
-    Ok(Emitted::new(t, rec))
+    Ok(Emitted::new(t, rec, descent))
 }
 
 /// One finished face as the per-face rule reads it (N2): its base
 /// name, the one member face it holds or `Merged` of all of them, flat;
-/// whether a member ties that name; and the member faces it holds.
+/// how a row under that name stands to a tie; and the member faces it
+/// holds.
 pub(super) struct HeldFace<K> {
-    pub(super) base: StableName,
-    pub(super) tied: bool,
+    pub(super) base: NameRef,
+    pub(super) lineage: Lineage,
     pub(super) holds: BTreeSet<K>,
 }
 
+impl<K> HeldFace<K> {
+    /// A face holding the member faces `holds`, each cited as `cited`
+    /// ([`held_base`]).
+    fn of(node: RecipeNodeId, cited: Vec<(NameRef, Lineage)>, holds: BTreeSet<K>) -> Self {
+        let (base, lineage) = match <[_; 1]>::try_from(cited) {
+            Ok([one]) => one,
+            Err(cited) => {
+                let lineage = Lineage::minted(cited.iter().any(|(_, l)| l.tied()));
+                let cited = cited.into_iter().map(|(n, _)| (*n).clone()).collect();
+                (NameRef::new(held_base(node, cited)), lineage)
+            }
+        };
+        Self {
+            base,
+            lineage,
+            holds,
+        }
+    }
+}
+
 /// **The base name of a face holding the member faces `cited`**, each
-/// as this boolean cites it (its read's wrapper round the member's own
-/// name; N2, N3): one is that name, several `Merged` of them all, flat
-/// and in name order. A cited name that is itself a merged face,
-/// through its wrappers, stands for its constituents, each re-wrapped
-/// by that chain. The pair boolean and the union both name a held face
-/// here.
+/// as this boolean cites it (N2, N3): one is that name, several `Merged`
+/// of them all, flat and in name order. A cited name that is itself a
+/// merged face, through its wrappers, stands for its constituents, each
+/// re-wrapped by that chain. The pair boolean and the union both name a
+/// held face here.
 pub(super) fn held_base(node: RecipeNodeId, cited: Vec<StableName>) -> StableName {
     let [one] = &cited[..] else {
         let constituents: Vec<StableName> = cited
@@ -1990,6 +2086,7 @@ pub(super) fn name_held_faces<T: geom_brep::ScalarLanes, K: Ord + Clone>(
                 )
             })
             .base
+            .name()
             .clone())
     };
     // A face shares a member face with another exactly where its joined
@@ -2022,42 +2119,44 @@ pub(super) fn name_held_faces<T: geom_brep::ScalarLanes, K: Ord + Clone>(
             undivided.insert(f);
         }
     }
-    let mut named: BTreeMap<StableName, (bool, Vec<EntityRef>)> = BTreeMap::new();
+    let mut named: BTreeMap<NameRef, Vec<(Lineage, EntityRef)>> = BTreeMap::new();
     for (&f, held) in faces {
-        let name = match walls.remove(&f) {
-            None => held.base.clone(),
+        let (name, lineage) = match walls.remove(&f) {
+            None => (held.base.clone(), held.lineage),
             Some(ws) => {
-                let mut name = held.base.clone();
+                let mut name = (*held.base).clone();
                 name.path.push(RoleSeg::Fragment(Qualifier::Borders(
                     ws.into_iter().collect(),
                 )));
-                canonical::form(name)
+                (
+                    NameRef::new(canonical::form(name)),
+                    Lineage::minted(held.lineage.tied()),
+                )
             }
         };
-        let slot = named.entry(name).or_insert((false, Vec::new()));
-        slot.0 |= held.tied;
-        slot.1.push(ent(0, EntityKey::Face(f)));
+        let row = (lineage, ent(0, EntityKey::Face(f)));
+        named.entry(name).or_default().push(row);
     }
-    for (name, (from_tie, ents)) in named {
-        if ents.len() >= 2
-            && ents
+    for (name, rows) in named {
+        if rows.len() >= 2
+            && rows
                 .iter()
-                .any(|e| matches!(e.key, EntityKey::Face(f) if undivided.contains(&f)))
+                .any(|(_, e)| matches!(e.key, EntityKey::Face(f) if undivided.contains(&f)))
         {
             return Err(NamingError::Emission {
                 what: "a piece of a face held as several borders no recorded discard between them",
             });
         }
-        mint_candidates(t, tie, from_tie, name, ents)?;
+        mint_rows(t, tie, name, rows)?;
     }
     Ok(())
 }
 
-/// The vertices one operand corner is held as: its name, whether that
-/// name is tied, and each copy with its row's entity.
+/// The vertices one operand corner is held as: its name, how a row under
+/// it stands to a tie, and each copy with its row's entity.
 pub(super) struct CornerCopies {
-    pub(super) name: StableName,
-    pub(super) tied: bool,
+    pub(super) name: NameRef,
+    pub(super) lineage: Lineage,
     pub(super) copies: Vec<(VertexKey, EntityRef)>,
 }
 
@@ -2084,19 +2183,19 @@ pub(super) fn name_corner_copies<K>(
     let mut pieces: BTreeMap<StableName, (bool, Vec<EntityRef>)> = BTreeMap::new();
     for (at, held) in corners {
         if let [(_, one)] = held.copies[..] {
-            put(t, tie, held.tied, held.name, one)?;
+            put(t, tie, held.lineage, held.name, one)?;
             continue;
         }
         let keys: Vec<VertexKey> = held.copies.iter().map(|&(v, _)| v).collect();
         for (walls, vs) in split(&at, &keys)? {
-            let mut piece = held.name.clone();
+            let mut piece = (*held.name).clone();
             piece
                 .path
                 .push(RoleSeg::Fragment(Qualifier::Borders(walls)));
             let slot = pieces
                 .entry(canonical::form(piece))
                 .or_insert((false, Vec::new()));
-            slot.0 |= held.tied;
+            slot.0 |= held.lineage.tied();
             slot.1.extend(
                 held.copies
                     .iter()
@@ -2116,7 +2215,8 @@ pub(super) fn name_corner_copies<K>(
 /// the output stage joined across several operand edges
 /// ([`joined_cover`]). A group's pieces are qualified once the vertices
 /// are named ([`EdgeGroup`]). Each seam side's held operand faces come
-/// back with them ([`SideHolds`]), for the vertex pass.
+/// back with them ([`SideHolds`]), for the vertex pass, and what each
+/// edge of the A operand came to.
 #[allow(clippy::too_many_arguments)]
 fn name_boolean_edges<T: Decide>(
     node: RecipeNodeId,
@@ -2126,17 +2226,16 @@ fn name_boolean_edges<T: Decide>(
     naming: &topo::BooleanNaming,
     a: &OperandCtx<'_, T>,
     b: &OperandCtx<'_, T>,
-    inv_edges: &BTreeMap<EdgeKey, EdgeKey>,
-    inv_vertices: &BTreeMap<VertexKey, VertexKey>,
-    lineage_inv: &BTreeMap<EdgeKey, EdgeKey>,
+    inv: &GraftInverse,
     seam_set: &BTreeSet<EdgeKey>,
     inc: &Incidence,
     descend_face: &impl Fn(FaceKey) -> Result<OpSide<FaceKey>, NamingError>,
     operand_face_name: &impl Fn(OpSide<FaceKey>) -> Result<Upstream, NamingError>,
     held_faces: &BTreeMap<FaceKey, HeldFace<OpSide<FaceKey>>>,
     bnd: geom_core::Band,
-) -> Result<(Vec<EdgeGroup>, SideHolds), NamingError> {
+) -> Result<(Vec<EdgeGroup>, SideHolds, EdgeDescent), NamingError> {
     let bug = |what| NamingError::Emission { what };
+    let (inv_edges, inv_vertices) = (&inv.edges, &inv.vertices);
     let fused = Fused::of(naming);
 
     // ---- Seam edges (zip-listed AND derived — see below), grouped
@@ -2178,7 +2277,7 @@ fn name_boolean_edges<T: Decide>(
     let plain = |d: OpSide<FaceKey>| -> Result<SeamSide, NamingError> {
         let up = operand_face_name(d)?;
         Ok(SeamSide {
-            name: NameRef::new(name1(EntityKind::Face, node, d.wrap(a, b, up.name))),
+            name: d.cite(node, a, b, &up.name),
             tied: up.tied,
             holds: vec![d],
         })
@@ -2195,8 +2294,8 @@ fn name_boolean_edges<T: Decide>(
             )
         };
         SeamSide {
-            name: NameRef::new(h.base.clone()),
-            tied: h.tied,
+            name: h.base.clone(),
+            tied: h.lineage.tied(),
             holds: h.holds.iter().copied().collect(),
         }
     };
@@ -2226,20 +2325,61 @@ fn name_boolean_edges<T: Decide>(
         topo::Operand::B => ChordKind::SameB(rim),
     };
 
+    // **The operand edge `e` was split off, or the fused seam it is a
+    // piece of** ([`EdgeRoot`]), a join's kills read through the record
+    // they left. The chase is decided by where the side's keys live, not
+    // by which side it is: an operand whose clone IS the arena has its
+    // lineage in the arena's own provenance, so its edge chases there: A
+    // in an A-clone or grafted result, B in a B-clone one. A GRAFTED B
+    // side chases in the result body too, since the graft forwards every
+    // record into result keys, and reads the key it stops at back to B. A
+    // B ancestor that died before the graft is a dead result key with a
+    // `graft_dead_edges` row, so the walk still reaches it; where the
+    // chain breaks at a fragment killed PRE-graft (the middle of a
+    // doubly-pierced edge), the walk goes on in B's keys through the hops
+    // the kill dropped (`topo::KilledSplits`). A walk that leaves the graft rows
+    // is a record the graft did not forward, and refuses.
+    //
+    // The walk stops at the first edge that the fusing of the tool made
+    // too, and the naming says what that is: a seam can keep the key of
+    // the tool's edge it lies along.
+    let killed = topo::KilledSplits::of(naming);
+    let root_of = |e: EdgeKey| -> Result<EdgeRoot, NamingError> {
+        let mut at = e;
+        while body.get_edge(at).is_none()
+            && let Some(&from) = naming.killed_lineage.get(&at)
+        {
+            at = from;
+        }
+        let (side, space) = operand_key(naming, inv_edges, at);
+        let (op, k) = side.of(a, b);
+        let named = |k: EdgeKey| op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some();
+        let stop = |k: EdgeKey| naming.made_by_fusing(side.operand(), k) || named(k);
+        let root = match space {
+            KeySpace::Arena => chase_edge_until(body, &killed.arena, stop, k),
+            KeySpace::Graft => {
+                let at = body.split_root(at, |r| inv_edges.get(&r).is_none_or(|&kb| stop(kb)))?;
+                let kb = inv_edges
+                    .get(&at)
+                    .copied()
+                    .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
+                chase_edge_until(b.body, &killed.graft_b, stop, kb)
+            }
+        };
+        Ok(match naming.operand_edge(side.operand(), root) {
+            topo::OperandEdge::Seam { .. } => EdgeRoot::Fused,
+            topo::OperandEdge::Unread => EdgeRoot::Unread,
+            topo::OperandEdge::Of(of) if named(of) => EdgeRoot::Operand(side.with(of)),
+            topo::OperandEdge::Of(_) => EdgeRoot::Unnamed,
+        })
+    };
+
     // **One rule for a chord between faces of ONE operand**, merged or
     // not: the chord's rim is the one rim of that operand, between a face
     // on one side of it and a face on the other, it lies within
     // ([`rim_among`]); a merged face offers every face of that operand
     // it holds. What a reading that holds no rim means is
     // [`one_operand_chord`]'s.
-    let fused_seam = |e: EdgeKey| -> Result<bool, NamingError> {
-        let on = |k: EdgeKey| {
-            inv_edges
-                .get(&k)
-                .is_some_and(|kb| naming.fused_seams.contains(kb))
-        };
-        Ok(on(body.split_root(e, on)?))
-    };
     let chord_kind = |e: EdgeKey| -> Result<ChordKind, NamingError> {
         let Some(faces) = inc.edge_faces.get(&e) else {
             unreachable!(
@@ -2256,9 +2396,19 @@ fn name_boolean_edges<T: Decide>(
         }
         // Two faces of one operand meet where they share no edge of it in
         // a union, and along a seam where a cut read its tool as its
-        // material (`topo::BooleanNaming::fused_seams`): there too they
-        // are the seam of the pieces' material.
-        let union = op == topo::BooleanOp::Union || fused_seam(e)?;
+        // material (`topo::OperandEdge::Seam`): there too they are the
+        // seam of the pieces' material.
+        let gaps = if op == topo::BooleanOp::Union {
+            Gaps::Seams
+        } else if naming.fused_tool.is_none() {
+            Gaps::None
+        } else {
+            match root_of(e)? {
+                EdgeRoot::Fused => Gaps::Seams,
+                EdgeRoot::Unread => Gaps::Untold,
+                EdgeRoot::Operand(_) | EdgeRoot::Unnamed => Gaps::None,
+            }
+        };
         // A merged face beside an unmerged one. Where the merged face
         // holds a face of the other operand, the chord is a seam between
         // the merged face's parent and the unmerged face's. Where it
@@ -2275,7 +2425,7 @@ fn name_boolean_edges<T: Decide>(
             let pairs: Vec<(FaceKey, FaceKey)> = held.iter().map(|&c| (c, fd)).collect();
             let shared = held.contains(&fd).then_some(fd);
             let pick = rim_among(body, e, ctx, &pairs, bnd)?;
-            Ok(match one_operand_chord(pick, e, ctx, shared, union)? {
+            Ok(match one_operand_chord(pick, e, ctx, shared, gaps)? {
                 OneOperand::Rim(rim) => same(side, rim),
                 OneOperand::Gap => seam(merged_side(m), plain(d)?, Some(side)),
             })
@@ -2298,7 +2448,7 @@ fn name_boolean_edges<T: Decide>(
                 let shared = c0.iter().find(|f| c1.contains(f)).copied();
                 let ctx = OpSide::on(x, ()).of(a, b).0;
                 let pick = rim_among(body, e, ctx, &pairs, bnd)?;
-                return Ok(match one_operand_chord(pick, e, ctx, shared, union)? {
+                return Ok(match one_operand_chord(pick, e, ctx, shared, gaps)? {
                     OneOperand::Rim(rim) => same(x, rim),
                     OneOperand::Gap => seam(merged_side(m0), merged_side(m1), Some(x)),
                 });
@@ -2335,7 +2485,7 @@ fn name_boolean_edges<T: Decide>(
         let ctx = d0.of(a, b).0;
         let pick = rim_among(body, e, ctx, &[(f0, f1)], bnd)?;
         Ok(
-            match one_operand_chord(pick, e, ctx, (f0 == f1).then_some(f0), union)? {
+            match one_operand_chord(pick, e, ctx, (f0 == f1).then_some(f0), gaps)? {
                 OneOperand::Rim(rim) => same(side, rim),
                 OneOperand::Gap => seam(plain(d0)?, plain(d1)?, Some(side)),
             },
@@ -2388,6 +2538,7 @@ fn name_boolean_edges<T: Decide>(
     // below chase. ----
     let mut joined_one: BTreeMap<EdgeKey, OpSide<EdgeKey>> = BTreeMap::new();
     let mut joined_faces: BTreeSet<EdgeKey> = BTreeSet::new();
+    let mut descent = EdgeDescent::default();
     let mut joined_sets: BTreeMap<Vec<OpSide<EdgeKey>>, Vec<EdgeKey>> = BTreeMap::new();
     let joined: BTreeSet<EdgeKey> = naming
         .edge_joins
@@ -2395,51 +2546,6 @@ fn name_boolean_edges<T: Decide>(
         .map(|j| naming.joined_edge(j.kept))
         .filter(|&e| body.get_edge(e).is_some())
         .collect();
-    // A GRAFTED B side chases in the result body — the graft forwards
-    // every record into result keys — stopping at the first key whose B
-    // preimage B's table names, and reads the root back to B. A B
-    // ancestor that died before the graft is a dead result key with a
-    // `graft_dead_edges` row, so the walk still reaches it; where the
-    // chain breaks at a fragment killed PRE-graft (the middle of a
-    // doubly-pierced edge), the walk goes on in B's keys through the
-    // hops the kill dropped (`KilledSplits`). A walk that leaves the
-    // graft rows is a record the graft did not forward, and refuses.
-    let killed = KilledSplits::of(naming);
-    let chase_b = |e: EdgeKey| -> Result<EdgeKey, NamingError> {
-        let named_in_b = |k: &EdgeKey| b.table.name_of(&ent(0, EntityKey::Edge(*k))).is_some();
-        let root = body.split_root(e, |r| lineage_inv.get(&r).is_none_or(named_in_b))?;
-        let kb = lineage_inv
-            .get(&root)
-            .copied()
-            .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
-        Ok(chase_edge_to_table(b.body, b.table, &killed.graft_b, kb))
-    };
-    // The operand edge `e` was split off, a join's kills read through the
-    // record they left, and whether its operand's table names it. The
-    // chase is decided by where the side's keys live, not by which side it
-    // is: an operand whose clone IS the arena has its lineage in the
-    // arena's own provenance, so its edge chases there — A in an A-clone or
-    // grafted result, B in a B-clone one. Only a grafted side needs
-    // `chase_b`'s bridge.
-    let root_of = |e: EdgeKey| -> Result<(OpSide<EdgeKey>, bool), NamingError> {
-        let mut at = e;
-        while body.get_edge(at).is_none()
-            && let Some(&from) = naming.killed_lineage.get(&at)
-        {
-            at = from;
-        }
-        let (side, space) = operand_key(naming, inv_edges, at);
-        let (op, k) = side.of(a, b);
-        let root = side.with(match space {
-            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
-            KeySpace::Graft => chase_b(at)?,
-        });
-        let (op, k) = root.of(a, b);
-        Ok((
-            root,
-            op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some(),
-        ))
-    };
     let covers = topo::join_covers(&naming.edge_joins);
     for &e in &joined {
         // A spline places no point to read the operand edges along: what the
@@ -2448,10 +2554,15 @@ fn name_boolean_edges<T: Decide>(
             let pieces = covers.get(&e).map_or(&[][..], Vec::as_slice);
             let mut roots = BTreeSet::new();
             let mut whole = true;
+            let mut along = Vec::new();
             for &p in pieces {
-                let (root, named) = root_of(p)?;
-                whole &= named && !seam_set.contains(&p);
-                roots.insert(root);
+                match root_of(p)? {
+                    EdgeRoot::Operand(root) if !seam_set.contains(&p) => {
+                        roots.insert(root);
+                        along.push(root);
+                    }
+                    _ => whole = false,
+                }
             }
             match (whole, roots.len()) {
                 (true, 1) => JoinedCover::One(
@@ -2461,13 +2572,18 @@ fn name_boolean_edges<T: Decide>(
                         .ok_or(bug("one operand edge covers a joined edge and is none"))?,
                 ),
                 (true, 2..) => JoinedCover::Set(roots.into_iter().collect()),
-                _ => JoinedCover::Faces,
+                _ => JoinedCover::Faces { along },
             }
         } else {
             joined_cover(e, body, a, b, inc, descend_face, held_faces, bnd)?
         };
         match cover {
-            JoinedCover::Faces => {
+            JoinedCover::Faces { along } => {
+                for r in along {
+                    if let OpSide::A(k) = r {
+                        descent.push(k, Stretch::Merged(e));
+                    }
+                }
                 joined_faces.insert(e);
             }
             JoinedCover::One(r) => {
@@ -2511,15 +2627,18 @@ fn name_boolean_edges<T: Decide>(
         if seam_set.contains(&e) || joined_named(&e) {
             continue;
         }
-        let (root, named) = root_of(e)?;
+        let root = root_of(e)?;
         // The chase reads every split the reduction made, a killed
         // piece's included, so a root no operand table names was not
         // split off an operand edge: a join-minted crossing chord that
         // survived OUTSIDE the zip's list (channel cuts: chords on the
         // operand's own faces) — a DERIVED seam edge, named by its
         // adjacent faces' descent like any seam. So is an edge a join
-        // made that its operand edges do not cover (`joined_cover`).
-        if named && !joined_faces.contains(&e) {
+        // made that its operand edges do not cover (`joined_cover`), and
+        // so is a fused seam.
+        if let EdgeRoot::Operand(root) = root
+            && !joined_faces.contains(&e)
+        {
             groups.entry(root).or_default().push(e);
         } else {
             match chord_kind(e)? {
@@ -2544,7 +2663,14 @@ fn name_boolean_edges<T: Decide>(
     let in_sets: BTreeSet<OpSide<EdgeKey>> = joined_sets.keys().flatten().copied().collect();
     let mut out = Vec::with_capacity(seam_groups.len() + groups.len() + joined_sets.len());
     for (set, edges) in joined_sets {
-        let (base, from_tie) = set_name(node, &set, a, b)?;
+        for r in &set {
+            if let OpSide::A(k) = *r {
+                for &e in &edges {
+                    descent.push(k, Stretch::Merged(e));
+                }
+            }
+        }
+        let (base, tied) = set_name(node, &set, a, b)?;
         // Keyed by the operand edges themselves, so a tied set's group
         // is one candidate's.
         rec.record(
@@ -2553,12 +2679,10 @@ fn name_boolean_edges<T: Decide>(
             Parent::Elsewhere,
         );
         out.push(EdgeGroup {
-            base,
-            from_tie,
+            base: NameRef::new(base),
+            lineage: Lineage::minted(tied),
             edges,
-            set,
-            root: None,
-            side: None,
+            of: EdgeParent::Set(set),
             lone: Lone::Whole,
         });
     }
@@ -2570,19 +2694,19 @@ fn name_boolean_edges<T: Decide>(
             Parent::Elsewhere,
         );
         out.push(EdgeGroup {
-            base,
-            from_tie,
+            base: NameRef::new(base),
+            lineage: Lineage::minted(from_tie),
             edges,
-            set: Vec::new(),
-            root: None,
-            side: one,
+            of: EdgeParent::Seam {
+                one_operand: one.is_some(),
+            },
             lone: Lone::Whole,
         });
     }
     for (root, edges) in groups {
         let (op, root_key) = root.of(a, b);
         let inner = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(root_key)))?;
-        let base = name1(EntityKind::Edge, node, root.wrap(a, b, inner.name));
+        let (base, lineage) = root.cite_whole(node, a, b, &inner);
         // Undivided: the one edge runs between the operand edge's own two
         // ends, as the operand's keys read the result's vertices there.
         let whole = match edges.as_slice() {
@@ -2602,11 +2726,25 @@ fn name_boolean_edges<T: Decide>(
         } else {
             Lone::Whole
         };
+        // An edge left whole has no entry where the names pass on: the
+        // result holds it under its name. A fold's step keeps one, since
+        // the step after it reads the edge by key.
+        if let OpSide::A(k) = root
+            && (lone == Lone::Piece || edges.len() > 1 || a.seat != Seat::Continued)
+        {
+            for &e in &edges {
+                let to = match lone {
+                    Lone::Whole => Stretch::Whole(e),
+                    Lone::Piece => Stretch::Part(e),
+                };
+                descent.push(k, to);
+            }
+        }
         // The group is the line's: every edge on it the node holds from
         // an operand edge, whichever parent on the line it descends
         // from. Tied parents share one name and so one line, and stay
         // each its own group.
-        let line = edge_line(&NameRef::new(base.clone()));
+        let line = edge_line(&base);
         let members = edges.iter().map(|&e| ent(0, EntityKey::Edge(e))).collect();
         let parent = root.map(EntityKey::Edge).parent();
         if inner.tied {
@@ -2616,15 +2754,30 @@ fn name_boolean_edges<T: Decide>(
         }
         out.push(EdgeGroup {
             base,
-            from_tie: inner.tied,
+            lineage,
             edges,
-            set: Vec::new(),
-            root: Some(root_key),
-            side: Some(root.operand()),
+            of: EdgeParent::Carried {
+                edge: root,
+                name: inner.name,
+            },
             lone,
         });
     }
-    Ok((out, side_holds))
+    Ok((out, side_holds, descent))
+}
+
+/// What a boolean's edge was split off.
+enum EdgeRoot {
+    /// This edge, which its operand's table names.
+    Operand(OpSide<EdgeKey>),
+    /// A seam along which a cut fused its tool's solids
+    /// (`topo::OperandEdge::Seam`), an edge of neither operand.
+    Fused,
+    /// An edge that the fusing made and nothing tells of the tool
+    /// (`topo::OperandEdge::Unread`).
+    Unread,
+    /// No edge of an operand: one the boolean minted.
+    Unnamed,
 }
 
 /// A seam side's name → the operand faces the parent it names holds:
@@ -2634,8 +2787,9 @@ type SideHolds = BTreeMap<NameRef, Vec<OpSide<FaceKey>>>;
 /// What an edge the output stage's joins made lies along.
 enum JoinedCover {
     /// Along no operand edges that cover it: named from its two faces,
-    /// as a seam is (`ChordKind`).
-    Faces,
+    /// as a seam is (`ChordKind`). `along` are those that it runs along
+    /// for a part.
+    Faces { along: Vec<OpSide<EdgeKey>> },
     /// Within one operand edge, a piece of it.
     One(OpSide<EdgeKey>),
     /// Along several operand edges that together cover it and none of
@@ -2709,7 +2863,7 @@ fn joined_cover<T: Decide>(
     Ok(if cover.covered {
         JoinedCover::Set(cover.along)
     } else {
-        JoinedCover::Faces
+        JoinedCover::Faces { along: cover.along }
     })
 }
 
@@ -2730,7 +2884,7 @@ fn set_name<T: Decide>(
         let (op, k) = r.of(a, b);
         let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
         names.push((
-            name1(EntityKind::Edge, node, r.wrap(a, b, up.name.clone())),
+            (*r.cite(node, a, b, &up.name)).clone(),
             up.tied && !holds_every_candidate(op.table, &up.name, |k| set.contains(&r.with(k))),
         ));
     }
@@ -2757,21 +2911,29 @@ fn holds_every_candidate(
 /// vertices are named from `base` (a vertex cites an edge by its head),
 /// and the edges then by their ends ([`name_edge_pieces`]).
 struct EdgeGroup {
-    base: StableName,
-    from_tie: bool,
+    base: NameRef,
+    lineage: Lineage,
     edges: Vec<EdgeKey>,
-    /// The operand edges a joined edge's set name lists, or empty.
-    set: Vec<OpSide<EdgeKey>>,
-    /// The operand edge a carried edge descends from, in its operand's
-    /// keys; `None` for a seam or a joined set.
-    root: Option<EdgeKey>,
-    /// The operand a carried edge descends from, or a seam's both faces
-    /// do; `None` for any other seam or a joined set. Its name's read is
-    /// no side: both seats may read one family (`xs[1] − xs[0]`), and the
-    /// read keys the name either way (REFERENCES DM4).
-    side: Option<topo::Operand>,
+    of: EdgeParent,
     /// What a lone piece of the parent is named for.
     lone: Lone,
+}
+
+/// What the edges of an [`EdgeGroup`] descend from. It is asked here and
+/// never read off the group's name: a continued body's edge is passed on
+/// under its own, which can be a seam's or a set's of an earlier cut.
+enum EdgeParent {
+    /// The operand edges a joined edge lies along, which its set name
+    /// lists.
+    Set(Vec<OpSide<EdgeKey>>),
+    /// A seam this operation made, and whether both its faces descend
+    /// from one operand.
+    Seam { one_operand: bool },
+    /// An operand's edge, and its name in that operand's table.
+    Carried {
+        edge: OpSide<EdgeKey>,
+        name: NameRef,
+    },
 }
 
 /// Boolean vertices: operand pass-downs (`From`, + `Fragment(Borders)`
@@ -2802,24 +2964,10 @@ fn name_boolean_vertices<T: Decide>(
     ) -> Result<BTreeMap<Vec<StableName>, Vec<VertexKey>>, NamingError>,
     bnd: geom_core::Band,
 ) -> Result<(), NamingError> {
-    let bug = |what| NamingError::Emission { what };
-    // Each edge's parent, the head a vertex cites it by, whether that
-    // descends from a tie, a joined edge's set, a carried edge's operand
-    // edge, and its operand.
-    type EdgeBase<'g> = (
-        &'g StableName,
-        bool,
-        &'g [OpSide<EdgeKey>],
-        Option<EdgeKey>,
-        Option<topo::Operand>,
-    );
-    let edge_base: BTreeMap<EdgeKey, EdgeBase<'_>> = edge_groups
+    // Each edge's group: the head a vertex cites it by.
+    let edge_base: BTreeMap<EdgeKey, &EdgeGroup> = edge_groups
         .iter()
-        .flat_map(|g| {
-            g.edges
-                .iter()
-                .map(move |&e| (e, (&g.base, g.from_tie, g.set.as_slice(), g.root, g.side)))
-        })
+        .flat_map(|g| g.edges.iter().map(move |&e| (e, g)))
         .collect();
     // The operand edges of a joined edge's set that hold vertex `v`, each
     // with its name in its operand's table: A's where any does, else
@@ -2843,7 +2991,9 @@ fn name_boolean_vertices<T: Decide>(
                     .copied()
                     .filter(|r| {
                         naming.edge_classes.iter().any(|row| {
-                            OpSide::on(row.operand, row.edge) == *r
+                            let (operand, edge) = r.of_operand();
+                            row.operand == operand
+                                && row.edge(naming) == topo::OperandEdge::Of(edge)
                                 && keys.contains(&(row.operand, row.vertex))
                         })
                     })
@@ -2869,14 +3019,10 @@ fn name_boolean_vertices<T: Decide>(
         }
         Ok(out)
     };
-    // An operand edge named as this node's table carries it in: the
-    // `From` its operand's read came in through, on the line it lies on.
+    // An operand edge as this node's table cites it, on the line it lies
+    // on.
     let carried = |side: topo::Operand, e: &NameRef| -> NameRef {
-        edge_line(&NameRef::new(name1(
-            EntityKind::Edge,
-            node,
-            OpSide::on(side, ()).wrap(a, b, e.clone()),
-        )))
+        edge_line(&OpSide::on(side, ()).cite(node, a, b, e))
     };
     // The zips' and the partings' fusions (`vertex_merges`): kept key →
     // dead partners (a fused vertex may owe
@@ -2906,12 +3052,8 @@ fn name_boolean_vertices<T: Decide>(
     // The vertex named as operand vertex `side`, its upstream `u`.
     let identity_of = |side: OpSide<VertexKey>, u: Upstream| {
         let parent = side.map(EntityKey::Vertex).parent();
-        (
-            name1(EntityKind::Vertex, node, side.wrap(a, b, u.name)),
-            u.tied,
-            parent,
-            side,
-        )
+        let (name, lineage) = side.cite_whole(node, a, b, &u);
+        (name, lineage, parent, side)
     };
     // Candidate seam-vertex names, grouped for multiplicity: the key
     // is the (A, B) parent pair, the value (descends-from-a-tie,
@@ -2928,7 +3070,7 @@ fn name_boolean_vertices<T: Decide>(
         parent: Parent,
         held: CornerCopies,
     }
-    let mut corners: BTreeMap<(StableName, ParentEntities<OpSide<VertexKey>>), Corner> =
+    let mut corners: BTreeMap<(NameRef, ParentEntities<OpSide<VertexKey>>), Corner> =
         BTreeMap::new();
     for (v, _) in body.vertices() {
         // A vertex that is one of an operand's own vertices is that
@@ -2961,24 +3103,23 @@ fn name_boolean_vertices<T: Decide>(
         {
             identity = Some(identity_of(side, u));
         }
-        if let Some((name, tied, parent, side)) = identity {
+        if let Some((name, lineage, parent, side)) = identity {
             let at = corners
                 .entry((name.clone(), BTreeSet::from([BTreeSet::from([side])])))
                 .or_insert_with(|| Corner {
                     parent,
                     held: CornerCopies {
                         name,
-                        tied,
+                        lineage,
                         copies: Vec::new(),
                     },
                 });
-            at.held.tied |= tied;
             at.held.copies.push((v, ent(0, EntityKey::Vertex(v))));
             continue;
         }
         // What the boolean classified here: the senses a crossing is
         // named by.
-        let at_v = senses_at(node, naming, v, &keys, a, b)?;
+        let (at_v, fused_at_v) = senses_at(node, naming, v, &keys, a, b)?;
         // Seam vertex: parents from incident edges' names.
         let Some(edges) = inc.vertex_edges.get(&v) else {
             unreachable!(
@@ -3000,22 +3141,25 @@ fn name_boolean_vertices<T: Decide>(
         // several incident seam edges lie on one line. The junction's
         // name is these lines, and `names::canonical` orders them.
         let mut seam_lines: BTreeSet<(NameRef, NameRef)> = BTreeSet::new();
+        // The seams through this vertex between two faces of one operand,
+        // by their names and sides.
+        let mut one_operand: BTreeMap<&StableName, (&NameRef, &NameRef)> = BTreeMap::new();
         // B1: a seam vertex reads its parentage off the incident edges'
         // parents, so a parent descended from a tie makes the vertex
         // name tie-descended too.
         let mut from_tie = false;
         for &e in edges {
-            let Some(&(ename, tied, set, root, side)) = edge_base.get(&e) else {
+            let Some(&group) = edge_base.get(&e) else {
                 unreachable!(
                     "seam vertex {v:?} meets edge {e:?}, which no edge group holds: the edge pass \
                      puts every live edge of the result in a group or refuses"
                 )
             };
-            from_tie |= tied;
-            match ename.path.first() {
-                // A joined set, whose name is one `From` where one tied
+            from_tie |= group.lineage.tied();
+            match &group.of {
+                // A joined set, whose name can be one edge's where one tied
                 // name covers all of it.
-                _ if !set.is_empty() => {
+                EdgeParent::Set(set) => {
                     let held = set_holding((v, &keys), e, set)?;
                     if held.is_empty() {
                         return Err(NamingError::BandVerdictsDisagree {
@@ -3031,14 +3175,11 @@ fn name_boolean_vertices<T: Decide>(
                         }
                     }
                 }
-                Some(RoleSeg::From { of: x, .. }) => {
-                    let (Some(side), Some(k)) = (side, root) else {
-                        return Err(bug("a carried edge's group names no operand"));
-                    };
-                    edge_keys.insert(OpSide::on(side, k));
-                    match side {
-                        topo::Operand::A => a_edges.push(x.clone()),
-                        topo::Operand::B => b_edges.push(x.clone()),
+                EdgeParent::Carried { edge, name } => {
+                    edge_keys.insert(*edge);
+                    match edge.operand() {
+                        topo::Operand::A => a_edges.push(name.clone()),
+                        topo::Operand::B => b_edges.push(name.clone()),
                     }
                 }
                 // Zip-listed AND derived seams both qualify (M4 PR 5:
@@ -3046,29 +3187,55 @@ fn name_boolean_vertices<T: Decide>(
                 // derived-seam lane, so a seam vertex may lean on a
                 // Seam-named edge outside `naming.seam_edges`) — the
                 // NAME is the evidence either way.
-                // A seam between two faces of one operand lies along the
-                // other operand's edge that filled the gap between them,
-                // so it ends at operand vertices, and it has no A and B
-                // side to cross.
-                Some(RoleSeg::Seam { .. }) if side.is_some() => {
-                    return Err(NamingError::UnsupportedSeamVertex {
-                        vertex: v,
-                        shape: SeamVertexShape::OneOperandSeam,
-                    });
+                EdgeParent::Seam { one_operand: one } => {
+                    let [RoleSeg::Seam { a: s0, b: s1 }] = group.base.path.as_slice() else {
+                        unreachable!(
+                            "seam group {:?} is not based on its `Seam`, though the edge pass \
+                             names it by its two sides",
+                            group.base
+                        )
+                    };
+                    if *one {
+                        one_operand.insert(&group.base, (s0, s1));
+                    } else {
+                        seam_lines.insert((s0.clone(), s1.clone()));
+                    }
                 }
-                Some(RoleSeg::Seam { a: s0, b: s1 }) => {
-                    seam_lines.insert((s0.clone(), s1.clone()));
-                }
-                _ => unreachable!(
-                    "seam vertex {v:?} meets edge {e:?} named {ename:?}: the edge pass bases each \
-                     group on a `Merged` set or a `From` of the joined operand edges, a `Seam`, or \
-                     a `From` of the operand edge it descends from"
-                ),
             }
         }
         for list in [&mut a_edges, &mut b_edges] {
             list.sort_unstable();
             list.dedup();
+        }
+        // **A seam along which a cut fused its tool is a line where its
+        // faces bound none of the tool's edges here** (N2, as at a union):
+        // crossed as any edge is, with its sense read off its two sides.
+        // A seam of one operand that the boolean classified nothing of
+        // here is no crossed line. At a union it lies along the other
+        // operand's edge that filled the gap between its faces, so it ends
+        // at operand vertices; at a cut the fusing made the point.
+        let mut fused_lines: Vec<RunLine> = Vec::new();
+        if !one_operand.is_empty() {
+            let bounded = bounded_by(edge_keys.iter().copied(), a, b);
+            for (&name, &(s0, s1)) in &one_operand {
+                let Some(sense) = fused_sense(v, &fused_at_v, [s0, s1], side_holds)? else {
+                    let shape = if naming.fused_tool.is_none() {
+                        SeamVertexShape::OneOperandSeam
+                    } else {
+                        SeamVertexShape::FusedToolPoint
+                    };
+                    return Err(NamingError::UnsupportedSeamVertex { vertex: v, shape });
+                };
+                let bounds = |s: &NameRef| {
+                    held_by_side(side_holds, s)
+                        .iter()
+                        .any(|d| bounded.contains(d))
+                };
+                if !bounds(s0) && !bounds(s1) {
+                    let line = edge_line(&NameRef::new(name.clone()));
+                    fused_lines.push(RunLine { line, sense });
+                }
+            }
         }
         // The sides across operand `o`'s edges here: of each seam line,
         // the side not on those edges' side, read off the sides' names.
@@ -3078,24 +3245,18 @@ fn name_boolean_vertices<T: Decide>(
         // the one on it is the one holding a face those edges bound.
         // `None` where a line has no one side across.
         let across = |o: topo::Operand| -> Result<Option<Vec<NameRef>>, NamingError> {
-            let mut bounded: BTreeSet<OpSide<FaceKey>> = BTreeSet::new();
-            for &r in edge_keys.iter().filter(|r| r.operand() == o) {
-                let (op, k) = r.of(a, b);
-                let (f0, f1) = live_edge_sides(
-                    op.body,
-                    k,
-                    "its operand's table names it, and a table names its own body's live entities",
+            let mut bounded =
+                bounded_by(edge_keys.iter().copied().filter(|r| r.operand() == o), a, b);
+            for s in one_operand.values().flat_map(|&(s0, s1)| [s0, s1]) {
+                bounded.extend(
+                    held_by_side(side_holds, s)
+                        .iter()
+                        .filter(|d| d.operand() == o),
                 );
-                bounded.extend([r.with(f0), r.with(f1)]);
             }
             // Whether a side holds faces of `o`, and of the other operand.
             let holds = |s: &NameRef| -> Result<(bool, bool, bool), NamingError> {
-                let Some(held) = side_holds.get(s) else {
-                    unreachable!(
-                        "seam side {s:?} holds no operand face: the edge pass records both sides \
-                         of each seam it groups as it groups it"
-                    )
-                };
+                let held = held_by_side(side_holds, s);
                 Ok((
                     held.iter().any(|d| d.operand() == o),
                     held.iter().any(|d| d.operand() != o),
@@ -3178,6 +3339,33 @@ fn name_boolean_vertices<T: Decide>(
             &a_across,
             &b_across,
         ) {
+            // A fused seam alone meets the other operand's face, and with
+            // any other line it is one of their run.
+            _ if !fused_lines.is_empty() => {
+                let mut lines = fused_lines;
+                for (o, op, on) in [
+                    (topo::Operand::A, a, a_edges.as_slice()),
+                    (topo::Operand::B, b, b_edges.as_slice()),
+                ] {
+                    for on in flush_lines(on, op, bnd)? {
+                        let (line, sense) = line(o, &on)?;
+                        lines.push(RunLine { line, sense });
+                    }
+                }
+                if lines.len() >= 2 {
+                    lines.sort();
+                    RoleSeg::EdgeCrossing(lines)
+                } else if let Some(face) = one_across(topo::Operand::B)?
+                    && let Some(RunLine { line: edge, sense }) = lines.pop()
+                {
+                    RoleSeg::Crossing { edge, sense, face }
+                } else {
+                    return Err(NamingError::UnsupportedSeamVertex {
+                        vertex: v,
+                        shape: SeamVertexShape::LineAcrossSeveralFaces,
+                    });
+                }
+            }
             ([ae], [be], ..) => run(&[
                 (topo::Operand::A, core::slice::from_ref(ae)),
                 (topo::Operand::B, core::slice::from_ref(be)),
@@ -3198,10 +3386,11 @@ fn name_boolean_vertices<T: Decide>(
             }
             // A seam JUNCTION (M4 PR 5: declared merges can consume
             // every operand-descended edge at a crossing): the vertex
-            // where k ≥ 2 seam LINES meet and no operand edge does. N2
-            // counts a seam as a line of a vertex's name only at a union,
-            // so here no line is an edge and the name is the path of the
-            // lines' Seam segments, in the canonical form's order.
+            // where k ≥ 2 seam LINES of the two operands' faces meet and
+            // no operand edge or fused seam does. N2 counts such a seam as
+            // a line of a vertex's name only at a union, so here no line
+            // is an edge and the name is the path of the lines' Seam
+            // segments, in the canonical form's order.
             ([], [], ..) if seam_lines.len() >= 2 => {
                 let name = canonical::form(StableName {
                     kind: EntityKind::Vertex,
@@ -3597,13 +3786,25 @@ struct EdgeSense {
     sense: Option<Sense>,
 }
 
+/// One seam along which a cut fused its tool, with pieces the boolean
+/// classified at a result vertex ([`senses_at`]).
+struct FusedSense<'n> {
+    /// The tool's faces on each side of it (`topo::OperandEdge::Seam`).
+    faces: &'n [Vec<FaceKey>; 2],
+    /// Whether its pieces before the vertex and after it lie in the
+    /// body's closed material.
+    of: [BTreeSet<bool>; 2],
+}
+
 /// **The senses at the result vertex whose operand keys are `keys`**
 /// (N2, [`operand_vertex_keys`]): each operand edge with a piece the
 /// kernel classified beside the vertex ([`topo::EdgePieceClass`]), with
 /// its sense against the other operand's closed body along the edge as
 /// its operand stores it, read as [`edge_reading`] says: a seam edge's
 /// as the side it enters along, cited as this node cites the operand's
-/// faces. A piece `In` or `On` lies in the closed body.
+/// faces. A piece `In` or `On` lies in the closed body. An edge that a cut
+/// fused its tool along is no operand's, so its classes come back beside
+/// them, read where a vertex cites it ([`fused_sense`]).
 ///
 /// # Errors
 ///
@@ -3612,19 +3813,21 @@ struct EdgeSense {
 /// read a sense from; [`NamingError::UnsupportedCrossingSenses`] where one side of
 /// the vertex holds pieces of one edge on both sides of the other
 /// operand; [`NamingError::Emission`] where it holds no classified piece
-/// ([`UNCLASSIFIED_SIDE`]).
+/// ([`UNCLASSIFIED_SIDE`]); [`NamingError::UnsupportedSeamVertex`] where a
+/// classified edge of a fused tool is one that nothing tells of the tool
+/// (`topo::OperandEdge::Unread`), or ends at the vertex.
 ///
 /// # Panics
 ///
 /// Where a classified edge is one its operand's table does not name.
-fn senses_at<T: Decide>(
+fn senses_at<'n, T: Decide>(
     node: RecipeNodeId,
-    naming: &topo::BooleanNaming,
+    naming: &'n topo::BooleanNaming,
     v: VertexKey,
     keys: &BTreeSet<(topo::Operand, VertexKey)>,
     a: &OperandCtx<'_, T>,
     b: &OperandCtx<'_, T>,
-) -> Result<Vec<EdgeSense>, NamingError> {
+) -> Result<(Vec<EdgeSense>, Vec<FusedSense<'n>>), NamingError> {
     // A key the boolean read no partner of holds no class, by the
     // boolean's own account: its edges would drop out of the senses
     // unseen, so the crossing refuses naming why instead. A listed key
@@ -3646,11 +3849,22 @@ fn senses_at<T: Decide>(
     // (side, edge) → (the sides of the vertex in the closed body,
     // before it and after it).
     let mut sides: BTreeMap<(topo::Operand, EdgeKey), [BTreeSet<bool>; 2]> = BTreeMap::new();
+    let mut fused: BTreeMap<EdgeKey, FusedSense<'n>> = BTreeMap::new();
     for row in &naming.edge_classes {
-        if keys.contains(&(row.operand, row.vertex)) {
-            sides.entry((row.operand, row.edge)).or_default()[usize::from(row.starts)]
-                .insert(row.class != topo::SideCode::Out);
+        if !keys.contains(&(row.operand, row.vertex)) {
+            continue;
         }
+        let at = match row.edge(naming) {
+            topo::OperandEdge::Of(edge) => sides.entry((row.operand, edge)).or_default(),
+            topo::OperandEdge::Seam { seam, sides: faces } => {
+                let of = [BTreeSet::new(), BTreeSet::new()];
+                &mut fused.entry(seam).or_insert(FusedSense { faces, of }).of
+            }
+            // Its line would drop out of the crossing unseen, so the point
+            // is not named.
+            topo::OperandEdge::Unread => return Err(fused_tool_point(v)),
+        };
+        at[usize::from(row.starts)].insert(row.class != topo::SideCode::Out);
     }
     let mut out = Vec::with_capacity(sides.len());
     for ((side, edge), [before, after]) in sides {
@@ -3661,29 +3875,145 @@ fn senses_at<T: Decide>(
         let Some(name) = op.table.name_of(&ent(0, EntityKey::Edge(edge))) else {
             unreachable!(
                 "operand edge {edge:?} of {side:?}, classified at result vertex {v:?}, is not \
-                 named: `topo::EdgePieceClass` holds an operand's own edge key, and an \
+                 named: `topo::EdgePieceClass::edge` reads an operand's own edge, and an \
                  operand's table is total over its body"
             )
         };
+        // An edge of a fused tool that the boolean classed on one side only
+        // ends here, at a point the fusing made.
+        if side == topo::Operand::B
+            && naming.fused_tool.is_some()
+            && (before.is_empty() || after.is_empty())
+        {
+            return Err(fused_tool_point(v));
+        }
         let name = name.clone();
-        let sense = match (side_in_body(v, &before)?, side_in_body(v, &after)?) {
-            (false, true) => Sense::Enters,
-            (true, false) => Sense::Leaves,
-            (false, false) => Sense::Outside,
-            (true, true) => Sense::Inside,
-        };
+        let sense = stored_sense(v, &before, &after)?;
         let sense = edge_reading(op.body, op.table, edge, &name)
             .read(sense, |s| {
-                NameRef::new(name1(
-                    EntityKind::Face,
-                    node,
-                    OpSide::on(side, ()).wrap(a, b, NameRef::new(s.clone())),
-                ))
+                OpSide::on(side, ()).cite(node, a, b, &NameRef::new(s.clone()))
             })
             .ok();
         out.push(EdgeSense { side, name, sense });
     }
-    Ok(out)
+    Ok((out, fused.into_values().collect()))
+}
+
+/// The refusal of a point where the parts of a cut's fused tool meet.
+fn fused_tool_point(vertex: VertexKey) -> NamingError {
+    NamingError::UnsupportedSeamVertex {
+        vertex,
+        shape: SeamVertexShape::FusedToolPoint,
+    }
+}
+
+/// The sense at `vertex` of an edge as it is stored, from the classes of
+/// its pieces before the vertex and after it.
+///
+/// # Errors
+///
+/// As [`side_in_body`].
+fn stored_sense(
+    vertex: VertexKey,
+    before: &BTreeSet<bool>,
+    after: &BTreeSet<bool>,
+) -> Result<Sense, NamingError> {
+    Ok(
+        match (side_in_body(vertex, before)?, side_in_body(vertex, after)?) {
+            (false, true) => Sense::Enters,
+            (true, false) => Sense::Leaves,
+            (false, false) => Sense::Outside,
+            (true, true) => Sense::Inside,
+        },
+    )
+}
+
+/// **The sense at `vertex` of the seam between `sides`**, along which a
+/// cut fused its tool, among the vertex's [`senses_at`]: which of the
+/// sides each fused seam classified there has its loop run along, read by
+/// the tool's faces they hold, as [`EdgeReading::Sides`] reads it. `None`
+/// where none classified there lies between the two, or one ends there: a
+/// point that the fusing made.
+///
+/// # Errors
+///
+/// As [`stored_sense`]; [`NamingError::UnsupportedCrossingSenses`] where
+/// two such seams read different senses; [`NamingError::Emission`] where
+/// each side holds faces of both sides of one ([`UNSIDED`]).
+fn fused_sense(
+    vertex: VertexKey,
+    senses: &[FusedSense<'_>],
+    sides: [&NameRef; 2],
+    side_holds: &SideHolds,
+) -> Result<Option<Sense>, NamingError> {
+    let mut found: Option<Sense> = None;
+    for FusedSense { faces, of } in senses {
+        let holds = |s: usize, f: usize| {
+            held_by_side(side_holds, sides[s])
+                .iter()
+                .any(|d| matches!(d, OpSide::B(k) if faces[f].contains(k)))
+        };
+        let (with, against) = match (holds(0, 0) && holds(1, 1), holds(1, 0) && holds(0, 1)) {
+            (false, false) => continue,
+            (true, false) => (sides[0], sides[1]),
+            (false, true) => (sides[1], sides[0]),
+            (true, true) => return Err(NamingError::Emission { what: UNSIDED }),
+        };
+        if of.iter().any(BTreeSet::is_empty) {
+            return Ok(None);
+        }
+        let reading = EdgeReading::Sides {
+            with: with.name().clone(),
+            against: against.name().clone(),
+        };
+        let sense = reading.read(stored_sense(vertex, &of[0], &of[1])?, |s| {
+            NameRef::new(s.clone())
+        })?;
+        if found.as_ref().is_some_and(|was| *was != sense) {
+            return Err(NamingError::UnsupportedCrossingSenses {
+                vertex,
+                shape: CrossingSensesShape::NameReadsTwoSenses,
+            });
+        }
+        found = Some(sense);
+    }
+    Ok(found)
+}
+
+/// The operand faces seam side `side` holds.
+///
+/// # Panics
+///
+/// Where the edge pass recorded no such side: it records both sides of
+/// each seam it groups as it groups it.
+#[track_caller]
+fn held_by_side<'h>(side_holds: &'h SideHolds, side: &NameRef) -> &'h [OpSide<FaceKey>] {
+    let Some(held) = side_holds.get(side) else {
+        unreachable!(
+            "seam side {side:?} holds no operand face: the edge pass records both sides of each \
+             seam it groups as it groups it"
+        )
+    };
+    held
+}
+
+/// The operand faces that operand edges `edges` bound.
+fn bounded_by<T: Decide>(
+    edges: impl IntoIterator<Item = OpSide<EdgeKey>>,
+    a: &OperandCtx<'_, T>,
+    b: &OperandCtx<'_, T>,
+) -> BTreeSet<OpSide<FaceKey>> {
+    let mut bounded = BTreeSet::new();
+    for r in edges {
+        let (op, k) = r.of(a, b);
+        let (f0, f1) = live_edge_sides(
+            op.body,
+            k,
+            "its operand's table names it, and a table names its own body's live entities",
+        );
+        bounded.extend([r.with(f0), r.with(f1)]);
+    }
+    bounded
 }
 
 /// **Whether one side of a vertex lies in the other operand's closed
@@ -4416,21 +4746,26 @@ impl<T: Decide> Track<T> {
     /// The stretches of offsets `arc` holds ([`Track::span_as`]): one on
     /// an open carrier; on a periodic one the arc and that arc a period
     /// back, so a stretch through the start reads whole on one side or
-    /// the other, and a closed arc's whole period. `None` where the arc
-    /// is off the carrier.
+    /// the other. A closed arc on the carrier holds its whole period,
+    /// whichever way it runs, so its way is not read: its two ends are one
+    /// point, and over a box the turn between them is none or a whole one.
+    /// `None` where the arc is off the carrier.
     fn stretches_as(
         &self,
         arc: &CarrierArc<T>,
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
-            return Ok(None);
-        };
-        Ok(Some(match self.period {
-            Some(per) if arc.closed => self.each_turn((T::zero(), per)),
-            _ => self.each_turn((lo, hi)),
-        }))
+        if let Some(per) = self.period.filter(|_| arc.closed) {
+            for p in [arc.p0, arc.mid, arc.p1] {
+                if self.offset_as(p, read, bnd)?.is_none() {
+                    return Ok(None);
+                }
+            }
+            return Ok(Some(self.each_turn((T::zero(), per))));
+        }
+        let span = self.span_as(arc, read, bnd)?;
+        Ok(span.map(|(lo, hi, _)| self.each_turn((lo, hi))))
     }
 
     /// Whether `p` lies on this edge: on its carrier at an offset within
@@ -4725,6 +5060,19 @@ fn merged_chord_rim<T: Decide>(
     }
 }
 
+/// What a chord off every rim between two faces of one operand is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gaps {
+    /// The seam of what filled the gap between them, or of two parts of a
+    /// fused tool.
+    Seams,
+    /// Nothing says: the chord lies along an edge of a fused tool that is
+    /// told as neither a seam nor the tool's.
+    Untold,
+    /// No such chord is made.
+    None,
+}
+
 /// What a chord between faces of one operand is ([`one_operand_chord`]).
 enum OneOperand {
     /// A piece of that operand's rim.
@@ -4734,13 +5082,17 @@ enum OneOperand {
 }
 
 /// **What a chord between faces of one operand reads as**, from its
-/// [`RimPick`] over the pairs it may lie between, at the op `union` or
-/// not, `shared` the operand face on both sides of it if one is.
+/// [`RimPick`] over the pairs it may lie between, `gaps` what a gap between
+/// the faces is there, `shared` the operand face on both sides of it if one
+/// is.
 ///
 /// - One rim holding it is a piece of that rim; an escalation refuses.
 /// - A union's chord between DISTINCT faces lying within no rim is
 ///   where the other operand filled the gap between them and was
-///   consumed: their seam ([`OneOperand::Gap`]).
+///   consumed: their seam ([`OneOperand::Gap`]). So is one along a seam of
+///   a cut's fused tool.
+/// - One along an edge of a fused tool that nothing tells of the tool
+///   refuses there ([`SeamSidesShape::FusedToolEdge`]).
 /// - Pieces of one face (`shared`) lying off its rims are pieces the
 ///   output stage's merge left apart (a group it skipped,
 ///   `topo`'s `finish_output`), which a correct result holds and no rule
@@ -4750,18 +5102,21 @@ enum OneOperand {
 ///
 /// # Errors
 ///
-/// The pick's own refusal, an escalation, or [`NamingError::ChordOffRim`].
+/// The pick's own refusal, an escalation, [`NamingError::ChordOffRim`], or
+/// [`NamingError::UnsupportedSeamSides`].
 fn one_operand_chord<T: Decide>(
     pick: RimPick,
     chord: EdgeKey,
     op: &OperandCtx<'_, T>,
     shared: Option<FaceKey>,
-    union: bool,
+    gaps: Gaps,
 ) -> Result<OneOperand, NamingError> {
     match pick {
         RimPick::Holds(rim) => Ok(OneOperand::Rim(rim)),
         RimPick::Escalated(err) => Err(err),
-        RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_) if union && shared.is_none() => {
+        RimPick::Off | RimPick::NoRim(_) | RimPick::Several(_)
+            if gaps == Gaps::Seams && shared.is_none() =>
+        {
             Ok(OneOperand::Gap)
         }
         RimPick::Off => match shared {
@@ -4769,6 +5124,10 @@ fn one_operand_chord<T: Decide>(
                 edge: chord,
                 node: op.node,
                 face,
+            }),
+            None if gaps == Gaps::Untold => Err(NamingError::UnsupportedSeamSides {
+                edge: chord,
+                shape: SeamSidesShape::FusedToolEdge,
             }),
             None => unreachable!(
                 "chord {chord:?} between distinct faces of operand {:?} lies off the one rim each \
@@ -5149,17 +5508,19 @@ pub(super) fn carrier_arc<T: Decide>(body: &Body<T>, e: EdgeKey) -> CarrierArc<T
 pub(super) fn name_edge_pieces<T: geom_core::Real>(
     out: &mut EdgePieces,
     t: &NameTable,
-    from_tie: bool,
-    base: &StableName,
+    lineage: impl Into<Lineage>,
+    base: &NameRef,
     (body, ix): (&Body<T>, u32),
     edges: &[EdgeKey],
     lone: Lone,
 ) {
+    let lineage = lineage.into();
     if let ([one], Lone::Whole) = (edges, lone) {
-        out.push(base.clone(), from_tie, ent(ix, EntityKey::Edge(*one)));
+        out.push(base.clone(), lineage, ent(ix, EntityKey::Edge(*one)));
         return;
     }
-    let line = edge_line(&NameRef::new(base.clone()));
+    let lineage = Lineage::minted(lineage.tied());
+    let line = edge_line(base);
     for &e in edges {
         let (v0, v1) = edge_ends(body, e);
         let mut ends = Vec::with_capacity(2);
@@ -5182,7 +5543,7 @@ pub(super) fn name_edge_pieces<T: geom_core::Real>(
         ends.sort();
         let mut name = (*line).clone();
         name.path.push(RoleSeg::Fragment(Qualifier::Ends(ends)));
-        out.push(name, from_tie, ent(ix, EntityKey::Edge(e)));
+        out.push(NameRef::new(name), lineage, ent(ix, EntityKey::Edge(e)));
     }
 }
 
@@ -5191,13 +5552,11 @@ pub(super) fn name_edge_pieces<T: geom_core::Real>(
 /// whose pieces have one pair of ends are N4's tie, as two pieces of
 /// one parent are.
 #[derive(Default)]
-pub(super) struct EdgePieces(BTreeMap<StableName, (bool, Vec<super::table::EntityRef>)>);
+pub(super) struct EdgePieces(BTreeMap<NameRef, Vec<(Lineage, EntityRef)>>);
 
 impl EdgePieces {
-    fn push(&mut self, name: StableName, from_tie: bool, e: super::table::EntityRef) {
-        let slot = self.0.entry(name).or_default();
-        slot.0 |= from_tie;
-        slot.1.push(e);
+    fn push(&mut self, name: NameRef, lineage: Lineage, e: EntityRef) {
+        self.0.entry(name).or_default().push((lineage, e));
     }
 
     /// Mints every gathered name: strict for one piece, tied for
@@ -5207,8 +5566,8 @@ impl EdgePieces {
     ///
     /// The insert doors' own refusals.
     pub(super) fn mint(self, t: &mut NameTable, tie: &mut TieRows) -> Result<(), NamingError> {
-        for (name, (from_tie, ents)) in self.0 {
-            mint_candidates(t, tie, from_tie, name, ents)?;
+        for (name, rows) in self.0 {
+            mint_rows(t, tie, name, rows)?;
         }
         Ok(())
     }
@@ -5730,7 +6089,7 @@ mod tests {
     fn a_split_sense_follows_the_crossed_edge_through_a_reversed_piece() {
         let (body, e) = segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         let (p, q) = super::edge_ends(&body, e);
-        let sense = |v, same| super::split_sense(&body, v, &[(e, same)]).unwrap();
+        let sense = |v, same| crossing(v, super::runs_at(&body, v, &[(e, same)]), &[]).unwrap();
         assert_eq!(
             [sense(p, true), sense(q, true)],
             [Sense::Enters, Sense::Leaves],
@@ -5741,6 +6100,65 @@ mod tests {
             [Sense::Leaves, Sense::Enters],
             "a piece against it"
         );
+    }
+
+    /// The sense at `v` of an edge whose pieces run as `runs` there, beside
+    /// the other half's copies of it, which run as `across`.
+    fn crossing(v: VertexKey, runs: Vec<Sense>, across: &[&[Sense]]) -> Result<Sense, NamingError> {
+        let at = |runs| super::CrossedAt { v, src: v, runs };
+        let across: Vec<_> = across.iter().map(|runs| at(runs.to_vec())).collect();
+        super::crossing_sense(&at(runs), &across)
+    }
+
+    /// **A touch is said where a half is seen to hold both pieces**, and a
+    /// half that holds none says it on the other's word alone. *Breaks if* a
+    /// lost piece reads as a touch from outside. Two copies of one piece each
+    /// refuse with the lost records, though a bore's touched rim is held so
+    /// (`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`).
+    #[test]
+    fn a_split_touch_is_said_only_where_one_half_holds_both_pieces() {
+        use Sense::{Enters, Leaves};
+        let v = VertexKey::default();
+        let both = vec![Leaves, Enters];
+        assert_eq!(crossing(v, both.clone(), &[&[]]).unwrap(), Sense::Inside);
+        assert_eq!(crossing(v, vec![], &[&both]).unwrap(), Sense::Outside);
+        for (runs, across) in [
+            (vec![], vec![]),
+            (vec![], vec![&[][..]]),
+            (vec![], vec![&[Enters][..]]),
+            (vec![], vec![&[Leaves][..], &[Enters][..]]),
+            (vec![Enters, Enters], vec![&[][..]]),
+        ] {
+            let read = crossing(v, runs.clone(), &across);
+            assert!(
+                matches!(read, Err(NamingError::Emission { .. })),
+                "{runs:?} beside {across:?} reads as {read:?}"
+            );
+        }
+        // The other half's copy of another vertex says nothing of this one.
+        let [here, there] = [1, 2].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());
+        let at = |src, runs| super::CrossedAt { v, src, runs };
+        assert!(super::crossing_sense(&at(here, vec![]), &[at(there, both)]).is_err());
+    }
+
+    /// **A B edge that died before the graft is read back to B**, as one
+    /// that crossed is. *Breaks if* the dead key is on no row: it then reads
+    /// as A's, and a rim joined from pieces of B's is no edge of B's.
+    #[test]
+    fn a_key_dead_on_arrival_is_the_grafted_operands() {
+        let [cut, crossed, dead, live, a] =
+            [1, 2, 3, 4, 5].map(|i| EdgeKey::from(slotmap::KeyData::from_ffi((1 << 32) | i)));
+        let naming = topo::BooleanNaming {
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: vec![(crossed, live)],
+            graft_dead_edges: vec![(cut, dead)],
+            ..topo::BooleanNaming::default()
+        };
+        let inv = super::GraftInverse::of(&naming);
+        let side = |k| super::operand_key(&naming, &inv.edges, k).0;
+        assert_eq!(side(live), super::OpSide::B(crossed));
+        assert_eq!(side(dead), super::OpSide::B(cut));
+        assert_eq!(side(a), super::OpSide::A(a));
     }
 
     /// `chord_on_rim` for a chord `p`–`q` against the rim (0,0,0)–(1,0,0).
@@ -5876,13 +6294,13 @@ mod tests {
         let bool_node = RecipeNodeId::new(0, 9);
         let a = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &a_table,
             body: &built.body,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &empty,
             body: &built.body,
         };
@@ -5961,7 +6379,7 @@ mod tests {
         let table = NameTable::new();
         let ctx = |read| OperandCtx {
             node: RecipeNodeId::new(0, 1),
-            read,
+            seat: crate::names::Seat::From(read),
             table: &table,
             body: &built.body,
         };
@@ -5977,6 +6395,7 @@ mod tests {
         assert!(
             senses_at(RecipeNodeId::new(0, 9), &naming, other, &keys, &a, &b)
                 .unwrap()
+                .0
                 .is_empty()
         );
     }
@@ -6027,13 +6446,13 @@ mod tests {
         let empty = NameTable::new();
         let a = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &a_table,
             body: &built.body,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &empty,
             body: &built.body,
         };
@@ -6121,7 +6540,7 @@ mod tests {
             }],
             ..topo::BooleanNaming::default()
         };
-        let killed = KilledSplits::of(&naming);
+        let killed = topo::KilledSplits::of(&naming);
         let none = std::collections::BTreeMap::new();
         assert_eq!(
             chase_edge_to_table(&body, &table, &none, e2),
@@ -6169,7 +6588,7 @@ mod tests {
     /// **A B-lane lineage that leaves the graft rows refuses.** A
     /// grafted edge's records are forwarded into result keys, each
     /// with a graft row back to B (a live edge's, or a dead ancestor's
-    /// `graft_dead_edges` row), so `chase_b` never reaches a key with no
+    /// `graft_dead_edges` row), so the walk never reaches a key with no
     /// B preimage unless a record was not forwarded — which it refuses
     /// rather than reading as an A key or a root.
     ///
@@ -6203,7 +6622,7 @@ mod tests {
                 && b_table.name_of(&ent(0, EntityKey::Edge(e1))).is_none(),
             "the parent is named and the children are not, or the walk stops early"
         );
-        // The grafted layout — the only one `chase_b` serves. Result
+        // The grafted layout — the one the walk reads back to B in. Result
         // edge e2 reads as B's e1, and its birth record names result
         // edge e1, which no graft row covers. A is the same named cube,
         // so every other key resolves on the A side and the walk
@@ -6216,13 +6635,13 @@ mod tests {
         };
         let a = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &b_table,
             body: &body,
         };
         let b = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &b_table,
             body: &body,
         };
@@ -6298,13 +6717,13 @@ mod tests {
         let empty = NameTable::new();
         let a = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &a_table,
             body: &built.body,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &empty,
             body: &built.body,
         };
@@ -6377,13 +6796,13 @@ mod tests {
         let empty = NameTable::new();
         let a = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &a_table,
             body: &built.body,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &empty,
             body: &built.body,
         };
@@ -6483,13 +6902,13 @@ mod tests {
         let bool_node = RecipeNodeId::new(0, 9);
         let a = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &a_table,
             body: &built.body,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &empty,
             body: &built.body,
         };
@@ -6608,13 +7027,13 @@ mod tests {
         let empty = NameTable::new();
         let a = OperandCtx {
             node: ext_node,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &a_table,
             body: &built.body,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &empty,
             body: &built.body,
         };
@@ -6677,7 +7096,7 @@ mod tests {
         fn ctx(&self) -> OperandCtx<'_, f64> {
             OperandCtx {
                 node: RecipeNodeId::new(0, 1),
-                read: crate::names::FOLD_A,
+                seat: crate::names::Seat::From(crate::names::FOLD_A),
                 table: &self.table,
                 body: &self.built.body,
             }
@@ -7759,7 +8178,7 @@ mod edge_pieces_of_one_line_tie {
                 &mut pieces,
                 &t,
                 false,
-                base,
+                &NameRef::new(base.clone()),
                 (body.body(), 0),
                 &[e],
                 Lone::Piece,
@@ -7813,7 +8232,9 @@ mod track_cover {
         let c = circle();
         let mut body = Body::<f64>::new();
         let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                .unwrap();
         let e = if (t1 - t0 - TAU).abs() < 1e-12 {
             let made = body
                 .mef(
@@ -7915,6 +8336,84 @@ mod track_cover {
             (vec![], vec![0, 1], true)
         );
         assert_eq!(read(&t, vec![(0, arc(2.0, 3.0))]), (vec![], vec![], false));
+    }
+
+    /// `arcs` along the unit circle from `t0` to `t1`, at `Interval`, each
+    /// point known to within `half`: the cover, and the readings left open.
+    fn read_over_a_box(
+        (t0, t1): (f64, f64),
+        arcs: Vec<(u8, CarrierArc<f64>)>,
+        half: f64,
+    ) -> (Vec<u8>, Vec<u8>, bool, usize) {
+        use geom_core::Interval;
+        let k = |x: f64| Interval::from_bounds(x, x);
+        let wide = |p: Point3<f64>| {
+            let w = |x: f64| Interval::from_bounds(x - half, x + half);
+            Point3::new(w(p.x), w(p.y), w(p.z))
+        };
+        let carrier = geom::Curve3::circle(
+            Point3::new(k(0.0), k(0.0), k(0.0)),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(k(1.0)),
+            Vec3::unit_x(),
+        );
+        let t = Track {
+            edge: topo::EdgeKey::default(),
+            rate: geom::carrier_speed::speed_sup(&carrier),
+            carrier,
+            t0: k(t0),
+            mid: k(0.5 * (t0 + t1)),
+            len: k(t1 - t0),
+            period: Some(k(TAU)),
+            closed: false,
+        };
+        let arcs = arcs.into_iter().map(|(name, a)| {
+            let arc = CarrierArc {
+                p0: wide(a.p0),
+                mid: wide(a.mid),
+                p1: wide(a.p1),
+                closed: a.closed,
+            };
+            (name, arc)
+        });
+        let band = Band::linear(Tol::witness()).unwrap();
+        let record = geom_core::k_stats::Bracket::open();
+        let got = t.cover_as(arcs, NameRead::OnMemberEdge, band);
+        let open = record.finish().escalations.len();
+        let cover = got.expect("every reading decides");
+        (cover.within, cover.along, cover.covered, open)
+    }
+
+    /// **A closed edge's way is not read over a box**: an arc lies within
+    /// the whole circle it is on, with nothing left open, wherever the
+    /// circle's vertex sits. A whole circle that is not the arc's own holds
+    /// none of it, and an open arc is read as before.
+    #[test]
+    fn a_closed_edge_over_a_box_leaves_its_way_unasked() {
+        let half = 0.1 * Tol::witness().eps();
+        for vertex in [2.0, 0.3, 5.5] {
+            assert_eq!(
+                read_over_a_box((1.0, 2.5), vec![(0, arc(vertex, vertex + TAU))], half),
+                (vec![0], vec![], true, 0),
+                "vertex at {vertex}"
+            );
+        }
+        let off = CarrierArc {
+            p0: Point3::new(2.0, 0.0, 0.0),
+            mid: Point3::new(-2.0, 0.0, 0.0),
+            p1: Point3::new(2.0, 0.0, 0.0),
+            closed: true,
+        };
+        let open = vec![
+            (0, off),
+            (1, arc(0.5, 3.0)),
+            (2, arc(3.5, 2.0)),
+            (3, arc(4.0, 5.0)),
+        ];
+        assert_eq!(
+            read_over_a_box((1.0, 2.5), open, half),
+            (vec![1], vec![2], true, 0)
+        );
     }
 }
 
@@ -8052,13 +8551,13 @@ mod touch_reread_rows {
             };
             let a = OperandCtx {
                 node: an,
-                read: crate::names::FOLD_A,
+                seat: crate::names::Seat::From(crate::names::FOLD_A),
                 table: at,
                 body: a,
             };
             let b = OperandCtx {
                 node: bn,
-                read: crate::names::FOLD_B,
+                seat: crate::names::Seat::From(crate::names::FOLD_B),
                 table: bt,
                 body: b,
             };
@@ -8122,13 +8621,13 @@ mod touch_reread_rows {
         };
         let a = OperandCtx {
             node: xn,
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: &xt,
             body: &over,
         };
         let b = OperandCtx {
             node: yn,
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &yt,
             body: &bare_hollow,
         };
@@ -8233,13 +8732,13 @@ mod touch_reread_rows {
         let yt = table(y, RecipeNodeId::new(0, 2));
         let a = OperandCtx {
             node: RecipeNodeId::new(0, 1),
-            read: crate::names::FOLD_A,
+            seat: crate::names::Seat::From(crate::names::FOLD_A),
             table: xt,
             body: x,
         };
         let b = OperandCtx {
             node: RecipeNodeId::new(0, 2),
-            read: crate::names::FOLD_B,
+            seat: crate::names::Seat::From(crate::names::FOLD_B),
             table: &yt,
             body: y,
         };
@@ -8747,7 +9246,9 @@ mod rim_holding_rows {
     fn arc_on(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
         let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
+        let spec =
+            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                .unwrap();
         let e = body
             .mev(
                 topo::construction::MevSite::Lone {
@@ -9242,13 +9743,13 @@ mod a_pairs_flush_line {
             let twins_table = table(&twins, bn, if swap { [*x, *y] } else { [*x; 2] });
             let a = OperandCtx {
                 node: an,
-                read: crate::names::FOLD_A,
+                seat: crate::names::Seat::From(crate::names::FOLD_A),
                 table: &lid_table,
                 body: &lid,
             };
             let b = OperandCtx {
                 node: bn,
-                read: crate::names::FOLD_B,
+                seat: crate::names::Seat::From(crate::names::FOLD_B),
                 table: &twins_table,
                 body: &twins,
             };

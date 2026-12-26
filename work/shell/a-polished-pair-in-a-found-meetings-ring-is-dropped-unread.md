@@ -69,3 +69,9 @@ left to its window where nothing says so.
 meetings or refuses at every seed, as a row beside
 `joint_rows::a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings`,
 and that row's claim no longer stops at one meeting.
+
+**A pose is known since 2026-12-25, with the walk's own steps, on main** (found by
+a review of PR 11002): a polyline that starts on the other edge, folds back within
+a tenth of a micron and crosses it there. Main answers with the start's meeting
+alone. PR 11050 is the cure, and
+`joint_rows::a_fold_beside_a_shared_start_loses_no_crossing` holds the pose.

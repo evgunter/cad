@@ -15,7 +15,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/geom-brep/src/pcurve_cache.rs"];
+test_utils::gated_to![
+    "crates/geom-brep/src/pcurve_cache.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
+];
 
 use geom::{Curve3, Surface};
 use geom_brep::{PcurveCache, chart_pcurve};
@@ -41,7 +45,7 @@ fn band() -> Band {
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 

@@ -261,9 +261,6 @@
           "LineTo": "Start"
         },
         {
-          "ContinueTo": "Start"
-        },
-        {
           "ArcTo": {
             "End": {
               "target": "Start"
@@ -277,9 +274,6 @@
           "LineTo": "StartArriving"
         },
         {
-          "ContinueTo": "StartArriving"
-        },
-        {
           "ArcTo": {
             "End": {
               "target": "StartArriving"
@@ -291,26 +285,6 @@
         },
         {
           "LineTo": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "ContinueTo": {
             "Point": [
               {
                 "Quantity": {

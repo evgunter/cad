@@ -631,6 +631,94 @@ fn an_undo_after_a_drag_runs_nothing() {
     }
 }
 
+/// **What a trial made serves the press, and an undo after a trial runs
+/// nothing.** Red if a trial leaves nothing, or is taken for a state.
+#[test]
+fn a_press_after_its_trial_runs_nothing() {
+    let Doc { doc, slow, .. } = doc();
+    let (edited, tried) = (deep(&doc, slow, 0.75), deep(&doc, slow, 0.875));
+    let (pressed, undone) = ([&tried, &edited, &doc], [&doc, &edited]);
+    for then in [&pressed[..], &undone] {
+        let kept = KeptResults::default();
+        whole(&doc, &kept, RunOf::Committed);
+        whole(&edited, &kept, RunOf::Committed);
+        let trying = kept.trying();
+        assert_eq!(whole(&edited, &trying, RunOf::Trial).recomputed, 0);
+        assert_eq!(whole(&tried, &trying, RunOf::Trial).recomputed, 3);
+        for doc in then {
+            assert_eq!(whole(doc, &kept, RunOf::Committed).recomputed, 0);
+        }
+    }
+}
+
+/// **An edit during a trial starts at once**, though an older run still
+/// works on the same operation: the newest finishes with both of them held.
+/// Red (it waits until the row fails) if a trial's operation counts among
+/// the two versions that the document's runs may have at work.
+#[test]
+fn an_edit_during_a_trial_starts_at_once() {
+    let Doc { doc, slow, .. } = doc();
+    let starts = Starts::holding(slow);
+    let kept = KeptResults::default();
+    std::thread::scope(|scope| {
+        let held = [(RunOf::Trial, 0.625), (RunOf::Preview, 0.75)].map(|(of, depth)| {
+            let (doc, opts, kept) = (deep(&doc, slow, depth), &starts.opts, &kept);
+            let run =
+                scope.spawn(move || run(&doc, (kept, of), &CancelToken::new(), opts, &|_| ()));
+            starts.began.recv_timeout(LONG).unwrap();
+            run
+        });
+        let newest = whole(&deep(&doc, slow, 0.875), &kept, RunOf::Committed);
+        assert!(newest.stand(slow).is_ok());
+        assert_eq!(starts.of(slow), 2, "both still held");
+        for _ in 0..2 {
+            starts.let_go.send(()).unwrap();
+        }
+        for run in held {
+            assert!(run.join().unwrap().is_ok());
+        }
+    });
+}
+
+/// **A press while its own trial is at work waits for that one**, and starts
+/// no second.
+#[test]
+fn a_press_during_its_trial_waits_for_it() {
+    let Doc { doc, slow, .. } = doc();
+    let starts = Starts::holding(slow);
+    let kept = KeptResults::default();
+    std::thread::scope(|scope| {
+        let trial = scope.spawn(|| {
+            run(
+                &doc,
+                (&kept, RunOf::Trial),
+                &CancelToken::new(),
+                &starts.opts,
+                &|_| (),
+            )
+        });
+        starts.began.recv_timeout(LONG).unwrap();
+        let let_go = Mutex::new(Some(starts.let_go.clone()));
+        let seen = |run: &Underway<f64>| {
+            if run.owed(slow) == Some(Owed::Running)
+                && let Some(let_go) = let_go.lock().unwrap().take()
+            {
+                let_go.send(()).unwrap();
+            }
+        };
+        let press = run(
+            &doc,
+            (&kept, RunOf::Committed),
+            &CancelToken::new(),
+            &starts.opts,
+            &seen,
+        );
+        assert!(press.expect("it finishes").stand(slow).is_ok());
+        assert!(trial.join().unwrap().is_ok());
+    });
+    assert_eq!(starts.of(slow), 1);
+}
+
 /// **A run that its member budget halted is a state to go back to, and one
 /// that was canceled is not**: another run comes to its end, and then an
 /// undo. Red if a halted run is taken for a stopped one.

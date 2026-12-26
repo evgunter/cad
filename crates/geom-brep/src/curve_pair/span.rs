@@ -5,15 +5,15 @@
 //! topology attached: the part of the carrier an edge covers.
 //!
 //! **Two readings, one composition.** Whether a point is on a span is two
-//! questions, each read at the point's foot over the span
-//! ([`Span::foot`], [`geom::Curve3::foot_within`], found from the point
-//! and a seed as a step of the question, so a foot is never another
-//! point's). Whether the point lies on the carrier is the carrier's own
-//! reading ([`geom::Foot::on_carrier`]): on by the
-//! foot's gap, off only by a lower bound on the distance from the whole
-//! carrier. Where the foot sits against the span's ends is this module's
-//! reading, [`Span::place`], which asks nothing of the whole carrier.
-//! [`Span::read`] composes the two, once, and decides nothing of its
+//! questions, each read at the point's foot over the span ([`Span::foot`],
+//! [`geom::Curve3::foot_within`], found from the point and a seed as a step
+//! of the question, so a foot is never another point's). Whether the point
+//! lies on the carrier is the carrier's own reading
+//! ([`geom::Foot::on_carrier`]): on by the foot's gap, or on a line and a
+//! circle by the exact distance, off only by a lower bound on the distance
+//! from the whole carrier. Where the foot sits against the span's ends is
+//! this module's reading, [`Span::place`], which asks nothing of the whole
+//! carrier. [`Span::read`] composes the two, once, and decides nothing of its
 //! own; [`Span::contact`] is its answer as a side of a meeting (C5,
 //! `crates/geom-brep/README.md`).
 //!
@@ -1131,6 +1131,36 @@ impl<'a, T: Decide> Span<'a, T> {
             .map_err(Escalation::erased)
     }
 
+    /// **The run a search for a place on this span is held to**, `None` where
+    /// nothing holds it: the span's ends, but of an endless span, and of one
+    /// that is a whole turn ([`Self::whole_turn`]). Past either end such a span
+    /// goes on at its other, so an end stops no search: a place found past one
+    /// is a place of the span, named by [`Self::branch`] ([`Self::found_at`]).
+    ///
+    /// It says where to look and decides nothing, so it is off the record. A
+    /// turn left undecided holds the search as an end does.
+    pub(super) fn search_run(&self, band: Band) -> Option<(T, T)> {
+        let whole = self.carrier.period().is_some_and(|period| {
+            k_stats::step(
+                "a place is read wherever the search ends, and no answer rests on what held it",
+                || self.whole_turn(period, band) == Ok(true),
+                |_| true,
+            )
+        });
+        (self.ended && !whole).then_some((self.t0, self.t1))
+    }
+
+    /// **The name of `t`, where a search held to `run` ended**
+    /// ([`Self::search_run`]): `t` itself where the span's ends held it, and
+    /// on a whole turn the copy on the span ([`Self::branch`]).
+    pub(super) fn found_at(&self, t: T, run: Option<(T, T)>) -> T {
+        if self.ended && run.is_none() {
+            self.branch(t)
+        } else {
+            t
+        }
+    }
+
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
     /// carrier, `t` itself on an open one: the one naming a parameter is
     /// read against the ends on (module docs, "Two namings"). Its window is
@@ -1164,18 +1194,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **A foot's place is a choice of which points to read**, so its
     /// verdicts are off the record. The list rests on it: one left
     /// undecided, or poisoned, gives none, and hands its escalation on.
-    ///
-    /// An endless span has its middle alone, since an ended one's overlap
-    /// with it is that span.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F67): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
     )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
-        if !self.ended {
-            return ts;
-        }
         for t in feet {
             let place = k_stats::unlogged_but_escalations(
                 "F67",
@@ -1309,7 +1333,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **A parameter of this span where it comes close to `other`, and
     /// `other`'s there**, searched from `near`: the closest pair's polish
-    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// ([`super::polish`]), held to the two spans ([`Self::search_run`]). It is a place to read,
     /// never a decision: a reader that finds the span's point there on
     /// `other` holds a point of both, and one that does not has learnt
     /// nothing. So it is a selection, on the value channel, and a reader that
@@ -1326,13 +1350,17 @@ impl<'a, T: Decide> Span<'a, T> {
                 band,
             )
             .seed();
-        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-        super::tangent::closest_pair(
-            (self, other),
-            (near, from),
-            |_| true,
-            (hold(self), hold(other)),
-        )
+        let runs = (self.search_run(band), other.search_run(band));
+        let [s, t] = super::tangent::closest_pair((self, other), (near, from), |_| true, runs);
+        // Named on the value channel, where the search is.
+        let named = |span: &Span<'_, T>, t: T::Value, run: Option<(T, T)>| {
+            let middle = geom::mid_param(span.t0, span.t1).without_tangent();
+            match run {
+                None if span.ended => span.carrier.value_view().branch_near(t, middle),
+                _ => t,
+            }
+        };
+        [named(self, s, runs.0), named(other, t, runs.1)]
     }
 
     /// **The place of a point at no end by the parameter `t` of its
@@ -1836,8 +1864,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// stop's decides zero, and the box then reads the stop, where a member
     /// reads the start. No answer turns on which:
     /// - the start's undecided chord stays on the log beside the box's
-    ///   answer, so no leaf certifies on that end. Where the start's chord
-    ///   is decided, every member decides it alike;
+    ///   answer, so no leaf certifies on that end, but where a reader drops
+    ///   it because either end answers it alike (`topo`'s check 9, `window`:
+    ///   both read inside). Where the start's chord is decided, every member
+    ///   decides it alike;
     /// - a reader that holds a decided meeting's record off the log
     ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
     ///   or as its vertex. A whole turn's two ends are one vertex, and two

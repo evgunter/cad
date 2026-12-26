@@ -346,12 +346,18 @@ class ValidationFinding:
     reading one never raises `AttributeError`:
 
     - `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-      carrier outside the certifiable inventory) or `"face_pair"` (a
-      candidate contact). Two different repairs: simplify or certify
-      the carrier, versus move the geometry so the two faces separate.
-    - `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-      `"vertex"`, `"loop"`, `"half_edge"`, `"shell"`, `"solid"`);
-      `None` for a `"face_pair"`, whose two sides are faces.
+      carrier outside the certifiable inventory), `"cell_of_pair"` (one
+      carrier again, read to decide a pair) or `"face_pair"` (a
+      candidate contact). The repair is to simplify or certify the
+      carrier, or to move the geometry so the pair separates.
+    - `entity_kind` — the kind of the entity that did not read (`"face"`,
+      `"edge"`, `"vertex"`, `"loop"`, `"half_edge"`, `"shell"`,
+      `"solid"`); `None` for a `"face_pair"`.
+    - `pair_kinds` — the kinds of the two cells of the pair the census
+      was deciding, on each arm that names one it could not decide
+      (`"census_escalated"`, `"census_undecidable"`, and the
+      `"cell_of_pair"` and `"face_pair"` subjects). The two are
+      unordered.
     - `contact_kind` — which coincidence the tier-3′ census found
       (`"vertex_on_face"`, `"edge_edge_cross"`, `"edge_face_pierce"`,
       …). The branch that matters: an `edge_face_pierce` is
@@ -371,7 +377,7 @@ class ValidationFinding:
     - `ring_contact_kind` — how a ring meets its face's own outer loop,
       or another ring of that face (`"vertex_vertex"`,
       `"vertex_on_edge"`, `"vertex_on_ring_edge"`, `"edge_along_edge"`,
-      `"edge_edge_point"`, `"circle_circle"`).
+      `"edge_edge_point"`).
       The word says where the ring has to move: a shared position one
       vertex clears, a shared arc no single vertex move separates, or
       a crossing or touching point no vertex carries.
@@ -391,6 +397,8 @@ class ValidationFinding:
     def subject_kind(self) -> Optional[str]: ...
     @property
     def entity_kind(self) -> Optional[str]: ...
+    @property
+    def pair_kinds(self) -> Optional[tuple[str, str]]: ...
     @property
     def contact_kind(self) -> Optional[str]: ...
     @property
@@ -768,6 +776,29 @@ class MateError(PncadError):
 
     variant: str
     fault: MateFault
+
+class NoFinerMate(PncadError):
+    """No one mate says what two say together (`Doc.finer_mate`).
+
+    `variant` is the stable tag. A mate that refuses alone keeps the word
+    of that refusal, and `which` says which of the two it is, `held` or
+    `by`: `mate_unoriented` (a plane or an axis mate with no sense, or a
+    flag mate with one), `mate_kinds_differ`, `mate_reversed`,
+    `mate_unread` (a side that reads what the document does not hold) and
+    `mate_side_unevaluated`, with the `side` and the `error` tag of its
+    own refusal. For the two together: `one_mate_enough` (`which` holds
+    what the other asks: write it alone), `no_finer_pose` (they do not cross
+    on `side`, `error`), `mates_opposite` (write the other sense in one of
+    them), `axis_not_square` (a pivot leaves a turn that the plane mate
+    does not: write a frame through the axis and a point), `mates_misfit`
+    (no copy holds both), `one_mate_unwritten` (a `side` that no document
+    stores) and `mates_undecided` (within the tolerance).
+    An attribute is `None` where the reason has none."""
+
+    variant: str
+    which: Optional[str]
+    side: Optional[MateSide]
+    error: Optional[str]
 
 class ProductError(PncadError):
     """The whole-document gather refused. A product is the body the
@@ -1628,10 +1659,6 @@ _Pt: TypeAlias = tuple[Length, Length]
 # incoming-side set (a fused verb's incoming ends at its own anchor, so
 # `Start` is not one of them).
 _PointLeg: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt]
-# A DIRECTED-POINT tip's fused-incoming set: the self-aiming trio
-# plus `Radius` — arc extension (carrier derived from the tip's own
-# position and tangent; the incoming side's anchor is the tip).
-_LegEndIncoming: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt] | Radius
 _BulgeClose: TypeAlias = Bulge[StartToken] | Bulge[ArrivesTangentToken]
 _PointClose: TypeAlias = (
     _BulgeClose
@@ -1847,19 +1874,6 @@ class PathDirectedPoint:
     def tangent(self) -> PathDirected: ...
     def cusp(self) -> PathDirected: ...
     def turn(self, delta: Angle) -> PathDirected: ...
-    def fillet(self, radius: Length) -> PathOpen: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: Center[_Pt]) -> PathDirectedPoint: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: _ArrivalClose) -> ClosedLoop: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: Radius) -> PathRadiusArrival: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: Via[_Pt]) -> PathViaArrival: ...
-    @overload
-    def fillet_arc(
-        self, radius: Length, spec: Via[StartToken]
-    ) -> PathViaArrivalStart: ...
     @overload
     def line_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
     @overload
@@ -1880,26 +1894,26 @@ class PathDirectedPoint:
     def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
     @overload
     def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
-    def arc_fillet(self, spec: _LegEndIncoming, radius: Length) -> PathOpen: ...
+    def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Center[_Pt]
+        self, spec: _PointLeg, radius: Length, spec2: Center[_Pt]
     ) -> PathDirectedPoint: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: _ArrivalClose
+        self, spec: _PointLeg, radius: Length, spec2: _ArrivalClose
     ) -> ClosedLoop: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Radius
+        self, spec: _PointLeg, radius: Length, spec2: Radius
     ) -> PathRadiusArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Via[_Pt]
+        self, spec: _PointLeg, radius: Length, spec2: Via[_Pt]
     ) -> PathViaArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Via[StartToken]
+        self, spec: _PointLeg, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     def end(self) -> OpenPath:
         """End the path here, OPEN: the chain as it stands, its last leg
@@ -2069,11 +2083,8 @@ class Chain:
     def line_to(self, target: _ChainTarget) -> Chain:
         """A straight leg to a point `(x, y)` or to `Start`, either of
         which must lie along a director written before it; or, along a
-        director, to a `TraceTarget`."""
-
-    def continue_to(self, target: _ChainTarget) -> Chain:
-        """The straight continuation of the previous piece, to a point,
-        `Start` or a `TraceTarget`."""
+        director, to a `TraceTarget`. `tangent().line_to(target)` runs
+        straight on from the previous piece."""
 
     def arc_about(
         self, centre: tuple[_LengthArg, _LengthArg], winding: ArcSweep, target: _ChainTarget
@@ -2222,14 +2233,27 @@ class IndexedRead:
     takes one; reading a node that is not a family refuses
     `slot_var_kind` at `Doc.insert`, and an index outside the family
     refuses `member_out_of_range` at `evaluate`. The index is a
-    structural slot of the reading node (slot word `index`)."""
+    structural slot of the reading node (slot word `index`).
 
+    Fewer counts than the family has indices name a row of it, `g[i]`
+    of a grid, which a list takes as `g[i].less()`."""
+
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The row this read names, as one entry of a list, less the
+        members at `keys`, each written as the family's own key:
+        `g[1].less((1, 0))`."""
     def __repr__(self) -> str: ...
 
 class SplicedRead:
     """A family as one entry of a list: `xs.less(k)` is every member of
     the family `xs` but the one at `k`, in index order, each keeping its
-    own index and names. A grid's key is a tuple, `xs.less((i, j))`.
+    own index and names. A grid's key is a tuple, `g.less((i, j))`.
+    A shorter key is a prefix, outermost index first, and names every
+    member under it: `g.less(i)` leaves a whole row out, and
+    `g[i].less()` is one row and no other. Both follow the inner count.
+    A key of one member names no row (`g[i, j].less()` refuses
+    `spliced_member`: write `g[i, j]`), and a row left out of itself lists
+    nothing (`left_out_row`).
     Every list seat takes one, alone or beside other reads:
     `Doc.assemble([bosses.less(3), result])` shows the result in place
     of boss 3, and members a larger count adds join the list. A key
@@ -2301,6 +2325,15 @@ class LoftMatch:
     def in_order() -> LoftMatch:
         """Each vertex to the vertex of the same place in every section's
         loop, in the order drawn."""
+    @staticmethod
+    def wrap() -> LoftMatch:
+        """The points where the sections face the same way: a straight side
+        meets a parallel side or a point, and a corner fans over what faces
+        as it does. It reads no order the sections are drawn in. Every
+        outline is convex and every section parallel to the first, or the
+        loft refuses at `evaluate`. A wall that comes to a corner needs
+        v-degree 1. At v-degree 1 two holes that would meet refuse, and at
+        2 or more nothing checks that holes keep clear."""
     @staticmethod
     def struts(
         struts: Sequence[tuple[Sequence[LoftStrutEnd], StrutId | None]],
@@ -3115,7 +3148,8 @@ class RoleRead:
     """A finer pose read through a role, at a seat of a coarser kind: a
     frame's `"x"`, `"y"` or `"z"` axis, its `"origin"`, or its `"xy"`,
     `"yz"` or `"zx"` plane; a plane's `"normal"`; an axis's
-    `"direction"`. The role is part of the read, so a frame read through
+    `"direction"`; a pivot's `"axis"` or `"point"`; a flag's `"plane"` or
+    `"line"`. The role is part of the read, so a frame read through
     its z axis is still the frame's one variable. A role the pose's kind
     does not offer, or one whose projection the seat does not admit,
     refuses at the edit door; another word raises `ValueError`."""
@@ -3189,8 +3223,53 @@ class PoseDef:
         """A sphere's, a torus's or a circle's centre, a cone's apex, or
         a vertex's point."""
     @staticmethod
+    def flag(at: _BodyArg, face: str, edge: str) -> PoseDef:
+        """A flag read off a face and one of its edges: the face's plane,
+        the edge's line, and the side of it the face lies on. Two flags
+        mated put the edges on one line and lay the faces in one plane,
+        looking the same way: a flag mate has no sense, so to stack two
+        faces, flip one side,
+        `Mate(PoseDef.flag(block, bottom, low), PoseDef.flip(PoseDef.flag(plate, top, front)))`.
+        Unflipped, the block stands inside the plate. A curved
+        face, a curved edge, an edge of another face, and an edge the
+        face lies on both sides of refuse `pose_read` at `evaluate`."""
+    @staticmethod
+    def cut(pose: _PoseRead, by: _PoseRead) -> PoseDef:
+        """A pose cut by one that crosses it: `pose` held whole, and `by`
+        read only for what `pose` leaves open.
+
+        - A plane cut by a plane is a flag: the line the two cross in, and
+          the side of it behind `by`, where the material of a face read as
+          `by` is. The two faces need share no edge. Its `"line"` is the
+          axis the two planes meet in,
+          `RoleRead(PoseDef.cut(a, b), "line")`.
+        - A plane cut by an axis, or an axis cut by a plane, is a pivot on
+          the first, at the point where they cross.
+        - A flag cut by a plane is a frame: its origin where the flag's
+          line crosses the plane, `z` the flag's normal and `x` along its
+          line.
+
+        So three faces place a block in a corner, with no value left:
+        `cut(cut(bottom, side), front)` mated to the same of the plate's,
+        its first plane flipped inside, `cut(cut(flip(top), side), front)`,
+        for the two that face each other. A flip of the whole frame is
+        another turn, about its x, and stands the block across the line.
+
+        Any other pair refuses `pose_shape` at the edit, and two that do
+        not cross refuse `pose_degenerate` at `evaluate`."""
+    @staticmethod
+    def pivot(at: _BodyArg, name: str) -> PoseDef:
+        """A pivot, an axis with a point on it: a circular edge's axis
+        and centre, a cone's axis and apex, or a torus's axis and centre.
+        Any other carrier refuses `pose_read` at `evaluate`."""
+    @staticmethod
+    def pivot_at(at: _BodyArg, face: str, vertex: str) -> PoseDef:
+        """A pivot read off a flat face and one of its vertices: the axis
+        through the vertex along the face's outward normal. A curved face
+        and a vertex of another face refuse `pose_read` at `evaluate`."""
+    @staticmethod
     def slide(pose: _PoseRead, along: _PoseRead, by: _LengthArg) -> PoseDef:
-        """A point, an axis, a plane or a frame slid along a direction,
+        """Any pose but a direction slid along a direction,
         or an axis read for its direction, by `by`: its kind kept. A
         standoff is a plane slid along its own normal,
         `PoseDef.slide(p, RoleRead(p, "normal"), by)`."""
@@ -3210,18 +3289,15 @@ class PoseDef:
         point on the axis, `z` the axis, `x` towards the point. A point
         on the axis refuses `pose_degenerate` at `evaluate`."""
     @staticmethod
-    def meet(a: _PoseRead, b: _PoseRead) -> PoseDef:
-        """The axis two planes meet in. Parallel planes refuse
-        `pose_degenerate` at `evaluate`."""
-    @staticmethod
     def flip(pose: _PoseRead) -> PoseDef:
-        """The opposite sense of a direction, an axis, a plane or a
-        frame. A flip of a flip is the pose it flips: the edit door
-        normalises it, and a point, which has no sense, refuses. A plane,
-        axis or direction mate holds its own sense (`MateSense`), so a
-        flip on such a mate's side, or a frame's flip read through a
-        plane or axis it reverses, refuses `mate_reversed`; a frame
-        turned over is a flip on a frame mate's side."""
+        """The opposite sense of any pose but a point (a flag keeps the
+        side its face lies on). A flip of a flip is the pose it flips:
+        the edit door normalises it, and a point, which has no sense,
+        refuses. A plane, axis, pivot or direction mate holds its own
+        sense (`MateSense`), so a flip on such a mate's side, or a
+        frame's flip read through a plane or axis it reverses, refuses
+        `mate_reversed`; a flag or a frame turned over is a flip on its
+        mate's side."""
 
 class Formula:
     """A dimension-checked expression — the recipe's arithmetic, as a
@@ -3402,10 +3478,11 @@ class Var:
     def kind(self) -> str | None:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
-        pose's ("point", "direction", "axis", "plane", "frame"), a
-        profile's line ("axis_line"), a shape's ("body", "bodies",
-        "profile", "path"), or a space's ("space"). None for a handle
-        read where the document held no such variable."""
+        pose's ("point", "direction", "axis", "plane", "pivot",
+        "flag", "frame"), a profile's line ("axis_line"), a shape's
+        ("body", "bodies", "profile", "path"), or a space's ("space").
+        None for a handle read where the document held no such
+        variable."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
     def __getitem__(self, index: _CountArg | tuple[_CountArg, ...]) -> IndexedRead:
@@ -4815,6 +4892,22 @@ class Doc:
         (`constraint_on_non_placement`) for a node that holds no bundle,
         and (`unknown_node`) for one this document does not hold."""
 
+    def finer_mate(
+        self, held: Mate, by: Mate, *, resolver: Optional[Workspace] = None
+    ) -> Mate | None:
+        """The one mate that says what `held` and `by` say together, or
+        `None` where their kinds make none in this order: a flag mate for
+        two plane mates, a pivot mate for a plane and an axis mate, a
+        frame mate for a flag and a plane mate or an axis and a point
+        mate. `held` is held whole, and `by` places only what `held`
+        leaves open. A pivot mate keeps `held`'s sense; in a flag or a
+        frame mate, a `to` pose is flipped where its mate is opposed.
+        Three plane mates are one frame mate, asked twice.
+
+        It evaluates the document and writes the mate only where every
+        place it leaves the copy holds both. `resolver=` reads an
+        instance's part. Raises NoFinerMate."""
+
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
         constraint's address: the gesture over `DocEdit.add_constraint`,
@@ -5771,8 +5864,9 @@ class SegTag:
     LoftSeam: Final[SegTag]
     LoftSectionEdge: Final[SegTag]
     LoftSectionVertex: Final[SegTag]
-    PastStrut: Final[SegTag]
     AtStrut: Final[SegTag]
+    Between: Final[SegTag]
+    AtFacing: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
     Leg: Final[SegTag]
@@ -5815,15 +5909,17 @@ class SegTag:
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
+    Copy: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
 
-    `Shared` groups `OutputBody` and `From`, an entity carried in
-    through a read: a union's, intersect's or subtract's operand
-    entities, a blend's surviving supports, a shell's outer walls. The
-    tag names the shape, and which op carried it is the minting node's
-    business. `Shell` groups the hollowing verb's cavity twins and rims
+    `Shared` groups `OutputBody`; `From`, an entity carried in through
+    a read (a union's or intersect's operand entities, a subtract's
+    tools'); `ConventionalVertex`; and `Copy`, a placed part's entity.
+    What a subtract, a blend or a shell keeps of its body has the name
+    that it had there. The tag names the shape, and which op carried it
+    is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
     (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
     """
 
@@ -6061,15 +6157,15 @@ def meridian_vertex(end: MeridianEnd, node: NodeId, piece: Piece) -> str:
     vertex (`MeridianEnd.Seam`) on a full one. A vertex."""
 
 def carried(node: NodeId, read: Var, inner: str) -> str:
-    """The name a survivor of `node` takes: the name `inner` it had in
-    the table of `read` — the target read `node` takes its body in
-    through, `Doc.output(target, 0)` — wrapped: the single-operand
-    pass-through a blend's shrunk support or a shell's outer wall wears
-    one op later.
+    """The name an entity takes at `node`, an operation that gathers
+    bodies (a union, an intersection, an assemble, or a cut for its
+    tools): the name `inner` it had in the table of `read`, the read that
+    `node` takes its body in through, wrapped. What a cut, a blend or a
+    shell keeps of the body it changes keeps its name, unwrapped.
 
-    `inner` is a name text like any other, and the kind is its own: a
-    survivor is the same entity carried through one op, so the wrapper
-    renames it without re-kinding it. Text that is not a name at all
+    `inner` is a name text like any other, and the kind is its own: it
+    is the same entity, so the wrapper renames it without re-kinding
+    it. Text that is not a name at all
     raises `ValueError`."""
 
 # --- values -----------------------------------------------------------
@@ -7437,15 +7533,15 @@ class Mate:
     mate holds no number: what it leaves free is set by a `MateValue`,
     and a standoff is a slide of the target plane along its own normal.
 
-    `sense=` is the contact's `MateSense`, held by a plane, an axis or a
-    direction mate and by no other: `MateSense.Opposed` for two faces
+    `sense=` is the contact's `MateSense`, held by a plane, an axis, a
+    pivot or a direction mate and by no other: `MateSense.Opposed` for two faces
     resting against each other, `MateSense.Same` for two laid flush, or two
-    axes or directions running one way. It has no default: a plane, axis
-    or direction mate written without one, or a point or frame mate
-    written with one, refuses `mate_unoriented`. A frame turned over is a
-    flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
-    its plane, axis or direction reversed by an odd count of flips refuses
-    `mate_reversed`, naming the sense to write: the mate holds the sense.
+    axes or directions running one way. It has no default: a plane, axis,
+    pivot or direction mate written without one, or a point, flag or
+    frame mate written with one, refuses `mate_unoriented`. A flag or a
+    frame turned over is a flip (`PoseDef.flip`) on its side. A side of a sensed mate that reads
+    its plane, axis, pivot or direction reversed by an odd count of flips
+    refuses `mate_reversed`, naming the sense to write: the mate holds the sense.
 
     `orient=` is the mate's `Orientation`: where the copy's axes lie
     along the target space's, held beside the sense, so written only
@@ -7488,8 +7584,8 @@ class Mate:
         orientation, each unwritten or written alike."""
 
 class MateSense:
-    """A mate's sense: `Same`, the copy's plane, axis or direction the
-    target's way, or `Opposed`, against it — two faces resting on each
+    """A mate's sense: `Same`, the copy's plane, axis, pivot or direction
+    the target's way, or `Opposed`, against it — two faces resting on each
     other are a plane mate `Opposed`."""
 
     Same: Final[MateSense]
@@ -7523,7 +7619,7 @@ class Orientation:
 class Coord:
     """Which freedom a value sets: `Coord.slide("x")`, `"y"` or `"z"`,
     a slide along the chart's axis; `Coord.slide()`, along the mated
-    direction itself; `Coord.slide_along(read)`, along a direction read
+    direction itself or a flag's line; `Coord.slide_along(read)`, along a direction read
     off a body in the target space; `Coord.spin()`, the spin about the
     target's own direction beside a mate fixing one; or `Coord.spin("x")`,
     `"y"` or `"z"` or `Coord.spin_about(read)`, a link of a chain of
@@ -7540,14 +7636,17 @@ class Coord:
     mated direction lies on one of its axes, the slide the least turn
     carries onto the mated direction is the one a plane fixes and an
     axis leaves. A point mate leaves its rotation, a chain of spins
-    about the target space's axes through the mated point; a frame mate
-    nothing. A bundle with no mate leaves the three slides and a chain
+    about the target space's axes through the mated point; a pivot mate
+    the spin about its axis, `Coord.spin()`; a flag mate one slide along
+    its line, `Coord.slide()`, positive the way the target's own line
+    runs, with the face on its left as seen from outside, whichever side
+    is flipped; a frame mate nothing. A bundle with no mate leaves the three slides and a chain
     of spins about the target space's axes, in the order written."""
 
     @staticmethod
     def slide(axis: Optional[Literal["x", "y", "z"]] = None) -> Coord:
-        """Along the mated direction with no `axis`, along the chart's
-        `axis` with one. Raises ValueError for any other axis word."""
+        """Along the mated direction, or a flag mate's line, with no
+        `axis`; along the chart's `axis` with one. Raises ValueError for any other axis word."""
     @staticmethod
     def slide_along(along: _PoseRead) -> Coord:
         """Along a `Direction`, or an `Axis` for its direction, read off
@@ -7705,7 +7804,9 @@ class MateFault:
     A bundle's two faults name the placement and its constraints:
     `mate_overconstrained` carries `placement`, `constraints` (each an
     equation of which the rest of the bundle already fixes) and `free`
-    (how many of the copy's six freedoms the bundle leaves);
+    (how many of the copy's six freedoms the bundle leaves), and, where
+    one mate says what those constraints say together, its `finer_kind`
+    and the `finer_order` they are taken in (`Doc.finer_mate` writes it);
     `mate_unpinned` carries `placement` and `free`.
     `mate_not_on_the_copy` names the `mate` whose
     `on` does not read its copy; `mate_kinds_differ` the `mate` and its
@@ -7713,13 +7814,15 @@ class MateFault:
     `side` and the pose's own `error`. `mate_no_chart` names the value
     as `value_ref`, and `why` (`slide_turns_a_ball`,
     `slides_do_not_span` where the written slides do not span what the
-    mate leaves, or `read_slides_do_not_span` where slides along a
-    direction read off a body do not). `mate_backwards` names the `mate`, the orientation it
+    mate leaves, `read_slides_do_not_span` where slides along a
+    direction read off a body do not, or `no_carried_axis` for
+    `Coord.slide("x")` beside a flag mate, which leaves
+    `Coord.slide()`). `mate_backwards` names the `mate`, the orientation it
     was written with (`orient`) and the one to `write`; `mate_unoriented`
-    the `mate` and its `on_kind`, a plane, axis or direction mate written
-    without a sense or a point or frame mate written with one;
-    `mate_reversed` the `mate`, the `side` reading its plane, axis or
-    direction reversed by an odd count of flips, and the `sense` to
+    the `mate` and its `on_kind`, a plane, axis, pivot or direction mate
+    written without a sense or a point, flag or frame mate written with one;
+    `mate_reversed` the `mate`, the `side` reading its plane, axis, pivot
+    or direction reversed by an odd count of flips, and the `sense` to
     write."""
 
     @property
@@ -7749,6 +7852,16 @@ class MateFault:
         bundle leaves (`mate_overconstrained`)."""
 
     @property
+    def finer_kind(self) -> Optional[str]:
+        """The kind of the one mate that says what `constraints` say
+        together, where their poses cross: `"flag"` for two planes."""
+
+    @property
+    def finer_order(self) -> Optional[list[MateRef]]:
+        """The mates that one says, the one held whole first and each
+        after it read for what those before leave open."""
+
+    @property
     def on_kind(self) -> Optional[str]: ...
     @property
     def to_kind(self) -> Optional[str]: ...
@@ -7757,7 +7870,14 @@ class MateFault:
     @property
     def why(
         self,
-    ) -> Optional[Literal["slide_turns_a_ball", "slides_do_not_span", "read_slides_do_not_span"]]: ...
+    ) -> Optional[
+        Literal[
+            "slide_turns_a_ball",
+            "slides_do_not_span",
+            "read_slides_do_not_span",
+            "no_carried_axis",
+        ]
+    ]: ...
     @property
     def slides(self) -> Optional[list[str]]:
         """The slides to write, by their axes' words, where the slides

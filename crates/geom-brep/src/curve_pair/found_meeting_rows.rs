@@ -486,7 +486,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     floor: k(f64::NEG_INFINITY),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
-                    strays: Boxed::from_f64(f64::INFINITY),
+                    members: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -543,7 +543,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     floor: k(floor),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
-                    strays: Boxed::from_f64(f64::INFINITY),
+                    members: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -1455,10 +1455,9 @@ fn a_ring_is_open_where_a_members_pair_may_leave_it() {
 /// **A span centred in another of its curve is read over a box on its slide
 /// as at the nominal**: a line's and a circle's, in both orders, with the
 /// `f64` reading's decisions in its order and none left open. The two spans'
-/// middles are one point at the nominal alone. The circle's is red where a
-/// second witness is read once one has found the run: whether the middles are
-/// one point is then asked, and is open over the box. A line's pose reads the
-/// run by its length ([`Pose::Run`]) and asks no witness.
+/// middles are one point at the nominal alone, and a run read by its length
+/// asks nothing of either. Red where a run is shown by a span's middle and
+/// both are read.
 #[test]
 fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
     type Record = Vec<(geom_core::Predicate, geom_core::Sign)>;
@@ -1493,26 +1492,52 @@ fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
     }
 }
 
-/// **A run is found by one witness, whatever an earlier one reads.** An arc
-/// that starts at the other's middle at the nominal, boxed: the first
-/// witness, that middle, is on it at some members and off it at others, and
-/// a later one lies inside both at every member. The pair is a run, and the
-/// first one's reading stays on the log, so that a driven leaf is split: a
-/// member that decides it stops there. Red where it refuses the pair, and
-/// where its reading is dropped.
+/// **A member's pair can leave the ring where the box's holds both its
+/// points** (`Seat`): a line that ends on a flat ellipse
+/// and leans on it by 2.4e-3, slid across by a twelfth of the zero. The box's own
+/// pair is a gap of less than that from the meeting at the end, and the members
+/// of its lower part refuse. Red where a box's pair is not charged for how far a
+/// member's can lie.
 #[test]
-fn an_undecided_witness_refuses_no_run_that_another_finds() {
-    let k = Boxed::from_f64;
-    over_a_box(0.5, 1e-6, |s| {
-        let c = circle(k(0.0), k(0.0), k(1.0));
-        let a = Span::new(&c, (k(0.0), k(1.0)));
-        let b = Span::new(&c, (s, k(0.9)));
+fn a_box_is_open_where_its_own_pair_is_in_the_ring_and_a_members_is_not() {
+    fn read<T: StoresFoot>(p: T, flip: bool) -> (Option<usize>, usize) {
+        let k = T::from_f64;
+        let (major, minor) = (
+            0.048964186422999406,
+            0.048964186422999406 * 0.003033330841413024,
+        );
+        let (foot, turn, tilt) = (
+            1.9886839961525633_f64,
+            -0.0024354207688456427_f64,
+            0.0006925895101925965_f64,
+        );
+        let round = ellipse(major, minor);
+        let (tx, ty) = (-0.9999990928986955, -0.0013469230810255629);
+        let ((s, c), (up, flat)) = (turn.sin_cos(), tilt.sin_cos());
+        let lean = Vec3::new((tx * c - ty * s) * flat, (tx * s + ty * c) * flat, up);
+        let at = Point3::new(k(major * foot.cos()), k(minor * foot.sin()) + p, k(0.0));
+        let own = Curve3::line(
+            at,
+            UnitVec3::squared(Vec3::new(k(lean.x), k(lean.y), k(lean.z))),
+        );
+        let round = Span::new(&round, (k(1.0946250749269288), k(3.0485954451665656)));
+        let own = Span::new(&own, (k(-6.47658845371482e-10), k(0.0388670688213117)));
         let bracket = Bracket::open();
-        let met = meet(&a, &b, band());
-        let left = bracket.finish().escalations.len();
-        assert!(met.as_ref().is_ok_and(Meetings::shares_a_run), "{met:?}");
-        assert!(left > 0, "the first is on the log");
-    });
+        let met = if flip {
+            meet(&own, &round, band())
+        } else {
+            meet(&round, &own, band())
+        };
+        let met = met.ok().map(|m| m.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+    let half = 0.08 * Z;
+    for flip in [false, true] {
+        assert_eq!(read(-half, flip).0, None, "the lower members refuse");
+        assert_eq!(read(half, flip).0, Some(1), "the upper ones answer");
+        let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
+        assert!(met.is_none() || open > 0, "flip {flip}: {met:?} in silence");
+    }
 }
 
 /// **Which scalars hold one member** ([`super::one_member`]).
@@ -1523,4 +1548,30 @@ fn a_box_is_not_one_member_at_any_scalar_that_holds_one() {
     assert!(one_member::<geom_core::Sym<f64>>());
     assert!(!one_member::<geom_core::Interval>() && !one_member::<Boxed>());
     assert!(!one_member::<geom_core::Dual<geom_core::Interval>>());
+}
+
+/// **A box says open what its own pair's place answers and a member's may not**
+/// ([`super::first_unanswered`]): a refusal on a meter, which leaves no reading
+/// of its own on the log, held at a pair in a found meeting's ring. Where a
+/// member's pair can lie a metre off, something is left open. Red where a held
+/// refusal is asked about the box's own pair alone.
+#[test]
+fn a_held_refusal_is_said_open_where_a_members_pair_may_leave_the_ring() {
+    let open = |members: f64| {
+        over_a_box(0.0, 1e-3, |_| {
+            let points = found_at_the_origin().points;
+            let seat = super::Seat {
+                point: Point3::origin(),
+                pair: Some((Point3::origin(), Boxed::from_f64(members))),
+            };
+            let meter = super::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                row: super::MeetRead::Window.erased(),
+            });
+            let bracket = Bracket::open();
+            let fault = super::first_unanswered(&[(seat, meter)], &points, band());
+            assert!(fault.is_none(), "the box's own pair is there: {fault:?}");
+            bracket.finish().escalations.len()
+        })
+    };
+    assert_eq!([open(0.0), open(1.0)], [0, 1]);
 }

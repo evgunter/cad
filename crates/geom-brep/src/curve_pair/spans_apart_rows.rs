@@ -23,11 +23,12 @@ use geom_core::test_support::RawEnds;
 use geom_core::{Interval, Point3, Predicate, Real, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
+use super::either_way_rows::by_the_picks_way;
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
 use super::pose::{
     EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
 };
-use super::{MeetFault, Meetings, Span, meet, meet_by_route};
+use super::{MeetFault, Meetings, Span, meet};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
 
@@ -329,7 +330,7 @@ pub(super) fn left_by_the_stage(
 
 /// **The stage's record is its one answer**: silent, it leaves nothing on
 /// the log, an ellipse's foot reading included; answering, one definite
-/// `SpanClear`. In [`meet`] the one-curve reading it is asked after is on
+/// `SpanClear`. In the pose the one-curve reading it is asked after is on
 /// the log once where it is the answer, and not at all where the stage
 /// answers in its place.
 #[test]
@@ -358,7 +359,7 @@ fn the_stage_leaves_its_answer_on_the_log_and_nothing_else() {
     let near = circle([IN_GAP, 0.0, 0.0], UP, 1.0);
     for (other, one_curve, apart) in [(&unit, 1, 0), (&near, 0, 1)] {
         let bracket = Bracket::open();
-        meet_by_route(
+        by_the_picks_way(
             &Span::new(&unit, (0.0, 1.0)),
             &Span::new(other, (3.0, 4.0)),
             band(),

@@ -328,8 +328,8 @@ mod driven {
     }
 
     /// **A changed verb keeps what was typed**: a circle's radius as its
-    /// split circle's, and a side's end as the end of the straight that
-    /// runs on.
+    /// split circle's, and a side's end as the end of the arc that takes
+    /// its place.
     ///
     /// Red where the new step is placed as if its row were empty.
     #[test]
@@ -357,8 +357,8 @@ mod driven {
         typed(&mut d, "4 mm");
         typed(&mut d, "15 mm");
         d.click("line to", 1).expect("the second leg's verb");
-        click(&mut d, "continue straight to");
-        assert_eq!(count(&d, "continue straight to"), 1, "{}", d.dump());
+        click(&mut d, "arc onto");
+        assert_eq!(count(&d, "arc onto"), 1, "{}", d.dump());
         for number in ["4 mm", "15 mm"] {
             assert_eq!(count(&d, number), 1, "{number}: {}", d.dump());
         }

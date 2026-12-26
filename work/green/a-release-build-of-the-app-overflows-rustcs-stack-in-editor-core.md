@@ -53,6 +53,10 @@ stack it runs until memory is gone, so no stack size helps.
   `8bc90969e` has none of it.
 - **It depends on the features.** `cargo build --release -p editor-core
   -p topo` with their `test-support` features finished at `8bc90969e`.
+- A later merge of main has it too: `9b12e7e935`, merged into
+  `ux/as-it-settles-picture` at `33805352a4`, dies there with
+  `cargo test --release -p viewer --features app --lib --no-run` at
+  `RUST_MIN_STACK=8388608`.
 - A larger stack is no way round it: it overflows at `RUST_MIN_STACK=67108864`
   too. `--config 'profile.release.package.editor-core.opt-level=1'` is one,
   and gives an app that runs.

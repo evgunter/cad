@@ -481,9 +481,9 @@ fn focal_residual<T: Decide>(
     let e_reach = (t_m - image.t0).abs() + h;
     let mut slack = (image.sense - s).abs() * (e_reach + T::pi()) * arm;
     let mapped = match *surface {
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = Trig::free(image.second.coefficients(), t_m);
             Trig3::constant(apex - origin)
                 .times(&q2)
@@ -614,9 +614,9 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = free(&v)?;
             Trig3::constant(apex - geom_core::Point3::origin())
                 .plus(&Trig3::along(&slant.scaled(cos_a), axis))
@@ -660,9 +660,9 @@ pub(super) fn verdict<T: Decide>(
     band: Band,
     miss: impl Fn(T) -> T,
 ) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
-    // A sum of the residual's coefficients, each at `T`: no `f64` bound is
-    // in it.
-    let bound = geom_core::Held::read(bound);
+    // Formed at `T`, and a bound all the same: the sum of the coefficients'
+    // sizes, which the residual need not reach.
+    let bound = geom_core::Held::bound_read(bound);
     let measured = || largest_on_a_grid(frequency, span, miss);
     match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
         Ok(Ok(passed)) => Ok(passed),

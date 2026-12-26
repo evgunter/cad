@@ -2307,20 +2307,18 @@ fn piece_sector<T: Decide>(
 /// ([`piece_sector`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: the quarter that a piece is centred on, decided afterwards as its sector (ledger row F89)"
 )]
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let reading = image.positivity();
     let read = move |x: T| {
-        geom_core::k_stats::detached(|| {
-            reading.positive(ProjectedRead::Sector, Held::read(x), band)
-        })
-        .0
-        .unwrap_or(false)
+        geom_core::k_stats::sealed(|| reading.positive(ProjectedRead::Sector, Held::read(x), band))
+            .dropped_under("F89")
+            .unwrap_or(false)
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
-            .0
+        geom_core::k_stats::sealed(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
+            .dropped_under("F89")
             .unwrap_or(false)
     };
     for m in 0..4 {
@@ -2407,8 +2405,8 @@ pub(crate) fn chart_at<T: Decide>(
                 major: major_radius,
             }
         }
-        Surface::Cone { half_angle, .. } => {
-            let (sin, cos) = half_angle.sin_cos();
+        Surface::Cone { slope, .. } => {
+            let (sin, cos) = slope.sin_cos();
             let nappe = nappe_of(mid(), band)?;
             ProjectedChart::Cone { sin, cos, nappe }
         }
@@ -2509,8 +2507,8 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
                 radius: radius.get(),
             }))
         }
-        (Curve3::Line(_), &Surface::Cone { half_angle, .. }) => {
-            let (sin, cos) = half_angle.sin_cos();
+        (Curve3::Line(_), &Surface::Cone { slope, .. }) => {
+            let (sin, cos) = slope.sin_cos();
             Some(Lane::Line(LineChart::Cone { sin, cos }))
         }
         _ => None,
@@ -2778,15 +2776,15 @@ enum Refine {
 /// as inside.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: a piece that is not proved outside the edge is read as inside it (ledger row F89)"
 )]
 fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool {
     let Some((t0, t1)) = edge else {
         return false;
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
-            .0
+        geom_core::k_stats::sealed(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
+            .dropped_under("F89")
             .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
@@ -3644,10 +3642,10 @@ impl<S: Real> Meters<S> {
     }
 
     /// The conversion for `twin`, its scalars crossed into `S` by
-    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The cone's half-angle is crossed
-    /// before its sine and cosine are taken, so at an enclosure `S` they
-    /// enclose the stored angle's, never a lane scalar's rounding of
-    /// them.
+    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The
+    /// cone's slope is crossed before its sine and cosine are taken, so at an
+    /// enclosure `S` they enclose the stored slope's, never a lane scalar's
+    /// rounding of them.
     pub(crate) fn of<U: Real>(
         twin: &Surface<U>,
         locus: Locus,
@@ -3661,8 +3659,8 @@ impl<S: Real> Meters<S> {
             Surface::Sphere { radius, .. } => Self::Sphere {
                 radius: cross(radius.get()),
             },
-            Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), cross);
+            Surface::Cone { slope, .. } => {
+                let (sin, cos) = crate::implicit::cone_sin_cos(slope, cross);
                 Self::Cone { sin, cos, locus }
             }
             Surface::Torus { ring, .. } => {
@@ -4572,7 +4570,7 @@ pub(crate) fn line_off_cone_form<T: Real>(q0: Vec3<T>, q1: Vec3<T>, sin: T, cos:
 /// the piece the floor is read at.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: which piece a refusal names, the floor itself taken over all of them (ledger row F89)"
 )]
 fn met_floors<T: Decide>(
     image: &ProjectedImage<T>,
@@ -4596,10 +4594,10 @@ fn met_floors<T: Decide>(
         floors = Some(match floors {
             None => (rho, b.z, k),
             Some((r, (lo, hi), at)) => {
-                let lower = geom_core::k_stats::detached(|| {
+                let lower = geom_core::k_stats::sealed(|| {
                     positive_as(ProjectedRead::FloorPick, Margin::of(r - rho), band)
                 })
-                .0
+                .dropped_under("F89")
                 .unwrap_or(false);
                 (
                     r.min(rho),
@@ -4666,7 +4664,7 @@ fn closed_form_meters<T: Decide>(
 /// image's), and so is a lever not shown positive on a part.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+    reason = "reader door, dropped: whether a part is halved again, its lever bounded either way (ledger row F89)"
 )]
 fn line_off_cone_sup<T: Decide>(
     meters: Meters<T>,
@@ -4700,7 +4698,7 @@ fn line_off_cone_sup<T: Decide>(
     // reads as spread (a halving only tightens the conversion).
     let spread = |(rho, axial): (T, T), ceiling: T| {
         let floor = rho * cos + axial * sin;
-        geom_core::k_stats::detached(|| {
+        geom_core::k_stats::sealed(|| {
             Ok::<bool, Indeterminate>(
                 !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band)
                     .map_err(Escalation::erased)?
@@ -4712,7 +4710,7 @@ fn line_off_cone_sup<T: Decide>(
                     .map_err(Escalation::erased)?,
             )
         })
-        .0
+        .dropped_under("F89")
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
@@ -5026,8 +5024,8 @@ pub(super) fn projected_envelope<T: Decide>(
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
         Surface::Cone { .. } if apex_ratio.is_some() => zero,
-        Surface::Cone { half_angle, .. } => {
-            one + (Held::read(boxed.v_reach()) + d) * Held::read(half_angle.sin().abs())
+        Surface::Cone { slope, .. } => {
+            one + (Held::read(boxed.v_reach()) + d) * Held::read(slope.sin().abs())
                 / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
@@ -5089,7 +5087,7 @@ pub(super) fn projected_envelope<T: Decide>(
     } else {
         (T::zero(), T::one())
     };
-    terms.add(
+    terms.add_bound(
         EnvelopeTerm::FidelityU,
         u_arm.to_meters(off_period(image.u_off, shift, period_u)),
     );
@@ -5098,13 +5096,13 @@ pub(super) fn projected_envelope<T: Decide>(
         Some(period) => off_period(image.v_off, shift, period),
         None => image.v_off.abs(),
     };
-    terms.add(
+    terms.add_bound(
         EnvelopeTerm::FidelityV,
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
     match (image.chart, surface) {
-        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { half_angle, .. }) => {
-            let (s, c) = half_angle.sin_cos();
+        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { slope, .. }) => {
+            let (s, c) = slope.sin_cos();
             // The slant direction's radial and axial components moved.
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]
@@ -5188,8 +5186,8 @@ pub(super) fn check_4_terms<T: Decide>(
     let (mut terms, name) =
         projected_envelope(image, t0, t1, boxed, carrier, surface, band, lane, parts)?;
     let (fu, fv) = super::placement_terms(pcurve, name, (t0, t1), carrier, surface, band)?;
-    terms.add(EnvelopeTerm::FidelityU, fu);
-    terms.add(EnvelopeTerm::FidelityV, fv);
+    terms.add_bound(EnvelopeTerm::FidelityU, fu);
+    terms.add_bound(EnvelopeTerm::FidelityV, fv);
     terms.2 = (fu, fv);
     Ok(terms)
 }
@@ -5389,7 +5387,7 @@ pub(super) fn run_projected_checks<T: Decide>(
     // A curved chart's net, with a fitted door to read it through, is
     // read first with each knot span in the parts its own turn needs
     // (`Parts::ByTurn`), its decisions set aside: the k_stats channels
-    // (`k_stats::detached`) and the `Sym` decision logs (`sym::aside`).
+    // (`k_stats::sealed`) and the `Sym` decision logs (`sym::aside`).
     // Each part's hull bounds `|f|` over the part at any count, so a
     // first reading whose envelope passes is the check's, and its
     // decisions are kept. Anything else (a refusal, an escalation, a
@@ -5399,26 +5397,25 @@ pub(super) fn run_projected_checks<T: Decide>(
     // rests on.
     let first = (matches!(image.carrier, FramedCarrier::Net(_)) && curved && lane.is_some())
         .then(|| {
-            geom_core::sym::aside(|| {
-                geom_core::k_stats::detached(|| envelope(super::Parts::ByTurn))
-            })
+            geom_core::sym::aside(|| geom_core::k_stats::sealed(|| envelope(super::Parts::ByTurn)))
         })
-        .and_then(|((read, recording), sym)| {
-            let kept = read.is_ok();
+        .and_then(|(read, sym)| {
+            let kept = read.look().is_ok();
             #[cfg(test)]
             let kept = super::mutants::first_reading_kept(kept).unwrap_or(kept);
             if kept {
-                geom_core::k_stats::splice(recording);
+                let read = read.splice();
                 #[cfg(test)]
                 if super::mutants::first_reading_sym_discarded_on_pass() {
                     sym.discard();
                     return read.ok();
                 }
                 sym.keep();
+                read.ok()
             } else {
                 sym.discard();
+                read.dropped_under("F89").ok()
             }
-            read.ok()
         });
     let envelope = match first {
         Some(read) => read,

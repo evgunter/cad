@@ -173,7 +173,7 @@ parents. This is why:
 - **A row names member cells.** One the fold minted is spelled as the
   member cells it is made of, so one fact has one spelling. Its relation
   is `Meet`, the carriers sharing a point; `OnCarrier` stays only for
-  one member vertex on one member cell.
+  one member's own vertex or edge on one member cell.
 - **A step builds the same body and rows from a verdict it is handed as
   from one it decides.**
 

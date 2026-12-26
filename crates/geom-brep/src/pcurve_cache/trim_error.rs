@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use geom::{Curve3, Surface};
-use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Reads;
 use geom_core::{Band, CertifiedBounds, CertifiedEnclosure};
 
@@ -62,7 +61,10 @@ impl<T: CertifiedBounds> PcurveCache<T> {
                     axis: line.axis,
                     value,
                 };
-                certified_hi(iso_envelope(chart, (line, at0, rate), span, &carrier, band).ok()?)
+                iso_envelope(chart, (line, at0, rate), span, &carrier, band)
+                    .ok()?
+                    .ends()?
+                    .hi()
             }
             Pcurve::IsoArc {
                 line,
@@ -80,10 +82,10 @@ impl<T: CertifiedBounds> PcurveCache<T> {
                 let arc = (*t0, *angle).read_brackets();
                 let ends = ends.to_vec().read_brackets();
                 let slack = iso_arc_span_slack(span, arc, &carrier, band).ok()?;
-                certified_hi(
-                    iso_arc_envelope(placed, arc, (breaks, &ends), circle, chart, slack, band)
-                        .ok()?,
-                )
+                iso_arc_envelope(placed, arc, (breaks, &ends), circle, chart, slack, band)
+                    .ok()?
+                    .ends()?
+                    .hi()
             }
             Pcurve::Harmonic { .. }
             | Pcurve::FocalSection(_)

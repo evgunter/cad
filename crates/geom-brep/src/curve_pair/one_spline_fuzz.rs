@@ -544,3 +544,20 @@ fn two_spans_of_one_net_are_read_alike_over_enclosures() {
         fuzz::replay()
     );
 }
+
+/// **Pieces cut finer are shown what whole ones are not** (`walk::strayed`): one
+/// draw of the row above, two spans of one net that abut, their copies half the
+/// zero apart. Over enclosures its polished pair stands for its pieces by no
+/// proof at the size the walk first stops at. Red where the pair of spans refuses
+/// there, which this row's kind may not.
+#[test]
+fn two_abutting_spans_are_read_at_pieces_under_the_first_stop() {
+    let mut rng = fuzz::pinned("one_spline_abutting", 0xbf9b_8161_4888_29a8);
+    for draw in 0..6 {
+        let pair = Pair::draw(&mut rng, draw);
+        let said = pair.read(draw.is_multiple_of(3), |t: Interval| {
+            0.5 * (t.lo() + t.hi())
+        });
+        pair.check(&said, "at Interval");
+    }
+}

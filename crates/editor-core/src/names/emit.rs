@@ -22,7 +22,7 @@ use topo::{
 };
 
 use super::role::{EntityKind, StableName};
-use super::table::{EntityKey, EntityRef, NameTable, SeatingRefusal};
+use super::table::{EntityKey, EntityRef, Fate, NameTable, SeatingRefusal};
 use crate::node::RecipeNodeId;
 
 /// Typed failure of name emission (spec D4's loud assertions, as
@@ -454,6 +454,11 @@ const EMISSION_FRAMING: &str =
 const UNRULED_FRAMING: &str =
     "no naming rule covers this construction; the recipe and its result are sound";
 
+/// The way round a cut that keeps a point or an edge where its tool's own
+/// parts meet ([`SeamVertexShape::FusedToolPoint`],
+/// [`SeamSidesShape::FusedToolEdge`]): a union names it.
+const FUSED_TOOL_LEVER: &str = "unite the tool's parts first, and cut with the union";
+
 /// **The one sentence every precision-limit refusal opens with**: the
 /// result may be sound, and the band the tolerance gives could not
 /// decide what its name rests on. Neither a bug report nor a missing
@@ -502,6 +507,11 @@ shapes! {
         /// side to cross.
         OneOperandSeam => "lies on a seam between two faces of one operand, which has no side of \
                            each operand to cross",
+        /// A point where parts of a cut's tool meet: the cut fused them,
+        /// and nothing says how a line of the point runs there. The fusing
+        /// made the point, or an edge through it that is neither the
+        /// tool's nor a seam between two of the parts.
+        FusedToolPoint => "stands where parts of the cutting tool meet",
         /// One edge line meeting several faces across it and no seam.
         /// With planar faces no manifold result reaches this; curved
         /// faces are outside that argument.
@@ -546,6 +556,10 @@ shapes! {
         /// merged: along an operand rim beside one merged face.
         WithinOneOperand => "is a zipped seam between faces of one operand that are not both \
                              merged",
+        /// An edge that a cut made as it fused its tool: a join ran an
+        /// edge of one part and a seam between two parts together, and it
+        /// is told as neither.
+        FusedToolEdge => "runs where parts of the cutting tool meet",
         /// A union seam whose two faces hold exactly the same member
         /// faces (N2): one parent the fold holds as two faces meeting
         /// along an edge off every member edge, which no rule names.
@@ -1043,7 +1057,17 @@ impl NamingError {
     pub(crate) fn ending(&self) -> Option<String> {
         Some(match self.category()? {
             Category::Emission => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
-            Category::Unruled => geom_core::NOT_YET_ENDING.to_owned(),
+            Category::Unruled => match self {
+                Self::UnsupportedSeamVertex {
+                    shape: SeamVertexShape::FusedToolPoint,
+                    ..
+                }
+                | Self::UnsupportedSeamSides {
+                    shape: SeamSidesShape::FusedToolEdge,
+                    ..
+                } => geom_core::lever_recourse(FUSED_TOOL_LEVER, None),
+                _ => geom_core::NOT_YET_ENDING.to_owned(),
+            },
             Category::Limit => geom_core::lever_recourse(self.lever(), None),
         })
     }
@@ -1333,15 +1357,21 @@ fn member_rows(
         }
         ent(body, e.key)
     };
+    let wrap = |name: &super::role::NameRef| StableName {
+        kind: name.kind,
+        node,
+        path: vec![super::role::RoleSeg::Member {
+            at: at.clone(),
+            of: name.clone(),
+        }],
+    };
+    t.carry_left(
+        member,
+        |n| super::role::NameRef::new(wrap(n)),
+        |e| Fate::Here(place(e)),
+    );
     for (name, entry) in member.iter_refs() {
-        let wrapped = StableName {
-            kind: name.kind,
-            node,
-            path: vec![super::role::RoleSeg::Member {
-                at: at.clone(),
-                of: name.clone(),
-            }],
-        };
+        let wrapped = wrap(name);
         match entry {
             super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
             super::table::Entry::Tied(es) => {
@@ -1359,15 +1389,18 @@ fn member_rows(
 /// body rows included, pass through whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame.
+/// frame. `bare` is whose names they are, where they are a placed part's.
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,
+    bare: Option<super::Bare>,
     placed: &[&Body<T>],
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
     let one = placed.len() == 1;
-    let mut t = NameTable::new();
+    let mut t = NameTable::made_from(source, bare, super::role::NameRef::clone, |e| {
+        Fate::Here(*e)
+    });
     if one {
         t.insert(
             name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
@@ -1396,14 +1429,17 @@ pub(crate) fn name_copy<T: geom_core::Real>(
 pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
 
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
-/// name of each member, keyed by the member's read
-/// ([`super::role::RoleSeg::From`], as a union keys its members),
+/// name of each member, keyed by the member's read where `keyed`
+/// ([`super::role::RoleSeg::From`], as a union keys its members), and
+/// for a cut `⊔`'s pieces as their tables spell it
+/// ([`super::cut_piece_view`]),
 /// re-keyed onto the grafted body through that member's graft bridges
 /// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
 /// where that place is ∅ and its table names nothing). The body row is
 /// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
+    keyed: bool,
     members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
@@ -1412,9 +1448,28 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
         name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
+    let mut by_name: BTreeMap<super::role::NameRef, Vec<EntityRef>> = BTreeMap::new();
     for (read, table, bridges) in members {
         table.seal_order();
+        let spelled = |name: &super::role::NameRef| {
+            if !keyed {
+                return name.clone();
+            }
+            super::role::NameRef::new(StableName {
+                kind: name.kind,
+                node,
+                path: vec![super::role::RoleSeg::From {
+                    read: *read,
+                    of: name.clone(),
+                }],
+            })
+        };
+        t.carry_left(table, spelled, |e| {
+            usize::try_from(e.body)
+                .ok()
+                .and_then(|body| bridges.get(body)?.as_ref()?.edge(e.key.edge()?))
+                .map_or(Fate::Unfollowed, |k| Fate::Here(ent(0, EntityKey::Edge(k))))
+        });
         for (name, entry) in table.iter_refs() {
             if name.kind == EntityKind::Body {
                 continue;
@@ -1455,23 +1510,15 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
                 };
                 ent(0, key)
             });
-            let keyed = StableName {
-                kind: name.kind,
-                node,
-                path: vec![super::role::RoleSeg::From {
-                    read: *read,
-                    of: name.clone(),
-                }],
-            };
-            by_name.entry(keyed).or_default().extend(moved);
+            by_name.entry(spelled(name)).or_default().extend(moved);
         }
     }
     // A read assembled twice keys its two pieces' entities alike: each
     // such name is a tie of both, whose candidates keep their identity.
-    for (keyed, moved) in by_name {
+    for (name, moved) in by_name {
         match moved.as_slice() {
-            [one] => t.insert(keyed, *one)?,
-            _ => t.insert_tied(keyed, moved)?,
+            [one] => t.insert_ref(name, *one)?,
+            _ => t.insert_tied_ref(name, moved)?,
         }
     }
     let t = finish(t, fused, 0)?;
@@ -1916,7 +1963,12 @@ fn renamed_table(
     table: &NameTable,
     renamed: &BTreeMap<EntityRef, StableName>,
 ) -> Result<NameTable, NamingError> {
-    let mut out = NameTable::new();
+    let mut out = NameTable::made_from(
+        table,
+        table.bare().cloned(),
+        super::role::NameRef::clone,
+        |e| Fate::Here(*e),
+    );
     let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
     for (e, name) in renamed {
         by_name.entry(name.clone()).or_default().push(*e);
@@ -3160,7 +3212,7 @@ mod conventional_vertex_tests {
             &mut pieces,
             &t,
             false,
-            &base,
+            &crate::names::NameRef::new(base),
             (&body, 0),
             &[closed],
             Lone::Piece,
