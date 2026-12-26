@@ -17,7 +17,17 @@ parted at 0 and 200; listed B, A at 180 and 20. So the names differ, on main
 `de775e13e` too. A bore and a cone do the same, and so do three and four sectors
 that overlap in a chain all the way round, or two with a third over one of
 their joints.
-The counts agree in every order since PR 11252, and nothing refuses.
+These have one number of faces, edges and vertices in every order since PR
+11252, and nothing refuses.
+
+The edges and vertices can differ too. A half rod, z 0 to 2, and a rod of the
+same radius, z 1 to 3, turned 1.3 rad, unite in six faces in both orders, with 12
+edges and 8 vertices listed rod first and 13 and 9 listed half first: the outline
+that parts the wall passes one corner more
+(`crates/sweep/tests/a_ruling_lying_on_a_wall.rs`,
+`a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face`). A document
+refuses that pose for a name in one order
+(`work/borders/a-half-rod-and-a-turned-rod-over-it-refuse-their-names-in-one-order.md`).
 
 ## Why
 

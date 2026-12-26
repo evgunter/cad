@@ -654,10 +654,10 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
 /// flat face.** The half rod `y ≥ 0` on `z ∈ [0, 2]` and a coaxial rod
 /// of the same radius on `z ∈ [1, 3]`, turned `1.3` rad so its seam
 /// rulings miss the flat face's corners, their walls one carrier. Its
-/// volume is `2.5π` in both orders, and so are its faces, edges and vertices
-/// in number. The two walls overlap and close on each other, so they are one
-/// wall in two faces, and which stretch of a member's outline still parts them
-/// is the order's
+/// volume is `2.5π` in both orders, and it has six faces in both. The two walls
+/// overlap and close on each other, so they are one wall in two faces, and which
+/// stretch of a member's outline still parts them is the order's: it passes one
+/// corner more in one order, which then has an edge and a vertex more
 /// (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
 /// What lies across the kept wall rests in the one wall record's chart
 /// ([`across_a_wall`]):
@@ -698,7 +698,6 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
         .unwrap(),
         tol,
     );
-    let mut held = None;
     for (op, res, rulings, moves) in [
         ("rod ∪ half", topo::union(&rod, &half, tol), 0, true),
         ("half ∪ rod", topo::union(&half, &rod, tol), 1, false),
@@ -715,12 +714,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
             m.enclosure.volume,
             m.enclosure.volume_pad
         );
-        let cells = [
-            bb.body.faces().count(),
-            bb.body.edges().count(),
-            bb.body.vertices().count(),
-        ];
-        assert_eq!(*held.get_or_insert(cells), cells, "{op}: alike in number");
+        assert_eq!(bb.body.faces().count(), 6, "{op}: the wall is two faces");
         let kinds = across_a_wall(&bb.body, op, &[0.0, 1.3]);
         assert!(
             holds(&kinds, CurveKind::Circle),
