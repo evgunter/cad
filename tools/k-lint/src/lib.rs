@@ -598,9 +598,10 @@ enum Admissible {
     /// the outcomes that produce them: `NaN` is the poison
     /// `Decide for f64` reports as `invalid`, and ±∞ is documented
     /// there as maximally definite, so it can only accompany a definite
-    /// outcome, or `-∞` a lower bound that shows nothing. A pairing the recorder could not have written is drift,
-    /// and the one this rule exists for is `NaN` on an outcome whose
-    /// every comparison it makes false.
+    /// outcome, or `-∞` a lower bound that shows nothing. A pairing the
+    /// recorder could not have written is drift, and the one this rule
+    /// exists for is `NaN` on an outcome whose every comparison it makes
+    /// false.
     Margin,
     /// A band threshold: finite and strictly positive, which is
     /// `Band::new`'s own contract.

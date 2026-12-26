@@ -240,6 +240,8 @@ mod join;
 pub mod levers;
 mod nary;
 mod node;
+#[cfg(test)]
+mod off_touch_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -11521,12 +11523,12 @@ fn both_reach_a_touch<T: geom_brep::ScalarLanes>(
         let around = geom::cover::Around::Circle(site.parallel);
         shared.covers.iter().all(|cover| {
             // A looser cover reads the face nearer, and keeps the refusal.
-            let past = (cover.nearest_about(&around) - strip).max(T::zero());
+            let past = geom_core::DistanceFloor::of(cover.nearest_about(&around)).less(strip);
             let read = geom_core::k_stats::sealed(|| {
-                geom_core::k_stats::decide_past(TouchLocusRead::OffTouch, Margin::of(past), band)
+                geom_core::k_stats::decide_apart(TouchLocusRead::OffTouch, past, band)
             })
             .splice_where(Result::is_ok);
-            !matches!(read, Ok(geom_core::k_stats::BandSide::Past))
+            !matches!(read, Ok(geom_core::k_stats::Apart::Shown(_)))
         })
     })
 }
