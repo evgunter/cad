@@ -160,3 +160,14 @@ fn scale_of_a_document() {
         let (doc, e) = insert(doc, Node::Extrude { profile: p.into(), distance: len(1.0), slide: straight() }); let t = std::time::Instant::now(); let ev = fixture::run(&doc, &EvalOptions::default()); let te = t.elapsed(); assert!(corpus::failures(&ev).is_empty()); println!("ZZ scale n={n} {} loops {}: profile {tp:.2?} profile+extrude {te:.2?} names {}", if word { "word" } else { "plate" }, if word { 2 * n } else { 2 * n + 1 }, table(&ev, e).iter().count());
     } }
 }
+/// Which number a sweep's refusal calls a loop by, beside the number a cap's words and the profile give it.
+#[test]
+fn a_refusal_numbers_loops_as_written() {
+    let b = |x: (f64, f64), y: (f64, f64)| vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+    // A, B, then A's hole: written loop 1 (B) is the one across the axis.
+    let (doc, p) = insert(ProfileDoc::empty_derived("zzn", tol()), Node::Profile(fixture::desc(vec![b((1.0, 9.0), (0.0, 4.0)), b((-3.0, -1.0), (0.0, 1.0)), b((2.0, 3.0), (1.0, 2.0))])));
+    let (doc, r) = insert(doc, fixture::revolve_about(p, (0.0, 0.0), fixture::along_y(), fixture::ang(1.0))); let ev = fixture::run(&doc, &EvalOptions::default());
+    println!("ZZ number (written loop 1 is at fault): {}", ev.node_error(r).unwrap().spoken(&doc, &ev));
+    let (doc, e) = insert(doc, Node::Extrude { profile: p.into(), distance: len(1.0), slide: straight() }); let ev = fixture::run(&doc, &EvalOptions::default());
+    for (n, s) in &spans(&ev, e) { if cap_opener(n).is_some() { println!("ZZ number: {} at x {:?}", sentence!(Speaker::of(&doc).within(&ev).at(e).name(n)), &s[..2]); } }
+}
