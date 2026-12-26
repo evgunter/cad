@@ -1377,6 +1377,66 @@ mod tests {
         }
     }
 
+    /// **A part of a span reads the span's own polynomials where it lies**
+    /// ([`SpanForms::part`]): over `[2, 4]`, with `s = (t − 2)/2`, the
+    /// channels `s`, `s²`, `1 − s` and `1` and the radial `(s, s²)`, at a
+    /// degree held as power forms and at one held as rows, on a part and on a
+    /// part of it. Each value and derivative is its closed form to rounding.
+    /// Red where a part's rows are read over the part's own interval.
+    #[test]
+    fn a_part_reads_its_spans_polynomials_where_it_lies() {
+        for degree in [5_u32, 14] {
+            let p = f64::from(degree);
+            let row = |f: &dyn Fn(f64) -> f64| -> Vec<Interval> {
+                (0..=degree).map(|i| iv(f(f64::from(i)))).collect()
+            };
+            let (line, square) = (row(&|i| i / p), row(&|i| i * (i - 1.0) / (p * (p - 1.0))));
+            let (falling, one) = (row(&|i| 1.0 - i / p), row(&|_| 1.0));
+            let over = (2.0, 4.0);
+            let span = RationalSpanQ {
+                a: over.0,
+                b: over.1,
+                forms: SpanForms::of(over, [&line, &square, &falling, &one]),
+                radial: Some(SpanForms::of(over, [&line, &square])),
+            };
+            let part = |of: &RationalSpanQ, a: f64, b: f64| RationalSpanQ {
+                a,
+                b,
+                forms: of.forms.part((of.a, of.b), (a, b)),
+                radial: of.radial.as_ref().map(|g| g.part((of.a, of.b), (a, b))),
+            };
+            let half = part(&span, 3.0, 4.0);
+            let quarter = part(&half, 3.0, 3.5);
+            for held in [&span, &half, &quarter] {
+                let t = 3.25;
+                let s = (t - 2.0) / 2.0;
+                let j: RationalJets<1> = piece_jets(&piece_form(held, held.a, held.b), pt(t));
+                for (what, got, want) in [
+                    ("x", j.b[0], s),
+                    ("y", j.b[1], s * s),
+                    ("z", j.b[2], 1.0 - s),
+                    ("w", j.w, 1.0),
+                    ("x'", j.db[0], 0.5),
+                    ("y'", j.db[1], s),
+                    ("z'", j.db[2], -0.5),
+                    ("w'", j.dw, 0.0),
+                    ("G_x", j.radial[0][0], s),
+                    ("G_y", j.radial[0][1], s * s),
+                    ("G_x'", j.radial[1][0], 0.5),
+                    ("G_y'", j.radial[1][1], s),
+                ] {
+                    let got = got.0[0];
+                    assert!(
+                        got.lo() >= want - 1e-10 && got.hi() <= want + 1e-10,
+                        "degree {degree}, over [{}, {}]: {what} reads {got:?}, not {want}",
+                        held.a,
+                        held.b
+                    );
+                }
+            }
+        }
+    }
+
     /// **A span's jets enclose the exact ones over the whole of `t`**
     /// ([`span_jets`]): a rough row of degree 13 and of 20 on a span two
     /// long, its Taylor coefficients and its derivative's at five places
