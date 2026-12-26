@@ -92,7 +92,7 @@
 
 mod change;
 
-pub(crate) use change::{ChangeThere, changes_over, place_at, reach_past};
+pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -128,8 +128,8 @@ geom_core::decisions! {
         RowOnPlane,
         /// Which way an edge runs along a spline wall's row.
         RowWay,
-        /// Where a breakpoint lies on the edge, against an end of it or
-        /// another curve's breakpoint; and that the edge runs past the band
+        /// Where a breakpoint, or a change of the crease, lies on the edge,
+        /// against an end of it or another curve's breakpoint; and that the edge runs past the band
         /// along a spline carrier.
         RowSpan,
         /// Whether a stretch of a knot span at an end of the edge is read,
@@ -173,9 +173,11 @@ const DEPTH: u8 = 10;
 /// How many times the piece at an end of the edge is halved where a change
 /// of the crease is looked for ([`change`]): the crease has a sign beside a
 /// vertex that its faces may turn from a hair away, and the end is where
-/// one of them may come to a point.
+/// one of them may come to a point. What is left unread there is the
+/// vertex's: `2^-52` of the longest edge that the session box holds
+/// ([`geom_core::tolerance::SESSION_BOX_DIAGONAL`]) is under the least ε a run admits.
 // work-bound: construction — the edge is left whole there, with no turn read beside its end
-const END_DEPTH: u8 = 40;
+const END_DEPTH: u8 = 52;
 
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]).

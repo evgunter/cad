@@ -2,11 +2,12 @@
 id: a-construction-whose-centre-runs-off-still-stores-a-centre
 kind: unit
 title: a construction whose centre runs off still stores a centre: four mints hold a point of their arc
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
 refs: [7258, 7203]
+branch: curve/four-mints
 ---
 
 

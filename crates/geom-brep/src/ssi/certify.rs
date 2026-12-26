@@ -4861,7 +4861,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // The carrier's two ends, as the carrier's scalar evaluates them: on
     // the f64 lane a point, not an enclosure of the exact end, which the
     // end checks then read within ε of
-    // (`work/ssiarith/limb3-carrier-ends-read-at-f64-points.md`).
+    // (`work/ssi/limb3-carrier-ends-read-at-f64-points.md`).
     let ends = crate::carrier_net::carrier_span(carrier, params)
         .ends
         .map(|end| Box3::point_of(end.on(carrier)));

@@ -2,10 +2,11 @@
 id: a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent
 kind: issue
 title: SpanLocate::plain_constant at a dual reads the tangent, and its readers pick a basis or a branch by it, so a seeded build selects by its derivative
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: curve/duals
 ---
 
 Found by the dual delta review of PR 8532 (BOXFINISH, `a-duals-tangent-holds-a-compiled-count-of-slots`), filed by its implementer; the sibling of MSOLVE's `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`, same class. Not changed there.

@@ -408,8 +408,8 @@ def parts(store):
     the references an assembly carries — the `(id, pin)` pair naming
     which part and which version of it."""
     post_doc, shelf_doc = post(), shelf()
-    store.create(post_doc)
-    store.create(shelf_doc)
+    store.create(post_doc, missing="refuse")
+    store.create(shelf_doc, missing="refuse")
     return (
         (post_doc, DocRef(post_doc.id, content_pin(post_doc))),
         (shelf_doc, DocRef(shelf_doc.id, content_pin(shelf_doc))),
@@ -425,9 +425,9 @@ def write(store):
     """
     (post_doc, post_ref), (shelf_doc, shelf_ref) = parts(store)
     layout_doc, _, _, _ = layout(store, post_ref, shelf_ref)
-    store.create(layout_doc)
+    store.create(layout_doc, missing="refuse")
     stand_doc, _, _ = stand(store, post_ref, shelf_ref)
-    store.create(stand_doc)
+    store.create(stand_doc, missing="refuse")
     return {
         "post": post_doc,
         "shelf": shelf_doc,
