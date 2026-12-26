@@ -316,7 +316,8 @@ fn r1_end_to_end() {
     let want = 4.0 / 3.0 * PI * (r.powi(3) - (r - t).powi(3));
     check_result("ball", &out.body, want, 1e-12);
     // Every inner vertex — the two poles — is concentric at r − t.
-    for &(new, old) in &out.naming.inner_vertices {
+    for (new, old) in &out.naming.inner_vertices {
+        let (new, old) = (*new, old.vertex().expect("the shell keeps the topology"));
         let p = point(&out.body, new);
         let n = (p.x * p.x + p.y * p.y + p.z * p.z).sqrt();
         assert!(

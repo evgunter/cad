@@ -1,0 +1,188 @@
+//! **A document shells a cross-drilled rod whose seams the inset carries
+//! into the hole**, has it measured and meshed, and names every part.
+//!
+//! The rod's radius is 10 mm and the hole's 6 mm, its seams at 40.1° from
+//! the hole's axis: clear of it on the rod, and on the walls inset by 1 mm
+//! run into by it (`9·sin 40.1° = 5.80 < 7`). Each seam of the cavity is in
+//! two pieces, which no edge of the rod is.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::corpus::{self, body_of, eval, failures};
+use crate::fixture::{self, ang, len, len2, minted};
+use editor_core::test_support::{axes_at, frame_on};
+use editor_core::{
+    CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, Operand, ProfileDoc,
+    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, ValuePayload,
+    names::{Entry, Qualifier, Sense},
+    program::DrawnOn,
+};
+use geom_core::Tol;
+
+const ROD: f64 = 0.010;
+const HOLE: f64 = 0.006;
+const LONG: f64 = 0.060;
+
+/// The rod less the hole, shelled by `t`, and the distance between the
+/// cavity's two flat ends: the rod, the cut, the shell and the measure.
+fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
+    let mut r = corpus::Recorder::new();
+    let extruded = |r: &mut corpus::Recorder, outline, on| {
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![outline],
+            ids: Vec::new(),
+            on,
+        }));
+        r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(LONG),
+            slide: editor_core::straight(),
+        })
+    };
+    let round = LoopProgram::CircleSplit {
+        centre: len2([0.0, 0.0]),
+        radius: len(ROD),
+        n: 2,
+        phase: ang(40.1_f64.to_radians()),
+    };
+    let rod = extruded(&mut r, round, None);
+    let across = axes_at(
+        [-LONG / 2.0, 0.0, LONG / 2.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+    );
+    let frame = frame_on(&r.doc, &Operand::output(rod, 0), &across, Tol::witness());
+    let bit = extruded(
+        &mut r,
+        LoopProgram::circle(0.0, 0.0, HOLE).unwrap(),
+        Some(DrawnOn {
+            frame,
+            faces: Vec::new(),
+        }),
+    );
+    let cut = r.insert(Node::Subtract {
+        from: rod.into(),
+        tool: bit.into(),
+    });
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
+    let ends = [CapEnd::Start, CapEnd::End].map(|end| {
+        let cap = minted(EntityKind::Face, rod, RoleSeg::Cap(end));
+        minted(EntityKind::Face, shell, RoleSeg::Inner(cap.into()))
+    });
+    let (doc, measure) = fixture::measure_node(
+        &r.doc,
+        MeasurePrimitive::Distance { a: 0, b: 1 },
+        ends.map(fixture::sited_ref).to_vec(),
+    );
+    (doc, [rod, cut, shell, measure])
+}
+
+/// The rod less the hole, inset by `by`, whose hole is grown by it: the
+/// disc's prism, less `∫ 4·h(y)·√(r² − y²) dy` over the hole's disc.
+fn volume(by: f64) -> f64 {
+    let (r, hole, n) = (ROD - by, HOLE + by, 4000);
+    let step = core::f64::consts::PI / f64::from(n);
+    let taken: f64 = (0..n)
+        .map(|i| {
+            let (sin, cos) = ((f64::from(i) + 0.5) * step).sin_cos();
+            4.0 * (hole * sin).powi(2) * (r * r - (hole * cos).powi(2)).sqrt() * step
+        })
+        .sum();
+    core::f64::consts::PI * r * r * (LONG - 2.0 * by) - taken
+}
+
+/// **The pieces of a cavity's seam are named for the seam and by their
+/// ends**, and the corners the hole made by the seam and the hole's wall,
+/// the two of one seam told apart by its sense there. The part measures and
+/// meshes, and with a wall too thin to bring the seams to the hole each
+/// seam's twin has the seam's name alone.
+#[test]
+fn a_recut_seams_pieces_are_named_measured_and_meshed() {
+    let t = 0.001;
+    let (doc, [_, cut, shell, measure]) = document(t);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+
+    let table = ev.table_at(shell).expect("evaluated");
+    let mut pieces: std::collections::BTreeMap<StableName, usize> = Default::default();
+    let mut senses = Vec::new();
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        // The rod and its hole keep the names they had.
+        if name.node != shell {
+            continue;
+        }
+        match &name.path[..] {
+            // A piece of a loop's twin is one too: its line lies on the hole.
+            [RoleSeg::Inner(of), RoleSeg::Fragment(Qualifier::Ends(ends))]
+                if ends.iter().any(|v| matches!(v.path[0], RoleSeg::Inner(_)))
+                    && ends
+                        .iter()
+                        .any(|v| matches!(v.path[0], RoleSeg::Crossing { .. })) =>
+            {
+                *pieces.entry(of.name().clone()).or_default() += 1;
+            }
+            [RoleSeg::Crossing { edge, face, sense }] => {
+                assert!(matches!(edge.name().path[0], RoleSeg::Inner(_)), "{name:?}");
+                assert!(matches!(face.name().path[0], RoleSeg::Inner(_)), "{name:?}");
+                senses.push((edge.name().clone(), sense.clone()));
+            }
+            _ => {}
+        }
+    }
+    senses.sort();
+    let seams: Vec<StableName> = senses.iter().map(|s| s.0.clone()).collect();
+    assert_eq!(senses.len(), 4, "two seams, each cut once: {senses:?}");
+    assert_eq!(seams[0], seams[1]);
+    assert_eq!(seams[2], seams[3]);
+    for pair in senses.chunks(2) {
+        assert_eq!([&pair[0].1, &pair[1].1], [&Sense::Enters, &Sense::Leaves]);
+    }
+    for seam in [&seams[0], &seams[2]] {
+        let RoleSeg::Inner(of) = &seam.path[0] else {
+            unreachable!("read above")
+        };
+        assert_eq!(pieces.get(of.name()), Some(&2), "{of:?} is in two pieces");
+        assert!(ev.table_at(cut).unwrap().lookup(of.name()).is_some());
+        assert!(
+            table.lookup(seam).is_none(),
+            "no one edge is the whole seam"
+        );
+    }
+
+    let tol = Tol::witness();
+    let body = topo::test_support::finished("the shell", body_of(&ev, shell).clone(), tol);
+    let read = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("it measures")
+        .enclosure;
+    let want = volume(0.0) - volume(t);
+    // The loops are fits, within ε of walls of 6e-3 m².
+    let pad = 1e-9 * want + 6e-3 * tol.eps();
+    assert!(
+        (read.volume - want).abs() <= pad,
+        "{}, want {want}",
+        read.volume
+    );
+    match &ev.usable(measure).unwrap().payload {
+        ValuePayload::Measure { value, .. } => {
+            assert!((value - (LONG - 2.0 * t)).abs() <= 1e-12, "{value}");
+        }
+        other => panic!("a measure is a {}", other.kind_name()),
+    }
+    let mesh = mesh::tessellate(&body, 1e-4, tol).expect("it meshes");
+    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()));
+    mesh::validate::check_volume(&mesh, want, read.surface_area, 1e-4).expect("its volume");
+
+    let thin = DocEdit::SetParam {
+        node: shell,
+        slot: SlotId::ShellThickness,
+        value: len(0.0001).into(),
+        fresh: Vec::new(),
+    };
+    let (doc, _) = fixture::step(doc, thin);
+    let ev = eval::<f64>(&doc);
+    let table = ev.table_at(shell).expect("evaluated");
+    for seam in [&seams[0], &seams[2]] {
+        assert!(table.lookup(seam).is_some(), "the whole seam's twin");
+    }
+}

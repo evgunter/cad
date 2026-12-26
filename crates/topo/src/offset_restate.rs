@@ -283,6 +283,24 @@ pub(crate) fn carried_record<T: Decide>(
     }
 }
 
+/// **The sketch record of a cut laid afresh**: `mapped`, shifted by the
+/// `delta` that its wall moved the cut by, and drawn again on `carrier`
+/// between the ends of the new edge that takes the place of `edge`.
+///
+/// # Errors
+///
+/// As [`reauthor`].
+pub(crate) fn record_between<T: Decide>(
+    mapped: MappedCurve<T>,
+    delta: Vec3<T>,
+    carrier: &Curve3<T>,
+    ends: (Point3<T>, Point3<T>),
+    edge: EdgeKey,
+    band: Band,
+) -> Result<MappedCurve<T>, ReplaceFaceError<T>> {
+    reauthor(shifted(mapped, delta), carrier, ends, edge, band)
+}
+
 /// `mapped` under the translation `delta`: its placement, and the axis of
 /// a revolution, shifted by it.
 fn shifted<T: Real>(mapped: MappedCurve<T>, delta: Vec3<T>) -> MappedCurve<T> {

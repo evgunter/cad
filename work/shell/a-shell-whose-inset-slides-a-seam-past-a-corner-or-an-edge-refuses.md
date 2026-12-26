@@ -2,11 +2,12 @@
 id: a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses
 kind: issue
 title: a tee or a cross-drilled rod does not shell where the inset slides a pipe's seam past another seam, off the loop, or into a hole
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
 branch: shell/seam-slides
+closed: 2026-12-25
 ---
 
 Found by `shell/marched-moved-edge`; the last two by its review.
@@ -14,7 +15,7 @@ Found by `shell/marched-moved-edge`; the last two by its review.
 Insetting two crossing walls moves their loop, and a wall's seam does not move with
 it: the seam stays at its own angle. So the seam's place on the loop slides, and
 three things can happen to it that change which edges the inset body has. Each
-refuses typed, and each solid is an ordinary part. The seams are where the charts
+refused typed, and each solid is an ordinary part. The seams are where the charts
 were cut, and no user drew them, so the ways out that the refusals give (a thinner
 wall, or a round wall turned so that its seam stands clear) work round a limit of
 the topology that the kernel chose. Runs below have radius 10 mm.
@@ -37,9 +38,25 @@ the topology that the kernel chose. Runs below have radius 10 mm.
   radii 9 and 7, runs into it where `9·sin β < 7`. So every `β` from 37° to 51°
   refuses, which is one rod in seven or so of those whose seam nobody placed.
 
-A fix makes the moved face's edges afresh where a seam's place on the loop changes:
-two vertices that pass each other end in the other order, a seam that leaves the
-loop runs whole from cap to cap and the loop loses its corner, and a seam that runs
-into a hole is cut in two by it, with a corner on the loop at each cut. A seam is
-the chart's own, so turning the moved wall's chart until its seam stands clear of
-every loop would answer all three without a new cell.
+## Built (`shell/seam-slides`)
+
+Each cut stays at its own angle. Where the inset changes which loops it meets, it
+is taken off, the rest of the wall moves, and it is laid again from the loops the
+moved wall has (`crates/topo/src/cuts.rs`). The door returns which edge of the
+result came from which of the operand (`crates/topo/src/moved_cells.rs`), and the
+shell's record and its names read that. All three cases shell, closed and opened.
+The rows named above are now
+`a_shell_that_slides_one_seam_past_another_builds`,
+`a_seam_that_leaves_the_loop_runs_whole` and
+`a_seam_the_inset_moves_into_a_hole_is_cut_by_it`, all in `shell_pipe_tee`.
+
+The chart was not turned to clear the seam, which this row had proposed: a wall
+keeps the cuts its author wrote.
+
+What still refuses is filed:
+`a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses`,
+`two-seams-that-end-at-one-loop-vertex-part-when-shelled`,
+`a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`,
+`a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`,
+and, for a body read back from STEP whose cut parts two arcs of one loop,
+`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`.

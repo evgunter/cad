@@ -1369,8 +1369,11 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
     let (_, normal) = plane_of(&body, rim_row.rim);
     assert!(normal.z > 0.5, "the rim faces up, into the gap: {normal:?}");
     assert!(
-        rim_row.ring_edges.iter().all(|&(a, b)| a == b)
-            && rim_row.ring_vertices.iter().all(|&(a, b)| a == b),
+        rim_row.ring_edges.iter().all(|(a, b)| b.edge() == Some(*a))
+            && rim_row
+                .ring_vertices
+                .iter()
+                .all(|(a, b)| b.vertex() == Some(*a)),
         "the ring is the designated chart's own boundary: equal columns"
     );
     assert_eq!(rim_row.ring_edges.len(), 4);
@@ -3320,9 +3323,12 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
         record
             .inner_edges
             .iter()
-            .map(|&(_, s)| s)
+            .map(|(_, s)| s.clone())
             .collect::<Vec<_>>(),
-        src_edges,
+        src_edges
+            .iter()
+            .map(|&e| topo::EdgeOrigin::Edge(e))
+            .collect::<Vec<_>>(),
         "{what}: inner_edges' source column is the operand's edge arena"
     );
     assert_eq!(
@@ -3331,7 +3337,10 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             .iter()
             .map(|&(_, s)| s)
             .collect::<Vec<_>>(),
-        src_vertices,
+        src_vertices
+            .iter()
+            .map(|&v| topo::VertexOrigin::Vertex(v))
+            .collect::<Vec<_>>(),
         "{what}: inner_vertices' source column is the operand's vertex arena"
     );
     for &(twin, src) in &record.inner {
@@ -3345,19 +3354,19 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             "{what}: inner_of disagrees with the row"
         );
     }
-    for &(twin, src) in &record.inner_edges {
+    for ((twin, _), &src) in record.inner_edges.iter().zip(&src_edges) {
         assert!(
-            source.get_edge(twin).is_none(),
+            source.get_edge(*twin).is_none(),
             "{what}: a twin edge aliases an operand key"
         );
-        assert_eq!(record.twin_edge(src), Some(twin), "{what}: twin_edge");
+        assert_eq!(record.twin_edge(src), Some(*twin), "{what}: twin_edge");
     }
-    for &(twin, src) in &record.inner_vertices {
+    for ((twin, _), &src) in record.inner_vertices.iter().zip(&src_vertices) {
         assert!(
-            source.get_vertex(twin).is_none(),
+            source.get_vertex(*twin).is_none(),
             "{what}: a twin vertex aliases an operand key"
         );
-        assert_eq!(record.twin_vertex(src), Some(twin), "{what}: twin_vertex");
+        assert_eq!(record.twin_vertex(src), Some(*twin), "{what}: twin_vertex");
     }
 
     // ---- faces: survivors, live twins, rims, promoted rims — a
@@ -3392,7 +3401,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
 
     // ---- edges and vertices: survivor XOR inner twin, or for an edge
     // a divided seam's minted piece, which is neither.
-    let twin_edges: Vec<topo::EdgeKey> = record.inner_edges.iter().map(|&(r, _)| r).collect();
+    let twin_edges: Vec<topo::EdgeKey> = record.inner_edges.iter().map(|row| row.0).collect();
     let pieces: Vec<topo::EdgeKey> = record
         .rims
         .iter()
@@ -3410,7 +3419,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
         );
     }
     let twin_vertices: Vec<topo::VertexKey> =
-        record.inner_vertices.iter().map(|&(r, _)| r).collect();
+        record.inner_vertices.iter().map(|row| row.0).collect();
     for (vertex, _) in body.vertices() {
         assert!(
             twin_vertices.contains(&vertex) != source.get_vertex(vertex).is_some(),
@@ -3526,13 +3535,13 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
                     "{what}: {pair:?} bounds no band face"
                 );
                 assert!(
-                    bounding_e.contains(&pair.1),
+                    pair.1.edge().is_some_and(|k| bounding_e.contains(&k)),
                     "{what}: {pair:?} names no chart boundary"
                 );
                 assert!(
                     match rim.side {
                         RimShell::Outer => record.inner_edges.contains(pair),
-                        RimShell::Void => pair.0 == pair.1,
+                        RimShell::Void => pair.1.edge() == Some(pair.0),
                     },
                     "{what}: {pair:?} reads neither as a twin row nor as the chart's own"
                 );
@@ -3543,13 +3552,13 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
                     "{what}: {pair:?} is no band corner"
                 );
                 assert!(
-                    bounding_v.contains(&pair.1),
+                    pair.1.vertex().is_some_and(|k| bounding_v.contains(&k)),
                     "{what}: {pair:?} names no chart corner"
                 );
                 assert!(
                     match rim.side {
                         RimShell::Outer => record.inner_vertices.contains(pair),
-                        RimShell::Void => pair.0 == pair.1,
+                        RimShell::Void => pair.1.vertex() == Some(pair.0),
                     },
                     "{what}: {pair:?} reads neither as a twin row nor as the chart's own"
                 );
@@ -3583,20 +3592,22 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
                 );
                 for pair in &hole.ring_edges {
                     assert!(
-                        own_e.contains(&pair.0) && bounding_e.contains(&pair.1),
+                        own_e.contains(&pair.0)
+                            && pair.1.edge().is_some_and(|k| bounding_e.contains(&k)),
                         "{what}: {pair:?} bounds no second band, or names no chart boundary"
                     );
                     assert!(
                         match rim.side {
                             RimShell::Outer => record.inner_edges.contains(pair),
-                            RimShell::Void => pair.0 == pair.1,
+                            RimShell::Void => pair.1.edge() == Some(pair.0),
                         },
                         "{what}: {pair:?} reads neither as a twin row nor as the chart's own"
                     );
                 }
                 for pair in &hole.ring_vertices {
                     assert!(
-                        own_v.contains(&pair.0) && bounding_v.contains(&pair.1),
+                        own_v.contains(&pair.0)
+                            && pair.1.vertex().is_some_and(|k| bounding_v.contains(&k)),
                         "{what}: {pair:?} is no second band corner, or names no chart corner"
                     );
                 }
@@ -3708,47 +3719,47 @@ fn assert_ring_rows(
     record: &topo::ShellNaming,
     sources: &[FaceKey],
     r#loop: topo::LoopKey,
-    edges: &[(topo::EdgeKey, topo::EdgeKey)],
-    vertices: &[(topo::VertexKey, topo::VertexKey)],
+    edges: &[(topo::EdgeKey, topo::EdgeOrigin)],
+    vertices: &[(topo::VertexKey, topo::VertexOrigin)],
 ) {
     assert_eq!(
-        edges.iter().map(|&(r, _)| r).collect::<Vec<_>>(),
+        edges.iter().map(|row| row.0).collect::<Vec<_>>(),
         loop_edges(body, r#loop),
         "{what}: the {which} edge rows are not the loop's cycle, in order"
     );
     assert_eq!(
-        vertices.iter().map(|&(r, _)| r).collect::<Vec<_>>(),
+        vertices.iter().map(|row| row.0).collect::<Vec<_>>(),
         loop_vertices(body, r#loop),
         "{what}: the {which} vertex rows are not the loop's cycle, in order"
     );
     let bounding_e = boundary_edges(source, sources);
-    for &pair in edges {
+    for pair in edges {
         assert!(
             match side {
-                RimShell::Outer => record.inner_edges.contains(&pair),
-                RimShell::Void => pair.0 == pair.1,
+                RimShell::Outer => record.inner_edges.contains(pair),
+                RimShell::Void => pair.1.edge() == Some(pair.0),
             },
             "{what}: the {which} row {pair:?} is neither verbatim in inner_edges (outer) nor \
              the chart's own (void)"
         );
         assert!(
-            bounding_e.contains(&pair.1),
+            pair.1.edge().is_some_and(|k| bounding_e.contains(&k)),
             "{what}: the {which} row's source {:?} does not bound the designated chart",
             pair.1
         );
     }
     let bounding_v = boundary_vertices(source, sources);
-    for &pair in vertices {
+    for pair in vertices {
         assert!(
             match side {
-                RimShell::Outer => record.inner_vertices.contains(&pair),
-                RimShell::Void => pair.0 == pair.1,
+                RimShell::Outer => record.inner_vertices.contains(pair),
+                RimShell::Void => pair.1.vertex() == Some(pair.0),
             },
             "{what}: the {which} vertex row {pair:?} is neither verbatim in inner_vertices \
              (outer) nor the chart's own (void)"
         );
         assert!(
-            bounding_v.contains(&pair.1),
+            pair.1.vertex().is_some_and(|k| bounding_v.contains(&k)),
             "{what}: the {which} vertex row's source does not bound the designated chart"
         );
     }
@@ -4038,9 +4049,9 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         // The audit row pins these against `inner_edges` and the
         // operand's boundary; here the point is that they EXIST on both
         // shapes, which the loop key alone does not give a consumer.
-        for &(_, src) in &hole.ring_edges {
+        for (_, src) in &hole.ring_edges {
             assert!(
-                source.get_edge(src).is_some(),
+                src.edge().and_then(|e| source.get_edge(e)).is_some(),
                 "{what}: a hole anchor's source is not an operand edge"
             );
         }

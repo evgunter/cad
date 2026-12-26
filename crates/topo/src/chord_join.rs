@@ -5446,6 +5446,26 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether `ring`, a loop of `oldf`, lies on `newf`'s side** of an edge
+/// that just parted the two on a curved wall ([`path_ring_side`]); `None`
+/// where no path decides.
+///
+/// # Errors
+///
+/// [`path_ring_side`]'s, and a wall it does not read.
+pub(crate) fn ring_on_the_new_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (oldf, newf): (FaceKey, FaceKey),
+    ring: LoopKey,
+    band: Band,
+) -> Result<Option<bool>, JoinError> {
+    Ok(match path_ring_side(body, (oldf, newf), ring, band)? {
+        RingSide::In => Some(true),
+        RingSide::Out => Some(false),
+        RingSide::OnRun | RingSide::Undecided | RingSide::Tied => None,
+    })
+}
+
 /// **A ring's side by the paths from its `points` to `newf`'s edges**
 /// ([`path_ring_side`]): [`Sign::Negative`] for inside.
 ///

@@ -1009,7 +1009,7 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -7709,6 +7709,27 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
                     }),
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::Touches,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::OtherFaces,
+                },
+            ),
+            (
+                "CutNotLaid",
+                R::CutNotLaid {
+                    face,
+                    why: topo::CutTrouble::Unread("which side of the cut a hole is on"),
                 },
             ),
             (
