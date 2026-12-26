@@ -5659,7 +5659,7 @@ mod tests {
             Some(Refused::Zero(Classified {
                 margin,
                 band,
-                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                predicate: super::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
             }))
         };
         let clear = |lo, hi| Clearance::Clear(Interval::from_bounds(lo, hi));

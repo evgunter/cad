@@ -10316,7 +10316,7 @@ mod tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(0.0),
                     band: band(),
-                    predicate: geom_core::test_support::StandIn::Reading.erased()
+                    predicate: crate::WedgeRead::Wedge.erased()
                 }),
             }
         );
@@ -10847,7 +10847,7 @@ mod tests {
             Refused::Zero(Classified {
                 margin: m,
                 band,
-                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                predicate: crate::WedgeRead::TubeMargin.erased(),
             })
         };
         let rows = [

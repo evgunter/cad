@@ -1018,7 +1018,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::enclosure(0.0, 0.0),
                 band: band(),
-                predicate: geom_core::test_support::StandIn::Reading.erased()
+                predicate: geom_brep::WedgeRead::SecondOrder.erased()
             }),
         })
     );

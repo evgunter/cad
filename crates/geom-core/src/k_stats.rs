@@ -191,10 +191,10 @@
 //! reopens the hole the gate doors closed — a site minting an
 //! escalation the log never sees. Each records what it returns in the
 //! same call, through `record_escalation`, so no caller can hold an
-//! escalation from either that the open frame does not; and each takes
-//! [`Decided`] verdicts and refuses one its margin does not support, so
-//! what it records is a reading the funnel classified, not a margin a
-//! site made up.
+//! escalation from either that the open frame does not; and each
+//! refuses a verdict its margin does not support. The first takes
+//! [`Decided`] verdicts; the second takes a bound built from several
+//! readings too, as the [`SettledSign`] its site states.
 //!
 //! **BOTH channels are empty wherever no bracket is open, and that is
 //! load-bearing rather than incidental.** The frame stack is this

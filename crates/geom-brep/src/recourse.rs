@@ -1767,10 +1767,15 @@ mod tests {
         let zero = Refused::of(asked(5e-10).unwrap(), band).unwrap();
         let in_band = asked(5e-9).unwrap_err().erased();
         for arm in [zero.arm(), RefusedArm::Undecided(&in_band)] {
-            let Ok(Refusal::Margin(read)) = row.standing(arm, Reading::Build) else {
-                panic!("{arm:?} offers a tolerance, so it stands by its margin")
+            let named = match row.standing(arm, Reading::Build) {
+                Ok(Refusal::Margin(read)) => read.predicate,
+                _ => None,
             };
-            assert_eq!(read.predicate, StandIn::Another.erased(), "{arm:?}");
+            let named = match row.standing(arm, Reading::Build) {
+                Ok(Refusal::Margin(read)) => Some(read.predicate),
+                _ => None,
+            };
+            assert_eq!(named, Some(StandIn::Another.erased()), "{arm:?}");
         }
     }
 

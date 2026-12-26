@@ -905,15 +905,11 @@ impl fmt::Display for ClassifiedMargin {
 }
 
 impl ClassifiedMargin {
-    /// What `predicate` decided, judged against `band`: the one place
-    /// this module's deciders turn a verdict into a refusal payload.
-    pub(crate) fn of(
-        predicate: geom_core::Predicate,
-        decided: geom_core::Decided,
-        band: Band,
-    ) -> Self {
+    /// What was `decided`, judged against `band`: the one place this
+    /// module's deciders turn a verdict into a refusal payload.
+    pub(crate) fn of(decided: geom_core::Decided, band: Band) -> Self {
         Self {
-            predicate,
+            predicate: decided.predicate,
             reading: decided.margin,
             band,
             sign: decided.sign,
@@ -4367,15 +4363,11 @@ mod recourse_tests {
             let decided = geom_core::Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(m),
-                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                predicate: BlendDecision::CornerIndependence.predicate(),
             };
             BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
                 vertex: VertexKey::default(),
-                margin: Some(ClassifiedMargin::of(
-                    BlendDecision::CornerIndependence.predicate(),
-                    decided,
-                    band,
-                )),
+                margin: Some(ClassifiedMargin::of(decided, band)),
             })
             .render(geom_brep::recourse::Reading::Build)
         };

@@ -1320,7 +1320,18 @@ fn a_swings_reading_sets_no_count_of_records() {
             geom_core::ErrorTextReading::Value(near),
             "{m}: the reading nearest the flip, on the sign's own side"
         );
+        assert_eq!(
+            served.predicate,
+            Asked::SwingFloor.erased(),
+            "{m}: a side is the floor's answer"
+        );
     }
+    let on = decide_across_served([Asked::Swing, Asked::SwingFloor], 0.0, 0.0, band).unwrap();
+    assert_eq!(
+        on.predicate,
+        Asked::Swing.erased(),
+        "a Zero is the far row's"
+    );
 }
 
 /// **The door against the funnel at `f64`**: over every box with its ends at

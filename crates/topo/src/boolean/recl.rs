@@ -5105,7 +5105,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(0.0),
-                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                        predicate: BoundSideRead::ChordSide.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 },

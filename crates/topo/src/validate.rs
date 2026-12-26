@@ -17249,7 +17249,9 @@ mod tests {
                     edge,
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(5e-10),
-                        band, predicate: geom_core::test_support::StandIn::Reading.erased() }),
+                        band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                    }),
                 },
                 "an edge is not between faces wide enough, for how they curve, to measure their \
                  angle. Recourse: move the geometry so that edge's faces clearly run farther \
@@ -17263,7 +17265,9 @@ mod tests {
                     edge,
                     verdict: Refused::Zero(Classified {
                         margin: MarginDiag::value(0.0),
-                        band, predicate: geom_core::test_support::StandIn::Reading.erased() }),
+                        band,
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                    }),
                 },
                 "Recourse: move the geometry so that edge's faces clearly run farther and none \
                  curves tightly there; faces of no extent or a cone's point leave no angle to \

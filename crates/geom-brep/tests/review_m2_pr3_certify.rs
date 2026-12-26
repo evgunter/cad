@@ -941,7 +941,7 @@ fn fixed_zero_length_edge_refused() {
                 geom_brep::recourse::Classified {
                     margin: geom_core::MarginDiag::value(0.0),
                     band: band(),
-                    predicate: geom_core::test_support::StandIn::Reading.erased()
+                    predicate: geom_brep::IntervalSpan::Forward.erased()
                 }
             ))),
         }
