@@ -2117,7 +2117,7 @@ mod period_rows {
 mod turn_rows {
     use crate::NonzeroSign;
     use crate::k_stats::Bracket;
-    use crate::{Band, Escalation, InfSpeed, MarginDiag, Real, SupSpeed};
+    use crate::{Band, Escalation, InfSpeed, Real, SupSpeed};
 
     use super::{
         Bounded, Exact, Extent, NotForward, Period, Turn, TurnRow, TurnRows, TurnUndecided, Within,
