@@ -846,3 +846,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - PR 11050: a polish held to its own leg cures the MAJOR: 0 of 80,000 answers over a place in the gap (26 before, main 2).
 - SHELL has no objection to topo's F54 door being ours (PR 10418): H, dual, the row moves with the PR.
 - The nightly's wasm32 check is GREEN's row; its full suite runs now.
+
+2026-12-26, 09:24Z
+
+- **PR 11328 merged**: a crease's span leaves one verdict however it is cut.
+- PR 11434 (`coefficient_span`'s empty box at a crest) read and good; merges now that 11328 is in.
+- PR 11344 has main merged in again (a ring's vertex is `settled`, off its surface a defect); 103 rows of its sites green here.
