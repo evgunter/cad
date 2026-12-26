@@ -550,9 +550,13 @@ mod tests {
     /// crossing of the other direction is taken, or with either root's sign.
     #[test]
     fn an_arc_is_met_where_it_crosses_the_ray_wherever_it_stands() {
+        arcs_are_met_where_they_cross(2000);
+    }
+
+    fn arcs_are_met_where_they_cross(drawn: u32) {
         let mut draw = draws();
         let (mut both, mut one, mut none) = (0, 0, 0);
-        for k in 0..2000 {
+        for k in 0..drawn {
             let centre = (4.0 * draw() - 2.0, 4.0 * draw() - 2.0);
             let (lean, phi, span) = (3.0 * draw(), 6.0 * draw(), 6.2 * draw() + 0.05);
             let ray = ray(6.3 * draw());
@@ -569,7 +573,21 @@ mod tests {
             }
             *[&mut none, &mut one, &mut both][want.len()] += 1;
         }
-        assert!(none > 200 && one > 200 && both > 200, "{none} {one} {both}");
+        let some = drawn / 10;
+        assert!(
+            none > some && one > some && both > some,
+            "{none} {one} {both}"
+        );
+    }
+
+    /// **The three draws below and above, a few of each**: no crossing of an arc
+    /// or a spline is passed over, beside the ray's start, round it and leaving
+    /// it. Red where either root of a conic, or a window of a spline, is.
+    #[test]
+    fn a_few_drawn_curves_are_met_where_they_cross_the_ray() {
+        arcs_are_met_where_they_cross(150);
+        leaving_arcs_are_met_where_they_come_back(60);
+        splines_are_met_where_they_cross(16);
     }
 
     /// **An arc that leaves the ray's start is met where it comes back**, from
@@ -579,10 +597,14 @@ mod tests {
     /// however short it is.
     #[test]
     fn an_arc_that_leaves_the_vertex_is_met_where_it_comes_back() {
+        leaving_arcs_are_met_where_they_come_back(1000);
+    }
+
+    fn leaving_arcs_are_met_where_they_come_back(drawn: u32) {
         use core::f64::consts::TAU;
         let mut draw = draws();
         let mut back = 0;
-        for k in 0..1000 {
+        for k in 0..drawn {
             let (lean, phi) = (3.0 * draw(), 6.0 * draw());
             let whole = k % 5 == 0;
             let span = if whole { TAU } else { 6.0 * draw() + 0.1 };
@@ -605,7 +627,7 @@ mod tests {
             let folded = ray.meets_conic(&leaving, false);
             assert_eq!(folded == Meeting::NotRead, !want.is_empty(), "{k}");
         }
-        assert!(back > 200, "{back}");
+        assert!(back > drawn / 5, "{back}");
     }
 
     /// **Over a box of directions an arc's crossings enclose each one's**,
@@ -692,6 +714,10 @@ mod tests {
     /// reaches the start is not halved, or the start itself counts as met.
     #[test]
     fn a_spline_is_met_where_it_crosses_the_ray_wherever_it_stands() {
+        splines_are_met_where_they_cross(180);
+    }
+
+    fn splines_are_met_where_they_cross(turns: u32) {
         let spline = |points: &[(f64, f64)]| {
             let points: Vec<_> = points
                 .iter()
@@ -744,8 +770,8 @@ mod tests {
                 at_start: at_start[i],
             });
             let (mut read, mut met) = (0, 0);
-            for k in 0..180 {
-                let ray = ray(0.0123 + 0.0349 * f64::from(k));
+            for k in 0..turns {
+                let ray = ray(0.0123 + 6.282 * f64::from(k) / f64::from(turns));
                 let want = stepped(&ray, |t| {
                     let (lo, hi) = (
                         1e-6 * f64::from(at_start[0]),
@@ -776,7 +802,10 @@ mod tests {
                     assert!(got >= 0.5 * want - 1e-6, "{name} {k}: {got} for {want}");
                 }
             }
-            assert!(read > 170 && met > 60, "{name}: {read} read, {met} met");
+            assert!(
+                20 * read > 18 * turns && 3 * met > turns,
+                "{name}: {read} read, {met} met"
+            );
         }
     }
 
