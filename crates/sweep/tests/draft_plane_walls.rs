@@ -10,78 +10,26 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Angle, Interval, Point2, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Angle, Interval, Point2, Point3, Real, UnitVec3, Vec3};
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{corners, extruded, finished, sketch_at, sketch_from_axes};
+use sweep::test_support::{extruded, sketch_at, sketch_from_axes};
 use topo::{
     Body, CornerFault, Draft, DraftError, DraftQuestion, EdgeKey, FaceKey, NeutralPlane,
     draft_faces,
 };
 
-fn tol() -> Tol {
-    Tol::witness()
-}
+use crate::common::draft_scene::{
+    DEG, Done, Lane, at_rest, block, boxed, cut, facing, from_level, less, mid, rect, ring, slab,
+    tol,
+};
 
-/// The scalars the acceptance rows run at.
-trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
-impl Lane for f64 {}
-impl Lane for Interval {}
-
-type Done<T> = <T as topo::AtRestPolicy>::Finished;
-
-const DEG: f64 = core::f64::consts::PI / 180.0;
 /// The acceptance row's angle.
 const TWO: f64 = 2.0 * DEG;
-
-/// A closed loop of straight sides.
-fn ring<T: Lane>(pts: &[(f64, f64)]) -> profile::ProfileLoop<T> {
-    let verts: Vec<(Point2<T>, T)> = corners(pts);
-    profile::test_support::bulge_loop(verts)
-}
-
-/// The rectangle `[x0, x1] × [y0, y1]`, counterclockwise.
-fn rect(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
-    [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
-}
-
-/// The loops extruded over `z`, the first the outline.
-fn slab<T: Lane>(loops: &[&[(f64, f64)]], z: (f64, f64)) -> Body<T> {
-    extruded(
-        sketch_at(T::from_f64(z.0)),
-        loops.iter().map(|l| ring(l)).collect(),
-        T::from_f64(z.1 - z.0),
-        tol(),
-    )
-}
-
-/// `base` less `tool`.
-fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
-    let (base, tool) = (
-        finished("the cut's base", base, tol()),
-        finished("the cut's tool", tool, tol()),
-    );
-    let out = topo::subtract(&base, &tool, tol()).expect("the fixture's cut succeeds");
-    let cut: &Body<T> = &out.body().expect("the fixture's cut leaves material").body;
-    cut.clone()
-}
-
-fn at_rest<T: Lane>(body: Body<T>) -> Done<T> {
-    finished("the operand", body, tol())
-}
-
-/// `[0,4] × [0,3] × [0,2]`.
-fn block<T: Lane>() -> Body<T> {
-    slab(&[&rect((0.0, 4.0), (0.0, 3.0))], (0.0, 2.0))
-}
 
 /// The block with the pocket `[1,3] × [1,2]` cut from the top down to
 /// `z = 0.5`.
 fn pocketed<T: Lane>() -> Body<T> {
     less(block(), slab(&[&rect((1.0, 3.0), (1.0, 2.0))], (0.5, 3.0)))
-}
-
-fn mid<T: Lane>(x: T) -> f64 {
-    0.5 * (x.lo() + x.hi())
 }
 
 fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
@@ -95,33 +43,6 @@ fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
         .map(|(f, _)| f)
         .filter(|&f| normal_of(body, f).is_some_and(|n| n[2].abs() < 0.5))
         .collect()
-}
-
-/// The one plane face with outward normal `n` through `at`.
-fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> FaceKey {
-    let mut found = body.faces().map(|(f, _)| f).filter(|&f| {
-        topo::face_normal::face_plane(body, f).is_some_and(|p| {
-            let m = [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)];
-            let o = [mid(p.origin.x), mid(p.origin.y), mid(p.origin.z)];
-            let off: f64 = (0..3).map(|i| m[i] * (at[i] - o[i])).sum();
-            (0..3).all(|i| (m[i] - n[i]).abs() < 1e-6) && off.abs() < 1e-6
-        })
-    });
-    let face = found.next().expect("a face stands there");
-    assert!(found.next().is_none(), "one face stands there");
-    face
-}
-
-/// Pulled along `+z`, from the level plane at `z0`, by `angle`.
-fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
-    Draft {
-        pull: UnitVec3::exact_z(),
-        neutral: NeutralPlane {
-            origin: Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
-            normal: UnitVec3::exact_z(),
-        },
-        angle: Angle::radians(T::from_f64(angle)),
-    }
 }
 
 /// The body's volume holds `want`, to the rounding the fixture's own
@@ -813,17 +734,81 @@ fn a_touch_that_stands_still_is_still_recorded() {
 }
 
 /// **Two corners of two solids on one point part where the draft moves
-/// one**: two blocks that touch corner to corner, taken bare, with no record.
+/// one**, and are recorded where it leaves both on the point: two blocks that
+/// touch corner to corner, taken bare, with no record.
 #[test]
 fn a_point_that_two_solids_share_parts() {
     let operand = at_rest(joined(block(), boxed((4.0, 6.0), (3.0, 5.0), (2.0, 4.0))));
     assert_eq!(topo::FinishedBody::records(&operand).len(), 0);
-    for (at, moves) in [([4.0, 0.5, 1.0], 24.0), ([6.0, 4.0, 3.0], 24.0)] {
-        let wall = facing(&operand, [1.0, 0.0, 0.0], at);
-        let out = draft_faces(&operand, &[wall], from_level(at[2], TWO), tol()).unwrap();
-        // About its middle a wall takes off what it puts on.
-        volume_is::<f64>(&out.body, moves + 8.0);
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
+    let at_the_point = |body: &Body<f64>| {
+        let points = body
+            .vertices()
+            .map(|(_, v)| *body.get_point(v.point).unwrap());
+        let shared = Point3::new(4.0, 3.0, 2.0);
+        points.filter(|&p| (p - shared).norm() < 1e-9).count()
+    };
+    assert_eq!(at_the_point(&operand), 2);
+    for (z0, corners) in [(1.0, 1), (2.0, 2)] {
+        let out = draft_faces(&operand, &[wall], from_level(z0, TWO), tol()).unwrap();
+        assert_eq!(at_the_point(&out.body), corners, "from {z0}");
+        // The wall leans in above its level: from the middle its corner
+        // leaves the other solid's.
+        let cells: Vec<_> = topo::FinishedBody::records(&out.body)
+            .cell_pairs()
+            .collect();
+        let corner = |cell: topo::Cell| matches!(cell, topo::Cell::Vertex(_));
+        assert_eq!(cells.len(), corners - 1, "from {z0}: {cells:?}");
+        assert!(cells.iter().all(|&(a, b)| corner(a) && corner(b)));
+        let made = &out.made;
+        assert!(made.unread.is_empty() && made.overlaps.is_empty() && made.undecided.is_empty());
     }
+}
+
+/// **Within one solid a touch still refuses**: a pocket and a void of one
+/// block meet corner to corner. With the touch on record the refusal names it,
+/// and of the same body taken bare it names the point that the two corners
+/// share. A wall away from both corners drafts.
+#[test]
+fn a_touch_and_a_shared_point_within_one_solid_refuse() {
+    let pocketed = cut::<f64>(
+        &at_rest::<f64>(block()),
+        boxed((1.0, 2.0), (1.0, 2.0), (1.5, 3.0)),
+    );
+    let recorded = cut::<f64>(&pocketed, boxed((2.0, 3.0), (2.0, 2.8), (0.5, 1.5)));
+    assert_eq!(recorded.solids().count(), 1);
+    assert!(!topo::FinishedBody::records(&recorded).is_empty());
+    let bare = at_rest(Body::clone(&recorded));
+    assert!(topo::FinishedBody::records(&bare).is_empty());
+    // The pocket's wall at the corner.
+    let wall = facing(&recorded, [-1.0, 0.0, 0.0], [2.0, 1.5, 1.75]);
+    let draft = |body: &Done<f64>| draft_faces(body, &[wall], from_level(1.75, TWO), tol());
+    let Err(DraftError::RecordedTouch { wall: named, cell }) = draft(&recorded) else {
+        panic!("the touch is recorded: {:?}", draft(&recorded))
+    };
+    assert_eq!(named, wall);
+    let topo::Cell::Vertex(corner) = cell else {
+        panic!("the pocket's corner: {cell:?}")
+    };
+    let Err(DraftError::SharedPoint {
+        wall: named,
+        vertex,
+        other,
+    }) = draft(&bare)
+    else {
+        panic!("the two corners share a point: {:?}", draft(&bare))
+    };
+    assert_eq!((named, vertex), (wall, corner));
+    let at = |v: topo::VertexKey| *bare.get_point(bare.get_vertex(v).unwrap().point).unwrap();
+    assert_ne!(vertex, other);
+    assert!((at(vertex) - at(other)).norm() < 1e-12);
+    // The block's own wall is at neither corner.
+    let apart = facing(&recorded, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
+    let out = draft_faces(&recorded, &[apart], from_level(1.0, TWO), tol()).unwrap();
+    assert_eq!(
+        topo::FinishedBody::records(&out.body).len(),
+        topo::FinishedBody::records(&recorded).len()
+    );
 }
 
 /// The selection's own faults.
@@ -848,11 +833,6 @@ fn an_empty_a_repeated_and_a_stale_selection_refuse() {
 /// `a` and `b` as one body, where they stand apart.
 fn with(a: &Body<f64>, b: &Body<f64>) -> Done<f64> {
     at_rest(crate::shell8_common::beside(a, b, 0.0))
-}
-
-/// A box.
-fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
-    slab(&[&rect(x, y)], z)
 }
 
 /// `a` joined to `b`.
@@ -1023,6 +1003,15 @@ fn a_solid_that_moves_whole_into_another_is_said() {
     }
 }
 
+/// `shells` as the voids of one block, each face turned over: one solid, whose
+/// shells the draft asks of each other.
+fn as_voids<T: Lane>(shells: Body<T>) -> Done<T> {
+    let around = boxed((-30.0, 40.0), (-30.0, 80.0), (-30.0, 40.0));
+    let voided = at_rest(less(around, shells));
+    assert_eq!(voided.solids().count(), 1);
+    voided
+}
+
 /// The walls of `body` that lean.
 fn leaning<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
     let leans =
@@ -1031,14 +1020,15 @@ fn leaning<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
 }
 
 /// **A wall that may have turned over a corner leaves the refusal without a
-/// name for the wall**: the bar's upper half moves into the block, its corner at
-/// `x = 8` on one drafted wall. That one is named, but not where another
+/// name for the wall**: the bar's upper half moves into the block, all of them
+/// voids of one solid, its corner at `x = 8` on one drafted wall. That one is
+/// named, but not where another
 /// selected wall, far off, stands in the band's gap from the corner.
 #[test]
 fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
     let gap = 5.0 * tol().eps();
     let far = boxed((8.0 + gap, 14.0), (50.0, 51.0), (0.0, 2.0));
-    let operand = with(&cut_bar_by_a_block(), &far);
+    let operand = as_voids(Body::clone(&with(&cut_bar_by_a_block(), &far)));
     let mut walls = leaning(&operand);
     let draft = |walls: &[FaceKey]| draft_faces(&operand, walls, from_level(1.0, 0.0), tol());
     let named = draft(&walls);
@@ -1047,7 +1037,7 @@ fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
         "{:?}",
         named.err()
     );
-    walls.push(facing(&operand, [-1.0, 0.0, 0.0], [8.0 + gap, 50.5, 1.0]));
+    walls.push(facing(&operand, [1.0, 0.0, 0.0], [8.0 + gap, 50.5, 1.0]));
     let Err(DraftError::Passes {
         wall: None,
         feature,
@@ -1055,13 +1045,13 @@ fn a_wall_left_open_at_a_corner_leaves_the_pass_unnamed() {
     else {
         panic!("the far wall may have turned over the corner");
     };
-    let block = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 12.0]);
+    let block = facing(&operand, [0.0, 0.0, -1.0], [0.0, 0.0, 12.0]);
     let shell = |f: FaceKey| operand.get_face(f).unwrap().shell;
     assert_eq!(shell(feature), shell(block), "the block stood still");
 }
 
 /// [`cut_bar`] beside a block whose wall `x = 10 - z` leans away from it, and the
-/// walls that lean, the block's first. From the level `z0` the bar's upper half
+/// walls that lean, the block's first: voids of one solid. From the level `z0` the bar's upper half
 /// ends inside the block, and the block's wall ends at `x = 10 - z0`: whether it
 /// turned over the half's corner at `x = 9` is whether `z0` is under 1.
 fn a_bar_and_a_block_that_close<T: Lane>() -> (Done<T>, Vec<FaceKey>) {
@@ -1075,10 +1065,10 @@ fn a_bar_and_a_block_that_close<T: Lane>() -> (Done<T>, Vec<FaceKey>) {
         slab(&[&rect((-6.0, 20.0), (-3.0, 1.5))], (-1.0, 7.0)),
     );
     topo::graft_disjoint_all(&mut both, &cut_bar()).expect("they stand apart");
-    let operand: Done<T> = at_rest(both);
+    let operand: Done<T> = as_voids(both);
     let mut walls = leaning(&operand);
     let of_the_block =
-        |f| normal_of(&operand, f).is_some_and(|n: [f64; 3]| n[0] > 0.0 && n[2] > 0.0);
+        |f| normal_of(&operand, f).is_some_and(|n: [f64; 3]| n[0] < 0.0 && n[2] < 0.0);
     walls.sort_by_key(|&f| !of_the_block(f));
     assert_eq!((walls.len(), of_the_block(walls[1])), (5, false));
     (operand, walls)
@@ -1130,7 +1120,7 @@ fn shells_that_pass_each_other_are_named_as_a_pair() {
 /// crosses the other, and both are still inside the top.
 #[test]
 fn a_pocket_that_grows_over_another_refuses() {
-    let operand = at_rest(less(
+    let operand = at_rest::<f64>(less(
         less(block(), boxed((1.0, 1.5), (1.0, 2.0), (0.5, 3.0))),
         boxed((1.7, 1.8), (1.2, 1.8), (1.5, 3.0)),
     ));
@@ -1155,7 +1145,7 @@ fn a_passed_feature_names_the_wall_that_passed_it() {
     ];
     // A void inside the side wall, below the step's plane and beside its
     // face.
-    let operand = at_rest(less(
+    let operand = at_rest::<f64>(less(
         slab(&[&outline], (0.0, 2.0)),
         boxed((0.1, 0.2), (0.5, 0.6), (1.4, 1.8)),
     ));
@@ -1227,7 +1217,7 @@ fn a_neutral_plane_a_hair_off_level_drafts() {
 #[test]
 fn a_long_low_wall_reaches_no_further_than_a_short_one() {
     for length in [0.02, 1.0, 100.0] {
-        let operand = at_rest(boxed((0.0, length), (0.0, 0.2), (0.0, 2.0)));
+        let operand = at_rest::<f64>(boxed((0.0, length), (0.0, 0.2), (0.0, 2.0)));
         let top = facing(&operand, [0.0, 0.0, 1.0], [0.0, 0.0, 2.0]);
         let lean = tol().eps();
         let draft = Draft {

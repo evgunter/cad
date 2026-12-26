@@ -1282,8 +1282,7 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
                 .map(|edge| topo::edge_faces(blended, edge)[0])
         })
     };
-    let mut overlaps = Vec::new();
-    let mut undecided = Vec::new();
+    let mut found = Vec::new();
     for n in neighbours {
         let added = match n.band {
             Meet::Edge(edge) => {
@@ -1328,25 +1327,18 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
                     "a solid beside a band keeps a face of its own",
                 )
             })?;
-        let found = if n.overlaps {
+        let place = if n.overlaps {
             None
         } else {
             place_in_added(own, other)
         };
         let pair = topo::AddedPair {
             added,
-            reached: found.unwrap_or(reached),
+            reached: place.unwrap_or(reached),
         };
-        if n.overlaps || found.is_some() {
-            overlaps.push(pair);
-        } else {
-            undecided.push(pair);
-        }
+        found.push((pair, n.overlaps || place.is_some()));
     }
-    Ok(topo::AddedMaterial::Reaching {
-        overlaps,
-        undecided,
-    })
+    Ok(topo::AddedMaterial::reaching(blended, found))
 }
 
 // ------------------------------------------------------------------

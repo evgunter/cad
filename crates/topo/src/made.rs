@@ -262,11 +262,12 @@ pub struct MadeRead {
     pub rows: Vec<crate::OwnRow>,
     /// The pairs it could not read. None refuses the door.
     pub unread: Vec<ValidationError>,
-    /// The overlaps that material the door added makes, each once. None
-    /// refuses the door.
+    /// The solids that overlap in material the door added, each two once
+    /// however many places they meet in, and whichever of them the door added
+    /// to. None refuses the door.
     pub overlaps: Vec<AddedPair>,
-    /// The pairs of that material and another solid whose overlap was not
-    /// decided. None refuses the door.
+    /// The solids that may overlap so, which was not decided, each two once
+    /// and none that is in `overlaps`. None refuses the door.
     pub undecided: Vec<AddedPair>,
     /// Which operand solids each solid of the result descends from, where
     /// both hold two or more: every pair of solids that share none was
@@ -281,8 +282,8 @@ pub struct MadeRead {
 pub struct AddedPair {
     /// A face the door made that bounds the material it added.
     pub added: FaceKey,
-    /// A face of the other solid: where the two overlap, one that reaches into
-    /// that material, or any of the solid that holds it whole.
+    /// A face of the other solid near where they overlap, or may; any of it
+    /// where that solid holds the material whole.
     pub reached: FaceKey,
 }
 
@@ -298,12 +299,40 @@ pub enum AddedMaterial {
     Nothing,
     /// Some, read by the door against every other solid of its operand.
     Reaching {
-        /// Each other solid it certainly overlaps, once.
+        /// Two solids that it makes overlap, each two once.
         overlaps: Vec<AddedPair>,
-        /// Each other solid it is neither certified clear of nor certified
-        /// to overlap, once.
+        /// Two solids that it is neither certified to keep clear nor certified
+        /// to make overlap, each two once.
         undecided: Vec<AddedPair>,
     },
+}
+
+impl AddedMaterial {
+    /// What a door `found` of the material it added to `result`, each pair
+    /// with whether the two certainly overlap: **one pair for each two
+    /// solids**, whichever of them the material was added to, an overlap
+    /// before a pair that was not decided, and the first found.
+    pub fn reaching<T: Real>(
+        result: &Body<T>,
+        found: impl IntoIterator<Item = (AddedPair, bool)>,
+    ) -> Self {
+        let mut said: BTreeMap<_, (AddedPair, bool)> = BTreeMap::new();
+        for (pair, overlaps) in found {
+            let [a, b] = [pair.added, pair.reached].map(|f| result.solid_of_face(f));
+            let held = said.entry((a.min(b), a.max(b))).or_insert((pair, overlaps));
+            if overlaps && !held.1 {
+                *held = (pair, overlaps);
+            }
+        }
+        let of = |sure: bool| {
+            let said = said.values().filter(move |(_, overlaps)| *overlaps == sure);
+            said.map(|&(pair, _)| pair).collect()
+        };
+        Self::Reaching {
+            overlaps: of(true),
+            undecided: of(false),
+        }
+    }
 }
 
 /// **What a door hands its gate beside the body** where the gate reads

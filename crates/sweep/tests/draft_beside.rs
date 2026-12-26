@@ -8,16 +8,18 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
-use geom_core::{Angle, Interval, Point2, Point3, Tol, UnitVec3, Vec3};
-use sweep::test_support::{ball_poled_z_at, corners, extruded, finished, sketch_at};
+use geom_core::{Interval, Point2, Vec3};
+use sweep::test_support::ball_poled_z_at;
 use test_utils::fuzz::{Rng, effort, replay, scaled, start};
 use topo::{
-    Assembled, Body, Draft, DraftError, Drafted, FaceKey, FinishedBody, MadeRead, NeutralPlane,
+    AddedPair, Assembled, Body, Draft, DraftError, Drafted, FaceKey, FinishedBody, MadeRead,
     draft_faces,
 };
 
 use crate::common::beside::{Said, said};
+use crate::common::draft_scene::{
+    DEG, Done, Lane, all_facing, block, boxed, facing, from_level, less, slab, tol,
+};
 
 test_utils::gated_to![
     "crates/topo/src/draft.rs",
@@ -28,45 +30,6 @@ test_utils::gated_to![
     "crates/sweep/tests/common/",
 ];
 
-fn tol() -> Tol {
-    Tol::witness()
-}
-
-trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
-impl Lane for f64 {}
-impl Lane for Interval {}
-
-type Done<T> = <T as topo::AtRestPolicy>::Finished;
-
-const DEG: f64 = core::f64::consts::PI / 180.0;
-
-/// The outline extruded over `z`.
-fn prism<T: Lane>(outline: &[(f64, f64)], z: (f64, f64)) -> Body<T> {
-    let ring: Vec<(Point2<T>, T)> = corners(outline);
-    extruded(
-        sketch_at(T::from_f64(z.0)),
-        vec![profile::test_support::bulge_loop(ring)],
-        T::from_f64(z.1 - z.0),
-        tol(),
-    )
-}
-
-fn boxed<T: Lane>(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<T> {
-    prism(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], z)
-}
-
-/// The block that the rows draft, `[0,4] × [0,3] × [0,2]`.
-fn block<T: Lane>() -> Body<T> {
-    boxed((0.0, 4.0), (0.0, 3.0), (0.0, 2.0))
-}
-
-fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
-    let (base, tool) = (finished("base", base, tol()), finished("tool", tool, tol()));
-    let out = topo::subtract(&base, &tool, tol()).expect("the fixture's cut succeeds");
-    let cut: &Body<T> = &out.body().expect("the cut leaves material").body;
-    cut.clone()
-}
-
 /// The `⊔` of `parts`, each its own solids, however they meet.
 fn beside<T: Lane>(parts: &[Body<T>]) -> topo::Censused<T> {
     let mut all = parts[0].clone();
@@ -76,45 +39,9 @@ fn beside<T: Lane>(parts: &[Body<T>]) -> topo::Censused<T> {
     topo::finish_assembled(Assembled::of_solids(all), tol()).unwrap()
 }
 
-/// Pulled along `+z`, from the level plane at `z0`, by `angle`.
-fn from_level<T: Lane>(z0: f64, angle: f64) -> Draft<T> {
-    Draft {
-        pull: UnitVec3::exact_z(),
-        neutral: NeutralPlane {
-            origin: Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
-            normal: UnitVec3::exact_z(),
-        },
-        angle: Angle::radians(T::from_f64(angle)),
-    }
-}
-
-fn near<T: Lane>(x: T, want: f64) -> bool {
-    (0.5 * (x.lo() + x.hi()) - want).abs() < 1e-6
-}
-
-/// The plane faces whose outward normal is `n`, on the plane through `at`,
-/// in the arena's order.
-fn facing<T: Lane>(body: &Body<T>, n: [f64; 3], at: [f64; 3]) -> Vec<FaceKey> {
-    let faces = body.faces().map(|(f, _)| f);
-    faces
-        .filter(|&f| {
-            topo::face_normal::face_plane(body, f).is_some_and(|p| {
-                let o = p.origin;
-                let off = (T::from_f64(at[0]) - o.x) * p.normal.x
-                    + (T::from_f64(at[1]) - o.y) * p.normal.y
-                    + (T::from_f64(at[2]) - o.z) * p.normal.z;
-                near(p.normal.x, n[0])
-                    && near(p.normal.y, n[1])
-                    && near(p.normal.z, n[2])
-                    && near(off, 0.0)
-            })
-        })
-        .collect()
-}
-
 /// The first solid's `x = 4` wall.
 fn right<T: Lane>(body: &Body<T>) -> FaceKey {
-    facing(body, [1.0, 0.0, 0.0], [4.0, 0.0, 0.0])[0]
+    all_facing(body, [1.0, 0.0, 0.0], [4.0, 0.0, 0.0])[0]
 }
 
 #[track_caller]
@@ -256,7 +183,7 @@ fn an_island_in_a_pocket_is_read_against_its_walls() {
         let pocketed = less(block(), boxed((1.0, 3.0), (1.0, 2.0), (0.5, 3.0)));
         let island = boxed((1.3, 1.5), (1.3, 1.6), (1.0, 4.0));
         let operand = beside::<T>(&[pocketed, island]).body;
-        let wall = facing::<T>(&operand, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0])[0];
+        let wall = facing::<T>(&operand, [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         said(&drafted::<T>(&operand, &[wall], from_level(0.5, f64::atan(slope))).made)
     }
     for (slope, want) in [
@@ -324,7 +251,7 @@ fn a_solid_at_a_corner_of_two_drafted_walls_is_found() {
         let post = boxed((4.3, 4.4), (3.3, 3.4), (1.5, 1.8));
         let operand = beside::<T>(&[block(), post]).body;
         let wall = right::<T>(&operand);
-        let back = facing::<T>(&operand, [0.0, 1.0, 0.0], [0.0, 3.0, 0.0])[0];
+        let back = facing::<T>(&operand, [0.0, 1.0, 0.0], [0.0, 3.0, 0.0]);
         let lean = || from_level(0.0, -(0.5_f64.atan()));
         let of = |walls: &[FaceKey]| said(&drafted::<T>(&operand, walls, lean()).made);
         (of(&[wall]), of(&[wall, back]))
@@ -341,7 +268,7 @@ fn two_solids_drafted_together_are_read_where_they_end() {
     fn at<T: Lane>(gap: f64, angles: f64) -> Said {
         let operand = beside::<T>(&[block(), boxed((4.0 + gap, 8.0), (1.0, 2.0), (0.0, 2.0))]).body;
         let mine = right::<T>(&operand);
-        let theirs = facing::<T>(&operand, [-1.0, 0.0, 0.0], [4.0 + gap, 0.0, 0.0])[0];
+        let theirs = facing::<T>(&operand, [-1.0, 0.0, 0.0], [4.0 + gap, 0.0, 0.0]);
         let draft = from_level(0.0, -(angles.atan()));
         let of = |walls: &[FaceKey]| said(&drafted::<T>(&operand, walls, draft).made);
         assert_eq!(of(&[mine]), Said::Clear);
@@ -350,6 +277,156 @@ fn two_solids_drafted_together_are_read_where_they_end() {
     for (gap, want) in [(1.5, Said::Overlap), (2.5, Said::Clear)] {
         assert_eq!(at::<f64>(gap, 0.5), want);
         assert_eq!(at::<Interval>(gap, 0.5), want);
+    }
+}
+
+/// **Two solids that come to overlap are said once**, whichever was drafted:
+/// the block's wall into the neighbour, the neighbour's into the block, both in
+/// one request, and where the two meet in two places.
+#[test]
+fn two_solids_that_come_to_overlap_are_said_once() {
+    fn at<T: Lane>() {
+        let comb = less(
+            boxed((5.0, 8.0), (0.5, 2.5), (0.0, 2.0)),
+            boxed((4.0, 6.0), (1.0, 2.0), (-1.0, 3.0)),
+        );
+        let bar = boxed((5.0, 8.0), (1.0, 2.0), (0.0, 2.0));
+        for (what, other, y) in [("a bar", bar, 1.5), ("a comb", comb, 0.75)] {
+            let operand = beside::<T>(&[block(), other]).body;
+            let mine = right::<T>(&operand);
+            let theirs = all_facing::<T>(&operand, [-1.0, 0.0, 0.0], [5.0, y, 0.0]);
+            for (walls, slope) in [
+                (vec![mine], 0.8),
+                (theirs.clone(), 0.8),
+                ([&[mine], theirs.as_slice()].concat(), 0.4),
+            ] {
+                let out = drafted::<T>(&operand, &walls, from_level(0.0, -f64::atan(slope)));
+                let [pair] = out.made.overlaps[..] else {
+                    panic!("{what}, {walls:?}: {:?}", out.made)
+                };
+                assert!(out.made.undecided.is_empty(), "{what}: {:?}", out.made);
+                assert!(walls.contains(&pair.added), "{what}: {pair:?}");
+            }
+        }
+    }
+    at::<f64>();
+    at::<Interval>();
+}
+
+/// **A finding names the wall that put the material there, and the face it
+/// came to**: a post by each of two walls drafted together, and one past the
+/// end of its wall.
+#[test]
+fn a_finding_names_its_wall_and_the_face_beside_it() {
+    type Spans = [(f64, f64); 3];
+    let posts: [(Spans, f64); 3] = [
+        ([(-3.0, -0.7), (1.0, 2.0), (0.5, 3.5)], -1.0),
+        ([(4.7, 7.0), (1.0, 2.0), (0.5, 3.5)], 1.0),
+        ([(-3.0, -0.7), (-1.0, 0.5), (0.5, 3.5)], -1.0),
+    ];
+    for ([x, y, z], side) in posts {
+        let operand = beside::<f64>(&[block(), boxed(x, y, z)]).body;
+        let wall =
+            |side: f64| facing::<f64>(&operand, [side, 0.0, 0.0], [2.0 + 2.0 * side, 0.0, 0.0]);
+        let near = if side < 0.0 { x.1 } else { x.0 };
+        let want = AddedPair {
+            added: wall(side),
+            reached: facing::<f64>(&operand, [-side, 0.0, 0.0], [near, 0.0, 0.0]),
+        };
+        for walls in [[wall(-1.0), wall(1.0)], [wall(1.0), wall(-1.0)]] {
+            let out = drafted::<f64>(&operand, &walls, from_level(0.0, -(0.5_f64.atan())));
+            assert_eq!(out.made.overlaps, [want], "{x:?} {y:?}");
+        }
+    }
+}
+
+/// **A plate as thin as the band, inside the wedge, does not go unsaid**: free
+/// in it, and on the old wall's plane. One that a place inside reads in is an
+/// overlap; one too thin for that is undecided.
+#[test]
+fn a_plate_as_thin_as_the_band_does_not_go_unsaid() {
+    let eps = tol().eps();
+    let mut undecided = 0;
+    for thick in [
+        1e-3,
+        1e4 * eps,
+        100.0 * eps,
+        20.0 * eps,
+        6.0 * eps,
+        3.0 * eps,
+    ] {
+        for x in [4.1, 4.0] {
+            let plate = boxed::<f64>((x, x + thick), (1.0, 2.0), (1.0, 1.8));
+            let read = leaned_at(&[plate], 0.5);
+            assert_ne!(said(&read), Said::Clear, "{thick:e} at {x}: {read:?}");
+            assert!(
+                said(&read) == Said::Overlap || thick < 1e4 * eps,
+                "{thick:e} at {x}"
+            );
+            undecided += usize::from(said(&read) == Said::Undecided);
+        }
+    }
+    assert!(undecided > 0, "the premise: one is too thin to read");
+}
+
+/// A prism of `n` sides about the axis, `r` round and 2 high.
+fn many_sided<T: Lane>(n: usize, r: f64) -> Body<T> {
+    let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
+    let outline: Vec<_> = (0..n).map(|i| (r * at(i).cos(), r * at(i).sin())).collect();
+    slab(&[&outline], (0.0, 2.0))
+}
+
+/// The upright faces of the first solid.
+fn walls_of_the_first<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
+    let (first, _) = body.solids().next().unwrap();
+    let faces = body.faces_of_solid(first).unwrap().into_iter();
+    faces
+        .filter(|&f| {
+            topo::face_normal::face_plane(body, f)
+                .is_some_and(|p| crate::common::draft_scene::mid(p.normal.z).abs() < 0.5)
+        })
+        .collect()
+}
+
+#[test]
+fn zz_measure() {
+    for n in [6usize, 24, 64, 160] {
+        let housing = less(
+            boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)),
+            boxed((-2.0, 2.0), (-2.0, 2.0), (-0.5, 2.5)),
+        );
+        let snug = {
+            let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
+            let o: Vec<_> = (0..n)
+                .map(|i| (1.6 * at(i).cos(), 1.6 * at(i).sin()))
+                .collect();
+            less(
+                boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)),
+                slab(&[&o], (-0.5, 2.5)),
+            )
+        };
+        let tight = {
+            let at = |i: usize| (i as f64 + 0.37) / n as f64 * core::f64::consts::TAU;
+            let o: Vec<_> = (0..n)
+                .map(|i| (1.45 * at(i).cos(), 1.45 * at(i).sin()))
+                .collect();
+            less(
+                boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)),
+                slab(&[&o], (-0.5, 2.5)),
+            )
+        };
+        let mut row = format!("{n}:");
+        for q in [None, Some(housing), Some(snug), Some(tight)] {
+            let mut parts = vec![many_sided::<f64>(n, 1.0)];
+            parts.extend(q);
+            let operand = beside(&parts).body;
+            let walls = walls_of_the_first::<f64>(&operand);
+            assert_eq!(walls.len(), n);
+            let t = std::time::Instant::now();
+            let out = drafted::<f64>(&operand, &walls, from_level(0.0, -(0.2_f64.atan())));
+            row += &format!(" {:?} {:.0?}", said(&out.made), t.elapsed());
+        }
+        println!("{row}");
     }
 }
 
@@ -367,7 +444,7 @@ fn a_part_far_from_the_origin_is_read_alike() {
             ),
         ])
         .body;
-        let wall = facing::<f64>(&operand, [1.0, 0.0, 0.0], [far, far, far])[0];
+        let wall = facing::<f64>(&operand, [1.0, 0.0, 0.0], [far, far, far]);
         let out = drafted::<f64>(&operand, &[wall], from_level(far, -(0.5_f64.atan())));
         assert_eq!(said(&out.made), want, "{x}: {:?}", out.made);
     }
@@ -381,7 +458,7 @@ fn a_wall_nearly_flush_with_a_leaning_neighbour() {
     let leaning = |k: f64| {
         // A box whose face at `x = 4` leans as `4 + k·z`.
         let plain = beside::<f64>(&[boxed((4.0, 6.0), (1.0, 2.0), (0.0, 2.0))]).body;
-        let face = facing::<f64>(&plain, [-1.0, 0.0, 0.0], [4.0, 0.0, 0.0])[0];
+        let face = facing::<f64>(&plain, [-1.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
         let out = drafted::<f64>(&plain, &[face], from_level(0.0, k.atan()));
         let body: &Body<f64> = &out.body;
         body.clone()
@@ -536,7 +613,7 @@ impl Prism {
     }
 
     fn body<T: Lane>(&self) -> Body<T> {
-        prism(&self.outline, self.z)
+        slab(&[&self.outline], self.z)
     }
 
     /// Each wall's outward normal and offset.
@@ -557,7 +634,7 @@ impl Prism {
         let turned = self.walls().into_iter().zip(&self.turned);
         turned
             .filter(|(_, turned)| **turned)
-            .map(|((n, d), _)| facing(body, [n[0], n[1], 0.0], [n[0] * d, n[1] * d, 0.0])[0])
+            .map(|((n, d), _)| facing(body, [n[0], n[1], 0.0], [n[0] * d, n[1] * d, 0.0]))
             .collect()
     }
 
@@ -810,9 +887,13 @@ fn a_random_draft_beside_another_solid_is_the_draft_alone() {
                 what()
             );
         }
-        assert_eq!(
-            both.made.unread.is_empty(),
-            kind != 3 || both.made.unread.is_empty()
+        // A seat the draft moved is unread only where the ⊔ of the two reads
+        // none either.
+        assert!(
+            both.made.unread.is_empty() || (kind == 3 && !apart.findings.is_empty()),
+            "{:?}: {}",
+            both.made.unread,
+            what()
         );
     }
     println!(

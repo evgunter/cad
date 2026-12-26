@@ -17,9 +17,9 @@ use geom::Curve3;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{TestSite, mark_outcome};
 use geom_core::{Band, Bounds, Decide, Point3, Real, Tol, Vec3, bracket_mid};
-use topo::{Body, FaceKey, FlatFace, FlatRegion, HalfSpace, Hollow, SolidKey};
+use topo::{Body, FaceKey, FlatFace, FlatRegion, HalfSpace, Hollow, SolidKey, middle};
 
-use super::{AmongPieces, Bound, Stretch, box_corner, sure_below, surface_of};
+use super::{AmongPieces, Bound, Stretch, box_corner, sure_below};
 use crate::blend::BlendError;
 use crate::blend::battery::carrier_of;
 use crate::blend::surgery::{unresolved, unwalked};
@@ -80,7 +80,7 @@ fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Side<T::Value>>
     let f = body
         .face(face)
         .ok_or_else(|| unresolved(topo::EntityId::Face(face), "a face the band reach reads"))?;
-    let place = |c: &Curve3<T>, t: T| c.eval(t).map(Real::without_tangent);
+    let on = |c: &Curve3<T>, t: T| c.eval(t).map(Real::without_tangent);
     let mut sides = Vec::new();
     for (lp, l, _) in f.loops() {
         match l.boundary {
@@ -98,13 +98,13 @@ fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Side<T::Value>>
                     })?;
                     let (c, t0, t1) = carrier_of(body, half.edge)?;
                     sides.push(match c {
-                        Curve3::Line(_) => Side::Straight([t0, t1].map(|t| place(&c, t))),
+                        Curve3::Line(_) => Side::Straight([t0, t1].map(|t| on(&c, t))),
                         _ => Side::Bent(
                             (0..super::EDGE_SAMPLES)
                                 .map(|i| {
                                     let t =
                                         geom_brep::schedule_param(t0, t1, i, super::EDGE_SAMPLES);
-                                    place(&c, t)
+                                    on(&c, t)
                                 })
                                 .collect(),
                         ),
@@ -116,12 +116,18 @@ fn sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<Vec<Side<T::Value>>
     Ok(sides)
 }
 
+/// `face` as it is clipped; `None` where it is not flat.
+fn flat<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Option<FlatFace<T>>, BlendError> {
+    FlatFace::of(body, face).map_err(|cell| unresolved(cell, "a face the band reach reads"))
+}
+
 /// **Whether `face` of `solid`, another piece, comes no deeper into `reach`
 /// than the band's zero width** (module docs). `false` says nothing.
 ///
 /// # Errors
 ///
-/// [`BlendError::BodyNotIntact`] for a face that does not resolve.
+/// [`BlendError::BodyNotIntact`] for a face, or a cell of its boundary, that
+/// does not resolve.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 pub(super) fn no_deeper<T: Decide + topo::AtRestPolicy>(
@@ -133,9 +139,7 @@ pub(super) fn no_deeper<T: Decide + topo::AtRestPolicy>(
 where
     T::Value: Bounds,
 {
-    if surface_of(body, face)?.kind() != geom::SurfaceKind::Plane {
-        return Ok(false);
-    }
+    let flat = flat(body, face)?;
     // All that the band may add: its core is only the part that is known to be
     // material whole, and stops short of a corner's patch.
     let region = region(reach, reach.bounds.iter().map(|(_, b)| b));
@@ -143,18 +147,11 @@ where
         let at = box_corner(middle(x));
         topo::point_in_solid_of(body, solid, at, band, tol) == Ok(topo::SolidContainment::Out)
     };
-    let misses = FlatFace::of(body, face).is_some_and(|flat| {
+    let misses = flat.is_some_and(|flat| {
         let zero = band.zero_width().at::<T::Value>();
         flat.without_tangent().no_deeper(&region, zero, out)
     });
     Ok(mark_outcome(NO_DEEPER, misses))
-}
-
-/// A place at the middle of `x`'s brackets.
-// sole-bounds: selection — the middle of a bracket, which picks a place to read
-fn middle<T: Bounds>(x: Point3<T>) -> [f64; 3] {
-    let mid = |x: T| bracket_mid((certified_lo(x), certified_hi(x)));
-    x.to_array().map(mid)
 }
 
 /// The parameters of `[0, 1]` along `a → b`, as runs, where every flat or
@@ -224,7 +221,7 @@ fn runs<T: Bounds>(core: &[Bound<T>], a: Point3<T>, b: Point3<T>, set: f64) -> V
     runs
 }
 
-/// How far along a run each place read of it is. A run of a flat face's edge
+/// How far along a run each place read of it is ([`runs`]). A run of a flat face's edge
 /// is in the solid's boundary whole, and one of the plane's section is on one
 /// side of the face's boundary whole where no straight edge enters the
 /// material, so one place reads either; the others are for a curved edge that
@@ -265,7 +262,7 @@ where
             Side::Bent(read) => places.extend(read.into_iter().map(middle)),
         }
     }
-    if let Some(flat) = FlatFace::of(body, face) {
+    if let Some(flat) = flat(body, face)? {
         let inner = band.escalate_width().times(geom_core::lit!(2.0)).at();
         let sheet = flat.without_tangent().sheet;
         let corners = region(reach, reach.core.iter()).section(&sheet, inner);

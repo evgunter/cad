@@ -1,24 +1,36 @@
-//! **A flat face against a region that flat sides bound**, less the inside
-//! of a tube or a ball: the reading a door takes of another piece against
-//! material it adds (the blend's bands, the draft's wedges).
+//! **A flat face against a region that flat sides bound**, less its hollows,
+//! the insides of tubes and balls: the reading a door takes of another piece
+//! against material it adds (the blend's bands, the draft's cells).
 //!
-//! [`FlatFace::no_deeper`]: a plane face with a straight outline is clipped
-//! by the region's sides. What is left lies in the hull of the clip's
-//! corners, so where every corner is within the tube, or no corner is left,
-//! the face comes no deeper than the band's zero width: it touches the region
-//! at most. A face with a window, or a notch, round the region is read by its
-//! edges instead, all of them straight, each clipped so. Where none comes
-//! deeper, the face covers each part of its plane's section of the region
-//! whole or not at all. A part is the section less the tube, which is convex,
-//! so each has a corner of the section, and where every such corner is out of
-//! the solid the face covers none.
+//! [`FlatFace::no_deeper`] has two readings, and either suffices:
+//!
+//! - **by the outline**, a plane face with a straight one, clipped by the
+//!   region's sides. What is left lies in the hull of the clip's corners, so
+//!   where no corner is left, or every one is within one hollow, which is
+//!   convex, the face comes no deeper than the band's zero width: it touches
+//!   the region at most;
+//! - **by the edges**, for a face with a window or a notch round the region:
+//!   each of them, all straight, clipped so. Where none comes deeper, the face
+//!   covers each part of its plane's section of the region whole or not at
+//!   all. The section is convex, and less one hollow each part of it still has
+//!   a corner of the section, so where every such corner is out of the solid
+//!   the face covers none. Less two hollows a part can have no such corner, so
+//!   this reading is of a region with one at most.
 
 use geom::{Frame, Surface};
-use geom_core::interval::certified_lo;
-use geom_core::{Bounds, Point3, Real, Vec3};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Bounds, Point3, Real, Vec3, bracket_mid};
 
 use crate::body::Body;
-use crate::entity::FaceKey;
+use crate::entity::{EntityId, FaceKey};
+
+/// The place at the middle of `x`'s brackets.
+#[must_use]
+// sole-bounds: selection — the middle of a bracket, which picks a place to read
+pub fn middle<T: Bounds>(x: Point3<T>) -> [f64; 3] {
+    let mid = |x: T| bracket_mid((certified_lo(x), certified_hi(x)));
+    x.to_array().map(mid)
+}
 
 /// **One side of a region**: the points `x` with `(x − at)·out ≤ 0`, `out`
 /// unit.
@@ -161,23 +173,33 @@ pub struct FlatFace<T: Real> {
 }
 
 impl<T: Real> FlatFace<T> {
-    /// `face` of `body`; `None` where it is not flat, or does not read.
-    #[must_use]
-    pub fn of(body: &Body<T>, face: FaceKey) -> Option<Self> {
-        let Ok(Surface::Plane { frame }) = body.face_surface(face) else {
-            return None;
+    /// `face` of `body`; `None` where it is not flat.
+    ///
+    /// # Errors
+    ///
+    /// The face, or the cell of its boundary, that does not resolve.
+    pub fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, EntityId> {
+        let surface = body.face_surface(face).map_err(|_| EntityId::Face(face))?;
+        let Surface::Plane { frame } = surface else {
+            return Ok(None);
         };
         let mut cycles = Vec::new();
-        for (_, l, role) in body.face(face)?.loops() {
+        let view = body.face(face).ok_or(EntityId::Face(face))?;
+        for (lp, l, role) in view.loops() {
             let cycle = match l.boundary {
                 crate::LoopBoundary::Empty { .. } => None,
                 crate::LoopBoundary::Cycle { first } => {
                     let mut corners = Some(Vec::new());
-                    for he in body.loop_cycle(first)? {
-                        let half = body.get_half_edge(he)?;
-                        let curve = body.stored_curve(half.edge).ok()?;
+                    for he in body.loop_cycle(first).ok_or(EntityId::Loop(lp))? {
+                        let half = body.get_half_edge(he).ok_or(EntityId::HalfEdge(he))?;
+                        let curve = body
+                            .stored_curve(half.edge)
+                            .map_err(|_| EntityId::Edge(half.edge))?;
                         let straight = matches!(curve.carrier(), geom::Curve3::Line(_));
-                        let at = *body.get_point(body.get_vertex(half.start)?.point)?;
+                        let start = body.get_vertex(half.start);
+                        let at = *start
+                            .and_then(|v| body.get_point(v.point))
+                            .ok_or(EntityId::Vertex(half.start))?;
                         corners = corners.filter(|_| straight).map(|mut corners| {
                             corners.push(at);
                             corners
@@ -192,10 +214,10 @@ impl<T: Real> FlatFace<T> {
                 cycles.push(cycle);
             }
         }
-        Some(Self {
+        Ok(Some(Self {
             sheet: Sheet::of(frame),
             cycles,
-        })
+        }))
     }
 
     /// The same face on the value channel.

@@ -1,9 +1,9 @@
-//! What a blend says of the solids beside the one it blends: a check of
-//! what a door hands back.
+//! What a door that adds material, a blend or a draft, says of the solids
+//! beside the one it changes: a check of what it hands back.
 
 use topo::MadeRead;
 
-/// What a blend said of the material it adds and the body's other solids.
+/// What a door said of the material it adds and the body's other solids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Said {
     /// That it reaches none, by saying nothing.

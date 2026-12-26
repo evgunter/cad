@@ -4,30 +4,26 @@
 //!
 //! What a draft adds to a solid is what the solid holds after it and did not
 //! before. It is read against each other solid as the request leaves that
-//! one, by parting the box the two share: a cell of it that a face enters is
-//! parted by the face's plane, first by the faces of the drafted solid that
-//! the draft changed, as they were and as they are, then by the other
-//! solid's. Every changed face is flat, and they bound the added material, so
-//! a cell that none of them enters is added whole or not at all, and one that
-//! no face of the other solid enters either is in it whole or not at all. A
-//! point of the cell says which. A face enters no cell that it only touches
-//! ([`crate::FlatFace::no_deeper`]), and a cell thinner than the band's zero
-//! width is dropped: where only such are left, the two touch at most, and the
-//! gate's reading of the cells the draft made answers for that.
+//! one, by parting the box the two share into cells along the planes of the
+//! faces that enter them. A cell that no face the draft changed enters is
+//! added whole or not at all, and one that no face of the other solid enters
+//! is in that solid whole or not at all, so a place in the cell says which.
+//! Every changed face is flat. A curved face of the other solid parts
+//! nothing: it is left out where it is certified clear of the added material,
+//! and elsewhere a place that is in both is looked for.
 //!
-//! A curved face of the other solid parts nothing. It is left out where it
-//! is certified clear of the added material. Elsewhere a point that lies in
-//! both is looked for, the cell halved some times over, and where none is
-//! found the pair is said undecided.
+//! Where nothing certain is read the pair is said undecided. A cell that only
+//! touches is no overlap: the gate's reading of the cells the draft made
+//! answers for it.
 
-use geom_core::interval::{certified_hi, certified_lo, middle_of};
+use geom_core::interval::{certified_lo, middle_of};
 use geom_core::k_stats::{TestSite, mark_outcome};
 use geom_core::{Band, Point3, Real, Tol, Vec3};
 
-use super::{Plan, point_at, vertices_of};
+use super::{Plan, Wall, point_at, vertices_of};
 use crate::body::Body;
 use crate::entity::{FaceKey, SolidKey};
-use crate::flat_region::{FlatFace, FlatRegion, HalfSpace, Sheet};
+use crate::flat_region::{FlatFace, FlatRegion, HalfSpace, Sheet, middle};
 use crate::{AddedMaterial, AddedPair, SolidContainment, SolidFaces};
 
 const ENTERS: TestSite = TestSite::new(
@@ -36,68 +32,28 @@ const ENTERS: TestSite = TestSite::new(
      another share",
 );
 
-/// The parts read of one pair of solids: a recorded run dial, and past it
-/// the pair is said undecided.
-// work-bound: cap — says the pair undecided
-const MAX_CELLS: usize = 8192;
-
-/// A number the reading chose to look at.
+/// A place that the reading chose to look at.
 fn place<T: Real>(at: [f64; 3]) -> Point3<T> {
     let [x, y, z] = at;
     Point3::new(T::from_place(x), T::from_place(y), T::from_place(z))
 }
 
-/// A face as the reading holds it.
-enum Read<T: Real> {
-    Flat(FlatFace<T>),
-    /// With its cover, where it has one.
-    Curved(Option<geom::cover::Cover<T>>),
-}
-
-/// Which solid a face is of: the drafted one before the draft or after it,
-/// or the other.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Of {
-    Was,
-    Is,
-    Other,
-}
-
-/// A face, the solid it is of, and what is read of it.
-struct Held<T: Real> {
-    face: FaceKey,
-    of: Of,
-    read: Read<T>,
-}
-
-/// One part of the box: its sides, and the faces that may enter it.
-#[derive(Clone)]
-struct Cell<T: Real> {
-    sides: Vec<Sheet<T>>,
-    faces: Vec<usize>,
-    /// The last face of the other solid that parted it off.
-    reached: Option<FaceKey>,
-    /// How often it was halved for the curved faces in it.
-    halved: u32,
-}
-
-/// What a point says of the pair, and the face of the other solid there.
-struct Found {
-    at: [f64; 3],
-    reached: Option<FaceKey>,
-    overlaps: bool,
-}
-
-/// The drafted solid as it was and as it is, and the other as it is.
-struct Solids<'b, T: Real> {
-    was: SolidFaces<'b, T>,
-    is: SolidFaces<'b, T>,
-    other: SolidFaces<'b, T>,
+/// A solid of the drafted body, and what the draft changed of it.
+struct Piece<'r, T: Real> {
+    solid: SolidKey,
+    faces: Vec<FaceKey>,
+    /// The box of its faces as they are.
+    boxed: bvh::Aabb,
+    changed: Vec<FaceKey>,
+    /// The box of the changed faces as they were and as they are; `None`
+    /// where there are none.
+    swept: Option<bvh::Aabb>,
+    /// Its drafted walls, each with a face of it.
+    walls: Vec<(FaceKey, &'r Wall<T>)>,
 }
 
 /// **What the draft of `before` that made `after` adds to each solid, against
-/// each other one.** Each pair is said once: that it overlaps, where a point
-/// certainly in both is found, or that it is undecided.
+/// each other one.**
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door's reading of what it
 // built, at the door's own bound
 pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -107,387 +63,498 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
     tol: Tol,
 ) -> AddedMaterial {
     let solids: Vec<SolidKey> = after.solids().map(|(solid, _)| solid).collect();
-    let boxed = |body: &Body<T>, faces: &mut dyn Iterator<Item = FaceKey>| {
-        // cover-reader: prunes — two solids whose faces' boxes are apart share no box to read; a bigger box is only read further
-        faces
-            .map(|f| crate::boxes::face_box(body, f, 0.0, band))
-            .reduce(|a, b| a.hull(&b))
-    };
-    let (mut overlaps, mut undecided) = (Vec::new(), Vec::new());
-    for &solid in &solids {
-        let changed: Vec<FaceKey> = plan
-            .changed
-            .iter()
-            .copied()
-            .filter(|&f| after.solid_of_face(f) == Some(solid))
-            .collect();
-        let of = |body| boxed(body, &mut changed.iter().copied());
-        let Some(own) = of(before).zip(of(after)).map(|(a, b)| a.hull(&b)) else {
-            continue;
-        };
-        for &other in solids.iter().filter(|&&other| other != solid) {
-            let faces = after.faces_of_solid(other).unwrap_or_default();
-            let Some(theirs) = boxed(after, &mut faces.iter().copied()) else {
-                continue;
+    if solids.len() < 2 {
+        return AddedMaterial::reaching(after, []);
+    }
+    let pieces: Vec<Piece<'_, T>> = solids
+        .into_iter()
+        .filter_map(|solid| {
+            let boxed = |body: &Body<T>, faces: &[FaceKey]| {
+                // cover-reader: prunes — two solids whose faces' boxes are apart share no box to read; a bigger box is only read further
+                faces
+                    .iter()
+                    .map(|&f| crate::boxes::face_box(body, f, 0.0, band))
+                    .reduce(|a, b| a.hull(&b))
             };
-            if !own.overlaps(&theirs) {
-                continue;
-            }
-            let pair = Pair {
-                bodies: (before, after),
-                plan,
+            let of = |face: &FaceKey| after.solid_of_face(*face) == Some(solid);
+            let faces = after.faces_of_solid(solid)?;
+            let changed: Vec<FaceKey> = plan.changed.iter().copied().filter(of).collect();
+            let swept = boxed(before, &changed).zip(boxed(after, &changed));
+            let walls = plan.walls.iter();
+            Some(Piece {
                 solid,
-                changed: &changed,
-                faces: &faces,
-                band,
-                tol,
-            };
-            let Some(found) = pair.found(other, (&own, &theirs)) else {
-                continue;
-            };
-            let said = AddedPair {
-                added: pair.wall_at(found.at),
-                reached: found.reached.unwrap_or(faces[0]),
-            };
-            if found.overlaps {
-                overlaps.push(said);
-            } else {
-                undecided.push(said);
-            }
+                boxed: boxed(after, &faces)?,
+                faces,
+                swept: swept.map(|(a, b)| a.hull(&b)),
+                changed,
+                walls: walls
+                    .filter_map(|wall| Some((wall.faces.iter().copied().find(of)?, wall)))
+                    .collect(),
+            })
+        })
+        .collect();
+    let pairs = pieces.iter().flat_map(|own| {
+        let others = pieces.iter().filter(|other| other.solid != own.solid);
+        others.map(move |other| (own, other))
+    });
+    let found = pairs.filter_map(|(own, other)| {
+        let swept = own.swept.as_ref().filter(|b| b.overlaps(&other.boxed))?;
+        let pair = Pair {
+            bodies: (before, after),
+            own,
+            other,
+            solids: Solids::of((before, after), (own.solid, other.solid), (band, tol)),
+            band,
+        };
+        let (at, overlaps) = pair.shared(swept)?;
+        let said = AddedPair {
+            added: pair.wall_at(at),
+            reached: pair.face_near(at),
+        };
+        Some((said, overlaps))
+    });
+    AddedMaterial::reaching(after, found)
+}
+
+/// The drafted solid as it was and as it is, and the other as it is.
+struct Solids<'b, T: Real> {
+    was: SolidFaces<'b, T>,
+    is: SolidFaces<'b, T>,
+    other: SolidFaces<'b, T>,
+    band: Band,
+    tol: Tol,
+}
+
+impl<'b, T: crate::props::CertifiedPolicy> Solids<'b, T> {
+    fn of(
+        (before, after): (&'b Body<T>, &'b Body<T>),
+        (own, other): (SolidKey, SolidKey),
+        (band, tol): (Band, Tol),
+    ) -> Self {
+        let select = |body, solid| {
+            SolidFaces::of(body, solid)
+                .unwrap_or_else(|e| unreachable!("{solid:?} is of a gated body: {e:?}"))
+        };
+        Self {
+            was: select(before, own),
+            is: select(after, own),
+            other: select(after, other),
+            band,
+            tol,
         }
     }
-    AddedMaterial::Reaching {
-        overlaps,
-        undecided,
+
+    /// Whether `solid`, one of these, holds the place: `None` where it is on
+    /// the boundary, or does not read.
+    fn holds(&self, solid: &SolidFaces<'_, T>, at: [f64; 3]) -> Option<bool> {
+        if !at.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        match crate::point_in_solid_faces(solid, place(at), self.band, self.tol).ok()? {
+            SolidContainment::In => Some(true),
+            SolidContainment::Out => Some(false),
+            SolidContainment::OnBoundary => None,
+        }
+    }
+
+    /// Whether the draft put material at the place: the drafted solid holds
+    /// it now and did not before. `None` where that is not certain.
+    fn adds(&self, at: [f64; 3]) -> Option<bool> {
+        let is = self.holds(&self.is, at);
+        if is == Some(false) {
+            return is;
+        }
+        match self.holds(&self.was, at) {
+            Some(true) => Some(false),
+            was => is.zip(was).map(|_| true),
+        }
+    }
+
+    /// Whether the place is certainly in the added material and in the other
+    /// solid.
+    fn share(&self, at: [f64; 3]) -> bool {
+        self.holds(&self.other, at) == Some(true) && self.adds(at) == Some(true)
     }
 }
 
 /// One drafted solid against one other.
 struct Pair<'r, T: Real> {
     bodies: (&'r Body<T>, &'r Body<T>),
-    plan: &'r Plan<T>,
-    /// The drafted solid, and the faces of it that the draft changed.
-    solid: SolidKey,
-    changed: &'r [FaceKey],
-    /// The other solid's faces.
-    faces: &'r [FaceKey],
+    own: &'r Piece<'r, T>,
+    other: &'r Piece<'r, T>,
+    solids: Solids<'r, T>,
     band: Band,
-    tol: Tol,
+}
+
+/// A curved face of the other solid, with its cover where it has one.
+struct Round<T: Real> {
+    face: FaceKey,
+    cover: Option<geom::cover::Cover<T>>,
+}
+
+/// The faces that may part the box, or be entered by it.
+struct Faces<T: Real> {
+    /// The changed faces as they were, then as they are.
+    own: Vec<FlatFace<T>>,
+    /// How many of `own` are as they were.
+    were: usize,
+    other: Vec<FlatFace<T>>,
+    round: Vec<Round<T>>,
+}
+
+/// One cell of the box: its sides, and which of the [`Faces`] may enter it.
+#[derive(Clone)]
+struct Cell<T: Real> {
+    sides: Vec<Sheet<T>>,
+    own: Vec<usize>,
+    other: Vec<usize>,
+    round: Vec<usize>,
+    /// How often it was halved for the curved faces in it.
+    halved: u32,
+}
+
+/// What a cell says ([`Pair::read`]).
+enum Read<T: Real> {
+    /// The two share none of it, or touch there at most.
+    Clear,
+    /// A place in it that both certainly hold.
+    Shared([f64; 3]),
+    /// Nothing certain, about the place.
+    Undecided([f64; 3]),
+    Parted([Cell<T>; 2]),
 }
 
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door's reading of what it
 // built, at the door's own bound
-impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T> {
-    /// What is found of the pair in the box they share, `own` holding what
-    /// the draft changed and `theirs` the other solid; `None` where the added
-    /// material is clear of the other solid, or touches it at most.
-    fn found(&self, other: SolidKey, (own, theirs): (&bvh::Aabb, &bvh::Aabb)) -> Option<Found> {
-        let (before, after) = self.bodies;
+impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r, T> {
+    /// A place that the added material and the other solid share, and whether
+    /// they certainly do; `None` where they are clear of each other, or touch
+    /// at most. `swept` holds what the draft changed.
+    fn shared(&self, swept: &bvh::Aabb) -> Option<([f64; 3], bool)> {
         // A box that is not bounded leaves the other's end.
-        let ends = |axis| {
-            (
-                own.min(axis).max(theirs.min(axis)),
-                own.max(axis).min(theirs.max(axis)),
-            )
-        };
-        let [(x0, x1), (y0, y1), (z0, z1)] = [bvh::Axis::X, bvh::Axis::Y, bvh::Axis::Z].map(ends);
-        let (lo, hi) = (place([x0, y0, z0]), place([x1, y1, z1]));
-        let unread = |at: Point3<T>, reached| Found {
-            at: middle(at),
-            reached,
-            overlaps: false,
-        };
-        let selected = (|| {
-            Ok::<_, crate::PointInSolidError>(Solids {
-                was: SolidFaces::of(before, self.solid)?,
-                is: SolidFaces::of(after, self.solid)?,
-                other: SolidFaces::of(after, other)?,
-            })
-        })();
-        let Ok(solids) = selected else {
-            return Some(unread(lo.mid(hi), None));
-        };
-
-        let mut held = Vec::new();
-        for (of, body) in [(Of::Was, before), (Of::Is, after)] {
-            held.extend(self.changed.iter().map(|&face| Held {
-                face,
-                of,
-                read: self.read(body, face),
-            }));
-        }
-        for &face in self.faces {
-            let read = self.read(after, face);
-            if matches!(read, Read::Curved(_)) && self.clear_of_the_added(face) {
-                let at = middle(point_at(after, vertices_of(after, face)[0]));
-                match solids.adds(at, self.band, self.tol) {
-                    Adds::Yes => {
-                        return Some(Found {
-                            at,
-                            reached: Some(face),
-                            overlaps: true,
-                        });
-                    }
-                    Adds::No | Adds::OnTheSkin => continue,
-                    Adds::Unread => {}
-                }
-            }
-            let of = Of::Other;
-            held.push(Held { face, of, read });
-        }
-
-        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-        let wall = |at, normal, axes| Sheet { at, normal, axes };
-        let whole = Cell {
-            sides: vec![
-                wall(hi, x, [y, z]),
-                wall(lo, -x, [y, z]),
-                wall(hi, y, [z, x]),
-                wall(lo, -y, [z, x]),
-                wall(hi, z, [x, y]),
-                wall(lo, -z, [x, y]),
-            ],
-            faces: (0..held.len()).collect(),
-            reached: None,
-            halved: 0,
-        };
-        let mut open = vec![whole];
+        let theirs = &self.other.boxed;
+        let axes = [bvh::Axis::X, bvh::Axis::Y, bvh::Axis::Z];
+        let lo = place(axes.map(|k| swept.min(k).max(theirs.min(k))));
+        let hi = place(axes.map(|k| swept.max(k).min(theirs.max(k))));
+        let faces = self.faces();
+        let mut open = vec![Cell::whole((lo, hi), &faces)];
         let mut undecided = None;
-        let mut read = 0;
         while let Some(cell) = open.pop() {
-            read += 1;
-            if read > MAX_CELLS {
-                return undecided.or_else(|| Some(unread(lo.mid(hi), cell.reached)));
-            }
-            match self.part(cell, &held, &solids, (lo, hi)) {
-                Part::Clear => {}
-                Part::Two(parts) => open.extend(parts),
-                Part::Found(found) if found.overlaps => return Some(found),
-                Part::Found(found) => {
-                    undecided.get_or_insert(found);
+            match self.read(cell, &faces, (lo, hi)) {
+                Read::Clear => {}
+                Read::Shared(at) => return Some((at, true)),
+                Read::Undecided(at) => {
+                    undecided.get_or_insert((at, false));
                 }
+                Read::Parted(parts) => open.extend(parts),
             }
         }
         undecided
     }
 
-    fn read(&self, body: &Body<T>, face: FaceKey) -> Read<T> {
-        // cover-reader: prunes — a curved face whose cover is past a side of a cell is not looked for in it; a bigger cover leaves the pair undecided, never clear
-        FlatFace::of(body, face).map_or_else(
-            || Read::Curved(crate::cover::face_cover(body, face, self.band).ok()),
-            Read::Flat,
-        )
+    fn faces(&self) -> Faces<T> {
+        let (before, after) = self.bodies;
+        let flat = |body, face| {
+            FlatFace::of(body, face)
+                .unwrap_or_else(|cell| unreachable!("{cell:?} is of a gated body"))
+        };
+        let changed = |body| {
+            self.own.changed.iter().map(move |&face| {
+                flat(body, face).unwrap_or_else(|| {
+                    unreachable!("the draft changes {face:?}, and it was read a plane")
+                })
+            })
+        };
+        let own: Vec<_> = changed(before).chain(changed(after)).collect();
+        let (mut other, mut round) = (Vec::new(), Vec::new());
+        for &face in &self.other.faces {
+            match flat(after, face) {
+                Some(flat) => other.push(flat),
+                None if self.clear_of_the_added(face) => {}
+                None => round.push(Round {
+                    face,
+                    // cover-reader: prunes — a curved face whose cover is past a side of a cell is not looked for in it; a bigger cover leaves the pair undecided, never clear
+                    cover: crate::cover::face_cover(after, face, self.band).ok(),
+                }),
+            }
+        }
+        Faces {
+            were: self.own.changed.len(),
+            own,
+            other,
+            round,
+        }
     }
 
-    /// Whether `face`, a curved one of the other solid, is certified apart
-    /// from every face that bounds what the draft added.
+    /// Whether `face`, a curved one of the other solid, is certified clear of
+    /// what the draft added: apart from every face that bounds it, so in it
+    /// whole or not at all, with a vertex that is certainly not.
     fn clear_of_the_added(&self, face: FaceKey) -> bool {
         let (before, after) = self.bodies;
         let pad = crate::boxes::sweep_pad(self.band);
+        let mut corners = vertices_of(after, face).into_iter();
         [before, after].into_iter().all(|body| {
-            self.changed.iter().all(|&own| {
+            self.own.changed.iter().all(|&own| {
                 crate::census::faces_apart((body, own), (after, face), &[], pad, self.band)
             })
-        })
+        }) && corners.any(|v| self.solids.adds(middle(point_at(after, v))) == Some(false))
     }
 
-    /// What one cell says, or the two it is parted into.
-    fn part(
+    /// What one cell says.
+    fn read(&self, cell: Cell<T>, faces: &Faces<T>, (lo, hi): (Point3<T>, Point3<T>)) -> Read<T> {
+        let zero = self.band.zero_width().at::<T>();
+        let region = cell.region((lo, hi));
+        let corners = cell.corners(&region, zero);
+        if corners.is_empty() {
+            return Read::Clear;
+        }
+        let at = centre(&corners);
+        // Whole on one side of a solid, the cell is where any place of it that
+        // reads is.
+        let whole = |first: Option<bool>, holds: &dyn Fn([f64; 3]) -> Option<bool>| {
+            first.or_else(|| toward(&corners, at).find_map(holds))
+        };
+        let solids = &self.solids;
+        let enters = |flat: &FlatFace<T>, solid| {
+            let out = |x| solids.holds(solid, middle(x)) == Some(false);
+            mark_outcome(ENTERS, !flat.no_deeper(&region, zero, out))
+        };
+
+        let mut cell = cell;
+        cell.other
+            .retain(|&k| enters(&faces.other[k], &solids.other));
+        cell.round
+            .retain(|&k| mark_outcome(ENTERS, faces.round[k].enters(&region, zero)));
+        let in_other = |x| solids.holds(&solids.other, x);
+        let there = in_other(at);
+        if cell.other.is_empty() && cell.round.is_empty() && whole(there, &in_other) == Some(false)
+        {
+            return Read::Clear;
+        }
+        cell.own.retain(|&k| {
+            let solid = if k < faces.were {
+                &solids.was
+            } else {
+                &solids.is
+            };
+            enters(&faces.own[k], solid)
+        });
+        let adds = |x| solids.adds(x);
+        let added = adds(at);
+        if cell.own.is_empty() && whole(added, &adds) == Some(false) {
+            return Read::Clear;
+        }
+        if there == Some(true) && added == Some(true) {
+            return Read::Shared(at);
+        }
+        if let Some(sheet) = cell.parting(faces) {
+            Read::Parted(cell.cut(sheet))
+        } else if !cell.round.is_empty() {
+            self.look(cell, &faces.round, &corners, at)
+        } else {
+            let mut places = toward(&corners, at);
+            places
+                .find(|&x| solids.share(x))
+                .map_or(Read::Undecided(at), Read::Shared)
+        }
+    }
+
+    /// What a cell says that no flat face enters and curved ones of the other
+    /// solid do: a place in both that is found in it, or halves of it.
+    ///
+    /// The blend's search runs along the straight edges of a flat face through
+    /// a round band (`sweep`'s `blend/reach/beside.rs`). Here the material is
+    /// flat and the other face round, so there is no such edge to run along.
+    fn look(
         &self,
         cell: Cell<T>,
-        held: &[Held<T>],
-        solids: &Solids<'_, T>,
-        (lo, hi): (Point3<T>, Point3<T>),
-    ) -> Part<T> {
-        let zero = self.band.zero_width().at::<T>();
-        let half_spaces = cell.sides.iter().map(|side| HalfSpace {
+        round: &[Round<T>],
+        corners: &[Point3<T>],
+        at: [f64; 3],
+    ) -> Read<T> {
+        if cell.halved == 0 {
+            let near = cell.round.iter().flat_map(|&k| self.places_on(&round[k]));
+            let near = near.flat_map(|x| {
+                let steps = NEAR.into_iter().flat_map(|s| [s, -s]);
+                steps.map(move |s| between(x, at, s))
+            });
+            let mut places = toward(corners, at).chain(near);
+            if let Some(at) = places.find(|&x| self.solids.share(x)) {
+                return Read::Shared(at);
+            }
+        }
+        if cell.halved == HALVINGS {
+            return Read::Undecided(at);
+        }
+        let halved = cell.halved + 1;
+        Read::Parted(
+            cell.cut(halving(corners, at))
+                .map(|part| Cell { halved, ..part }),
+        )
+    }
+
+    /// Places on a curved face: its vertices, its crests and the middles of
+    /// its edges.
+    fn places_on(&self, round: &Round<T>) -> Vec<[f64; 3]> {
+        let (_, after) = self.bodies;
+        let corners = vertices_of(after, round.face);
+        let mut on: Vec<Point3<T>> = corners.into_iter().map(|v| point_at(after, v)).collect();
+        // cover-reader: examines — the crests are places to look at, each decided where it is read
+        on.extend(crate::cover::face_extreme_points(
+            after, round.face, self.band,
+        ));
+        for (_, cycle) in after.proven_face(round.face).cycles() {
+            for he in cycle {
+                let edge = after.get_half_edge(he).map(|h| h.edge);
+                if let Some(curve) = edge.and_then(|e| after.stored_curve(e).ok()) {
+                    let (t0, t1) = curve.params();
+                    on.push(curve.carrier().eval(geom::mid_param(t0, t1)));
+                }
+            }
+        }
+        on.into_iter().map(middle).collect()
+    }
+
+    /// The drafted wall that put material at `at`: the one that turned over
+    /// it, or, where none is known to have, the one whose two planes it is
+    /// most nearly between.
+    fn wall_at(&self, at: [f64; 3]) -> FaceKey {
+        let (before, after) = self.bodies;
+        let x = place(at);
+        let walls = || self.own.walls.iter();
+        let turned = walls().find_map(|&(own, wall)| {
+            let over = wall.turned_over(before, after, x, self.band).ok()??;
+            Some(if after.solid_of_face(over) == Some(self.own.solid) {
+                over
+            } else {
+                own
+            })
+        });
+        let off = |wall: &Wall<T>| {
+            let from = x - wall.pivot;
+            middle_of(from.dot(wall.outward.get())).max(-middle_of(from.dot(wall.was)))
+        };
+        turned
+            .or_else(|| {
+                walls()
+                    .map(|&(face, wall)| (face, off(wall)))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(face, _)| face)
+            })
+            .unwrap_or_else(|| unreachable!("a solid that the draft changes has a drafted wall"))
+    }
+
+    /// The face of the other solid nearest `at`, by the faces' boxes: the
+    /// first of those as near as can be told.
+    fn face_near(&self, at: [f64; 3]) -> FaceKey {
+        let (_, after) = self.bodies;
+        let axes = [bvh::Axis::X, bvh::Axis::Y, bvh::Axis::Z];
+        let mut nearest = (f64::INFINITY, self.other.faces[0]);
+        for &face in &self.other.faces {
+            // cover-reader: prunes — which face is named, and nothing of what is found
+            let b = crate::boxes::face_box(after, face, 0.0, self.band);
+            let off = axes
+                .iter()
+                .zip(at)
+                .map(|(&k, x)| (b.min(k) - x).max(x - b.max(k)).max(0.0));
+            let off = off.map(|d| d * d).sum::<f64>().sqrt();
+            if off + self.band.escalate() < nearest.0 {
+                nearest = (off, face);
+            }
+        }
+        nearest.1
+    }
+}
+
+impl<T: Real> Cell<T> {
+    /// The box from `lo` to `hi`, which any of `faces` may enter.
+    fn whole((lo, hi): (Point3<T>, Point3<T>), faces: &Faces<T>) -> Self {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let side = |at, normal, axes| Sheet { at, normal, axes };
+        Self {
+            sides: vec![
+                side(hi, x, [y, z]),
+                side(lo, -x, [y, z]),
+                side(hi, y, [z, x]),
+                side(lo, -y, [z, x]),
+                side(hi, z, [x, y]),
+                side(lo, -z, [x, y]),
+            ],
+            own: (0..faces.own.len()).collect(),
+            other: (0..faces.other.len()).collect(),
+            round: (0..faces.round.len()).collect(),
+            halved: 0,
+        }
+    }
+
+    fn region(&self, (lo, hi): (Point3<T>, Point3<T>)) -> FlatRegion<T> {
+        let half_spaces = self.sides.iter().map(|side| HalfSpace {
             at: side.at,
             out: side.normal,
         });
-        let region = FlatRegion {
+        FlatRegion {
             sides: half_spaces.collect(),
             hollows: Vec::new(),
             lo,
             hi,
-        };
-        // The corners, from each side's section by the others.
-        let corners: Vec<Point3<T>> = (0..cell.sides.len())
-            .flat_map(|i| {
-                let mut others = region.clone();
-                others.sides.remove(i);
-                others.section(&cell.sides[i], zero)
-            })
-            .collect();
-        if corners.is_empty() {
-            return Part::Clear;
         }
-        let enters = |&k: &usize| {
-            let Held { of, read, .. } = &held[k];
-            let sel = match of {
-                Of::Was => &solids.was,
-                Of::Is => &solids.is,
-                Of::Other => &solids.other,
-            };
-            let outside = |x: Point3<T>| {
-                stands(sel, middle(x), self.band, self.tol) == Some(SolidContainment::Out)
-            };
-            let misses = match read {
-                Read::Flat(flat) => flat.no_deeper(&region, zero, outside),
-                Read::Curved(None) => false,
-                Read::Curved(Some(cover)) => region
-                    .sides
-                    .iter()
-                    .any(|side| certified_lo(cover.range_along(side.at, side.out).0 + zero) >= 0.0),
-            };
-            mark_outcome(ENTERS, !misses)
-        };
-        let (own, theirs): (Vec<usize>, Vec<usize>) =
-            cell.faces.iter().partition(|&&k| held[k].of != Of::Other);
-        let own: Vec<usize> = own.into_iter().filter(enters).collect();
-        // Parted by `sheet`, both parts read with `faces`.
-        let two = |sheet: Sheet<T>, faces: Vec<usize>, reached, halved| {
-            let side = |normal| {
-                let mut part = Cell {
-                    sides: cell.sides.clone(),
-                    faces: faces.clone(),
-                    reached,
-                    halved,
-                };
-                part.sides.push(Sheet { normal, ..sheet });
-                part
-            };
-            Part::Two([side(sheet.normal), side(-sheet.normal)])
-        };
-        let sheet = |k: usize| match &held[k].read {
-            Read::Flat(flat) => flat.sheet,
-            Read::Curved(_) => unreachable!("a cell is parted by a flat face"),
-        };
-        if !own.is_empty() {
-            let rest = own[1..].iter().chain(&theirs).copied().collect();
-            return two(sheet(own[0]), rest, cell.reached, cell.halved);
-        }
+    }
 
-        let at = centre(&corners);
-        let theirs: Vec<usize> = theirs.into_iter().filter(enters).collect();
-        let (flat, curved): (Vec<usize>, Vec<usize>) = theirs
-            .into_iter()
-            .partition(|&k| matches!(held[k].read, Read::Flat(_)));
-        let added = solids.adds(at, self.band, self.tol);
-        // A place off every side of the cell that is on a face of the solid is
-        // on one that the draft left, which bounds nothing it added.
-        let off = |side: &HalfSpace<T>| certified_hi(side.past(place(at))) < -self.band.escalate();
-        match added {
-            Adds::No => return Part::Clear,
-            Adds::OnTheSkin if region.sides.iter().all(off) => return Part::Clear,
-            Adds::Yes | Adds::OnTheSkin | Adds::Unread => {}
-        }
-        let inside = |at| stands(&solids.other, at, self.band, self.tol);
-        let reached = flat.first().or(curved.first()).map(|&k| held[k].face);
-        let found = |at, overlaps| {
-            Part::Found(Found {
-                at,
-                reached: reached.or(cell.reached),
-                overlaps,
-            })
-        };
-        let there = inside(at);
-        if added == Adds::Yes && there == Some(SolidContainment::In) {
-            return found(at, true);
-        }
-        if let Some(&first) = flat.first() {
-            let rest: Vec<usize> = flat[1..].iter().chain(&curved).copied().collect();
-            return two(sheet(first), rest, Some(held[first].face), cell.halved);
-        }
-        if !curved.is_empty() {
-            let both = |at: &[f64; 3]| {
-                solids.adds(*at, self.band, self.tol) == Adds::Yes
-                    && inside(*at) == Some(SolidContainment::In)
-            };
-            let looked = || {
-                let near = toward(&corners, at).into_iter();
-                near.chain(self.places_of(&curved, held, at)).find(both)
-            };
-            return if let Some(at) = (cell.halved == 0).then(looked).flatten() {
-                found(at, true)
-            } else if cell.halved < HALVINGS {
-                two(halving(&corners, at), curved, reached, cell.halved + 1)
-            } else {
-                found(at, false)
-            };
-        }
-        if there == Some(SolidContainment::Out) {
-            Part::Clear
+    /// The plane to part the cell by, off the flat faces that enter it: the
+    /// middle one of the solid with the fewer, so that a solid of many faces
+    /// is not parted by them where the other solid leaves most of its box
+    /// alone. That face enters neither part.
+    fn parting(&mut self, faces: &Faces<T>) -> Option<Sheet<T>> {
+        let theirs =
+            self.own.is_empty() || !self.other.is_empty() && self.other.len() < self.own.len();
+        let (list, of) = if theirs {
+            (&mut self.other, &faces.other)
         } else {
-            found(at, false)
-        }
-    }
-
-    /// Places just inside the other solid at its curved `faces`: by each
-    /// face's vertices, the middles of its edges and its crests, a little
-    /// toward `at`, a place in the cell, and a little away from it.
-    fn places_of(&self, faces: &[usize], held: &[Held<T>], at: [f64; 3]) -> Vec<[f64; 3]> {
-        let (_, after) = self.bodies;
-        let mut on = Vec::new();
-        for &k in faces {
-            let face = held[k].face;
-            on.extend(
-                vertices_of(after, face)
-                    .into_iter()
-                    .map(|v| point_at(after, v)),
-            );
-            // cover-reader: examines — the crests are places to look at, each decided where it is read
-            on.extend(crate::cover::face_extreme_points(after, face, self.band));
-            for (_, cycle) in after.proven_face(face).cycles() {
-                for he in cycle {
-                    let edge = after.get_half_edge(he).map(|h| h.edge);
-                    if let Some(curve) = edge.and_then(|e| after.stored_curve(e).ok()) {
-                        let (t0, t1) = curve.params();
-                        on.push(curve.carrier().eval(geom::mid_param(t0, t1)));
-                    }
-                }
-            }
-        }
-        on.into_iter()
-            .map(middle)
-            .flat_map(|x| {
-                ALONG
-                    .map(|s| [s, -s])
-                    .concat()
-                    .into_iter()
-                    .map(move |s| (x, s))
-            })
-            .map(|(x, s)| between(x, at, s))
-            .collect()
-    }
-
-    /// The drafted wall that put material at `at`: the one that turned over
-    /// it, or one whose two planes it is between, or the first of the solid.
-    fn wall_at(&self, at: [f64; 3]) -> FaceKey {
-        let (before, after) = self.bodies;
-        let x = place(at);
-        let of = |face: &FaceKey| after.solid_of_face(*face) == Some(self.solid);
-        let own = |wall: &super::Wall<T>| wall.faces.iter().copied().find(of);
-        let walls = || self.plan.walls.iter();
-        let turned = walls()
-            .filter_map(|wall| wall.turned_over(before, after, x, self.band).ok()?)
-            .find(of);
-        let astride = |wall: &&super::Wall<T>| {
-            let from = x - wall.pivot;
-            certified_lo(from.dot(wall.was)) > 0.0
-                && certified_hi(from.dot(wall.outward.get())) < 0.0
+            (&mut self.own, &faces.own)
         };
-        turned
-            .or_else(|| walls().filter(astride).find_map(own))
-            .or_else(|| walls().find_map(own))
-            .unwrap_or(self.changed[0])
+        if list.is_empty() {
+            return None;
+        }
+        let by = list.remove(list.len() / 2);
+        Some(of[by].sheet)
+    }
+
+    /// The two parts of the cell on either side of `sheet`.
+    fn cut(self, sheet: Sheet<T>) -> [Self; 2] {
+        let mut parts = [self.clone(), self];
+        for (part, normal) in parts.iter_mut().zip([sheet.normal, -sheet.normal]) {
+            part.sides.push(Sheet { normal, ..sheet });
+        }
+        parts
     }
 }
 
-/// What a cell says ([`Pair::part`]).
-enum Part<T: Real> {
-    Clear,
-    Two([Cell<T>; 2]),
-    Found(Found),
+// sole-bounds: selection — `FlatRegion::section`'s own reading, side by side
+impl<T: geom_core::Bounds> Cell<T> {
+    /// The corners of `region`, the cell's own, each side cut in by `set`:
+    /// none where the cell is thinner.
+    fn corners(&self, region: &FlatRegion<T>, set: T) -> Vec<Point3<T>> {
+        (0..self.sides.len())
+            .flat_map(|i| {
+                let mut others = region.clone();
+                others.sides.remove(i);
+                others.section(&self.sides[i], set)
+            })
+            .collect()
+    }
+}
+
+// sole-bounds: selection — whether a cover is certainly past a side; one that is not is looked for
+impl<T: geom_core::Bounds> Round<T> {
+    /// Whether the face may come deeper than `set` into `region`.
+    fn enters(&self, region: &FlatRegion<T>, set: T) -> bool {
+        self.cover.as_ref().is_none_or(|cover| {
+            region
+                .sides
+                .iter()
+                .all(|side| certified_lo(cover.range_along(side.at, side.out).0 + set) < 0.0)
+        })
+    }
 }
 
 /// How often a cell that curved faces enter is halved in search of a place in
@@ -496,7 +563,7 @@ enum Part<T: Real> {
 const HALVINGS: u32 = 6;
 
 /// The plane through `at` across the longest side of the box of `corners`.
-fn halving<T: geom_core::SpanLocate>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T> {
+fn halving<T: geom_core::Bounds>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T> {
     let places = || corners.iter().map(|&x| middle(x));
     let long = [0, 1, 2].map(|k| {
         let (lo, hi) = places().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
@@ -520,8 +587,9 @@ fn halving<T: geom_core::SpanLocate>(corners: &[Point3<T>], at: [f64; 3]) -> She
 }
 
 /// How far from a place on a boundary toward the inside of a cell the places
-/// looked at stand, of the whole way.
-const ALONG: [f64; 3] = [1.0 / 1024.0, 1.0 / 32.0, 0.25];
+/// looked at stand, of the whole way: the solids meet in a hair of the cell
+/// or in much of it.
+const NEAR: [f64; 3] = [1.0 / 1024.0, 1.0 / 32.0, 0.25];
 
 /// The place `s` of the way from `a` to `b`.
 fn between(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
@@ -529,20 +597,16 @@ fn between(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
 }
 
 /// Places from each corner of a cell toward `at`, a place inside it.
-fn toward<T: geom_core::SpanLocate>(corners: &[Point3<T>], at: [f64; 3]) -> Vec<[f64; 3]> {
-    corners
-        .iter()
-        .flat_map(|&corner| ALONG.map(|s| between(middle(corner), at, s)))
-        .collect()
-}
-
-/// The place at the middle of `x`'s brackets.
-fn middle<T: geom_core::SpanLocate>(x: Point3<T>) -> [f64; 3] {
-    x.to_array().map(middle_of)
+fn toward<T: geom_core::Bounds>(
+    corners: &[Point3<T>],
+    at: [f64; 3],
+) -> impl Iterator<Item = [f64; 3]> + '_ {
+    let corners = corners.iter().map(|&corner| middle(corner));
+    corners.flat_map(move |corner| NEAR.map(|s| between(corner, at, s)))
 }
 
 /// The mean of the corners' places, which is inside their hull.
-fn centre<T: geom_core::SpanLocate>(corners: &[Point3<T>]) -> [f64; 3] {
+fn centre<T: geom_core::Bounds>(corners: &[Point3<T>]) -> [f64; 3] {
     let places: Vec<[f64; 3]> = corners.iter().map(|&x| middle(x)).collect();
     let first = places[0];
     let share = 1.0 / f64::from(u32::try_from(places.len()).unwrap_or(u32::MAX));
@@ -554,46 +618,4 @@ fn centre<T: geom_core::SpanLocate>(corners: &[Point3<T>]) -> [f64; 3] {
                 .map(|p| (p[k] - first[k]) * share)
                 .sum::<f64>()
     })
-}
-
-/// How `at` stands to a solid; `None` where it does not read.
-fn stands<T: crate::props::CertifiedPolicy>(
-    solid: &SolidFaces<'_, T>,
-    at: [f64; 3],
-    band: Band,
-    tol: Tol,
-) -> Option<SolidContainment> {
-    if !at.iter().all(|x| x.is_finite()) {
-        return None;
-    }
-    crate::point_in_solid_faces(solid, place(at), band, tol).ok()
-}
-
-impl<T: crate::props::CertifiedPolicy> Solids<'_, T> {
-    /// Whether the draft put material at `at`: in the drafted solid now and
-    /// out of it before.
-    fn adds(&self, at: [f64; 3], band: Band, tol: Tol) -> Adds {
-        use SolidContainment::{In, OnBoundary, Out};
-        match stands(&self.is, at, band, tol) {
-            Some(In) => {}
-            Some(Out) => return Adds::No,
-            Some(OnBoundary) => return Adds::OnTheSkin,
-            None => return Adds::Unread,
-        }
-        match stands(&self.was, at, band, tol) {
-            Some(Out) => Adds::Yes,
-            Some(In) => Adds::No,
-            Some(OnBoundary) | None => Adds::Unread,
-        }
-    }
-}
-
-/// Whether the draft put material at a place ([`Solids::adds`]).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Adds {
-    Yes,
-    No,
-    /// The place is on the boundary of the drafted solid as it is.
-    OnTheSkin,
-    Unread,
 }
