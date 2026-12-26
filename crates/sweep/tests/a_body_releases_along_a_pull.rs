@@ -391,7 +391,7 @@ fn planes<T: Lane>() {
     for p in [X, Y, Z] {
         row("a box", &cube, p, true, Says::Proven);
     }
-    row("a box askew", &cube, [1.0, 2.0, 3.0], true, Says::Open);
+    row("a box askew", &cube, [1.0, 2.0, 3.0], true, Says::Proven);
 
     let drafted = prism::<T>(
         vec![(-1.0, -1.0), (1.0, -1.0), (0.8, 1.0), (-0.8, 1.0)],
@@ -406,22 +406,12 @@ fn planes<T: Lane>() {
         (-0.8, 1.0),
         (-1.0, 0.0),
     ];
-    let parted = row(
+    row(
         "a box drafted both ways",
         &prism::<T>(both_ways, vec![]),
         Y,
         true,
-        Says::Open,
-    );
-    assert!(
-        matches!(
-            parted,
-            Release::NotDecided {
-                against: Unproven::Several { .. },
-                with: Unproven::Several { .. }
-            }
-        ),
-        "{parted:?}"
+        Says::Proven,
     );
 
     let pocket = vec![
@@ -485,7 +475,7 @@ fn planes<T: Lane>() {
         (-1.0, 1.0),
     ];
     let slot = prism::<T>(slot, vec![]);
-    row("a level slot", &slot, Y, false, Says::Open);
+    row("a level slot", &slot, Y, false, Says::Refuted);
     row("a level slot, along it", &slot, X, true, Says::Proven);
     let towers = vec![
         (-2.0, -1.0),
@@ -504,7 +494,7 @@ fn planes<T: Lane>() {
         &prism::<T>(towers, vec![]),
         Y,
         false,
-        Says::Open,
+        Says::Refuted,
     );
 }
 
@@ -524,45 +514,26 @@ fn nearly_upright<T: Lane>() {
         true,
         Says::Proven,
     );
-    let near = row(
+    row(
         "a wall in the band",
         &sheared(3.0 * eps()),
         Y,
         true,
-        Says::Open,
+        Says::Proven,
     );
-    assert!(
-        matches!(
-            near,
-            Release::NotDecided {
-                against: Unproven::Unsettled { .. },
-                ..
-            }
-        ),
-        "{near:?}"
-    );
-    row("a wall past the band", &sheared(0.3), Y, true, Says::Open);
+    row("a wall past the band", &sheared(0.3), Y, true, Says::Proven);
 
-    // It leans by less than ε, and by the measure proves no more than 2w.
-    let charged_twice = row(
+    row(
         "a wall within ε, by over half",
         &sheared(0.7 * eps()),
         Y,
         true,
-        Says::Open,
-    );
-    assert!(
-        matches!(
-            charged_twice,
-            Release::NotDecided {
-                against: Unproven::Together,
-                ..
-            }
-        ),
-        "{charged_twice:?}"
+        Says::Proven,
     );
 
-    // Ten slots from the top, each wall leaning 0.3ε the same way.
+    // Ten slots from the top, each wall leaning 0.3ε the same way over the
+    // one floor. The slivers they double add up to more than ε, though no
+    // two are beside each other.
     let by = 0.3 * eps();
     let mut comb = vec![(-2.0, -1.0), (2.0, -1.0), (2.0, 1.0)];
     for k in 0..10 {
@@ -575,22 +546,45 @@ fn nearly_upright<T: Lane>() {
         ]);
     }
     comb.push((-2.0, 1.0));
-    let comb = row(
+    row(
         "many walls within ε",
         &prism::<T>(comb, vec![]),
         Y,
         true,
         Says::Open,
     );
+
+    // Four round holes, each wall leaning the same way inside the face that
+    // it opens, so no direction and no middle parts them.
+    let holes = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+    let plate = prism::<T>(
+        rect((-1.0, 1.0), (-1.0, 1.0)),
+        holes.map(|(x, y)| (x, y, 0.2)).to_vec(),
+    );
+    let askew = |by: f64| [by * eps(), 0.0, 1.0];
+    row(
+        "holes within ε together",
+        &plate,
+        askew(0.04),
+        true,
+        Says::Proven,
+    );
+    let more = row(
+        "holes past ε together",
+        &plate,
+        askew(0.15),
+        true,
+        Says::Open,
+    );
     assert!(
         matches!(
-            comb,
+            more,
             Release::NotDecided {
-                against: Unproven::Together,
-                with: Unproven::Several { .. } | Unproven::Together
+                against: Unproven::Together | Unproven::Unsettled { .. },
+                ..
             }
         ),
-        "{comb:?}"
+        "{more:?}"
     );
 }
 
@@ -650,7 +644,7 @@ fn round<T: Lane>() {
         (0.0, 0.8),
     ]);
     row("a mushroom", &mushroom, Y, true, Says::Proven);
-    row("a mushroom across", &mushroom, X, true, Says::Open);
+    row("a mushroom across", &mushroom, X, true, Says::Proven);
     row(
         "a mushroom askew",
         &mushroom,
@@ -669,6 +663,54 @@ fn round<T: Lane>() {
         (0.0, 1.0),
     ]);
     row("a groove round a rod", &spool, Y, false, Says::Refuted);
+
+    let both_ways = lathed::<T>(vec![
+        (0.0, -1.0),
+        (0.8, -1.0),
+        (1.0, 0.0),
+        (0.7, 1.0),
+        (0.0, 1.0),
+    ]);
+    row("a rod drafted both ways", &both_ways, Y, true, Says::Proven);
+    let shaft = lathed::<T>(vec![
+        (0.0, -1.0),
+        (0.3, -1.0),
+        (0.3, -0.6),
+        (0.6, -0.6),
+        (0.6, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.3),
+        (0.5, 0.3),
+        (0.5, 0.8),
+        (0.2, 0.8),
+        (0.2, 1.0),
+        (0.0, 1.0),
+    ]);
+    row("a shaft with shoulders", &shaft, Y, true, Says::Proven);
+    row(
+        "a shaft with shoulders, across",
+        &shaft,
+        X,
+        true,
+        Says::Proven,
+    );
+    let pulley = lathed::<T>(vec![
+        (0.0, -0.5),
+        (1.0, -0.5),
+        (1.0, -0.2),
+        (0.4, -0.2),
+        (0.4, 0.2),
+        (1.0, 0.2),
+        (1.0, 0.5),
+        (0.0, 0.5),
+    ]);
+    row(
+        "a square groove round a rod",
+        &pulley,
+        Y,
+        false,
+        Says::Refuted,
+    );
 }
 
 /// A ramp that turns more than once, and bodies of two solids.
@@ -690,7 +732,7 @@ fn stacked<T: Lane>() {
         &united::<T>(steps.collect()),
         Z,
         false,
-        Says::Open,
+        Says::Refuted,
     );
 
     let block = |y: f64, x: f64| prism::<T>(rect((x, x + 1.0), (y, y + 1.0)), vec![]);
@@ -699,15 +741,45 @@ fn stacked<T: Lane>() {
         &beside(block(-1.0, 0.0), block(0.5, 0.25)),
         Y,
         false,
-        Says::Open,
+        Says::Refuted,
     );
     row(
         "a box beside another",
         &beside(block(-1.0, 0.0), block(-0.7, 1.5)),
         Y,
         true,
+        Says::Proven,
+    );
+
+    let plate = [(-1.0, 1.0), (-1.0, 1.0), (1.0, 2.0)];
+    let boss = |z0: f64, z1: f64| [(-0.4, 0.5), (-0.3, 0.6), (z0, z1)];
+    let stepped = united::<T>(vec![plate, boss(1.5, 2.6)]);
+    row("a boss on one side", &stepped, Z, true, Says::Proven);
+    let stepped = united::<T>(vec![plate, boss(0.4, 2.6)]);
+    row(
+        "a square boss on both sides",
+        &stepped,
+        Z,
+        true,
+        Says::Proven,
+    );
+    // Neither the boss nor the hole that it stands in is convex.
+    let bar = |z0: f64, z1: f64| [(-0.4, -0.1), (-0.3, 0.6), (z0, z1)];
+    let foot = |z0: f64, z1: f64| [(-0.2, 0.5), (-0.3, 0.1), (z0, z1)];
+    let stepped = united::<T>(vec![plate, bar(0.4, 2.6), foot(0.4, 2.6)]);
+    row(
+        "a boss of an L on both sides",
+        &stepped,
+        Z,
+        true,
         Says::Open,
     );
+    let bridge = united::<T>(vec![
+        [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.5)],
+        [(-0.9, -0.5), (-0.8, 0.8), (0.3, 2.2)],
+        [(-0.8, 0.9), (-0.7, 0.7), (2.0, 2.5)],
+    ]);
+    row("a shelf on a post", &bridge, Z, false, Says::Refuted);
 
     // The groove of one is full of the other.
     let groove = vec![
@@ -772,12 +844,35 @@ fn ramps_and_two_solids_interval() {
     stacked::<Interval>();
 }
 
+/// An outline of level and upright sides, which steps in and out on either
+/// side: slots, towers and shoulders.
+fn stepped(rng: &mut test_utils::fuzz::Rng) -> Outline {
+    let steps = 2 + rng.below(4);
+    let mut heights = vec![-1.0];
+    for _ in 0..steps {
+        heights.push(heights[heights.len() - 1] + rng.range(0.2, 0.4));
+    }
+    let mut side = |way: f64| -> Vec<(f64, f64)> {
+        heights
+            .windows(2)
+            .flat_map(|y| {
+                let x = way * rng.range(0.15, 1.0);
+                [(x, y[0]), (x, y[1])]
+            })
+            .collect()
+    };
+    let right = side(1.0);
+    let left = side(-1.0);
+    right.into_iter().chain(left.into_iter().rev()).collect()
+}
+
 /// Drawn outlines, drawn out and turned, pulled every way: no proof has a
 /// doubled line, and every witness holds.
 #[test]
 fn drawn_parts_answer_as_their_lines_count() {
     let mut rng = test_utils::fuzz::start("a_body_releases_along_a_pull");
     let (mut proofs, mut witnesses, mut unbuilt) = (0, 0, 0);
+    let (mut missed, mut open) = (0, 0);
     let draws = test_utils::fuzz::scaled(60);
     for draw in 0..draws {
         let corners = 3 + rng.below(5);
@@ -799,6 +894,11 @@ fn drawn_parts_answer_as_their_lines_count() {
             half.extend(ends.map(|y| (0.0, y)));
             lathe::<f64>(half)
         } else {
+            let outline = if draw % 4 == 0 {
+                stepped(&mut rng)
+            } else {
+                outline
+            };
             let drawn = Profile::new(SketchPlane::<f64>::xy(), vec![polygon(&outline)]);
             let sound = drawn.validate(tol()).is_ok();
             sound.then(|| prism::<f64>(outline, vec![]))
@@ -823,11 +923,25 @@ fn drawn_parts_answer_as_their_lines_count() {
                     assert!(counted <= 1, "{name}: proven, with {counted} stretches");
                 }
                 Release::Refuted(_) => witnesses += 1,
-                Release::NotDecided { .. } => {}
+                Release::NotDecided { .. } => {
+                    let counted = most_stretches(&*part.holds, part.middle, p, part.far);
+                    if counted > 1 {
+                        missed += 1;
+                        println!("missed: {name}");
+                    } else {
+                        open += 1;
+                        println!("open: {turned} {p:?} {:?}", said[0]);
+                    }
+                }
             }
         }
     }
     assert!(unbuilt <= draws / 10, "{unbuilt} of {draws} were not built");
+    println!("{missed} that do not release and {open} that do were not decided");
+    assert!(
+        missed <= witnesses / 20,
+        "{missed} missed beside {witnesses}"
+    );
     println!("{proofs} proofs and {witnesses} witnesses of {}", 3 * draws);
     assert!(
         proofs > draws / 10 && witnesses > draws / 10,

@@ -20,52 +20,101 @@
 //! leans by, which is [`crate::least_draft`]'s.
 //!
 //! The lean sorts the faces and position decides: a level slot in a box
-//! has no normal that the box lacks. So two arguments answer, one each
-//! way, and every other body is [`Release::NotDecided`]. *Not yet:* the
-//! argument that decides the rest, the outline of the shadows
+//! has no normal that the box lacks. A body where neither argument below
+//! answers is [`Release::NotDecided`]. *Not yet:* the outline of the
+//! shadows, which decides the rest
 //! (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`).
 //!
 //! # What proves it
 //!
-//! **All that leans one way lies on one surface that a line crosses that
-//! way at most once**: a plane, or one side of a cylinder, a sphere or one
-//! nappe of a cone. Each of the three bounds a convex region, which a line
-//! meets in one stretch, so a line enters the region at one point and
-//! leaves it at one.
+//! A face's **shadow** is where the lines along `p` meet it, in the plane
+//! square to `p`. A doubled line enters twice, so it is in the shadows of
+//! two faces that lean against `p`, or twice in one's. The faces that lean
+//! one way are taken as *parted* or as *near upright*, and each kind bounds
+//! how much of a disc of radius `ρ` it can double.
 //!
-//! **The faces that lean within ε count together**, since ten of them can
-//! stand ten times as far aside. Let `w` be the sum of their runs that way,
-//! from above. A doubled line is then within `2w` of one that is not:
+//! **A parted face is on a surface that a line crosses that way at most
+//! once**: a plane, or one side of a cylinder, a sphere or one nappe of a
+//! cone. Each of the three bounds a convex region, which a line enters at
+//! one point and leaves at one. So a line enters by the face once, by any
+//! number of faces on that side of that surface once, and a line doubled by
+//! parted faces is in two shadows from different surfaces. Those two are
+//! read against each other three ways, and the best one counts:
 //!
-//! 1. A doubled line enters by one of these faces, since by the one
-//!    surface it enters at most once.
-//! 2. What leans against `p` on a convex surface is the graph of a convex
+//! - **by a strip.** Along a direction square to `p` the two shadows'
+//!   ranges overlap by `d`, or one of them is `d` wide. What is in both is
+//!   in a strip `d` wide, which covers no more than `2ρ·d` of the disc.
+//! - **by a ring.** The two shadows' distances from one point overlap by
+//!   `d`. What is in both is between two circles `d` apart about it. An arc
+//!   of a circle inside the disc is the edge of a convex set there, so it
+//!   is no longer than `2πρ`, and the ring covers no more than `2πρ·d`.
+//! - **by a rim.** Let `K` be the convex hull of one shadow, and `K_d` what
+//!   of it is farther than `d` in from its edge, which is convex too. Where
+//!   no edge of the other shadow comes into `K_d` and some point of `K_d`
+//!   is not in that shadow, none is, so what is in both is within `d` of
+//!   the edge of `K`. The points of `K` one distance in from its edge are
+//!   the edge of a convex set, so as for a ring this covers no more than
+//!   `2πρ·d` of the disc. An edge is out of `K_d` where along some
+//!   direction it goes no farther than `d` into the range of `K`.
+//!   So a boss parts from the step round it, whatever its outline, as long
+//!   as that is convex. The other shadow's edges are its face's edges'
+//!   shadows where the face leans one way only, and only such a face is
+//!   read so.
+//!
+//! **A near upright face** has a shadow no wider than its run `w` that way,
+//! from above, and it covers no more than `2πρ·w` of the disc:
+//!
+//! 1. What leans against `p` on a convex surface is the graph of a convex
 //!    function over the plane square to `p`, or of a concave one where the
 //!    material is outside. Its steepest lines, seen along `p`, are the
 //!    paths square to the function's levels, and by the measure of a run
-//!    each is no longer in the shadow than the face's run `wᵢ`.
-//! 3. The levels bound convex sets that grow outward, so those paths
-//!    spread outward. Inside a disc of radius `ρ` a path taken on outward
-//!    leaves through the edge of a convex set within the disc, which is no
-//!    longer than `2πρ`. So the shadow covers no more than `2πρ·wᵢ` of the
-//!    disc.
-//! 4. A disc of doubled lines is covered by the shadows, so
-//!    `πρ² ≤ 2πρ·w`, and `ρ ≤ 2w`.
+//!    each is no longer in the shadow than `w`.
+//! 2. The levels bound convex sets that grow outward, so those paths
+//!    spread outward. Inside the disc a path taken on outward leaves
+//!    through the edge of a convex set within the disc, which is no longer
+//!    than `2πρ`.
 //!
-//! A torus is no convex surface. One whose axis is along `p`, within ε over
-//! its size, has radial steepest lines, and step 3 holds of it as it
-//! stands. Another counts only where it leans nowhere that way.
+//! A torus is no convex surface, and is never parted. One whose axis is
+//! along `p`, within ε over its size, has radial steepest lines, and step 2
+//! holds of it as it stands. Another counts only where it leans nowhere
+//! that way.
+//!
+//! **They add up as areas.** Every line of a disc of doubled lines is
+//! doubled by two parted faces or enters by a near upright one, so the
+//! bounds together cover it:
+//! `πρ² ≤ Σ 2ρ·dₛ + Σ 2πρ·dᵣ + Σ 2πρ·w`, over the pairs parted by a strip,
+//! those parted by a ring or a rim, and the faces near upright. So
+//! `ρ ≤ (2/π)·Σ dₛ + 2·Σ dᵣ + 2·Σ w`, and every doubled line is within that
+//! of one that is not. The body releases where it is within ε. A line that
+//! touches an edge or runs in a face is beside lines that do neither, and
+//! those are what the areas count.
+//!
+//! Which kind a face is taken as is free, since each bound holds of it.
+//! Every face within ε is taken as near upright, and where they are
+//! together too much, only those that are a small share of ε each.
+//!
+//! Two shadows that none of the three parts are left undecided. Neither is
+//! convex then, or one is of a round face that turns over: a boss in the
+//! shape of an L in a hole of that shape.
 //!
 //! # What refutes it
 //!
 //! **A line that leaves the material by one face and enters it again by
-//! another** ([`Undercut`]). It is sought in two places, and is its own
+//! another** ([`Undercut`]). It is sought in three places, and is its own
 //! proof wherever it was found:
 //!
 //! - **beside a fold**: an edge between a face that leans with `p` and one
 //!   that leans against it, whose air is between them;
 //! - **across a hollow**: from a point of a curved surface that leans with
-//!   `p` to where the same surface leans against it.
+//!   `p` to where the same surface leans against it;
+//! - **where two shadows overlap**: of a face that leans with `p` and one
+//!   that leans against it farther along. The lines tried are the ones
+//!   through points inside either face ([`Below::sought`]) and, where the
+//!   two shadows' edges cross, the ones a little to each side of both.
+//!   Where the shadows of two plane faces with straight edges overlap, that
+//!   place is bounded by a crossing or holds the whole of an edge of one,
+//!   so what is missed is what the steps are too coarse for, and shadows
+//!   whose edges run together.
 //!
 //! The two points are decided to be inside their faces, the normals there
 //! have the two signs, and no face meets the line between them, so the
@@ -83,29 +132,34 @@
 //! does not ask of all of it (`docs/DESIGN.md` `[topology.tiers]`).
 
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 
-use geom::Line;
-use geom::cover::{Cover, Site};
+use bvh::{Aabb, Bvh};
+use geom::cover::{BoxAxes, Cover, Site, padded_box};
+use geom::{Curve3, Line};
 use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::roots::Roots;
-use geom_core::k_stats::decide;
-use geom_core::{Band, Margin, Point3, Real, Sign, Tol, UnitVec3, Vec3};
+use geom_core::k_stats::{CandidateRead, SearchSite, decide, read_candidate};
+use geom_core::{
+    Band, CertifiedBounds, Margin, Point3, Real, Sign, Tol, UnitVec3, Vec3, is_finite_length,
+};
 
 use crate::body::Body;
-use crate::cover::{face_cover, placement_in_face};
+use crate::cover::{edge_cover, face_cover, face_nearest, placement_in_face};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
 use crate::lean::{
     Below, FaceLean, LeanRun, LeanUnread, Shape, Spot, claimed, direction, face_lean, off_axis,
     quotient,
 };
+use crate::props::CertifiedPolicy;
 
 geom_core::decisions! {
     /// What the reading of a release decides.
     pub enum ReleaseRead {
-        /// How far the faces that lean within ε can together carry a line
-        /// that enters twice from one that does not.
-        Upright,
+        /// How far, at most, a line that enters twice is from one that does
+        /// not.
+        Overhang,
         /// The lesser of an undercut's gap and its reach.
         Undercut,
     }
@@ -114,6 +168,31 @@ geom_core::decisions! {
 /// How many places along an edge a line beside its fold is sought from.
 // work-bound: construction — where a line is sought: another number finds another line, or none, and each is its own proof
 const PLACES: u32 = 8;
+
+/// How many of a face's edges two shadows are parted along.
+// work-bound: construction — which directions are proposed: with fewer, more is left undecided
+const PARTINGS: usize = 64;
+
+/// How many pairs of edges of two shadows are read for where they cross.
+// work-bound: construction — where a line is sought: with fewer, more is left undecided
+const CROSSINGS: usize = 4096;
+
+/// How many chords a curved edge's shadow is read as where a crossing is
+/// sought.
+// work-bound: construction — where a line is sought: another number finds another line, or none, and each is its own proof
+const CHORDS: u32 = 4;
+
+/// The search for the shadows that may overlap a face's.
+const SHADOWS: SearchSite = SearchSite::new(
+    "release_shadows",
+    "the faces whose shadows along the pull may overlap another's",
+);
+
+/// The search for the faces that a line along the pull may meet.
+const ON_A_LINE: SearchSite = SearchSite::new(
+    "release_on_a_line",
+    "the faces that a line along the pull may meet",
+);
 
 /// How many times a start is brought half way to the fold or the
 /// silhouette that it is sought beside.
@@ -219,21 +298,26 @@ enum Crossed {
 /// which is `Band::linear(tol)` or wider, as [`crate::point_in_solid`]'s.
 ///
 /// The body is finished: which side of a face is solid means nothing before.
+// bounds: at-rest — 2026-12-26, the certified at-rest validator: a question of a finished body at the
+// certified lanes' bound; it reads brackets into the shadow index's boxes alone, which only prune
 pub fn releases_along<F: crate::FinishedBody>(
     body: &F,
     pull: UnitVec3<F::Scalar>,
     band: Band,
     tol: Tol,
-) -> Release<F::Scalar> {
+) -> Release<F::Scalar>
+where
+    F::Scalar: CertifiedPolicy + CertifiedBounds,
+{
     let faces = leanings(body, pull, band);
-    let against = proven(&faces, |lean| lean.against, band);
-    let Err(against) = against else {
+    let scene = Scene::of(&faces, pull, (band, tol));
+    let Err(against) = proven(&scene, |lean| lean.against) else {
         return Release::Proven;
     };
-    let Err(with) = proven(&faces, |lean| lean.with, band) else {
+    let Err(with) = proven(&scene, |lean| lean.with) else {
         return Release::Proven;
     };
-    match undercut(body, &faces, pull, (band, tol)) {
+    match undercut(body, &scene) {
         Some(found) => Release::Refuted(found),
         None => Release::NotDecided { against, with },
     }
@@ -315,15 +399,16 @@ fn past<T: geom_brep::ScalarLanes>(x: T, band: Band) -> bool {
 
 /// **Whether the faces that lean one way prove a release** (module docs,
 /// "What proves it"), or what kept them from it.
-fn proven<T: crate::props::AtRestPolicy>(
-    faces: &[Leaning<'_, T>],
+// bounds: at-rest — 2026-12-26, the certified at-rest validator: asks the shadow index, whose boxes
+// only prune
+fn proven<T: CertifiedPolicy + CertifiedBounds>(
+    scene: &Scene<'_, T>,
     way: impl Fn(&FaceLean<T>) -> LeanRun<T>,
-    band: Band,
 ) -> Result<(), Unproven> {
-    let mut runs = Vec::with_capacity(faces.len());
-    for at in faces {
+    let mut runs = Vec::with_capacity(scene.faces.len());
+    for at in scene.faces {
         match &at.lean {
-            Ok(lean) => runs.push((at, way(lean))),
+            Ok(lean) => runs.push(way(lean)),
             Err(why) => {
                 return Err(Unproven::Unread {
                     face: at.face,
@@ -332,49 +417,88 @@ fn proven<T: crate::props::AtRestPolicy>(
             }
         }
     }
-    // The first face past ε, and the first on another surface than it.
-    let far = || runs.iter().filter(|(_, run)| !within(run.above, band));
-    let one = far().next();
-    if let Some((first, _)) = one {
-        let other = far().find(|(at, _)| at.crossed != first.crossed);
-        if let Some((other, _)) = other {
-            return Err(match far().find(|(_, run)| !past(run.below, band)) {
-                Some((loose, _)) => Unproven::Unsettled { face: loose.face },
-                None => Unproven::Several {
-                    faces: [first.face, other.face],
-                },
+    let shares = T::integer(4 * scene.faces.len());
+    match proven_with(scene, &runs, T::one()) {
+        Err(Unproven::Together) => proven_with(scene, &runs, shares),
+        read => read,
+    }
+}
+
+/// [`proven`], with a face near upright where it is within ε over `shares`.
+// bounds: at-rest — 2026-12-26, as `proven`
+fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
+    scene: &Scene<'_, T>,
+    runs: &[LeanRun<T>],
+    shares: T,
+) -> Result<(), Unproven> {
+    let (faces, band) = (scene.faces, scene.band);
+    let two = T::from_f64(2.0);
+    let mut parted = vec![false; faces.len()];
+    let mut reach = T::zero();
+    for (i, (at, run)) in faces.iter().zip(runs).enumerate() {
+        // A bound of exactly zero is a face that leans nowhere that way.
+        if run.above.point_value() == Some(0.0) {
+            continue;
+        }
+        match at.crossed {
+            Crossed::Once(..) if !within(run.above * shares, band) => parted[i] = true,
+            Crossed::Once(..) => reach = reach + two * run.above,
+            Crossed::Coaxial if within(run.above, band) => reach = reach + two * run.above,
+            Crossed::Coaxial | Crossed::More => {
+                return Err(Unproven::NotConvex { face: at.face });
+            }
+        }
+    }
+    if !within(reach, band) {
+        return Err(Unproven::Together);
+    }
+    // What one pair may take, for which no better direction is sought.
+    let share = band.zero_width().at::<T>() / (T::integer(16 * faces.len()));
+    for i in (0..faces.len()).filter(|&i| parted[i]) {
+        for j in scene.beside(i) {
+            if j >= i || !parted[j] || faces[i].crossed == faces[j].crossed {
+                continue;
+            }
+            let both = read_candidate(SHADOWS, [i, j], || {
+                let both = scene.overlap(i, j, share);
+                let clear = both.is_some_and(|both| within(reach + both, band));
+                let read = if clear {
+                    CandidateRead::Clear
+                } else {
+                    CandidateRead::Unread
+                };
+                (read, both.filter(|_| clear))
             });
-        }
-        if !matches!(first.crossed, Crossed::Once(..)) {
-            return Err(Unproven::NotConvex { face: first.face });
+            let Some(both) = both else {
+                let loose = [i, j].into_iter().find(|&k| !past(runs[k].below, band));
+                return Err(match loose {
+                    Some(k) => Unproven::Unsettled {
+                        face: faces[k].face,
+                    },
+                    None => Unproven::Several {
+                        faces: [faces[j].face, faces[i].face],
+                    },
+                });
+            };
+            reach = reach + both;
         }
     }
-    let rest = || {
-        runs.iter()
-            .filter(|(at, _)| one.is_none_or(|(first, _)| at.crossed != first.crossed))
-    };
-    // A bound of exactly zero is a face that leans nowhere that way.
-    let uncounted = rest()
-        .find(|(at, run)| at.crossed == Crossed::More && run.above.point_value() != Some(0.0));
-    if let Some((at, _)) = uncounted {
-        return Err(Unproven::NotConvex { face: at.face });
-    }
-    let together = rest().fold(T::zero(), |sum, (_, run)| sum + run.above);
-    match decide(ReleaseRead::Upright, Margin::of(together + together), band) {
+    match decide(ReleaseRead::Overhang, Margin::of(reach), band) {
         Ok(Sign::Zero) => Ok(()),
         _ => Err(Unproven::Together),
     }
 }
 
 /// **A line that leaves the body and enters it again**, sought beside its
-/// folds and across its hollows (module docs, "What refutes it"), either
-/// way along the pull, so that the answer does not turn on which is asked.
-fn undercut<T: crate::props::AtRestPolicy>(
+/// folds, across its hollows and where its shadows overlap (module docs,
+/// "What refutes it"), either way along the pull, so that the answer does
+/// not turn on which is asked.
+// bounds: at-rest — 2026-12-26, as `proven`
+fn undercut<T: CertifiedPolicy + CertifiedBounds>(
     body: &Body<T>,
-    faces: &[Leaning<'_, T>],
-    pull: UnitVec3<T>,
-    (band, tol): (Band, Tol),
+    scene: &Scene<'_, T>,
 ) -> Option<Undercut<T>> {
+    let (faces, band, pull) = (scene.faces, scene.band, scene.pull);
     let leans = |at: &Leaning<'_, T>, way: fn(&FaceLean<T>) -> LeanRun<T>| {
         at.lean
             .as_ref()
@@ -382,31 +506,33 @@ fn undercut<T: crate::props::AtRestPolicy>(
     };
     let with: Vec<bool> = faces.iter().map(|at| leans(at, |l| l.with)).collect();
     let against: Vec<bool> = faces.iter().map(|at| leans(at, |l| l.against)).collect();
-    let scene = Scene::of(faces, (band, tol));
     let up = Search {
-        scene: &scene,
+        scene,
         pull,
+        up: true,
         leaves: &with,
         enters: &against,
     };
     let down = Search {
-        scene: &scene,
+        scene,
         pull: -pull,
+        up: false,
         leaves: &against,
         enters: &with,
     };
-    let found = up.beside_folds(body).or_else(|| up.across_hollows());
-    let found = found.or_else(|| {
-        let found = down.beside_folds(body).or_else(|| down.across_hollows())?;
-        // Read back along the pull, it leaves where it entered.
-        Some(Undercut {
-            leaves: found.enters,
-            from: found.to,
-            enters: found.leaves,
-            to: found.from,
-            ..found
-        })
-    })?;
+    let near = |way: &Search<'_, '_, T>| way.beside_folds(body).or_else(|| way.across_hollows());
+    // Read back along the pull, it leaves where it entered.
+    let back = |found: Undercut<T>| Undercut {
+        leaves: found.enters,
+        from: found.to,
+        enters: found.leaves,
+        to: found.from,
+        ..found
+    };
+    let found = near(&up)
+        .or_else(|| near(&down).map(back))
+        .or_else(|| up.under_shadows())
+        .or_else(|| down.under_shadows().map(back))?;
     let least = found.gap.min(found.reach);
     matches!(
         decide(ReleaseRead::Undercut, Margin::of(least), band),
@@ -418,21 +544,293 @@ fn undercut<T: crate::props::AtRestPolicy>(
 /// The faces, with what a line is read against, made where it is asked for.
 struct Scene<'a, T: Real> {
     faces: &'a [Leaning<'a, T>],
+    pull: UnitVec3<T>,
     covers: Vec<OnceCell<Option<Cover<T>>>>,
     inside: Vec<OnceCell<Option<Below<'a, T>>>>,
+    outlines: Vec<OnceCell<Outline<T>>>,
+    /// The pull, and two directions square to it and to each other.
+    axes: BoxAxes<T>,
+    /// The faces' boxes in those axes, `x` along the pull.
+    boxes: OnceCell<(Vec<Aabb>, Bvh)>,
     band: Band,
     tol: Tol,
 }
 
-impl<'a, T: crate::props::AtRestPolicy> Scene<'a, T> {
-    fn of(faces: &'a [Leaning<'a, T>], (band, tol): (Band, Tol)) -> Self {
+/// A face's edges, for where its shadow's edges are.
+struct Outline<T: Real> {
+    /// Straight, or the chords of a curved one.
+    chords: Vec<[Point3<T>; 2]>,
+    /// Each edge's region with its box in the scene's axes, and the direction
+    /// from end to end; or `None` where one of them could be anywhere.
+    rim: Option<Vec<(Cover<T>, Aabb, Vec3<T>)>>,
+    /// Its edges' own directions, and its surface's axis.
+    ways: Vec<(Option<EdgeKey>, Vec3<T>)>,
+    /// The middles that something of it is round about.
+    middles: Vec<Point3<T>>,
+}
+
+// bounds: at-rest — 2026-12-26, as `proven`
+impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
+    fn of(faces: &'a [Leaning<'a, T>], pull: UnitVec3<T>, (band, tol): (Band, Tol)) -> Self {
         Self {
             faces,
+            pull,
             covers: faces.iter().map(|_| OnceCell::new()).collect(),
             inside: faces.iter().map(|_| OnceCell::new()).collect(),
+            outlines: faces.iter().map(|_| OnceCell::new()).collect(),
+            axes: BoxAxes::aimed(pull),
+            boxes: OnceCell::new(),
             band,
             tol,
         }
+    }
+
+    /// Every face's box along the pull and square to it, and their tree. A
+    /// face with no cover has the box that overlaps everything.
+    fn boxes(&self) -> &(Vec<Aabb>, Bvh) {
+        self.boxes.get_or_init(|| {
+            let pad = self.band.escalate();
+            let boxes: Vec<Aabb> = (0..self.faces.len())
+                .map(|i| {
+                    self.cover(i).map_or_else(Aabb::poison, |cover| {
+                        padded_box(cover.box_in(&self.axes), pad)
+                    })
+                })
+                .collect();
+            let tree = Bvh::build(&boxes);
+            (boxes, tree)
+        })
+    }
+
+    /// The faces whose shadows may meet that of `i`, in order.
+    fn beside(&self, i: usize) -> Vec<usize> {
+        let (_, tree) = self.boxes();
+        tree.searched(SHADOWS, &self.column(i))
+    }
+
+    /// The box of all that the lines through the shadow of `i` meet.
+    fn column(&self, i: usize) -> Aabb {
+        let (boxes, _) = self.boxes();
+        Aabb {
+            min_x: f64::NEG_INFINITY,
+            max_x: f64::INFINITY,
+            ..boxes[i]
+        }
+    }
+
+    /// The faces whose shadows may meet that of `i` and that go farther than
+    /// it starts, along the pull where `up`, else against it.
+    fn beyond(&self, i: usize, up: bool) -> Vec<usize> {
+        let (boxes, tree) = self.boxes();
+        let mut column = boxes[i];
+        if up {
+            column.max_x = f64::INFINITY;
+        } else {
+            column.min_x = f64::NEG_INFINITY;
+        }
+        tree.searched(SHADOWS, &column)
+    }
+
+    /// The faces that the line along the pull from `a` to `b` may meet.
+    fn on_line(&self, a: Point3<T>, b: Point3<T>) -> Vec<usize> {
+        let (_, tree) = self.boxes();
+        let rows = self.axes.rows();
+        let [a, b] = [a, b].map(|x| {
+            let x = x - Point3::origin();
+            Point3::new(x.dot(rows[0]), x.dot(rows[1]), x.dot(rows[2]))
+        });
+        let column = Aabb::from_points([a, b]).unwrap_or_else(Aabb::poison);
+        tree.searched(ON_A_LINE, &column.padded(self.band.escalate()))
+    }
+
+    /// The face's edges.
+    fn outline(&self, i: usize) -> &Outline<T> {
+        self.outlines[i].get_or_init(|| {
+            let at = &self.faces[i];
+            let mut outline = Outline {
+                chords: Vec::new(),
+                rim: Some(Vec::new()),
+                ways: Vec::new(),
+                middles: Vec::new(),
+            };
+            match &at.shape {
+                Some(Shape::Ruled(ruled)) => {
+                    outline.ways.push((None, ruled.axis));
+                    outline.middles.push(ruled.base);
+                }
+                Some(Shape::Sphere { centre, .. }) => outline.middles.push(*centre),
+                Some(Shape::Flat { .. } | Shape::Ring { .. }) | None => {}
+            }
+            for edge in at.body.proven_face(at.face).edge_set() {
+                let Some(curve) = at.body.proven_edge(edge).certified() else {
+                    outline.rim = None;
+                    continue;
+                };
+                let (t0, t1) = curve.params();
+                let carrier = curve.carrier();
+                let pieces = match carrier {
+                    Curve3::Line(_) => 1,
+                    _ => CHORDS,
+                };
+                if let Curve3::Circle(circle) = carrier {
+                    outline.middles.push(circle.frame().origin());
+                }
+                let station = |k| carrier.eval(T::station(t0, t1, k, pieces));
+                let ends = [station(0), station(pieces)];
+                outline.ways.push((Some(edge), ends[1] - ends[0]));
+                // cover-reader: refuses — an edge's cover bounds how far its
+                // shadow goes, and a looser one parts less.
+                outline.rim = (outline.rim.take())
+                    .zip(edge_cover(at.body, edge).ok())
+                    .map(|(mut rim, cover)| {
+                        let boxed = padded_box(cover.box_in(&self.axes), self.band.escalate());
+                        rim.push((cover, boxed, ends[1] - ends[0]));
+                        rim
+                    });
+                outline
+                    .chords
+                    .extend((0..pieces).map(|k| [station(k), station(k + 1)]));
+            }
+            outline
+        })
+    }
+
+    /// **How far from a line that is not in both a line in the shadows of
+    /// `i` and `j` can be**, from above, by the best strip or ring that
+    /// parts them (module docs, "What proves it"), or by the first that is
+    /// within `enough`. `None` where nothing bounds one of them.
+    fn overlap(&self, i: usize, j: usize, enough: T) -> Option<T> {
+        let covers = [i, j].map(|k| self.cover(k));
+        let [Some(a), Some(b)] = covers else {
+            return None;
+        };
+        let two = T::from_f64(2.0);
+        let from = a.ball().0;
+        let outlines = [self.outline(i), self.outline(j)];
+        let pull = self.pull.get();
+        let square = |way: &Vec3<T>| direction(pull.cross(*way));
+        let strip = |way: Vec3<T>| {
+            depth(a.range_along(from, way), b.range_along(from, way)) * two / T::pi()
+        };
+        // An edge the two share parts them first, where one does.
+        let shared = outlines[0].ways.iter().filter(|(edge, _)| {
+            edge.is_some() && outlines[1].ways.iter().any(|(other, _)| other == edge)
+        });
+        let [_, across, aside] = self.axes.rows();
+        let first = [across, aside]
+            .into_iter()
+            .chain(shared.filter_map(|(_, way)| square(way)))
+            .map(strip);
+        let own = outlines
+            .into_iter()
+            .flat_map(|o| o.ways.iter().take(PARTINGS))
+            .filter_map(|(_, way)| square(way))
+            .map(strip);
+        let middles = outlines
+            .into_iter()
+            .flat_map(|o| o.middles.iter().take(PARTINGS));
+        let rings = middles.map(|&middle| {
+            let line = Site::Line(Line {
+                origin: middle,
+                dir: self.pull,
+            });
+            let range = |k: usize, cover: &Cover<T>| {
+                let at = &self.faces[k];
+                // cover-reader: refuses — how near the middle a face comes
+                // bounds how far it is parted, and a looser one parts less.
+                let near = face_nearest(at.body, at.face, cover, &line, self.band);
+                (near, cover.farthest_from(&line))
+            };
+            depth(range(i, a), range(j, b)) * two
+        });
+        let rims = [(i, j), (j, i)]
+            .into_iter()
+            .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
+        let mut best = None::<T>;
+        for reach in first
+            .chain(rims)
+            .chain(own)
+            .chain(rings)
+            .filter(|x| is_finite_length(*x))
+        {
+            best = Some(best.map_or(reach, |best| best.min(reach)));
+            if (enough - reach).structure_positive() {
+                break;
+            }
+        }
+        best
+    }
+
+    /// **How far in from the edge of the hull of `j`'s shadow the shadow of
+    /// `i` comes**, from above (module docs, "by a rim"). `None` where it is
+    /// not shown to stay out of the middle, or comes farther in than ε.
+    fn rim_depth(&self, i: usize, j: usize, enough: T) -> Option<T> {
+        let at = &self.faces[i];
+        let lean = at.lean.as_ref().ok()?;
+        let one_way = [lean.with, lean.against]
+            .iter()
+            .any(|run| run.above.point_value() == Some(0.0));
+        let flat = matches!(at.shape, Some(Shape::Flat { .. }));
+        if !flat && !one_way {
+            return None;
+        }
+        let hull = self.cover(j)?;
+        let from = hull.ball().0;
+        let pull = self.pull.get();
+        let [_, across, over] = self.axes.rows();
+        let sides = self.outline(j).ways.iter().take(PARTINGS);
+        let ways: Vec<(Vec3<T>, (T, T))> = [across, over]
+            .into_iter()
+            .chain(sides.filter_map(|(_, way)| direction(pull.cross(*way))))
+            .map(|way| (way, hull.range_along(from, way)))
+            .collect();
+        let mut most = T::zero();
+        let column = self.column(j);
+        for (edge, boxed, along) in self.outline(i).rim.as_ref()? {
+            // Apart along one of the axes, it comes in by nothing.
+            if !boxed.overlaps(&column) {
+                continue;
+            }
+            let mut least = None::<T>;
+            let own =
+                || direction(pull.cross(*along)).map(|way| (way, hull.range_along(from, way)));
+            let ways = ways.iter().copied().map(Some);
+            for (way, (low, high)) in ways.chain(core::iter::once_with(own)).flatten() {
+                // Not by how wide the edge is, which is not at all.
+                let (lo, hi) = edge.range_along(from, way);
+                let over = (hi - low).min(high - lo).max(T::zero());
+                if !is_finite_length(over) {
+                    continue;
+                }
+                least = Some(least.map_or(over, |least| least.min(over)));
+                if (enough - over).structure_positive() {
+                    break;
+                }
+            }
+            most = most.max(least?);
+            if !within(most, self.band) {
+                return None;
+            }
+        }
+        // A point farther in than that, which the shadow leaves out.
+        let shape = at.shape.as_ref()?;
+        let inside = self.inside(j)?;
+        let outward = pull * self.faces[j].outward;
+        let (start, _) = inside.sought(outward).find_map(|y| {
+            let (spot, clear) = inside.site(y)?;
+            let deep = aside(&spot, spot.normal.dot(pull).abs(), clear) - most;
+            deep.structure_positive().then_some((spot, clear))
+        })?;
+        let out = roots(shape, start.at, self.pull, self.band)?
+            .into_iter()
+            .all(|root| {
+                let x = start.at + pull * root;
+                // cover-reader: refuses — a point is out of the shadow only
+                // where it is decided out of the face.
+                placement_in_face(at.body, at.face, x, self.band)
+                    == Some(crate::contain::FaceContainment::Out)
+            });
+        out.then_some(most)
     }
 
     /// The face's cover; `None` where it has none.
@@ -458,20 +856,32 @@ impl<'a, T: crate::props::AtRestPolicy> Scene<'a, T> {
     }
 }
 
+/// How far two ranges overlap: no more than either is wide.
+fn depth<T: Real>((lo, hi): (T, T), (low, high): (T, T)) -> T {
+    let over = (hi - low).min(high - lo);
+    over.min(hi - lo).min(high - low).max(T::zero())
+}
+
 /// Which way lines are followed, and by which faces one may leave the
 /// material and enter it again.
 struct Search<'s, 'a, T: Real> {
     scene: &'s Scene<'a, T>,
     pull: UnitVec3<T>,
+    /// Whether that is the way the scene's pull is.
+    up: bool,
     leaves: &'s [bool],
     enters: &'s [bool],
 }
 
-impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
+// bounds: at-rest — 2026-12-26, as `proven`
+impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
     /// Beside each edge between a face that lines leave by and one that
     /// they enter by.
     fn beside_folds(&self, body: &Body<T>) -> Option<Undercut<T>> {
-        let place = |face: FaceKey| self.scene.faces.iter().position(|at| at.face == face);
+        let places: BTreeMap<FaceKey, usize> = (self.scene.faces.iter().enumerate())
+            .map(|(i, at)| (at.face, i))
+            .collect();
+        let place = |face: FaceKey| places.get(&face).copied();
         body.edges().find_map(|(edge, record)| {
             let sides = crate::readback::edge_sides_of(body, edge, record);
             let sides = [sides.plus.face, sides.minus.face];
@@ -569,6 +979,112 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
                 }
                 None
             })
+        })
+    }
+
+    /// Where the shadow of a face that lines leave by overlaps that of one
+    /// farther on that they enter by.
+    fn under_shadows(&self) -> Option<Undercut<T>> {
+        let (scene, faces) = (self.scene, self.scene.faces);
+        (0..faces.len())
+            .filter(|&from| self.leaves[from])
+            .find_map(|from| {
+                let over: Vec<usize> = scene
+                    .beyond(from, self.up)
+                    .into_iter()
+                    .filter(|&to| self.enters[to] && to != from)
+                    .filter(|&to| {
+                        read_candidate(SHADOWS, [from, to], || {
+                            let enough = scene.band.zero_width().at::<T>();
+                            let clear = (scene.overlap(from, to, enough))
+                                .is_some_and(|both| within(both, scene.band));
+                            let read = if clear {
+                                CandidateRead::Clear
+                            } else {
+                                CandidateRead::Unread
+                            };
+                            (read, !clear)
+                        })
+                    })
+                    .collect();
+                if over.is_empty() {
+                    return None;
+                }
+                let e = self.pull.get() * faces[from].outward;
+                let inside = scene.inside(from)?;
+                inside
+                    .sought(e)
+                    .find_map(|y| self.up_from(from, y, &over))
+                    .or_else(|| {
+                        // Either way along the pull a crossing is the same.
+                        over.iter()
+                            .filter(|_| self.up)
+                            .find_map(|&to| self.at_crossings(from, to))
+                    })
+            })
+    }
+
+    /// The undercut on the line through the point of `from` under `y`, by
+    /// one of the faces `over` it.
+    fn up_from(&self, from: usize, y: Point3<T>, over: &[usize]) -> Option<Undercut<T>> {
+        let start = self.scene.faces[from].shape.as_ref()?.under(y)?.at;
+        if ![start.x, start.y, start.z]
+            .into_iter()
+            .all(is_finite_length)
+        {
+            return None;
+        }
+        // Along the line as far as anything over the face goes.
+        let far = over
+            .iter()
+            .filter_map(|&to| self.scene.cover(to))
+            .map(|cover| cover.range_along(start, self.pull.get()).1)
+            .reduce(T::max)?;
+        let on = self.scene.on_line(start, start + self.pull.get() * far);
+        let on: Vec<usize> = on.into_iter().filter(|to| over.contains(to)).collect();
+        if on.is_empty() {
+            return None;
+        }
+        self.line_near(from, start, &on)?.2
+    }
+
+    /// Beside where the edges of two faces' shadows cross.
+    fn at_crossings(&self, from: usize, to: usize) -> Option<Undercut<T>> {
+        let half = T::from_f64(0.5);
+        let pull = self.pull.get();
+        let shape = self.scene.faces[from].shape.as_ref()?;
+        let [own, other] = [from, to].map(|i| &self.scene.outline(i).chords);
+        let pairs = own.iter().flat_map(|a| other.iter().map(move |b| (a, b)));
+        pairs.take(CROSSINGS).find_map(|(&[a, a1], &[b, b1])| {
+            let [u, v] = [a1 - a, b1 - b].map(|way| off_axis(pull, way));
+            let turn = u.cross(v).dot(pull);
+            let by = quotient(T::one(), turn.abs())?;
+            let sides = turn * by;
+            let gone = (b - a).cross(v).dot(pull) * sides * by;
+            let other = (b - a).cross(u).dot(pull) * sides * by;
+            let off = [gone, other, T::one() - gone, T::one() - other];
+            if off.into_iter().any(|x| (-x).structure_positive()) {
+                return None;
+            }
+            let x = a + (a1 - a) * gone;
+            let mut step = u.norm().min(v.norm()) * half;
+            let [u, v] = [direction(u)?, direction(v)?];
+            for _ in 0..HALVINGS {
+                step = step * half;
+                for way in [u + v, u - v, v - u, -(u + v)] {
+                    let line = x + way * step;
+                    // The face where that line meets it.
+                    let on = roots(shape, line, self.pull, self.scene.band);
+                    let found = on
+                        .into_iter()
+                        .flatten()
+                        .find_map(|root| self.up_from(from, line + pull * root, &[to]));
+                    if found.is_some() {
+                        return found;
+                    }
+                }
+            }
+            None
         })
     }
 
@@ -701,7 +1217,8 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
                     || off(root)
             })
         };
-        if (0..faces.len()).any(shut) {
+        let met = self.scene.on_line(start, start + self.pull.get() * gap);
+        if met.into_iter().any(shut) {
             return false;
         }
         // Nothing between, so the middle stands for all of it.
