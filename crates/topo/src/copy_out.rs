@@ -415,7 +415,7 @@ where
     // scalar, and where the source is not its base bit for bit (a dual
     // over an enclosure) the base may read it refused; that is a finding
     // the finish reports, not a kernel bug to panic on.
-    crate::policy_lane::attach(
+    crate::policy_lane::attach_as_stated(
         crate::policy_lane::Origin::Callers,
         spec,
         start,

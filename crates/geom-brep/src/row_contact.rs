@@ -76,12 +76,13 @@ pub fn analytic_shared_row<T: Decide>(
 /// are read in its walls' charts, so they follow the walls, as a chart image
 /// that a door derives does; the carrier and the interval stay as they are.
 ///
-/// Where the two walls hold no row there any more, one of them a spline now,
-/// the edge is the pair's curve through its middle. That is no lost finding:
-/// the row said that the carrier lies on both walls, and the certificate of
-/// a curve found on two walls asks that and more, so a carrier that has left
-/// a wall refuses there. A description that is no shared row, and a row of
-/// two spline walls, come back as they are.
+/// No finding is lost here. A row that two analytic walls are not read to
+/// hold comes back as it was stated, and its certificate refuses it on the
+/// wall that it has left. A wall that is a spline now holds no closed-form
+/// row, so the edge is the pair's curve through its middle, whose
+/// certificate asks that it lies on both walls, as the row's did, and that
+/// they cross. A description that is no shared row, and a row of two spline
+/// walls, come back as they are.
 #[must_use]
 pub fn row_on_its_walls<T: Decide>(
     spec: crate::EdgeCurveSpec<T>,
@@ -99,12 +100,18 @@ pub fn row_on_its_walls<T: Decide>(
     let (Some(wa), Some(wb)) = (wall(ka), wall(kb)) else {
         return spec;
     };
-    if wa.spline_chart().is_some() && wb.spline_chart().is_some() {
-        return spec;
-    }
     let (t0, t1) = (spec.param_start, spec.param_end);
-    let selector = analytic_shared_row(pair, [(ka, &wa), (kb, &wb)], &spec.carrier, (t0, t1), band)
-        .unwrap_or_else(|| crate::CurveSelector::Witness(spec.carrier.mid_point(t0, t1)));
+    let selector = match [&wa, &wb].map(|wall| wall.spline_chart().is_some()) {
+        [true, true] => return spec,
+        [false, false] => {
+            let walls = [(ka, &wa), (kb, &wb)];
+            match analytic_shared_row(pair, walls, &spec.carrier, (t0, t1), band) {
+                Some(row) => row,
+                None => return spec,
+            }
+        }
+        _ => crate::CurveSelector::Witness(spec.carrier.mid_point(t0, t1)),
+    };
     crate::EdgeCurveSpec {
         description: crate::EdgeDescriptionSpec::Intersection { pair, selector },
         ..spec

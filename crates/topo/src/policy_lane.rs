@@ -142,7 +142,8 @@ impl Origin {
 /// carrier, interval and surfaces the door keeps, the wedge levered at
 /// `reach` ([`fn@crate::wedge_reach`]). A shared row is stated on the walls
 /// that `surfaces` holds, here and at no caller
-/// ([`geom_brep::row_on_its_walls`]).
+/// ([`geom_brep::row_on_its_walls`]); an edge copied with its walls goes
+/// through [`attach_as_stated`].
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus the stated image and kept certificates
 pub(crate) fn attach<T: Decide>(
     origin: Origin,
@@ -156,6 +157,26 @@ pub(crate) fn attach<T: Decide>(
     kept: &[Kept<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
     let spec = geom_brep::row_on_its_walls(spec, |k| surfaces(k).ok(), band);
+    attach_as_stated(
+        origin, spec, start, end, surfaces, reach, band, stated, kept,
+    )
+}
+
+/// [`attach`] of an edge copied with both its walls, whose description's
+/// images are the walls' as they stand: nothing of it is stated afresh, so
+/// the copy says what its source does, digit for digit.
+#[allow(clippy::too_many_arguments)] // `attach`'s own
+pub(crate) fn attach_as_stated<T: Decide>(
+    origin: Origin,
+    spec: EdgeCurveSpec<T>,
+    start: Point3<T>,
+    end: Point3<T>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+    stated: Option<&StatedImage<T>>,
+    kept: &[Kept<T>],
+) -> Result<EdgeCurve<T>, CertifyError> {
     EdgeCurve::attach(spec, start, end, surfaces, reach, band, stated, kept)
         .map_err(|error| origin.read(error))
 }
