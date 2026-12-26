@@ -176,11 +176,13 @@ pub(super) trait Walls {
 
 /// **The distance past which a cell is cleared**: the band's escalation,
 /// so that no cell a site can stand in is, and no less than twice the
-/// branch's limb-2 bound. That bound holds the carrier within it of its
+/// branch's limb-2 bound `hull_sup`. That bound holds the carrier within it of its
 /// image on each surface, so the two images stand within twice it of each
-/// other, and a cell holding a point of them is never cleared.
-fn clearing(b: &SsiBranch, band: Band) -> f64 {
-    band.escalate().max(2.0 * b.certificate().hull_sup)
+/// other, and a cell holding a point of them is never cleared. Limb 2
+/// passes within the band's zero, so the second binds only in a band whose
+/// `K` is under two.
+fn clearing(hull_sup: f64, band: Band) -> f64 {
+    band.escalate().max(2.0 * hull_sup)
 }
 
 /// One wall against an implicit partner.
@@ -579,7 +581,7 @@ impl<'a> Enclosure<OneWall<'a>> {
         let walls = OneWall {
             boxes: NurbsBoxes::new(net),
             partner,
-            past: clearing(b, band),
+            past: clearing(b.certificate().hull_sup, band),
             pads: (pad_u, pad_v),
         };
         let domain = walls.boxes.domain();
@@ -645,7 +647,7 @@ impl<'a> Enclosure<TwoWalls<'a>> {
             .collect::<Vec<_>>();
         let walls = TwoWalls {
             boxes: [NurbsBoxes::new(na), NurbsBoxes::new(nb)],
-            past: clearing(b, band),
+            past: clearing(b.certificate().hull_sup, band),
             pads: pad_a,
         };
         Self::over(b, carrier, (walls, grid), &windows, rung, [None, None])

@@ -12,7 +12,7 @@ use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 use super::super::spline_implicit::carry_rows::{band, pt, rod, rod_arcs, wall};
 use super::super::spline_implicit::{Bracketed, SplineImplicitPose};
 use super::super::spline_pair::carry_rows::Sheet;
-use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, stand};
+use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, clearing, stand};
 use crate::pair_section::{
     CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
     TubeRun,
@@ -995,6 +995,19 @@ fn a_bending_one_span_arcs_pad_stands_within_two_rungs() {
             "the circle's point {q:?} reads on the arc"
         );
     }
+}
+
+/// **A cell is cleared past the band's escalation, and past twice the
+/// branch's limb-2 bound**, whichever is more.
+///
+/// Red against: either left out.
+#[test]
+fn a_cell_is_cleared_past_the_band_and_past_twice_the_hull_bound() {
+    let eps = 1e-9;
+    let wide = Band::new(eps, 10.0 * eps).unwrap();
+    assert_eq!(clearing(eps, wide), 10.0 * eps);
+    let narrow = Band::new(eps, 1.25 * eps).unwrap();
+    assert_eq!(clearing(eps, narrow), 2.0 * eps);
 }
 
 /// **Two walls' cell is cleared exactly where they stand farther apart
