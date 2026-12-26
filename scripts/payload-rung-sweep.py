@@ -180,6 +180,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
                    "row plus a Python word"),
+    "WallsMeet": ("argued", "non-carriage with its falsifier, beside the "
+                  "declaration in crates/sweep/src/strut.rs; the carry "
+                  "is the facade crate's row and owes the CUR3 property "
+                  "row plus a Python word"),
     "ClassReading": ("argued", "non-carriage with its falsifier, beside the "
                      "declaration in crates/topo/src/one_record.rs; the carry "
                      "is the facade crate's row and owes the CUR3 property "
@@ -266,15 +270,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # `BooleanError::CarryRefused`'s `row`: whose record the carry refused.
     "RefusedRow": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
-    # `BooleanError::Escalated`'s closed decision type. The row also holds
-    # the two types nested one rung
-    # further down (`SectorRung`, `CrossingDecision`), which this sweep
-    # does not reach.
     # `RevolveError::SliverAxisClearance`'s and `TubeError::Escalated`'s
     # closed decision types (PR 4766).
     "ClearanceDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TubeDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "BooleanDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::VertexReadTwice`'s two reads (PR 4234): the same
     # carrier, the same row.
     "SectorRead": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
@@ -314,7 +313,7 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                     "in crates/topo/src/loop_winding/turn.rs; the carry is "
                     "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "SplineSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+    "CurvedSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "in crates/topo/src/spline_trim.rs; the carry is "
                       "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "

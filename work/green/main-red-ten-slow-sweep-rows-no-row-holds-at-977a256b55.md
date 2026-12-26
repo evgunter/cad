@@ -23,8 +23,28 @@ SCALAR's orchestrator read this far and no further than each panic.
 | `self_intersection_proves_injectivity::a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds` (`:12608`) | least | "the cut splits": `LoopSelfMeetingUndecided`, `CoplanarSubSide` undecided over ±4.28e-12, as the section seam's row |
 | `encl_curved_loft_shell::shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit` (`:291`) | least | "the fit stopped at 1.3933457790761865e-10 on (62, 35)". PR 10920 changed the file since |
 | `germ_sphere_torus_placements::a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded` (`:379`) | least | two faces refused as `BandGap`, `ClearanceRead::SelfGap`, 1.25e-11 to 1.50e-11 apart |
-| `a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume` (`:227`) | 1e-6 | "CROSSING BUILT, corners true: 3": a random draw, which may not repeat |
+| `a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume` (`:227`) | 1e-6 | "CROSSING BUILT, corners true: 3": a random draw; what fails is not the crossing, see below |
 
+- **The random loft, read again (2026-12-26, ATTEMPTS).** Its last assertion,
+  the one at `:227`, asks that some loft with corners built, and prints the
+  whole tally when none did. "CROSSING BUILT" is one count of that tally, and
+  the row allows it by its doc. So the row fails when none of its few draws
+  builds with corners.
+  - The seed `0x3825bce9da701e15` is one such draw. At ε = 1e-9 on main at
+    `e5036646f6d` it fails with "CROSSING BUILT, corners true: 2" and no
+    "built, corners true". Thirteen of its thirty lofts there refuse as
+    `NotFinished`.
+  - On main at `9b05102b77e` the same seed passes at 1e-9 and at 1e-6, with
+    five lofts built with corners and none refused as `NotFinished`. PR 10888,
+    which builds lofts whose seams turn, merged between the two and is the
+    likely cause. That is not bisected.
+  - The nightly's own failure is the same: its seed is `0xf62b62ed7170a7f9`,
+    and its tally has no "built, corners true". That seed passes too at 1e-6
+    on `9b05102b77e`, with three.
+  - So the row is green again on both seeds at those ε. A draw with no corner
+    built can still turn it red, since nothing in it makes one build. At the
+    least ε it now takes minutes
+    (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
 - The two of `a_ball_and_rod_boolean_reads_what_its_doors_keep` were in the
   table and are mended: the kernel does no more work at 1e-6 than at the
   default ε. Their bound, one half, held only for a loop of many spans. The

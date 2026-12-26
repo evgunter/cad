@@ -2,10 +2,11 @@
 id: python-write-doors-default-missing-the-kernel-requires
 kind: issue
 title: The four Python write doors default missing="refuse" where pncad's Missing is required at every write door with no default
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: E
+branch: pydoor/missing-required
 ---
 
 

@@ -2047,7 +2047,7 @@ pub(crate) mod tests {
             assert!(
                 matches!(
                     &refused,
-                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { diag, .. })
+                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
                         if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
