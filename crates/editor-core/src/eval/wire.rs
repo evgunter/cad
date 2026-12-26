@@ -1499,9 +1499,14 @@ where
     // findings, each routed through this instance
     // ([`crate::checks::at_rest::PartRow::through`]). The part's census
     // decided the meetings inside its product: no door here holds them.
+    let bare = names::Bare {
+        part: names::PlacedPart { instance: id },
+        since: Vec::new(),
+    };
     copy_of(
         id,
         (&part.body, &part.names),
+        Some(bare),
         &part.carry_through(id),
         map.as_ref(),
         &crate::coincide::CitedInput::Part(*doc_ref),
@@ -1512,19 +1517,21 @@ where
 
 /// **A placement's copy of one body** (D10 `[placement.placement]`):
 /// `source` shared under `map`, named as the source names it
-/// ([`names::name_copy`]), carrying `carry` as a copy carries it
+/// ([`names::name_copy`]), `bare` whose names those are where they are a
+/// placed part's, carrying `carry` as a copy carries it
 /// ([`super::Carry::copied`]), its source `cites`. A copy is never
 /// rebuilt.
 fn copy_of<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     (source, table): (&super::Framed<T>, &NameTable),
+    bare: Option<names::Bare>,
     carry: &super::Carry<T>,
     map: Option<&RigidMotion<T>>,
     cites: &crate::coincide::CitedInput,
     tol: Tol,
 ) -> OpResult<T> {
     let copy = place(source, map, id, tol)?;
-    let table = names::name_copy(id, table, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_copy(id, table, bare, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(ValuePayload::Body(copy), table)
         .carrying(carry.copied(super::carry::Stands::placed(map), cites)?))
 }
@@ -3249,15 +3256,9 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             }
             other => verb_refused(other),
         })?;
-    let table = names::name_blend(
-        id,
-        target,
-        target_read,
-        &target_table,
-        &out.body,
-        &out.record,
-    )
-    .map_err(NodeErrorKind::Naming)?;
+    let table = names::continued_table(&target_table)
+        .and_then(|kept| names::name_blend(id, target, &kept, &out.body, &out.record))
+        .map_err(NodeErrorKind::Naming)?;
     let inputs = crate::coincide::RowInputs {
         a: (target_read, &target_table),
         b: None,
@@ -3349,7 +3350,8 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .map_err(verb_refused)?;
     let (body, need, made) = (out.body, out.need, out.made);
     let groups = grouped_past(target_value, &operand, &made);
-    let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
+    let table = names::continued_table(&target_table)
+        .and_then(|kept| names::name_shell(id, target, &kept, &body, &out.record))
         .map_err(NodeErrorKind::Naming)?;
     OpOut::plain(
         ValuePayload::Body(
@@ -3451,7 +3453,8 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             },
             other => verb_refused(other),
         })?;
-    let table = names::name_copy(id, &table, &[&out.body]).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_copy(id, &table, table.bare().cloned(), &[&out.body])
+        .map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
             Arc::new(out.body),
@@ -4956,11 +4959,15 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let value = value_as(results, placement, super::family::BODY)?;
     let mut pieces = value.carry.pieces.as_ref();
     let mut reached: Option<&super::Piece<T>> = None;
+    // The instances that the path goes through, each holding the names of
+    // what is in it bare, outermost first.
+    let mut entered: Vec<names::Bare> = Vec::new();
     for (at, &step) in path.iter().enumerate() {
         let piece = pieces
             .and_then(|held| held.piece(step))
             .ok_or(NodeErrorKind::NoSuchPiece { pick: var, at })?;
         pieces = piece.carry.pieces.as_ref();
+        entered.extend(piece.table.bare().cloned());
         reached = Some(piece);
     }
     let Some(piece) = reached else {
@@ -4975,7 +4982,7 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let [body] = &piece.bodies[..] else {
         unreachable!("a piece that is a body holds one place")
     };
-    let (body, table) = (body.clone(), piece.table.as_ref().clone());
+    let body = body.clone();
     // The piece already stands where its holder stands.
     let carry = piece.carry.copied(
         super::carry::Stands::Still,
@@ -4986,7 +4993,14 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let Some(body) = body else {
         return Ok((placement, ordinal, OpOut::empty_in(value, carry)));
     };
-    let table = names::finish(table, body.body(), 0).map_err(NodeErrorKind::Naming)?;
+    // Which of the pieces it is of, its names say: each has the mark of
+    // every instance that holds the piece in what was picked from. Where
+    // that is a placed part's copy itself, they are the part's names, bare,
+    // as the copy's are.
+    let table = names::marked_through(&piece.table, &entered).map_err(NodeErrorKind::Naming)?;
+    let bare = value.output(0).and_then(|names| names.table().bare());
+    let table = names::finish(table.holding(bare.cloned()), body.body(), 0)
+        .map_err(NodeErrorKind::Naming)?;
     Ok((
         placement,
         ordinal,
@@ -5124,7 +5138,8 @@ fn projected<T: topo::AtRestPolicy + Decide>(
 
 /// **One member of an n-ary boolean, as read and not yet finished** —
 /// a union's or an intersect's member, or a subtract's body kept or
-/// tool: the read it came through (its names' key), its body in
+/// tool: the read it came through, which keys its names but for a body
+/// that a subtract keeps, whose names pass on; its body in
 /// its own frame and its own table. The fold finishes it in its own
 /// frame, once ([`MemberRead::taken`]), and places it in the frame it
 /// computes in, where the n-ary door moves it (`topo::nary_placed`).
@@ -5215,8 +5230,9 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
 // contact-record carry and the typed empty success would otherwise
 // become runtime arity.
 /// **The subtract's lowering** (DM4): `from` cut by every tool, the
-/// fold `from − t₁ − … − tₙ`, each seat's entities named by its read
-/// ([`names::RoleSeg::From`]). None leave `from` as it is
+/// fold `from − t₁ − … − tₙ`. `from`'s entities keep their names, and each
+/// tool's are keyed by its read ([`names::RoleSeg::From`]). None leave
+/// `from` as it is
 /// ([`lone_member`]); one is one pair run ([`subtract_from`]); several
 /// are the n-ary fold a union's members take ([`combine_members`]),
 /// `from` its first member: judged pairwise, folded in list order, named
@@ -5258,6 +5274,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: tool.carry,
                 seat: tool.read,
                 wraps: Vec::new(),
+                bare: None,
                 through: None,
             };
             // The tool taken in its own frame, once: read as it stands
@@ -5269,6 +5286,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             let body = from.taken(tol)?;
             lone_member(
                 id,
+                true,
                 &Member {
                     read: from.read,
                     place: 0,
@@ -5323,8 +5341,11 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 Ok((unit.read, unit.through, out))
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-        return distribute::assembled(id, outs, tol);
+        return distribute::assembled(id, distribute::Assembling::Cut, outs, tol);
     }
+    // Its names as the seat spells them, and as the cut passes them on.
+    let table = from.spelled()?;
+    let kept = names::continued_table(&table).map_err(NodeErrorKind::Naming)?;
     let body_a = match body_a {
         Some(body) => body,
         None => from.taken(tol)?,
@@ -5392,13 +5413,13 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &lost,
                     &names::OperandCtx {
                         node: from.node,
-                        read: from.read,
-                        table: &from.table,
+                        seat: names::Seat::Continued,
+                        table: &kept,
                         body: body_a,
                     },
                     &names::OperandCtx {
                         node: b.node,
-                        read: b.read,
+                        seat: names::Seat::From(b.read),
                         table: &b.table,
                         body: body_b,
                     },
@@ -5433,7 +5454,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .recording(
                 &out.coincidences,
                 &crate::coincide::RowInputs {
-                    a: (from.seat, from.spelled()?.as_ref()),
+                    a: (from.seat, &table),
                     b: Some((b.read, &b.table)),
                     tool: None,
                 },
@@ -5541,7 +5562,8 @@ fn judged_at(
 /// and the cell one member cell, in the order the step read them; every
 /// other point decided on a cell is the [`topo::Relation::Meet`] of the
 /// member cells, sorted. `step` is the place of the member the step
-/// folds in.
+/// folds in, and `read_keyed` the read of the member that the fold keys
+/// by a variable.
 ///
 /// # Errors
 ///
@@ -5560,6 +5582,7 @@ fn in_member_space(
     row: crate::coincide::NamedCoincidence,
     own_read: crate::VarId,
     step: u32,
+    read_keyed: impl Fn(crate::VarId) -> crate::VarId,
 ) -> Result<crate::coincide::NamedCoincidence, names::NamingError> {
     use crate::coincide::NamedCell;
     let spelled = row
@@ -5574,8 +5597,10 @@ fn in_member_space(
             ),
         })
         .collect::<Vec<_>>();
-    let entity =
-        |(input, name): (crate::VarId, names::StableName)| NamedCell::Entity { input, name };
+    let entity = |(by, name): (crate::VarId, names::StableName)| NamedCell::Entity {
+        input: read_keyed(by),
+        name,
+    };
     let single = |cells: &[(crate::VarId, names::StableName)]| match cells {
         [one] => Some(one.clone()),
         _ => None,
@@ -5899,7 +5924,11 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 place: members[i].place,
                 node: unit.node,
                 framed: unit.body.clone(),
-                table: Arc::clone(&unit.table),
+                table: match op {
+                    // A cut passes on its names as the seat spells them.
+                    BooleanOp::Subtract => unit.spelled()?,
+                    BooleanOp::Union | BooleanOp::Intersect => Arc::clone(&unit.table),
+                },
                 carry: unit.carry.clone(),
                 pieces: unit.carry.pieces.is_some().then(|| Arc::clone(&unit)),
             };
@@ -5914,13 +5943,20 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             let out = if shared {
                 out
             } else {
-                let rows = unit.respelled(&out.coincidences)?;
+                let rows = match op {
+                    BooleanOp::Subtract => unit.reseated(&out.coincidences),
+                    BooleanOp::Union | BooleanOp::Intersect => unit.respelled(&out.coincidences)?,
+                };
                 out.with_coincidences(rows)
             };
             Ok((unit.read, unit.through, out))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-    distribute::assembled(id, outs, tol)
+    let how = match op {
+        BooleanOp::Subtract => distribute::Assembling::Cut,
+        BooleanOp::Union | BooleanOp::Intersect => distribute::Assembling::Intersected,
+    };
+    distribute::assembled(id, how, outs, tol)
 }
 
 /// **The union's fast path** (D10 `[repetition]`): the member pairs
@@ -6008,7 +6044,8 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let nodes: Vec<RecipeNodeId> = members.iter().map(|m| m.node).collect();
     let (members, apart, computing, frame_of) = match members {
         [] => return empty(),
-        [one] => return lone_member(id, &one.taken(tol)?),
+        // A cut's tools were all ∅, so what is left is the body it keeps.
+        [one] => return lone_member(id, op == BooleanOp::Subtract, &one.taken(tol)?),
         [first, ..] => {
             let chosen = super::Framed::computing_among(members.iter().map(|m| &m.framed))
                 .unwrap_or(&first.framed);
@@ -6031,13 +6068,32 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let members = members.as_slice();
     let own: Vec<(crate::VarId, &NameTable)> =
         members.iter().map(|m| (m.read, m.table.as_ref())).collect();
-    // Every member's read-keyed view, taken once for the fold. The FIRST
-    // member enters read-keyed too, so every operand of every step is
+    // What the fold keys each member's names by: its read, or the seat of
+    // the body that a cut continues, whose names it passes on at the end
+    // ([`names::pass_on_kept`]).
+    let keyed: Vec<crate::VarId> = members
+        .iter()
+        .enumerate()
+        .map(|(i, m)| match op {
+            BooleanOp::Subtract if i == 0 => names::FOLD_KEPT,
+            BooleanOp::Subtract | BooleanOp::Union | BooleanOp::Intersect => m.read,
+        })
+        .collect();
+    let read_keyed = |by: crate::VarId| {
+        if by == names::FOLD_KEPT {
+            members[0].read
+        } else {
+            by
+        }
+    };
+    // Every member's keyed view, taken once for the fold. The FIRST
+    // member enters keyed too, so every operand of every step is
     // already in this node's name space.
     let views = members
         .iter()
-        .map(|m| {
-            names::member_view(id, m.read, &m.table)
+        .zip(&keyed)
+        .map(|(m, &by)| {
+            names::member_view(id, by, &m.table)
                 .map(Arc::new)
                 .map_err(NodeErrorKind::Naming)
         })
@@ -6179,6 +6235,8 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let mut fold_rows: Vec<FoldRow> = Vec::new();
     // Each step's fragment groups, in fold order (`FragmentGroups::folded`).
     let mut step_groups = Vec::with_capacity(steps.len());
+    // What the steps so far made of each of the first member's edges.
+    let mut kept_edges = names::EdgeDescent::default();
     for (step, stepped) in steps.iter().enumerate() {
         let joined = stepped.member;
         let member_body: &T::Finished = &members[joined].body;
@@ -6252,7 +6310,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 }
                 #[cfg(any(test, feature = "test-support"))]
                 let as_named = named.clone();
-                let spelled = in_member_space(named, own_read, members[joined].place)
+                let spelled = in_member_space(named, own_read, members[joined].place, read_keyed)
                     .map_err(NodeErrorKind::Naming)?;
                 #[cfg(any(test, feature = "test-support"))]
                 crate::test_support::record_fold_row(&as_named, &spelled);
@@ -6329,13 +6387,13 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             &out.lost,
             &names::OperandCtx {
                 node: id,
-                read: names::FOLD_A,
+                seat: names::Seat::From(names::FOLD_A),
                 table: &acc_table,
                 body: acc_body,
             },
             &names::OperandCtx {
                 node: id,
-                read: names::FOLD_B,
+                seat: names::Seat::From(names::FOLD_B),
                 table: &member_table,
                 body: member_body,
             },
@@ -6351,6 +6409,10 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);
+        kept_edges = match step {
+            0 => emitted.edges,
+            _ => kept_edges.then(&emitted.edges),
+        };
         acc_body = &out.body;
     }
     // The judged rows the node publishes: every one a judged pair
@@ -6367,6 +6429,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 &Folded {
                     id,
                     members,
+                    keyed: &keyed,
                     table: &acc_table,
                     body: acc_body,
                 },
@@ -6377,8 +6440,9 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // published table names pieces of is defined (`name_union`).
     let member_views: Vec<names::UnionMember<'_, T>> = members
         .iter()
-        .map(|m| names::UnionMember {
-            read: m.read,
+        .zip(&keyed)
+        .map(|(m, &by)| names::UnionMember {
+            read: by,
             body: &m.body,
             table: &m.table,
         })
@@ -6392,6 +6456,15 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         &pair_senses,
         tol,
     )
+    .and_then(|(table, groups)| match op {
+        BooleanOp::Subtract => names::pass_on_kept(
+            id,
+            acc_body,
+            (&table, groups),
+            (&members[0].table, &kept_edges),
+        ),
+        BooleanOp::Union | BooleanOp::Intersect => Ok((table, groups)),
+    })
     .map_err(NodeErrorKind::Naming)?;
     let body = acc_body.clone();
     // The LAST step's records are the result's: every earlier step's
@@ -6484,12 +6557,23 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 }
 
 /// **A union or an intersect of one body is that body, and so is a
-/// subtract with no tool** (DM4): no boolean runs. Its entities are named by the member's read
-/// ([`names::member_view`]), and the body itself by this node; it
+/// subtract with no tool** (DM4): no boolean runs. A member's entities
+/// are named by its read, and a body that the subtract continues keeps
+/// its names ([`names::name_lone_member`]). The body itself is named by
+/// this node; it
 /// carries what the member carries, as a copy carries it
 /// ([`super::Carry::copied`]).
-fn lone_member<T: topo::AtRestPolicy + Decide>(id: RecipeNodeId, one: &Member<T>) -> OpResult<T> {
-    let table = names::name_lone_member(id, one.read, &one.table).map_err(NodeErrorKind::Naming)?;
+fn lone_member<T: topo::AtRestPolicy + Decide>(
+    id: RecipeNodeId,
+    continued: bool,
+    one: &Member<T>,
+) -> OpResult<T> {
+    let table = if continued {
+        names::continued_table(&one.table).and_then(|kept| names::name_lone_member(id, None, &kept))
+    } else {
+        names::name_lone_member(id, Some(one.read), &one.table)
+    }
+    .map_err(NodeErrorKind::Naming)?;
     let table = names::finish(table, one.framed.body(), 0).map_err(NodeErrorKind::Naming)?;
     Ok(
         OpOut::plain(ValuePayload::Body(one.framed.clone()), Arc::new(table)).carrying(
@@ -6537,12 +6621,20 @@ fn nary_refused<T: Decide + topo::AtRestPolicy>(
     let &Folded {
         id,
         members,
+        keyed,
         table,
         body,
     } = folded;
-    // Every member's read and place as spelled.
-    let places: Vec<(crate::VarId, u32)> = members.iter().map(|m| (m.read, m.place)).collect();
-    let place = |i: usize| places[i].1;
+    let places: Vec<super::site::FoldMember> = members
+        .iter()
+        .zip(keyed)
+        .map(|(m, &keyed)| super::site::FoldMember {
+            keyed,
+            read: m.read,
+            place: m.place,
+        })
+        .collect();
+    let place = |i: usize| places[i].place;
     let site = super::site::read(refusal.site(), |side| match side {
         topo::NarySide::Member(i) => super::site::Side::of_input(
             members[i].read,
@@ -6626,6 +6718,8 @@ fn refused_at(refusal: &topo::NaryRefusal, place: impl Fn(usize) -> u32) -> Opti
 struct Folded<'a, T: topo::AtRestPolicy + Decide> {
     id: RecipeNodeId,
     members: &'a [Member<T>],
+    /// What the fold keys each member's names by.
+    keyed: &'a [crate::VarId],
     table: &'a NameTable,
     body: &'a topo::Body<T>,
 }
@@ -6689,7 +6783,8 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
         .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
     // A placement moves its source and re-mints no key, so the census
     // its source's door kept keys this copy too.
-    copy_of(id, (body, &table), &value.carry, map, &cites, tol)
+    let bare = table.bare().cloned();
+    copy_of(id, (body, &table), bare, &value.carry, map, &cites, tol)
 }
 
 /// **One operand of an assemble, read**: its operation, its read, its
@@ -6818,7 +6913,8 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         named.push((read, table, bridges));
     }
     let fused = fused.close();
-    let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let table =
+        names::name_assemble(id, true, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
@@ -6854,7 +6950,10 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             (leaf, decided, Arc::from([]))
         }
     };
-    let pieces = Arc::new(super::Pieces { by: id, pieces });
+    let pieces = Arc::new(super::Pieces {
+        by: Some(id),
+        pieces,
+    });
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
         table,
@@ -7654,6 +7753,7 @@ mod union_row_tests {
                 ),
                 own,
                 2,
+                |by| by,
             )
             .unwrap();
             assert_eq!(
@@ -7689,6 +7789,7 @@ mod union_row_tests {
             ),
             own,
             3,
+            |by| by,
         )
         .unwrap();
         assert_eq!(
@@ -7711,6 +7812,7 @@ mod union_row_tests {
             ),
             own,
             1,
+            |by| by,
         )
         .unwrap();
         assert_eq!(
@@ -7727,7 +7829,7 @@ mod union_row_tests {
             )
         };
         assert!(
-            in_member_space(on_itself, own, 3).is_err(),
+            in_member_space(on_itself, own, 3, |by| by).is_err(),
             "a meeting of one cell is refused"
         );
     }
@@ -7757,7 +7859,7 @@ mod union_row_tests {
             in_own(from(union, 3, member(3, EntityKind::Face, CapEnd::End))),
             in_own(merged),
         );
-        let _ = in_member_space(pair, own, 3);
+        let _ = in_member_space(pair, own, 3, |by| by);
     }
 
     /// **A join of a line with itself is structure, and a join of two
@@ -7788,7 +7890,7 @@ mod union_row_tests {
         assert!(!joins_one_line(&joined(edge(1), edge(2))));
         let two = joined(merged([1, 2]), merged([1, 3]));
         assert!(!joins_one_line(&two));
-        let Ok(spelled) = in_member_space(two, own, 3) else {
+        let Ok(spelled) = in_member_space(two, own, 3, |by| by) else {
             panic!("two lines joined are a row")
         };
         let cells = [1, 2, 3].map(|m| NamedCell::Entity {

@@ -693,16 +693,28 @@ pub(crate) mod metric {
         d: Held<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
-        // The two may shrink with the box, so they go in as bounds: a
-        // distance that they move into the band was decided, and a smaller
-        // slack leaves it so. A slack that no split shrinks (two points that
-        // the model leaves apart, what a spline's certificate leaves of its
-        // direction) costs the splits down to the budget.
+        // A length with a bound in it is a charge at a lever that is one: a
+        // bound from below, so it is past the band or nothing is decided.
+        let got = crate::validate::decide_reported(name, margin(d).lower_bound(), r.band)
+            .map_err(Refusal::InBand)?;
+        // The slack and the drift may shrink with the box, so each goes in as
+        // a bound: a distance that they move into the band was decided, and a
+        // smaller slack leaves it so. A slack that no split shrinks (two
+        // points that the model leaves apart, what a spline's certificate
+        // leaves of its direction) costs the splits down to the budget.
         if r.slack.is_none() && r.drift.get().is_none() {
             return Ok(got);
         }
         let slack = Held::bound_read(r.loose());
+        // A bound that the slack takes back from past the band has shown
+        // nothing: no slack hid a side there, since a better bound may clear
+        // it. So it escalates as one that never cleared the band does. Asked
+        // of `d`, as the slack is a bound at every length.
+        if d.is_bound() {
+            return crate::validate::decide_reported(name, margin(d - slack).lower_bound(), r.band)
+                .map(|_| got)
+                .map_err(Refusal::InBand);
+        }
         let (moved, away) = match got.sign {
             Sign::Zero => {
                 let Some(drift) = r.drift.get().map(Held::bound_read) else {

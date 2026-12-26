@@ -241,20 +241,25 @@ const WALL: f64 = 20.0;
 const RUN: f64 = 0.03 * WALL;
 
 /// Two cylinders tangent at the origin, both behind the plane `x = 0`: one of
-/// radius [`WALL`] about `z`, and one of `r` times that whose axis is turned
+/// radius `wide` about `z`, and one of `r` times that whose axis is turned
 /// `phi` from `z` in the tangent plane. The gap's form on `(y, z)` is
-/// `((y·cos φ − z·sin φ)²/r − y²)/WALL`, zero along the two lines returned.
-fn tangent_walls(phi: f64, r: f64) -> ([Surface<f64>; 2], [V; 2]) {
+/// `((y·cos φ − z·sin φ)²/r − y²)/wide`, zero along the two lines returned.
+fn walls_of(wide: f64, phi: f64, r: f64) -> ([Surface<f64>; 2], [V; 2]) {
     let wall = |axis: V, r: f64| Surface::Cylinder {
         frame: Frame::new(P::new(-r, 0.0, 0.0), axis, V::unit_x()),
         radius: Radius::fixture(r, tol()),
     };
     let axis = V::new(0.0, phi.sin(), phi.cos());
-    let walls = [wall(V::unit_z(), WALL), wall(axis, r * WALL)];
+    let walls = [wall(V::unit_z(), wide), wall(axis, r * wide)];
     // `y·cos φ − z·sin φ = ±√r·y`.
     let lines =
         [1.0, -1.0].map(|way| V::new(0.0, phi.sin(), phi.cos() - way * r.sqrt()).normalize());
     (walls, lines)
+}
+
+/// [`walls_of`], the wider of radius [`WALL`].
+fn tangent_walls(phi: f64, r: f64) -> ([Surface<f64>; 2], [V; 2]) {
+    walls_of(WALL, phi, r)
 }
 
 /// **Between two faces tangent at the point, the edge runs along the line
@@ -294,43 +299,66 @@ fn between_tangent_faces_an_edge_runs_where_their_gap_is_zero() {
 /// **The error of a direction between tangent faces holds the edge over
 /// every stretch**: from a point standing `r` off one of them, the edge
 /// (where the gap's form is `r` rather than zero) is, a stretch `L` on,
-/// within `area/L² + length/L` of the direction, and a third of it off.
+/// within `area/L² + length/L` of the direction, and a third of it off. So it
+/// is where the two faces' planes part by `τ` there, and the gap by `τL`.
 #[test]
 fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
     let ([a, b], lines) = tangent_walls(0.9, 0.2);
-    let lift = 0.9 * tol().eps();
-    let p = P::new(lift, 0.0, 0.0);
-    let u = lines[0];
-    let got = along_faces([&a, &b], &straight(p, p + u * RUN), p, (0.0, 1.0)).expect("read");
-    let Some(DirError::Within { area, length }) = got.error else {
-        panic!("tangent faces: {got:?}");
-    };
-    assert!((got.dir.get() - u).norm() < lift, "{got:?}");
-    // Both faces read the point `lift` off, so the gap's form can be twice
-    // that where the point stands between them.
+    let (u, off) = (lines[0], 0.9 * tol().eps());
     let across = V::unit_x().cross(u);
+    // The second wall, its plane at the origin turned to rise along `u`.
+    let axis = V::new(0.0, 0.9_f64.sin(), 0.9_f64.cos());
+    let normal = (V::unit_x() - u * off).normalize();
+    let radius = 0.2 * WALL;
+    let leaning = Surface::Cylinder {
+        frame: Frame::new(
+            P::origin() - normal * radius,
+            (axis - normal * normal.dot(axis)).normalize(),
+            normal,
+        ),
+        radius: Radius::fixture(radius, tol()),
+    };
     let form =
         |w: V| ((w.y * 0.9_f64.cos() - w.z * 0.9_f64.sin()).powi(2) / 0.2 - w.y * w.y) / WALL;
-    for stretch in [0.1, 0.3, 1.0] {
-        let bound = area / (stretch * stretch) + length / stretch;
-        for way in [2.0 * lift, -2.0 * lift] {
-            // The turn off `u` at which the form over the stretch is `way`.
-            let want = 2.0 * way / (stretch * stretch);
-            let (mut lo, mut hi) = (-0.2, 0.2);
-            let rises = form((u + across * hi).normalize()) > form((u + across * lo).normalize());
-            for _ in 0..100 {
-                let mid = 0.5 * (lo + hi);
-                if (form((u + across * mid).normalize()) > want) == rises {
-                    hi = mid;
-                } else {
-                    lo = mid;
+    // Where the point stands off one face, and where the planes part: what
+    // the gap is, a stretch on, past its form. Both faces read the point as
+    // far off, so the gap there can be twice that where it stands between. By
+    // a constant and by the stretch.
+    let raised = P::new(off, 0.0, 0.0);
+    let cases = [
+        ("off a face", &b, raised, [2.0, 0.0]),
+        ("planes apart", &leaning, P::origin(), [0.0, 1.0]),
+    ];
+    for (what, second, p, [fixed, rises]) in cases {
+        let got = along_faces([&a, second], &straight(p, p + u * RUN), p, (0.0, 1.0));
+        let got = got.unwrap_or_else(|| panic!("{what}: not read"));
+        let Some(DirError::Within { area, length }) = got.error else {
+            panic!("{what}: tangent faces: {got:?}");
+        };
+        assert!((got.dir.get() - u).norm() < 2.0 * off, "{what}: {got:?}");
+        for stretch in [0.1, 0.3, 1.0] {
+            let bound = area / (stretch * stretch) + length / stretch;
+            for way in [off, -off] {
+                // The turn off `u` at which the form over the stretch is that.
+                let gap = fixed + rises * stretch;
+                let want = 2.0 * way * gap / (stretch * stretch);
+                let (mut lo, mut hi) = (-0.2, 0.2);
+                let at = |x: f64| form((u + across * x).normalize());
+                let climbs = at(hi) > at(lo);
+                for _ in 0..100 {
+                    let mid = 0.5 * (lo + hi);
+                    if (at(mid) > want) == climbs {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
                 }
+                let turned = lo.abs();
+                assert!(
+                    turned <= bound * (1.0 + 1e-6) && turned * 6.0 > bound,
+                    "{what}, {stretch}: {turned:e} from the edge, bound {bound:e}"
+                );
             }
-            let off = lo.abs();
-            assert!(
-                off <= bound && off * 6.0 > bound,
-                "{stretch}: {off:e} from the edge, bound {bound:e}"
-            );
         }
     }
 }
@@ -343,18 +371,20 @@ fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
 #[test]
 fn between_tangent_faces_an_edge_is_read_where_it_first_tells_its_way() {
     let at = P::origin();
-    let (phi, r) = (0.9_f64, 0.2_f64);
-    let ([a, b], [u, w]) = tangent_walls(phi, r);
+    // Walls so wide that a stretch of metres is short against both, and a gap
+    // whose lesser bulge is `λ` of it. A stretch tells the four apart from
+    // `√(32ε/λ)` on.
+    let wide = 2000.0;
+    let ([a, b], [u, w]) = walls_of(wide, 0.9, 0.2);
+    let tells = (32.0 * tol().eps() / (0.6585 / wide)).sqrt();
     let bent = |first: V, then: V| {
         let points = vec![at, at + first, at + then];
         let turns = first.norm() / (first.norm() + (then - first).norm());
         spline(points, vec![1.0; 3], vec![0.0, 0.0, turns, 1.0, 1.0], 1)
     };
-    // The lesser bulge is under `1/WALL`: a gap a fifth of the band's zero.
-    let stray = (0.4 * tol().eps() * WALL).sqrt();
     for (what, edge) in [
-        ("strays", bent(w * stray, u * RUN)),
-        ("bends", bent(u * (0.2 * RUN), w * RUN)),
+        ("strays", bent(w * (0.4 * tells), u * 7.0)),
+        ("bends", bent(u * 1.5, w * 7.0)),
     ] {
         let got = along_faces([&a, &b], &edge, at, (0.0, 1.0));
         let got = got.unwrap_or_else(|| panic!("{what}: not read"));

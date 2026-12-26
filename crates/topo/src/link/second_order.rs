@@ -1248,13 +1248,12 @@ fn kind<T: Decide>(
         })
     };
     let half = |l: T| l.powi(2) * T::from_f64(0.5);
-    // How far a stretch along `q` can stand off the two planes past where it
-    // reads, and what each plane can.
+    // How far the two planes can part along `q` past where they read: what
+    // each can lean, and what `q`'s error turns it by across the parting that
+    // they read, a charge of the second order that no row tells from none.
     let tilts = s.tilt().plus(t.tilt());
-    let parts = |q: Dir<T>, l: T| {
-        let of = |n| q.drift_over(n, l);
-        of(s.outward).plus(of(t.outward)).plus(tilts.times(l))
-    };
+    let parting = (t.outward.turned_toward(s.outward) - s.outward).norm();
+    let parts = |q: Dir<T>, l: T| q.error_over(l).times(parting * l).plus(tilts.times(l));
     // The most the gap bends along any unit, so a form of two units, one
     // moved by `e`, moves by `turns·e` at most.
     let turns = [first, then]

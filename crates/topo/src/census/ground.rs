@@ -339,16 +339,17 @@ fn kind_is_silent<T: Decide>(
         return Ok(true);
     }
     for surface in faces {
-        if let geom::Surface::Cone { frame, .. } = surface {
-            let axis = geom::Line {
+        let axis = match surface {
+            geom::Surface::Cone { frame, .. } => geom::Line {
                 origin: frame.origin(),
                 dir: frame.axis_unit(),
-            };
-            match cone_point(axis, p, band) {
-                Ok(ConePoint::OffAxis) => {}
-                Ok(ConePoint::Apex) => return Ok(true),
-                Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
-            }
+            },
+            _ => continue,
+        };
+        match cone_point(axis, p, band) {
+            Ok(ConePoint::OffAxis) => {}
+            Ok(ConePoint::Apex) => return Ok(true),
+            Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
         }
     }
     Ok(false)
@@ -566,8 +567,8 @@ fn along_tangency<T: Decide>(
 /// **The unit of the common plane that the spline leaves `p` by**
 /// ([`along_tangency`]): toward its place a stretch on, the shortest of the
 /// halved stretches at which that place is decided to lie by one of the four
-/// half-lines on which the gap is zero. A stretch any shorter leaves the
-/// place within what the two faces may stand apart by.
+/// half-lines on which the gap is zero. All are tried: one that ends between
+/// two of the four, or is too long to be read, ends nothing.
 fn arm_by<T: Decide>(
     sheets: &[Sheet<'_, T>; 2],
     carrier: &geom::Curve3<T>,
@@ -591,10 +592,6 @@ fn arm_by<T: Decide>(
         let run = on.norm();
         let stretch = geom::carrier_speed::length_hi(carrier, t, to) + start;
         to = geom_core::bracket_mid((t, to));
-        // The least the premise asks below, and it falls with the stretch.
-        if !structure_ascends(strays * two, bulge * stretch.powi(2) * half) {
-            break;
-        }
         let [Some(x), Some(y)] = [0, 1].map(|i: usize| sheets[i].third_order(p, stretch * two))
         else {
             continue;

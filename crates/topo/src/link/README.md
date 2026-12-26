@@ -122,8 +122,9 @@ nowhere, and is not read.
 (`ground::edge_direction`), the edge's own tangent stands, at a corner, at a
 point inside the edge and in the wedge of material at it alike, with no error.
 There are three such kinds: both sides lie on one surface; the two are tangent
-along the edge; and one has no tangent plane at `p`, a cone's apex. Where the faces are of a kind that can say and the reading does not decide, the
-edge has no direction (`CurvedUnread::EdgeDirection`).
+along the edge; and one has no tangent plane at `p`, a cone's apex. Where the
+faces are of a kind that can say and the reading does not decide, the edge has
+no direction (`CurvedUnread::EdgeDirection`).
 
 **Two faces tangent at the point** (`ground::along_tangency`). Over the common
 plane, of normal `m`, the second face stands past the first by
@@ -156,8 +157,7 @@ by.
   `|Δ(x, x)| ≤ λ|x|²/2` about one half-line, and the four arms are apart. The
   stretch is the shortest of the halved ones at which this holds and `q` is
   within an arm, so that the arm is the one the edge leaves by, and not one that
-  it bends to. All of them are tried, down to where the gap is no longer past
-  what the spline may stand off by: one between two arms, or too long for the
+  it bends to. All of them are tried: one between two arms, or too long for the
   cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
 - *Beside a spline face* `Δ` is read off the chart's jet, and tells whether the
   faces cross there. The cubic term has no bound: the chart's cells bound its
