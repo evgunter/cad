@@ -284,6 +284,25 @@ class TestBenchLayout(BenchWorkspace):
             delta=1e-12,
         )
 
+    def test_a_pattern_without_the_mark_is_refused_at_an_instance(self):
+        """The part's own pattern matches nothing at its instance, whose
+        names all have the mark, and an empty list would say that the copy
+        has no cap."""
+        doc = Doc("pncad-unmarked-pattern")
+        post_i = self.pinned(doc, self.post_ref)
+        ev = evaluate(doc, resolver=self.ws)
+        for ask in (
+            lambda pat: ev.select(post_i, pat),
+            lambda pat: ev.select_where(post_i, pat, []),
+        ):
+            with self.assertRaises(pncad.SelectRefusal) as caught:
+                ask(cap_selector(CapEnd.End))
+            self.assertEqual(caught.exception.reason, "unmarked")
+            self.assertIn("OfPart", str(caught.exception))
+            self.assertEqual(
+                ask(cap_selector(CapEnd.End, PART_FACE)), [caught.exception.name]
+            )
+
     def test_a_mate_head_stands_on_a_patterned_copy(self):
         """The mate side of the scene's placed family, measured — NOT
         the scene, which declares nothing.

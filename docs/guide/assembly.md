@@ -254,8 +254,8 @@ bundle back.
 
 `Evaluation.select`, asked of the instance, gives the name. An
 instance marks each name of its copy as its own, so two instances of one
-part share no name. A pattern says the mark as a `OfPart` segment over the
-part's own name.
+part share no name. A pattern says the mark as an `OfPart` segment over the
+part's own name, and one that leaves it out raises `SelectRefusal`.
 
 ```python
 import tempfile
