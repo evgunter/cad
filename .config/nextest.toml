@@ -2658,6 +2658,8 @@ failure-output = "immediate-final"
 # eps rows): 4.3 to 4.7 s for geom-brep's, 1.3 to 1.6 s for topo's:
 #    4.7 s   geom-brep admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal
 #    1.6 s   topo admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    0.4 s   profile admission_family_rows::the_segment_pair_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    0.35 s  profile admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal
 #    1.6 s   geom-brep curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal
 # Twelve rows in files the admission-floor PR edits, each over the 0.25 s
 # bar on the gate's machine by this container's reading (alone, the fastest
@@ -3497,6 +3499,7 @@ not (
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=rest_rows::at_interval::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=near_run_bodies::at_f64::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name) | test(=near_run_bodies::at_interval::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name))) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
+  (binary_id(profile) & (test(=admission_family_rows::the_segment_pair_family_holds_its_reading_within_the_floor_at_the_diagonal) | test(=admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal))) |
   (binary_id(geom-brep) & test(=curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal)) |
   (binary_id(sweep::all) & (test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=parallel_cylinder_join::the_walls_join_along_their_carried_rulings) | test(=a_vertex_on_a_grazing_plane::a_supporting_slab_at_a_rim_vertex_keeps_the_solid) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=mate7a_torus_rest::subtract_and_intersect_on_the_torus_rest_fixtures) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half) | test(=a_closed_conic_in_the_partners_face::a_plug_in_an_annulus_bore) | test(=section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits))) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=props::at_rest_policy_tests::sym_over_f64_gates_run_the_doors))) |
