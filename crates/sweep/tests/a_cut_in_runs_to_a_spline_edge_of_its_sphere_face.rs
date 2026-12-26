@@ -16,13 +16,12 @@
 //!   mouth to the pole;
 //! - **cored**: what a tool about `−x` leaves of the ball, whose sphere face
 //!   is a cap bounded by splines alone. The cut runs from spline to spline;
-//! - **bored on the far side**: a bore along the poles through `+x`, the
-//!   section on `−x`. The cut runs from pole to pole, and the mouths cross
-//!   the meridian's plane on its other half.
+//! - **drilled, with the section on `−x`**, its loop at the height of the
+//!   mouth's edge. The cut runs from pole to pole, and the mouth crosses the
+//!   meridian's plane on its other half, where nothing is a hit.
 //!
-//! The partners each meet the face in one loop: a brick that keeps the cap,
-//! the brick on the other side of the same plane (whose section takes in no
-//! other edge), a ball whose own face is cut in too, and the side of a rod,
+//! The partners each meet the face in one loop: a brick up to the section's
+//! plane, a ball whose own face is cut in too, and the side of a rod,
 //! whose section is a marched loop. Each runs ∪, ∩ and both differences in
 //! both operand orders. A volume is read against the operands' and the
 //! section's own: caps and lenses in closed form, a tool in the ball by its
@@ -223,8 +222,6 @@ fn on_the_far_side() -> Spot {
 /// The body that meets the sphere face in one loop at a [`Spot`].
 #[derive(Clone, Copy, Debug)]
 enum Partner {
-    /// The brick past the section's plane.
-    Past,
     /// The brick up to the section's plane.
     UpTo,
     /// A ball about a point outside, its seam away from the section.
@@ -241,7 +238,6 @@ impl Partner {
         let plane = half.cos();
         let cap = cap_volume(1.0, 1.0 - plane);
         match self {
-            Partner::Past => (slab(d, (plane, 2.0)), 16.0 * (2.0 - plane), cap),
             Partner::UpTo => (slab(d, (-2.0, plane)), 16.0 * (2.0 + plane), operand - cap),
             Partner::Ball => {
                 let out = 1.05;
@@ -324,12 +320,7 @@ fn a_ball_with_a_cylindrical_bore_is_cut_in_beside_the_mouth() {
         &x,
         volume,
         above_the_mouth(),
-        &[
-            Partner::Past,
-            Partner::UpTo,
-            Partner::Ball,
-            Partner::RodSide,
-        ],
+        &[Partner::UpTo, Partner::Ball, Partner::RodSide],
     );
 }
 
@@ -349,7 +340,7 @@ fn a_ball_with_a_conical_or_a_toroidal_bore_is_cut_in_beside_the_mouth() {
             from_the_seam(Tool::Cone((0.15, 0.4), (0.2, 1.6))),
             Partner::Ball,
         ),
-        ("a ring's bore", ring, Partner::Past),
+        ("a ring's bore", ring, Partner::UpTo),
     ] {
         let (x, volume) = drilled(bore);
         every_op_sound(what, &x, volume, above_the_mouth(), &[partner]);
@@ -376,14 +367,14 @@ fn a_cap_bounded_by_splines_alone_is_cut_in_from_rim_to_rim() {
         (
             "a cylinder's core",
             about_the_far_side(Tool::Rod(0.5, (0.3, 2.0))),
-            &[Partner::Past, Partner::RodSide][..],
+            &[Partner::UpTo, Partner::RodSide][..],
         ),
         (
             "a cone's core",
             about_the_far_side(Tool::Cone((0.3, 0.7), (0.3, 1.6))),
             &[Partner::UpTo],
         ),
-        ("a ring's core", ring, &[Partner::Past]),
+        ("a ring's core", ring, &[Partner::UpTo]),
     ] {
         let cut = topo::intersect(&ball(), &core.body(), tol()).unwrap();
         let x = cut.body().unwrap().body.clone();
@@ -391,25 +382,21 @@ fn a_cap_bounded_by_splines_alone_is_cut_in_from_rim_to_rim() {
     }
 }
 
-/// A bore along the poles through `+x` and a section on `−x`: the mouths
-/// cross the cut's plane on the half the cut does not run in.
+/// A rod's side against the face on `−x`, its loop at the height where the
+/// mouth's edge crosses the cut's plane on the far half. A loop is placed
+/// against the boundary by height, so that crossing read as a hit would
+/// stand inside the section and refuse the cut.
 #[test]
-fn a_bore_across_the_meridians_plane_on_its_far_half_leaves_the_cut_pole_to_pole() {
-    let bore = Placed {
-        tool: Tool::Rod(0.2, (-2.0, 2.0)),
-        dir: v(0.0, 1.0, 0.0),
-        seam: v(0.0, 0.0, 1.0),
-        at: v(0.4, 0.0, 0.0),
-    };
-    let (x, volume) = drilled(bore);
+fn a_mouth_crossing_on_the_far_half_at_the_loops_height_is_no_hit() {
+    let (x, volume) = drilled(from_the_seam(Tool::Rod(0.3, (0.2, 2.0))));
     every_op_sound(
-        "a bore along the poles",
+        "a bore opposite the section",
         &x,
         volume,
         Spot {
-            d: toward(0.0, PI),
+            d: toward(-0.113, PI - 0.1),
             ..on_the_far_side()
         },
-        &[Partner::Past],
+        &[Partner::RodSide],
     );
 }

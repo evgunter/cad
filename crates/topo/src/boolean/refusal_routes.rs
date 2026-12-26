@@ -2294,6 +2294,17 @@ impl AskedReading {
         }
     }
 
+    /// A boundary arc's crossing of a cut-in's meridian plane, in band
+    /// where it is stored. `None` for a refusal with no reading.
+    pub(super) const fn of_cut_in_store(
+        why: &geom_brep::curve_face::StoreRefusal,
+    ) -> Option<Self> {
+        match why.diag() {
+            Some(diag) => Some(Self::cut_in(diag)),
+            None => None,
+        }
+    }
+
     /// The seam of a cut-in's arc, its direction in band. `None` for one
     /// with no direction.
     pub(super) const fn of_cut_in_arc(why: &geom_core::UnitVec3Error) -> Option<Self> {
