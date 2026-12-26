@@ -478,12 +478,8 @@ fn a_revolved_word_names_each_letters_caps() {
     assert_eq!(all.len(), 6);
 }
 
-/// **A path sweep's two caps of one letter are its start and its end**:
-/// the start in the sketch, the end where the path stops.
-#[test]
-fn a_swept_words_caps_are_named_at_their_ends() {
-    let doc = ProfileDoc::empty_derived("word-path-swept", tol());
-    let (doc, profile) = insert(doc, Node::Profile(fixture::desc(word_loops())));
+/// `profile` swept along a line of length 2.
+fn along_a_line(doc: ProfileDoc, profile: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
@@ -499,14 +495,23 @@ fn a_swept_words_caps_are_named_at_their_ends() {
             on: None,
         }),
     );
-    let (doc, sweep) = insert(
+    insert(
         doc,
         Node::Sweep {
             profile: profile.into(),
             path: path.into(),
             heading: fixture::ang(0.0),
         },
-    );
+    )
+}
+
+/// **A path sweep's two caps of one letter are its start and its end**:
+/// the start in the sketch, the end where the path stops.
+#[test]
+fn a_swept_words_caps_are_named_at_their_ends() {
+    let doc = ProfileDoc::empty_derived("word-path-swept", tol());
+    let (doc, profile) = insert(doc, Node::Profile(fixture::desc(word_loops())));
+    let (doc, sweep) = along_a_line(doc, profile);
     let ids = ids(&doc, profile);
     let ev = fixture::run(&doc, &EvalOptions::default());
     let body = corpus::body_of(&ev, sweep);
@@ -756,7 +761,25 @@ fn every_sweep_counts_an_unbuilt_loop_as_written() {
             slide: editor_core::straight(),
         },
     );
+    let (doc, sweep) = along_a_line(doc, profile);
     let ev = fixture::run(&doc, &EvalOptions::default());
+    match fixture::own_failure(&ev, sweep).map(|e| &e.kind) {
+        Some(NodeErrorKind::PathSweep(editor_core::PathSweepRefusal::Build { source, .. })) => {
+            assert!(
+                matches!(
+                    &**source,
+                    sweep::PathSweepError::Section {
+                        source: sweep::ExtrudeError::EllipseUnbuilt { loop_index: 1, .. }
+                    } | sweep::PathSweepError::Line {
+                        source: sweep::ExtrudeError::EllipseUnbuilt { loop_index: 1, .. },
+                        ..
+                    }
+                ),
+                "the ellipse is written second: {source:?}"
+            );
+        }
+        other => panic!("the ellipse is written second: {other:?}"),
+    }
     for node in [revolve, extrude] {
         match fixture::own_failure(&ev, node).map(|e| &e.kind) {
             Some(
@@ -769,5 +792,51 @@ fn every_sweep_counts_an_unbuilt_loop_as_written() {
             ) => {}
             other => panic!("the ellipse is written second: {other:?}"),
         }
+    }
+}
+
+/// **A loft counts them so too**: two holes that change places between
+/// two sections run through each other, and are written before the outer
+/// loop, which the kernel counts first.
+#[test]
+fn a_lofts_refusal_counts_the_loops_as_written() {
+    let left = rect((-3.0, -1.0), (-1.0, 1.0));
+    let right = rect((1.0, 3.0), (-1.0, 1.0));
+    let outer = rect((-5.0, 5.0), (-3.0, 3.0));
+    let doc = ProfileDoc::empty_derived("loft-as-written", tol());
+    let (doc, a) = insert(
+        doc,
+        Node::Profile(fixture::desc(vec![
+            left.clone(),
+            right.clone(),
+            outer.clone(),
+        ])),
+    );
+    let (doc, b) = insert(doc, Node::Profile(fixture::desc(vec![right, left, outer])));
+    let (doc, loft) = insert(
+        doc,
+        Node::Loft {
+            first: a.into(),
+            first_id: None,
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: b.into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(2.0),
+                }],
+            }],
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+        },
+    );
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    match fixture::own_failure(&ev, loft).map(|e| &e.kind) {
+        Some(NodeErrorKind::Loft(sweep::LoftError::SectionsTouch { segments, .. })) => {
+            let mut of = segments.map(|s| s.loop_index);
+            of.sort_unstable();
+            assert_eq!(of, [0, 1], "the holes are written first");
+        }
+        other => panic!("the two holes cross: {other:?}"),
     }
 }
