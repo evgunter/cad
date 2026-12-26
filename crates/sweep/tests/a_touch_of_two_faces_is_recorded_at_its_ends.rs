@@ -501,6 +501,146 @@ fn a_split_beside_a_rods_end_over_a_hole_finishes() {
     }
 }
 
+/// `body` split by the plane through `(x, y)` whose normal is `normal` in the
+/// plate's own plane: each side holds material, and finishes again with the
+/// records it holds.
+fn cut_in_two(what: &str, body: &AtRestBody<f64>, (x, y): (f64, f64), normal: (f64, f64)) {
+    let at = Point3::new(x, y, 0.0);
+    let normal = Vec3::new(normal.0, normal.1, 0.0);
+    let plane = topo::test_support::split_plane(at, normal, tol());
+    let parts = topo::split(body, &plane, tol()).unwrap_or_else(|why| panic!("{what}: {why:?}"));
+    for (side, part) in [("above", &parts.above), ("below", &parts.below)] {
+        let part = part
+            .body()
+            .unwrap_or_else(|| panic!("{what}: nothing {side}"));
+        let again = Built::of(part.clone().into_body()).recording(part.records().clone());
+        assert!(topo::finish(again, tol()).is_ok(), "{what}, {side}");
+    }
+}
+
+/// **No end is asked for where nothing crosses the line.** A plane through a
+/// rod's end, over a slanted hole, leaves a long edge in band of the line at
+/// that end alone. How far along the line the edge runs is no end of the touch.
+///
+/// Mutant: what an edge leaves undecided taken along its whole length, red.
+#[test]
+fn a_split_through_a_rods_end_over_a_slanted_hole_finishes() {
+    let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
+    let hole = [(-0.3, -0.1), (1e-5, -0.1), (0.05001, 0.1), (-0.25, 0.1)];
+    let body = united("hole", &slab(&rim, &[&hole]), &rod(0.0, 0.7));
+    for x in [-1.2, 0.0, 0.9] {
+        for normal in [(1.0, 1.0), (1.0, -1.0), (0.2, 1.0)] {
+            let what = format!("{x} eps from the end across {normal:?}");
+            cut_in_two(&what, &body, (x * tol().eps(), 0.0), normal);
+        }
+    }
+}
+
+/// **A split records an end that its operand stated by an edge's far corner.**
+/// A plate comes to a corner beside the line, where the rod stops, and the
+/// corner's one record states the end where its side crosses the line. A plane
+/// between the two takes the corner to one side and leaves the end on the
+/// other, which holds a record of its own there.
+///
+/// Mutant: an end that the operand stated given no record, red.
+#[test]
+fn a_split_between_an_end_and_the_corner_that_states_it_records_the_end() {
+    for off in [0.1, 0.9] {
+        for side in [1.0, -1.0] {
+            let y = side * off * 0.5 * flat();
+            let notch = [(0.4, -0.5), (0.2, y), (0.4, 0.5)];
+            let notch = [&[(-1.0, -0.5)], &notch[..], &[(-1.0, 0.5)]].concat();
+            let body = united("notch", &slab(&notch, &[]), &rod(0.2, 1.2));
+            for normal in [(0.0, 1.0), (0.2, 1.0)] {
+                let what = format!("a corner at {y:e}, split across {normal:?}");
+                cut_in_two(&what, &body, (0.2, 0.5 * y), normal);
+            }
+        }
+    }
+}
+
+/// **A plane close to a rod's end finishes at every distance that the split
+/// reads**, on a plain plate: what is left of the touch on one side may be too
+/// short for its middle to stand clear of its ends, and the records state both.
+///
+/// Mutant: an end beside a run too short to read given no record, red.
+#[test]
+fn a_split_a_few_eps_from_a_rods_end_finishes() {
+    let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
+    let plate = slab(&rim, &[]);
+    for (lo, hi, side) in [(-0.6, 0.0, -1.0), (0.0, 0.7, 1.0)] {
+        let body = united("plain", &plate, &rod(lo, hi));
+        for off in [14.6, 19.2, 30.0] {
+            for normal in [(0.05, 1.0), (0.2, 1.0)] {
+                let what = format!("{off} eps inside {lo}..{hi} across {normal:?}");
+                cut_in_two(&what, &body, (side * off * tol().eps(), 0.0), normal);
+            }
+        }
+    }
+}
+
+/// **An edge states no end across a notch in the other face.** A plate's side
+/// crosses the line slowly, inside the wall's band all the way to a corner
+/// that a record names. Along a whole rod the two are one meeting. Where the
+/// rod is notched between them, the side meets nothing over the notch, and the
+/// end is unrecorded.
+///
+/// Mutant: the edge read against the face's surface and not its trim, red.
+#[test]
+fn a_record_past_a_notch_states_no_end_before_it() {
+    let h = 0.1 * flat();
+    let side = [(0.8, -0.8 * h), (-0.1, 0.1 * h)];
+    let plate = [
+        &[(-1.0, -0.5), (0.8, -0.5)],
+        &side[..],
+        &[(-0.1, 0.5), (-1.0, 0.5)],
+    ]
+    .concat();
+    let plate = slab(&plate, &[]);
+    let whole = rod(-0.6, 1.0);
+    let foot = SketchPlane::xy_at(Point3::new(0.0, 0.0, -1.0));
+    let tool = bulge_loop(corners(&[(0.3, -0.2), (0.5, -0.2), (0.5, 0.2), (0.3, 0.2)]));
+    let tool = done(extruded(foot, vec![tool], 1.02, tol()));
+    let BooleanResult::Body(notched) = topo::subtract(&whole, &tool, tol()).unwrap() else {
+        panic!("a notch leaves the rod in one piece")
+    };
+    for (what, rod, ends) in [("whole", &whole, 0), ("notched", &notched.body, 1)] {
+        let body = beside(&plate, rod);
+        let top = face_of(
+            &body,
+            |s| matches!(s, geom::Surface::Plane { frame } if frame.axis().z > 0.5 && frame.origin().z == 0.0),
+        );
+        let at = |x: f64, y: f64| {
+            let there = |p: Point3<f64>| p.x == x && p.y == y && p.z.abs() < 1e-9;
+            body.vertex_points().find(|&(_, p)| there(p)).unwrap().0
+        };
+        let corner = at(0.8, -0.8 * h);
+        // The wall that holds the line past the notch, and the rim it starts at.
+        let from = Point3::new(-0.6, 0.0, 0.0);
+        let passes = |e: EdgeKey| {
+            let curve = body.stored_curve(e).unwrap();
+            let (a, b) = curve.params();
+            let at = |i| curve.carrier().eval(a + (b - a) * f64::from(i) / 4000.0);
+            (0..=4000).any(|i| (at(i) - from).norm() < 1e-3)
+        };
+        let start = body.edges().map(|(e, _)| e).find(|&e| passes(e)).unwrap();
+        let sides = topo::readback::edge_sides(&body, start).unwrap().faces();
+        let wall = [sides.0, sides.1]
+            .into_iter()
+            .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .unwrap();
+        let kept = records(
+            &body,
+            [
+                (Cell::Face(top), Cell::Face(wall)),
+                (Cell::Edge(start), Cell::Face(top)),
+                (Cell::Vertex(corner), Cell::Face(wall)),
+            ],
+        );
+        assert_eq!(unrecorded_ends(&body, kept), Ok(ends), "{what}");
+    }
+}
+
 /// **A record of an edge's end bounds the touch only where the edge stays on
 /// the wall as far as that end.** A round-topped hole's arc rises through the
 /// rod's line, over it, and comes down to a corner on the line. The touch

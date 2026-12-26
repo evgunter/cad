@@ -115,6 +115,39 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
         .collect())
 }
 
+/// **Whether `curve` over `span` keeps to `face`**, whose carrier holds it:
+/// every run of it between two crossings of the face's boundary is inside the
+/// face or along that boundary ([`line_runs_through_faces`]).
+///
+/// # Errors
+///
+/// Why a run was left unread, in band of the boundary or under a member of it
+/// that is undecided.
+pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    curve: &geom::Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Result<bool, FaceUnread> {
+    let swept = geom_brep::curve_pair::Span::new(curve, span);
+    let unread = |_, why, held: &mut Vec<FaceUnread>| held.push(why);
+    let runs = line_runs_through_faces([(body, face)], curve, span, (band, true), unread);
+    let runs = match runs {
+        Ok(runs) => runs,
+        Err(held) => return Err(held.into_iter().next().unwrap_or(FaceUnread::Trim)),
+    };
+    // The runs are in order, so what they leave out is before the first,
+    // between two, or after the last.
+    let mut reached = span.0;
+    for run in runs {
+        if !stops_by(&swept, (run.span.0, reached), band) {
+            return Ok(false);
+        }
+        reached = run.span.1;
+    }
+    Ok(stops_by(&swept, (span.1, reached), band))
+}
+
 /// **Where a tangent line runs through two faces' interiors**, or a line
 /// on one face's carrier through that face's ([`line_runs_in_face`]): the
 /// runs of it over `overlap`, between the cuts where any of the faces'
@@ -168,33 +201,6 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     (band, all): (Band, bool),
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<Vec<LineRun<T>>, Vec<E>> {
-    let read = read_runs(faces, locus, overlap, (band, all), unread)?;
-    let answered = !all && read.runs.iter().any(|run| run.interior);
-    match read.unread.into_iter().next() {
-        Some((_, why)) if !answered => Err(why),
-        _ => Ok(read.runs),
-    }
-}
-
-/// The runs of a locus as [`read_runs`] reads them.
-struct RunsRead<'b, T: geom_core::Real, E, const N: usize> {
-    /// Those that lie in every face, inside or along a boundary.
-    runs: Vec<LineRun<T>>,
-    /// Those whose middle no face decides out and one leaves unread, each
-    /// with the refusals there.
-    unread: Vec<((T, T), Vec<E>)>,
-    /// Each face's boundary against the locus, or why its cuts are unknown.
-    met: [Result<Met<'b, T>, FaceUnread>; N],
-}
-
-/// [`line_runs_through_faces`]' one body.
-fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
-    faces: [(&'b Body<T>, FaceKey); N],
-    locus: &geom::Curve3<T>,
-    overlap: (T, T),
-    (band, all): (Band, bool),
-    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
-) -> Result<RunsRead<'b, T, E, N>, Vec<E>> {
     let place = |i: usize, p, held: &mut Vec<E>| {
         let (body, face) = faces[i];
         let station = crate::held::Held::in_band(p);
@@ -241,7 +247,7 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
     let settles = |i: usize, at: Option<bool>, run: &[T]| {
         at == Some(false) && read[i].is_ok() && undecided_over(i, run).is_none()
     };
-    let mut held = Vec::new();
+    let mut held = None;
     let mut runs: Vec<LineRun<T>> = Vec::new();
     // With `all`, a run held by one face on its boundary whose other
     // face's placement does not read.
@@ -299,15 +305,12 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
                 }
             }
         } else {
-            held.push(((run[0], run[1]), station));
+            held.get_or_insert(station);
         }
     }
-    if !all && runs.iter().any(|r| r.interior) {
-        return Ok(RunsRead {
-            runs,
-            unread: held,
-            met: read,
-        });
+    let interior = runs.iter().any(|r| r.interior);
+    if interior && !all {
+        return Ok(runs);
     }
     if open_unknown || !open.is_empty() || unknown {
         let mut why = Vec::new();
@@ -321,11 +324,10 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
         }
         return Err(why);
     }
-    Ok(RunsRead {
-        runs,
-        unread: held,
-        met: read,
-    })
+    match held {
+        Some(why) if all || !interior => Err(why),
+        _ => Ok(runs),
+    }
 }
 
 /// `params` in order, by compare and exchange: `min` and `max` order any
@@ -357,7 +359,11 @@ fn cuts_apart<T: geom::StoresFoot>(
     .map_err(geom_core::decision::Escalation::erased)
 }
 
-/// **One end of a run of a touch** ([`touch_ends`]).
+/// **One end of a run of a touch** ([`touch_ends`]): a place where the
+/// boundary of one of the faces crosses the locus. What else cuts a locus, the
+/// edge of a window that a boundary left undecided, a face's own seam, the
+/// start of a closed one, has no cell of a boundary and is no end
+/// ([`crossing_at`], the only constructor).
 pub(crate) struct RunEnd<T: geom_core::Real> {
     /// Where the run ends.
     pub(crate) point: Point3<T>,
@@ -375,6 +381,8 @@ pub(crate) struct TouchEnds<T: geom_core::Real, E> {
     pub(crate) ends: Vec<RunEnd<T>>,
     /// The refusals at the middle of each run that is unread.
     pub(crate) unread: Vec<Vec<E>>,
+    /// The runs read inside both faces.
+    pub(crate) inside: Vec<(T, T)>,
 }
 
 /// A cell at an end of a run ([`RunEnd`]).
@@ -387,191 +395,288 @@ pub(crate) struct EndCell<T> {
     pub(crate) on_edge: Option<T>,
 }
 
-/// **The ends of the touch of two faces along `locus`** (C3): each bound of
-/// each run of it inside both faces ([`line_runs_through_faces`]), with the
-/// cells of each face there. A run whose middle is unread, a web or a slot
-/// too thin for it to stand clear of the sides, may be inside both, and its
-/// bounds are handed on as that ([`RunEnd::unread`]). A bound where only a face's own
-/// seam crosses is no end, nor is where a closed locus starts (`closed`), so
-/// a touch round a whole circle has none. Two runs that meet at a bound have
-/// one end there.
+/// What a stretch of the locus between two cuts is ([`touch_ends`]).
+enum Run<E> {
+    /// Inside both faces.
+    Inside,
+    /// Out of one of them, or along its boundary.
+    Out,
+    /// Its middle is out of neither face and unread in one: a web or a slot
+    /// too thin for it to stand clear of the sides. Its place in
+    /// [`TouchEnds::unread`].
+    Unread(usize),
+    /// A boundary is undecided over it, and may cross it.
+    Undecided(Vec<E>),
+}
+
+/// **The ends of the touch of two faces along `locus`** (C3): each crossing of
+/// the locus by a boundary of one of the faces that a run inside both stops
+/// at, with the cells of each face there. A run whose middle is unread may be
+/// inside both, and its ends are handed on as that ([`RunEnd::unread`]). A
+/// place where only a face's own seam crosses is no end, nor is where a closed
+/// locus starts (`closed`), so a touch round a whole circle has none. Two runs
+/// that meet at a crossing have one end there.
 ///
-/// A cell is at a bound where the length of the locus between the two is
+/// A cell is at a crossing where the length of the locus between the two is
 /// within the zero band ([`cuts_apart`]), and one whose place is in band is
-/// refused ([`end_at`]).
+/// refused ([`crossing_at`]).
 ///
-/// `overlap` is what the two faces' extents share, so a boundary that ends
-/// the touch may meet the locus at its very end or in band of it, which the
-/// boundary pass does not decide. A line is then read a little past it
-/// ([`past_extents`]), at one end or both, where the two may be told apart. A
-/// boundary that leaves the end at a shallow angle is decided only by the
-/// reading that stops there. Each reading is of a stretch that holds every
-/// end of the touch and is sound alone, so the first that reads answers.
+/// The locus is a line, or a circle that closes. `extents` is what the two
+/// faces' extents share, so nothing past it is in both, and a boundary that
+/// ends the touch may meet a line at its very end or in band of it, which the
+/// boundary pass does not decide. So a line is read a little past it
+/// ([`past_extents`]), and what is there is out of the touch. Each face's
+/// boundary is one reading ([`along`]).
 ///
 /// # Errors
 ///
-/// Where a face's boundary is unread, or a member of it over a run, read alone
-/// too ([`cells_alone`]), which may end there; where a cell's place is in band of an end ([`end_at`]).
-/// All of `overlap` itself, where no stretch past it reads either.
+/// Where a face's boundary is unread, or undecided over a stretch that the
+/// other face does not leave out: the touch may end there. Where a cell's place
+/// is in band of an end. [`FaceUnread::Fault`] where a run inside both faces
+/// stops at a place that no boundary crosses.
 pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
-    (locus, overlap, closed): (&geom::Curve3<T>, (T, T), bool),
+    (locus, extents, closed): (&geom::Curve3<T>, (T, T), bool),
     band: Band,
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<TouchEnds<T, E>, Vec<E>> {
-    let read = |over| ends_over(faces, (locus, over, closed), band, &unread);
-    read(overlap).or_else(|why| {
-        let (lo, hi) = past_extents(overlap, band);
-        let past = [(lo, hi), (lo, overlap.1), (overlap.0, hi)];
-        let mut past = past.into_iter().filter(|_| !closed);
-        past.find_map(|over| read(over).ok()).ok_or(why)
+    let refused = |i, why| {
+        let mut held = Vec::new();
+        unread(i, why, &mut held);
+        held
+    };
+    let over = if closed {
+        extents
+    } else {
+        past_extents(extents, band)
+    };
+    let swept = geom_brep::curve_pair::Span::new(locus, over);
+    let read = |i: usize| along(faces[i], (locus, over, closed), band).map_err(|e| refused(i, e));
+    let boundaries = [read(0)?, read(1)?];
+    let one = |t, at| matches!(cuts_apart(&swept, (t, at), band), Ok(Sign::Zero));
+    let mut cuts = vec![over.0, over.1];
+    for boundary in &boundaries {
+        cuts.extend(boundary.cells.iter().map(|&(at, ..)| at));
+        cuts.extend(boundary.undecided.iter().flat_map(|u| [u.0.0, u.0.1]));
+    }
+    sort(&mut cuts);
+    let mut runs: Vec<((T, T), Run<E>)> = Vec::new();
+    let mut held = Vec::new();
+    for run in cuts.windows(2).map(|run| (run[0], run[1])) {
+        // A run inside the zero band is one cut met twice.
+        if !stops_by(&swept, (run.1, run.0), band) {
+            let past = stops_by(&swept, (run.1, extents.0), band)
+                || stops_by(&swept, (extents.1, run.0), band);
+            let read = if past && !closed {
+                Run::Out
+            } else {
+                run_between(
+                    faces,
+                    &boundaries,
+                    (locus, &swept, run),
+                    band,
+                    &unread,
+                    &mut held,
+                )
+            };
+            runs.push((run, read));
+        }
+    }
+    if let Some(i) = (runs.iter()).position(|(_, read)| matches!(read, Run::Undecided(_)))
+        && let Run::Undecided(why) = runs.swap_remove(i).1
+    {
+        return Err(why);
+    }
+    // The places between two runs; a closed locus starts where it ends.
+    let mut between: Vec<_> = runs
+        .windows(2)
+        .map(|w| (w[0].0.1, [&w[0], &w[1]]))
+        .collect();
+    if closed && let (Some(first), Some(last)) = (runs.first(), runs.last()) {
+        between.insert(0, (first.0.0, [last, first]));
+    }
+    let mut ends = Vec::new();
+    for (t, beside) in between {
+        let inside = beside.map(|(_, read)| matches!(read, Run::Inside));
+        let unsure = beside.iter().find_map(|(_, read)| match read {
+            Run::Unread(at) => Some(*at),
+            _ => None,
+        });
+        if inside == [false; 2] && unsure.is_none() {
+            continue;
+        }
+        let turns = closed && one(t, over.0);
+        let apart = |at| {
+            let at = if turns && one(at, over.1) { over.0 } else { at };
+            cuts_apart(&swept, (t, at), band)
+        };
+        let cells = [&boundaries[0].cells, &boundaries[1].cells];
+        let end = crossing_at(locus.eval(t), faces.map(|(_, f)| f), cells, apart);
+        match end.map_err(|(i, diag)| {
+            let why = geom_brep::curve_face::BoundaryRefusal::Escalated(diag);
+            refused(i, FaceUnread::Boundary(why))
+        })? {
+            Some(mut end) => {
+                end.unread = unsure.filter(|_| inside == [false; 2]);
+                ends.push(end);
+            }
+            None if inside != [true; 2] && unsure.is_none() => {
+                return Err(refused(0, FaceUnread::Fault(ENDS_WHERE_NOTHING_CROSSES)));
+            }
+            None => {}
+        }
+    }
+    Ok(TouchEnds {
+        ends,
+        unread: held,
+        inside: (runs.iter())
+            .filter(|(_, read)| matches!(read, Run::Inside))
+            .map(|&(run, _)| run)
+            .collect(),
     })
 }
 
-/// [`touch_ends`] read over the stretch `over` of the locus.
-fn ends_over<T: geom_brep::ScalarLanes, E>(
+/// [`FaceUnread::Fault`]'s invariant where a run of a touch stops at a place
+/// that no boundary of either face crosses: the placement of a run's middle
+/// and the boundary pass disagree.
+const ENDS_WHERE_NOTHING_CROSSES: &str = "a touch of two faces stops where no boundary of either \
+     face crosses it";
+
+/// **One run of the locus between two cuts, read at its middle**
+/// ([`touch_ends`]). A face that is out there settles it, unless its own
+/// boundary is undecided over the run. The refusals of a run that is unread
+/// are pushed on `held`.
+fn run_between<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
-    (locus, over, closed): (&geom::Curve3<T>, (T, T), bool),
+    boundaries: &[Along<T>; 2],
+    (locus, swept, run): (
+        &geom::Curve3<T>,
+        &geom_brep::curve_pair::Span<'_, T>,
+        (T, T),
+    ),
     band: Band,
     unread: &impl Fn(usize, FaceUnread, &mut Vec<E>),
-) -> Result<TouchEnds<T, E>, Vec<E>> {
-    let read = read_runs(faces, locus, over, (band, true), unread)?;
-    let inside = read.runs.iter().filter(|run| run.interior);
-    let inside: Vec<_> = inside.map(|run| run.span).collect();
-    let (perhaps, held): (Vec<_>, Vec<_>) = read.unread.into_iter().unzip();
-    let spans = || inside.iter().chain(&perhaps).copied();
-    let swept = geom_brep::curve_pair::Span::new(locus, over);
-    let mut along = Vec::with_capacity(2);
-    for (i, (read, (body, face))) in read.met.into_iter().zip(faces).enumerate() {
-        let cells = read.and_then(|met| {
-            let mut cells: Vec<_> = met.cells(over, closed).collect();
-            for run in spans() {
-                if let Some(window) = met.located.undecided_over(&swept, run, band) {
-                    let alone = (!closed)
-                        .then(|| cells_alone((body, face), locus, run, band))
-                        .flatten();
-                    cells.extend(alone.ok_or(FaceUnread::Boundary(window.why))?);
-                }
-            }
-            Ok(cells)
+    held: &mut Vec<Vec<E>>,
+) -> Run<E> {
+    let middle = locus.eval(geom::mid_param(run.0, run.1));
+    let (mut undecided, mut unsure) = (Vec::new(), Vec::new());
+    for (i, (body, face)) in faces.into_iter().enumerate() {
+        let window = boundaries[i].undecided.iter().find(|((lo, hi), _)| {
+            !stops_by(swept, (run.1, *lo), band) && !stops_by(swept, (*hi, run.0), band)
         });
-        match cells {
-            Ok(cells) => along.push(
-                cells
-                    .into_iter()
-                    .map(|(at, cell)| (at, cell, is_seam_of(body, cell.cell, face)))
-                    .collect::<Vec<_>>(),
-            ),
-            Err(why) => {
-                let mut held = Vec::new();
-                unread(i, why, &mut held);
-                return Err(held);
-            }
+        let station = crate::held::Held::in_band(middle);
+        let at = crate::contain::placement_on_carrier(body, face, station, band).map(|(at, ..)| at);
+        match (station_place(at), window) {
+            (Ok(FaceContainment::In), None) => {}
+            (Ok(_), None) => return Run::Out,
+            (_, Some(&(_, why))) => unread(i, FaceUnread::Boundary(why), &mut undecided),
+            (Err(why), None) => unread(i, why, &mut unsure),
         }
     }
-    let one = |t, at| matches!(cuts_apart(&swept, (t, at), band), Ok(Sign::Zero));
-    let mut at: Vec<T> = spans().flat_map(|(lo, hi)| [lo, hi]).collect();
-    sort(&mut at);
-    let mut bounds: Vec<T> = Vec::new();
-    for t in at {
-        if !bounds.last().is_some_and(|&last| one(t, last)) {
-            bounds.push(t);
-        }
+    if !undecided.is_empty() {
+        return Run::Undecided(undecided);
     }
-    // A closed locus starts where it ends: the two are one place.
-    if let [first, .., last] = bounds[..]
-        && closed
-        && one(first, over.0)
-        && one(last, over.1)
-    {
-        bounds.pop();
+    if unsure.is_empty() {
+        return Run::Inside;
     }
-    let turns = |t| closed && (one(t, over.0) || one(t, over.1));
-    let [x, y] = &along[..] else {
-        unreachable!("each of the two faces was read")
-    };
-    let mut ends = Vec::with_capacity(bounds.len());
-    for t in bounds {
-        let at = |at| cuts_apart(&swept, (t, at), band);
-        let point = locus.eval(t);
-        match end_at(point, faces.map(|(_, f)| f), [x, y], at, turns(t)) {
-            Ok(Some(mut end)) => {
-                let bounds = |&(lo, hi): &(T, T)| one(t, lo) || one(t, hi);
-                if !inside.iter().any(bounds) {
-                    end.unread = perhaps.iter().position(bounds);
-                }
-                ends.push(end);
-            }
-            Ok(None) => {}
-            Err((i, diag)) => {
-                let why = geom_brep::curve_face::BoundaryRefusal::Escalated(diag);
-                let mut held = Vec::new();
-                unread(i, FaceUnread::Boundary(why), &mut held);
-                return Err(held);
-            }
-        }
-    }
-    Ok(TouchEnds { ends, unread: held })
+    held.push(unsure);
+    Run::Unread(held.len() - 1)
 }
 
-/// **The cells of `face`'s boundary along `run`, a run of a line, read with
-/// no more of the line than that** ([`past_extents`]), each with its place.
-/// What a whole boundary leaves undecided is a stretch as long as the edge
-/// that does ([`geom_brep::curve_pair::Span::window_near`]), though the place
-/// in doubt may be far along it, where the run is not.
+/// A face's boundary along a locus ([`along`]).
+struct Along<T> {
+    /// Each crossing: its place, the cell there, and whether that is a seam
+    /// of the face.
+    cells: Vec<(T, EndCell<T>, bool)>,
+    /// Each stretch that a member of the boundary is undecided over, outside
+    /// which it does not meet the locus.
+    undecided: Vec<((T, T), geom_brep::curve_face::BoundaryRefusal)>,
+}
+
+/// **`face`'s boundary along the locus over `over`** ([`boundary_cuts`]).
 ///
-/// `None` where the face's boundary is undecided over the run here too, and
-/// where it meets the run between its bounds.
-fn cells_alone<T: geom_brep::ScalarLanes>(
-    (body, face): (&Body<T>, FaceKey),
-    locus: &geom::Curve3<T>,
-    run: (T, T),
-    band: Band,
-) -> Option<Vec<(T, EndCell<T>)>> {
-    let over = past_extents(run, band);
-    let met = boundary_cuts(body, face, locus, over, band).ok()?;
-    let swept = geom_brep::curve_pair::Span::new(locus, over);
-    if met.located.undecided_over(&swept, run, band).is_some() {
-        return None;
-    }
-    let cells: Vec<_> = met.cells(over, false).collect();
-    // At or before the run's start, or at or past its end.
-    let past = |from, to| {
-        matches!(
-            cuts_apart(&swept, (from, to), band),
-            Ok(Sign::Zero | Sign::Negative)
-        )
-    };
-    let between = |at| !past(run.0, at) && !past(at, run.1);
-    (!cells.iter().any(|&(at, _)| between(at))).then_some(cells)
-}
-
-/// `overlap`, a stretch of a line, widened either way past anything in band
-/// of its ends: by four times [`crate::tangent_line::witness_pad`], so the
-/// middle of what is added stands clear of the band too.
-fn past_extents<T: geom_core::Real>(overlap: (T, T), band: Band) -> (T, T) {
-    let past = crate::tangent_line::witness_pad::<T>(band) * T::from_f64(4.0);
-    (overlap.0 - past, overlap.1 + past)
-}
-
-/// **The end at `point`**, from each face's cells `along` the locus, each
-/// with its place and whether it is a seam of its own face. `apart` reads how
-/// far a place is from the end, and `turns` is whether a closed locus starts
-/// there. `None` where nothing ends there.
+/// An edge that leaves a corner on the locus at a shallow angle is decided
+/// against a stretch that stops at the corner, where the two share an end, and
+/// not against one that runs on past it. So where a member is undecided over a
+/// window that holds a vertex on the locus, the two sides of that vertex are
+/// read each alone. Together they are the whole stretch, so nothing is passed
+/// by. What is still undecided is then a window that no vertex divides.
 ///
 /// # Errors
 ///
-/// The face, by index, a cell of which has its place in band of the end: it
+/// As [`boundary_cuts`].
+fn along<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    (locus, over, closed): (&geom::Curve3<T>, (T, T), bool),
+    band: Band,
+) -> Result<Along<T>, FaceUnread> {
+    let met = boundary_cuts(body, face, locus, over, band)?;
+    let swept = geom_brep::curve_pair::Span::new(locus, over);
+    let cells: Vec<_> = met.cells(over, closed).collect();
+    let undecided = met.located.undecided().iter().map(|u| (u.window, u.why));
+    let undecided: Vec<_> = undecided.collect();
+    let inside = |(lo, hi), t| !stops_by(&swept, (t, lo), band) && !stops_by(&swept, (hi, t), band);
+    let holds = |(lo, hi), t| {
+        let beyond = |from, to| matches!(cuts_apart(&swept, (from, to), band), Ok(Sign::Positive));
+        !beyond(t, lo) && !beyond(hi, t)
+    };
+    let corner = cells.iter().find(|&&(t, cell)| {
+        matches!(cell.cell, EntityId::Vertex(_))
+            && inside(over, t)
+            && undecided.iter().any(|&(window, _)| holds(window, t))
+    });
+    if let Some(&(t, _)) = corner {
+        let mut read = along((body, face), (locus, (over.0, t), false), band)?;
+        let after = along((body, face), (locus, (t, over.1), false), band)?;
+        read.cells.extend(after.cells);
+        read.undecided.extend(after.undecided);
+        return Ok(read);
+    }
+    let seam = |(at, cell): (T, EndCell<T>)| (at, cell, is_seam_of(body, cell.cell, face));
+    Ok(Along {
+        cells: cells.into_iter().map(seam).collect(),
+        undecided,
+    })
+}
+
+/// Whether what ends at `end` of the locus `swept` is done by `start`: the two
+/// are one place to the zero band, or `start` is past it.
+fn stops_by<T: geom::StoresFoot>(
+    swept: &geom_brep::curve_pair::Span<'_, T>,
+    (end, start): (T, T),
+    band: Band,
+) -> bool {
+    matches!(
+        cuts_apart(swept, (start, end), band),
+        Ok(Sign::Zero | Sign::Negative)
+    )
+}
+
+/// `extents`, a stretch of a line, widened either way past anything in band
+/// of its ends: by four times [`crate::tangent_line::witness_pad`], so the
+/// middle of what is added stands clear of the band too.
+fn past_extents<T: geom_core::Real>(extents: (T, T), band: Band) -> (T, T) {
+    let past = crate::tangent_line::witness_pad::<T>(band) * T::from_f64(4.0);
+    (extents.0 - past, extents.1 + past)
+}
+
+/// **What crosses the locus at `point`**, from each face's cells `along` it,
+/// each with its place and whether it is a seam of its own face. `apart` reads
+/// how far a place is from the point. `None` where no boundary of either face
+/// is there but a seam of its own.
+///
+/// # Errors
+///
+/// The face, by index, a cell of which has its place in band of the point: it
 /// may stand there.
-fn end_at<T: geom_core::Real>(
+fn crossing_at<T: geom_core::Real>(
     point: Point3<T>,
     faces: [FaceKey; 2],
     along: [&Vec<(T, EndCell<T>, bool)>; 2],
     apart: impl Fn(T) -> Result<Sign, geom_core::Indeterminate>,
-    turns: bool,
 ) -> Result<Option<RunEnd<T>>, (usize, geom_core::Indeterminate)> {
     let mut cells = [Vec::new(), Vec::new()];
-    let (mut seam_there, mut edge_there) = (false, false);
+    let mut crossed = false;
     for (i, there) in cells.iter_mut().enumerate() {
         let mut seams: Vec<EndCell<T>> = Vec::new();
         for &(at, cell, seam) in along[i] {
@@ -583,8 +688,7 @@ fn end_at<T: geom_core::Real>(
                 list.push(cell);
             }
         }
-        seam_there |= !seams.is_empty();
-        edge_there |= !there.is_empty();
+        crossed |= !there.is_empty();
         if there.is_empty() {
             there.push(EndCell {
                 cell: EntityId::Face(faces[i]),
@@ -593,14 +697,12 @@ fn end_at<T: geom_core::Real>(
             there.extend(seams);
         }
     }
-    let ends = edge_there || !(turns || seam_there);
-    Ok(ends.then_some(RunEnd {
+    Ok(crossed.then_some(RunEnd {
         point,
         cells,
         unread: None,
     }))
 }
-
 /// Whether `cell` is an edge both of whose sides are `face`.
 fn is_seam_of<T: geom_core::Real>(body: &Body<T>, cell: EntityId, face: FaceKey) -> bool {
     let EntityId::Edge(edge) = cell else {
@@ -748,10 +850,9 @@ mod rows {
 
     /// **Where a closed locus starts is no end**, though nothing of either
     /// face is there: a circle round the middle of a drum's wall, which has
-    /// no ruling in its boundary. Read as a locus that does not close, it
-    /// ends twice, with only the faces there.
+    /// no ruling in its boundary.
     ///
-    /// Mutant: the start of a closed locus read as an end, red.
+    /// Mutant: a place that no boundary crosses read as an end, red.
     #[test]
     fn a_circle_round_a_seamless_wall_has_no_end() {
         let tol = Tol::witness();
@@ -769,29 +870,21 @@ mod rows {
         };
         let turn = foot.period().length();
         let round = Curve3::Circle(foot);
-        for (closed, ends) in [(true, 0), (false, 2)] {
-            let faces = [(&body, wall); 2];
-            let read = super::touch_ends(
-                faces,
-                (&round, (0.0, turn), closed),
-                band,
-                |_, _, out: &mut Vec<()>| out.push(()),
-            );
-            assert_eq!(
-                read.map(|read| read.ends.len()),
-                Ok(ends),
-                "closed: {closed}"
-            );
-        }
+        let read = super::touch_ends(
+            [(&body, wall); 2],
+            (&round, (0.0, turn), true),
+            band,
+            |_, _, out: &mut Vec<()>| out.push(()),
+        );
+        assert_eq!(read.map(|read| read.ends.len()), Ok(0));
     }
 
     /// The ends of the touch of two faces along `y = 0`, or for each refusal
     /// whether it is of a face's boundary.
     type Ends = Result<super::TouchEnds<f64, bool>, Vec<bool>>;
 
-    /// The tops of two plates `z < 0`, read along `y = 0` over `over`: by
-    /// [`super::touch_ends`], and by [`super::ends_over`] that stretch alone.
-    fn ends_on(outlines: [&[(f64, f64)]; 2], over: (f64, f64)) -> [Ends; 2] {
+    /// The tops of two plates `z < 0`, read along `y = 0` over `over`.
+    fn ends_on(outlines: [&[(f64, f64)]; 2], over: (f64, f64)) -> Ends {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let plates =
@@ -801,14 +894,14 @@ mod rows {
             dir: geom_core::UnitVec3::exact_x(),
         });
         let faces = [0, 1].map(|i| (&plates[i].body, plates[i].top_face));
-        let unread = |_, why, out: &mut Vec<bool>| {
+        super::touch_ends(faces, (&line, over, false), band, |_, why, out| {
             out.push(matches!(why, super::FaceUnread::Boundary(_)));
-        };
-        let locus = (&line, over, false);
-        [
-            super::touch_ends(faces, locus, band, unread),
-            super::ends_over(faces, locus, band, &unread),
-        ]
+        })
+    }
+
+    /// Where each end stands along the line.
+    fn places(ends: Ends) -> Result<Vec<f64>, Vec<bool>> {
+        ends.map(|read| read.ends.iter().map(|end| end.point.x).collect())
     }
 
     /// A square past the line's stretch on every side.
@@ -828,24 +921,20 @@ mod rows {
             (-0.25, 1.0),
             (-1.0, 1.0),
         ];
-        let [ends, _] = ends_on([&notched, &WIDE], (-1.0, 1.0));
-        let read = ends.unwrap();
+        let read = ends_on([&notched, &WIDE], (-1.0, 1.0)).unwrap();
         assert!(read.unread.is_empty());
         let at: Vec<f64> = read.ends.iter().map(|end| end.point.x).collect();
         assert_eq!(at, [-1.0, -0.25, 0.25, 1.0]);
     }
 
-    /// **A boundary left undecided beside a stretch may end it**: the line
-    /// leaves a plate by a side that stands steep to it, in band of where the
-    /// plate's extent stops at the side's corner. Read as far as the corner,
-    /// that side is undecided along a stretch whose middle is well inside the
-    /// plate, and the reading refuses. Read past the corner, the side ends
-    /// the touch.
+    /// **A side steep to the line ends a touch where the plate's extent stops
+    /// in band of it**: the line leaves a plate by a side just under the corner
+    /// that the plate's extent stops at, which is undecided on a stretch that
+    /// stops there too.
     ///
-    /// Mutants, each red: what the boundary leaves undecided over a run
-    /// passed by; the line read no further than the faces' extents.
+    /// Mutant: the line read no further than the faces' extents, red.
     #[test]
-    fn a_side_steep_to_the_line_ends_a_touch_only_read_past_its_corner() {
+    fn a_side_steep_to_the_line_ends_a_touch_beside_its_corner() {
         let tip = 20.0 * Tol::witness().eps();
         let pointed = [
             (-1.0, -0.5),
@@ -854,42 +943,55 @@ mod rows {
             (0.1, 0.5),
             (-1.0, 0.5),
         ];
-        let [ends, short] = ends_on([&pointed, &WIDE], (-1.0, 0.2));
-        assert_eq!(short.map(|read| read.ends.len()), Err(vec![true]));
-        assert_eq!(ends.unwrap().ends.len(), 2);
+        let ends = places(ends_on([&pointed, &WIDE], (-1.0, 0.2))).unwrap();
+        assert_eq!(ends.len(), 2);
+        assert!((ends[1] - 0.2).abs() <= tip, "{ends:?}");
     }
 
-    /// **A side left undecided over a stretch outside a face may bring the
-    /// line back into it**: past a notch, the plate comes to a corner just
-    /// under the line's end, and holds the last few eps of the line there. The
-    /// corner's side leans back over the notch, so it is undecided over a
-    /// stretch whose middle is well outside the plate, and that middle does not
-    /// answer for it.
+    /// **A corner on the line ends a touch whose side leaves it at a shallow
+    /// angle**: the side comes back over the touch in band of the line for
+    /// longer than the band, and the two are read apart only from the corner
+    /// that they share.
     ///
-    /// Mutant: a run left unread passed by where another is inside, red.
+    /// Mutant: the two sides of a corner not read alone, red.
     #[test]
-    fn a_side_undecided_along_a_notch_refuses() {
-        let tip = 20.0 * Tol::witness().eps();
-        let notched = [
-            (-1.0, -1.0),
-            (1.0, -1.0),
-            (1.0, 1.0),
-            (-0.2, 1.0),
-            (0.2, -tip),
-            (0.3, -0.5),
-            (-0.5, -0.5),
-            (-0.5, 1.0),
-            (-1.0, 1.0),
+    fn a_corner_ends_a_touch_that_its_side_leaves_shallow() {
+        let fall = 200.0 * Tol::witness().eps();
+        let pointed = [(-1.0, -fall), (0.5, 0.0), (0.4, 0.5), (-1.0, 0.5)];
+        assert_eq!(
+            places(ends_on([&pointed, &WIDE], (-1.0, 0.5))),
+            Ok(vec![-1.0, 0.5])
+        );
+    }
+
+    /// **A side undecided along a touch refuses, and ends nothing**: it stands
+    /// in band of the line for the last half of the touch, and may cross it
+    /// anywhere there. The place where that stretch starts is no end, for no
+    /// boundary crosses the line at it.
+    ///
+    /// Mutants, each red: a place that no boundary crosses read as an end; what
+    /// a boundary leaves undecided over a run passed by.
+    #[test]
+    fn a_side_undecided_along_a_touch_refuses() {
+        let near = 5.0 * Tol::witness().eps();
+        let sided = [
+            (-1.0, -0.5),
+            (0.0, -near),
+            (1.0, -near),
+            (1.0, 0.5),
+            (-1.0, 0.5),
         ];
-        let [_, short] = ends_on([&notched, &WIDE], (-1.0, 0.2));
-        assert_eq!(short.map(|read| read.ends.len()), Err(vec![true]));
+        assert_eq!(
+            places(ends_on([&sided, &WIDE], (-1.0, 1.0))),
+            Err(vec![true])
+        );
     }
 
     /// **What an edge leaves undecided far from a run does not leave the run's
     /// ends undecided**: a side falls towards the line all along the touch, and
     /// ends in band of it past where the other plate has stopped.
     ///
-    /// Mutant: the run not read alone, red.
+    /// Mutant: a side undecided along its whole length, red.
     #[test]
     fn a_side_in_band_of_the_line_past_a_touch_leaves_its_ends_read() {
         let tip = 5.0 * Tol::witness().eps();
@@ -904,9 +1006,78 @@ mod rows {
             (0.0, 1.0),
             (-2.0, 1.0),
         ];
-        let [ends, _] = ends_on([&falling, &notched], (-1.0, 1.0));
-        let at: Vec<f64> = ends.unwrap().ends.iter().map(|end| end.point.x).collect();
-        assert_eq!(at, [-1.0, 0.0]);
+        let ends = places(ends_on([&falling, &notched], (-1.0, 1.0)));
+        assert_eq!(ends, Ok(vec![-1.0, 0.0]));
+    }
+
+    /// **The ends of a touch are the crossings of the line by the plates'
+    /// sides, however much of the line past the plates is read**: seeded
+    /// plates, whose corners stand off the line by anything from a fraction of
+    /// the band to a tenth, each against another, read over three stretches
+    /// that hold both. Readings that decide agree, and each end is a crossing
+    /// to within what the band allows on a side of that slope.
+    ///
+    /// Mutants, each red: a place that no boundary crosses read as an end; the
+    /// two sides of a corner read alone and one of them dropped.
+    #[test]
+    fn readings_of_a_touch_that_decide_agree() {
+        let eps = Tol::witness().eps();
+        let mut draws = test_utils::fuzz::start("line_runs::readings_that_decide_agree");
+        let (mut decided, mut twice) = (0, 0);
+        let count = test_utils::fuzz::scaled(12);
+        for i in 0..count {
+            let mut plate = || {
+                let mut off = || {
+                    let side = [1.0, -1.0, 0.0][draws.below(3)];
+                    side * draws.log_uniform(0.3 * eps, 0.1)
+                };
+                // The upper side, right to left, about the line.
+                let ups = [0.8, 0.4, 0.1, -0.3, -0.7].map(|x| (x, off()));
+                let mut outline = vec![(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5)];
+                outline.extend(ups);
+                outline.push((-1.0, 0.5));
+                outline
+            };
+            let (a, b) = (plate(), plate());
+            let what = format!("case {i}: {a:?} on {b:?}; {}", test_utils::fuzz::replay());
+            let mut before: Option<Vec<f64>> = None;
+            for past in [0.0, 13.0 * eps, 0.3] {
+                let Ok(read) = ends_on([&a, &b], (-1.0 - past, 1.0 + past)) else {
+                    continue;
+                };
+                decided += 1;
+                for end in &read.ends {
+                    let crossed = [&a, &b].into_iter().any(|outline| {
+                        let next = outline.iter().cycle().skip(1);
+                        outline.iter().zip(next).any(|(&(x0, y0), &(x1, y1))| {
+                            let at = end.point.x;
+                            let near = (at - x0) * (at - x1) <= 0.0
+                                || (at - x0).abs().min((at - x1).abs()) <= 2.0 * eps;
+                            let t = ((at - x0) / (x1 - x0)).clamp(0.0, 1.0);
+                            let y = if x0 == x1 { 0.0 } else { y0 + t * (y1 - y0) };
+                            near && y.abs() <= 2.0 * eps
+                        })
+                    });
+                    assert!(crossed, "{what}: an end at {}", end.point.x);
+                }
+                let at: Vec<f64> = read.ends.iter().map(|end| end.point.x).collect();
+                if let Some(before) = &before {
+                    twice += 1;
+                    let agree = before.len() == at.len()
+                        && before
+                            .iter()
+                            .zip(&at)
+                            .all(|(x, y)| (x - y).abs() <= 2.0 * eps);
+                    assert!(agree, "{what}: {before:?} and, {past:e} past it, {at:?}");
+                }
+                before = Some(at);
+            }
+        }
+        assert!(
+            decided >= count && twice >= count / 2,
+            "{decided} readings decided and {twice} compared: {}",
+            test_utils::fuzz::replay()
+        );
     }
 
     /// **A web too thin to be read has its ends all the same**, each handed
@@ -931,8 +1102,7 @@ mod rows {
             (-0.5, 1.0),
             (-1.0, 1.0),
         ];
-        let [read, _] = ends_on([&holed, &WIDE], (-1.0, 1.0));
-        let read = read.unwrap();
+        let read = ends_on([&holed, &WIDE], (-1.0, 1.0)).unwrap();
         assert_eq!(read.unread.len(), 1);
         let unread: Vec<_> = read.ends.iter().map(|end| end.unread).collect();
         assert_eq!(unread, [None, None, Some(0), Some(0), None, None]);
@@ -970,7 +1140,7 @@ mod rows {
             let apart = |at: f64| super::cuts_apart(&swept, (0.0, at), band);
             let faces = [crate::FaceKey::default(); 2];
             let along = [&cells[0], &cells[1]];
-            super::end_at(Point3::origin(), faces, along, apart, false)
+            super::crossing_at(Point3::origin(), faces, along, apart)
                 .map(|end| end.is_some())
                 .map_err(|(face, _)| face)
         };

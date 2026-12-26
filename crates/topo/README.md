@@ -241,18 +241,22 @@ of touch it is follows from the two cells.
 
   How the ends of two faces' touch along a line or a circle are read
   today: the two may share several pieces of the curve, and each piece
-  has its own ends. An end is where the curve meets the boundary of one
-  of the faces, so a hole's corner on the curve is one, and a face's own
-  seam across it is not. The records state an end where they name a cell
-  of each face there. They also state it where a vertex there is recorded
-  on the other face or its boundary, and where an edge there runs on to
-  a recorded meeting with the other face and every point of it on the
-  way is certified in that face's zero band. No point between the two is
-  off the face, so they are one meeting. A record names cells and not
-  places: an edge that crosses the curve twice has one record with the
-  other face, which bounds both ends. An end whose cells read in the band
-  refuses undecided. So does an end that is there only if a piece too
-  short to read is inside both faces, unless the records state it.
+  has its own ends. An end is where the boundary of one of the faces
+  crosses the curve, so a hole's corner on the curve is one, and a face's
+  own seam across it is not. Neither is a place where a boundary is only
+  undecided: over that stretch the touch may end anywhere, so it refuses
+  undecided and asks for no record. The records state an end where they
+  name a cell of each face there. They also state it where a vertex there
+  is recorded on the other face or its boundary, and where an edge there
+  runs on to a recorded meeting with the other face, and on the way every
+  point of it is certified in that face's zero band and is in the face or
+  on its boundary. No point between the two is off the face, so they are
+  one meeting. Where it is in band whether the edge leaves the face on the
+  way, the end refuses undecided. A record names cells and not places: an
+  edge that crosses the curve twice has one record with the other face,
+  which bounds both ends. An end whose cells read in the band refuses
+  undecided. So does an end that is there only if a piece too short to read
+  is inside both faces, unless the records state it.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -828,6 +832,14 @@ into pieces, or *removed*. One carry reads that, for every operation:
   so where its cells meet is where the record says. A boolean cuts with
   many surfaces, so it decides each such meeting, and the landing cites
   that decision too. Any other operation refuses.
+- **The ends of a touch that a split cuts**: each side that keeps a piece
+  of a touch along a line or a circle holds a record at each end of the
+  piece. Where the touch ended there before, the operand's records state
+  that end, by the reading that the gate asks (C3), perhaps through an edge
+  that runs on to a corner which the cut has taken to the other side. Where
+  the touch ran on, the cut made the end. The record names the cells at the
+  end and cites the operand's record of the touch. An end that the operand
+  left unstated gets none.
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies.
   Otherwise it is stale. A cell that was not accounted for refuses.

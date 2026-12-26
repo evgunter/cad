@@ -1021,9 +1021,8 @@ fn faces_beside(
 /// through `region`: two minted edges by its one reading of the pair
 /// ([`crate::census::RecordConfirm::edges_meet`]), which says whether
 /// they meet nowhere, along a run, or at one point, the last a minted
-/// meeting ([`Landing::minted`]), and where they meet nowhere on a cut, by
-/// the end rule ([`crate::census::RecordConfirm::restated`]); every other
-/// pair by its confirm of a record of it. The sides hold disjoint keys. A conventional vertex
+/// meeting ([`Landing::minted`]); every other pair by its confirm of a
+/// record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
 ///
 /// **A touch restated on a cell that the op grew** (a join's edge, a merge's
@@ -1225,7 +1224,15 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         Restated::Stands => {}
                         Restated::Held(held) => {
                             landed = true;
-                            out.extend(owned(held, (k, s)));
+                            out.extend(held.into_iter().map(|pair| Landing {
+                                row: k,
+                                side: s,
+                                at: pair.cells(),
+                                pair,
+                                owned: true,
+                                minted: false,
+                                meeting: None,
+                            }));
                             continue;
                         }
                         Restated::Unheld => {
@@ -1247,22 +1254,6 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     .edges_meet(x, y)
                                     .map_err(|_: EdgesUnread| unread_pair())?;
                                 match read.meeting {
-                                    // Their interiors do not meet, so an end
-                                    // of one may own their touch, a corner
-                                    // that the cut made. One that does not
-                                    // read is no landing: nothing says that
-                                    // the two touch there, and where that is
-                                    // an end of a touch, the gate that reads
-                                    // the side's records refuses it.
-                                    EdgesMeeting::Nowhere if lineage.on_the_cut().is_some() => {
-                                        if let Ok(Restated::Held(held)) =
-                                            confirm.restated(pair, &beside[s])
-                                        {
-                                            landed = true;
-                                            out.extend(owned(held, (k, s)));
-                                        }
-                                        continue;
-                                    }
                                     EdgesMeeting::Nowhere => continue,
                                     // A landing names the pair of edges, so
                                     // it stands for every run they share.
@@ -1399,23 +1390,6 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
-}
-
-/// The landings of row `row` on side `side` that own a touch by the end rule
-/// ([`Landing::owned`]).
-fn owned<T: Real>(
-    held: Vec<Contact>,
-    (row, side): (usize, usize),
-) -> impl Iterator<Item = Landing<T>> {
-    held.into_iter().map(move |pair| Landing {
-        row,
-        side,
-        at: pair.cells(),
-        pair,
-        owned: true,
-        minted: false,
-        meeting: None,
-    })
 }
 
 /// Whether `cell`, an image `body` holds, reaches the cut by a decision

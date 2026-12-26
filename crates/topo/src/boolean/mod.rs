@@ -10913,9 +10913,9 @@ fn record_face<T: Real>(body: &Body<T>, f: FaceKey) -> (&geom::Surface<T>, bool)
 }
 
 /// A record's tangent line known to run through both faces' interiors
-/// ([`rest_line_in_both_faces`], the only constructor): what
-/// [`tangent_table_at_rest`] reads, so the sides are never read for a
-/// pair the line misses.
+/// ([`rest_line_in_both_faces`] and [`rest_line_with_ends`], the only
+/// constructors): what [`tangent_table_at_rest`] reads, so the sides are
+/// never read for a pair the line misses.
 pub(crate) struct RestLineInBothFaces<'b, T: Real> {
     body: &'b Body<T>,
     faces: [FaceKey; 2],
@@ -10947,6 +10947,24 @@ pub(crate) fn rest_line_in_both_faces<'b, T: geom_brep::ScalarLanes, E>(
         overlap,
         reach,
     }))
+}
+
+/// [`rest_line_in_both_faces`] of a touch whose ends are read
+/// ([`crate::line_runs::touch_ends`]), a reading that places every run of the
+/// line: `None` where no run is inside both faces, or none is read so.
+pub(crate) fn rest_line_with_ends<'b, T: Real, E>(
+    body: &'b Body<T>,
+    faces: [FaceKey; 2],
+    (carrier, overlap, reach): (geom::Curve3<T>, (T, T), contact_verify::TouchReach<T>),
+    ends: &crate::line_runs::TouchEnds<T, E>,
+) -> Option<RestLineInBothFaces<'b, T>> {
+    (!ends.inside.is_empty()).then_some(RestLineInBothFaces {
+        body,
+        faces,
+        carrier,
+        overlap,
+        reach,
+    })
 }
 
 /// The C4 `Tangent` table of two faces on two carriers along their
@@ -11803,12 +11821,11 @@ fn witness_span<T: geom_brep::ScalarLanes>(
 
 /// Whether two faces' extents along their tangent locus, a line or a
 /// circle, meet along a length: the parameters they share, metred at the
-/// locus's speed, which is one all along either. The one gate the op's interiors read
-/// ([`locus_through_both_faces`]) and the census's face–face confirm
-/// ([`tangent_pair_at_rest`]) pass before reading the line. Extents
-/// meeting at one point meet at an end of each, on both faces'
-/// boundaries, where the interiors do not meet: `false`, as for extents
-/// apart.
+/// locus's speed, which is one all along either. The one gate the op's
+/// interiors read ([`locus_through_both_faces`]) and the census's face–face
+/// confirm ([`tangent_pair_at_rest`]) pass before reading the line. Extents
+/// meeting at one point meet at an end of each, on both faces' boundaries,
+/// where the interiors do not meet: `false`, as for extents apart.
 ///
 /// # Errors
 ///

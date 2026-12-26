@@ -17112,12 +17112,19 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         }
     };
     let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
-    let through = crate::boolean::rest_line_in_both_faces(
-        body,
-        [a, b],
-        (carrier.clone(), overlap, reach),
-        band,
-        line_unread(a, b),
+    // The records that bound a curve touch are asked where the finished list is
+    // read ([`Among`]). The reading of its ends places every run of the line, so
+    // it answers whether one is in both faces too.
+    let locus = (carrier.clone(), overlap, reach);
+    let ends = (beside.records().filter(|_| reading != Reading::Presence)).map(|declared| {
+        let closed = matches!(carrier, geom::Curve3::Circle(_));
+        let read = touch_ends::EndsRead::of(body, (a, b), (&carrier, overlap, closed), band);
+        (declared, read)
+    });
+    let through = ends.as_ref().and_then(|(_, read)| read.line(locus.clone()));
+    let through = through.map_or_else(
+        || crate::boolean::rest_line_in_both_faces(body, [a, b], locus, band, line_unread(a, b)),
+        |line| Ok(Some(line)),
     );
     let line = match through {
         Ok(Some(line)) => line,
@@ -17137,13 +17144,9 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     let one_solid =
         body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
     match crate::boolean::tangent_table_at_rest(&line, band) {
-        // The records that bound a curve touch are asked where the finished
-        // list is read ([`Among`]).
         TangentVerdict::Touch(_) => {
-            if let Some(declared) = beside.records() {
-                let closed = matches!(carrier, geom::Curve3::Circle(_));
-                let locus = (&carrier, overlap, closed);
-                touch_ends::confirm_touch_ends(body, geo, (a, b), locus, declared, band, errors);
+            if let Some((declared, read)) = ends {
+                read.confirm(geo, declared, errors);
             }
         }
         TangentVerdict::Ruled(ruling) => {
@@ -17695,6 +17698,16 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         } else {
             Restated::Held(held)
         })
+    }
+
+    /// [`touch_ends::ends_owed`], of a touch on this body that is a piece of
+    /// one on the body `from` reads.
+    pub(crate) fn ends_owed(
+        &self,
+        touch: ((FaceKey, FaceKey), &ContactRecords),
+        from: (&RecordConfirm<'_, T>, (FaceKey, FaceKey), &ContactRecords),
+    ) -> Vec<crate::Contact> {
+        touch_ends::ends_owed((self, touch.0, touch.1), from)
     }
 
     /// [`Self::meets`] of `edge` and `face`, for a row that asks it.

@@ -319,8 +319,9 @@ pub struct BoundaryReading<T: geom_core::Real> {
 /// **A stretch of the span a reading could not read**, and why: outside
 /// it the reading is exact, inside it says nothing. The boundary pass's
 /// is a member it could not read and the stretch outside which that
-/// member meets nothing ([`Span::window_near`]); the crossing reading's
-/// is a stretch of the span against the surface ([`CrossWhy`]).
+/// member meets nothing ([`Span::window_near`], [`Span::window_beside`]);
+/// the crossing reading's is a stretch of the span against the surface
+/// ([`CrossWhy`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Undecided<T: geom_core::Real, W = BoundaryRefusal> {
     /// The span's parameters, `(lo, hi)`, the unread meetings lie
@@ -394,9 +395,10 @@ pub fn read<T: geom::StoresFoot>(
 
 /// **The boundary pass, located** ([`read`]'s, read past each member's
 /// refusal): a member it cannot read is [`Undecided`] over the window of
-/// the span it can meet ([`Span::window_near`]), and every other member is
-/// read as [`read`] reads it. So the reading is exact outside the
-/// windows, and says nothing inside them.
+/// the span it can meet ([`Span::window_near`], of an edge
+/// [`Span::window_beside`]), and every other member is read as [`read`]
+/// reads it. So the reading is exact outside the windows, and says nothing
+/// inside them.
 pub fn located<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
@@ -709,7 +711,10 @@ fn pass<T: geom::StoresFoot>(
         undecided: Vec::new(),
         unsettled: Vec::new(),
     };
-    let window = |cover: Option<geom::cover::Cover<T>>| span.window_near(cover.as_ref(), band);
+    let window = |point| {
+        let cover = geom::cover::Cover::points(vec![point]);
+        span.window_near(cover.as_ref(), band)
+    };
     let vertex = |pass: &mut Located<T>, point: Point3<T>, on_boundary| match span
         .contact(point, mid, band)
     {
@@ -722,7 +727,7 @@ fn pass<T: geom::StoresFoot>(
         }),
         Ok(None) => {}
         Err(refusal) => pass.undecided.push(Undecided {
-            window: window(geom::cover::Cover::points(vec![point])),
+            window: window(point),
             why: carrier(refusal.refused()),
         }),
     };
@@ -749,12 +754,8 @@ fn pass<T: geom::StoresFoot>(
                 Ok(met) => met_edges.push((i, met)),
                 Err(refusal) => {
                     pass.unsettled.push(i);
-                    let (e0, e1) = edge.params();
-                    let cover = edge
-                        .carrier()
-                        .cover_over(geom::cover::ParamWindow::new(e0, e1));
                     pass.undecided.push(Undecided {
-                        window: window(cover.ok()),
+                        window: span.window_beside(edge, band),
                         why: BoundaryRefusal::of(refusal.fault),
                     });
                 }
