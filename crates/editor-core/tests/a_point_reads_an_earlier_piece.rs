@@ -562,11 +562,6 @@ fn each(k: VarId, body: LoopF) -> LoopF {
     }
 }
 
-/// `k + by`, a count.
-fn plus(k: VarId, by: i64) -> Formula {
-    Formula::add(Formula::var(k, Dimension::Count), Formula::count(by)).expect("two counts")
-}
-
 /// The point `x` at `3 k`, `y` at zero.
 fn along_the_row(k: VarId) -> [Formula; 2] {
     let k = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).expect("a count");
