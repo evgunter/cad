@@ -506,8 +506,7 @@ enum Run {
 /// faces' extents share, so nothing past it is in both, and a boundary that
 /// ends the touch may meet a line at its very end or in band of it, which the
 /// boundary pass does not decide. So a line is read a little past it
-/// ([`past_extents`]), and what is there is out of the touch. Each face's
-/// boundary is one reading ([`along`]).
+/// ([`past_extents`]). Each face's boundary is one reading ([`along`]).
 ///
 /// # Errors
 ///
@@ -533,7 +532,6 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     let swept = geom_brep::curve_pair::Span::new(locus, over);
     let read = |i: usize| along(faces[i], (locus, over, closed), band).map_err(|e| refused(i, e));
     let boundaries = [read(0)?, read(1)?];
-    let one = |t, at| matches!(cuts_apart(&swept, (t, at), band), Ok(Sign::Zero));
     let mut cuts = vec![over.0, over.1];
     for boundary in &boundaries {
         cuts.extend(boundary.cells.iter().map(|&(at, ..)| at));
@@ -550,20 +548,8 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     for run in cuts.windows(2).map(|run| (run[0], run[1])) {
         // A run inside the zero band is one cut met twice.
         if !stops_by(&swept, (run.1, run.0), band) {
-            let past = stops_by(&swept, (run.1, extents.0), band)
-                || stops_by(&swept, (extents.1, run.0), band);
-            let read = if past && !closed {
-                Run::Out
-            } else {
-                run_between(
-                    faces,
-                    &boundaries,
-                    (locus, &swept, run),
-                    band,
-                    &unread,
-                    &mut held,
-                )
-            };
+            let of = (locus, &swept, run);
+            let read = run_between(faces, &boundaries, of, band, &unread, &mut held);
             runs.push((run, read));
         }
     }
@@ -585,11 +571,7 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
         if inside == [false; 2] && unsure.is_none() {
             continue;
         }
-        let turns = closed && one(t, over.0);
-        let apart = |at| {
-            let at = if turns && one(at, over.1) { over.0 } else { at };
-            cuts_apart(&swept, (t, at), band)
-        };
+        let apart = |at| cuts_apart(&swept, (t, at), band);
         let cells = [&boundaries[0].cells, &boundaries[1].cells];
         let (end, near) = crossing_at(locus.eval(t), faces.map(|(_, f)| f), cells, apart);
         match end {
@@ -1248,6 +1230,26 @@ mod rows {
             "{decided} readings decided and {twice} compared: {}",
             test_utils::fuzz::replay()
         );
+    }
+
+    /// **What is past a corner on the line is read**, where the touch starts at
+    /// the corner and a side leaves it so slowly that the little of the line
+    /// read before it is in band of that side: the two sides of the corner are
+    /// read each alone, and both count.
+    ///
+    /// Mutant: one of the two sides dropped, red.
+    #[test]
+    fn a_touch_that_starts_at_a_slow_corner_has_both_ends() {
+        let slow = [
+            (-0.5, -0.5),
+            (1.0, -0.5),
+            (1.0, 0.5),
+            (-0.9, 0.5),
+            (-0.8, 0.05),
+            (-0.5, 0.0),
+        ];
+        let from = [(-0.5, -2.0), (2.0, -2.0), (2.0, 2.0), (-0.5, 2.0)];
+        assert_ends(ends_on([&slow, &from], (-0.5, 1.0)), &[-0.5, 1.0]);
     }
 
     /// **A web too thin to be read has its ends all the same**, each handed

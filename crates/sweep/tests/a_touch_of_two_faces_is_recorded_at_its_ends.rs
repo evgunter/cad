@@ -24,6 +24,8 @@ test_utils::gated_to![
     "crates/topo/src/line_runs.rs",
     "crates/topo/src/census/touch_ends.rs",
     "crates/topo/src/boolean/records.rs",
+    "crates/topo/src/splitting/finish.rs",
+    "crates/geom-brep/src/curve_pair/span.rs",
 ];
 
 fn tol() -> Tol {
@@ -438,8 +440,8 @@ fn a_union_from_a_steps_corner_beside_the_line_finishes() {
 /// - the corner is on the line, at the rod's end, and its next edge leaves
 ///   the line so slowly that it is in band of it just past there.
 ///
-/// Mutants, each red: the line read no further than the extents; read only
-/// past them.
+/// Mutants, each red: the line read no further than the extents; the two sides
+/// of a corner on it not read each alone.
 #[test]
 fn a_union_finishes_however_an_edge_leaves_the_end_of_its_touch() {
     for off in [20.0, 50.0] {
@@ -460,7 +462,8 @@ fn a_union_finishes_however_an_edge_leaves_the_end_of_its_touch() {
 /// before it reaches the line, and the two cross nowhere: the record is of
 /// the new edge's vertex on the rim.
 ///
-/// Mutant: two new edges that cross nowhere left without a record, red.
+/// Mutants, each red: an end that the cut made given no record; the pair of
+/// cells there recorded before it is restated at the end that owns it.
 #[test]
 fn a_split_across_a_side_beside_the_line_records_the_end_it_makes() {
     let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
@@ -487,7 +490,7 @@ fn a_split_across_a_side_beside_the_line_records_the_end_it_makes() {
 /// touch elsewhere read.** The wall's new edge runs above the whole touch and
 /// is undecided against the line at the rod's end alone.
 ///
-/// Mutant: a run that an undecided edge reaches over not read alone, red.
+/// Mutant: what an edge leaves undecided taken along its whole length, red.
 #[test]
 fn a_split_beside_a_rods_end_over_a_hole_finishes() {
     let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
@@ -561,25 +564,32 @@ fn a_split_between_an_end_and_the_corner_that_states_it_records_the_end() {
 
 /// **A side that meets the split's own edge at a slant keeps to the wall as far
 /// as their corner**, though the middle of the way there is in band of that
-/// edge: the end it starts from stands clear of it.
+/// edge: the end it starts from stands clear of it. Where the way is so short
+/// that none of it does, no gap in it is told from the band.
 ///
-/// Mutant: the way read at its middle alone, red.
+/// Mutants, each red: the way read at its middle alone; a way too short to read
+/// refused.
 #[test]
 fn a_split_that_an_ends_edge_meets_at_a_slant_finishes() {
-    for side in [1.0, -1.0] {
-        let y = side * 224.0 * tol().eps();
+    for (off, part, side) in [
+        (224.0, 0.5, 1.0),
+        (224.0, 0.5, -1.0),
+        (70.7, 1.5, 1.0),
+        (70.7, 1.5, -1.0),
+    ] {
+        let y = side * off * tol().eps();
         let notch = [(0.4, -0.5), (0.2, y), (0.4, 0.5)];
         let notch = [&[(-1.0, -0.5)], &notch[..], &[(-1.0, 0.5)]].concat();
         let body = united("notch", &slab(&notch, &[]), &rod(0.2, 1.2));
         let what = format!("a corner at {y:e}");
-        cut_in_two(&what, &body, (0.2, 0.5 * y), (side, 1.0));
+        cut_in_two(&what, &body, (0.2, part * y), (side, 1.0));
     }
 }
 
 /// **A plane at a slant close to a rod's end finishes**, on a plain plate: what is left of the touch on one side may be too
 /// short for its middle to stand clear of its ends, and the records state both.
 ///
-/// Mutant: an end beside a run too short to read given no record, red.
+/// Mutant: a stretch left unread refused whatever the records state, red.
 #[test]
 fn a_split_a_few_eps_from_a_rods_end_finishes() {
     let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
@@ -592,6 +602,33 @@ fn a_split_a_few_eps_from_a_rods_end_finishes() {
             cut_in_two(&what, &body, at, (0.05, 1.0));
         }
     }
+}
+
+/// The rim that crosses the line `y = z = 0` at `x`, and the rod's wall beside
+/// it that holds the line.
+fn rim_and_wall(body: &Body<f64>, x: f64) -> (EdgeKey, FaceKey) {
+    let from = Point3::new(x, 0.0, 0.0);
+    let passes = |e: EdgeKey| {
+        let curve = body.stored_curve(e).unwrap();
+        let (a, b) = curve.params();
+        let at = |i| curve.carrier().eval(a + (b - a) * f64::from(i) / 4000.0);
+        (0..=4000).any(|i| (at(i) - from).norm() < 1e-3)
+    };
+    let beside = |e| {
+        let sides = topo::readback::edge_sides(body, e).unwrap().faces();
+        let mut sides = [sides.0, sides.1].into_iter();
+        sides.find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+    };
+    let rims = body.edges().map(|(e, _)| e).filter(|&e| passes(e));
+    rims.filter_map(|e| Some((e, beside(e)?))).next().unwrap()
+}
+
+/// The plate's top, `z = 0`.
+fn top_of(body: &Body<f64>) -> FaceKey {
+    face_of(
+        body,
+        |s| matches!(s, geom::Surface::Plane { frame } if frame.axis().z > 0.5 && frame.origin().z == 0.0),
+    )
 }
 
 /// **An edge states no end across a notch in the other face.** A plate's side
@@ -622,29 +659,14 @@ fn a_record_past_a_notch_states_no_end_before_it() {
     };
     for (what, rod, ends) in [("whole", &whole, 0), ("notched", &notched.body, 1)] {
         let body = beside(&plate, rod);
-        let top = face_of(
-            &body,
-            |s| matches!(s, geom::Surface::Plane { frame } if frame.axis().z > 0.5 && frame.origin().z == 0.0),
-        );
+        let top = top_of(&body);
         let at = |x: f64, y: f64| {
             let there = |p: Point3<f64>| p.x == x && p.y == y && p.z.abs() < 1e-9;
             body.vertex_points().find(|&(_, p)| there(p)).unwrap().0
         };
         let corner = at(0.8, -0.8 * h);
         // The wall that holds the line past the notch, and the rim it starts at.
-        let from = Point3::new(-0.6, 0.0, 0.0);
-        let passes = |e: EdgeKey| {
-            let curve = body.stored_curve(e).unwrap();
-            let (a, b) = curve.params();
-            let at = |i| curve.carrier().eval(a + (b - a) * f64::from(i) / 4000.0);
-            (0..=4000).any(|i| (at(i) - from).norm() < 1e-3)
-        };
-        let start = body.edges().map(|(e, _)| e).find(|&e| passes(e)).unwrap();
-        let sides = topo::readback::edge_sides(&body, start).unwrap().faces();
-        let wall = [sides.0, sides.1]
-            .into_iter()
-            .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
-            .unwrap();
+        let (start, wall) = rim_and_wall(&body, -0.6);
         let kept = records(
             &body,
             [

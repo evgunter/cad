@@ -392,8 +392,9 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
 
     /// **Whether the records state the end of the touch wherever `doubt`, which
     /// may end it, does**: a vertex recorded on the other face, or an edge that
-    /// reaches a recorded meeting from both ends of the part of it that may
-    /// ([`Self::reaches`]), and keeps to the other face between them.
+    /// keeps to the other face over the part of it that may, and reaches a
+    /// recorded meeting from one end of that ([`Self::reaches`]). Every point of
+    /// the part then runs to the meeting without leaving the face.
     fn wherever(&self, doubt: &Doubt<T>) -> bool {
         let other = 1 - doubt.face;
         let (edge, (from, to)) = match (doubt.cell, doubt.part) {
@@ -401,9 +402,9 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
             (EntityId::Vertex(v), _) => return self.on(v, self.faces[other]),
             _ => return false,
         };
-        let at = |t| EndCell {
+        let at = EndCell {
             cell: doubt.cell,
-            on_edge: Some(t),
+            on_edge: Some(from),
         };
         let (Some(curve), Ok(surface)) = (
             (self.body.edge(edge)).and_then(crate::live::EdgeView::certified),
@@ -413,13 +414,145 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         };
         let course = crate::straight_edge::carrier_read(self.body, edge, curve);
         let between = self.keeps(surface, &course.curve, (from, to), self.faces[other]);
-        matches!(between, Ok(true))
-            && [from, to]
-                .into_iter()
-                .all(|t| matches!(self.reaches(&at(t), other), Ok(true)))
+        matches!(between, Ok(true)) && matches!(self.reaches(&at, other), Ok(true))
     }
 
     fn on(&self, v: VertexKey, face: FaceKey) -> bool {
         self.declared.vertex_on(self.body, self.geo, v, face)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use geom_core::{Band, Point3, Tol};
+
+    use super::{Declared, EndsRead, PairFindings};
+    use crate::validate::ValidationError;
+    use crate::{Cell, EntityId, FaceKey};
+
+    /// A plate past the line's stretch on every side but where it starts and
+    /// stops: `[-2, stop] × [-2, 2]`.
+    fn block(stop: f64) -> [(f64, f64); 4] {
+        [(-2.0, -2.0), (stop, -2.0), (stop, 2.0), (-2.0, 2.0)]
+    }
+
+    /// What the ends of a touch along `y = 0`, from `x = -1` to `stop`, leave
+    /// found: of the tops of two plates `z < 0`, against records of the sides
+    /// and corners of either that `recorded` picks by where its middle is, each
+    /// with the other's top.
+    fn found(
+        outlines: [&[(f64, f64)]; 2],
+        stop: f64,
+        recorded: &[(f64, f64)],
+    ) -> Vec<ValidationError> {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let [a, b] =
+            outlines.map(|o| crate::test_support_fixtures::prism_z::<f64>(o, -1.0, 0.0, tol));
+        let mut body = a.body;
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &b.body).unwrap();
+        let tops: [FaceKey; 2] = [a.top_face, keys.face(b.top_face).unwrap()];
+        let place = |v| crate::readback::vertex_point(&body, v).unwrap();
+        let mut pairs = vec![(Cell::Face(tops[0]), Cell::Face(tops[1]))];
+        for (face, other) in [(tops[0], tops[1]), (tops[1], tops[0])] {
+            for side in body.proven_face(face).edges() {
+                let (v, w) = body.edge_vertices(side.edge).unwrap();
+                let mid = place(v).lerp(place(w), 0.5);
+                for (cell, at) in [(Cell::Edge(side.edge), mid), (Cell::Vertex(v), place(v))] {
+                    if recorded.contains(&(at.x, at.y)) {
+                        pairs.push((cell, Cell::Face(other)));
+                    }
+                }
+            }
+        }
+        assert_eq!(pairs.len(), 1 + recorded.len(), "each names one cell");
+        let records = crate::test_support::records(&body, pairs);
+        let geo = super::super::snapshot(&body);
+        let declared = Declared::index(&geo, &records);
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_x(),
+        });
+        let [a, b] = tops;
+        let mut errors = PairFindings::of(EntityId::Face(a), EntityId::Face(b));
+        EndsRead::of(&body, (a, b), (&line, (-1.0, stop), false), band).confirm(
+            &geo,
+            &declared,
+            &mut errors,
+        );
+        errors.into_iter().collect()
+    }
+
+    /// Whether what was found is that the touch is undecided, and no record is
+    /// asked for.
+    fn undecided(found: &[ValidationError]) -> bool {
+        let one = |e: &ValidationError| matches!(e, ValidationError::CensusEscalated { .. });
+        !found.is_empty() && found.iter().all(one)
+    }
+
+    /// **A web too thin to read asks a record at each of its sides**, and is
+    /// undecided where one has none; with both, nothing turns on it.
+    ///
+    /// Mutant: an end beside an unread stretch passed by, red.
+    #[test]
+    fn a_web_too_thin_to_read_asks_a_record_at_each_side() {
+        let web = 16.0 * Tol::witness().eps();
+        let holed = [
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (web + 0.5, 1.0),
+            (web + 0.5, -1.0 + 0.5),
+            (web, -1.0 + 0.5),
+            (web, 0.5),
+            (0.0, 0.5),
+            (0.0, -0.5),
+            (-0.5, -0.5),
+            (-0.5, 1.0),
+            (-1.0, 1.0),
+        ];
+        let sides = [-1.0, 1.0, -0.5, web + 0.5, 0.0, web];
+        let mid = |x: f64| {
+            let y = if x == -0.5 || x == web + 0.5 {
+                0.25
+            } else {
+                0.0
+            };
+            (x, y)
+        };
+        let all = sides.map(mid);
+        assert_eq!(found([&holed, &block(2.0)], 1.0, &all), []);
+        for lost in [0.0, web] {
+            let kept: Vec<_> = sides.into_iter().filter(|&x| x != lost).map(mid).collect();
+            let found = found([&holed, &block(2.0)], 1.0, &kept);
+            assert!(undecided(&found), "less {lost:e}: {found:?}");
+        }
+    }
+
+    /// **A side that may cross the touch anywhere along it asks a record that
+    /// states it wherever that is**: it stands in band of the line for the last
+    /// half of the touch, and the record of its corner speaks for all of it. The end where the other plate stops, beside that stretch, wants
+    /// its own.
+    ///
+    /// Mutants, each red: an undecided side taken as stated; taken as unstated
+    /// whatever its corner's record; an end beside an unread stretch passed by.
+    #[test]
+    fn a_side_in_band_along_a_touch_asks_a_record_that_states_it_throughout() {
+        let near = 5.0 * Tol::witness().eps();
+        let sided = [
+            (-1.0, -0.5),
+            (0.0, -near),
+            (1.0, -near),
+            (1.0, 0.5),
+            (-1.0, 0.5),
+        ];
+        let plates: [&[(f64, f64)]; 2] = [&sided, &block(0.5)];
+        let (left, stop) = ((-1.0, 0.0), (0.5, 0.0));
+        let corner = (0.0, -near);
+        let found = |kept: &[_]| found(plates, 0.5, kept);
+        assert_eq!(found(&[left, corner, stop]), []);
+        assert!(undecided(&found(&[left, stop])));
+        assert!(undecided(&found(&[left, corner])));
     }
 }

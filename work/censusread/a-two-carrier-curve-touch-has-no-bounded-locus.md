@@ -67,11 +67,13 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
 The gate asks a face–face record that it confirms along a line or a circle
 for a record at each end of each stretch the two faces share, and refuses
 an end with none as `CensusContact::FaceFaceTangentEnd`
-(`census::touch_ends::confirm_touch_ends`, over `line_runs::touch_ends`).
+(`census::touch_ends::EndsRead`, over `line_runs::touch_ends`).
 An end is stated by the reading that states an edge's ends in a face
-(`census::Declared::states`), or by the record of the end of an edge that
-stays in the band of the other face as far as its own end. Rows:
+(`census::Declared::states`), or by a recorded meeting of an edge that stays
+in the other face, and in its band, as far as that meeting. Rows:
 `sweep/tests/a_touch_of_two_faces_is_recorded_at_its_ends.rs`.
 
-No operation was found that leaves such an end unrecorded. Over the bodies
-that the PR lists, each one that finished before still finishes.
+A split did leave such an end unrecorded, where its cut makes an end or
+parts one from the corner whose record stated it. It records both now
+(`splitting::finish`, `Sides::ends_carried`). No other operation was found
+that does.
