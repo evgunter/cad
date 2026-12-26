@@ -15,9 +15,6 @@ use editor_core::{
 use geom_core::Tol;
 use topo::Relation;
 
-/// The bulge of a quarter turn to the left.
-const QUARTER: f64 = core::f64::consts::SQRT_2 - 1.0;
-
 /// One loop of an outline: corners, each with the bulge of the side that
 /// leaves it, or a whole circle about a centre.
 #[derive(Clone, Copy)]

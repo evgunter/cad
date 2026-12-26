@@ -69,8 +69,6 @@ mod a_blends_remedy_reviewed;
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
 mod a_boxed_lofts_copies_census_as_at_the_nominal;
-#[path = "parts_whose_rims_meet_rest_quietly.rs"]
-mod parts_whose_rims_meet_rest_quietly;
 #[path = "a_bridges_minted_edges_meeting_is_quiet.rs"]
 mod a_bridges_minted_edges_meeting_is_quiet;
 #[path = "a_buried_body_violates_a_clearance_interval.rs"]
@@ -379,6 +377,8 @@ mod gap_reads_vertex_and_edge_cells;
 mod named_source;
 #[path = "one_mate_implies_another.rs"]
 mod one_mate_implies_another;
+#[path = "parts_whose_rims_meet_rest_quietly.rs"]
+mod parts_whose_rims_meet_rest_quietly;
 #[path = "placement_values_direction.rs"]
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
