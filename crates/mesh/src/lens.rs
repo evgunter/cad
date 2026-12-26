@@ -84,7 +84,7 @@ pub(crate) const MAX_LENS_ROUNDS: usize = 16;
 pub(crate) fn reads(surface: &Surface<f64>) -> bool {
     matches!(
         surface,
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. }
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone(_)
     )
 }
 

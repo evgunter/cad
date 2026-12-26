@@ -959,10 +959,10 @@ impl Within<'_, '_> {
                     location - axis * (radius / slope.get())
                 };
                 // The placement's own frame, moved to the apex.
-                Ok(Surface::Cone {
-                    frame: carrier_frame.with_origin(apex),
+                Ok(Surface::Cone(geom::Cone::at_apex(
+                    carrier_frame.with_origin(apex),
                     slope,
-                })
+                )))
             }
             "SPHERICAL_SURFACE" => {
                 let expected = "SPHERICAL_SURFACE(name, #placement, radius)";
@@ -2639,7 +2639,7 @@ fn curved_bounds(
         ([], _) => Ok(CurvedBounds::Nested),
         ([(a, ua), (b, ub)], []) if ua * ub < 0 && !unread => Ok(CurvedBounds::Band([*a, *b])),
         ([(rim, _)], [])
-            if !unread && matches!(surface, Surface::Cone { .. } | Surface::Sphere { .. }) =>
+            if !unread && matches!(surface, Surface::Cone(_) | Surface::Sphere { .. }) =>
         {
             Ok(CurvedBounds::Outer(*rim))
         }

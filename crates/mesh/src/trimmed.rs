@@ -470,9 +470,7 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 /// finish refuses a chart singularity in a face's closure that is not a
 /// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
 fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: impl FnOnce() -> bool) -> bool {
-    if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
-        || !lift.rings().is_empty()
-    {
+    if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone(_)) || !lift.rings().is_empty() {
         return false;
     }
     let Some(line) = lift
@@ -5370,14 +5368,14 @@ pub(super) mod tests {
             let routes = crate::tessellate::Routes::witness(&body);
             for (fk, face) in body.faces() {
                 let surface = body.face_surface(fk).unwrap();
-                let geom::Surface::Cone { frame, slope, .. } = *surface else {
+                let geom::Surface::Cone(cone) = *surface else {
                     continue;
                 };
-                let (apex, axis) = (frame.origin(), frame.axis());
+                let (apex, axis) = (cone.apex(), cone.axis());
                 if routes.lane(fk).unwrap().is_none() {
                     continue;
                 }
-                let window = crate::sizing::cone_face_rho_max(&body, fk, slope).unwrap();
+                let window = crate::sizing::cone_face_rho_max(&body, fk, cone.slope()).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
                 for (_, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
@@ -5447,7 +5445,7 @@ pub(super) mod tests {
                     let surface = body.face_surface(fk).unwrap();
                     if !matches!(
                         surface,
-                        geom::Surface::Cone { .. } | geom::Surface::Torus { .. }
+                        geom::Surface::Cone(_) | geom::Surface::Torus { .. }
                     ) {
                         continue;
                     }
@@ -5946,10 +5944,10 @@ pub(super) mod tests {
         for scale in [1e-2, 1.0, 1e3] {
             let surfaces = [
                 (
-                    Surface::Cone {
-                        frame: geom::Frame::new(far, axis, u_ref),
-                        slope: geom::ConeSlope::fixture_half_angle(0.5),
-                    },
+                    Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(far, axis, u_ref),
+                        geom::ConeSlope::fixture_half_angle(0.5),
+                    )),
                     Analytic::Cone {
                         slope: geom::ConeSlope::fixture_half_angle(0.5),
                         rho_max: scale,
@@ -7830,14 +7828,14 @@ pub(super) mod tests {
         use crate::types::{SphereTrimCause, TessellateError};
 
         fn cone(half_angle: f64) -> Surface<f64> {
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            }
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ))
         }
 
         /// **Which points are one CDT vertex in the development**
@@ -8352,7 +8350,7 @@ pub(super) mod tests {
                 let (fk, surface) = body
                     .faces()
                     .map(|(fk, _)| (fk, body.face_surface(fk).unwrap()))
-                    .find(|(_, surface)| matches!(surface, Surface::Cone { .. }))
+                    .find(|(_, surface)| matches!(surface, Surface::Cone(_)))
                     .expect("the cone face");
                 let row = ChartRow::of(&body, fk, surface, &bounds).unwrap();
                 let ChartRow::Analytic(ref analytic) = row else {

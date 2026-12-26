@@ -699,11 +699,11 @@ impl<'a> Writer<'a> {
             // `conical_surface`: S(u, v) = location + (radius + v·tan
             // α)·(cos u·x + sin u·y) + v·z, with the placement's
             // location free to sit anywhere on the axis. The kernel
-            // stores the APEX, so the exact encoding is location =
-            // apex with `radius = 0.0` (ISO 10303-42's WHERE rule on
-            // conical_surface is `radius >= 0.0` — the apex placement
-            // is inside the schema, and it is the encoding that needs
-            // no invented offset constant, D9).
+            // holds the cone at such a point beside its radius there,
+            // so both go in verbatim: location = the held point, and
+            // the radius, `0.0` for a cone held at its apex (ISO
+            // 10303-42's WHERE rule on conical_surface is
+            // `radius >= 0.0`, which the kernel's radius keeps).
             //
             // The one field that is NOT an identity: STEP's v runs
             // along the AXIS while the kernel's runs along the SLANT
@@ -716,11 +716,15 @@ impl<'a> Writer<'a> {
             // carry.) `semi_angle` is the angle of the kernel's slope, in
             // radians: a file's own angle comes back to within a rounding
             // or two of itself.
-            Surface::Cone { slope, .. } => {
+            Surface::Cone(cone) => {
                 let placement =
-                    self.axis2_placement(&frame(), ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(slope.half_angle(), "cone half-angle")?;
-                self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
+                    self.axis2_placement(&frame(), ["cone point", "cone axis", "cone u_ref"])?;
+                let angle = fmt_real(cone.slope().half_angle(), "cone half-angle")?;
+                let r = match cone.hold() {
+                    geom::ConeHold::Apex => "0.0".to_string(),
+                    geom::ConeHold::Circle(radius) => fmt_real(radius.get(), "cone radius")?,
+                };
+                self.emit(&format!("CONICAL_SURFACE('', #{placement}, {r}, {angle})"))
             }
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·
             // (cos u·x + sin u·y) + sin v·z) — the kernel's `Sphere`

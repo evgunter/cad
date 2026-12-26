@@ -68,10 +68,10 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
             frame: geom::Frame::new(Point3::origin(), z, x),
             radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
         },
-        Kind::Frustum => Surface::Cone {
-            frame: geom::Frame::new(Point3::new(zero, zero, a), z, x),
-            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(K.atan())),
-        },
+        Kind::Frustum => Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(zero, zero, a), z, x),
+            geom::ConeSlope::fixture_half_angle(T::from_f64(K.atan())),
+        )),
         Kind::SphereCap => Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), z, x),
             radius: geom::Radius::fixture(a, geom_core::Tol::witness()),

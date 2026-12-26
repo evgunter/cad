@@ -333,7 +333,7 @@ fn candidates(
 /// ([`Surface::axis_line`]); a sphere's centre has no axis of its own.
 fn axis(s: &Surface<f64>) -> Option<Line<f64>> {
     match s {
-        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Torus { .. } => s.axis_line(),
+        Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Torus { .. } => s.axis_line(),
         _ => None,
     }
 }
@@ -850,19 +850,20 @@ fn carry(
     (pivot, to): (Point3<f64>, Point3<f64>),
     dir: UnitVec3<f64>,
 ) -> Option<()> {
-    match s {
-        Surface::Cylinder { frame, .. }
-        | Surface::Torus { frame, .. }
-        | Surface::Cone { frame, .. } => {
-            let along = from.dir.get().dot(frame.origin() - pivot);
-            let at = to + dir.get() * along;
-            *frame = snapped_frame(at, dir, frame.u_ref())?;
-        }
+    // The datum: a cone's is its held point, beside which its radius
+    // stays as it is.
+    let frame = match s {
+        Surface::Cylinder { frame, .. } | Surface::Torus { frame, .. } => frame,
+        Surface::Cone(cone) => cone.held_frame_mut(),
         Surface::Sphere { frame, .. } => {
             *frame = frame.with_origin(frame.origin() + (to - pivot));
+            return Some(());
         }
-        _ => {}
-    }
+        _ => return Some(()),
+    };
+    let along = from.dir.get().dot(frame.origin() - pivot);
+    let at = to + dir.get() * along;
+    *frame = snapped_frame(at, dir, frame.u_ref())?;
     Some(())
 }
 

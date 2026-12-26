@@ -863,7 +863,7 @@ fn choose_by(
     // apex on its own side ([`geom_brep::edge_reach_bounds`]). Only the
     // half from below is consumed: no reader of `above` has a cone arm.
     let apexes = [sa, sb].into_iter().filter_map(|s| match *s {
-        Surface::Cone { frame, .. } => Some(frame.origin()),
+        Surface::Cone(cone) => Some(cone.apex()),
         _ => None,
     });
     let extent = apexes.fold(run, |extent, apex| {
@@ -1808,7 +1808,7 @@ fn one_surface(
     let deferred = match surface {
         Surface::Plane { .. } => Deferred::Segment,
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Deferred::Generator,
         _ => {
@@ -1948,7 +1948,12 @@ fn deferred_carrier(
 /// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
 /// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
-    let Some(frame) = surface.frame() else {
+    // A cone's rulings run from its apex.
+    let about = match surface.cone() {
+        Some(cone) => Some(cone.apex_frame()),
+        None => surface.frame(),
+    };
+    let Some(frame) = about else {
         return Vec::new();
     };
     let axis = frame.axis();
@@ -1967,12 +1972,12 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 dir,
             }))]
         }
-        Surface::Cone { frame, slope, .. } => {
-            let origin = frame.origin();
+        Surface::Cone(cone) => {
+            let origin = cone.apex();
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
-            let (s, c) = slope.sin_cos();
+            let (s, c) = cone.slope().sin_cos();
             let c = if along < 0.0 { -c } else { c };
             let dir = geom_core::UnitVec3::along(axis * c + radial * s);
             vec![Curve3::Line(anchored_by_its_surfaces(geom::Line {
@@ -3221,7 +3226,7 @@ fn singular_point(
         return Ok(None);
     };
     let point = match *surface {
-        Surface::Cone { frame, .. } => frame.origin(),
+        Surface::Cone(cone) => cone.apex(),
         Surface::Sphere {
             frame: carrier_frame,
             radius,
@@ -5293,14 +5298,14 @@ mod tests {
         );
         // A cone 10 m about its axis at the point, tapering 10 µm a metre:
         // its apex 1,000 km below, its ruling held in the box.
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -1e6),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(1e-5),
-        };
+            geom::ConeSlope::fixture_half_angle(1e-5),
+        ));
         let p = Point3::new(0.0, 10.0, 0.0);
         let rulings = generators_through(&cone, p);
         let [Curve3::Line(ruling)] = &rulings[..] else {

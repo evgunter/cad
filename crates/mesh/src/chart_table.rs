@@ -188,7 +188,7 @@ impl<'a> ChartRow<'a> {
             }),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -270,10 +270,13 @@ impl<'a> AnalyticRow<'a> {
         surface: &'a Surface<f64>,
     ) -> Result<Self, TessellateError> {
         let kind = match *surface {
-            Surface::Cone { slope, .. } => Analytic::Cone {
-                slope,
-                rho_max: crate::sizing::cone_face_rho_max(body, fk, slope)?,
-            },
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                Analytic::Cone {
+                    slope,
+                    rho_max: crate::sizing::cone_face_rho_max(body, fk, slope)?,
+                }
+            }
             Surface::Sphere { radius, .. } => Analytic::Sphere {
                 radius: radius.get(),
                 widest: crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
@@ -301,7 +304,7 @@ impl<'a> AnalyticRow<'a> {
                 let (major, minor) = sheet.radii();
                 Ok(Analytic::Spindle { major, minor })
             }
-            Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            Surface::Cone(_) | Surface::Sphere { .. } | Surface::Spheroid { .. } => {
                 Err(TessellateError::MissingEntity {
                     what: "the window of a cone, a sphere or a spheroid face",
                 })
@@ -320,10 +323,13 @@ impl<'a> AnalyticRow<'a> {
     #[cfg(test)]
     pub(crate) fn new(surface: &'a Surface<f64>, window: f64) -> Result<Self, TessellateError> {
         let kind = match *surface {
-            Surface::Cone { slope, .. } => Analytic::Cone {
-                slope,
-                rho_max: window,
-            },
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                Analytic::Cone {
+                    slope,
+                    rho_max: window,
+                }
+            }
             Surface::Sphere { radius, .. } => Analytic::Sphere {
                 radius: radius.get(),
                 widest: window,
@@ -652,7 +658,10 @@ impl<'a> AnalyticRow<'a> {
                 cert::cert_sphere(frame.origin(), radius.get(), tri)
             }
             Surface::Spheroid { frame, radii } => cert::cert_spheroid(frame, radii, tri),
-            Surface::Cone { slope, .. } => cert::cert_cone(slope, uv, singular),
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                cert::cert_cone(slope, uv, singular)
+            }
             Surface::Torus { ring, .. } => {
                 cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
             }
@@ -822,10 +831,10 @@ mod tests {
             ),
             (
                 "cone",
-                Surface::Cone {
-                    frame: frame(),
-                    slope: geom::ConeSlope::fixture_half_angle(0.4),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    frame(),
+                    geom::ConeSlope::fixture_half_angle(0.4),
+                )),
                 (8, 1),
             ),
             (
@@ -889,10 +898,10 @@ mod tests {
         let origin = Point3::new(0.3, -0.2, 0.7);
         let axis = Vec3::new(1.0, 2.0, 2.0) * (1.0 / 3.0);
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
             ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
@@ -903,7 +912,8 @@ mod tests {
                 (h, (w - axis * h).norm())
             };
             match *surface {
-                Surface::Cone { slope, .. } => {
+                Surface::Cone(cone) => {
+                    let slope = cone.slope();
                     let (h, rho) = split(p - origin);
                     let (s, c) = (slope.sin(), slope.cos());
                     [1.0, -1.0]
@@ -935,8 +945,8 @@ mod tests {
                             } else {
                                 [[u0, v0], [u0 + du, v0], [u0 + du, v0 + dv]]
                             };
-                            let apex = uv
-                                .map(|[_, v]| matches!(surface, Surface::Cone { .. }) && v == 0.0);
+                            let apex =
+                                uv.map(|[_, v]| matches!(surface, Surface::Cone(_)) && v == 0.0);
                             let tri = uv.map(|[u, v]| surface.eval(u, v));
                             let bound = row.cert(tri, uv, apex);
                             const N: usize = 23;
@@ -1033,10 +1043,10 @@ mod tests {
         let mut rng = test_utils::fuzz::start("cone_rows");
         let (mut gaps_read, mut under_floor) = (0usize, 0usize);
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            };
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(frame.0, frame.1, frame.2),
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ));
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),
                 (2.0, 0.0, 1e-3),
