@@ -1615,6 +1615,39 @@ that it is. That test then changes, and PARTING's
 `an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`
 and `the-parting-reads-no-edge-lying-in-a-face-no-record-names` can move.
 
+## 2026-12-26 (from SECTARMS): one smooth wall that comes back on itself
+
+**At honest gaps the certificate gives out on its budget**, so a gate that
+asked it as it stands would refuse sound bodies: `clearance::embedded` on the
+plain bar below, 1e-3 m and 100 ε apart, answers
+`Refused(Budget { Pairs { max_cell_pairs: 65536 } })`.
+
+The body is a loft, a 0.4 m square bar that goes up one leg, over the top and
+down the other, with the legs leaning in to a waist. The wall inside the bend is
+one spline face with both legs on it. A slot through both legs leaves two rings
+on that face, whose sides run through the line where the legs are nearest. The
+gap is measured on the built wall. On main (`6530dffcc5b`), ε 1e-9, v-degree 2:
+
+| gap | bar, tier 3 | bar, `embedded` | slotted, tier 3 |
+|---|---|---|---|
+| 100 ε | passes | refused, 65,536 pairs | passes |
+| 5 ε | passes | refused, 65,536 pairs | passes |
+| 0.5 ε | passes | `Crosses(Coincidence)`, the wall and itself | passes |
+| 0 | passes | `Crosses(Coincidence)`, the wall and itself | passes |
+
+The 1e-3 m readings are from PR 10992's tree, which leaves the certificate as it is.
+`embedded` on the slotted bar at 1e-3 m gives out on its pairs too, and was not
+answered at the other gaps. Check 9 is right to pass the rings: it asks for
+loops apart along the wall. With the waist's stations 0 to 100 ε apart in place
+of the wall, the spline overshoots, the legs pass 20 mm through each other, tier
+3 passes that as well, and `embedded` says `Crosses`.
+
+`a_bar_whose_legs_touch_passes_at_rest` and
+`two_rings_that_touch_in_space_pass_at_rest`
+(`crates/sweep/tests/a_lofts_wall_that_comes_back_on_itself.rs`) pin that the bar
+passes at the four gaps and the slotted bar at 0, as what happens and not as
+right. They change with this gate.
+
 ## 2026-12-26 — a cut by an assembly whose pieces touch builds a solid that touches itself, with nothing on record (IMPORTGATE)
 
 Measured on main `dff6e10e1` through the Python API, the same at ε 1e-9,

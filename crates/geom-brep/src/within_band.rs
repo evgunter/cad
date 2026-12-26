@@ -599,7 +599,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         points.into_iter().find_map(|p| {
             match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
                 Ok(Apart::Shown(margin)) => Some(margin),
-                Ok(Apart::NotShown) | Err(_) => None,
+                Ok(Apart::NotShown(_)) | Err(_) => None,
             }
         })
     }

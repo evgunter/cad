@@ -2273,7 +2273,7 @@ pub enum ValidationError {
     /// **Tier 3, one region per face, on a spline chart**: two loops of the
     /// face were not shown to stand apart along it. They cross, touch, or
     /// come closer than the reading tells from that, and it does not say
-    /// which.
+    /// which. On a wall whose speeds vary much that may be many times ε.
     LoopsNotShownApart {
         /// The face.
         face: FaceKey,
@@ -6478,7 +6478,8 @@ impl ValidationError {
             Self::LoopsNotShownApart { .. } => write!(
                 f,
                 "two loops of the boundary of a face on a spline surface could not be shown \
-                 apart: they cross, touch, or run too close to tell. {LOOPS_CLEAR}"
+                 apart: they cross, touch, or run too close to tell, which on an uneven surface \
+                 can be many times the tolerance. {LOOPS_CLEAR}"
             ),
             Self::LoopPlaceUnread { .. } => write!(
                 f,
