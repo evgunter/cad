@@ -120,14 +120,14 @@ fn is_admitted_then_one_curve<V: core::fmt::Debug>(r: &Result<V, PropsError>) ->
         || matches!(
             r,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.erased())
+                if cause.predicate == geom_brep::SphereFaceRead::LoopCusp.erased()
         )
 }
 fn is_winding_escalation<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
     matches!(
         r,
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(NAME.erased()) || cause.predicate == Some(ARC_NAME.erased())
+            if cause.predicate == NAME.erased() || cause.predicate == ARC_NAME.erased()
     )
 }
 
@@ -370,8 +370,8 @@ fn disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
         Ok(_) => Disp::Admit,
         r if is_admitted_then_one_curve(r) => Disp::Admit,
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(NAME.erased())
-                || cause.predicate == Some(ARC_NAME.erased()) =>
+            if cause.predicate == NAME.erased()
+                || cause.predicate == ARC_NAME.erased() =>
         {
             Disp::Escalate
         }

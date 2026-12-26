@@ -3042,7 +3042,7 @@ mod tests {
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            predicate: Some(predicate),
+            predicate: predicate,
             terminal_sliver: false,
         };
         let unsupported = |cause| ValidationError::CensusUnsupported {
@@ -3311,7 +3311,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
+                predicate: crate::tied_vertex::TiedVertexRead::Parting.erased(),
                 terminal_sliver: false,
             }),
         }
@@ -3688,7 +3688,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));

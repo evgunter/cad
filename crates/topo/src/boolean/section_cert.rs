@@ -1167,7 +1167,7 @@ fn torus_plane<T: Decide>(
             row, near: None, ..
         }) => Section::Tangent(row),
         Err(geom_brep::PtPinch::Undecided(diag)) => {
-            Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
+            Section::Tangent(diag.predicate)
         }
     }
 }
@@ -1726,7 +1726,7 @@ pub(super) fn of_pair_section<T: Decide>(
             return Section::Tangent(predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
         Err(SectionError::ApexStandOff(diag)) => {
-            return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+            return Section::Tangent(diag.predicate);
         }
         &Err(SectionError::Spent(cap)) => return Section::Spent(cap),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),

@@ -5991,13 +5991,13 @@ mod curved_carrier_rows {
         let sliver = 1.0 - 0.5 * (band().zero() + band().escalate());
         assert!(
             matches!(mint(sliver), Err(geom::SpiricInvalid::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.erased())),
+                if d.predicate == geom::SpiricSite::MintTwoOvals.erased()),
             "in the sliver the mint escalates on its own row: {:?}",
             mint(sliver)
         );
         assert!(
             matches!(section(sliver, 0.0), Err(geom_brep::SectionError::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.erased())),
+                if d.predicate == geom::SpiricSite::PlaneTorusTwoOvals.erased()),
             "in the sliver the section escalates on its own row: {:?}",
             section(sliver, 0.0)
         );
@@ -6382,7 +6382,7 @@ mod piece_rung_rows {
                 geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             )

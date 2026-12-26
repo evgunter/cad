@@ -3516,7 +3516,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
-                predicate: Some(decision.predicate()),
+                predicate: decision.predicate(),
                 terminal_sliver: false,
             },
         };
@@ -4091,7 +4091,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         },
@@ -4323,7 +4323,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4338,7 +4338,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4815,7 +4815,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
+            predicate: pncad::topo::EdgeJoinRead::RegularPoint.erased(),
             terminal_sliver: false,
         }),
     });

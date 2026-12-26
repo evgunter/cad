@@ -4182,7 +4182,7 @@ impl OpenSign {
             margin,
             terminal_sliver,
             band,
-            predicate: Some(name),
+            predicate: name,
         }
     }
 
@@ -5555,7 +5555,7 @@ mod tests {
             margin,
             terminal_sliver: false,
             band,
-            predicate: Some(crate::test_support::StandIn::Reading.erased()),
+            predicate: crate::test_support::StandIn::Reading.erased(),
         };
         let m = 3.456_789_012_345e-9;
         let offered = refused(MarginDiag::value(m)).offered_band().unwrap();
@@ -6159,7 +6159,7 @@ mod tests {
         let escalated = |m: f64| Indeterminate {
             margin: MarginDiag::value(m).rejected_by(Sign::Zero, SizedPass::Positive),
             band: near,
-            predicate: Some(crate::test_support::StandIn::Reading.erased()),
+            predicate: crate::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert!(
@@ -6203,7 +6203,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::test_support::StandIn::Reading.erased()),
+            predicate: crate::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let zero = MarginDiag::value(0.0);
@@ -6268,7 +6268,7 @@ mod tests {
         let rejected = |margin: MarginDiag| Indeterminate {
             margin: margin.rejected_by(Sign::Zero, SizedPass::Positive),
             band,
-            predicate: Some(crate::test_support::StandIn::Reading.erased()),
+            predicate: crate::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let proved =
@@ -7126,7 +7126,7 @@ mod tests {
             .sign_within(band_1e9())
             .expect_err("mid-band margin must be left open");
         let named = open.named(PredicateAsked::SideOfPlane.erased());
-        assert_eq!(named.predicate, Some(PredicateAsked::SideOfPlane.erased()));
+        assert_eq!(named.predicate, PredicateAsked::SideOfPlane.erased());
         assert_eq!(
             (named.margin, named.band, named.terminal_sliver),
             (open.margin, open.band, open.terminal_sliver)
@@ -7198,7 +7198,7 @@ mod tests {
         let enclosure = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band,
-            predicate: Some(PredicateAsked::SideOfPlane.erased()),
+            predicate: PredicateAsked::SideOfPlane.erased(),
             terminal_sliver: false,
         };
         // An enclosure straddling zero names no tolerance either (no

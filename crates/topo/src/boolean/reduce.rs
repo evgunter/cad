@@ -9881,7 +9881,7 @@ mod declaration_order_rows {
         );
         assert_eq!(
             asked.predicate,
-            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
+            geom_brep::EdgeFacePose::TorusPlaneHeight.erased()
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -10023,7 +10023,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
+        assert_eq!(diag.predicate, geom_brep::EdgeFacePose::Disc.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -13732,7 +13732,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle.erased()),
+            super::TOUCH_SHEETS_PART.straddle.erased(),
             "a Zero over a Negative straddles"
         );
     }

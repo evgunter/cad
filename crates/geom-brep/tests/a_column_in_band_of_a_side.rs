@@ -256,7 +256,7 @@ fn past_a_slow_side_refuses<T: Decide + Bounds + CertifiedEnclosure>() {
             geom_brep::IsoImageRead::Domain
         ]
         .into_iter()
-        .any(|read| cause.predicate == Some(read.erased())),
+        .any(|read| cause.predicate == read.erased()),
         "{refused:?}"
     );
     // As far inside it is a column of the chart.

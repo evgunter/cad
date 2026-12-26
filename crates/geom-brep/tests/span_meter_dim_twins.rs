@@ -233,7 +233,7 @@ fn a_sub_band_carrier_escalates_on_its_meter_not_its_span() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
+                geom_brep::CertifyRead::NurbsSpanMeter.erased(),
                 "the escalation must name the METER: {cause:?}"
             );
             assert!(

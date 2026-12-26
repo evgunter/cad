@@ -1164,7 +1164,7 @@ mod tests {
                 };
                 assert_eq!(
                     undecided.predicate,
-                    Some(SectionCircleRead::Circles.erased()),
+                    SectionCircleRead::Circles.erased(),
                     "{name}"
                 );
             }

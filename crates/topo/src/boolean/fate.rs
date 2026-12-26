@@ -2229,7 +2229,7 @@ mod corner_bounds_rows {
             Err(BooleanError::Escalated(diag))
                 if matches!(diag.decision(), BooleanDecision::Coincidence(..)) =>
             {
-                assert_eq!(diag.predicate, Some(name))
+                assert_eq!(diag.predicate, name)
             }
             other => panic!("the corner refuses with {name}, got {other:?}"),
         }
@@ -2872,7 +2872,7 @@ mod tip_count_rows {
                 ..
             }) => Err(None),
             Err(BooleanError::Escalated(diag))
-                if diag.predicate == Some(super::FateRead::Corner.erased()) =>
+                if diag.predicate == super::FateRead::Corner.erased() =>
             {
                 Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
                     ErrorTextReading::Value(m) => (m, m),

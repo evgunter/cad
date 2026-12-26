@@ -3940,7 +3940,7 @@ mod edge_on_faces_rows {
         let in_band = |predicate| Indeterminate {
             margin: MarginDiag::value(1e-9 * (1.0 + 5e-8)),
             band,
-            predicate: Some(predicate),
+            predicate: predicate,
             terminal_sliver: false,
         };
         let escalated = |check, predicate| CertifyError::Escalated {
@@ -4133,7 +4133,7 @@ mod whole_body_side_rows {
         };
         assert_eq!(
             diag.predicate,
-            Some(crate::rows::SplitFinishRead::EdgeSide.erased()),
+            crate::rows::SplitFinishRead::EdgeSide.erased(),
             "{diag:?}"
         );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);
@@ -4911,7 +4911,7 @@ mod span_ending_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(-0.5),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            predicate: geom_brep::WedgeChartRead::Span.erased(),
             terminal_sliver: false,
         };
         for (escalation, ending) in [

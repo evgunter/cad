@@ -7903,7 +7903,7 @@ mod pose_reach_rows {
                         matches!(
                             got,
                             Err(geom_brep::SectionError::Escalated(ref d))
-                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
+                                if d.predicate == geom_brep::SectionPoseRead::ConeCylinderParallel.erased()
                         ),
                         "k = {k} ({label}): the tilt is in band, escalated: {got:?}"
                     );
@@ -8710,7 +8710,7 @@ mod spline_corner {
             matches!(
                 &got,
                 Err(ReplaceFaceError::Escalated { source })
-                    if source.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())
+                    if source.predicate == crate::replace_face::ReplaceFaceRead::VertexAgreement.erased()
             ),
             "a gap of {gap:e} escalates, got {got:?}"
         );
@@ -9033,7 +9033,7 @@ mod spline_corner {
             } else {
                 geom_brep::CompositeRead::PastTheBand
             };
-            let in_band = |d: &geom_core::Indeterminate| d.predicate == Some(read.erased());
+            let in_band = |d: &geom_core::Indeterminate| d.predicate == read.erased();
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
                 "{name}: a derived section passes it over: {:?}",
@@ -9728,7 +9728,7 @@ mod corner_rows {
         );
         let straddle = pair(0.5 * eps, reach(4.0 * eps));
         assert!(
-            matches!(&straddle, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())),
+            matches!(&straddle, Err(d) if d.predicate == crate::replace_face::ReplaceFaceRead::VertexAgreement.erased()),
             "some candidate within ε and some past it: {straddle:?}"
         );
         assert!(
@@ -9779,7 +9779,7 @@ mod corner_rows {
             };
             assert_eq!(
                 diag.predicate,
-                Some(ReplaceFaceRead::VertexAgreement.erased())
+                ReplaceFaceRead::VertexAgreement.erased()
             );
             let told = diag.margin.diagnostic_f64_for_error_text();
             let ErrorTextReading::Enclosure { lo: l, hi: h } = told else {

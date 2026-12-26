@@ -186,7 +186,7 @@ fn finding(e: &ValidationError) -> String {
         ValidationError::CensusEscalated { cause, .. } => {
             format!(
                 "esc {} {:e}",
-                cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+                cause.predicate,
                 cause.margin
             )
         }

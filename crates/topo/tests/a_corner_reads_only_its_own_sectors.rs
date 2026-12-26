@@ -97,7 +97,7 @@ fn assert_corner_crossing(
     );
     assert_eq!(
         diag.predicate,
-        Some(topo::FanRead::Parallel.erased()),
+        topo::FanRead::Parallel.erased(),
         "{label}: the tilt at the arm"
     );
     assert_eq!(
@@ -203,7 +203,7 @@ fn assert_edge_contact_first(label: &str, out: &Result<topo::BooleanResult<f64>,
     };
     assert_eq!(
         diag.predicate,
-        Some(topo::ContainRead::Edge.erased()),
+        topo::ContainRead::Edge.erased(),
         "{label}"
     );
     let ErrorTextReading::Value(m) = diag.margin.diagnostic_f64_for_error_text() else {

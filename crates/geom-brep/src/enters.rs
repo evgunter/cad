@@ -217,7 +217,7 @@ pub(crate) fn collapsed_arm(
         geom_core::Decided {
             sign: refused?,
             margin: diag.margin,
-            predicate: diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+            predicate: diag.predicate,
         },
         diag.band,
     )
@@ -1310,7 +1310,7 @@ mod tests {
             panic!("the sine 0.99 reads zero");
         };
         let diag = p.sense().unwrap_err().diag();
-        assert_eq!(diag.predicate, Some(EntersRead::Enters.erased()));
+        assert_eq!(diag.predicate, EntersRead::Enters.erased());
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }
 }

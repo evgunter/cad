@@ -377,7 +377,7 @@ fn a_corner_that_the_edges_leave_to_the_vertex_pass_is_refused_there() {
     assert!(read.contains(&CensusRead::VertexFace.erased()), "{read:?}");
     assert!(!read.contains(&CensusRead::EdgeFace.erased()), "{read:?}");
     let left = |of: CensusRead| {
-        let named = |e: &&geom_core::k_stats::Escalation| e.source.predicate == Some(of.erased());
+        let named = |e: &&geom_core::k_stats::Escalation| e.source.predicate == of.erased();
         log.escalations.iter().filter(named).count()
     };
     assert_eq!(

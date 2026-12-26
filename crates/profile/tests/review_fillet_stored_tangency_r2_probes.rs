@@ -230,7 +230,6 @@ fn outcome(built: Result<ConstructedLoop<f64>, PathError<f64>>) -> Outcome {
         Err(PathError::Escalated { source, .. }) => Outcome::DoorEscalated(
             source
                 .predicate
-                .unwrap_or(geom_core::UNNAMED_PREDICATE)
                 .to_string(),
         ),
         Err(e) => Outcome::DoorOther(e.to_string().chars().take(90).collect()),

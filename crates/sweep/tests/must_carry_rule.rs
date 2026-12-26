@@ -283,7 +283,7 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
 fn assert_in_band_payload(source: geom_core::Indeterminate) {
     assert_eq!(
         source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         "the escalation must name the must-carry rule's one metered predicate"
     );
     let b = band();
@@ -671,7 +671,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
                 );
                 assert_eq!(
                     escalation.diag().predicate,
-                    Some(geom_brep::WedgeRead::Wedge.erased()),
+                    geom_brep::WedgeRead::Wedge.erased(),
                     "{order}: the sliver is the first-order wedge's escalation"
                 );
             }
@@ -728,7 +728,7 @@ fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
             let source = escalation.diag();
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::Arm.erased()),
+                geom_brep::WedgeRead::Arm.erased(),
                 "{order}, extent {extent:e}: the escalation is the first-order arm's"
             );
             assert_eq!(

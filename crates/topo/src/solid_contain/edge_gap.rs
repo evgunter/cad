@@ -228,7 +228,7 @@ mod rows {
         Indeterminate {
             margin,
             band: Band::new(ZERO, 10.0 * ZERO).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver,
         }
     }

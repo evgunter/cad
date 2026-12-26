@@ -301,7 +301,7 @@ fn a_met_end_in_the_gap_is_named_by_the_agreement() {
         );
         assert!(
             matches!(agree, Err(CrossWhy::End { end, diag, .. })
-                if end == want && diag.predicate == Some(END_AT)),
+                if end == want && diag.predicate == END_AT),
             "{want:?}: {agree:?}"
         );
     }

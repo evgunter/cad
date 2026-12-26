@@ -183,7 +183,7 @@ mod undecided_text {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(predicate),
+            predicate: predicate,
             terminal_sliver: false,
         }
     }

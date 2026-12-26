@@ -5753,7 +5753,7 @@ mod tests {
             else {
                 panic!("{clearance:?}: not the tube's escalation: {got:?}");
             };
-            assert_eq!(cause.predicate, Some(predicate), "{clearance:?}");
+            assert_eq!(cause.predicate, predicate, "{clearance:?}");
             if let Some(margin) = margin {
                 assert_eq!(cause.margin, margin, "{clearance:?}");
             }
@@ -5800,7 +5800,7 @@ mod tests {
             assert_eq!(at_interval, at_f64, "{clearance:?}");
             assert_eq!(
                 at_interval.predicate,
-                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
                 "{clearance:?}"
             );
             assert_eq!(
@@ -8949,7 +8949,7 @@ mod tests {
         };
         assert_eq!(
             cause.predicate,
-            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
+            crate::ssi::certify::SectionLimbRead::ChartDomain.erased()
         );
         assert!(
             matches!(
@@ -9050,7 +9050,7 @@ mod tests {
                     let ends = MarginDiag::diagnostic_f64_for_error_text(cause.margin);
                     *limb == SsiLimb::HullSupChart
                         && cause.predicate
-                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
+                            == crate::ssi::certify::SectionLimbRead::ChartDomain.erased()
                         && matches!(ends, ErrorTextReading::Enclosure { hi, .. }
                             if hi >= d && hi < 1.01 * d)
                 }
@@ -9105,7 +9105,7 @@ mod tests {
             let SsiError::CertificateEscalated { ref cause, .. } = err else {
                 panic!("{}: not the escalation: {err:?}", arm.sup.erased());
             };
-            assert_eq!(cause.predicate, Some(arm.sup.erased()));
+            assert_eq!(cause.predicate, arm.sup.erased());
             let ErrorTextReading::Enclosure { lo, hi } =
                 MarginDiag::diagnostic_f64_for_error_text(cause.margin)
             else {

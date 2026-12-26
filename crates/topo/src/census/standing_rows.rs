@@ -454,7 +454,7 @@ fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
     let named: Vec<_> = found.iter().filter(of_pair).collect();
     assert_eq!(named.len(), 1, "{found:?}");
     let count = |name: geom_core::Predicate| {
-        let asked = left.iter().filter(|e| e.source.predicate == Some(name));
+        let asked = left.iter().filter(|e| e.source.predicate == name);
         asked.count()
     };
     let stands = count(super::StandsOnRead::Stands.erased());

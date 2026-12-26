@@ -136,7 +136,7 @@ fn escalated(
         margin,
         terminal_sliver,
         band: band(),
-        predicate: Some(predicate),
+        predicate: predicate,
     };
     SiteRefusal::Escalated(SiteMargin::fixture(reading, about))
 }

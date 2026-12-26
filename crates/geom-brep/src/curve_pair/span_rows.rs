@@ -806,7 +806,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.erased()))),
+            if refused.escalation().is_ok_and(|d| d.predicate == geom::CarrierRead::Gap.erased())),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -1281,7 +1281,7 @@ fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String 
         Err(super::RootUnplaced::Band(gap)) => {
             format!(
                 "refused: {}",
-                gap.diag().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                gap.diag().predicate
             )
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
@@ -1296,7 +1296,7 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
         Ok(Place::End(end)) => format!("End({end:?})"),
         Err(diag) => format!(
             "refused: {}",
-            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            diag.predicate
         ),
     }
 }
@@ -1492,7 +1492,7 @@ fn root_read<T: geom_core::Decide>(
         Err(super::RootUnplaced::Band(gap)) => {
             format!(
                 "refused: {}",
-                gap.diag().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                gap.diag().predicate
             )
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
@@ -2675,7 +2675,7 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
     let off = |t: f64| Point3::new(2.001 * t.cos(), 2.001 * t.sin(), 1.0);
     for d in [1e-11, -1e-11] {
         let why = nearest(&c, (t0, t1), off(t0 + d)).unwrap_err();
-        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.erased()));
+        assert_eq!(why.predicate, super::SpanRead::EndStraddle.erased());
         let ErrorTextReading::Enclosure { hi, .. } = why.margin.diagnostic_f64_for_error_text()
         else {
             panic!("a straddle's margin is an enclosure: {why:?}");

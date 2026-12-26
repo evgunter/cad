@@ -439,7 +439,7 @@ mod tests {
         );
         let (half, row, verdict) = read(2.0, mid);
         assert_eq!((half, row), ("tube", tube), "a tube in the band");
-        assert_eq!(verdict.expect_err("undecided").predicate, Some(tube));
+        assert_eq!(verdict.expect_err("undecided").predicate, tube);
         assert_eq!(
             read(0.5, 0.5),
             ("ring", RingConvention::Ring.erased(), Ok(Sign::Zero)),
@@ -458,7 +458,7 @@ mod tests {
         );
         assert_eq!(
             verdict.expect_err("undecided").predicate,
-            Some(RingConvention::Ring.erased())
+            RingConvention::Ring.erased()
         );
         let (half, _, verdict) = read(2.0, f64::NAN);
         assert_eq!(half, "tube", "NaN");
@@ -665,7 +665,7 @@ mod tests {
             let Err(NotARingTorus::NotARing(not)) = RingTorus::given(major, minor, b) else {
                 panic!("{what} refuses at a half");
             };
-            assert_eq!(not.escalation(b).predicate, Some(row), "{what}");
+            assert_eq!(not.escalation(b).predicate, row, "{what}");
         }
         assert!(matches!(
             RingTorus::given(f64::INFINITY, 0.5, b),

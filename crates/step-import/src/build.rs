@@ -588,7 +588,7 @@ fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
 /// whether they touch there is what is undecided, either answer is one, and
 /// it is the build's own question.
 fn unshared(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
-    if source.predicate == Some(geom_brep::SectionCircleRead::FlareTouch.erased()) {
+    if source.predicate == geom_brep::SectionCircleRead::FlareTouch.erased() {
         return escalated(file, id, source);
     }
     escalated_at(

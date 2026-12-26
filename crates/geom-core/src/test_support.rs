@@ -145,7 +145,7 @@ pub fn escalated(
     (lo, hi): (f64, f64),
 ) -> bool {
     let m = upper(cause.margin);
-    cause.predicate == Some(predicate.predicate()) && m > lo && m <= hi
+    cause.predicate == predicate.predicate() && m > lo && m <= hi
 }
 
 /// The lower end of a reporting margin: the point margin, or the

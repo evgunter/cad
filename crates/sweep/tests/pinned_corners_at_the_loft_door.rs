@@ -258,7 +258,7 @@ fn a_corner_in_band_escalates_naming_it() {
         ) => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::CornerPinned.erased())
+                sweep::LoftRead::CornerPinned.erased()
             );
             let msg = e.render(geom_brep::recourse::Reading::Build);
             assert!(
@@ -625,7 +625,7 @@ fn a_step_in_band_escalates_on_the_base_normal() {
     );
     match loft_body::<f64>(&vec![square(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol) {
         Err(LoftError::StackingEscalated { slab: 0, source }) => {
-            assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.erased()));
+            assert_eq!(source.predicate, sweep::LoftRead::Stacking.erased());
         }
         other => panic!("expected StackingEscalated on slab 0, got {other:?}"),
     }

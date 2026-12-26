@@ -351,7 +351,7 @@ fn on_the_edge_row(ask: impl FnOnce() -> bool) -> EndRead {
     let open = log.escalations.iter().map(|e| e.source);
     (
         clear,
-        open.filter(|e| e.predicate == Some(edge)).collect(),
+        open.filter(|e| e.predicate == edge).collect(),
         log.verdicts.iter().filter(|v| v.predicate == edge).count(),
     )
 }

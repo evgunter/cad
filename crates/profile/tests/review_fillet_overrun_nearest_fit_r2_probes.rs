@@ -50,7 +50,7 @@ fn anchor_fit_satisfied(res: &Result<ProfileLoop<f64>, PathError<f64>>, what: &s
 
 /// Whether `e` is the leg fit escalating in band.
 fn fit_in_band(e: &PathError<f64>) -> bool {
-    matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletLegFit.erased()))
+    matches!(e, PathError::Escalated { source, .. } if source.predicate == profile::Gate::FilletLegFit.erased())
 }
 
 // ------------------------------------------------------------ fixtures

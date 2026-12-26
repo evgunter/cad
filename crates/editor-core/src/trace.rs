@@ -630,7 +630,7 @@ fn about_the_meeting(fault: &TraceFault) -> bool {
         // The circle's own frame is read in the band before it is read
         // against anything.
         TraceFault::Escalated(diag) => {
-            diag.predicate != Some(topo::boolean::trace::TraceRead::CircleFrame.erased())
+            diag.predicate != topo::boolean::trace::TraceRead::CircleFrame.erased()
         }
         TraceFault::Unsupported { .. }
         | TraceFault::Unbounded { .. }

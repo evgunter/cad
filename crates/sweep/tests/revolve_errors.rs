@@ -59,7 +59,7 @@ fn sliver_radius_is_typed() {
         RevolveError::SliverRadius { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(geom::RadiusMint::RevolveVertex.erased())
+                geom::RadiusMint::RevolveVertex.erased()
             );
             assert_eq!(
                 source.band,

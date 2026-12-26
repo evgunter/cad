@@ -2435,7 +2435,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some(read),
+                    predicate: read,
                     ..
                 },
                 ..
@@ -2638,7 +2638,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
+                && e.diag().predicate == geom_brep::WedgeRead::SecondOrder.erased()
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2650,7 +2650,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some(read),
+                        predicate: read,
                         ..
                     },
                     ..

@@ -540,7 +540,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
+                Passes::Inside(_, Err(diag)) if diag.predicate == geom::CarrierRead::Straddle.erased()
             ),
             "an arc through the vertex"
         );
@@ -671,7 +671,7 @@ mod straddle_rows {
         let open = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         });
         let (met, unplaced) = (|| Ok(super::Gap::ON_CARRIER), || open.clone());
@@ -855,7 +855,7 @@ mod nearest_rows {
         let gap = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5.0 * ZERO),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let faces = [FaceKey::default(); 2];

@@ -1494,7 +1494,7 @@ impl SsiError {
     #[must_use]
     pub fn tangency(&self) -> Option<geom_core::Predicate> {
         let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
-            BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
+            BandVerdict::Undecided(cause) => cause.predicate,
             BandVerdict::Refused(_) => row,
         };
         match self {
@@ -5281,7 +5281,7 @@ mod ending_tests {
         let cause = Indeterminate {
             margin: MarginDiag::INVALID,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let decision = super::SsiDecision::Trace(TraceDecision::BoundarySection);
@@ -5308,7 +5308,7 @@ mod ending_tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }

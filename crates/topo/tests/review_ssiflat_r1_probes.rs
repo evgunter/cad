@@ -34,7 +34,7 @@ fn the_four_margin_shapes_render_pairwise_distinguishably() {
             cause: Indeterminate {
                 margin,
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         }

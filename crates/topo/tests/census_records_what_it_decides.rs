@@ -1023,7 +1023,7 @@ fn escalated(findings: &[ValidationError], predicate: geom_core::Predicate) -> u
         .filter(|e| {
             matches!(
                 e,
-                ValidationError::CensusEscalated { cause, .. } if cause.predicate == Some(predicate)
+                ValidationError::CensusEscalated { cause, .. } if cause.predicate == predicate
             )
         })
         .count()

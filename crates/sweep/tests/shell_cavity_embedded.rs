@@ -294,7 +294,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
                 && matches!(
                     &*error,
                     topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
+                        if source.predicate == topo::OffsetDeriveRead::CornerOnSurface.erased()
                 ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {:?}",

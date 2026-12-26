@@ -559,8 +559,7 @@ fn a_carrier_two_epsilon_off_the_wall_between_samples_escalates_at_limb_two() {
                 assert_eq!(
                     escalated,
                     [cause
-                        .predicate
-                        .expect("limb 2's escalation names its predicate")],
+                        .predicate],
                     "{name}: the escalation log holds limb 2's decision alone"
                 );
             }

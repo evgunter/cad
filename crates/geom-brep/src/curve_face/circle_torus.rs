@@ -1291,7 +1291,7 @@ mod tests {
                 ) && got.as_ref().err().is_none_or(|refused| matches!(
                         refused,
                         DoorRefusal::Escalated(diag)
-                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
+                            if diag.predicate == crate::EdgeFacePose::ContourResidual.erased()
                 )),
                 "tilt {tilt}: the in-band bump is not two crossings, got {got:?}"
             );
@@ -1518,7 +1518,7 @@ mod tests {
                 && got.as_ref().err().is_none_or(|refused| matches!(
                         refused,
                         DoorRefusal::Escalated(diag)
-                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
+                            if diag.predicate == crate::EdgeFacePose::ContourResidual.erased()
                 )),
             "the charged bump is inside the band: {got:?}"
         );

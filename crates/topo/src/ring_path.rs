@@ -4174,11 +4174,11 @@ mod tests {
         let diag = || Indeterminate {
             margin: geom_core::MarginDiag::value(0.5 * band().escalate()),
             band: band(),
-            predicate: Some(RingPathRead::SplinePiece.erased()),
+            predicate: RingPathRead::SplinePiece.erased(),
             terminal_sliver: false,
         };
         assert!(
-            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplinePiece.erased())),
+            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == RingPathRead::SplinePiece.erased()),
             "an escalation of the reader escalates"
         );
         for (fault, what) in [

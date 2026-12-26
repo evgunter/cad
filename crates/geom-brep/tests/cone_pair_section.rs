@@ -1709,7 +1709,7 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.erased()) =>
+                    && d.predicate == geom_brep::RulingRead::CutStraddle.erased() =>
             {
                 continue;
             }
@@ -2253,7 +2253,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                    Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2293,7 +2293,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                        Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );

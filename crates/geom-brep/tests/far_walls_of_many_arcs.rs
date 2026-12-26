@@ -382,7 +382,7 @@ fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
                     matches!(
                         &got,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some(*predicate)
+                            if cause.predicate == *predicate
                     ),
                     "{what} at {scalar}, pinned to escalate {predicate} by {row}: {got:?}"
                 ),

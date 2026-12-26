@@ -1176,7 +1176,7 @@ fn mint_rejection(
     record_escalation(Indeterminate {
         margin: margin.rejected_by(sign, passes),
         band,
-        predicate: Some(name),
+        predicate: name,
         terminal_sliver: false,
     })
 }
@@ -1232,7 +1232,7 @@ pub fn straddle<N: Names>(
     let source = record_escalation(Indeterminate {
         margin,
         band,
-        predicate: Some(key),
+        predicate: key,
         terminal_sliver: false,
     });
     name.escalation(source, Mint(()))
@@ -2244,7 +2244,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
             escalation: record_escalation(Indeterminate {
-                predicate: Some(name),
+                predicate: name,
                 ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
@@ -3470,7 +3470,7 @@ pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<
         return Err(record_escalation(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(name.predicate()),
+            predicate: name.predicate(),
             terminal_sliver: false,
         }));
     }
@@ -3518,7 +3518,7 @@ impl Escalation {
     /// funnel and exists only because the field is an `Option`.
     #[must_use]
     pub fn predicate(&self) -> Predicate {
-        self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
+        self.source.predicate
     }
 }
 
@@ -5909,7 +5909,7 @@ mod tests {
         assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
         assert_eq!(
             log.escalations[0].source.predicate,
-            Some(StatsAsked::VlogE.erased())
+            StatsAsked::VlogE.erased()
         );
         assert_eq!(open_frames(), 0);
     }
@@ -6749,7 +6749,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
+            assert_eq!(got.predicate, StatsAsked::LaneStraddle.erased());
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(

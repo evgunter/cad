@@ -219,7 +219,7 @@ fn display_messages_and_error_objects() {
         .sign_within(b)
         .unwrap_err()
         .named(Asked::SideOfPlane.erased());
-    assert_eq!(named.predicate, Some(Asked::SideOfPlane.erased()));
+    assert_eq!(named.predicate, Asked::SideOfPlane.erased());
     assert_eq!(named.to_string(), msg);
     assert!(format!("{named:?}").contains(Asked::SideOfPlane.key()));
     // The invalid-margin message is the poison one.
@@ -348,12 +348,12 @@ fn named_predicates_and_question_mark_propagation() {
     assert_eq!(side_of_plane(-0.25f64, lin), Ok(Sign::Negative));
     assert_eq!(side_of_plane(3e-10f64, lin), Ok(Sign::Zero));
     let e = side_of_plane(4e-9f64, lin).unwrap_err();
-    assert_eq!(e.predicate, Some(Asked::SideOfPlane.erased()));
+    assert_eq!(e.predicate, Asked::SideOfPlane.erased());
 
     // transversality.
     assert_eq!(is_transversal(0.7f64, ang), Ok(true));
     let e = is_transversal(3.0e-8f64, ang).unwrap_err();
-    assert_eq!(e.predicate, Some(Asked::Transversality.erased()));
+    assert_eq!(e.predicate, Asked::Transversality.erased());
 
     // endpoint coincidence.
     assert_eq!(endpoints_coincide(5e-10f64, lin), Ok(true));
@@ -375,7 +375,7 @@ fn named_predicates_and_question_mark_propagation() {
     // The escalation path: second endpoint in the band; `?` propagates
     // the leaf's name.
     let e = split_edge_by_plane(-1.0f64, 5e-9, lin).unwrap_err();
-    assert_eq!(e.predicate, Some(Asked::SideOfPlane.erased()));
+    assert_eq!(e.predicate, Asked::SideOfPlane.erased());
     assert_eq!(e.margin, MarginDiag::value(5e-9));
 }
 
@@ -477,7 +477,7 @@ fn orientation_composition_early_exit_and_collect_all() {
     );
     // A sliver above the base edge: in-band margin, early exit names the leaf.
     let e = locate_in_triangle([0.5, 4.0e-9], tri, b).unwrap_err();
-    assert_eq!(e.predicate, Some(Asked::Orient2d.erased()));
+    assert_eq!(e.predicate, Asked::Orient2d.erased());
 
     // Segments: clean cross, clean miss, marginal (near-collinear).
     let cross = segments_intersect_collect(([0.0, 0.0], [1.0, 1.0]), ([0.0, 1.0], [1.0, 0.0]), b);
@@ -494,7 +494,7 @@ fn orientation_composition_early_exit_and_collect_all() {
     .unwrap_err();
     assert_eq!(marginal.len(), 4);
     for e in &marginal {
-        assert_eq!(e.predicate, Some(Asked::Orient2d.erased()));
+        assert_eq!(e.predicate, Asked::Orient2d.erased());
         assert!(
             matches!(e.margin.diagnostic_f64_for_error_text(), ErrorTextReading::Value(v) if v.abs() == 2e-9)
         );
@@ -534,7 +534,7 @@ fn sliver_band_user_experience() {
     // both thresholds (move the boss >= escalate away, or make it
     // coincident within zero).
     let e = classify_gap(5e-9, b).unwrap_err();
-    assert_eq!(e.predicate, Some(Asked::FaceGapClassification.erased()));
+    assert_eq!(e.predicate, Asked::FaceGapClassification.erased());
     assert_eq!(e.band.zero(), 1e-9);
     assert_eq!(e.band.escalate(), 1e-8);
     let msg = e.to_string();

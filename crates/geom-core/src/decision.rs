@@ -429,7 +429,7 @@ mod tests {
             .expect_err("a margin between the band's edges is undecided");
         assert_eq!(escalation.decision(), Row::Order);
         let erased = escalation.erased();
-        assert_eq!(erased.predicate, Some(Row::Order.erased()));
+        assert_eq!(erased.predicate, Row::Order.erased());
         assert_eq!(
             k_stats::decide(Row::Order, Margin::of(1.0), band),
             Ok(Sign::Positive)

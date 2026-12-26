@@ -224,7 +224,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CapTransverse.erased())
+                sweep::blend::BlendDecision::CapTransverse.erased()
             );
         }
         other => panic!("the in-band row must escalate, got {other:?}"),

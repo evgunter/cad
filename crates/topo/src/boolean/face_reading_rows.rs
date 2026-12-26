@@ -110,7 +110,7 @@ fn in_band_why() -> CrossWhy {
         diag: geom_brep::curve_face::PoseMargin::fixture(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band().zero() + band().escalate()) / 2.0),
             band: band(),
-            predicate: Some(geom_brep::EdgeFacePose::Disc.erased()),
+            predicate: geom_brep::EdgeFacePose::Disc.erased(),
             terminal_sliver: false,
         }),
     })

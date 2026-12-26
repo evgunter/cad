@@ -607,7 +607,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
         );
         assert!(
             matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                    if cause.predicate == Some(PcurveJointRead::PoleGap.erased())),
+                    if cause.predicate == PcurveJointRead::PoleGap.erased()),
             "gap {turns}τ {side:+}·0.8ε/lever: the nearer branch is in band: {out:?}"
         );
     }
@@ -663,7 +663,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     );
     assert!(
         matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                if cause.predicate == Some(geom_core::test_support::StandIn::Reading.erased())),
+                if cause.predicate == geom_core::test_support::StandIn::Reading.erased()),
         "the marks' own escalation: {out:?}"
     );
 }

@@ -959,7 +959,7 @@ fn a_loop_round_a_ridges_top_declines() {
         matches!(
             &got,
             Err(SectionError::Escalated(cause))
-                if cause.predicate == Some(MarchRead::StepProgress.erased())
+                if cause.predicate == MarchRead::StepProgress.erased()
         ),
         "the sphere cutting the ridge's top reads {got:?}"
     );

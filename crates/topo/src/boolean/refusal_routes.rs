@@ -2995,7 +2995,7 @@ pub(in crate::boolean) mod tests {
         Indeterminate {
             margin,
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -4028,7 +4028,7 @@ pub(in crate::boolean) mod tests {
                 let diag = Indeterminate {
                     margin,
                     band: band(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 };
                 let text = format!(
@@ -4150,7 +4150,7 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("an in-band point off the wall escalates: {refusal:?}");
         };
-        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.erased()));
+        assert_eq!(diag.predicate, ContainRead::CurvedCarrier.erased());
         assert_eq!(
             decision,
             Some(crate::boolean::ContainDecision::Carrier),
@@ -4196,7 +4196,7 @@ pub(in crate::boolean) mod tests {
         )];
         for (predicate, subject, carrier) in rows {
             let diag = Indeterminate {
-                predicate: Some(predicate),
+                predicate: predicate,
                 ..diag_of(MarginDiag::value((b.zero() + b.escalate()) / 2.0))
             };
             let join = || crate::JoinError::Section {
@@ -4352,7 +4352,7 @@ pub(in crate::boolean) mod tests {
             panic!("{predicate}: the gate refuses the poisoned datum: {err:?}");
         };
         assert_eq!(datum, want, "{predicate}: the datum read");
-        assert_eq!(diag.predicate, Some(predicate), "{diag:?}");
+        assert_eq!(diag.predicate, predicate, "{diag:?}");
         assert!(
             pair.iter().all(|&(operand, _)| operand == Operand::A),
             "{predicate}: both neighbours are the operand's: {pair:?}"

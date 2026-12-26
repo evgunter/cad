@@ -238,7 +238,7 @@ fn an_in_band_carrier_disagreement_escalates_naming_the_row() {
         Err(ChartRegionError::Escalated(diag)) => {
             assert_eq!(
                 diag.predicate,
-                Some(topo::ChartRegionRead::CarrierTilt.erased()),
+                topo::ChartRegionRead::CarrierTilt.erased(),
                 "the escalation names the row that could not decide: {diag:?}"
             );
         }
@@ -487,7 +487,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Err(ChartRegionError::Escalated(diag)) => {
             format!(
                 "Escalated({})",
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                diag.predicate
             )
         }
         // By VARIANT only: a refusal that names a face names A's in one

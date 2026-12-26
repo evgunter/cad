@@ -76,7 +76,7 @@ fn esc<T>(r: &Result<T, SectionError>) -> String {
     match r {
         Err(SectionError::Escalated(d)) => format!(
             "ESC:{}",
-            d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            d.predicate
         ),
         Err(e) => format!(
             "ERR:{}",
@@ -396,7 +396,7 @@ fn one_sum_differential() {
                     geom_brep::TangentLocusError::Escalated(d) => {
                         format!(
                             "ESC:{}",
-                            d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                            d.predicate
                         )
                     }
                     other => head_of(format!("{other:?}")),

@@ -549,7 +549,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
             let same = |e: &geom_core::k_stats::Escalation| {
-                e.source.predicate == Some(super::MeetRead::Same.erased())
+                e.source.predicate == super::MeetRead::Same.erased()
             };
             let log = bracket.finish().escalations;
             (found.held.len(), log.iter().filter(|e| same(e)).count())

@@ -1238,9 +1238,9 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
                     .map(|u| u.why)
                 {
                     Some(BoundaryRefusal::Met(MeetKind::Escalated(diag))) => {
-                        if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                        if diag.predicate == geom_brep::MeetRead::Stretch.erased() {
                             geom_brep::MeetRead::Stretch.key()
-                        } else if diag.predicate == Some(geom_brep::MeetRead::PairGap.erased()) {
+                        } else if diag.predicate == geom_brep::MeetRead::PairGap.erased() {
                             geom_brep::MeetRead::PairGap.key()
                         } else {
                             "another predicate"

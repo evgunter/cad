@@ -809,7 +809,7 @@ impl<T: geom_core::Real> ReadFault<T> {
             }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(predicate),
+                predicate: predicate,
                 terminal_sliver: false,
             },
         }
@@ -1402,7 +1402,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideUnraisedRead::Unwitnessed.erased()),
+                predicate: BoundSideUnraisedRead::Unwitnessed.erased(),
                 terminal_sliver: false,
             }));
         };

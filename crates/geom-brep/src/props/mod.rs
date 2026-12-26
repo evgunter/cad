@@ -1511,7 +1511,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.erased()),
+                predicate: FaceRead::Extent.erased(),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,
@@ -1542,7 +1542,7 @@ mod tests {
                 cause: Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(RimRead::Fit.erased()),
+                    predicate: RimRead::Fit.erased(),
                     terminal_sliver: false,
                 },
                 check,
@@ -1601,7 +1601,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(FaceRead::Extent.erased()),
+                predicate: FaceRead::Extent.erased(),
                 terminal_sliver: false,
             },
             check: PropsCheck::Extent,

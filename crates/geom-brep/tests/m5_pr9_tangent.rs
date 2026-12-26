@@ -276,7 +276,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
     assert_eq!(
         cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased())
+        geom_brep::WedgeRead::SecondOrder.erased()
     );
 }
 

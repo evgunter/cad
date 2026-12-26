@@ -2699,7 +2699,7 @@ mod tests {
             "the first face's side, named: {unread:?}"
         );
         let diag = unread.escalation_as(band).expect("an escalation");
-        assert_eq!(diag.predicate, Some(LinkRead::Plane.erased()));
+        assert_eq!(diag.predicate, LinkRead::Plane.erased());
         let margin = diag
             .margin
             .diagnostic_f64_for_error_text()
@@ -2892,7 +2892,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == geom_brep::EntersRead::Enters.erased()
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -2947,7 +2947,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == BoundSideRead::ChordSide.erased()
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3004,7 +3004,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == BoundSideRead::ChordSide.erased()
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3334,7 +3334,7 @@ mod tests {
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
             );
         };
-        assert_eq!(diag.predicate, Some(ReclassifyRead::BisectorSide.erased()));
+        assert_eq!(diag.predicate, ReclassifyRead::BisectorSide.erased());
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(geom_core::Sign::Zero),
@@ -3659,7 +3659,7 @@ mod tests {
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
-                assert_eq!(diag.predicate, Some(LinkRead::Wedge.erased()), "{label}");
+                assert_eq!(diag.predicate, LinkRead::Wedge.erased(), "{label}");
                 assert_eq!(
                     diag.margin.diagnostic_f64_for_error_text().value(),
                     Some(arm),
@@ -3668,7 +3668,7 @@ mod tests {
                 assert!(
                     log.escalations
                         .iter()
-                        .any(|e| e.source.predicate == Some(LinkRead::Wedge.erased())),
+                        .any(|e| e.source.predicate == LinkRead::Wedge.erased()),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);

@@ -1354,7 +1354,7 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(profile::Gate::PathCarrierMeet.erased())
+        profile::Gate::PathCarrierMeet.erased()
     );
 
     // path_corner_reach_arc: the ray y = 0 meets the circle about
@@ -1384,7 +1384,7 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(profile::Gate::PathCornerReachArc.erased())
+        profile::Gate::PathCornerReachArc.erased()
     );
 }
 
@@ -1512,7 +1512,7 @@ fn the_angular_advance_gate_escalates_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(profile::Gate::PathCornerAdvanceArc.erased()),
+        profile::Gate::PathCornerAdvanceArc.erased(),
         "the escalation must come from the angular advance gate"
     );
 }

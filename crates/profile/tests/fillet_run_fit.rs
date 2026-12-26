@@ -34,8 +34,7 @@ fn validated(c: &ClosedLoop<f64>, what: &str) -> ValidatedProfile<f64> {
 fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> geom_core::Predicate {
     match r.map_err(|e| e.refusal().clone()) {
         Err(PathError::Escalated { source, .. }) => source
-            .predicate
-            .unwrap_or_else(|| panic!("{what}: the escalation names its predicate")),
+            .predicate,
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }

@@ -1823,7 +1823,7 @@ fn unread_throughout<T: Decide>(
         (!decided).then_some(touches)
     };
     let straddles = |cause: &Indeterminate| {
-        cause.predicate == Some(ContactRead::Touch.erased())
+        cause.predicate == ContactRead::Touch.erased()
             && cause.margin.kind() == geom_core::MarginKind::Enclosure
             && !geom_core::ladder::in_band(cause)
     };
@@ -4832,7 +4832,7 @@ mod tests {
                 };
                 assert_eq!(
                     cause.predicate,
-                    Some(ContactRead::RowOrder.erased()),
+                    ContactRead::RowOrder.erased(),
                     "{odd}"
                 );
                 assert!(log.verdicts.is_empty(), "{odd}: {log:?}");
@@ -5065,7 +5065,7 @@ mod tests {
             let cause = got.expect_err("no arm decides the crossing");
             assert_eq!(
                 cause.predicate,
-                Some(ContactRead::Crossing.erased()),
+                ContactRead::Crossing.erased(),
                 "{at}"
             );
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
@@ -5643,7 +5643,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+            assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -7501,7 +7501,7 @@ mod tests {
                 let got = match read {
                     Regular::Decided => Some(true),
                     Regular::Undecided(cause) => {
-                        assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+                        assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
                         cause.margin.rejected_sign().map(|_| false)
                     }
                     Regular::ByConstruction => unreachable!("it was asked"),
@@ -7987,7 +7987,7 @@ mod tests {
         let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
         let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
         assert!(
-            matches!(&got, Err(cause) if cause.predicate == Some(ContactRead::RowOrder.erased())),
+            matches!(&got, Err(cause) if cause.predicate == ContactRead::RowOrder.erased()),
             "{got:?}"
         );
     }

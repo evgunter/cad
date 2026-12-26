@@ -1236,7 +1236,7 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
                 ..
             },
             ..
-        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.erased())
+        }) if cause.predicate == geom_brep::WedgeRead::ArmWedge.erased()
     )
 }
 

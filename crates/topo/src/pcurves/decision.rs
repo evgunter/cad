@@ -2771,7 +2771,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased()
             ),
             other => panic!("a straddle of the mark, got {other:?}"),
         }
@@ -2782,7 +2782,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurn.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurn.erased()
             ),
             other => panic!("a Zero no bound from above stands behind, got {other:?}"),
         }

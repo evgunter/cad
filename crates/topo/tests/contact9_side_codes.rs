@@ -508,7 +508,7 @@ where
             if matches!(
                 merge.error(),
                 topo::MergeCoplanarError::Escalated { diag, .. }
-                    if diag.predicate == Some(geom_brep::PlaneEqRead::Parallel.erased())
+                    if diag.predicate == geom_brep::PlaneEqRead::Parallel.erased()
             ) =>
         {
             return None;
@@ -799,7 +799,7 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
+            )) if diag.predicate == topo::FanRead::Parallel.erased()
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(

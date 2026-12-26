@@ -143,7 +143,7 @@ fn meridian_escalation(got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRef
     matches!(
         got,
         Err(DoorRefusal::Escalated(diag))
-            if diag.predicate == Some(EdgeFacePose::Meridian.erased())
+            if diag.predicate == EdgeFacePose::Meridian.erased()
     )
 }
 

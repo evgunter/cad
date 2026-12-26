@@ -377,7 +377,7 @@ fn a_run_in_no_one_place_refuses_by_its_length() {
                             panic!("± {w}: {refusal:?}")
                         };
                         let own = EdgePairPose::Overlap.erased();
-                        assert!(!run && open.predicate == Some(own), "± {w}: {open:?}");
+                        assert!(!run && open.predicate == own, "± {w}: {open:?}");
                         assert!(refusal.shared.is_some(), "one curve all the same");
                         assert!(log.1.contains(&Some(MeetRead::Meets.erased())), "{log:?}");
                     }
@@ -540,7 +540,7 @@ fn a_run_on_the_next_copy_is_not_read_as_none() {
             else {
                 panic!("{met:?}")
             };
-            assert_eq!(open.predicate, Some(EdgePairPose::Overlap.erased()));
+            assert_eq!(open.predicate, EdgePairPose::Overlap.erased());
         }
     });
 }

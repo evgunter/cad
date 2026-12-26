@@ -10,7 +10,7 @@ pub fn in_band_on<T>(
     predicate: geom_core::Predicate,
 ) -> Option<String> {
     let (_, diag) = got.as_ref().err()?.escalated()?;
-    if diag.predicate != Some(predicate) {
+    if diag.predicate != predicate {
         return None;
     }
     match diag.margin.diagnostic_f64_for_error_text() {

@@ -4407,7 +4407,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
+                predicate: SectionLimbRead::TubeOneArc.erased(),
                 terminal_sliver: false,
             }),
         };

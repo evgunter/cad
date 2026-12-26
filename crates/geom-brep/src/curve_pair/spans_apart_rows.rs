@@ -49,7 +49,7 @@ fn read<T: StoresFoot>(
     let shape = |m: Meetings<T>| (m.points.len(), m.shared.is_some());
     let got = meet(&Span::new(a.0, a.1), &Span::new(b.0, b.1), band());
     let got = got.map(shape).map_err(|r| match r.fault {
-        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or_default(),
+        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate,
         other => panic!("{order}: {other:?}"),
     });
     (order.to_owned(), got)
@@ -947,7 +947,7 @@ fn a_window_that_does_not_hold_leaves_what_was_open() {
     assert!(
         left.escalations
             .iter()
-            .any(|e| e.source.predicate == Some(open)),
+            .any(|e| e.source.predicate == open),
         "nothing on the record says why"
     );
 }

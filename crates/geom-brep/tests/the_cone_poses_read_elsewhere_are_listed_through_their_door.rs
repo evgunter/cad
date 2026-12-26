@@ -750,7 +750,7 @@ fn the_planes_rounding_is_charged_at_the_apexs_gap() {
     let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.erased())),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == geom_brep::ConeDecision::ParallelApexGap.erased()),
         "the gap escalates across the charge, got {got:?}"
     );
 }
@@ -785,7 +785,7 @@ fn a_gap_four_ulps_inside_the_zero_band_escalates_whatever_the_charges_formula()
     let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelApexGap.erased())),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == geom_brep::ConeDecision::ParallelApexGap.erased()),
         "the gap escalates across its rounding, got {got:?}"
     );
 }
@@ -823,7 +823,7 @@ fn the_planes_rounding_is_charged_at_its_conic_type() {
     );
     let got = parallel_pair(b, a, region);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some(geom_brep::ConeDecision::ParallelConicType.erased())),
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == geom_brep::ConeDecision::ParallelConicType.erased()),
         "the conic type escalates across the charge, got {got:?}"
     );
 }

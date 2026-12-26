@@ -158,7 +158,7 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                geom_brep::WedgeRead::SecondOrder.erased(),
                 "the escalation at {edge:?} is not the dihedral classifier's own"
             );
             assert_eq!(
@@ -314,7 +314,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                 finding: topo::pcurves::PcurveMintError::Certify {
                     error: geom_brep::PcurveCertifyError::Escalated {
                         cause: geom_core::Indeterminate {
-                            predicate: Some(read),
+                            predicate: read,
                             ..
                         },
                         ..
@@ -461,6 +461,6 @@ fn envelope_escalation(finding: &topo::ValidationError) -> bool {
                 },
                 ..
             },
-        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.erased())
+        } if cause.predicate == geom_brep::EnvelopeRead::Envelope.erased()
     )
 }

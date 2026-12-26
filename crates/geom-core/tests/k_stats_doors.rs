@@ -134,7 +134,7 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
         }]
     );
     assert_eq!(recorded.escalations, [Escalation { source }]);
-    assert_eq!(source.predicate, Some(Asked::OneSided.erased()));
+    assert_eq!(source.predicate, Asked::OneSided.erased());
 }
 
 /// The sign that `answers` gives of `margin`, and how many escalations it
@@ -450,7 +450,7 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
     );
     assert_eq!(
         held.undecided().unwrap().predicate,
-        Some(Asked::DoorA.erased())
+        Asked::DoorA.erased()
     );
     // A point is no sliver, and no box narrows it.
     let mut point = Wanting::default();
@@ -698,7 +698,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(1.0), Some(Sign::Positive)),
         "decided positive"
     );
-    assert_eq!(unsigned.predicate, Some(Asked::GateF.erased()));
+    assert_eq!(unsigned.predicate, Asked::GateF.erased());
 
     assert_eq!(
         (
@@ -708,7 +708,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(-1.0), Some(Sign::Negative)),
         "decided negative"
     );
-    assert_eq!(rejected.predicate, Some(Asked::GateB.erased()));
+    assert_eq!(rejected.predicate, Asked::GateB.erased());
     assert_eq!(
         (
             zeroed.margin.diagnostic_f64_for_error_text(),
@@ -717,7 +717,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(0.0), Some(Sign::Zero)),
         "decided zero"
     );
-    assert_eq!(zeroed.predicate, Some(Asked::GateD.erased()));
+    assert_eq!(zeroed.predicate, Asked::GateD.erased());
     assert_eq!(
         recorded.verdicts,
         [
@@ -882,7 +882,7 @@ fn a_decided_signs_word_rides_the_payload_once() {
         let reported = Indeterminate {
             margin,
             band: b,
-            predicate: Some(Asked::ReportedBound.erased()),
+            predicate: Asked::ReportedBound.erased(),
             terminal_sliver: false,
         };
         let payload = reported.payload().to_string();
@@ -980,7 +980,7 @@ fn the_measurement_gate_records_only_its_escalation() {
     let poisoned = gate_measured(Asked::Measured, f64::NAN, b).unwrap_err();
     let recorded = bracket.finish();
     assert_eq!(poisoned.margin, MarginDiag::INVALID);
-    assert_eq!(poisoned.predicate, Some(Asked::Measured.erased()));
+    assert_eq!(poisoned.predicate, Asked::Measured.erased());
     assert!(
         recorded.verdicts.is_empty(),
         "no comparand, no sign, no verdict: {:?}",
@@ -1000,13 +1000,13 @@ fn a_gate_outside_every_bracket_still_refuses() {
             .unwrap_err()
             .erased()
             .predicate,
-        Some(Asked::Unbracketed.erased())
+        Asked::Unbracketed.erased()
     );
     assert_eq!(
         gate_measured(Asked::Unbracketed, f64::NAN, b)
             .unwrap_err()
             .predicate,
-        Some(Asked::Unbracketed.erased())
+        Asked::Unbracketed.erased()
     );
 }
 
@@ -1137,7 +1137,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     let fixed = decide_across([Asked::Row, Asked::RowFloor], 6e-9, 2e-9, band)
         .unwrap_err()
         .erased();
-    assert_eq!(fixed.predicate, Some(Asked::Row.erased()));
+    assert_eq!(fixed.predicate, Asked::Row.erased());
     assert_eq!(
         fixed.margin.diagnostic_f64_for_error_text(),
         ErrorTextReading::Value(6e-9 - 2e-9),
@@ -1159,7 +1159,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
             .unwrap_err()
             .erased()
             .predicate,
-        Some(Asked::RowFloor.erased()),
+        Asked::RowFloor.erased(),
         "the far reading's own offer leaves the floor in band"
     );
 
@@ -1172,7 +1172,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
         )
     };
     let tie = scaled(0.0, 9.9, band).unwrap_err().erased();
-    assert_eq!(tie.predicate, Some(Asked::Row.erased()));
+    assert_eq!(tie.predicate, Asked::Row.erased());
     assert!(!tie.offers_tolerance(), "a reading that is its own swing");
     assert_eq!(tie.offered_band(), None);
     assert_eq!(
@@ -1189,7 +1189,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     }
 
     let sized = scaled(3e-9, 0.8, band).unwrap_err().erased();
-    assert_eq!(sized.predicate, Some(Asked::Row.erased()));
+    assert_eq!(sized.predicate, Asked::Row.erased());
     let smaller = sized.offered_band().unwrap();
     assert_eq!(
         smaller.zero(),
@@ -1246,7 +1246,7 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
         )
         .unwrap_err()
         .erased();
-        assert_eq!(refusal.predicate, Some(refused_on), "{datum:e}");
+        assert_eq!(refusal.predicate, refused_on, "{datum:e}");
         assert!(!refusal.offers_tolerance(), "{datum:e}: offered none");
         let eps = 0.99 * datum / (k + bands);
         let smaller = Band::new(eps, k * eps).unwrap();

@@ -127,7 +127,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
     let (what, margin) = (
-        cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+        cause.predicate,
         Some(cause.margin),
     );
     assert_eq!(what, geom_brep::SectionLimbRead::HullSup.erased());
@@ -264,7 +264,7 @@ fn the_interval_escalation_carries_an_enclosure() {
     };
     assert_eq!(
         cause.predicate,
-        Some(geom_brep::SectionLimbRead::HullSup.erased())
+        geom_brep::SectionLimbRead::HullSup.erased()
     );
     let ErrorTextReading::Enclosure { lo, hi } =
         MarginDiag::diagnostic_f64_for_error_text(cause.margin)

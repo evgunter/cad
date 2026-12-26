@@ -399,7 +399,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
+                .any(|e| e.source.predicate == StretchRead::Chord.erased()),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

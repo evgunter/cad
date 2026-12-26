@@ -430,7 +430,7 @@ fn in_band_refusal(
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                geom_brep::WedgeRead::SecondOrder.erased(),
                 "{what}: the escalation names the metered predicate"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {

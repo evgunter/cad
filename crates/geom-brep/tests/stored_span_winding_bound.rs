@@ -335,7 +335,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING.erased())),
+                if cause.predicate == RIM_WINDING.erased()),
             "{consumer}: {r:?}"
         );
     }
@@ -581,7 +581,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
+            if cause.predicate == MERIDIAN_WINDING.erased())
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -623,7 +623,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING.erased())),
+            if cause.predicate == RIM_WINDING.erased()),
         "mid-band rim: {r:?}"
     );
 }

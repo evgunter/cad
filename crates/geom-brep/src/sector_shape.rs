@@ -917,7 +917,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Straight.erased()));
+        assert_eq!(e.predicate, SectorRead::Straight.erased());
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1403,7 +1403,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Arm.erased()));
+        assert_eq!(e.predicate, SectorRead::Arm.erased());
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1434,7 +1434,7 @@ mod tests {
             let Err(SectorFault::Rung { diag, .. }) = got else {
                 panic!("{rung}: a gate refusal, not {got:?}");
             };
-            assert_eq!(diag.predicate, Some(rung), "{rung}: named by its rung");
+            assert_eq!(diag.predicate, rung, "{rung}: named by its rung");
             let logged: Vec<Indeterminate> =
                 recorded.escalations.iter().map(|e| e.source).collect();
             assert_eq!(

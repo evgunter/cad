@@ -1881,7 +1881,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(LadderAsked::T.erased()),
+            predicate: LadderAsked::T.erased(),
             terminal_sliver: false,
         };
         let standings = [

@@ -5056,7 +5056,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some(ChartRegionRead::Area.erased()),
+            predicate: ChartRegionRead::Area.erased(),
             terminal_sliver: false,
         };
         match kind {
@@ -5189,7 +5189,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: band(),
-            predicate: Some(geom_brep::ChartIncidence::Plane.erased()),
+            predicate: geom_brep::ChartIncidence::Plane.erased(),
             terminal_sliver: false,
         };
         let trim = |read| ChartRegionError::TrimOffFace {
@@ -5254,7 +5254,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(ChartRegionRead::CylinderAxisSense.erased()),
+            predicate: ChartRegionRead::CylinderAxisSense.erased(),
             terminal_sliver: false,
         };
         let poisoned = ChartRegionError::Escalated(diag(geom_core::MarginDiag::INVALID));
@@ -5463,7 +5463,7 @@ mod tests {
         let Err(ChartRegionError::Escalated(diag)) = got else {
             panic!("{what}: a gate's rejection escalates, got {got:?}")
         };
-        assert_eq!(diag.predicate, Some(predicate), "{what}");
+        assert_eq!(diag.predicate, predicate, "{what}");
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(sign),

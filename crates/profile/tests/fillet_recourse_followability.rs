@@ -149,8 +149,7 @@ fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
 fn escalating_predicate(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err.refusal() {
         PathError::Escalated { source, .. } => source
-            .predicate
-            .unwrap_or_else(|| panic!("{what}: the escalation must name its predicate")),
+            .predicate,
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }
@@ -327,7 +326,7 @@ fn every_fillet_gate_has_its_own_sentence_and_never_the_shared_one() {
             source: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-5.0 * tol().eps()),
                 band: geom_core::Band::linear(tol()).expect("the run's band forms"),
-                predicate: Some(gate.erased()),
+                predicate: gate.erased(),
                 terminal_sliver: false,
             },
         };

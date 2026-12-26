@@ -268,7 +268,7 @@ fn a_pose_in_the_band_escalates() {
             b,
         ) {
             Err(SectionError::Escalated(diag)) => {
-                assert_eq!(diag.predicate, Some(want), "{label}");
+                assert_eq!(diag.predicate, want, "{label}");
             }
             other => panic!("{label}: expected an escalation, got {other:?}"),
         }
@@ -293,7 +293,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
         unminted(small)
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some(geom::RadiusMint::Convention.erased()),
+        geom::RadiusMint::Convention.erased(),
     );
 }
 
@@ -650,7 +650,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
     for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
         let got = pose(x, y);
         assert!(
-            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
+            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == geom_brep::CcDecision::Parallel.erased()),
             "{label} in band: got {:?}",
             got.map(|p| p.stance())
         );

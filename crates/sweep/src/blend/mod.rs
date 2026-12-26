@@ -705,7 +705,7 @@ impl BlendDecision {
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>
+                if source.predicate == geom_brep::WedgeRead::PairingWedge.erased() =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }
@@ -3969,7 +3969,7 @@ mod recourse_tests {
                     Indeterminate {
                         margin: MarginDiag::INVALID,
                         band: Band::new(1e-9, 1e-8).expect("a band"),
-                        predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+                        predicate: geom_brep::WedgeRead::Arm.erased(),
                         terminal_sliver: false,
                     },
                 )),
@@ -4067,7 +4067,7 @@ mod recourse_tests {
                 unread: topo::LoopTurnUnread::fixture(Indeterminate {
                     margin: MarginDiag::value(0.0),
                     band,
-                    predicate: Some(topo::LoopTurnRead::Gap.erased()),
+                    predicate: topo::LoopTurnRead::Gap.erased(),
                     terminal_sliver: false,
                 }),
             },
@@ -4191,7 +4191,7 @@ mod recourse_tests {
                     source: Indeterminate {
                         margin: MarginDiag::value(0.0),
                         band,
-                        predicate: Some(decision.predicate()),
+                        predicate: decision.predicate(),
                         terminal_sliver: false,
                     },
                 }),
@@ -4602,7 +4602,7 @@ mod recourse_tests {
                 ..
             } => assert_eq!(
                 source.predicate,
-                Some(crate::blend::BlendDecision::CarrierFrame.erased())
+                crate::blend::BlendDecision::CarrierFrame.erased()
             ),
             other => panic!("an in-band seam escalates the carrier frame: {other:?}"),
         }

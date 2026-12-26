@@ -534,7 +534,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
     if tol.eps() <= 1e-11 {
         Want::Refuses("the ruling's cut escalated", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::CutStraddle.erased())
+                diag.predicate == geom_brep::RulingRead::CutStraddle.erased()
             })
         })
     } else {
@@ -923,21 +923,21 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
             Want::Refuses("the base rim's pierce, K as A", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == geom_brep::ConicQuadricRead::SubSide.erased()
                 )
             })
         } else {
             Want::Refuses("the base rim's pierce, K as B", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == geom_brep::ConicQuadricRead::SubSide.erased()
                 )
             })
         }
     } else if tol.eps() <= 1e-11 {
         Want::Refuses("the ruling tangency escalated", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                diag.predicate == geom_brep::RulingRead::Tangency.erased()
             })
         })
     } else {
@@ -998,7 +998,7 @@ fn narrow_cone_runs(tol: Tol) -> Want {
     if tol.eps() >= 1e-6 {
         Want::Refuses("the ruling tangency escalated", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                diag.predicate == geom_brep::RulingRead::Tangency.erased()
             })
         })
     } else {

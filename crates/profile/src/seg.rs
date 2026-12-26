@@ -3794,7 +3794,7 @@ mod pair_contact_tests {
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
                 let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+                    .map_err(|e| e.source().predicate);
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -4122,7 +4122,7 @@ mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
+            Err(e) => assert_eq!(e.source().predicate, Gate::CollinearOverlap.erased()),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }

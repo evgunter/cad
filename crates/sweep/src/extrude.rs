@@ -578,7 +578,7 @@ impl ExtrudeError {
                 f,
                 "{}",
                 source.undecided(
-                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
+                    if source.predicate == ExtrusionRead::Obliquity.erased() {
                         "whether the extrusion's slide leans it off the sketch plane's normal, \
                          as only a profile of straight segments may,"
                     } else {
@@ -1729,7 +1729,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ExtrusionRead::NormalComponent.erased()),
+                predicate: ExtrusionRead::NormalComponent.erased(),
                 terminal_sliver: false,
             },
         }

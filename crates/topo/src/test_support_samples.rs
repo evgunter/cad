@@ -92,7 +92,7 @@ fn diags() -> [Indeterminate; 3] {
     let with = |margin| Indeterminate {
         margin,
         band: band(),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     [
@@ -1414,7 +1414,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
             source: geom_core::Indeterminate {
-                predicate: Some(Meter::NormalFloor.erased()),
+                predicate: Meter::NormalFloor.erased(),
                 ..diag()
             },
         }),

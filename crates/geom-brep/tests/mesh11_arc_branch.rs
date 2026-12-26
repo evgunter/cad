@@ -334,7 +334,7 @@ fn an_apex_the_band_cannot_place_escalates_at_the_branch_door() {
         matches!(
             &undecided,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::ConeFaceRead::Apex.erased())
+                if cause.predicate == geom_brep::ConeFaceRead::Apex.erased()
         ),
         "{undecided:?}"
     );

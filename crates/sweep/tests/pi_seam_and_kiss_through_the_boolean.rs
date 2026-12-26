@@ -463,7 +463,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        topo::RimWedgeRead::CoverPlace.erased(),
                         "{label}: the seam cover's places: {r:?}"
                     );
                 }
@@ -490,7 +490,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                                     _
                                 ),
                                 diag,
-                            )) if diag.predicate == Some(topo::SectorPairRead::FaceDeparture.erased())
+                            )) if diag.predicate == topo::SectorPairRead::FaceDeparture.erased()
                                 && matches!(
                                     diag.margin.diagnostic_f64_for_error_text(),
                                     geom_core::ErrorTextReading::Value(m)
@@ -518,7 +518,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        topo::RimWedgeRead::CoverPlace.erased(),
                         "{label}, {op}: the seam cover's places: {r:?}"
                     );
                 }

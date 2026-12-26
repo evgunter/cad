@@ -1094,7 +1094,7 @@ fn a_spline_crossings_reach_across_a_rulings_bound_is_in_band() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.erased())
+                    if d.predicate == RuledFaceRegion::<f64>::COMPONENT.erased()
             ),
             "{label} sets the path aside in band on the section's row: {got:?}"
         );
@@ -1160,7 +1160,7 @@ fn placed(
         Ok(spread) => Ok(spread.map(|s| s.place)),
         Err(crate::ray_walk::RayFault::Graze) => Err("graze"),
         Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == Some(RuledFaceRegion::<f64>::AT.erased()) =>
+            if d.predicate == RuledFaceRegion::<f64>::AT.erased() =>
         {
             Err("in band")
         }
@@ -1569,7 +1569,7 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.erased())
+                    if d.predicate == RuledFaceRegion::<f64>::COMPONENT.erased()
             ),
             "to {end:?}: {got:?}"
         );
@@ -1720,7 +1720,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(row)
+                    if d.predicate == row
             )
         };
         for z in [0.5, 0.799] {
@@ -1760,7 +1760,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         let close = reads(&[(0.5, true), (0.5 + 5e-9, false)], 0.3);
         assert!(
             matches!(&close, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.erased())),
+                if d.predicate == RuledFaceRegion::<f64>::SIDE_ROWS.0.erased()),
             "{row}, two rims in band of each other: {close:?}"
         );
         let straddled = reads(&[(1.0, true)], 0.8 - half);
@@ -1791,7 +1791,7 @@ fn two_crossings_whose_spans_overlap_on_a_path_are_in_band() {
     let overlap = read(3e-5);
     assert!(
         matches!(&overlap, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.erased())),
+            if d.predicate == RuledFaceRegion::<f64>::SIDE_ROWS.0.erased()),
         "{overlap:?}"
     );
     assert!(read(1e-4).is_ok(), "clear: {:?}", read(1e-4));
@@ -2154,7 +2154,7 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
         matches!(
             &got,
             Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.erased())
+                if d.predicate == RuledFaceRegion::<f64>::COMPONENT.erased()
         ),
         "{got:?}"
     );
