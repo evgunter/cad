@@ -555,26 +555,39 @@ can claim that three numbers are unit already, and nothing measures how
 far from unit they are. One type serves every direction that is stored
 or moved.
 
-Today it stores the vector as it was given or computed, and the read
-divides by the length. At `Interval` the read gives each component's
-range over the box. Every vector of finite nonzero length is a direction
-exactly, so nothing makes one unit again: an operation that moves a
-direction stores the image it computed. A direction is made by deciding
-that a vector has one.
+Today a direction is made unit where it is made and where it is moved,
+and taking its numbers never divides. *Not yet*: some formulas measure
+the length of a direction they were handed and divide or multiply by it
+([tracker row](../../work/oneround/formulas-measure-a-unit-directions-length-again.md)).
+At `f64` a vector is divided by its length for as
+long as that brings the length nearer one. The comparison only picks a
+form: no decision reads it and nothing keeps it. So a direction that was
+made or turned, made again from its own numbers, keeps every bit, which
+a file's reader relies on: written and read back, it does not move. A
+frame's axis need not, since it was corrected with the other two, nor
+need a direction whose numbers a move only permuted: each can move by an
+ulp.
+
+At `Interval` making takes each component's range over the box. A move
+keeps length over the reals, so at `Interval` and in symbols it stores
+the image's own box or form, undivided: the symbolic tier does not know
+that a frame's axes are orthonormal, and the root of the image's length
+would part a moved line from its moved vertex. A move that only permutes
+and signs the axes keeps the numbers at every scalar.
 
 A frame is not three directions. It means the rotation nearest its axes,
 which are corrected together (above), and it hands an axis out as a
-direction.
+direction, as it stands.
 
 **A line's point at `t` is its origin plus `t` times that unit vector**,
 so `t` is arc length. A rigid motion keeps arc length, so moving a line
 changes no parameter on it.
 
-*Not yet:* a direction is held as numbers taken to be unit. Its image is
-kept or made unit by how far its length stands from a rounding charge, a
-line's parameter is rescaled by that length, and three doors take three
-numbers as unit
-(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
+The cost is one motion repeated many times. Its rounded matrix is not
+quite a rotation, and the vertices take that stretch at every move where
+the line does not, so a 1 km line's end leaves its vertex by about
+6e-14 m a move. That decides something only near the least ε
+([tracker row](../../work/oneround/a-long-chain-of-baked-moves-decides-true-parallels-apart.md)).
 
 ## Where a carrier is held
 

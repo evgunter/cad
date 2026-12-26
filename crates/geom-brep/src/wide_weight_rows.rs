@@ -69,7 +69,7 @@ fn meet_at(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 fn a_line_through_a_wall_of_interval_weights_meets_it_as_its_members() {
     let line = Curve3::Line(geom::Line {
         origin: Point3::new(0.1, 0.2, 0.4),
-        dir: geom_core::UnitVec3::squared(Vec3::new(0.8, 0.6, 0.0)),
+        dir: geom_core::UnitVec3::along(Vec3::new(0.8, 0.6, 0.0)),
     })
     .included();
     let span = (Interval::point(0.0), Interval::point(1.5));
