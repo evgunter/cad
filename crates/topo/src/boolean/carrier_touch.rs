@@ -337,13 +337,21 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             };
             let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
                 matches!(
-                    decide(CarrierTouchRead::PieceOffAxis, Margin::of(axis_gap), band),
+                    decide(
+                        CarrierTouchRead::PieceOffAxis,
+                        Margin::of(axis_gap).zero_as_read(),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             });
             let range = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
             let clear = matches!(
-                decide(CarrierTouchRead::PieceClear, Margin::of(range.0), band),
+                decide(
+                    CarrierTouchRead::PieceClear,
+                    Margin::of(range.0).zero_as_read(),
+                    band
+                ),
                 Ok(Sign::Positive)
             );
             // A piece whose reach does not certify is not halved either.

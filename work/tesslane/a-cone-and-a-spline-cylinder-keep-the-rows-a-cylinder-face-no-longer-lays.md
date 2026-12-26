@@ -41,3 +41,23 @@ Branch `tesslane/rectangle-measure` @ `148358f8512`, `measure/rectangle-lanes/co
 A cone rectangle is not this row's: on the ruled walk it lays no rows (`rectangle-faces-move-to-the-chart-lane`).
 
 **Evidence from the angular cap's review (2026-12-07, PR 8686).** `reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice`, the half below a cut at `h = 10⁻³`: a cone of largest radius 2.0e-5 meshed at δ 10⁻³, so every chord of it certifies far inside δ, still takes 358 triangles, its rows laid every `ρ_max` times the angular cap (9π/32) along a slant of 10⁻³ (about 113 rows; measured 166 rows with the realized column, 420 triangles at π/4). The rows' floor (`AnalyticRow::lattice_rows`, "no row within the radius every chord certifies at") compares a chord's sag with the lattice's own sag at its widest radius, not with δ, so a face whose every chord is within δ keeps them.
+
+## A straight spline cylinder's rows are the certificate's pieces (2026-12-26, DEMOS)
+
+The round collar of the tour's `duct_adapter` is a lofted circle's wall, a
+quarter turn to a face, 20 mm tall, at δ = 5e-4. Its faces 14–17 (radius 40 mm)
+take 757 triangles each and 30–33 (37 mm) take 719. Their whole-patch schedule
+is 22 × 1 and 21 × 1, and the grid laid is 352 and 336 cells, which is 16 bands of
+one row each (`bands` is 16 in their tess-budget rows).
+
+So the Hessian budget does not ask for these rows: `mvv` is 0 and `muv` is
+4e-17. `NurbsCellGrid::band_schedule` cuts a band at every `v` cell boundary, and
+a rational face's cells are the 16 pieces that `RATIONAL_CERT_SPLITS`
+(`crates/geom-brep/src/patch_bound.rs`) cuts each span into to tighten the bound.
+Its doc says that it "sizes no mesh directly", and here it sets the rows. The
+16 bounds are equal up to rounding if the wall is the straight cylinder that it
+is; the per-cell values were not dumped, so that is **unconfirmed**.
+
+A sensible count is the analytic cylinder's: two triangles for each rim chord, so
+about 48 with the 24 chords a quarter that the rims have now, and 10 for the 5
+chords that δ needs.
