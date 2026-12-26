@@ -372,12 +372,15 @@ mod tests {
     }
 
     /// Every control point is read: a wall that bends on one side alone is
-    /// no plane, whichever side.
+    /// no plane, whichever side. The side bends out and back in by as much,
+    /// so the plane through the wall stays where it was, and the other side
+    /// lies in it.
     #[test]
     fn a_wall_bent_on_one_side_is_no_plane() {
         for side in [0, 1] {
-            let mut wall = [0.0, 1.0, 2.0].map(|z| [[0.0, 0.0, z], [2.0, 0.0, z]]);
+            let mut wall = [0.0, 1.0, 2.0, 3.0].map(|z| [[0.0, 0.0, z], [2.0, 0.0, z]]);
             wall[1][side][1] = 40.0 * eps();
+            wall[2][side][1] = -40.0 * eps();
             assert!(read(&wall).is_none(), "side {side}");
         }
     }
