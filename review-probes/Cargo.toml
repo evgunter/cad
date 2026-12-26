@@ -1,0 +1,28 @@
+[package]
+name = "review-probes"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+pncad = { path = "../crates/pncad", features = ["test-support"] }
+profile = { path = "../crates/profile", features = ["test-support"] }
+sweep = { path = "../crates/sweep", features = ["test-support"] }
+topo = { path = "../crates/topo", features = ["test-support"] }
+geom-core = { path = "../crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "../crates/geom-brep" }
+geom = { path = "../crates/geom" }
+mesh = { path = "../crates/mesh" }
+step-export = { path = "../crates/step-export" }
+step-import = { path = "../crates/step-import" }
+editor-core = { path = "../crates/editor-core", features = ["test-support"] }
+serde_json = "1"
+[profile.release]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+[profile.fast]
+inherits = "release"
+opt-level = 2
+debug-assertions = false
+overflow-checks = false
