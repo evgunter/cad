@@ -14,3 +14,9 @@ one argument is an expression, and no site of the ledger. Seen in PR 11125's hos
 does not touch it. No bisect was run.
 
 **Done** when the census passes over it, by the helper's name or by the reader's rule for test code.
+
+- 2026-12-26 — The census reads past that call now and still stops, on PR 10386's merge with
+  `04eeb5c3625` (job 160617126287): "F36 does not state `**Kind: spelling.**`, which a door that cites it
+  says", twice. Main's `docs/predicate-dimension-audit.md` has no kind line under F36, and
+  `geom-brep/src/intersect/conic_arc.rs` cites it through `k_stats::respell`; that PR touches neither.
+  (CURVE)

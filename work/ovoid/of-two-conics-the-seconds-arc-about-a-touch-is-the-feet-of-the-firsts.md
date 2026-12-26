@@ -4,10 +4,11 @@ kind: unit
 title: Of two conics that touch, the second's arc is the feet of the first's, so a kiss with a slanted ellipse can read as shared material
 status: closed
 opened: 2026-12-24
-closed: 2026-12-24
+closed: 2026-12-26
 priority: P1
 branch: ovoid/touch-second-arc
 cost: M
+pr: 10788
 ---
 
 Found in the second and third reads of `ovoid/meeting-kind` (PR 10332).
@@ -66,7 +67,7 @@ subdivision with the roles swapped.
 curve gets, for a small circle and a thin ellipse as the first of two
 conics, and the three poses above read as sharing nothing in both orders.
 
-## Closed (2026-12-24)
+## Closed (2026-12-26, PR 10788)
 
 Each conic has its own arc, solved along it: two circles in closed form, and
 any other two conics by a search along each

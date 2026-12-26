@@ -2,12 +2,13 @@
 id: k-lint-eps-coupled-criterion-unwritten
 kind: issue
 title: What makes a predicate eps-coupled is nowhere written, and a kernel-side vocabulary in k_stats is where it would go
-status: open
+status: closed
 opened: 2026-09-07
 refs: [2115]
 priority: P3
 design: true
 cost: M
+closed: 2026-12-26
 ---
 
 
@@ -306,3 +307,11 @@ return a `BandWidth`, and `BandWidth::at` turns one into a bare scalar. In
 production `src` there are 46 calls of the first; `zero_width()` and the
 raw `band.zero()` are 158 together, and `band.escalate()` 105. Many of
 these are not margins.
+
+## Closed (2026-12-26)
+
+No criterion is written, because k-lint needs none. Ev approved
+`[verdicts.apart]` on PR 11431: a margin that is mostly ε comes from an
+allowance that repeats the band, and that goes at the tests themselves
+(`a-separation-test-allows-only-for-its-own-error`). No decision declares a
+kind of margin, which replaces point 4 of the K stream on PR 9460.

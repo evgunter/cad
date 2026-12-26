@@ -945,7 +945,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// `which` end's parameter and point, as [`Self::ends`] holds them,
     /// read only where the span is known to have ends.
-    fn end(&self, which: SpanEnd) -> (T, Point3<T>) {
+    pub(super) fn end(&self, which: SpanEnd) -> (T, Point3<T>) {
         match which {
             SpanEnd::Start => (self.t0, self.ends.0),
             SpanEnd::Stop => (self.t1, self.ends.1),
@@ -1361,6 +1361,10 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the closest pair's polish starts at it"
+        )]
         let from = other
             .foot(
                 self.carrier.eval(near),

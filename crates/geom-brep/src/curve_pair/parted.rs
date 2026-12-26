@@ -35,14 +35,7 @@ use geom_core::period::Period;
 use geom_core::{Band, Decide, Margin, bracket_mid};
 
 use super::pose::EdgePairPose;
-
-/// How far apart two touching curves stand where they are read as parted
-/// ([`super::Parting::ends`]): twice the band's escalation. A lower bound on
-/// that distance is past the escalation by more than its own looseness
-/// ([`RunsBeside::parted`]).
-pub(super) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
-    band.escalate_width().at::<T>() * T::integer(2)
-}
+use crate::half_angle::clear_of_a_touch;
 
 /// The most of the way round that one step of the search takes.
 const STRIDE: f64 = 1.0 / 32.0;

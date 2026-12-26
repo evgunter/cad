@@ -652,6 +652,10 @@ fn polished_feet<T: geom::StoresFoot>(
 ) -> Result<Vec<T>, geom_core::bisect::Exhausted> {
     let mut out: Vec<T> = Vec::new();
     for seed in feet(r, q, band)? {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: where a place lies along the carrier, past the span too; `read_both` starts there and reads the span's certificate"
+        )]
         let t = r.curve().foot(q, seed, band).seed();
         if !out.iter().any(|&u| same(u, t)) {
             out.push(t);
@@ -1618,6 +1622,9 @@ fn one_spline_run_back<T: geom::StoresFoot>(
             shared: turned(met.shared),
             points: all(met.points),
             beside: all(met.beside.into()).into(),
+            took_in: (met.took_in.iter())
+                .map(|&(k, m)| (k, forward(m)))
+                .collect(),
             undecided: met.undecided,
         })),
         Err(refusal) => Err(MeetRefusal {
