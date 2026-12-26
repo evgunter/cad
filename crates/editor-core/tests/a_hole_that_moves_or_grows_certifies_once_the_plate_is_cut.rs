@@ -25,7 +25,7 @@ use crate::fixture::{Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
+    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node, ProfileDoc,
     ProfileProgram, RecipeNodeId, UnitSym, VarDecl, VarName,
 };
 use geom_core::Tol;
@@ -47,7 +47,7 @@ fn square(lo: f64, hi: f64) -> LoopProgram<Formula> {
     ])
 }
 
-fn extruded(r: &mut Recorder, loops: Vec<LoopProgram<Formula>>, depth: f64) -> RecipeNodeId {
+fn extruded(r: &mut Recorder, loops: Vec<LoopEntry<Formula>>, depth: f64) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -81,8 +81,8 @@ fn over_s() -> Recorder {
 /// The 3 × 3 × 1 plate with `hole`, its lower half cut off.
 fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
     let mut r = over_s();
-    let plate = extruded(&mut r, vec![square(0.0, 3.0), hole], 1.0);
-    let slab = extruded(&mut r, vec![square(-10.0, 10.0)], 0.5);
+    let plate = extruded(&mut r, vec![square(0.0, 3.0).into(), hole.into()], 1.0);
+    let slab = extruded(&mut r, vec![square(-10.0, 10.0).into()], 0.5);
     let slab = r.against(
         plate,
         slab,
@@ -100,19 +100,19 @@ fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
 /// corner that the centroid of the three corners left is inside the disc.
 fn pocketed_plate() -> ProfileDoc {
     let mut r = over_s();
-    let plate = extruded(&mut r, vec![square(0.0, 3.0)], 1.0);
+    let plate = extruded(&mut r, vec![square(0.0, 3.0).into()], 1.0);
     let corner = LoopProgram::polygon_expr([
         [slid(1.0), len(1.0)],
         [slid(2.0), len(1.0)],
         [slid(2.0), len(2.0)],
         [slid(1.0), len(2.0)],
     ]);
-    let corner = extruded(&mut r, vec![corner], 0.5);
+    let corner = extruded(&mut r, vec![corner.into()], 0.5);
     let disc = LoopProgram::Circle {
         centre: [slid(1.0), len(1.0)],
         radius: len(1.005),
     };
-    let disc = extruded(&mut r, vec![disc], 2.0);
+    let disc = extruded(&mut r, vec![disc.into()], 2.0);
     let below = editor_core::Frame::translation([0.0, 0.0, -0.5]);
     let disc = r.against(corner, disc, &below);
     let tool = r.insert(Node::Subtract {

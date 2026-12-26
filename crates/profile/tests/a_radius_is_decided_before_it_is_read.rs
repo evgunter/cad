@@ -19,8 +19,8 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::test_support::{arc_verb_loop, bulge_loop};
 use profile::{
-    Bulge, ConstructedLoop, ConstructedSegment, Open, PathError, Profile, ProfileLoop, RawLoop,
-    Segment, SketchPlane, Start,
+    Bulge, ConstructedLoop, ConstructedSegment, PathError, Profile, ProfileLoop, RawLoop, Segment,
+    SketchPlane, Start, start,
 };
 
 use crate::common::tol;
@@ -95,8 +95,7 @@ fn first_leg_bulge(b: Interval) -> Result<ConstructedLoop<Interval>, PathError<I
     let l = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     let w = tol();
-    Ok(Open
-        .at(p(4.0, 0.0))
+    Ok(start(p(4.0, 0.0))
         .arc_to(Bulge { p: p(4.0, 4.0), b }, w)?
         .line_to(p(0.0, 4.0), w)?
         .line_to(p(0.0, 0.0), w)?
@@ -222,8 +221,7 @@ fn a_far_poses_table_validates_with_its_radials_minted() {
     }
     let w = tol();
     let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
-    let lp = Open
-        .at(p(0.0, 0.0))
+    let lp = start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
         .arc_to(

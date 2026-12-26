@@ -30,6 +30,7 @@ use profile::{
 fn sample_step(verb: Verb) -> Option<Step<f64>> {
     let p = Point2::new(3.0, 4.0);
     Some(match verb {
+        Verb::Start => Step::Start(p),
         Verb::At => Step::At(p),
         Verb::Angle => Step::Angle(1.0),
         Verb::Toward => Step::Toward { dx: 1.0, dy: 1.0 },
