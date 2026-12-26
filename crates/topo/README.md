@@ -67,6 +67,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
 | Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Which way a face leans against a pull, whether a body releases along one, and whether faces have a least draft | `lean.rs` (`docs/SELECT-DESIGN.md` §1), `release.rs` and `least_draft.rs` (`docs/DRAFT-DESIGN.md` DR6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
@@ -255,6 +256,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **A spline wall on a plane** has no closed form, and is read by a
+    certificate (`crates/geom-brep/src/wall_touch.rs`): the wall comes
+    near the plane once, bends away from it every way there, and stays
+    near it over an arc whose length is enclosed. The bend is a sign the
+    enclosure proves, so a slight bulge is read as one, and both faces
+    must hold the whole arc.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
@@ -426,9 +433,10 @@ the *one-sided cover*:
     near the curve nowhere but where it meets it, or once if it never
     does. That holds of a straight edge. It holds of a circle or an ellipse
     against a straight line, and against a circle that runs round the
-    cylinder, sphere or cone it lies on. In the circle's own plane, or on
-    a torus, it is not known to hold, and the edge refuses unless each
-    stretch is off the face.
+    cylinder, sphere or cone it lies on, and of a circle round a torus's
+    tube against one about the torus's axis. In the circle's own plane, or
+    for any other curve on a torus, it is not known to hold, and the edge
+    refuses unless each stretch is off the face.
   - A straight edge against a cylinder or a sphere, with an end that
     touches, is read by its ends alone and not against that curve. It is
     in the band over one stretch, and the end's record stands for all of

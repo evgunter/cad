@@ -32,6 +32,9 @@ is a wall meeting two cylinders. No file of the committed corpus reaches
 it at PR 7128's head. The conic quarter torus's knot-split corner did
 before the build read it as an end of a wall's whole iso (`iso_end`).
 
+A corner that is an end of a wall's side carried on its line is placed at
+that end (`straight_iso_end`), as one on a spline side is by `iso_end`.
+
 ## What would close it
 
 A root of a spline wall along a carrier (the wall's point-inversion
