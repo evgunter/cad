@@ -7,7 +7,7 @@ opened: 2026-11-09
 priority: P1
 cost: M
 refs: [a-vertex-piercing-two-declared-coincident-faces-reads-as-one, a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census]
-blocked_on: [an-op-over-an-assembly-answers-only-for-what-it-made]
+blocked_on: [the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean]
 ---
 
 

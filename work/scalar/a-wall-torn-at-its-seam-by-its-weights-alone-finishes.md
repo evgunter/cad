@@ -42,3 +42,16 @@ distance between the rows, so its charge is short by the same amount.
 
 Done when two rows close a channel only where they are one curve within the
 band, read as a length, and each body above but the first is refused.
+
+## Read 2026-12-26 (nothing run)
+
+Whether an import can make such a net: the STEP reader does not stop one.
+`rational_bspline_surface` (`crates/step-import/src/entities.rs`) takes the
+control net and the weight net as the file writes them, and drops the
+`B_SPLINE_SURFACE` fields after the net, the closed flags among them.
+`nurbs_surface` then asks only `NurbsSurface::new`, whose refusal there is
+worded for counts and positive weights. Neither compares the first row's
+weights with the last's. Not read: whether `recognize.rs`, `build.rs` or
+`adopt.rs` refuses the face later, and whether any op makes such a net. The
+next step is an import row: the barrel at weight 3, written as a rational
+STEP surface.
