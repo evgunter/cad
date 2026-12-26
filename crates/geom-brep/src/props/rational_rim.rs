@@ -2,8 +2,9 @@
 //! `Curve3::Nurbs` with varying weights bounds
 //! (`a-planar-face-bounded-by-a-rational-spline-rim-has-no-vector-area`, closed by PR 5689).
 //!
-//! A plane's flux is `anchor·A⃗` and its area `‖A⃗‖`, so the cap needs
-//! only each edge's vector-area term `(1/2)∫(P − ref) × P′ dt`. On a
+//! A plane's flux and area are read off its boundary's vector area `A⃗`
+//! and its strip's sum (`super::planar`, [`rational_strip`]), so the cap
+//! needs each edge's vector-area term `(1/2)∫(P − ref) × P′ dt`. On a
 //! rational carrier `P = A/w` this is, with the homogeneous numerator
 //! about the reference `B = A − ref·w`,
 //!
@@ -229,6 +230,31 @@ pub fn rational_edge_q_split(
     reference: Point3<Interval>,
     extra: &[f64],
 ) -> Result<RationalEdgeQ, PropsError> {
+    let mut spans = Vec::new();
+    bernstein_rows(curve, (t0, t1), reference, extra, |(a, b), rows| {
+        spans.push(RationalSpanQ {
+            a,
+            b,
+            forms: SpanForms::of(rows),
+        });
+    })?;
+    Ok(RationalEdgeQ {
+        spans,
+        degree: curve.degree(),
+        forward,
+    })
+}
+
+/// Each Bézier span of `curve` over `[t0, t1]`, cut further at `extra`, and
+/// its four channels' Bernstein rows there: `B = A − ref·w`'s three, then
+/// `w`.
+fn bernstein_rows(
+    curve: &NurbsCurve3<Interval>,
+    (t0, t1): (Interval, Interval),
+    reference: Point3<Interval>,
+    extra: &[f64],
+    mut span: impl FnMut((f64, f64), [&[Interval]; 4]),
+) -> Result<(), PropsError> {
     let exact = super::bracket::exact_point;
     // The 3-D carrier's own parameters, not a chart image's ends.
     let (Some(t0), Some(t1)) = (exact(t0), exact(t1)) else {
@@ -279,7 +305,6 @@ pub fn rational_edge_q_split(
         );
     }
     let breaks = decomposed[0].breaks().to_vec();
-    let mut spans = Vec::new();
     for j in 0..breaks.len() - 1 {
         let (a, b) = (breaks[j], breaks[j + 1]);
         if a < t0 || b > t1 || a >= b {
@@ -289,17 +314,63 @@ pub fn rational_edge_q_split(
         if rows.iter().copied().flatten().any(|x| !x.is_certified()) {
             return Err(refused);
         }
-        spans.push(RationalSpanQ {
-            a,
-            b,
-            forms: SpanForms::of(rows),
-        });
+        span((a, b), rows);
     }
-    Ok(RationalEdgeQ {
-        spans,
-        degree,
-        forward,
+    Ok(())
+}
+
+/// **A non-rational spline's vector area about `about` over `[t0, t1]`,
+/// `½∫(x − about) × dx`, enclosed to the rounding of its control points**:
+/// on each Bézier span the exact bilinear form of its Bernstein row `b`,
+/// read from `about`,
+///
+/// ```text
+/// ∫ b × db = b₀ × (b_p − b₀) + Σ_{i<j} m_ij·(eᵢ × eⱼ),   eᵢ = bᵢ − b₀,
+/// m_ij = ∫(Nᵢ·Nⱼ′ − Nⱼ·Nᵢ′)
+/// ```
+///
+/// Every product but the first is of the span's own size. A Gauss rule in
+/// interval arithmetic reads the basis at each node over the span's knot
+/// gap, so its width grows as the spans shorten
+/// ([`super::loop_vector_area`]), and a marched chord has hundreds.
+///
+/// `None` where the interval's ends or the knots are not exact, the
+/// decomposition refuses, or the carrier is rational.
+#[must_use]
+pub fn spline_vector_area(
+    curve: &NurbsCurve3<Interval>,
+    (t0, t1): (Interval, Interval),
+    about: Point3<Interval>,
+) -> Option<geom_core::Vec3<Interval>> {
+    let weight = pt(curve.constant_weight()?);
+    if super::bracket::exact_point(t0)? > super::bracket::exact_point(t1)? {
+        return None;
+    }
+    let p = curve.degree();
+    let over = |n: usize, k: usize| binomial_at::<Interval>(n, k);
+    // `∫ Nᵢ·Nⱼ′` at degree `p`, over ½.
+    let moment = |i: usize, j: usize| {
+        let term = |k: usize| over(p - 1, k) / over(2 * p - 1, i + k);
+        let below = if j > 0 { term(j - 1) } else { Interval::zero() };
+        let above = if j < p { term(j) } else { Interval::zero() };
+        over(p, i) * (below - above)
+    };
+    let moments: Vec<(usize, usize, Interval)> = (1..p)
+        .flat_map(|i| (i + 1..=p).map(move |j| (i, j)))
+        .map(|(i, j)| (i, j, (moment(i, j) - moment(j, i)) * pt(0.5)))
+        .collect();
+    let mut twice = geom_core::Vec3::<Interval>::zero();
+    bernstein_rows(curve, (t0, t1), about, &[], |_, rows| {
+        let b = |i: usize| geom_core::Vec3::new(rows[0][i], rows[1][i], rows[2][i]);
+        let first = b(0);
+        let e: Vec<_> = (0..=p).map(|i| b(i) - first).collect();
+        let sum = moments.iter().fold(first.cross(e[p]), |acc, &(i, j, m)| {
+            acc + e[i].cross(e[j]) * m
+        });
+        twice = twice + sum;
     })
+    .ok()?;
+    Some(twice * (pt(0.5) / weight.sqr()))
 }
 
 /// What one piece `[p, q]` of a span reads.
@@ -545,6 +616,39 @@ pub(super) fn rational_vector_area_each(
     (if e.forward { va } else { va.map(|x| -x) }, removable)
 }
 
+/// **One rational rim edge's strip sum `∫ h dω`** over the plane whose
+/// normal is `normal` and which the reference stands `offset` over
+/// (`super::planar`), at `pieces` per span, traversal folded in, and the
+/// part of its width a later round removes: with `h = offset + N·B/w` and
+/// `dω = N·(B × B′)/w² dt`, the integrand is
+/// `(offset·w + N·B)·(N·(B × B′))/w³`.
+pub(super) fn rational_strip(
+    e: &RationalEdgeQ,
+    (normal, offset): (&RVec3, Interval),
+    pieces: usize,
+) -> (Interval, f64) {
+    let along = |v: &[Jet; 3]| {
+        v[0].scale(normal[0])
+            .add(v[1].scale(normal[1]))
+            .add(v[2].scale(normal[2]))
+    };
+    let ([sum], [removable]) = rational_integrals_each(
+        e,
+        |_| pieces,
+        |j| {
+            let (b, db) = (j.b, j.db);
+            let rate = [
+                b[1].mul(db[2]).sub(b[2].mul(db[1])),
+                b[2].mul(db[0]).sub(b[0].mul(db[2])),
+                b[0].mul(db[1]).sub(b[1].mul(db[0])),
+            ];
+            let height = along(&b).add(j.w.scale(offset));
+            [height.mul(along(&rate)).mul(j.w.mul(j.w.sqr()).recip())]
+        },
+    );
+    (if e.forward { sum } else { -sum }, removable)
+}
+
 #[cfg(test)]
 // The truths are quoted at the reference's 40 digits, rounded at the parse.
 #[allow(clippy::unwrap_used, clippy::panic, clippy::excessive_precision)]
@@ -565,12 +669,23 @@ mod tests {
         pts: &[[f64; 2]],
         w: &[f64],
     ) -> NurbsCurve3<Interval> {
+        let points = pts
+            .iter()
+            .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(0.0)))
+            .collect();
+        carrier_through(knots, degree, points, w)
+    }
+
+    fn carrier_through(
+        knots: Vec<f64>,
+        degree: usize,
+        points: Vec<Point3<Interval>>,
+        w: &[f64],
+    ) -> NurbsCurve3<Interval> {
         NurbsCurve3::new(
             geom_core::spline::Knots::from(KnotVector::clamped(knots, degree).unwrap())
                 .fixture_at(geom_core::Real::from_f64),
-            pts.iter()
-                .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(0.0)))
-                .collect(),
+            points,
             w.iter().map(|&x| iv(x)).collect(),
         )
         .unwrap()
@@ -614,6 +729,115 @@ mod tests {
             acc += if i % 2 == 1 { 4.0 } else { 2.0 } * g(t);
         }
         acc * h / 3.0
+    }
+
+    /// **A rational rim's strip sum encloses its definition**,
+    /// `∫ h·N·((P − r) × P′) dt` over a plane leaning well off the rim's
+    /// own, against composite Simpson at `f64` off the carrier's own
+    /// evaluator; the reversed edge reads its negative. The planar cases are
+    /// read about their first control point, and one that leaves its plane
+    /// about a point off the curve.
+    #[test]
+    fn a_rational_rims_strip_encloses_its_definition() {
+        let (n, offset) = (geom_core::Vec3::new(0.125, -0.25, 1.0), 0.375);
+        let normal = [iv(n.x), iv(n.y), iv(n.z)];
+        let mut read_about: Vec<_> = cases()
+            .into_iter()
+            .map(|(name, c)| (name, c.control()[0], c))
+            .collect();
+        let skew = [[1.0, 0.0, -0.5], [1.5, 1.2, 0.75], [-0.2, 1.0, 0.25]];
+        read_about.push((
+            "a quadratic out of its plane",
+            Point3::new(iv(0.5), iv(-1.0), iv(0.25)),
+            carrier_through(
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                2,
+                skew.iter()
+                    .map(|p| Point3::new(iv(p[0]), iv(p[1]), iv(p[2])))
+                    .collect(),
+                &[1.0, 0.6, 1.3],
+            ),
+        ));
+        for (name, about, c) in read_about {
+            let f = c.fixture_at(|x: Interval| x.lo());
+            let (r, (lo, hi)) = (about.map(|x: Interval| x.lo()), domain(&c));
+            let g = |t: f64| {
+                let (p, d) = f.ders1(t);
+                (offset + n.dot(p - r)) * n.dot((p - r).cross(d))
+            };
+            let panels = 1 << 12;
+            let h = (hi - lo) / f64::from(panels);
+            let sum: f64 = (1..panels)
+                .map(|i| if i % 2 == 1 { 4.0 } else { 2.0 } * g(lo + f64::from(i) * h))
+                .sum();
+            let want = (g(lo) + g(hi) + sum) * h / 3.0;
+            let read = |forward, pieces| {
+                let e = rational_edge_q(&c, iv(lo), iv(hi), forward, about).unwrap();
+                rational_strip(&e, (&normal, iv(offset)), pieces).0
+            };
+            let (mut last, mut got) = (f64::INFINITY, iv(0.0));
+            for pieces in [16, 32, 64, 128, 256] {
+                got = read(true, pieces);
+                assert!(
+                    got.lo() <= want && want <= got.hi(),
+                    "{name} at {pieces} pieces: {got:?} must hold {want:e}"
+                );
+                assert!(
+                    got.width() < last,
+                    "{name}: the enclosure tightens as the pieces double"
+                );
+                last = got.width();
+            }
+            let back = read(false, 256);
+            assert!(
+                last < 1e-9,
+                "{name}: at 256 pieces the enclosure is {last:e} wide"
+            );
+            assert_eq!((back.lo(), back.hi()), (-got.hi(), -got.lo()), "{name}");
+        }
+    }
+
+    /// **A spline's vector area is enclosed to its control points'
+    /// rounding, however short its spans**: a cubic of 400 spans round a
+    /// skew closed-form curve, a metre from the point it is read about,
+    /// against composite Simpson of the definition.
+    #[test]
+    fn a_splines_vector_area_keeps_its_digits_over_short_spans() {
+        let n = 403_u32;
+        let point = |i: u32| {
+            let t = 0.7 * f64::from(i) / f64::from(n);
+            Point3::new(iv(1.0 + t.cos()), iv(t.sin()), iv(0.3 * t * t))
+        };
+        let mut knots = vec![0.0; 4];
+        knots.extend((1..n - 3).map(f64::from));
+        knots.extend(vec![f64::from(n - 3); 4]);
+        let curve = NurbsCurve3::new(
+            geom_core::spline::Knots::from(KnotVector::clamped(knots, 3).unwrap())
+                .fixture_at(geom_core::Real::from_f64),
+            (0..n).map(point).collect(),
+            vec![iv(1.0); n as usize],
+        )
+        .unwrap();
+        let ends = (3.25, 390.5);
+        let got = spline_vector_area(&curve, (iv(ends.0), iv(ends.1)), Point3::origin()).unwrap();
+        let f = curve.fixture_at(|x: Interval| x.lo());
+        let panels = 1 << 12;
+        let h = (ends.1 - ends.0) / f64::from(panels);
+        let g = |i: i32| {
+            let (p, d) = f.ders1(ends.0 + f64::from(i) * h);
+            (p - Point3::origin()).cross(d) * 0.5
+        };
+        let inner = (1..panels).fold(g(0) + g(panels), |acc, i| {
+            acc + g(i) * if i % 2 == 1 { 4.0 } else { 2.0 }
+        });
+        let want = inner * (h / 3.0);
+        for (got, want) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
+            assert!(
+                got.lo() - 1e-13 <= want && want <= got.hi() + 1e-13 && got.width() < 1e-12,
+                "{got:?}, {:e} wide, against {want:e}",
+                got.width()
+            );
+        }
     }
 
     /// **A jet carried to fewer coefficients holds the full jet's

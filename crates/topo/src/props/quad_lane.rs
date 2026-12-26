@@ -2,7 +2,10 @@ use geom_brep::props::quad::{
     self, Accept, FaceCutBounds, HarmChan, LaneRun, LaneStop, PatchNet, RoundWindow, TrimChord,
     TrimEdgeQ, TrimPiece,
 };
-use geom_brep::props::{FaceContribution, LoopEdge, PropsError, exact_point, loop_vector_area};
+use geom_brep::props::{
+    BoundarySums, FaceContribution, LoopEdge, PlaneRecord, PropsError, exact_point,
+    loop_vector_area, planar_face_about,
+};
 use geom_brep::props::{rational_rim, spiric};
 use geom_brep::{Pcurve, SpiricImage, WallTorus};
 use geom_core::Tol;
@@ -157,7 +160,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     let surface = geom_core::scalar_map::Reads::read_brackets(surface);
     if let Surface::Plane { frame, .. } = surface {
         return Ok((
-            planar_face_about(&loops, frame.origin(), frame.axis(), centre)?,
+            planar_face_about(frame.origin(), frame.axis(), &loops, centre)?,
             true,
         ));
     }
@@ -295,95 +298,12 @@ pub(super) fn translated_surface<T: Decide>(
     })
 }
 
-/// A planar face's flux about `centre` and its area, at the interval
-/// scalar, read through its record, the plane through `origin` normal to
-/// `normal` (`[geom-brep.face-anchored.plane]`): the record's signed
-/// distance from `centre` times the face's own signed area
-/// (as [`plane_flux`] reads it), at the face's anchor ([`loops_anchor`]),
-/// with `A⃗` the face's vector area over its loops closed through their vertices,
-/// summed about its lever point.
-///
-/// The closed form ([`geom_brep::props::planar_face`]) reads
-/// `(a − centre)·A⃗ − d(a)·(A⃗·n̂)`, `a` the anchor and `d(a)` its offset
-/// from the record. Along the normal that is `((a − centre)·n̂ − d(a))
-/// (A⃗·n̂)`, the record's distance from `centre` times the projected area:
-/// the distance taken from the anchor and less its offset, which is read
-/// without rounding at the record origin's distance
-/// ([`geom_brep::props::plane_offset`]), so the record's origin enters at
-/// no lever wherever it stands. Across the normal it is
-/// `(a − centre)·A⃗⊥`, which a slack encloses ([`tilt_slack`]).
-///
-/// `(anchor − centre)·A⃗`, the fan's own flux, reads the same value, but
-/// at the width of `A⃗`'s every component times the lever
-/// `|anchor − centre|`, the body's whole length: a long, narrow face
-/// turned off the axes rounds `A⃗`'s components at its length squared,
-/// and that width swamps a thin body's volume
-/// (`work/tally/the-corner-fan-volume-of-an-oblique-needle-cancels-the-bodys-extent-cubed.md`).
-/// Read along the plane's normal, the distance is as small as the face
-/// is near `centre` and the area is the face's own, so the width scales
-/// with the face's own flux. Distance and area flip together, so the
-/// normal's sense is never read.
-fn planar_face_about(
-    loops: &[Vec<LoopEdge<Interval>>],
-    origin: Point3<Interval>,
-    normal: geom_core::Vec3<Interval>,
-    centre: Point3<Interval>,
-) -> Result<FaceContribution<Interval>, PropsError> {
-    let anchor = loops_anchor(loops)?;
-    let mut va = geom_core::Vec3::zero();
-    for edges in loops {
-        va = va + loop_vector_area(edges, anchor.lever)?;
-    }
-    let lever = anchor.from(centre);
-    let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
-    Ok(FaceContribution {
-        flux: plane_flux(lever.dot(normal) - offset, va, normal) + tilt_slack(lever, va, normal),
-        area: va.norm(),
-    })
-}
-
-/// **What [`plane_flux`] drops of the loops' own flux**: the loops'
-/// flux about the centre is `lever · A⃗` exactly, `lever` the anchor's
-/// offset from it, and [`plane_flux`] keeps its part along the plane's
-/// normal, `(lever·n̂)(A⃗·n̂)`. The rest is `lever · A⃗⊥`, `A⃗⊥` the vector
-/// area's part across the normal — the loops' tilt off the stored plane,
-/// their points' stand-off from it. Its size is at most `|lever|·|A⃗⊥|`,
-/// returned as the symmetric interval `[−b, b]`, so the face's term
-/// encloses the loops' own flux and the shell's sum their volume.
-fn tilt_slack(
-    lever: geom_core::Vec3<Interval>,
-    va: geom_core::Vec3<Interval>,
-    normal: geom_core::Vec3<Interval>,
-) -> Interval {
-    use geom_core::Bounds;
-    let across = va - normal * (va.dot(normal) / normal.dot(normal));
-    let bound = lever.norm() * across.norm();
-    // A refused bound bounds nothing: the slack is then the whole line,
-    // and the face's term encloses nothing it can decide.
-    let b = bound.ends().map_or(f64::INFINITY, Ends::hi);
-    Interval::from_bounds(-b, b)
-}
-
-/// **A plane's flux at `distance` along `normal` from the centre**: the
-/// distance times the signed area along it, `distance·(A⃗·N)/(N·N)`,
-/// `distance` measured along `N`, which needs no unit normal and no square
-/// root, and is the same for either sense of `N`.
-fn plane_flux(
-    distance: Interval,
-    va: geom_core::Vec3<Interval>,
-    normal: geom_core::Vec3<Interval>,
-) -> Interval {
-    distance * va.dot(normal) / normal.dot(normal)
-}
-
 /// A planar face bounded by lines, as the polygons of its loops' closure
 /// (`rings`, in traversal order: each edge's vertex point and its
 /// carrier's ends) on the record through `origin` normal to `normal`:
-/// its flux about `centre` and its area, at the interval scalar, read as
-/// [`planar_face_about`] reads a face, at the face's anchor over `anchor`,
-/// its loops' anchor points ([`geom_brep::props::anchor_points`]), the
-/// point every reading of the face takes, with `A⃗` the rings fanned from
-/// that anchor's lever.
+/// its flux about `centre` and its area, at the interval scalar, as
+/// [`planar_face_about`] reads a face, from the least corner of the box of
+/// `anchor`, its loops' anchor points ([`geom_brep::props::anchor_points`]).
 ///
 /// Over a shell every face of which is read this way, neighbouring
 /// faces' rings meet at the same points. A stored point is a point
@@ -396,68 +316,34 @@ pub(super) fn polygon_face_about(
     normal: geom_core::Vec3<Interval>,
     centre: Point3<Interval>,
 ) -> Result<FaceContribution<Interval>, PropsError> {
-    let (anchor, va) = rings_vector_area(rings, anchor)?;
-    let lever = anchor.from(centre);
-    let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
-    Ok(FaceContribution {
-        flux: plane_flux(lever.dot(normal) - offset, va, normal) + tilt_slack(lever, va, normal),
-        area: va.norm(),
-    })
-}
-
-/// The anchor over `anchor` ([`geom_brep::props::face_anchor`]) and the
-/// rings' vector area summed about its lever point.
-fn rings_vector_area(
-    rings: &[Vec<Point3<Interval>>],
-    anchor: &[Point3<Interval>],
-) -> Result<
-    (
-        geom_brep::props::FaceAnchor<Interval>,
-        geom_core::Vec3<Interval>,
-    ),
-    PropsError,
-> {
-    let Some(anchor) = geom_brep::props::face_anchor(anchor.iter().copied()) else {
-        return Err(PropsError::DegenerateFace);
-    };
-    let l = anchor.lever;
-    let mut va = geom_core::Vec3::zero();
-    for ring in rings {
-        for (i, &p) in ring.iter().enumerate() {
-            let q = ring[(i + 1) % ring.len()];
-            va = va + (p - l).cross(q - l) * Interval::point(0.5);
-        }
-    }
-    Ok((anchor, va))
+    let anchor =
+        geom_brep::props::face_anchor(anchor.iter().copied()).ok_or(PropsError::DegenerateFace)?;
+    let record = PlaneRecord::read_from(origin, normal, anchor.lever);
+    let sums = rings.iter().fold(BoundarySums::zero(), |sums, ring| {
+        sums.plus(record.polygon(ring))
+    });
+    Ok(record.face(sums, centre))
 }
 
 /// **The exact volume a shell of plane faces bounds read through their
-/// records** (`[geom-brep.face-anchored.plane]`), each face given as its
-/// closure rings, the points its anchor is taken over, and its record's
-/// origin `o` and normal `N`: each face read at its anchor `a`, the mean
-/// of its `n` anchor points `pⱼ`, as the closed form reads it,
-/// `a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)`, `A⃗` the rings' vector area. Times
-/// `2n` that is `Σⱼ pⱼ·2A⃗ − (Σⱼ (pⱼ − o)·N)(2A⃗·N)/(N·N)`, whose parts
-/// are summed without rounding (`geom_core::exact`): `pⱼ·2A⃗` as
-/// `Σ det(pⱼ, rᵢ, rᵢ₊₁)` over every ring, `2A⃗·N` as
-/// `Σ det(N, rᵢ, rᵢ₊₁)`, and the offsets and `N·N` from exact products.
-/// Each lever is taken from one point `c`, the least corner of the box of
-/// every face's anchor points (each coordinate a stored one), `pⱼ − c`,
-/// summed exactly as `det(pⱼ, ·) − det(c, ·)`: over closed shells the
-/// faces' vector areas sum to zero, so the volume does not depend on
-/// `c`, and each face's term is its size times its lever from `c`
-/// rather than from the world origin. Each face's term then rounds at its
-/// quotient and its division by `n`, and the terms' sum once per face,
-/// so the interval is a few ulps of the faces' terms about `c` wide.
+/// records** (`[geom-brep.face-anchored.plane]`, `.strip`), each face given
+/// as its closure rings, the points its anchor is taken over, and its
+/// record's origin `o` and normal `N`: each face the plane inside the feet
+/// of its rings and the strip that joins them, as the closed form reads it
+/// ([`planar_face_about`]). About a point `c`, `2(N·N)` times its flux is
 ///
-/// The reading is taken at the anchor because a face's record term
-/// moves with the point it is read at by that point's lever against the
-/// rings' tilt off the record: a face a few ε wide whose points stand ε
-/// off its record tilts by a whole fraction of a radian, and read at a
-/// corner of its box rather than its anchor a wedge `2.3 m` long moved by
-/// `1e-12 m³` against a volume of `2e-19 m³`. Where the rings lie on
-/// their record the offset term is zero and the face reads as the
-/// polyhedron its rings' points span. `None` where a point, origin or
+/// ```text
+/// ((o − c)·N)·Σ det(N, rᵢ, rᵢ₊₁) − Σ (hᵢ + hᵢ₊₁)·det(N, rᵢ − c, rᵢ₊₁ − c)
+/// ```
+///
+/// over its rings' segments, `hᵢ = (rᵢ − o)·N`, whose parts are summed
+/// without rounding (`geom_core::exact`). `c` is the least corner of the box
+/// of every face's anchor points, each coordinate a stored one: over closed
+/// shells the faces and their strips close, so the volume does not depend on
+/// `c`, and each face's term is its size times its lever from `c` rather
+/// than from the world origin. Each face's term then rounds at its division
+/// by `N·N`, and the terms' sum once per face, so the interval is a few ulps
+/// of the faces' terms about `c` wide. `None` where a point, origin or
 /// normal coordinate is not a point interval, or a sum overflows: the
 /// stored geometry then has no exact `f64` coordinates to sum.
 pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Interval> {
@@ -478,12 +364,6 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
                 .fold(Interval::zero(), |acc, &c| acc + Interval::point(c))
         })
     };
-    // The point every face's lever is taken from: the least corner of
-    // the box of every face's anchor points, each coordinate a stored
-    // one, exact, and the same however the faces are ordered. The faces' vector areas sum to zero over closed
-    // shells whose rings meet at the same points, so `c·Σ 2A⃗` is an
-    // exact zero and the sum does not depend on it; a face's term about
-    // it is its lever from `c`, not from the world origin.
     let c = faces
         .iter()
         .flat_map(|(_, anchor, _, _)| anchor)
@@ -493,42 +373,39 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
             Some(Some(lo.map_or(p, |lo| [0, 1, 2].map(|k| lo[k].min(p[k])))))
         })??;
     let mut six_volume = Interval::zero();
-    for (rings, anchor, origin, normal) in faces {
-        let rings: Vec<Vec<[f64; 3]>> = rings
-            .iter()
-            .map(|ring| ring.iter().map(exact).collect())
-            .collect::<Option<_>>()?;
-        let anchor: Vec<[f64; 3]> = anchor.iter().map(exact).collect::<Option<_>>()?;
+    for (rings, _, origin, normal) in faces {
         let o = exact(origin)?;
         let n = exact(&Point3::new(normal.x, normal.y, normal.z))?;
-        if anchor.is_empty() {
-            return None;
-        }
-        let mut levers = Expansion::default();
         let mut along = Expansion::default();
-        for ring in &rings {
-            for (i, &q) in ring.iter().enumerate() {
-                let r = ring[(i + 1) % ring.len()];
-                for &p in &anchor {
-                    levers.add_expansion(&triple_product(p, q, r));
-                    // `− det(c, q, r)` for each anchor point: `(p − c)·2A⃗`.
-                    levers.add_expansion(&triple_product(c, r, q));
+        let mut strip = Expansion::default();
+        for ring in rings {
+            // Each point with its height over the record.
+            let ring: Vec<([f64; 3], Expansion)> = ring
+                .iter()
+                .map(|p| {
+                    let p = exact(p)?;
+                    Some((p, Expansion::difference_dot(p, o, n).compressed()))
+                })
+                .collect::<Option<_>>()?;
+            for (i, (p, h_p)) in ring.iter().enumerate() {
+                let (q, h_q) = &ring[(i + 1) % ring.len()];
+                let twice = triple_product(n, *p, *q);
+                let mut heights = h_p.clone();
+                heights.add_expansion(h_q);
+                if !heights.components().is_empty() {
+                    let mut about = twice.clone();
+                    about.add_expansion(&triple_product(n, *q, c));
+                    about.add_expansion(&triple_product(n, c, *p));
+                    strip.add_expansion(&about.compressed().times(&heights.compressed()));
                 }
-                along.add_expansion(&triple_product(n, q, r));
+                along.add_expansion(&twice);
             }
         }
-        let mut offsets = Expansion::default();
-        let mut nn = Expansion::default();
-        for k in 0..3 {
-            for p in &anchor {
-                offsets.add_expansion(&Expansion::product(p[k], n[k]));
-                offsets.add_expansion(&Expansion::product(-o[k], n[k]));
-            }
-            nn.add_expansion(&Expansion::product(n[k], n[k]));
-        }
-        let count = Interval::point(anchor.len() as f64);
-        six_volume = six_volume
-            + (enclose(&levers)? - enclose(&offsets)? * enclose(&along)? / enclose(&nn)?) / count;
+        let mut num = along
+            .compressed()
+            .times(&Expansion::difference_dot(o, c, n).compressed());
+        num.add_expansion(&strip.negated());
+        six_volume = six_volume + enclose(&num)? / enclose(&Expansion::dot(n, n))?;
     }
     Some(six_volume / Interval::point(6.0))
 }
@@ -688,21 +565,11 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     /// the size of the body rather than of its distance from the world
     /// origin.
     fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
-        let iv = Interval::from_certified;
-        let Self { origin, va } = *self;
-        let lifted = Point3::new(iv(origin.x), iv(origin.y), iv(origin.z));
-        match centre {
-            None => quad::ChartPlaceQ {
-                closed: iv((origin - Point3::origin()).dot(va)),
-                lever: rv(lifted - Point3::origin()),
-            },
-            Some(c) => {
-                let va = geom_core::Vec3::new(iv(va.x), iv(va.y), iv(va.z));
-                quad::ChartPlaceQ {
-                    closed: (lifted - c).dot(va),
-                    lever: rv(lifted - c),
-                }
-            }
+        let lever =
+            self.origin.map(Interval::from_certified) - centre.unwrap_or_else(Point3::origin);
+        quad::ChartPlaceQ {
+            closed: lever.dot(self.va),
+            lever: rv(lever),
         }
     }
 }
@@ -777,36 +644,45 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<(quad::UnplacedFaceQ, super::ChartArea<T>), PropsError> {
     let iv = Interval::from_certified;
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
-    // The chart term `o·A⃗`: each closed-form edge's vector area about the
-    // chart's own origin at the caller's scalar, and each rational or
-    // spiric carrier's through its rule, read per round.
-    let mut va = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+    // The chart term `o·A⃗`: each closed-form edge's vector area, and each
+    // rational or spiric carrier's through its rule, read per round. The
+    // loops close, so the area is any point's, and it is read about the
+    // face's own corner, where it rounds at the face's size.
+    let mut va = geom_core::Vec3::zero();
+    let points = loops
+        .iter()
+        .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges));
+    let corner = geom_brep::props::face_anchor(points).ok_or(PropsError::DegenerateFace)?;
+    let corner = lift(corner.lever);
     let mut rationals = Vec::new();
     let mut spirics = Vec::new();
     for (edges, _) in loops {
-        for e in edges {
+        for e in edges.iter().map(certified_edge) {
             match &e.carrier {
                 Curve3::Nurbs(c) if geom_brep::props::is_rational(c) => {
                     rationals.push(rational_rim::rational_edge_q(
-                        &geom_core::scalar_map::Reads::read_brackets(&**c),
-                        iv(e.t0),
-                        iv(e.t1),
-                        e.forward,
-                        lift(origin),
+                        c, e.t0, e.t1, e.forward, corner,
                     )?);
                     // Read closed through its vertices, as every other
                     // edge is (`[geom-brep.face-anchored.closed]`).
-                    va = va + geom_brep::props::closure_vector_area(e, origin);
+                    va = va + geom_brep::props::closure_vector_area(&e, corner);
                 }
                 Curve3::Spiric { .. } => {
-                    spirics.push(spiric_edge_q(&certified_edge(e), lift(origin)).ok_or(
+                    spirics.push(spiric_edge_q(&e, corner).ok_or(
                         PropsError::QuadratureUnsupported {
                             what: "a spiric carrier that is no spiric",
                         },
                     )?);
-                    va = va + geom_brep::props::closure_vector_area(e, origin);
+                    va = va + geom_brep::props::closure_vector_area(&e, corner);
                 }
-                _ => va = va + loop_vector_area(core::slice::from_ref(e), origin)?,
+                Curve3::Nurbs(c)
+                    if let Some(own) =
+                        rational_rim::spline_vector_area(c, (e.t0, e.t1), corner) =>
+                {
+                    let own = if e.forward { own } else { -own };
+                    va = va + own + geom_brep::props::closure_vector_area(&e, corner);
+                }
+                _ => va = va + loop_vector_area(core::slice::from_ref(&e), corner)?,
             }
         }
     }
@@ -1046,7 +922,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
     let centre = centre.unwrap_or_else(Point3::origin);
     let lift = certified_edge::<T>;
     let iv = Interval::from_certified;
-    let face = match surface {
+    let (face, record) = match surface {
         Surface::Plane { frame } => {
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
@@ -1085,7 +961,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             });
         }
     };
-    spiric::rim_face_rounds::<T>(&face, band, window, accept)
+    spiric::rim_face_rounds::<T>(&face, record, band, window, accept)
 }
 
 /// A loop set's anchor ([`geom_brep::props::loops_anchor`]), the point
@@ -1097,29 +973,67 @@ fn loops_anchor(
 }
 
 /// A plane cap bounded by a spiric or a rational spline rim, read as the
-/// closed-form plane reads a face (`[geom-brep.face-anchored.plane]`):
-/// every loop through its carriers and closed through its vertices, the
-/// closed-form edges' vector-area terms about the anchor, each spiric's
-/// and each rational rim's through the lane ([`rational_rim`]), and the
-/// flux read at the anchor `a` through the record through `origin` normal
-/// to `normal`, `(a − centre)·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)`: the lever
-/// `a − centre − N·(a − o)·N/(N·N)` dotted with `A⃗`.
+/// closed-form plane reads a face ([`planar_face_about`]): every loop
+/// through its carriers and closed through its vertices, from the face's
+/// lever corner `l`, through the record through `origin` normal to `normal`.
+/// The closed-form edges' terms are summed here, each spiric's and each
+/// rational rim's by the lane ([`spiric::PlaneCapQ`]). The flux is
+/// `(l − centre)·A⃗ − (((l − o)·N)(A⃗·N) + ∮h dω)/(N·N)`: the lever
+/// `l − centre − N·((l − o)·N)/(N·N)` dotted with `A⃗`, less the strip's sum.
 fn plane_cap(
     loops: &[Vec<LoopEdge<Interval>>],
     origin: Point3<Interval>,
     normal: geom_core::Vec3<Interval>,
     centre: Point3<Interval>,
-) -> Result<spiric::RimFaceQ, PropsError> {
-    let anchor = loops_anchor(loops)?;
-    let offset = geom_brep::props::plane_offset(&anchor, origin, normal);
-    let lever = anchor.from(centre) - normal * (offset / normal.dot(normal));
-    cap_about(loops, anchor.lever, lever)
+) -> Result<(spiric::RimFaceQ, spiric::PlaneCapQ), PropsError> {
+    let corner = loops_anchor(loops)?.lever;
+    let record = PlaneRecord::read_from(origin, normal, corner);
+    let nn = normal.dot(normal);
+    let mut strip = Interval::zero();
+    for e in loops.iter().flatten() {
+        // A carrier the lane reads by its own rule adds its strip there.
+        let sums = match RimEdge::of(e, corner) {
+            Some(_) => record.closure(e),
+            None => record.edge(e)?,
+        };
+        strip = strip + sums.strip;
+    }
+    let lever = (corner - centre) - normal * (record.offset() / nn);
+    Ok((
+        cap_about(loops, corner, lever)?,
+        spiric::PlaneCapQ {
+            normal: rv(normal),
+            offset: record.offset(),
+            strip,
+        },
+    ))
+}
+
+/// **An edge that the rim lane reads by a rule of its own**, about a
+/// reference point; every other carrier has a closed form. A cap's vector
+/// area ([`cap_about`]) and a plane cap's strip ([`plane_cap`]) both split
+/// their edges here.
+enum RimEdge<'e> {
+    Spiric(Box<spiric::SpiricEdgeQ>),
+    /// Every spline, a polynomial one too, whose closed form's enclosure
+    /// widens as its spans shorten
+    /// (`geom_brep::props::closed_segment_term`).
+    Spline(&'e geom::NurbsCurve3<Interval>),
+}
+
+impl<'e> RimEdge<'e> {
+    fn of(e: &'e LoopEdge<Interval>, reference: Point3<Interval>) -> Option<Self> {
+        if let Curve3::Nurbs(c) = &e.carrier {
+            return Some(Self::Spline(c));
+        }
+        spiric_edge_q(e, reference).map(|q| Self::Spiric(Box::new(q)))
+    }
 }
 
 /// A cap's loops read about `anchor`, their vector area summed about it
 /// and the flux levered by `lever`, the offset of the point it is read
-/// about from the centre. [`plane_cap`]'s reading takes the face's anchor
-/// ([`loops_anchor`]); [`spiric::cone_cap_rounds`] reads both about a
+/// about from the centre. [`plane_cap`]'s reading takes the face's lever
+/// corner ([`loops_anchor`]); [`spiric::cone_cap_rounds`] reads both about a
 /// cone's apex.
 fn cap_about(
     loops: &[Vec<LoopEdge<Interval>>],
@@ -1138,20 +1052,21 @@ fn cap_about(
     };
     for e in loops.iter().flatten() {
         perimeter += length_bound(e)?;
-        if let Some(q) = spiric_edge_q(e, anchor) {
-            spirics.push(q);
-            add_closure(&mut closed_va, e);
-        } else if let Curve3::Nurbs(c) = &e.carrier {
-            // Every spline, a polynomial one too: at this scalar the
-            // closed form's Gauss rule is rounded, not an enclosure
-            // (`geom_brep::props::closed_segment_term`).
-            rationals.push(rational_rim::rational_edge_q(
-                c, e.t0, e.t1, e.forward, anchor,
-            )?);
-            add_closure(&mut closed_va, e);
-        } else {
-            let va = rv(loop_vector_area(core::slice::from_ref(e), anchor)?);
-            closed_va = [0, 1, 2].map(|k| closed_va[k] + va[k]);
+        match RimEdge::of(e, anchor) {
+            Some(RimEdge::Spiric(q)) => {
+                spirics.push(*q);
+                add_closure(&mut closed_va, e);
+            }
+            Some(RimEdge::Spline(c)) => {
+                rationals.push(rational_rim::rational_edge_q(
+                    c, e.t0, e.t1, e.forward, anchor,
+                )?);
+                add_closure(&mut closed_va, e);
+            }
+            None => {
+                let va = rv(loop_vector_area(core::slice::from_ref(e), anchor)?);
+                closed_va = [0, 1, 2].map(|k| closed_va[k] + va[k]);
+            }
         }
     }
     Ok(spiric::RimFaceQ {
@@ -2761,7 +2676,7 @@ mod tests {
             );
             let loops = vec![vec![line(o, a, (0, 1)), arc, line(b, o, (2, 0))]];
             let up = Vec3::new(iv(0.0), iv(0.0), iv(1.0));
-            let face = plane_cap(&loops, Point3::origin(), up, Point3::origin()).unwrap();
+            let (face, _) = plane_cap(&loops, Point3::origin(), up, Point3::origin()).unwrap();
             assert!(
                 face.spirics.is_empty() && face.rationals.len() == 1,
                 "two closed-form lines and one rational rim"
@@ -2817,7 +2732,7 @@ mod tests {
             ];
             let up = Vec3::new(iv(0.0), iv(0.0), iv(1.0));
             let record = Point3::new(iv(0.0), iv(0.0), iv(0.5));
-            let face = plane_cap(&loops, record, up, Point3::origin()).unwrap();
+            let (face, _) = plane_cap(&loops, record, up, Point3::origin()).unwrap();
             assert_eq!(
                 (face.lever[2].lo(), face.lever[2].hi()),
                 (0.5, 0.5),
@@ -2847,6 +2762,100 @@ mod tests {
                 bits(want),
                 "the lines' terms and the arc's closure, in loop order"
             );
+        }
+
+        /// **A cap that stands off its plane reads its rims' strip**, each
+        /// rim through its own rule: a spiric (the torus `R = 2, r = 1` in
+        /// `x = ½`, over `[−1, 1]`) closed by a line, and a rational
+        /// quadratic leaning out of its plane closed by two, their vertices
+        /// off the rims' ends, on records that lean across them. The
+        /// references are 50-digit quadratures of the definition
+        /// (`scripts/oracles/plane_cap_mpmath.py`), held at every round.
+        #[test]
+        fn a_cap_off_its_plane_reads_its_rims_strip() {
+            use geom_brep::props::{quad, spiric};
+            let at = |[x, y, z]: [f64; 3]| Point3::new(iv(x), iv(y), iv(z));
+            let vec = |p: [f64; 3]| at(p) - Point3::origin();
+            let closed = |edges, points: &[[f64; 3]]| {
+                let points = points.iter().map(|&p| at(p)).collect();
+                vec![geom_brep::props::state_vertex_points(edges, points).unwrap()]
+            };
+            let (start, end) = ([0.5, 2.5, -0.875], [0.5, 2.5, 0.8125]);
+            let oval = Curve3::Spiric {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    vec([0.0, 0.0, 1.0]),
+                    vec([1.0, 0.0, 0.0]),
+                ),
+                ring: geom::RingTorus::fixture(iv(2.0), iv(1.0), geom_core::Tol::witness()),
+                offset: iv(0.5),
+            };
+            let by_spiric = closed(
+                vec![
+                    LoopEdge::hand_built(oval, iv(-1.0), iv(1.0), true, 0, 1),
+                    line(at(end), at(start), (1, 0)),
+                ],
+                &[start, end],
+            );
+            let (o, a, b) = ([0.0; 3], [2.0, 0.0, 0.125], [2f64.powi(-10), 2.0, 0.25]);
+            let arc = nurbs(
+                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                2,
+                [[2.0, 0.0, 0.0], [2.0, 2.0, 0.5], [0.0, 2.0, 0.25]]
+                    .map(at)
+                    .to_vec(),
+                &[1.0, 0.75, 1.0],
+            );
+            let by_rational = closed(
+                vec![
+                    line(at(o), at(a), (0, 1)),
+                    LoopEdge::hand_built(arc, iv(0.0), iv(1.0), true, 1, 2),
+                    line(at(b), at(o), (2, 0)),
+                ],
+                &[o, a, b],
+            );
+            for (name, loops, origin, normal, flux, area) in [
+                (
+                    "a spiric",
+                    by_spiric,
+                    [0.625, 0.0, 0.0],
+                    [1.0, 0.125, -0.25],
+                    (0.222_820_809_824_055_08, 0.222_820_809_824_055_1),
+                    (0.519_083_876_090_173_9, 0.519_083_876_090_174),
+                ),
+                (
+                    "a rational rim",
+                    by_rational,
+                    [0.0, 0.0, 0.5],
+                    [0.125, -0.25, 1.0],
+                    (0.968_796_369_869_371_3, 0.968_796_369_869_371_5),
+                    (3.139_844_835_800_461, 3.139_844_835_800_461_4),
+                ),
+            ] {
+                let (face, record) =
+                    plane_cap(&loops, at(origin), vec(normal), at([-0.5, 0.25, 1.0])).unwrap();
+                let mut rounds = 0;
+                let run = spiric::rim_face_rounds::<f64>(
+                    &face,
+                    record,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                    quad::RoundWindow::schedule(quad::KERNEL_QUESTION_WORK),
+                    &mut |bounds, _| {
+                        rounds += 1;
+                        for (what, got, (lo, hi)) in
+                            [("flux", bounds.flux, flux), ("area", bounds.area, area)]
+                        {
+                            assert!(
+                                got.lo() <= lo && hi <= got.hi(),
+                                "{name}, round {rounds}: the {what} {got:?} must hold [{lo}, {hi}]"
+                            );
+                        }
+                        Ok(bounds.flux.width() < 1e-11)
+                    },
+                )
+                .unwrap();
+                assert!(run.bounds.flux.width() < 1e-11, "{name}: {:?}", run.bounds);
+            }
         }
 
         /// **The length bound reads a spline edge**: a polynomial spline,
@@ -2884,7 +2893,7 @@ mod tests {
             let bound = length_bound(&chord).expect("a spline edge's length is bounded");
             assert!(bound >= span, "{bound} under the chord's {span}");
             let up = Vec3::new(iv(0.0), iv(0.0), iv(1.0));
-            let face = plane_cap(&[vec![arc, chord]], p0, up, Point3::origin())
+            let (face, _) = plane_cap(&[vec![arc, chord]], p0, up, Point3::origin())
                 .expect("a spiric cap a spline closes forms");
             assert!(
                 face.spirics.len() == 1 && face.rationals.len() == 1 && face.perimeter >= span,
@@ -3145,7 +3154,7 @@ mod tests {
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod polygon_tests {
         use geom_brep::props::quad::RoundWindow;
-        use geom_core::exact::{Dyadic, cross, dot, sub};
+        use geom_core::exact::Dyadic;
         use geom_core::test_support::RawEnds as _;
         use geom_core::{Band, Interval, Point3, Real, Tol};
 
@@ -3157,12 +3166,6 @@ mod tests {
         };
 
         use geom_core::test_support::exact as d;
-
-        type D3 = [Dyadic; 3];
-
-        fn d3(p: Point3<f64>) -> D3 {
-            [d(p.x), d(p.y), d(p.z)]
-        }
 
         /// An exact fraction of two dyadics, its denominator positive.
         #[derive(Clone, Debug)]
@@ -3185,26 +3188,6 @@ mod tests {
             /// `self ≤ a`.
             fn below(&self, a: &Dyadic) -> bool {
                 self.num.le(&a.times(&self.den))
-            }
-        }
-
-        /// Twice the exact flux of `rings` about `c` on the plane whose
-        /// normal is `n`: the distance of the first point from `c` along
-        /// `n` times the rings' signed area along it, fanned from that
-        /// point, `((a − c)·n)(2A⃗·n)/(n·n)`.
-        fn exact_flux2(rings: &[Vec<Point3<f64>>], n: &D3, c: &D3) -> Frac {
-            let a = d3(rings[0][0]);
-            let mut va = [0.0, 0.0, 0.0].map(d);
-            for ring in rings {
-                for (i, &p) in ring.iter().enumerate() {
-                    let q = ring[(i + 1) % ring.len()];
-                    let k = cross(&sub(&d3(p), &a), &sub(&d3(q), &a));
-                    va = [0, 1, 2].map(|j| va[j].plus(&k[j]));
-                }
-            }
-            Frac {
-                num: dot(&sub(&a, c), n).times(&dot(&va, n)),
-                den: dot(n, n),
             }
         }
 
@@ -3253,16 +3236,16 @@ mod tests {
                 let f = super::super::polygon_face_about(&rings, &anchor, origin, lifted, centre)
                     .unwrap();
                 flux = flux + f.flux;
-                let rings: Vec<Vec<Point3<f64>>> = rings
+                let rings: Vec<Vec<[f64; 3]>> = rings
                     .iter()
-                    .map(|r| {
-                        r.iter()
-                            .map(|p| Point3::new(p.x.lo(), p.y.lo(), p.z.lo()))
-                            .collect()
-                    })
+                    .map(|r| r.iter().map(|p| [p.x.lo(), p.y.lo(), p.z.lo()]).collect())
                     .collect();
-                let n = [normal.x, normal.y, normal.z].map(d);
-                exact = exact.plus(&exact_flux2(&rings, &n, &d3(corner)));
+                let xyz = |p: Point3<f64>| [p.x, p.y, p.z];
+                let o = frame.origin();
+                let read = (rings, xyz(o), [normal.x, normal.y, normal.z]);
+                let (num, den) =
+                    crate::props::exact_enclosure_rows::six_spanned(&read, xyz(corner));
+                exact = exact.plus(&Frac { num, den });
             }
             (flux, exact)
         }

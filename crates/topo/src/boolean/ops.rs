@@ -572,7 +572,7 @@ impl Default for BooleanNaming {
 /// output stage merged or joined away. A kill drops the edge's birth
 /// record, so a live piece split off a killed one has a lineage that
 /// stops at the killed key; the discard rows keep each such edge's
-/// chain ([`DiscardRow::boundary_chains`]) and the output stage
+/// chain ([`super::DiscardRow::boundary_chains`]) and the output stage
 /// its hop ([`BooleanNaming::killed_lineage`]), and these are its
 /// hops, with those of every edge an operand's carve killed
 /// ([`BooleanNaming::carved_lineage`]). `arena` holds the hops in
