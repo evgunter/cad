@@ -285,12 +285,12 @@ fn a_chart_bends_as_the_surface_it_is_of() {
     }
 }
 
-/// **A spline face and one it is tangent to**: where the gap between them
-/// takes one sign the edge's own slope stands, and where it takes both the
-/// edge has no direction, for want of a bound on how fast the spline's bend
-/// changes. Red where the second reads a slope no face vouches for.
+/// **A spline face and one it is tangent to say no direction**: neither where
+/// the gap between them takes one sign, nor where it takes both, for want of
+/// a bound on how fast the spline's bend changes. Red where either reads a
+/// slope that no face vouches for.
 #[test]
-fn beside_a_spline_a_tangent_face_leaves_a_crossing_open() {
+fn beside_a_spline_a_tangent_face_says_no_direction() {
     let floor = Surface::Plane {
         frame: Frame::new(P::origin(), V::unit_z(), V::unit_x()),
     };
@@ -310,16 +310,16 @@ fn beside_a_spline_a_tangent_face_leaves_a_crossing_open() {
         let sheets = [first, Sheet::at(&floor, P::origin())];
         along_faces(&sheets, &edge, P::origin(), (0.0, 1.0), (extent, band()))
     };
-    let dome = read((1.0, 0.0, 1.0));
-    assert!(matches!(dome, Ok(None)), "a dome on its plane: {dome:?}");
-    let saddle = read((1.0, 0.0, -1.0));
-    assert!(
-        matches!(
-            saddle,
-            Err(TouchUnread::Curved(CurvedUnread::EdgeDirection))
-        ),
-        "a saddle through its plane: {saddle:?}"
-    );
+    for (what, form) in [
+        ("a dome on", (1.0, 0.0, 1.0)),
+        ("a saddle through", (1.0, 0.0, -1.0)),
+    ] {
+        let got = read(form);
+        assert!(
+            matches!(got, Err(TouchUnread::Curved(CurvedUnread::EdgeDirection))),
+            "{what} its plane: {got:?}"
+        );
+    }
 }
 
 /// **A chart that bounds no normal at the point says none**: at a pole and on

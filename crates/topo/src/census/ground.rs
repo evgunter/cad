@@ -237,8 +237,8 @@ fn chart_arm<T: geom_brep::ScalarLanes>(
 /// `t`, toward the carrier's parameter `far`**, where its carrier is a
 /// spline and its two faces can say it. `Ok(None)` where the carrier's own
 /// tangent stands: a line's or a conic's is the edge's, and a spline's is
-/// taken beside faces of a kind that cannot say ([`kind_is_silent`],
-/// [`along_tangency`]), with no error. The one place where that is decided.
+/// taken beside faces of a kind that cannot say ([`kind_is_silent`]), with no
+/// error. The one place where that is decided.
 ///
 /// # Errors
 ///
@@ -258,7 +258,7 @@ pub(super) fn edge_direction<T: geom_brep::ScalarLanes>(
     let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
     let curve = edge.certified().ok_or(unread)?;
     let carrier = curve.carrier();
-    if !matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) {
+    if !is_fitted(carrier) {
         return Ok(None);
     }
     let sides = beside(body, e)?;
@@ -314,6 +314,12 @@ fn beside<T: Real>(body: &Body<T>, e: EdgeKey) -> Result<[Beside<'_, T>; 2], Tou
         })
     };
     Ok([side(f, edge.he_plus)?, side(g, edge.he_minus)?])
+}
+
+/// Whether `carrier` is a spline, whose place alone is certified: neither its
+/// slope nor its bend is evidence of the edge's.
+pub(super) fn is_fitted<T: Real>(carrier: &geom::Curve3<T>) -> bool {
+    matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_))
 }
 
 /// Whether a face beside `e` is a spline's.
@@ -512,9 +518,9 @@ impl<T: Decide> Form<T> {
 /// point, as the band reads it over the edge's extent**: the edge runs along
 /// one of the two lines of the plane on which the [`Gap`] between the faces is
 /// zero, the one that the spline's place a stretch on lies by ([`arm_by`]).
-/// `Ok(None)` where the gap is decided not to take both signs over the
-/// extent: the faces do not cross there, and the edge is one they are tangent
-/// along.
+/// Undecided where the gap is not decided to take both signs over the extent:
+/// an edge too short to tell, or one that two faces are tangent along and that
+/// is not described so ([`kind_is_silent`]).
 ///
 /// `λ` is the gap's lesser bulge, `Λ` its slope across either line, `r` the
 /// point's distances off the faces and `τ` the sine between their planes. The
@@ -547,8 +553,7 @@ fn along_tangency<T: Decide>(
     );
     match crosses.map(|d| d.sign) {
         Ok(Sign::Positive) => {}
-        Ok(Sign::Zero | Sign::Negative) => return Ok(None),
-        Err(_) => return Err(UNDECIDED),
+        Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(UNDECIDED),
     }
     let two = T::from_f64(2.0);
     let here = sheets[0].off(p, reach.0) + sheets[1].off(p, reach.0);

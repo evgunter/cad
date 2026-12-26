@@ -1,17 +1,36 @@
 ---
 id: a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope
 kind: issue
-title: A spline edge beside a spline face is read by its own fitted slope, at a vertex, inside it and in its wedge
+title: A body that crosses itself passes tier 3′ where the edge at the touch lies beside a spline face, since the edge is read by its own fitted slope
 status: closed
 opened: 2026-12-25
-priority: P1
+priority: P0
 cost: M
 closed: 2026-12-26
 ---
 
 Found by reading, 2026-12-25 (CENSUSREAD, `edge-direction-error`), while
-merging the two-faces direction with main's sheet proof. **No body shows a wrong
-answer yet.**
+merging the two-faces direction with main's sheet proof. The first body was
+built by a review of PR 11070, 2026-12-26.
+
+## The body
+
+A block with a blind pocket whose V-shaped floor has one keel edge, both ends of
+it on the block's bottom and on the record. One of the two floors is a rational
+net on the very cylinder that it replaces. The keel is a spline within ε of its
+true curve, and leaves its ends at a slope that the fit adds.
+
+| Keel | slope fitted | true | read |
+|---|---|---|---|
+| sags out through the bottom | true, or down | crosses itself | `BoundaryCrossesItself` |
+| sags out through the bottom | **up** | crosses itself | **passes** |
+| arches inside the block | true, or up | only touches | passes |
+| arches inside the block | **down** | only touches | **`BoundaryCrossesItself`** |
+
+Main reads the same six (ε 1e-9). With both floors analytic all six are right.
+They are read right at all three ε by
+`census::fitted_slope_rows::a_pocket_on_a_spline_floor_that_sags_through_its_block_crosses_itself_f64`
+and its twin that arches.
 
 ## The reading
 
@@ -36,11 +55,8 @@ planes says their direction, whatever is known of the faces.
 ## What it can get wrong
 
 - *At a corner or inside an edge*, what a sheet does beside the edge is read off
-  the slope to first order. A pocket of a block that has one spline face, whose
-  edge sags out through the block's bottom and whose slope is fitted upward,
-  reads as a touch and passes; one that arches inside, fitted downward, reads
-  as a crossing. Both are `census::fitted_slope_rows`' keels, with a spline for
-  one of the two floors. Main reads every spline edge so.
+  the slope to first order, as the body above shows. Main reads every spline
+  edge so.
 - *In a wedge*, a sheet is `n × t`, so a slope off by `δ` turns the sheet along
   the edge, to first order, and changes the angle between two sheets by the
   order of `δ²`. A slope some tens of degrees off can read two wedges that rest
@@ -52,8 +68,7 @@ cut from, at a corner is read so, and is sound
 
 ## Done when
 
-- First, a body: a keel of `fitted_slope_rows` with a spline floor, sagging and
-  arching, that is read the wrong way.
+- A row reads all six right, or leaves them undecided.
 - The direction is `n₁ × n₂` where a spline face is beside the edge too, that
   face's normal read at the edge's image, with a bound on the error from its
   certified net, or the reading is undecided.

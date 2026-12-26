@@ -394,3 +394,56 @@ fn between_tangent_faces_an_edge_is_read_where_it_first_tells_its_way() {
         );
     }
 }
+
+/// **An edge too short for its faces to tell its direction is undecided**, and
+/// does not go by its spline's slope: two planes that cross at an angle which
+/// parts them by nothing over it, and two walls whose gap takes both signs and
+/// is nothing over it. The same faces tell the direction of a longer one.
+#[test]
+fn an_edge_too_short_for_its_faces_to_tell_is_undecided() {
+    let root = tol().eps().sqrt();
+    let at = P::new(1.0, 0.0, 0.0);
+    let (n, t) = (V::unit_x(), V::new(0.0, 0.6, 0.8));
+    let sin = 0.1 * root;
+    let leaning = plane(n + t.cross(n) * sin, at);
+    // Tangent to the wall at the point; the gap is zero along `z = ±√2·y`.
+    let across = Surface::Cylinder {
+        frame: Frame::new(P::new(-1.0, 0.0, 0.0), V::unit_y(), V::unit_x()),
+        radius: Radius::fixture(2.0, tol()),
+    };
+    let zero = V::new(0.0, 1.0, core::f64::consts::SQRT_2).normalize();
+    let read = |faces: [&Surface<f64>; 2], u: V, length: f64| {
+        let edge = straight(at, at + u * length);
+        let extent = geom_core::test_support::fixture_lever(length);
+        let band = Band::linear(tol()).unwrap();
+        let sheets = faces.map(|surface| Sheet::at(surface, at));
+        super::along_faces(&sheets, &edge, at, (0.0, 1.0), (extent, band))
+    };
+    for (what, faces, u, short, long) in [
+        (
+            "planes",
+            [&plane(n, at), &leaning],
+            t,
+            0.05 * root,
+            1e3 * root,
+        ),
+        (
+            "a saddle",
+            [&cylinder(), &across],
+            zero,
+            0.3 * root,
+            100.0 * root,
+        ),
+    ] {
+        let got = read(faces, u, short);
+        assert!(
+            matches!(got, Err(UNDECIDED)),
+            "{what}, {short:e} long: {got:?}"
+        );
+        let got = read(faces, u, long);
+        assert!(
+            matches!(&got, Ok(Some(way)) if way.dir.get().dot(u) > 0.99),
+            "{what}, {long:e} long: {got:?}"
+        );
+    }
+}
