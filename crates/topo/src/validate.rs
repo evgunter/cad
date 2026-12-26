@@ -8001,6 +8001,7 @@ pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
     [body.into(), (&finishing).into()].map(|subject| {
         let scope = geom_core::k_stats::Bracket::open();
         let (covers, found) =
+        // cover-reader: namesake — counts the covers `ask` reads, for a pin
             crate::cover::face_covers_during(|| geom_core::k_stats::checking(|| ask(subject)));
         Logged {
             found: found.map_err(|e| format!("{e:?}")),
@@ -8011,6 +8012,8 @@ pub(crate) fn both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
 }
 
 /// [`both_ways`] of check 12 ([`mergeable_at_rest_errors`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
 #[cfg(any(test, feature = "test-support"))]
 pub fn check_12_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
     body: &Body<T>,

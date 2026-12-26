@@ -1372,7 +1372,7 @@ impl UnmergedPair {
 /// stands at rest where the merge records its run as skipped (a period
 /// cut, a shape outside its inventory), and only there, so the merge is
 /// run on a copy of the body to learn which, where any curved pair
-/// continues ([`Body::merged`]); a curved pair it glues is reported, and where that run
+/// continues ([`Body::merged_copy`]); a curved pair it glues is reported, and where that run
 /// refuses its call, every continuing curved pair is reported with the
 /// refusal, except on a body that is not a closed solid, which tier 2
 /// names and the merge does not read.
@@ -1410,7 +1410,7 @@ pub(crate) fn unmerged_pairs<'b, T: crate::props::AtRestPolicy>(
         ));
     }
     if !curved.is_empty() {
-        let outcome = Body::merged(subject, tol, &[]).map(|(outcome, _)| outcome);
+        let outcome = Body::merged_copy(subject, tol, &[]).map(|(outcome, _)| outcome);
         for (at, edge, faces) in curved {
             let reading = match &outcome {
                 Ok(outcome) => {
@@ -2507,7 +2507,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         self.merge_coplanar_faces_staged(tol, true, &classes)
     }
 
-    /// [`Body::merge_coplanar_faces`]'s body: [`Body::merged`], ending with
+    /// [`Body::merge_coplanar_faces`]'s body: [`Body::merged_copy`], ending with
     /// the join where `join` is set: on the merged copy before it is
     /// adopted, so a refusal of either leaves the body untouched.
     fn merge_coplanar_faces_staged(
@@ -2530,7 +2530,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         refusal: crate::boolean::JoinRefusal::of(&refusal),
                     })
             };
-        let (mut outcome, merged) = Self::merged((&*self).into(), tol, glued)?;
+        let (mut outcome, merged) = Self::merged_copy((&*self).into(), tol, glued)?;
         match merged {
             Some(mut merged) => {
                 outcome.joins = joined(&mut merged)?;
@@ -2549,7 +2549,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// unjoined, or `None` where nothing merges. Every act and surgery is on a copy, which is no
     /// [`Subject`] of a finish, so what the finish read of a face is read
     /// of it as it stood and never once it is glued.
-    fn merged(
+    fn merged_copy(
         subject: Subject<'_, T>,
         tol: Tol,
         glued: &[Vec<crate::one_record::Wearer>],
