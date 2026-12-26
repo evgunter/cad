@@ -44,6 +44,7 @@ mod plane_pieces;
 pub(crate) mod role;
 mod seam_pair;
 mod select;
+mod split_crossings;
 mod successor;
 mod table;
 pub(crate) mod words;
@@ -72,8 +73,8 @@ pub(crate) use emit_union::{
     name_lone_member, name_union, pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
-    Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
-    SelectionRead, SurfaceKindSet,
+    Cmp, CurveKind, CurveKindSet, EdgeTurn, EdgeTurnSet, GeomPred, Lean, LeanSet, LeanUnread,
+    SelectRefusal, SelectionRead, SurfaceKindSet, TurnUnread,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{

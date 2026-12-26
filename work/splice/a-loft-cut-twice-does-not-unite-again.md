@@ -26,11 +26,20 @@ This was seen on a local tree with PRs 10392, 10706, 10489, 10732, 10458 and
 pieces earlier, as `work/splice/a-loft-cut-in-two-does-not-unite-again.md`
 says.
 
-## Not known yet
+## Cause
 
-Which two walls the guard refuses, and which certificate it lacks: whether
-they wear one record, which PR 10458's rule should then reach, or are
-neighbours.
+**In steps**, answered: the walls refused are neighbours. Past the second
+cut a corner seam is an edge of neither of two pieces, so the guard's
+reading, over the two whole charts, met the section there with nothing
+handed in for it. A side that both walls hold over its whole length is
+handed in whole now (`crates/topo/src/boolean/spline_known.rs`,
+`whole_side`). With that in on the same local tree both lofts unite in
+steps, from either end and with the last union's operands either way round,
+at ε 1e-6, 1e-9 and 1.37e-12: 6 faces, 12 edges, 8 vertices, the loft's
+volume and area to 9e-16, and a closed mesh.
+
+**As one n-ary union**, open: it refuses the bottom against the top, which
+do not touch, with `FallbackExtentUnsupported`.
 
 ## Done when
 

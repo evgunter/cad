@@ -32,3 +32,11 @@ whose cross product or norms are bound to names first is not in this list.
 `-(kappa_rel * sense_plus)`, which `material_kappa_rel` no longer spells,
 so the block changes nothing and its rows stay green. Either the script
 goes, being the record of one review, or its patches are matched again.
+
+## Read 2026-12-26 (nothing run)
+
+All three sites still stand: `classify_seam` (`dihedral.rs`), `normal_angle_sine` (`edge_nurbs.rs`) and `decide_transversality` (`ssi/march.rs`). Each computes the same expression, first normal crossed with second, as `normal_sine`, which is already `pub(crate)` and generic over `Real`. So each can call it as it stands, with no change of signature or visibility. A product of two norms does not depend on their order, so no `f64` value should move.
+
+`normal_angle_sine`'s poison account (a chart with parallel partials gives NaN, which loses every comparison) is the one piece of text to carry over: `normal_sine`'s doc does not say it.
+
+The script: M1's target is gone because `material_kappa_rel` (`dihedral.rs`) now returns `(!sense_plus).signed(kappa_rel)`. The mutation that M1 names is to drop that `!`. Nothing in the tree outside this row names `r1_mate3_mutations.sh`, so removing it breaks no caller.

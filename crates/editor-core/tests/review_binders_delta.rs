@@ -113,7 +113,7 @@ fn load_edited(
     f: impl FnOnce(&mut serde_json::Value),
 ) -> Result<ProfileDoc, editor_core::persist::PersistError> {
     let text = editor_core::persist::save(doc, Tol::witness()).unwrap();
-    let (head, body) = text.split_once('\n').unwrap();
+    let (head, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).unwrap();
     f(&mut v);
     editor_core::persist::load(

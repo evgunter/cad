@@ -204,6 +204,15 @@ impl Fnv {
                 self.s(minor_radius);
                 self.v3(&u_ref);
             }
+            Surface::Spheroid { frame, radii } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                self.u64(68);
+                self.p3(&center);
+                self.v3(&axis);
+                self.s(radii.equatorial_radius());
+                self.s(radii.polar_radius());
+                self.v3(&u_ref);
+            }
             Surface::Spindle { frame, sheet, .. } => {
                 let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -538,7 +547,7 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let mut r = fixture::Recorder::new();
     let disc = LoopProgram::circle(0.0, 0.0, 0.75).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![disc],
+        loops: vec![disc.into()],
         ids: Vec::new(),
         on: None,
     }));
