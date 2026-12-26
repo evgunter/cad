@@ -647,9 +647,12 @@ fn a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge() {
 /// pinches at that rim, where two faces of the ball's sphere are parted
 /// at one edge, and it refuses by that edge and face, never a panic.
 ///
-/// The drum's poses at the pole `X` and the cone's at the aslant one are
-/// not here: they answer otherwise
-/// (`work/sectarms/a-ball-less-a-drum-with-a-rim-on-it-builds-a-body-tier-3-prime-does-not-pass.md`).
+/// Red at the pole `X` where the drum's rim, whose middle lies on the
+/// sphere's own wrap edge, is taken to lie off the sphere's face: a body
+/// comes out that tier 3′ does not pass.
+///
+/// The cone's poses at the aslant pole are not here: they refuse
+/// otherwise.
 #[test]
 fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
     let r = 0.91f64.sqrt();
@@ -663,8 +666,13 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
         ))
     };
     let mut poses = Vec::new();
-    for pole in [Y, Z, aslant] {
-        let drum = || drum_at(r, -0.3, 0.3);
+    for pole in POLES {
+        let (drum, tall) = (|| drum_at(r, -0.3, 0.3), || drum_at(r, -0.3, 2.0));
+        // At `Z` the join reads no side of the tall drum's rim, and refuses.
+        if pole != Z {
+            poses.push(("ball ∖ tall drum", pole, ball(pole), tall()));
+        }
+        poses.push(("foot ∖ tall drum", pole, below(&ball(pole), 0.3), tall()));
         poses.push(("ball ∖ drum", pole, ball(pole), drum()));
         poses.push(("foot ∖ drum", pole, below(&ball(pole), 0.3), drum()));
         poses.push((

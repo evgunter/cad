@@ -4,7 +4,7 @@ kind: issue
 title: A path reading offers no detour round run vertices on a sphere, a torus or a spline wall, nor from an outer-loop point to an island's closing chord
 status: open
 opened: 2026-11-20
-priority: P1
+priority: P0
 cost: E
 refs: [a-union-of-two-axis-placed-revolves-refuses-ring-homing-ambiguous-since-rehome-by-path]
 ---
@@ -83,7 +83,7 @@ there, so a detour may meet the band as well.
 
 ## The island's winding is reached by plain bodies (2026-12-26, SECTARMS)
 
-Raised to P1. On main at 0eb957ea38, with the ball poled on `z` and the
+Raised to P0, since these are plain bodies. On main at 0eb957ea38, with the ball poled on `z` and the
 other body turned about `y`, these refuse the same `SectionInvariant` at
 ε 1e-9:
 

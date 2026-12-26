@@ -26,6 +26,11 @@ Poled on `y` or aslant they unite. So do halves cut by a plane that goes
 through both poles, and every cut that meets neither a pole nor the wrap
 edge aslant. The same answers come at `(0, 1, 0)` with the poles on `y`.
 
+The four unions at a pole (two orders, two poles) refused
+`SectionLoopUndecided` until the join could decide a chord along the other
+half's rim. `OneRecordUncertified` reads to a user as a kernel defect,
+where this is a limit.
+
 ## Where
 
 Not traced. In the first, a circle that runs into a sphere's pole has no

@@ -70,6 +70,12 @@ been run on the post above.
   of that radius about `y` = 0.6 and 0.8, in all three operations, poled
   on `x` or `z`.
 
+- The same drum less the lens of the balls of that radius about `y` = 0.1
+  and 0.3, poled on `x` or `z`, comes here too: it refused
+  `SectionLoopUndecided` until the join could decide a chord along the
+  drum's rim. `NegativeVolume` reads to a user as a kernel defect, where
+  this is a limit.
+
 **The cure** is to cut the circle in, as the pole on the axis already
 does, and not the order of the two refusals.
 
