@@ -23,8 +23,8 @@ use common::{
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
-    ConstructedLoop, ConstructedProfile, JointCarriers, Open, PathError, ProfileError, ProfileLoop,
-    SketchPlane, Start, ValidatedProfile,
+    ConstructedLoop, ConstructedProfile, End, JointCarriers, Open, PathError, ProfileError,
+    ProfileLoop, SketchPlane, Start, ValidatedProfile,
 };
 
 /// The bracket chain hand-authored as a table: exact line/arc tangency
@@ -583,10 +583,15 @@ fn lune() -> profile::ClosedLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
 }
 
@@ -692,6 +697,7 @@ fn boss(r: f64) -> ConstructedLoop<f64> {
             t,
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             profile::Radius {
                 r,

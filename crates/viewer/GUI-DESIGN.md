@@ -187,14 +187,14 @@ of a document's history. Today that is met so:
 - **Body first, then its edges.** The ray picks a face, and an edge of
   that face's body within `EDGE_PICK_RADIUS_PX`, not hidden by the
   solid, beats it.
-- **A committed profile's outline is a line like an edge**, with the
-  same radius and the same hiding, and picks its profile. The nearer
+- **A committed profile's or path's outline is a line like an edge**,
+  with the same radius and the same hiding, and picks its node. The nearer
   line wins, a body's edge at a tie. An outline needs no face under the
   cursor, so where one is in the contest so are every drawn body's
   edges, or an outline along a silhouette would win from outside it and
   lose from within.
-- **A tool narrows what it accepts** (`PickKinds`). No tool reads a
-  profile, so outlines are offered only to the bare cursor.
+- **A tool narrows what it accepts** (`PickKinds`). An outline is offered
+  to the bare cursor and to a tool that reads one, and to no other.
 - **While a seat asks for a vertex, the corners it could take are drawn
   and come first**, over a body or not, unless the solid hides them:
   within `SEAT_VERTEX_PICK_RADIUS_PX` over a face or nothing; within a
@@ -231,10 +231,13 @@ nothing else, so what is ready is shown beside what is not. Evaluation,
 the display budget's fit and the pick index each have their own worker
 (`src/evalseam.rs`), since one that cannot be interrupted must not hold
 up another's cancel. The fit comes before the index, which waits for the
-δ it chooses. *Not yet:* a run is shown whole, once its slowest
-operation has ended, and until then the window keeps the older picture,
-which only the toolbar says
-(`work/ux/a-cheap-result-waits-for-the-slow-one-beside-it.md`).
+δ it chooses. *Not yet:* an edit made while an operation runs is worked
+out once that operation has ended
+(`work/ux/a-cheap-result-waits-for-the-slow-one-beside-it.md`); one made
+while a body is tessellated is drawn once that has ended
+(`work/ux/an-edit-waits-for-the-one-body-being-tessellated.md`); and the
+browser build shows a run whole, since it has one thread
+(`work/offer/the-web-build-has-one-thread.md`).
 
 - **While a node's body is being worked out again, its place shows the
   last body that the node finished, as a picture and marked as one.** It
@@ -244,9 +247,12 @@ which only the toolbar says
   inputs are drawn, as GQ2 says. Today's means: the picture is faded and
   captioned with the node that it waits for, once it has been out of
   date for longer than a glance (0.2 s), so a body that trails a drag
-  closely is not marked. It is triangles and a node. No face, edge or
-  name can be read off it, so nothing that takes a body can be handed
-  it. A click on it refuses, naming the node.
+  closely is not marked. *Not yet:* the picture says nothing of what the
+  new body will be
+  (`work/ux/a-drag-over-a-slow-operation-shows-only-the-number.md`).
+  The picture is triangles and a node. No face, edge or name can be
+  read off it, so nothing that takes a body can be handed it. A click on
+  it refuses, naming the node.
 - **A tool does not take what stands in for a running node.** Its inputs,
   where they are drawn in its place, can be selected, and a tool's pick
   of one refuses until the node has its result. Otherwise one click

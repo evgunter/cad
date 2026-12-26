@@ -152,7 +152,7 @@ fn slab<T: Decide + topo::AtRestPolicy>(
 ) -> Extruded<T> {
     let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&profile, Extrusion::Distance { depth, side }, tol()).expect("the slab extrudes")
+    extrude(&profile, Extrusion::straight(depth, side), tol()).expect("the slab extrudes")
 }
 
 /// **A slab whose depth carries a box stores exact caps and walls**: the
@@ -230,8 +230,14 @@ fn a_lofts_caps_over_a_section_box_are_its_end_frames() {
             SketchPlane::<S>::xy(),
             SketchPlane::xy_at(Point3::new(lit(0.0), lit(0.0), lit(1.0))),
         ];
-        let lofted = loft_body(&[vec![square(a)], vec![square(a)]], &places, 1, tol())
-            .expect("the boxed prism lofts");
+        let lofted = loft_body(
+            &[vec![square(a)], vec![square(a)]],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the boxed prism lofts");
         for (name, face, z) in [("bottom", lofted.bottom, 0.0), ("top", lofted.top, 1.0)] {
             let (origin, normal, u_ref) = plane(&lofted.body, face);
             assert_exact_unit(&format!("loft {name} cap normal"), normal);
@@ -743,6 +749,7 @@ fn tilted_loft<T: Decide + topo::AtRestPolicy>(tilt: T) -> sweep::Lofted<T> {
     loft_body(
         &[vec![square(T::one())], vec![square(lit(0.6))]],
         &[SketchPlane::xy(), top],
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -1213,6 +1220,12 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 /// gate (the uncancelled product in `v · v` is proved zero and spelled
 /// so), every wall's `u_ref` is exact, and every wall's normal and strut
 /// hold every member's within [`SLACK`] of the members' spread.
+///
+/// At ε 1e-6, and at no smaller ε that the suites run, it is also the
+/// guard on what a line's end against a plane is decided by
+/// (`geom_brep`'s `within_band`): a strut's height over its wall is proved
+/// zero, and its magnitude is not, so the box is refused where the
+/// magnitude is what is decided.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);
@@ -1245,6 +1258,28 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
                 assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
             }
         }
+    });
+}
+
+/// **A slab along that vector finishes**: each corner and each edge is
+/// read on its own flat faces. A strut's height over its wall is proved
+/// zero, and its size is not. Red at ε 1e-6, and at no smaller ε that the
+/// suites run, where a corner or an edge is decided by the size
+/// (`geom_brep`'s `distance_from_plane`).
+#[test]
+fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
+    in_session(|| {
+        let v = Vec3::new(lit(0.5 * tol().eps()), lit(0.0), boxed(0x9f2, 0.999, 1.001));
+        let plane = tilted::<S>();
+        let v = plane.frame().transform_vec(v);
+        // The skew quad's hole, wound as an outline. The size is decided at the
+        // outer quad's own corners, and not at these.
+        let corners = SKEW[1].iter().rev().map(|&(x, y)| (p(x, y), S::zero()));
+        let profile = Profile::new(plane, vec![bulge_loop(corners.collect())]);
+        let profile = profile.validate(tol()).expect("a quad");
+        let slab = extrude(&profile, Extrusion::Vector(v), tol()).expect("the box builds");
+        topo::take::<S>(&std::sync::Arc::new(slab.body), tol())
+            .unwrap_or_else(|e| panic!("every corner and edge stands on its faces: {e:?}"));
     });
 }
 
@@ -1538,14 +1573,7 @@ fn turned_disc<T: Decide + topo::AtRestPolicy>(
         .validate(tol())
         .expect("the disc validates on its turned plane");
     let side = ExtrudeSide::Along;
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: c(radius),
-            side,
-        },
-        tol(),
-    )
+    extrude(&profile, Extrusion::straight(c(radius), side), tol())
 }
 
 /// **A disc on a plane turned by a boxed angle refuses at check 3**
@@ -1591,7 +1619,7 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
     };
     let side = ExtrudeSide::Along;
     let depth = lit(1.0);
-    match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+    match extrude(&profile, Extrusion::straight(depth, side), tol()) {
         Err(e) => format!("door: {e:?}"),
         Ok(slab) => {
             built(&slab);
@@ -1647,7 +1675,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         .validate(w)
         .expect("the far table validates");
     let (side, depth) = (ExtrudeSide::Along, 1.0);
-    let got = extrude(&validated, Extrusion::Distance { depth, side }, w)
+    let got = extrude(&validated, Extrusion::straight(depth, side), w)
         .map(|_| ())
         .map_err(|e| format!("{e:?}"));
     let refusal = got.expect_err("the door refuses the far arc's end");
@@ -1670,7 +1698,7 @@ fn verb_table_stage(verb: &str, c: f64, half: f64) -> String {
     };
     let side = ExtrudeSide::Along;
     let depth = lit(1.0);
-    match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+    match extrude(&profile, Extrusion::straight(depth, side), tol()) {
         Err(e) => format!("door: {e:?}"),
         Ok(slab) => match topo::take::<S>(&std::sync::Arc::new(slab.body), tol()) {
             Err(e) => format!("finish: {e:?}"),
@@ -1907,7 +1935,7 @@ fn constructed_slab(lp: ConstructedLoop<f64>) -> Extruded<f64> {
         .validate(tol())
         .unwrap();
     let (side, depth) = (ExtrudeSide::Along, 1.0);
-    extrude(&profile, Extrusion::Distance { depth, side }, tol()).expect("the slab extrudes")
+    extrude(&profile, Extrusion::straight(depth, side), tol()).expect("the slab extrudes")
 }
 
 /// A three-arc circle of radius `r` about the origin, its first vertex

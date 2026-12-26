@@ -33,3 +33,21 @@ The offset at the middle is formed from the stored terms without
 forming the point: `n·(origin − o)` through `difference_dot`, plus
 `mid·(n·dir)` with its product error-free. Measured by a far-origin row
 at ε 1e-12 against an exact oracle.
+
+## Read again (BOXFINISH, PR 10738, 2026-12-24)
+
+`plane_line` no longer forms the point. It reads the line's height with
+`within_band::line_height`, `(origin − o)·n + (d·n)·t`, and so do the ends
+that `cross` reads. **That does not settle this row.** Of 20,000 random
+lines a case, each run beside the plane, the largest error at `f64` against
+exact rationals:
+
+| | formed point | `line_height` |
+|---|---|---|
+| the line's origin 900 m from its run | 7.8e-14 m | 1.5e-13 m |
+| the whole scene 900 m from the world's origin | 9.1e-14 m | 6.1e-16 m |
+
+So the far scene is cured, and the far-stored origin is not: there both terms
+are 900 m long and cancel. An exact `(origin − o)·n` alone leaves 7.9e-14 m,
+which is `d·n`'s own rounding times `t`. Both products have to be error-free.
+All of it stands under the least ε, 1.37e-12.

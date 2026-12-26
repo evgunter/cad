@@ -182,16 +182,9 @@ fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> (Body<f64>, Vec<EdgeKey>
     let pf = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the rounded rectangle validates with its joints declared");
-    let plate = extrude(
-        &pf,
-        Extrusion::Distance {
-            depth: 0.4,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the plate extrudes")
-    .body;
+    let plate = extrude(&pf, Extrusion::straight(0.4, ExtrudeSide::Along), tol())
+        .expect("the plate extrudes")
+        .body;
     let made = keyed::realized(
         BooleanOp::Subtract,
         &plate,

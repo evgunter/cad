@@ -23,7 +23,7 @@ rows build after the split.
 
 The sector readings take `NoLength` down `sectors::SecondArm::OwnReach`:
 each bound is read at its own reach, as before the run was read.
-`GluedPairs::touch` hands no touch, so the first-order bound readings
+`GluedPairs::beside` hands no touch, so the first-order bound readings
 read the bound's own departure. That is a stand-in, the same as a pair
 the door kept no locus for
 (`a-tangency-the-door-keeps-no-locus-for-levers-its-sector-readings-at-a-bounds-own-reach`).

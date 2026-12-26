@@ -31,8 +31,8 @@
 //!
 //! **A fixer loses the red-test workflow.** To reproduce those numbers
 //! now, loosen `impl<T: CertifiedBounds>` back to `impl<T: Bounds>` in
-//! `geom/src/{curves,surfaces}/projection.rs` and move `project_seed`
-//! back beside its siblings; that is the first step of fixing #874, not
+//! `geom/src/{curves,surfaces}/projection.rs` and enter the iterates as
+//! constants of the dual; that is the first step of fixing #874, not
 //! an obstacle to it.
 //!
 //! It lives directly under `tests/` rather than in `tests/curves/` or

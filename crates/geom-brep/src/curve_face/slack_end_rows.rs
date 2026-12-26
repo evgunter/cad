@@ -515,7 +515,7 @@ fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
 /// and undecided from the other.
 #[test]
 fn a_span_leaving_past_a_stretch_in_the_gap_leaves_from_either_point() {
-    use super::carrier_distance::{Between, between, distance};
+    use super::carrier_distance::{Between, Root, between, distance};
     let band = band();
     let surface = torus(2.898_661_985_419_954_2, 1.007_148_398_540_184_6);
     let circle = |turn: f64| {
@@ -557,8 +557,8 @@ fn a_span_leaving_past_a_stretch_in_the_gap_leaves_from_either_point() {
         .map(|i| off(a + (b - a) * f64::from(i) / 1000.0))
         .fold(0.0, f64::max);
     assert!(peak > band.escalate(), "the run passes Kε, {peak:e}");
-    let there = between(&surface, &circle(1.0), (a, b), band);
-    let back = between(&surface, &circle(-1.0), (-b, -a), band);
+    let there = between(&surface, &circle(1.0), (a, b), Root::Held, band);
+    let back = between(&surface, &circle(-1.0), (-b, -a), Root::Held, band);
     assert!(
         matches!((there, back), (Between::Leaves, Between::Leaves)),
         "leaves from either point, got {there:?} and {back:?}"

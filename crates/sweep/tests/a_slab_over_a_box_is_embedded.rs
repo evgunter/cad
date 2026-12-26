@@ -44,10 +44,7 @@ fn verdict(lo: f64, hi: f64) -> Embedding {
         );
         let body = extrude(
             &profile,
-            Extrusion::Distance {
-                depth,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(depth, ExtrudeSide::Along),
             tol,
         )
         .expect("the slab extrudes over the box")

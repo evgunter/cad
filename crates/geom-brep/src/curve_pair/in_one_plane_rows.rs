@@ -23,6 +23,7 @@ use geom_core::{
     Vec2, Vec3,
 };
 
+use super::either_way_rows::by_the_picks_way;
 use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
@@ -363,10 +364,7 @@ fn lifted(pair: [Flat; 2]) -> [Said; 2] {
 /// an ellipse: it reads their planes' tilt and height, whose rounding
 /// there is past the band's zero.
 fn tilt_unread() -> [Said; 2] {
-    [
-        Err(CarrierRead::Straddle.key()),
-        Err(CarrierRead::Gap.key()),
-    ]
+    [Err(CarrierRead::Gap.key()), Err(CarrierRead::Gap.key())]
 }
 
 /// **A crossing is a crossing, where the certified walk has it.** `lift` is
@@ -869,7 +867,8 @@ fn an_ellipse_arc_of_no_turn_or_no_ellipse_is_no_span() {
 
 /// **Coplanarity is never read**: no tilt of a line on a conic's plane,
 /// and no height of a conic over the other's, is decided. The 3-D door
-/// decides one of the two on each of these pairs.
+/// decides one of the two on each of these pairs, as the way that two conics
+/// are read by says in its own record.
 #[test]
 fn no_tilt_or_height_is_read() {
     let line = Flat::Line(O, [3.0, 1.0]);
@@ -904,7 +903,10 @@ fn no_tilt_or_height_is_read() {
         let rows = decided(&record);
         assert!(got.is_ok(), "{pair:?}: {got:?}");
         assert!(!rows.is_empty() && !read(&rows), "{pair:?}: {rows:?}");
-        let (_, record) = k_stats::detached(|| meet(&e.span(0), &e.span(1), band()));
+        let (_, record) = k_stats::detached(|| match pair {
+            [Flat::Line(..), _] => meet(&e.span(0), &e.span(1), band()),
+            _ => by_the_picks_way(&e.span(0), &e.span(1), band()),
+        });
         assert!(read(&decided(&record)), "{pair:?}: the 3-D door");
     }
 }
@@ -1161,7 +1163,13 @@ fn a_root_one_of_whose_places_is_wrong_is_refused() {
         let Method::Closed(arm) = method(a.carrier().kind(), b.carrier().kind()) else {
             panic!("{pair:?}: a closed form")
         };
-        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, (&[], &[]), band());
+        let posed = super::pose::closed(
+            arm,
+            (&a, &b),
+            (Coplanarity::Given, &super::Way::new(false)),
+            (&[], &[]),
+            band(),
+        );
         let Ok(Pose::Generic(roots)) = posed else {
             panic!("{pair:?}: {posed:?}")
         };

@@ -41,7 +41,8 @@ pub use cross::CrossRead;
 pub use ellipse_torus::EllipseTorusRead;
 pub use end_root::EndRootRead;
 use geom::{CurveKind, SurfaceKind};
-use geom_core::decision::{Decision, Escalation};
+use geom_core::SizedPass;
+use geom_core::decision::Decision;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 pub use line_patch::LinePatchRead;
 pub use line_quadric::LineQuadricRead;
@@ -290,6 +291,9 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
     pub on_span: Hit<T>,
     /// Where it sits on the boundary.
     pub on_boundary: OnBoundary<T>,
+    /// What the span and the boundary edge do there; `None` for a vertex's
+    /// meeting, which is of no edge.
+    pub kind: Option<crate::curve_pair::MeetingKind<T>>,
     /// The meeting's stretch along the span, where the pass read it
     /// ([`located_stretched`]); `None` from a pass that reads no stretch
     /// ([`read`], [`located`]).
@@ -331,11 +335,33 @@ pub struct Undecided<T: geom_core::Real, W = BoundaryRefusal> {
 /// the meetings of every member it read, and every member it did not.
 #[derive(Clone, Debug)]
 pub struct Located<T: geom_core::Real> {
-    /// The members read, as [`read`] gives them. Private: a meeting is
-    /// read through [`Located::cuts`], beside the windows.
+    /// The members read, as [`read`] gives them. Private: a meeting is read
+    /// through a door that says what was not read ([`Located::cuts`],
+    /// [`Located::with_edge`]), or beside [`Located::undecided`].
     reading: BoundaryReading<T>,
     /// The members not read, in the pass's order.
     undecided: Vec<Undecided<T>>,
+    /// The edges whose meetings with the span are not known to be all read,
+    /// by index in the walk: those among them, and one that shares a run with
+    /// the span with an end left undecided beside it
+    /// ([`crate::curve_pair::Meetings::undecided`]).
+    unsettled: Vec<usize>,
+}
+
+/// The span against one edge of the boundary ([`Located::with_edge`]).
+#[derive(Clone, Debug)]
+pub struct WithEdge<T: geom_core::Real> {
+    /// What the two do at each point where they meet, the span first. Of
+    /// two on one curve, at those beside the run that they share.
+    pub kinds: Vec<crate::curve_pair::MeetingKind<T>>,
+    /// Whether `kinds` is known to be all of them: the edge was read, and
+    /// beside a run no end is left undecided.
+    pub settled: bool,
+    /// Whether the two read as one curve ([`BoundaryReading::shared`]).
+    pub one_curve: bool,
+    /// Whether they share a run of positive length
+    /// ([`BoundaryReading::shared`]).
+    pub shares_a_run: bool,
 }
 
 /// **The boundary pass**: `span` read against a face's boundary, given
@@ -345,7 +371,7 @@ pub struct Located<T: geom_core::Real> {
 /// it). Each vertex is read on the
 /// span ([`Span::contact`]); each edge's start vertex before the edge's
 /// span, which is read through [`crate::curve_pair::meet`]. A shared run
-/// is read through its witnesses, of which one strictly inside the span
+/// is read through the points named in it, of which one strictly inside the span
 /// is a run of positive length, and leaves the run's ends to the vertex
 /// readings, since every end of a run strictly inside the span is a
 /// vertex of the boundary.
@@ -409,6 +435,22 @@ impl<T: Decide> Located<T> {
         &self.reading.meetings
     }
 
+    /// **What the pass read of the span against the edge at `edge` in the
+    /// walk.**
+    #[must_use]
+    pub fn with_edge(&self, edge: usize) -> WithEdge<T> {
+        let of_edge = |m: &BoundaryMeeting<T>| match m.on_boundary {
+            OnBoundary::Edge(i, _) if i == edge => m.kind,
+            OnBoundary::Edge(..) | OnBoundary::Vertex(_) | OnBoundary::Lone(_) => None,
+        };
+        WithEdge {
+            kinds: self.reading.meetings.iter().filter_map(of_edge).collect(),
+            settled: !self.unsettled.contains(&edge),
+            one_curve: self.reading.shared.iter().any(|&(i, _)| i == edge),
+            shares_a_run: self.reading.shared.contains(&(edge, true)),
+        }
+    }
+
     /// **The members not read**, each over its window, in the pass's
     /// order.
     #[must_use]
@@ -468,6 +510,11 @@ impl<T: Decide> Located<T> {
 /// (`WindowRead::Gap`, the parameters metred at `speed`, a bound on the
 /// span's). A window is the escalation wider than where its meetings
 /// can lie, so a run past it by a zero gap misses them.
+///
+/// **What it leaves on the record.** A run is past a window where either gap
+/// shows it, so the other gap leaves nothing then. Where neither does the
+/// window stands, and a gap left undecided is on the record: some member's
+/// run may miss it.
 #[must_use]
 pub(crate) fn undecided_over<T: Decide, W>(
     windows: &[Undecided<T, W>],
@@ -475,31 +522,60 @@ pub(crate) fn undecided_over<T: Decide, W>(
     speed: T,
     band: Band,
 ) -> Option<&Undecided<T, W>> {
-    let past = |gap: T| window_gap_past(gap, speed, band);
-    windows
-        .iter()
-        .find(|u| !(past(u.window.0 - b) || past(a - u.window.1)))
+    windows.iter().find(|u| {
+        let gaps = [u.window.0 - b, a - u.window.1].map(|gap| gap_read(gap, speed, band));
+        let past = gaps.iter().any(shows_past);
+        if !past {
+            for gap in gaps {
+                leave_undecided(gap);
+            }
+        }
+        !past
+    })
 }
 
 /// **A gap between windows, or a window and a span, read as the band
 /// reads it** (`WindowRead::Gap`, the parameter metred at `speed`):
 /// the one reading every window comparison takes.
+///
+/// **A decided gap leaves nothing.** Where a window's edges stand, and how
+/// many windows there are, is how a reader cut its curve, so a gap from one is
+/// no fact of the pair (DESIGN `[verdicts.consumers]`). What it shows holds at
+/// every member, since every member's meetings lie in the window. An undecided
+/// gap goes on the record.
 pub(crate) fn window_gap<T: Decide>(
     gap: T,
     speed: T,
     band: Band,
 ) -> Result<geom_core::Sign, Indeterminate> {
-    geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(gap * speed), band)
-        .map_err(Escalation::erased)
+    let read = gap_read(gap, speed, band);
+    match read.prunes(SizedPass::AnySign) {
+        Some(sign) => Ok(sign),
+        None => read.rests().map(|decided| decided.sign),
+    }
+}
+
+/// [`window_gap`]'s reading, off the record.
+fn gap_read<T: Decide>(gap: T, speed: T, band: Band) -> geom_core::k_stats::OneSided {
+    geom_core::k_stats::one_sided(
+        WindowRead::Gap,
+        geom_core::Margin::of(gap * speed),
+        band,
+        "a proof: a decided gap is handed on as every member's, and an open one is on the record",
+    )
+}
+
+/// Puts a gap left undecided on the record, and nothing of a decided one.
+fn leave_undecided(gap: geom_core::k_stats::OneSided) {
+    if gap.undecided().is_some() {
+        let _ = gap.rests();
+    }
 }
 
 /// A gap of zero or more, decided: what stands past it misses what it
 /// holds, the window being the escalation wider than its meetings.
-fn window_gap_past<T: Decide>(gap: T, speed: T, band: Band) -> bool {
-    matches!(
-        window_gap(gap, speed, band),
-        Ok(geom_core::Sign::Zero | geom_core::Sign::Positive)
-    )
+fn shows_past(gap: &geom_core::k_stats::OneSided) -> bool {
+    gap.prunes(SizedPass::NonNegative).is_some()
 }
 
 /// A span's parameters, ascending.
@@ -546,20 +622,7 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
         return vec![(t0, t1)];
     };
     let speed = span.speed_inf().get();
-    let held = |(lo, hi): (T, T)| {
-        let (a, b) = (lo.max(t0), hi.min(t1));
-        let before = (t0, (t0 + reach).min(t1));
-        let after = ((t1 - reach).max(t0), t1);
-        let end = (
-            (hi - t0).select_le_zero(before.0, after.0),
-            (hi - t0).select_le_zero(before.1, after.1),
-        );
-        let width = b - a;
-        (
-            width.select_le_zero(end.0, a),
-            width.select_le_zero(end.1, b),
-        )
-    };
+    let held = |window: (T, T)| held_to((t0, t1), window, reach);
     let meets = |window: (T, T)| {
         let at = [Undecided { window, why: () }];
         undecided_over(&at, (t0, t1), speed, band).is_some()
@@ -572,9 +635,11 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
             .collect();
     };
     let turn = period.length();
-    if window_gap_past(hi - lo - turn, speed, band) {
+    let whole_turn = gap_read(hi - lo - turn, speed, band);
+    if shows_past(&whole_turn) {
         return vec![(t0, t1)];
     }
+    leave_undecided(whole_turn);
     // The copy whose end first reaches the span, and each a period on
     // until one stands definitely past the span's far end: a copy one
     // period short of the span is read too, which a gap in band keeps.
@@ -586,7 +651,8 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
     for _ in 0..=MAX_TURNS_READ {
         let copy = (lo + shift, hi + shift);
         shift = shift + turn;
-        if window_gap_past(copy.0 - t1, speed, band) {
+        // Undecided, `meets` reads the same gap of the same copy.
+        if shows_past(&gap_read(copy.0 - t1, speed, band)) {
             return out;
         }
         if meets(copy) {
@@ -596,8 +662,19 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
     vec![(t0, t1)]
 }
 
+/// **A window that meets the span, held to it**: inside the span, and
+/// never shorter than the escalation's `reach` at an end it touches or
+/// stands past by a gap in band. Each side is a bound, and no end is
+/// chosen: over a box whose window stands on one end and past it at
+/// different members, a choice would answer the hull of the two ends,
+/// which is the whole span.
+fn held_to<T: Decide>((t0, t1): (T, T), (lo, hi): (T, T), reach: T) -> (T, T) {
+    (lo.min(t1 - reach).max(t0), hi.max(t0 + reach).min(t1))
+}
+
 /// The most copies of a window [`on_span`] reads along a span of many
 /// turns: a span longer than this many periods is one window whole.
+// work-bound: cap — the whole span is one undecided window, and the refusal states that one
 const MAX_TURNS_READ: u32 = 64;
 
 /// A member of the boundary as the pass reads it.
@@ -625,6 +702,7 @@ fn pass<T: geom::StoresFoot>(
             shared: Vec::new(),
         },
         undecided: Vec::new(),
+        unsettled: Vec::new(),
     };
     let window = |cover: Option<geom::cover::Cover<T>>| span.window_near(cover.as_ref(), band);
     let vertex = |pass: &mut Located<T>, point: Point3<T>, on_boundary| match span
@@ -634,6 +712,7 @@ fn pass<T: geom::StoresFoot>(
             point,
             on_span,
             on_boundary,
+            kind: None,
             stretch: None,
         }),
         Ok(None) => {}
@@ -664,6 +743,7 @@ fn pass<T: geom::StoresFoot>(
             Member::Edge(i, edge) => match meet(span, edge, band) {
                 Ok(met) => met_edges.push((i, met)),
                 Err(refusal) => {
+                    pass.unsettled.push(i);
                     let (e0, e1) = edge.params();
                     let cover = edge
                         .carrier()
@@ -681,9 +761,13 @@ fn pass<T: geom::StoresFoot>(
             pass.reading.shared.push((i, met.shares_a_run()));
         }
         // Along a run the points are the ends that meet, read as the walk's
-        // vertices, and the run's witnesses; the meetings are those beside it.
+        // vertices, and a point in the run; the meetings are those beside it.
         // An edge ends at its vertex, up to a zero from its carrier's end, so
-        // the vertex's reading decides there and `met.undecided` is not read.
+        // the vertex's reading decides there, and an end left undecided
+        // beside the run opens no window.
+        if met.undecided.is_some() {
+            pass.unsettled.push(i);
+        }
         let points = if met.shared.is_some() {
             &*met.beside
         } else {
@@ -695,6 +779,7 @@ fn pass<T: geom::StoresFoot>(
                 point: m.point,
                 on_span: m.on_a,
                 on_boundary: OnBoundary::Edge(i, m.on_b),
+                kind: Some(m.kind),
                 stretch: None,
             }));
     }
@@ -808,7 +893,7 @@ pub fn cross<T: crate::ScalarLanes>(
 pub(crate) use cross::Held;
 pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
-    OnSpan, Place, Proposal, Selection, Shared, ends_agree,
+    OnSpan, Place, Proposal, Selection, ends_agree,
 };
 pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{
@@ -824,6 +909,8 @@ pub mod composite;
 pub mod stretch;
 // The conic rows' shared test oracles (test builds, and through
 // `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
+#[cfg(test)]
+mod clear_run_rows;
 #[cfg(test)]
 mod cone_run_rows;
 #[cfg(any(test, feature = "test-support"))]
@@ -871,6 +958,8 @@ pub mod spline_face;
 mod store;
 #[cfg(test)]
 mod store_rows;
+#[cfg(test)]
+mod walk_record_rows;
 #[cfg(test)]
 mod wall_rows;
 #[cfg(test)]

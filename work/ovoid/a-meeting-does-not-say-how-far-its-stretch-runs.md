@@ -1,11 +1,11 @@
 ---
 id: a-meeting-does-not-say-how-far-its-stretch-runs
 kind: issue
-title: A meeting does not say how far it runs, or whether the two spans change sides inside it: a fold and a cusp read as the shared vertex
+title: A meeting does not say how far it runs where no end of either span is in its stretch
 status: open
 opened: 2026-12-24
-priority: P0
-cost: M
+priority: P2
+cost: H
 ---
 
 Found by the seg differential (`crates/profile/tests/common/plane_differential.rs`), `seg` being `profile::seg`'s pair reader.
@@ -18,18 +18,11 @@ kinds of pair where that is not the whole answer. `seg` is right on both.
 **1. An overlap is read as one meeting.** Two lines a hair apart in angle, one
 lying along the other for 1.2e-8 to 3.8e-5 m within 1 ε: `seg` says overlap,
 the instance says one point. 186 such pairs in 49,219 (163 at `f64`, 23 at
-`Interval`). At a vertex this is a **folded leg**: a segment that comes back
-along the one before it. For folds up to 1e-3 m the instance reads
-the shared vertex alone in about four in five.
+`Interval`).
 
 `line_line` takes the two for one line only where every end of each whole span
 is within the zero of the other's line; else the angle decides, and it reads a
 crossing.
-
-A loop with a folded leg is refused today by other pairs (24,000 loops of
-lines drawn, none got through). That is luck of the neighbours, and
-`validate::judge_joints` says that it leaves the retrace to the pair pass:
-*"an overlap the simplicity pass has already refused"*.
 
 **A leg folded back so that its far end is within the zero of the one before it
 is said**: that end is in the meeting's `joined`
@@ -44,6 +37,35 @@ offers that crossing beside the joint, and the pair refuses, or its meeting name
 the crossing in `joined`
 (`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found meeting"). A caller
 excuses a shared vertex only where its meeting took in nothing.
+
+## Who is wrong because of what is left
+
+The pose: two legs leave a shared vertex, lie within ε of each other for a decided
+length, and part on the same side. There is a sliver and no crossing. **A pass that
+excuses the vertex where `joined` is empty accepts that pair** (PR 10614, for an
+ellipse arc's pairs), and nothing in the meeting tells it that there was a run.
+
+**`profile::seg` accepts most of them as well, on lines and circles, and not all.**
+Over 80,000 drawn joints (half the reach fuzz's `joint`, half legs within 0.1 rad
+of tangent), each read by `validate::judge_pair` and by the instance, and judged
+by neither (the leg's height over its neighbour at 4,000 places):
+
+| the joint, of those that the instance excuses | `seg` excuses | `seg` refuses |
+|---|---|---|
+| the two within ε for more than 1e-5 m from the joint | 20,087 | 2,200 |
+| for less | 16,429 | 1,089 |
+
+- So the instance is laxer than `seg` on 3,289. **None of them crosses but at the
+  joint itself**, nor does any other that the instance excuses. Before `joined`
+  some 3,100 did. `seg` reads 1,494 of them as a tangent contact beside the joint,
+  149 as not simple, and the rest in the band's gap.
+- The other way, 20 that `seg` excuses, and that the instance did before `joined`,
+  name more now: 19 legs that lie within ε of the neighbour's carrier all along,
+  and one leg with a crossing 2e-6 m from the joint.
+
+Whether a sliver should pass is not this row's question: it passes today, at 20,087
+of these joints. `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
+(`crates/profile/src/plane_differential.rs`) holds that nothing excused crosses.
 
 ## Owed
 

@@ -1,17 +1,18 @@
 //! **How two segments meet, read by `geom-brep`'s reader of two curves in
 //! one plane** ([`InOnePlane`]): the segments' lowering onto it, and its
-//! answer as this crate's fault. Which pairs come here is
-//! [`crate::seg::pair_fault`]'s.
+//! answer as this crate's. Which pairs come here is
+//! [`crate::validate::meeting`]'s.
 
 use geom::StoresFoot;
 use geom_brep::SketchLine;
 use geom_brep::curve_pair::{
-    Hit, InOnePlane, MeetFault, MeetKind, MeetUnread, Meeting, MeetingKind, SketchSpan,
+    Hit, InOnePlane, MeetFault, MeetKind, MeetUnread, Meeting as Met, MeetingKind, SketchSpan,
     SketchSpanRefusal, SpanEnd,
 };
 use geom_core::{Band, Decide, UnitVec2};
 
-use crate::seg::{ArcSpan, PairFault, PairRefusal, Seg, SegKind, SharedEnds};
+use crate::seg::{ArcSpan, PairRefusal, Seg, SegKind, SharedEnds};
+use crate::validate::Meeting;
 
 /// **Why how two segments meet was not read**, and no margin says how far
 /// it was: a limit of the reading, and no verdict on the profile.
@@ -109,13 +110,14 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
     }
 }
 
-/// **How two segments break the profile's simplicity, by the planar
-/// reader** ([`crate::seg::pair_fault`]). `shared` names the stored vertices
-/// an adjacent pair shares.
+/// **How two segments meet away from a corner they share, by the planar
+/// reader** ([`crate::validate::meeting`]). `shared` names the stored
+/// vertices an adjacent pair shares.
 ///
 /// **What the reader decided outranks what it refused.** A run the two
 /// share, a crossing, a touch, or an end on the other segment is a fact
-/// whatever else was left unread, and it refuses the profile.
+/// whatever else was left unread, and it refuses the profile. Of several,
+/// the first in that order names the meeting.
 ///
 /// **A meeting at a shared vertex is every loop's, and answers nothing.**
 /// What its stretch took in beside the vertex (`Meetings::joined`) is the
@@ -123,12 +125,12 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 /// end is on the other. The two are within the band of each other from the
 /// vertex to there, so where that is their other shared vertex they lie
 /// along each other whole.
-pub(crate) fn fault<T: StoresFoot>(
+pub(crate) fn read<T: StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
     shared: &[SharedEnds],
     band: Band,
-) -> Result<Option<PairFault>, PairRefusal> {
+) -> Result<Meeting, PairRefusal> {
     let vertices: Vec<_> = shared.iter().map(vertex).collect();
     let pair = InOnePlane::in_sketch(span(s1)?, span(s2)?).sharing(&vertices, band);
     let (met, fault) = match pair.meet(band) {
@@ -148,33 +150,44 @@ pub(crate) fn fault<T: StoresFoot>(
         ),
     };
     if met.shares_a_run() {
-        return Ok(Some(PairFault::Overlap));
+        return Ok(Meeting::Overlap);
     }
-    let at_shared_vertex = |m: &Meeting<T>| match (m.on_a, m.on_b) {
+    let at_shared_vertex = |m: &Met<T>| match (m.on_a, m.on_b) {
         (Hit::End(a), Hit::End(b)) => vertices.contains(&(a, b)),
         _ => false,
     };
-    let mut unread = fault.map(refused);
-    let points = met.points.iter().chain(&met.beside).map(|m| (m, false));
-    let joined = met.joined.iter().map(|(_, m)| (m, true));
-    for (m, joined) in points.chain(joined) {
-        if at_shared_vertex(m) {
-            if joined {
-                return Ok(Some(PairFault::Overlap));
+    let kind = |m: &Met<T>| match m.kind {
+        MeetingKind::Crossing => Some(Meeting::Crossing),
+        MeetingKind::Touch { .. } => Some(Meeting::Tangency),
+        MeetingKind::AtEnd | MeetingKind::Along => Some(Meeting::Touch),
+        MeetingKind::Undecided => None,
+    };
+    let points = met.points.iter().chain(&met.beside);
+    let found: Vec<_> = points
+        .filter(|m| !at_shared_vertex(m))
+        .map(kind)
+        .chain(met.joined.iter().map(|(_, m)| {
+            if at_shared_vertex(m) {
+                Some(Meeting::Overlap)
+            } else {
+                kind(m)
             }
-            continue;
-        }
-        return Ok(Some(match m.kind {
-            MeetingKind::Crossing => PairFault::Crossing,
-            MeetingKind::Touch { .. } => PairFault::Tangency,
-            MeetingKind::AtEnd | MeetingKind::Along => PairFault::Touch,
-            MeetingKind::Undecided => {
-                unread.get_or_insert(PairRefusal::Unread(PairUnread::Kind));
-                continue;
-            }
-        }));
+        }))
+        .collect();
+    let first = [
+        Meeting::Overlap,
+        Meeting::Crossing,
+        Meeting::Tangency,
+        Meeting::Touch,
+    ]
+    .into_iter()
+    .find(|m| found.contains(&Some(*m)));
+    match (first, fault) {
+        (Some(meeting), _) => Ok(meeting),
+        (None, Some(fault)) => Err(refused(fault)),
+        (None, None) if found.contains(&None) => Err(PairRefusal::Unread(PairUnread::Kind)),
+        (None, None) => Ok(Meeting::Clear),
     }
-    unread.map_or(Ok(None), Err)
 }
 
 /// How far two ellipse arcs' carriers are from one, where both are

@@ -356,10 +356,6 @@ const KNOWN: Known = &[
         "a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it",
         Shows::Drawn,
     ),
-    (
-        "an_end_at_the_band_edge_touches_escalates_or_clears",
-        Shows::TheseAtAFinerBand(&["InstanceRefuses geom::CarrierRead::Gap"]),
-    ),
 ];
 
 /// **Compares a pair that one of `seg`'s own rows reads**: its

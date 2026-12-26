@@ -1,5 +1,5 @@
 //! **A target on the departure ray is the straight segment, at both
-//! scalars.** `tangent_arc_to` and `arc_onto` share one kernel, which
+//! scalars.** `arc_to(End)` and `arc_onto` share one kernel, which
 //! DECIDES whether the target lies on the departure line. A target
 //! authored on an oblique director's ray sits a sub-band `across` off
 //! the rounded unit ray, so the line has to come from that decision
@@ -21,8 +21,8 @@ test_utils::gated_to![
 use crate::common::{tol, try_replay_at};
 use geom_core::{Interval, Point2};
 use profile::{
-    ConstructedLoop, ConstructedProfile, PathErrorKind, ReplayError, ReplayErrorKind, Segment,
-    SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, PathErrorKind, ReplayError, ReplayErrorKind,
+    Segment, SketchPlane, Step, Target,
 };
 
 /// Whether segment 0 of `steps`' loop is the straight segment, at `T`;
@@ -72,8 +72,14 @@ fn a_target_on_an_oblique_departure_ray_is_a_line_at_both_scalars() {
         let toward = Step::Toward { dx, dy };
         for (verb, steps) in [
             (
-                "tangent_arc_to",
-                [at, toward, Step::TangentArcTo(Target::Point(p))],
+                "arc_to(End)",
+                [
+                    at,
+                    toward,
+                    Step::ArcTo(ArcData::End {
+                        target: Target::Point(p),
+                    }),
+                ],
             ),
             ("arc_onto", [at, Step::ArcOnto(Target::Point(p)), toward]),
         ] {

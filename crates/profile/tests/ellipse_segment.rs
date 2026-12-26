@@ -223,7 +223,7 @@ fn semi_axes_within_the_band_refuse_and_name_arc_to() {
                 panic!("gap {gap:e}, turned {turned}: {got:?}");
             };
             let said = refused.to_string();
-            assert!(said.contains("write `arc_to`"), "{said}");
+            assert!(said.contains("write an arc (`arc_to`)"), "{said}");
         }
         let k = Tol::witness().k();
         let got = near(0.5 * (1.0 + k) * eps, turned);

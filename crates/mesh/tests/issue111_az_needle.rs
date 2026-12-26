@@ -85,10 +85,7 @@ fn a_prism(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, -0.0625)));
     let body = extrude(
         &validated(plane, loops),
-        Extrusion::Distance {
-            depth: 2.125,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.125, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude A")
@@ -112,10 +109,7 @@ fn z_prism() -> AtRestBody<f64> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::new(-0.0625, 0.0, 0.0)));
     let body = extrude(
         &validated(plane, vec![lp(&z_poly)]),
-        Extrusion::Distance {
-            depth: 2.125,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.125, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude Z")

@@ -319,6 +319,7 @@ pub(super) fn decide(
 /// The most times the region's half-width is halved from its cap (D9, a
 /// fixed rule): enough to carry it from the cap to a box a few ulps of a
 /// unit chart wide, the width a point is contracted to at ε 1e-12.
+// work-bound: construction — the box reached is the point's region
 const REGION_ROUNDS: u32 = 64;
 
 /// The widest a region's half-width is, as a fraction of its piece's

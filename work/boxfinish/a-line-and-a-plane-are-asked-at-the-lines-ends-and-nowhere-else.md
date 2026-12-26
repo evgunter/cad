@@ -2,8 +2,9 @@
 id: a-line-and-a-plane-are-asked-at-the-lines-ends-and-nowhere-else
 kind: unit
 title: A line and a plane are asked at the line's two ends and nowhere else
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: M
 refs: [10346]
@@ -71,3 +72,24 @@ answer is wrong (PR 10346's re-read).
 
 It changes the words and the payload of a refusal, and rows pin those
 (`crates/geom-brep/tests/closed_form_limb2.rs`).
+
+## Closed (2026-12-24)
+
+Built as above, but for the formula. `within_band.rs`, `line_on_plane`, reads
+*within*, *off*, the gap and the stall at the ends, and a line and a plane
+reach no stage of limb 2.
+
+- **The formula is two, met** (`line_height`). `(q - o).n + (d.n)t` is not
+  always the tighter: it stalled on 5 questions at eps 1e-12 where
+  `((q - o) + d t).n` answers, and that one stalls where the span's end
+  moves, or lies a kilometre off. By subdistributivity each is the tighter
+  where the factor it meets once is the one that moves.
+- **The count.** Over the four `ci` suites at eps 1e-9 (1.77 million
+  questions), and geom-brep's and topo's at 1e-12, the ends lose no *within*
+  but on lines standing exactly eps off: 25 at 1e-9, in two rows that expect
+  a refusal.
+- **The lever** is gone with `line_plane_end`: a frame's axis is unit by
+  construction, so the height is the distance to rounding.
+- **Left: the pose's `plane_line`**, which asks which class the pair is in and
+  not whether the line lies. It still rounds at the size of the coordinates
+  (`work/germ/plane-line-reads-its-offset-at-a-point-formed-far-along-the-line.md`).

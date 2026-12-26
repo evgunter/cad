@@ -119,12 +119,14 @@ mod rows;
 /// placement walks the same cells with its own pair (`CELL_DEPTH` 48
 /// quarterings, `CELL_VISITS` 8192): one home for both is
 /// `work/splice/the-spline-chart-cell-walk-is-written-twice.md`.
+// work-bound: cap — the sample is undecided: a certificate refuses, and a mint goes on to the image that it fits either way
 const CELL_DEPTH: usize = 96;
 /// The levels past the one where the chart's own diagonal, halved at
 /// each, is below half the band's zero: a cell's geometric size halves
 /// only on average with its parameters'.
 const DEPTH_HEADROOM: f64 = 8.0;
 /// The kept cells one sample's walk may visit.
+// work-bound: cap — the sample is undecided: a certificate refuses, and a mint goes on to the image that it fits either way
 const CELL_VISITS: usize = 1 << 12;
 
 /// **The spline chart's incidence test of `carrier` over `[t0, t1]`**
@@ -374,16 +376,18 @@ fn blend<T: SpanLocate>(x: Control<T>, y: Control<T>, t: T) -> Control<T> {
     core::array::from_fn(|c| T::homogeneous_step(x[c], y[c], t))
 }
 
+/// **The point the walk reads the chart about**, the middle of its
+/// control box: a place. The chart and each sample are both read less it,
+/// so the distances between them are the same about any.
+fn read_about<T: Real>(lo: [f64; 3], hi: [f64; 3]) -> Vec3<T> {
+    let at = |k: usize| T::from_place(geom_core::bracket_mid((lo[k], hi[k])));
+    Vec3::new(at(0), at(1), at(2))
+}
+
 impl<'a, T: Decide<Value = T>> Net<'a, T> {
     fn of(chart: &'a NurbsSurface<T>, band: Band) -> Option<Self> {
         let (lo, hi) = shadow_box(chart.control());
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Net::of: the
-        //   cell walk's translation origin, data (its row closed without it)
-        let centre = Vec3::new(
-            T::from_computed(geom_core::bracket_mid((lo[0], hi[0]))),
-            T::from_computed(geom_core::bracket_mid((lo[1], hi[1]))),
-            T::from_computed(geom_core::bracket_mid((lo[2], hi[2]))),
-        );
+        let centre = read_about(lo, hi);
         let Cut { cells, pu, pv } = Cut::of(chart, centre)?;
         let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
         let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
@@ -568,6 +572,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     /// chart, whose distance from the sample bounds the sample's from
     /// above. `None` where the iteration leaves the reals.
     fn foot(&self, q: Point3<T>, start: (f64, f64)) -> Option<(f64, f64)> {
+        // work-bound: cap — the sample is left to the cell walk, which decides the same incidence
         const STEPS: usize = 12;
         let [u0, u1, v0, v1] = self.domain?;
         let q = [middle(q.x), middle(q.y), middle(q.z)];

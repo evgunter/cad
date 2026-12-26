@@ -46,6 +46,7 @@ fn tilted_block(tilt: f64, height: f64) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::in_world_by(
@@ -123,6 +124,7 @@ fn boss_on(
         Node::Extrude {
             profile: profile.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, boss)
@@ -146,6 +148,7 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::insert(
@@ -210,7 +213,7 @@ fn widest(lo: f64, hi: f64) -> f64 {
 /// the two edges meet.
 fn narrowest(lo: f64, hi: f64) -> f64 {
     let tol = Tol::witness();
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let mut least = band(lo).min(band(hi));
     if (lo..=hi).contains(&meet) {
         least = least.min(band(meet));
@@ -305,6 +308,7 @@ fn cube_on_oriented(
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::insert(
@@ -592,6 +596,7 @@ fn a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart() {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(side),
+                    slide: editor_core::straight(),
                 },
             );
             let ev = eval(&doc);
@@ -780,7 +785,7 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
 /// every `ε` a run admits.
 fn pole_side_height() -> f64 {
     let tol = Tol::witness();
-    (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt() / 30.0
+    (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt() / 30.0
 }
 
 /// A cube of side `side` standing in the world by its values alone, its
@@ -804,6 +809,7 @@ fn cube_at(
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::in_world_by(
@@ -838,6 +844,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
         Node::Extrude {
             profile: outline.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     );
     let frame = editor_core::test_support::frame_on(
@@ -1074,7 +1081,7 @@ fn a_mirror_split_draft_and_measure_near_a_datums_origin_are_levered_about_it() 
 /// every `ε` a run admits.
 fn band_meet() -> f64 {
     let tol = Tol::witness();
-    (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt()
+    (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt()
 }
 
 /// **A cube on a datum's frame slid far along its `x` is levered where
@@ -1668,7 +1675,7 @@ fn the_identity_bundle_decides_its_read_slides_as_written_zeros_do() {
 /// ([`a_mirror_across_a_far_slid_datum_plane_is_levered_over_the_plane`]).
 #[test]
 fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
-    let reach = Tol::witness().rounding_reach();
+    let reach = Tol::witness().rounding_reach().get();
     let (height, along) = (-990.0, -990.0);
     let run = |orient: Orientation| {
         let (doc, body, copy) = tilted_block(0.0, height);

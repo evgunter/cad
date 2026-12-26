@@ -42,6 +42,7 @@ fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
     let body = r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     if taken {
         r.insert(Node::Union {

@@ -271,21 +271,13 @@ pub(crate) fn implicit_path_jet(
             w2.sub(Poly3::constant(radius.get() * radius.get()))
                 .scale(1.0 / (2.0 * radius.get()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            // `Real::sin_cos`, not the inherent `f64::sin_cos` route:
-            // `implicit_residual` takes the former, and a second route
-            // to the same constant is a latent value fork the moment
-            // the two disagree in the last bit (they can — libm vs std).
-            // The cone arm refuses at both the enclosure and the
-            // certificate today, so nothing depends on it yet; that is
-            // exactly when a fork is cheap to remove.
-            let (s_a, c_a) = geom_core::Real::sin_cos(half_angle.get());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
-            rho.scale(c_a).sub(h.abs_stable().scale(s_a))
+            // `implicit_residual`'s own form.
+            rho.sub(h.abs_stable().scale(slope.get()))
+                .scale(slope.cos())
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -367,7 +359,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         }
     }
 

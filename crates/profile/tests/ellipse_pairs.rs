@@ -809,12 +809,14 @@ fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
 /// **A neighbour that folds back, crosses and runs clear is no vertex's
 /// touch**, however little the hollow between the two: on an ellipse's arc
 /// as on a circle's, whichever kind the leg is. A deep one crosses. One in
-/// the band is a touch, or how it meets is not said.
+/// the band is a touch, or how it meets is not said; but `seg`'s closed forms
+/// name every crossing they read, at any depth.
 #[test]
 fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
     let eps = Tol::witness().eps();
     for round in [false, true] {
         for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+            let closed_forms = round && !matches!(leg, Leg::Ellipse);
             for hollow in [0.1, 0.5, 0.9, 3.0, 12.0, 50.0, 200.0] {
                 for (lane, got) in numeric_lanes(&[folded(round, leg, hollow * eps)]) {
                     let what = format!("{leg:?}, round {round}, {hollow}ε, {lane}: {got:?}");
@@ -825,7 +827,7 @@ fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
                             | ProfileError::Escalated { .. })
                     );
                     match said(&got) {
-                        Some(Say::Crossing) => assert!(hollow > 1.0, "{what}"),
+                        Some(Say::Crossing) => assert!(hollow > 1.0 || closed_forms, "{what}"),
                         Some(Say::Tangency) => assert!(hollow < 1.0, "{what}"),
                         _ => assert!(open && (hollow < 200.0 || lane == "Interval"), "{what}"),
                     }
