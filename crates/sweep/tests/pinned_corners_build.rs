@@ -759,7 +759,10 @@ fn a_tangent_held_through_a_cubic_solve_stays_one_point() {
         .into_iter()
         .map(|a| at * turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -a))
         .collect();
-    let l = build("cubic", &vec![dee(); 4], &ms, 3);
+    let tol = Tol::witness();
+    let sections = vec![dee(); 4];
+    let l = sweep::test_support::loft_body_unparted::<f64>(&sections, &places(&ms, tol), 3, tol)
+        .unwrap_or_else(|e| panic!("the loft builds: {e}"));
     assert_eq!(
         tangents_held_as_one_point("cubic", &l.body, l.body.faces().map(|(f, _)| f)),
         2,
