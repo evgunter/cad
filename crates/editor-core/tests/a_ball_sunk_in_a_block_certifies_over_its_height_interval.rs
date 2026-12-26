@@ -12,9 +12,9 @@
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, SymbolicDials, drive};
 use editor_core::{
-    Bodies, BodyRead, Coord, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node,
-    Operand, Placed, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Stop,
-    TargetAxis, UnitSym, VarDecl, VarName,
+    Bodies, BodyRead, Coord, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopEntry,
+    LoopProgram, Node, Operand, Placed, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, Stop, TargetAxis, UnitSym, VarDecl, VarName,
 };
 use geom_core::{SymRules, Tol};
 
@@ -47,9 +47,9 @@ fn sunk(op: Op, within: f64) -> ProfileDoc {
         }),
     });
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
+        loops: vec![LoopEntry::Drawn(
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap(),
-        ],
+        )],
         ids: Vec::new(),
         on: None,
     }));
