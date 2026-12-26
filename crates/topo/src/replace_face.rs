@@ -2529,6 +2529,7 @@ fn pair_sections<T: Decide>(
             return None;
         }
         let curve = data.certified()?;
+        // cover-reader: two-sided — the old edge's cover is the region its section's ball is sized about, one of those the pair's shared ball holds: a looser cover reads the shared march over a wider ball, which may list more loops or be read in band, and an edge that finds no loop there marches over its own; no cover leaves the edge out of the slot
         let cover = crate::cover::edge_cover_linked(body, data).ok()?;
         let region = geom_brep::Reach::Region(cover);
         match moved_region(

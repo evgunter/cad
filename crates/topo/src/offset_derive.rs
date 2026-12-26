@@ -1492,7 +1492,7 @@ fn section_marched<T: geom_brep::ScalarLanes>(
     };
     let own = || picked(&march_pair(march, walls, region.ball(), band));
     let Some(pair) = pair else { return own() };
-    let shared = || {
+    let in_slot = || {
         let over = pair.over.unwrap_or_else(|| region.ball());
         let marched = pair
             .marched
@@ -1500,13 +1500,13 @@ fn section_marched<T: geom_brep::ScalarLanes>(
         picked(marched)
     };
     if pair.over.is_none() {
-        return shared();
+        return in_slot();
     }
     match climb(Answering::First, [true, false], |whole| {
         if !whole {
             return Rung::Answers(own());
         }
-        match shared() {
+        match in_slot() {
             got @ Ok(Ok(_)) => Rung::Answers(got),
             Ok(Err(_)) => Rung::Passes,
             Err(diag) => Rung::InBand(diag),
