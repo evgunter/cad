@@ -172,3 +172,34 @@ fn a_finishs_session_box_admits_what_the_body_alone_is_admitted_by() {
 fn a_finishs_session_box_admits_what_the_body_alone_is_admitted_by_at_interval() {
     boxed::<Interval>();
 }
+
+/// **A finish's session box reads every face's cover**: a cone's cap whose
+/// wall alone reaches past the box, at an apex that is no vertex, is
+/// refused as the body alone is. *Breaks if* the box holding the covers
+/// leaves a face out: the check of the held box derives it by the same
+/// fold, and does not see it.
+fn apex_past<T>()
+where
+    T: AtRestPolicy + geom_core::Bounds,
+{
+    let (cap, _) = topo::test_support::cone_cap_in::<T>(0.5, 1.0, tol());
+    for (dz, inside) in [(-999.5, true), (-1000.5, false)] {
+        let by = Vec3::new(T::zero(), T::zero(), T::from_f64(dz));
+        let image = moved_unfinished(&cap, &RigidMotion::translation(by).unwrap()).unwrap();
+        let [alone, finishing] = session_box_both_ways(&image, band());
+        assert_eq!(alone.found.is_ok(), inside, "{dz}: {:?}", alone.found);
+        assert_eq!(finishing.found, alone.found, "{dz}");
+    }
+}
+
+/// [`apex_past`] at `f64`.
+#[test]
+fn a_finishs_session_box_refuses_a_cap_whose_apex_alone_is_past_it() {
+    apex_past::<f64>();
+}
+
+/// [`apex_past`] at `Interval`.
+#[test]
+fn a_finishs_session_box_refuses_a_cap_whose_apex_alone_is_past_it_at_interval() {
+    apex_past::<Interval>();
+}
