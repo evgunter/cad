@@ -682,7 +682,10 @@ mod tests {
     fn the_composites_in_band_meeting_asks_the_graze_at_the_split() {
         use geom_core::Decide;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let diag = 3e-9_f64.sign_within(band).unwrap_err();
+        let diag = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let render = |door| {
             super::SplitReduceError::CrossingEscalated {
                 edge: crate::entity::EdgeKey::default(),
