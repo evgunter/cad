@@ -138,6 +138,18 @@ thing it is about.
   floating-point arithmetic happened to round, the order things were
   built, enumerated or listed in, the frame something was computed in,
   how a value was spelled, a hash map's iteration order.
+- **What was written, not what the kernel picked.** `[intrinsic.picked]`
+  No answer about a part turns on something the kernel picked. A place is
+  fixed by what was written (the document, a call's arguments, an imported
+  file) and what follows from it, and not by how shallowly two faces meet
+  there. Where nothing written fixes a place and the kernel has to have
+  one, its choice is a convention, and nothing told about the part reads
+  it. Today a closed edge's vertex is such a place: a pick on it means the
+  edge. *Not yet* where two faces barely part: the order in which members
+  are listed can place their edge
+  (`work/topo/member-order-places-the-edge-where-a-glued-face-meets-another-shallowly.md`),
+  and so can rounding
+  (`work/topo/rounding-places-a-crossing-of-two-near-parallel-planes-by-more-than-epsilon.md`).
 - **Don't guess.** `[intrinsic.no-guess]` Where the geometry does not
   determine an answer at the tolerance in force, the kernel does not
   pick one. Today that is the sliver band: a margin between ε and K·ε
@@ -1197,6 +1209,17 @@ The type is `EdgeDescription<T>`
   found numerically the selector is a **witness**: the branch through a
   point, which also seeds the marching. A curve no lane can yet select
   refuses typed, naming the lane.
+- **A description says where its edge is, and the two surfaces alone do
+  not.** Where two surfaces barely part, they are within ε of each other
+  over a strip that can be far wider than ε. Every curve in it lies on both
+  to within ε, so the pair and a point name no one of them. So a curve that
+  has a closed form in both charts is stated in them, at whatever angle the
+  surfaces meet. The statement is where this body trims its two faces, and
+  every reader of the body takes the edge to be there. Whether the part
+  fixes that place, or the kernel picked it, is [intrinsic.picked]'s
+  question. Today's form is one image in each chart. *Not yet* for a line
+  between two planes
+  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own
