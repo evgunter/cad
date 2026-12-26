@@ -557,7 +557,7 @@ mod tests {
         )
         .expect_err("a straddle is no whole turn");
         assert!(
-            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.erased())),
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == ApexSectorRead::WindowStraddle.erased()),
             "refused as the window's straddle: {straddle:?}"
         );
         let turn = apex_corner_shape(
@@ -582,7 +582,7 @@ mod tests {
         )
         .expect_err("the tilt straddles");
         assert!(
-            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.erased())),
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == ApexSectorRead::TiltStraddle.erased()),
             "{refused:?}"
         );
     }

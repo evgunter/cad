@@ -2848,7 +2848,9 @@ impl FaceCensus {
 /// `transform` and `moved_by` are the assembly placement the import read
 /// as the identity and how far that moved a point of the session box
 /// (`placement_snapped_to_identity`, whose `face` is the
-/// transformation's entity id).
+/// transformation's entity id), or the one whose pair the file lists the
+/// other way round and how far the two readings stand apart
+/// (`placement_read_as_stated`, its `face` likewise).
 /// Present on every row, so a read never raises and a caller never has
 /// to branch on `kind` first.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -2858,7 +2860,8 @@ pub(crate) struct StructureNormalization(pncad::step_import::StructureNormalizat
 #[pymethods]
 impl StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states, or on
-    /// `placement_snapped_to_identity` the `ITEM_DEFINED_TRANSFORMATION`'s, the row
+    /// `placement_snapped_to_identity` and `placement_read_as_stated` the
+    /// `ITEM_DEFINED_TRANSFORMATION`'s, the row
     /// naming no face.
     #[getter]
     fn face(&self) -> u64 {
@@ -2943,21 +2946,25 @@ impl StructureNormalization {
         }
     }
 
-    /// The `ITEM_DEFINED_TRANSFORMATION` the import read as the identity —
-    /// on `placement_snapped_to_identity` alone.
+    /// The `ITEM_DEFINED_TRANSFORMATION` the row is about — on
+    /// `placement_snapped_to_identity` and `placement_read_as_stated` alone.
     #[getter]
     fn transform(&self) -> Option<u64> {
         match &self.0.kind {
             pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
                 transform, ..
-            } => Some(*transform),
+            }
+            | pncad::step_import::NormalizationKind::PlacementReadAsStated { transform, .. } => {
+                Some(*transform)
+            }
             _ => None,
         }
     }
 
     /// The move's bound (metres): how far reading the pair as the
     /// identity moved a point of the session box on
-    /// `placement_snapped_to_identity`, how far a face
+    /// `placement_snapped_to_identity`, how far apart the two readings of
+    /// the pair put one on `placement_read_as_stated`, how far a face
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
@@ -2974,6 +2981,7 @@ impl StructureNormalization {
             pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
                 moved_by, ..
             }
+            | pncad::step_import::NormalizationKind::PlacementReadAsStated { moved_by, .. }
             | pncad::step_import::NormalizationKind::OneRecord { moved_by, .. }
             | pncad::step_import::NormalizationKind::Snapped { moved_by, .. }
             | pncad::step_import::NormalizationKind::VertexBuilt { moved_by }

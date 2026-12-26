@@ -2770,7 +2770,10 @@ fn held_at_corners<T: Decide>(
 /// **Whether `germ` leaves a corner of shape `shape` into its interior**
 /// ([`held_at_corners`]), about the face's outward normal `n`: strictly
 /// inside a convex corner, or inside either convex half of one
-/// [`sector_shape`] subdivided, or along its subdividing direction. Each
+/// [`sector_shape`] subdivided, or along its subdividing direction. A
+/// direction strictly inside both bounds of a corner so subdivided is in it,
+/// and that is asked first: a germ is not left unread for lying in band of
+/// the subdividing direction, which is no edge of the face. Each
 /// sign is the germ's offset from a unit bound toward the bound's left
 /// (`ReduceUnraisedRead::InPlaneCornerSide`), over the germ's own length. `None`
 /// where a sign the answer rests on falls in band.
@@ -2803,6 +2806,9 @@ fn germ_in_corner<T: Decide>(
     let Some(d) = shape.bisector.map(geom_core::UnitVec3::get) else {
         return within(next, own);
     };
+    if within(next, own) == Some(true) {
+        return Some(true);
+    }
     let halves = [within(next, d), within(d, own)];
     if halves.contains(&Some(true)) {
         return Some(true);
@@ -9951,7 +9957,7 @@ mod declaration_order_rows {
         );
         assert_eq!(
             asked.predicate,
-            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
+            geom_brep::EdgeFacePose::TorusPlaneHeight.erased()
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -10093,7 +10099,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
+        assert_eq!(diag.predicate, geom_brep::EdgeFacePose::Disc.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -12452,7 +12458,7 @@ mod conic_root_lane_tests {
         radius: f64,
         z: f64,
         surface: &geom::Surface<f64>,
-    ) -> (BooleanDecision, Option<geom_core::Predicate>) {
+    ) -> (BooleanDecision, geom_core::Predicate) {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, z),
@@ -12491,7 +12497,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -12512,7 +12518,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -12535,7 +12541,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &cone),
             (
                 BooleanDecision::ArcConeRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -13802,7 +13808,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle.erased()),
+            super::TOUCH_SHEETS_PART.straddle.erased(),
             "a Zero over a Negative straddles"
         );
     }
@@ -13903,7 +13909,7 @@ mod end_rule_rows {
                 ),
             })
             .collect();
-        assert_eq!(quoted, [Some(geom_brep::EndRunRead::Off.erased()); 3]);
+        assert_eq!(quoted, [geom_brep::EndRunRead::Off.erased(); 3]);
     }
 
     /// A crossing read at `x = 0`, on an edge of the face, whatever else it

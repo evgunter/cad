@@ -68,7 +68,7 @@ fn into_space(doc: ProfileDoc, placement: RecipeNodeId, space: VarId) -> Profile
         DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(Operand::Var(space)),
+            value: editor_core::SlotValue::from(Operand::Var(space)),
             fresh: Vec::new(),
         },
     )

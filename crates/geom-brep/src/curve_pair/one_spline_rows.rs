@@ -134,7 +134,7 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     else {
         panic!("a difference in the band's gap escalates")
     };
-    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
+    assert_eq!(diag.predicate, PairWalkRead::OneSpline.erased());
     let moved = against(&s_curve(0.5, 1.0)).unwrap();
     assert_eq!(moved.shared, None, "a moved net: no one curve");
     assert_eq!(moved.points.len(), 3, "a moved net: {:?}", moved.points);
@@ -574,7 +574,7 @@ fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
         else {
             panic!("a loop at some members only refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
+        assert_eq!(diag.predicate, PairWalkRead::Part.erased());
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert!(beside.is_empty(), "no member is answered for: {beside:?}");
     }
@@ -643,7 +643,7 @@ fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
     }
     let refused = |read: Result<bool, MeetFault>, label: &str| match read {
         Err(MeetFault::Escalated(diag)) => {
-            assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
+            assert_eq!(diag.predicate, PairWalkRead::Part.erased(), "{label}");
         }
         other => panic!("{label}: refused on the part's reading: {other:?}"),
     };
@@ -750,7 +750,7 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
         else {
             panic!("a loop at the band's edge refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
+        assert_eq!(diag.predicate, PairWalkRead::Part.erased());
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
     }
@@ -916,7 +916,7 @@ fn a_refused_copy_run_back_keeps_its_meetings_the_other_way() {
         let MeetFault::Escalated(diag) = &met.fault else {
             panic!("{label}: a loop at the band's edge escalates: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
+        assert_eq!(diag.predicate, PairWalkRead::Part.erased(), "{label}");
         assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
         assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
         assert!(
@@ -961,7 +961,7 @@ fn a_copy_run_back_on_another_net_is_no_run() {
     let Err(MeetFault::Escalated(diag)) = read(4e-9) else {
         panic!("in the gap: {:?}", read(4e-9))
     };
-    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
+    assert_eq!(diag.predicate, PairWalkRead::OneSpline.erased());
     assert!(
         !matches!(read(0.3), Ok(Some(_))),
         "moved clear: {:?}",

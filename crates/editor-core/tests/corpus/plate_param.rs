@@ -72,7 +72,7 @@ pub fn hole_loop(centre: (f64, f64)) -> LoopProgram<Formula> {
 pub fn outline() -> LoopProgram<Formula> {
     let (x0, x1, y0, y1) = PLATE;
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(x0), len(y0)]),
+        ProgramStep::Start([len(x0), len(y0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),

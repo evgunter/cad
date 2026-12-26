@@ -2476,7 +2476,7 @@ mod tests {
     ) -> ([Option<Sign>; 5], geom_core::SymCounts) {
         use geom_core::sym::with_session_rules;
         use geom_core::{ParamSymbol, Sym, SymBudget};
-        use profile::{Bulge, Open, Start};
+        use profile::{Bulge, Start, start};
         type S = Sym<Interval>;
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
@@ -2495,8 +2495,7 @@ mod tests {
                         ParamSymbol::new(test_utils::symbol_id("b")),
                         Interval::from_bounds(-0.55, -0.45),
                     );
-                    let closed = Open
-                        .at(Point2::new(lit(0.0), lit(0.0)))
+                    let closed = start(Point2::new(lit(0.0), lit(0.0)))
                         .arc_to(
                             Bulge {
                                 p: Point2::new(lit(1.0), lit(0.0)),
@@ -2537,8 +2536,7 @@ mod tests {
                         Point2::new(-79.674_068_761_865_71, -8.743_422_184_344_226),
                         Point2::new(-79.456_229_843_363_16, -7.494_651_585_468_935),
                     );
-                    let closed = Open
-                        .at(a)
+                    let closed = start(a)
                         .arc_to(
                             Bulge {
                                 p: e,
@@ -3351,7 +3349,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3365,7 +3363,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+                predicate: geom_brep::WedgeChartRead::Span.erased(),
                 terminal_sliver: false,
             },
         )
@@ -3397,7 +3395,7 @@ pub(crate) mod undecided_fixtures {
         let value = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(name),
+            predicate: name,
             terminal_sliver: false,
         };
         let straddle = geom_core::k_stats::straddle(

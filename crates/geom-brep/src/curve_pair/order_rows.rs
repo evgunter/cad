@@ -1747,7 +1747,7 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
         ] {
             let got = asked(&list);
             assert!(
-                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == Some(super::MeetRead::Order.erased())),
+                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == super::MeetRead::Order.erased()),
                 "{places:?} in {list:?}: {got:?}"
             );
         }

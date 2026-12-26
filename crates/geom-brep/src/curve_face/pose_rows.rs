@@ -743,20 +743,33 @@ fn a_touch_past_the_span_is_windowed_by_its_reach() {
 /// through that point, its normal the ellipse's in-plane normal there
 /// tilted out of the ellipse's plane, its stored origin by the arc and its
 /// gap within twice the band's escalation. Judged exactly on the stored
-/// data ([`crate::curve_pair::far_graze_rows::judge`]).
-fn far_centre_conic_grazes(far: f64, arc_held: bool) -> (usize, usize, usize) {
+/// data ([`crate::curve_pair::far_graze_rows::judge`]). The run is the whole turn,
+/// or (`part`) one that holds the graze, from a tenth of a radian to most of a
+/// turn, whose ends stand far off the plane.
+fn far_centre_conic_grazes(
+    far: f64,
+    arc_held: bool,
+    (part, poses): (bool, usize),
+) -> (usize, usize, usize) {
     use crate::curve_pair::far_graze_rows::{band, graze, judge};
     let band = band();
     let mut rng = test_utils::fuzz::start("curve_face::far_centre_conic_grazes");
     let (mut wrong, mut beyond, mut definite) = (0, 0, 0);
-    for _ in 0..test_utils::fuzz::scaled(2000) {
+    for _ in 0..test_utils::fuzz::scaled(poses) {
         let g = graze(&mut rng, far, arc_held);
         let tilt = rng.range(-1.2, 1.2);
         let n = (g.outward * tilt.cos() + g.axis * tilt.sin()).normalize();
         let w = n.cross(g.along).normalize();
         let gap = rng.range(-2.0, 2.0) * band.escalate();
         let plane = geom::Frame::new(g.crest + n * gap + w * rng.range(-3.0, 3.0), n, w);
-        let span = Span::new(&g.conic, (0.0, TAU));
+        let run = if part {
+            let at = g.conic.conic().unwrap().param_in(g.crest, (0.0, TAU));
+            let [back, on] = [0, 1].map(|_| rng.log_uniform(0.1, 3.0));
+            [(at - back, at + on), (at + on, at - back)][rng.below(2)]
+        } else {
+            (0.0, TAU)
+        };
+        let span = Span::new(&g.conic, run);
         let read = match pose(&span, &geom::Surface::Plane { frame: plane }, band) {
             Ok(Pose::Isolated(_)) => Some(true),
             Ok(Pose::Apart) => Some(false),
@@ -782,12 +795,34 @@ fn far_centre_conic_grazes(far: f64, arc_held: bool) -> (usize, usize, usize) {
 fn a_graze_of_a_far_centred_conic_is_read_wrong_nowhere() {
     let got: Vec<_> = [false, true]
         .into_iter()
-        .flat_map(|held| [1e4, 1e5, 1e6].map(|far| (held, far, far_centre_conic_grazes(far, held))))
+        .flat_map(|held| {
+            [1e4, 1e5, 1e6]
+                .map(|far| (held, far, far_centre_conic_grazes(far, held, (false, 2000))))
+        })
         .collect();
     println!("(arc-held, far, (wrong, beyond the escalation, definite)): {got:?}");
     assert!(
         got.iter().all(|g| g.2.0 == 0),
         "read wrong: {got:?}; {}",
+        test_utils::fuzz::replay()
+    );
+}
+
+/// **A far-centred conic's run that holds a graze is read wrong nowhere**: as
+/// [`a_graze_of_a_far_centred_conic_is_read_wrong_nowhere`], over part of the turn
+/// and in either direction. Red where the run's nearest point is read as the sum of
+/// two terms of the conic's size, about whatever point.
+#[test]
+fn a_run_of_a_far_centred_conic_that_holds_a_graze_is_read_wrong_nowhere() {
+    let got: Vec<_> = [false, true]
+        .into_iter()
+        .flat_map(|held| {
+            [1e4, 1e6].map(|far| (held, far, far_centre_conic_grazes(far, held, (true, 250))))
+        })
+        .collect();
+    assert!(
+        got.iter().all(|g| g.2.0 == 0),
+        "(arc-held, far, (wrong, beyond the escalation, definite)): {got:?}; {}",
         test_utils::fuzz::replay()
     );
 }
