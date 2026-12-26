@@ -51,10 +51,12 @@
 //! band refuses typed ([`OverlapRefusal`]), as does a face on a spline
 //! carrier, whose trim is read on its chart.
 
+mod pieces;
+
 use std::sync::Arc;
 
 use geom_brep::curve_face::{BoundaryRefusal, Located};
-use geom_brep::curve_pair::{MeetKind, Span};
+use geom_brep::curve_pair::{MeetKind, Meetings, Span};
 use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -82,6 +84,8 @@ geom_core::decisions! {
         /// Two parts have a point in common: a stretch of one's outline meets one
         /// of the other's, or lies inside the other.
         PartsMeet,
+        /// The way from one loop of a part's outline to another has a length.
+        WayBetween,
     }
 }
 
@@ -497,6 +501,25 @@ impl<T: geom_brep::ScalarLanes> HeldStretch<T> {
         let (t0, t1) = self.span;
         [t0, geom::mid_param(t0, t1), t1].map(|t| self.carrier.eval(t))
     }
+
+    fn span(&self) -> Span<'_, T> {
+        Span::new(&self.carrier, self.span)
+    }
+
+    /// Where `other` and it meet, `other` first.
+    fn meets(&self, other: &Span<'_, T>, band: Band) -> Result<Meetings<T>, OverlapRefusal> {
+        geom_brep::curve_pair::meet(other, &self.span(), band)
+            .map_err(|r| OverlapRefusal::Meeting(BoundaryRefusal::of(r.fault)))
+    }
+
+    /// Whether `other` and it have a point in common.
+    fn touches(&self, other: &Span<'_, T>, band: Band) -> Result<bool, OverlapRefusal> {
+        let met = self.meets(other, band)?;
+        match met.undecided {
+            Some(fault) if !met.meets() => Err(OverlapRefusal::Meeting(BoundaryRefusal::of(fault))),
+            _ => Ok(met.meets()),
+        }
+    }
 }
 
 /// **The part of a region that one face holds**: its outline, where the
@@ -507,10 +530,15 @@ impl<T: geom_brep::ScalarLanes> HeldStretch<T> {
 /// A region that several members' faces hold between them is one face where it
 /// was lost, and what bordered or touched it did so over the part that one or
 /// other of them holds.
+///
+/// A part that lies apart from itself is several of these, one for each piece
+/// ([`pieces`]).
 #[derive(Clone, Debug)]
 pub struct HeldPart<T: Real> {
     stretches: Vec<HeldStretch<T>>,
     within: Vec<LostRegion<T>>,
+    /// The outline of the other pieces that the face holds of the region.
+    others: Vec<HeldStretch<T>>,
 }
 
 impl<T: geom_brep::ScalarLanes> HeldPart<T> {
@@ -533,11 +561,12 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
         stretches.collect::<Result<_, _>>().map(|stretches| Self {
             stretches,
             within: vec![region.clone()],
+            others: Vec::new(),
         })
     }
 
     /// The part of `region` that `face` holds, both on one carrier
-    /// ([`region_meeting`]'s premises).
+    /// ([`region_meeting`]'s premises), in its pieces.
     ///
     /// # Errors
     ///
@@ -547,7 +576,7 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
         region: &LostRegion<T>,
         face: &LostRegion<T>,
         band: Band,
-    ) -> Result<Self, OverlapRefusal> {
+    ) -> Result<Vec<Self>, OverlapRefusal> {
         let mut stretches = Vec::new();
         for (x, y, own) in [(region, face, true), (face, region, false)] {
             if !own && matches!(region.region().cell, RegionCell::Line(_)) {
@@ -570,7 +599,12 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
             }
         }
         let within = vec![region.clone(), face.clone()];
-        Ok(Self { stretches, within })
+        let whole = Self {
+            stretches,
+            within,
+            others: Vec::new(),
+        };
+        Ok(whole.in_pieces(band))
     }
 
     /// Its outline along edge `own` of the region.
@@ -594,21 +628,13 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
             .into_iter()
             .flat_map(|(a, b)| a.stretches.iter().map(move |s| Ask::Inside(s, b)));
         any_says_they_meet(pairs.chain(inside), |ask| match ask {
-            Ask::Meet(a, b) => {
-                let [a, b] = [a, b].map(|s| Span::new(&s.carrier, s.span));
-                let met = geom_brep::curve_pair::meet(&a, &b, band).map_err(|r| r.fault);
-                met.and_then(|met| match met.undecided {
-                    Some(fault) if !met.meets() => Err(fault),
-                    _ => Ok(met.meets()),
-                })
-                .map_err(|fault| OverlapRefusal::Meeting(BoundaryRefusal::of(fault)))
-            }
+            Ask::Meet(a, b) => b.touches(&a.span(), band),
             Ask::Inside(stretch, part) => part.holds(stretch.points()[1], band),
         })
     }
 
     /// Whether `q`, a point of the carrier off this part's outline, lies in it:
-    /// strictly within each of what holds it. A point on the boundary of both
+    /// strictly within each of what holds it, and in this piece of the part. A point on the boundary of both
     /// can lie beside the part, where the two run along one line on either side
     /// of it. Nothing lies in a line off its outline, which is all of it.
     fn holds(&self, q: Point3<T>, band: Band) -> Result<bool, OverlapRefusal> {
@@ -625,7 +651,9 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
                 Err(refusal) => unread = unread.or(Some(refusal)),
             }
         }
-        unread.map_or(Ok(true), Err)
+        unread
+            .map_or(Ok(true), Err)
+            .map(|held| held && self.has_in_piece(q, band))
     }
 }
 
@@ -1191,6 +1219,16 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
     Ok(())
 }
 
+/// Which of two parameters of `span` comes first, as [`sort_params`] reads it.
+fn cut_order<T: Decide>(
+    (p, q): (T, T),
+    span: &Span<'_, T>,
+    band: Band,
+) -> Result<Sign, Indeterminate> {
+    let gap = Margin::metered_sup(p - q, span.speed_sup());
+    crate::validate::decide(OverlapRead::CutOrder, gap, band).map_err(|diag| diag.erased())
+}
+
 /// `params` of `span` in ascending order, by decided differences: the
 /// scalars carry no order of their own. Two that read equal are one cut,
 /// so the differences are metred at the span's greatest speed, and the
@@ -1205,16 +1243,11 @@ fn sort_params<T: Decide>(
     span: &Span<'_, T>,
     band: Band,
 ) -> Result<(), OverlapRefusal> {
-    let speed = span.speed_sup();
     let mut out: Vec<T> = Vec::with_capacity(params.len());
     'next: for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
-            match crate::validate::decide(
-                OverlapRead::CutOrder,
-                Margin::metered_sup(p - q, speed),
-                band,
-            ) {
+            match cut_order((p, q), span, band) {
                 Ok(Sign::Negative) => {
                     at = i;
                     break;
@@ -1222,9 +1255,7 @@ fn sort_params<T: Decide>(
                 Ok(Sign::Zero) => continue 'next,
                 Ok(Sign::Positive) => {}
                 Err(diag) => {
-                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(
-                        diag.erased(),
-                    )));
+                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(diag)));
                 }
             }
         }

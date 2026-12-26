@@ -368,7 +368,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// not be read (module docs).
     pub holdings: Holdings,
     /// Per discard row of [`Self::body`]'s naming whose region several member
-    /// faces hold between them, the part that each holds
+    /// faces hold between them, the part that each holds, in its pieces
     /// ([`super::HeldPart`]), or why it could not be read; empty for a region
     /// that one member face holds whole.
     pub parts: Vec<LostParts<T>>,
@@ -377,7 +377,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
 /// The parts of one lost region, by the member face that holds each
 /// ([`NaryStep::parts`]).
 pub type LostParts<T> =
-    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
+    BTreeMap<MemberFace, Result<Vec<super::HeldPart<T>>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row

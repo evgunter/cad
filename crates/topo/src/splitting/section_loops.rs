@@ -354,8 +354,7 @@ impl<K> UnplacedHole<K> {
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
 ///   carry only these kinds decides every shared point — at a vertex of
 ///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an edge of any other kind**, an ellipse's once more
-///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
+/// - **A pair with an edge of any other kind**: the curve-pair meeting
 ///   reader over the two edges' spans ([`edges_clear`]).
 /// - **An edge with no certified curve**: nothing decides it, so
 ///   `false`.
@@ -393,7 +392,7 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
                 (OutlineEdge::Read(x), OutlineEdge::Read(y)) if !x.checked || !y.checked => {
                     edges_clear(x, y, band)
                 }
-                // Lines and circles: check 9 decided them above.
+                // Check 9 decided them above.
                 _ => true,
             };
             if !separated {
@@ -412,8 +411,8 @@ enum OutlineEdge<T: Real> {
 }
 
 /// An edge with a carrier: the carrier, its parameter window, and whether
-/// check 9's contact reading decides a pair of its kind (a line or a
-/// circle), read once where the edge is.
+/// check 9's contact reading decides a pair of its kind
+/// ([`crate::validate::reads_carrier`]), read once where the edge is.
 struct Edge<T: Real> {
     carrier: geom::Curve3<T>,
     params: (T, T),
@@ -430,10 +429,7 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
             let Some(curve) = edge.certified() else {
                 return OutlineEdge::Undecided;
             };
-            let checked = matches!(
-                curve.carrier(),
-                geom::Curve3::Line(_) | geom::Curve3::Circle(_)
-            );
+            let checked = crate::validate::reads_carrier(curve.carrier().kind());
             OutlineEdge::Read(Edge {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
@@ -444,8 +440,9 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
 }
 
 /// **Two edges of loops in one plane are decided apart**: the curve-pair meeting reader
-/// ([`geom_brep::curve_pair::meet`]) over the two spans reads no meeting
-/// and no shared run.
+/// ([`geom_brep::curve_pair::meet`]) over the two spans reads no point of both
+/// ([`geom_brep::curve_pair::Meetings::meets`]) and leaves no end undecided. Two
+/// arcs of one ellipse can be apart.
 fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
     matches!(
         geom_brep::curve_pair::meet(
@@ -453,7 +450,7 @@ fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::B
             &Span::new(&y.carrier, y.params),
             band
         ),
-        Ok(met) if met.points.is_empty() && met.shared.is_none()
+        Ok(met) if !met.meets() && met.undecided.is_none()
     )
 }
 
@@ -706,6 +703,16 @@ mod edge_pair_rows {
             !clear(&arc(2.0, 1.0, (0.9, 1.3)), &arc(1.0, 2.0, (0.3, 0.6))),
             "arcs through one crossing"
         );
+    }
+
+    /// **Two arcs of one ellipse** are apart where a part of it lies between them
+    /// at both ends, and not where they end together or run along each other.
+    #[test]
+    fn two_arcs_of_one_ellipse_read_apart_where_they_are() {
+        let of = |x, y| clear(&arc(1.5, 1.0, x), &arc(1.5, 1.0, y));
+        assert!(of((0.2, 1.4), (1.8, 6.0)), "apart at both ends");
+        assert!(!of((0.2, 1.4), (1.4, 6.0)), "one end on one point");
+        assert!(!of((0.2, 1.4), (1.2, 6.0)), "along each other");
     }
 }
 

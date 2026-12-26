@@ -80,20 +80,18 @@ use super::emit::{NamingError, edge_ends, face_half_edges};
 use super::emit_topo::{CarrierArc, EdgeCarrier, carrier_arc};
 use super::least_root::LeastRoot;
 
-/// A part of a lost region, or why it could not be read.
-type Part<T> = Result<HeldPart<T>, OverlapRefusal>;
-
-/// The part of one lost region that each member face holds
-/// (`topo::NaryStep::parts`).
-pub(crate) type LostParts<K, T> = BTreeMap<K, Part<T>>;
+/// The part of one lost region that each member face holds, in its pieces, or
+/// why it could not be read (`topo::NaryStep::parts`).
+pub(crate) type LostParts<K, T> = BTreeMap<K, Result<Vec<HeldPart<T>>, OverlapRefusal>>;
 
 /// One connected region that a face lost ([`Obstacles::losses_of`]). Those that
 /// touch make up an obstacle.
 struct Loss<'d, T: Real> {
     /// The discard whose region it is of.
     region: usize,
-    /// The part of the region that it is; `None` for all of it.
-    part: Option<&'d Part<T>>,
+    /// The piece of a face's part of the region that it is, or why that part
+    /// could not be read; `None` for all of the region.
+    part: Option<Result<&'d HeldPart<T>, &'d OverlapRefusal>>,
 }
 
 /// One discarded face, resolved into the result of its step.
@@ -697,8 +695,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     ///   stretch, a split leaves the old key to one of its pieces, and two
     ///   members' edges each end where they end.
     /// - Of a region that faces of other parents hold with this one's, the part
-    ///   that each of this one's holds is a region of its own, of a border and
-    ///   of a touch alike ([`Obstacles::losses_of`]).
+    ///   that each of this one's holds is a region of its own, and each piece of
+    ///   it where it lies apart from itself, of a border and of a touch alike
+    ///   ([`Obstacles::losses_of`]).
     ///
     /// An answer in band, or one the kernel cannot read, is left open, and
     /// matters only where the walls read with every open answer taken for no
@@ -794,10 +793,6 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     }
 
     /// Whether two of a face's losses have a point in common.
-    ///
-    /// *Not yet:* one member's part of a region is read as one, though it can be
-    /// in several pieces
-    /// (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`).
     fn touch(&self, of: [&Loss<'_, T>; 2], band: Band) -> Result<bool, OverlapRefusal>
     where
         T: geom_brep::ScalarLanes,
@@ -811,15 +806,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
         }
         let part = |i: usize| match of[i].part {
-            Some(part) => part.clone(),
+            Some(part) => part.cloned().map_err(Clone::clone),
             None => HeldPart::whole(regions[i]),
         };
         part(0)?.touches(&part(1)?, band)
     }
 
     /// What `parent` lost in discard `i`: its region, where `parent`'s faces
-    /// hold all of it, and otherwise the part that each of them holds. A region
-    /// is connected, and parts of it that stand apart are not one obstacle.
+    /// hold all of it, and otherwise each piece of the part that each of them
+    /// holds. A region is connected, and parts of it that stand apart are not
+    /// one obstacle, whether one face holds them or two.
     fn losses_of(&self, i: usize, parent: &BTreeSet<K>) -> Vec<Loss<'_, T>> {
         let parts = &self.discards[i].parts;
         let loss = |part| Loss { region: i, part };
@@ -827,7 +823,11 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             return vec![loss(None)];
         }
         let ours = parts.iter().filter(|(k, _)| parent.contains(k));
-        ours.map(|(_, part)| loss(Some(part))).collect()
+        let pieces = ours.flat_map(|(_, part)| match part {
+            Ok(pieces) => pieces.iter().map(Ok).collect(),
+            Err(refusal) => vec![Err(refusal)],
+        });
+        pieces.map(|piece| loss(Some(piece))).collect()
     }
 
     /// The discards whose lost region held area of `parent`.
@@ -1362,6 +1362,8 @@ mod tests {
 
     type Run = topo::NaryRun<f64>;
     type Bodies = [topo::AtRestBody<f64>];
+    /// A member's part of a lost region, in its pieces.
+    type Pieces = Result<Vec<topo::HeldPart<f64>>, topo::OverlapRefusal>;
 
     fn union_of(bodies: &Bodies) -> Run {
         let members: Vec<topo::NaryMember<'_, f64>> = (0..)
@@ -1376,10 +1378,7 @@ mod tests {
 
     /// The obstacles that `run` leaves, each part of a lost region as `plant`
     /// gives it.
-    fn recorded(
-        run: &Run,
-        plant: impl Fn(super::Part<f64>) -> super::Part<f64>,
-    ) -> Obstacles<topo::MemberFace, f64> {
+    fn recorded(run: &Run, plant: impl Fn(Pieces) -> Pieces) -> Obstacles<topo::MemberFace, f64> {
         let mut obstacles = Obstacles::new();
         for step in &run.steps {
             let held = |row| step.holdings.lost(row).unwrap().faces().unwrap().clone();
