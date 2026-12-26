@@ -1167,7 +1167,13 @@ mod known_row_rows {
             verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
         };
         for (push, certifies) in [(0.0, true), (in_band_push(), false)] {
-            let ((a, f, sf), (b, g, sg)) = (sheet(0.0), sheet(push));
+            // The corners are read off the rows that a finished body stores,
+            // so each sheet is minted, and `b` is bent after.
+            let whole = (0.0, 1.0);
+            let ((a, f, sf), (b, g, _)) = (sheet_over(whole, whole), sheet_over(whole, whole));
+            let sg = Surface::Nurbs(Arc::new(ring(push)));
+            let slot = b.get_face(g).unwrap().surface;
+            let b = b.with_surface_moved_for_tests(slot, sg.clone()).unwrap();
             // The door reads finished bodies: each sheet's other face is
             // given a plane, and the two planes cross.
             let backed = |body: Body<f64>, wall: FaceKey, normal: Vec3<f64>| {
