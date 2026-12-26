@@ -320,6 +320,24 @@ fn a_span_with_no_foot_on_the_chart_reads_nothing() {
     assert_eq!(read(&above), None, "off the chart");
 }
 
+/// The wall over `z ∈ [0, 1]` on the closed cubic with these control points.
+fn ring_wall(ring: [(f64, f64); 6]) -> Surface<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.33, 0.66, 1.0, 1.0, 1.0, 1.0];
+    let control = ring
+        .into_iter()
+        .flat_map(|(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+        .collect();
+    Surface::Nurbs(Arc::new(
+        NurbsSurface::new(
+            KnotVector::clamped(knots, 3).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![1.0; 12],
+        )
+        .unwrap(),
+    ))
+}
+
 /// **A corner on a chart's creased seam reads its own side's sheet.** The
 /// chart is a ring closed at a corner on `(1, 0)`: near `u = 1` it comes up
 /// from `y < 0`, its outward normal turned toward `−y`. An edge down along
@@ -339,28 +357,42 @@ fn a_corner_on_a_creased_seam_reads_its_own_sheet() {
         (1.0 - sin, -cos),
         (1.0, 0.0),
     ];
-    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.33, 0.66, 1.0, 1.0, 1.0, 1.0];
-    let control = ring
-        .into_iter()
-        .flat_map(|(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
-        .collect();
-    let wall = Surface::Nurbs(Arc::new(
-        NurbsSurface::new(
-            KnotVector::clamped(knots, 3).unwrap(),
-            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-            control,
-            vec![1.0; 12],
-        )
-        .unwrap(),
-    ));
+    let wall = ring_wall(ring);
     let edge = line(Point3::new(1.0, 0.0, 0.5), -Vec3::unit_y());
     let span = Span::new(&edge, (0.0, 0.2));
     let own = Vec3::new(cos, -sin, 0.0);
     let got = chart_departure(WallRead::Kind, &span, SpanEnd::Start, &wall, own, band());
-    assert!(
-        got.is_none() || got == Some(Leaves::Above),
-        "the edge stands outside the sheet: {got:?}"
+    assert_eq!(
+        got,
+        Some(Leaves::Above),
+        "the edge stands outside the sheet"
     );
+}
+
+/// **An edge from a smooth closed chart's seam leaves alike whichever way
+/// round it goes**: a line tangent to an oval ring at its seam, up along `y`
+/// and down, stands outside it both ways.
+///
+/// Red where the end is walked from one side of the seam alone: the line that
+/// goes the other way has no foot past that side.
+#[test]
+fn an_edge_from_a_smooth_seam_leaves_either_way_round() {
+    let ring = [
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (-1.5, 1.5),
+        (-1.5, -1.5),
+        (1.0, -1.0),
+        (1.0, 0.0),
+    ];
+    let wall = ring_wall(ring);
+    for along in [Vec3::unit_y(), -Vec3::unit_y()] {
+        let edge = line(Point3::new(1.0, 0.0, 0.5), along);
+        let span = Span::new(&edge, (0.0, 0.4));
+        let out = Vec3::unit_x();
+        let got = chart_departure(WallRead::Kind, &span, SpanEnd::Start, &wall, out, band());
+        assert_eq!(got, Some(Leaves::Above), "along {along:?}");
+    }
 }
 
 /// **A corner within the band of a cone, on the far side of it from where its

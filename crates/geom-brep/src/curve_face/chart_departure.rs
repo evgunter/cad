@@ -152,6 +152,63 @@ impl<T: geom_core::Certifies + CertifiedBounds> Walk<'_, T> {
         })
     }
 
+    /// **The end's feet on the sheet whose normal there is `outward`.** One, but
+    /// on the seam of a closed chart, where the chart has the same point on
+    /// each of its sides: a corner on a smooth seam stands on both, and one on
+    /// a creased seam on the side that the face asked about comes up to it by.
+    /// None where the normal tells no foot of the end's from another sheet's.
+    fn sheets(&self, outward: Vec3<T>) -> Vec<Stand<T>> {
+        let (from, stop) = self.ends;
+        let q = self.carrier.eval(from);
+        let chord = (self.carrier.eval(geom::mid_param(from, stop)) - q).norm();
+        let run = self.chart.project(q);
+        let Some(foot) = wall_foot(self.band, WallFoot::Image)(run) else {
+            return Vec::new();
+        };
+        let (u, v) = (
+            self.chart.knots_u_f64_interim(),
+            self.chart.knots_v_f64_interim(),
+        );
+        // A place at one side of its channel, and the one across from it.
+        let across = |at: f64, (lo, hi): (f64, f64)| {
+            let other = (at == lo).then_some(hi).or((at == hi).then_some(lo));
+            [Some(at), other].into_iter().flatten()
+        };
+        let places = across(foot.u, u.domain())
+            .flat_map(|u| across(foot.v, v.domain()).map(move |v| (u, v)));
+        let lane = crate::NurbsLane::<T>::certified();
+        let Ok(arm) = lane.chart_arm(self.chart, q, chord) else {
+            return Vec::new();
+        };
+        // Two feet within the zero of the end are on normals no farther apart
+        // than the sheet bends over that, which its arm levers to the zero.
+        let lever = Arithmetic::min(Held::bound(arm), Held::read(chord));
+        let own = |at: &Stand<T>| {
+            let turned = Held::read(at.normal.cross(outward).norm()) * lever;
+            !self.reads(at.dist, SizedPass::NonZero)
+                && (self.shows(WallRead::Sheet, Margin::held(turned), SizedPass::Zero)).is_some()
+        };
+        places
+            .filter_map(|(u, v)| {
+                let run = self.chart.project_from_seed(q, u, v);
+                self.stand(q, run, (outward, chord))
+            })
+            .filter(own)
+            .collect()
+    }
+
+    /// The walk on from its first `step`, to the side that it leaves to.
+    fn on<N: geom_core::Names>(&self, name: N, mut step: Step<T>) -> Option<Leaves> {
+        for _ in 1..STEPS {
+            match step {
+                Step::Leaves(leaves) => return Some(leaves),
+                Step::To(place, at) if place < PLACES => step = self.step(name, place, &at)?,
+                Step::To(..) => return None,
+            }
+        }
+        None
+    }
+
     /// How far the bound reaches from `t`, and the bound `c` (module docs):
     /// half the chart's arm, and the most `d` bends within it. Each is a
     /// bound, and enters no number of the span's.
@@ -264,26 +321,21 @@ pub(crate) fn departure<N: geom_core::Names, T: geom_core::Certifies + Certified
         band,
     };
     let read = || {
-        let (from, stop) = walk.ends;
-        let q = carrier.eval(from);
-        let lever = (carrier.eval(geom::mid_param(from, stop)) - q).norm();
-        let mut at = walk.stand(q, walk.chart.project(q), (outward, lever))?;
-        // The end is on the chart, or in the band's gap of it.
-        if walk.reads(at.dist, SizedPass::NonZero) {
-            return None;
+        let sheets = walk.sheets(outward);
+        let first = (sheets.iter())
+            .filter_map(|at| walk.step(name, 0, at))
+            .collect::<Vec<_>>();
+        let leaves = first.iter().find_map(|step| match step {
+            Step::Leaves(leaves) => Some(*leaves),
+            Step::To(..) => None,
+        });
+        if leaves.is_some() || sheets.is_empty() {
+            return leaves;
         }
-        let mut place = 0;
-        for step in 0..STEPS {
-            match walk.step(name, place, &at) {
-                Some(Step::Leaves(leaves)) => return Some(leaves),
-                _ if step == 0 && lies(carrier, params, surface, band) => {
-                    return Some(Leaves::On);
-                }
-                Some(Step::To(next, there)) if next < PLACES => (place, at) = (next, there),
-                Some(Step::To(..)) | None => return None,
-            }
+        if lies(carrier, params, surface, band) {
+            return Some(Leaves::On);
         }
-        None
+        first.into_iter().find_map(|step| walk.on(name, step))
     };
     // An undecided step stays on the record only where nothing answers past it.
     recorded_run(read, Option::is_none)
