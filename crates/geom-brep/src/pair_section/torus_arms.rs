@@ -959,7 +959,7 @@ const SQUARE_TRACE_ULPS: f64 = 2.0;
 /// `a` about the pivot, which moves it by less than the band anywhere the
 /// section can matter. An undecided margin is not a pose this arm claims.
 pub(super) fn square_pose<T: Decide>(
-    ring: Ring<T>,
+    ring: super::torus::Ring<T>,
     partner @ geom::Line { origin: o, dir: d }: geom::Line<T>,
     band: Band,
 ) -> Option<SquareWall<T>> {
