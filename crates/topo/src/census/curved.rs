@@ -852,6 +852,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
                     points: Vec::new(),
                     beside: Box::default(),
                     undecided: None,
+                    took_in: Box::default(),
                 };
                 return (Ok(none), None);
             }
@@ -2331,7 +2332,7 @@ mod tests {
                 && matches!(
                     errors.found(),
                     [ValidationError::CensusEscalated { cause, .. }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
+                        if cause.predicate == geom_brep::EdgePairPose::CoplanarSubSide.erased()
                 ),
             "the triple contact escalates: {errors:?}"
         );

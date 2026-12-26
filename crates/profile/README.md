@@ -167,13 +167,38 @@ arc its centre, radius and signed sweep Δθ, with 0 < |Δθ| ≤ 2π, and an
 ellipse arc its own data with 0 < |ΔE| ≤ 2π. A full turn is one segment
 at one vertex.
 
-*Not yet:* no pair of an ellipse arc with another segment is read, and
-no sweep takes one. Each refuses by name as unbuilt. So a validated
-profile holds an ellipse arc only as a whole ellipse, alone in it; one
-that is flat to the band is a line, one that is nearly round a circle's
-arc, and either loop is read as any other.
-The rows are
-[the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
+**How two segments meet is read by one of two readers**, by their kinds
+(`validate::meeting`). A pair with an ellipse arc goes to the
+kernel's reader of two curves in one plane
+(`geom_brep::curve_pair::InOnePlane`), and `meeting` is the one place that
+says a segment as that reader's span and its answer as this crate's.
+*Not yet:* a pair of lines and circular arcs is read by `seg`'s
+own closed forms, until
+[one reader reads them all](../../work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md).
+
+- **What that reader decided outranks what it refused.** A run that two
+  segments share, a crossing, a touch, or an end on the other segment
+  refuses the profile, whatever else was left open.
+- **Its refusal is no verdict on the profile**: `MeetingUndecided` where a
+  reading was in the band, and `MeetingUnread` where it ran to no answer or
+  could not say whether two segments cross or touch.
+- **A meeting is excused as the vertex two segments share by the names of
+  the ends that meet**, and only where its stretch took in nothing else: a
+  second crossing or a far end beside the joint is the loop's fault. Two
+  crossings between which the curves part by less than ε are one touch, and
+  where the vertex stands between them that touch is the vertex's: such a
+  loop validates though its segments cross again farther on, as one of
+  circular arcs does. A corner typed onto a tangent is this. The
+  closed forms' contacts carry no name, and there
+  a touch is excused by its distance from the vertex
+  (`Gate::ContactAtSharedVertex`).
+
+*Not yet:* whether a loop lies inside one with an ellipse arc is not read,
+so such a profile has one loop, and no sweep takes an ellipse arc. Each
+refuses by name as unbuilt. An arc that is flat to the band is a line, one
+that is nearly round is a circle's arc, and either loop is read as any
+other. The rows are
+[containment](../../work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md),
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
 the revolved wall, [centred on the
 axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
@@ -230,9 +255,9 @@ on which way the loop is walked
   refuses.
 - **The simplicity pass reads where a loop meets itself**, not how long
   two neighbours run together past their joint, which is the joint's own
-  (DESIGN `[topology.census]`). In a loop of two or three segments
-  every pair are neighbours, so that loop is also read across: a third
-  corner on the segment opposite it is a touch, and two arcs whose
+  (DESIGN `[topology.census]`). In a loop of two or three lines and
+  circular arcs every pair are neighbours, so that loop is also read
+  across: a third corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
 - **A pair of segments is asked one question**, whether they meet anywhere
   but at a corner they share (`Gate::SegmentsMeet`), and the record holds
@@ -244,7 +269,8 @@ on which way the loop is walked
   projections and one segment's clearance of the other's whole carrier, are
   each charged for their rounding. Whether two carriers miss is not: the full
   reading asks the same margin and decides by it alike. A box that answers clear
-  does so for every member (`validate::judge_pair`). An undecided reading
+  does so for every member, of two lines or circular arcs
+  (`validate::judge_pair`). An undecided reading
   that an arc's pair answers past stays beside the answer.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
@@ -411,7 +437,12 @@ along the curves at a small sweep. Instead:
 A fit within ε emits the fillet that ends at the anchor. One in band
 refuses and drops nothing. One past it builds.
 
-**Which fillet a call asks for** is the one its ladder ranks first
+**Which fillet a call asks for** is decided in two steps. The corner is
+the one that the author wrote (`docs/PATHS-DESIGN.md` §2, "Fillet"), and
+nothing computed chooses it. *Not yet*: the ladder ranks the fillets of
+both corners together
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+At that corner it is the one the ladder ranks first
 (`fillet_select::first_in_ladder`), over survivors and undecided alike.
 So an undecided candidate refuses only where it ranks first, since then
 whether the next is the answer is itself undecided.
@@ -466,9 +497,12 @@ anywhere else.
 ## The refusal envelope: every refusing crossing, named
 
 **A refusal about a corner names the corner, and one about a pair names
-every corner it tried.** Two carriers meet in up to two corners. If any
-takes the fillet the call succeeds, so a refusal is `NoCornerOfPair {
-radius, corners }`, each corner a point and its `CornerReason`.
+the pair.** The corner that was asked for is the one that answers, so its
+refusal is never covered by a fillet at the other crossing. *Not yet*:
+the verb tries both corners and succeeds if either takes the fillet, so
+today a refusal is `NoCornerOfPair { radius, corners }`, each corner a
+point and its `CornerReason`, and the next paragraphs describe that list
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
 
 **A condition of the pair outranks the envelope** (`NoCornerForFillet`:
 the carriers are tangent, do not meet, or turn within tolerance). A
