@@ -18,7 +18,7 @@ record. Where an enclosure straddles zero neither way is proved, and `proved`
 drops the escalation, so the refusal that follows leaves nothing to say that
 a narrower box may settle it. Its three callers:
 
-- **`touch_arc::shares`** (`crates/topo/src/touch_arc.rs`, `TouchArcRead::Normal`):
+- **`touch_arc::faces_as`** (`crates/topo/src/touch_arc.rs`, `TouchArcRead::Normal`):
   the cosine between a face's normal and the touch's plane, asked past `½`
   either way. Neither way is `ConesUnread::Unbuilt`, which
   `InteriorsUnread::refusal` reads as a limit that no tolerance moves. This
@@ -29,7 +29,7 @@ a narrower box may settle it. Its three callers:
   Neither way gives no parting, and the candidate's root is `Root::Unread`.
 - **`touch_arc::holding`** (`crates/topo/src/touch_arc.rs`, `TouchArcRead::InArc`):
   whether a parameter is inside a touch's arc. Neither way is
-  `InteriorsUnread::Undecided`, so the finding says so, and the record still
+  `TouchUnsaid::Undecided`, so the finding says so, and the record still
   does not.
 
 **What it can cost.** A reader that takes the record's silence for "decided

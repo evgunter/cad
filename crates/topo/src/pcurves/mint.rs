@@ -184,6 +184,8 @@ pub enum PcurveMintError {
         half_edge: HalfEdgeKey,
         /// The classifier's diagnostic.
         cause: Indeterminate,
+        /// What the decision passes on, which its recourse follows.
+        asks: UndecidedPcurve,
     },
     /// The joint into a half-edge lies on a spline net closed in `v`
     /// whose whole `v` sweep moves a point neither definitely past the
@@ -220,7 +222,78 @@ pub enum PcurveMintError {
     },
 }
 
+/// **What an undecided reading of a pcurve asks**
+/// ([`PcurveMintError::Escalated`]): what the decision passes on, which is
+/// what its refusal can offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UndecidedPcurve {
+    /// Whether a spline joint's gap is zero. It passes on that alone, so a
+    /// smaller tolerance closes none.
+    Gap,
+    /// On which side of a mark, or whether on a singular point or a chart's
+    /// side, an image stands. It passes on either answer, so a tolerance
+    /// that tells the two apart decides it.
+    Side,
+    /// Whether the row's interval ends where its edge's vertices are. It
+    /// passes on a zero alone. Every writer of a row copies its edge's
+    /// interval or restricts it, so an end off its vertex is the edge's own.
+    /// A row stated by hand a hair off a sound edge's interval reads so too,
+    /// and no builder writes one.
+    Interval,
+}
+
+impl UndecidedPcurve {
+    fn write(
+        self,
+        f: &mut core::fmt::Formatter<'_>,
+        half_edge: HalfEdgeKey,
+        cause: &Indeterminate,
+    ) -> core::fmt::Result {
+        let (subject, ending) = match self {
+            Self::Gap => (
+                format!("whether the pcurve of half-edge {half_edge} meets the one before it"),
+                cause.lever_ending(geom_core::COINCIDENCE_RECOURSE),
+            ),
+            Self::Side => (
+                format!("how the pcurve of half-edge {half_edge} lies on its face's chart"),
+                cause.ending(geom_core::COINCIDENCE_RECOURSE),
+            ),
+            Self::Interval => (
+                format!(
+                    "whether the curve of half-edge {half_edge}'s edge ends at the edge's vertices"
+                ),
+                cause.lever_ending("move the edge's vertices onto the ends of its curve"),
+            ),
+        };
+        write!(f, "{}", cause.undecided(subject, ending))
+    }
+}
+
 impl PcurveMintError {
+    /// The face of `body` whose images this refuses; `None` where it names
+    /// no place on one, or a half-edge that does not resolve.
+    pub(crate) fn on_face<T: Real>(&self, body: &Body<T>) -> Option<FaceKey> {
+        match *self {
+            Self::NoCarrier { half_edge }
+            | Self::Certify { half_edge, .. }
+            | Self::LoopDiscontinuity { half_edge }
+            | Self::FitGap { half_edge }
+            | Self::MissingCache { half_edge }
+            | Self::RowInterval { half_edge }
+            | Self::Escalated { half_edge, .. }
+            | Self::NetStretchUndecided { half_edge, .. }
+            | Self::SingularTurn { half_edge, .. } => {
+                let on = body.get_half_edge(half_edge)?.parent_loop;
+                Some(body.get_loop(on)?.face)
+            }
+            Self::LoopNotClosed { face }
+            | Self::JointWithoutRoom { face, .. }
+            | Self::Unminted { face }
+            | Self::PendingChart { face } => Some(face),
+            Self::Stale { .. } | Self::Band(_) => None,
+        }
+    }
+
     /// **The ending this refusal gives at `at`**, for a door that reports
     /// it under its own sentence: a nested
     /// certification refusal's decision's ([`PcurveCertifyError::ending`]);
@@ -350,9 +423,11 @@ impl PcurveMintError {
                      body, and report the op that returned it"
                 )
             ),
-            Self::Escalated { half_edge, cause } => {
-                write!(f, "the pcurve at half-edge {half_edge} escalated: {cause}")
-            }
+            Self::Escalated {
+                half_edge,
+                cause,
+                asks,
+            } => asks.write(f, *half_edge, cause),
             Self::NetStretchUndecided { half_edge, cause } => write!(
                 f,
                 "the joint into half-edge {half_edge} lies on a spline net closed in v whose \
@@ -794,6 +869,7 @@ pub(super) fn row_interval<T: Decide>(
         Some(Err(cause)) => Err(PcurveMintError::Escalated {
             half_edge: he,
             cause: cause.erased(),
+            asks: UndecidedPcurve::Interval,
         }),
     }
 }
@@ -1253,7 +1329,9 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     };
     // The same pick over lines that measured feet place: proposals, so
     // what comes back is the first whose row's certificate admits it, with
-    // that certificate.
+    // that certificate. An undecided certificate passes on as an undecided
+    // probe does (D3): the image the schedule ends at has a certificate of
+    // its own.
     let measured_pick = |what: PcurveMintRead, candidates: Vec<MeasuredLine<T>>| {
         if candidates.is_empty() {
             return None;
@@ -1609,10 +1687,13 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 3] = [
+    pub(super) const SITES: [&str; 6] = [
         "fit-walked-unadmitted",
         "fit-gap-as-defect",
         "every-fit-gap-is-fit-gap",
+        "joint-step-unmeasured",
+        "joint-exit-held",
+        "open-gap-skips-the-fits",
     ];
 
     fn on(site: &str) -> bool {
@@ -1626,17 +1707,39 @@ pub(super) mod mutants {
 
     /// A spline joint's gap at a fit, within the fits' allowance,
     /// reported as the body's defect (`PinMiss::Discontinuity`) rather than
-    /// the lane's frontier (`decision::fit_gap_within_allowance`; its row
+    /// the lane's frontier (`decision::spline_gap_closes`; its row
     /// is `fitted_arm_rows`' within-allowance row).
     pub(in crate::pcurves) fn fit_gap_as_defect() -> bool {
         on("fit-gap-as-defect")
     }
 
     /// Every definite spline joint gap at a fit read as the lane's
-    /// frontier, whatever its size (`decision::fit_gap_within_allowance`;
+    /// frontier, whatever its size (`decision::spline_gap_closes`;
     /// its row is `fitted_arm_rows`' far-gap row).
     pub(in crate::pcurves) fn every_fit_gap_is_fit_gap() -> bool {
         on("every-fit-gap-is-fit-gap")
+    }
+
+    /// A spline joint's step measured nowhere, so no gap on a spline
+    /// chart is ever shown (`decision::JointStep::reach`; its rows are
+    /// `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn joint_step_unmeasured() -> bool {
+        on("joint-step-unmeasured")
+    }
+
+    /// A spline joint's exit held to the chart's domain on a channel the
+    /// net closes in too, so that one past a seam is measured from the seam
+    /// (`decision::JointStep::reach`; its rows are `slow_side_joint_rows`' and
+    /// `joint_past_a_seam_rows`').
+    pub(in crate::pcurves) fn joint_exit_held() -> bool {
+        on("joint-exit-held")
+    }
+
+    /// The fits' question asked of a definite gap alone, an open one
+    /// refusing before it (`decision::spline_gap_closes`; its row is
+    /// `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn open_gap_skips_the_fits() -> bool {
+        on("open-gap-skips-the-fits")
     }
 }
 
@@ -1683,15 +1786,17 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 ///
 /// # Direction of error: why the spline arm is the SUP bound
 ///
-/// Every spline-chart caller of this function divides a chart-space
+/// Every reader here of a net's sup stretch, through this function or by its
+/// ends over the box ([`geom_brep::stretch_ends`]), holds a chart-space
 /// discrepancy against the linear band and asks whether the mapped
-/// points are within ε — an ESCAPE claim in both of its two uses, and
-/// the sup bound is the conservative side of each:
+/// points are within ε — an ESCAPE claim, and the sup bound is its
+/// conservative side. The two gates that show it:
 ///
 /// - `PcurveJointRead::Continuity` (`spline_gap_closes`) asks *"does this
 ///   joint gap keep the loop closed?"*. An OVER-stated arm over-states
-///   the metre gap, which can only turn a `Zero` (closed) into a
-///   definite discontinuity or an escalation. It refuses; it cannot
+///   the metre gap, which can only turn a `Zero` (closed) into an
+///   escalation, a definite gap being shown by the chart's own points. It
+///   refuses; it cannot
 ///   certify a loop closed across a gap the model can see. An
 ///   UNDER-stated arm does the reverse, and `1` on a chart whose
 ///   stretch is 100 m per chart unit under-states by exactly that
@@ -1856,7 +1961,7 @@ fn net_closes_as<T: Decide>(
 
 /// **The metres a whole sweep of a spline net's `channel` moves a point,
 /// at most**: the channel's knot domain length crossed by the net's sup
-/// stretch in it ([`chart_u_arm`] in `u`, [`v_meter`] in `v`). The
+/// stretch in it ([`geom_brep::stretch_ends`]). The
 /// net-level gates ask whether this is under the band
 /// (`PcurveJointRead::PoleJoint` in [`singular_at`], `PcurveJointRead::VStretch`
 /// in [`decide_joint`]): where it is, no displacement in the channel
@@ -1865,25 +1970,25 @@ fn net_closes_as<T: Decide>(
 /// length, so it is never compared with the band: under ε on a knot
 /// domain 10¹⁰ long it still moves a point metres.
 ///
-/// The sup side ([`Margin::metered_sup`]) is the escape side here, as in
+/// The sup side ([`Margin::metered_sup_between`]) is the escape side here, as in
 /// `spline_gap_closes`: an over-stated reach can only keep a gate from
 /// reading the channel as collapsed.
 ///
 /// [`decide_joint`]: super::decide_joint
 /// [`singular_at`]: super::singular_at
-pub(super) fn net_reach<T: Real>(
-    chart: DescribedChart<'_, T>,
+pub(super) fn net_reach<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: NetChannel,
-) -> Margin<T> {
+) -> Margin<T, geom_core::TwoEnds> {
+    let (sup_u, sup_v) = geom_brep::stretch_ends(payload);
     match channel {
         NetChannel::U => {
             let (u0, u1) = payload.knot_values_u().domain();
-            Margin::metered_sup(u1 - u0, chart_u_arm(chart))
+            Margin::metered_sup_between(u1 - u0, sup_u)
         }
         NetChannel::V => {
             let (v0, v1) = payload.knot_values_v().domain();
-            Margin::metered_sup(v1 - v0, v_meter(chart))
+            Margin::metered_sup_between(v1 - v0, sup_v)
         }
     }
 }

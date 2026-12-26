@@ -70,7 +70,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
-/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
 /// search was still narrowing its answer when the work it was allowed ran
 /// out, so allowing more may answer it.
 ///
@@ -80,7 +81,7 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// `work_factor=` was, and a retry passes a larger one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
 
 #[pymethods]
 impl ReachedCap {
@@ -1146,15 +1147,20 @@ impl Body {
 /// Frozen, constructed only by the binding, and compared by value: two
 /// findings that say the same thing are `==`.
 ///
-/// `variant` is which `ValidationError` arm refused. The other five
+/// `variant` is which `ValidationError` arm refused. The others
 /// are its payload, `None` on an arm that carries none, so `getattr`
 /// never raises and a caller never has to branch on `variant` first:
 ///
 /// * `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-///   carrier outside the certifiable inventory) or `"face_pair"` (a
-///   candidate contact). The two are two different repairs.
-/// * `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-///   `"vertex"`, …); `None` for a pair, whose sides are faces.
+///   carrier outside the certifiable inventory), `"cell_of_pair"` (one
+///   carrier again, read to decide a pair) or `"face_pair"` (a candidate
+///   contact).
+/// * `entity_kind` — the kind of the entity that did not read (`"face"`,
+///   `"edge"`, `"vertex"`, …); `None` for a `"face_pair"`.
+/// * `pair_kinds` — the kinds of the two cells of the pair the census was
+///   deciding, on each arm that names one it could not decide
+///   (`"census_escalated"`, `"census_undecidable"`, and the
+///   `"cell_of_pair"` and `"face_pair"` subjects). The two are unordered.
 /// * `contact_kind` — which coincidence the tier-3′ census found
 ///   (`"vertex_on_face"`, `"edge_edge_cross"`, …). The branch that
 ///   matters: an `"edge_face_pierce"` is interpenetration and cannot
@@ -1171,7 +1177,7 @@ impl Body {
 ///   one is the op's defect, with nothing to withdraw.
 /// * `ring_contact_kind` — how a ring meets its face's own outer loop,
 ///   or another ring of that face (`"vertex_vertex"`, `"vertex_on_edge"`, `"vertex_on_ring_edge"`,
-///   `"edge_along_edge"`, `"edge_edge_point"`, `"circle_circle"`).
+///   `"edge_along_edge"`, `"edge_edge_point"`).
 ///   The word says where the ring has to move: a shared position one
 ///   vertex clears, a shared arc no single move separates, or a
 ///   crossing or touching point no vertex carries.
@@ -1192,16 +1198,23 @@ impl ValidationFinding {
         self.0.variant
     }
 
-    /// What a census refusal is about: `"entity"` or `"face_pair"`.
+    /// What a census refusal is about: `"entity"`, `"cell_of_pair"` or
+    /// `"face_pair"`.
     #[getter]
     fn subject_kind(&self) -> Option<&'static str> {
         self.0.subject_kind
     }
 
-    /// The entity kind of an `"entity"` subject.
+    /// The kind of the one entity that did not read.
     #[getter]
     fn entity_kind(&self) -> Option<&'static str> {
         self.0.entity_kind
+    }
+
+    /// The kinds of the two cells of a pair the census could not decide.
+    #[getter]
+    fn pair_kinds(&self) -> Option<(&'static str, &'static str)> {
+        self.0.pair_kinds
     }
 
     /// Which coincidence the census found.
@@ -1246,11 +1259,14 @@ impl ValidationFinding {
         }
         format!(
             "ValidationFinding(variant='{}', subject_kind={}, \
-             entity_kind={}, contact_kind={}, crossing_side={}, \
+             entity_kind={}, pair_kinds={}, contact_kind={}, crossing_side={}, \
              stale_kind={}, ring_contact_kind={})",
             self.0.variant,
             word(self.0.subject_kind),
             word(self.0.entity_kind),
+            self.0
+                .pair_kinds
+                .map_or_else(|| "None".to_owned(), |(a, b)| format!("('{a}', '{b}')")),
             word(self.0.contact_kind),
             word(self.0.crossing_side),
             word(self.0.stale_kind),
@@ -2116,26 +2132,24 @@ impl Evaluation {
     /// **The coincidences `node` decided from values** (D10), in
     /// decision order, a `⊔`'s census's rows between its members among
     /// them, each with what the coincidence door decided about it. A
-    /// node with no value raises as [`Self::value`] does; a door the
+    /// family answers its members' rows, whatever they yield; a node
+    /// that did not build raises as [`Self::value`] does; a door the
     /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
-        self.value(py, node)?;
+        // The stand, not the value: a family may be no one value, and
+        // its rows are its members'.
+        let rows = self.stand(py, *node)?.coincidences();
         let ev = self.at(py, node.0.into())?;
-        let Some(value) = ev.value(node.0) else {
-            return Ok(Vec::new());
-        };
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
+            &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()

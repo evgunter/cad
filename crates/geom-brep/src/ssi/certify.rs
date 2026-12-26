@@ -1923,7 +1923,7 @@ impl SpanRows {
     }
 }
 
-/// **The work bound of limb 3's cover, per box of the carrier's first
+/// **How much limb 3's cover may halve, per box of the carrier's first
 /// reading** (`geom_core::descent`'s cumulative budget, in boxes halved over
 /// every round of one rung's cover). A box all of whose parts stay no
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
@@ -1935,7 +1935,7 @@ impl SpanRows {
 // work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_PER_BOX: usize = 16;
 
-/// The least the cover's work bound is, in boxes halved: a short chain
+/// The least that the cover may halve, in boxes: a short chain
 /// follows one near-tangent box down as far as a long one does.
 ///
 /// A short chain that spends it leaves its rung unproved, and the climb
@@ -3503,7 +3503,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii or half-angle (exact), and the `f64` residual the
+/// form), its radii or slope (exact), and the `f64` residual the
 /// boundary pass's settling reads: that pass re-poses the midpoint surface
 /// about its crossing's anchor and reads [`crate::implicit_residual`] on
 /// it, for a seed it then holds to a tolerance.
@@ -3582,9 +3582,9 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Cone { half_angle, .. } => Surface::Cone {
+        Surface::Cone { slope, .. } => Surface::Cone {
             frame: mid,
-            half_angle: half_angle
+            slope: slope
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
@@ -3779,7 +3779,8 @@ pub enum OneArcRefusal {
         half: f64,
         /// The node the end is at: a cone's apex, or a crossing tangency,
         /// whose cube's claim is the Krawczyk operator's on the pair's
-        /// tangency system (`super::crossing`).
+        /// tangency system (`super::crossing`), or one that it could not
+        /// say was there.
         node: CubeNode,
     },
 }
@@ -3818,13 +3819,18 @@ impl core::fmt::Display for OneArcRefusal {
                 );
             }
             Self::NodeUnclaimed { end, half, node } => {
-                let (end, node) = (
-                    if *end == 0 { "start" } else { "end" },
-                    match node {
-                        CubeNode::Apex => "a cone's apex on the partner",
-                        CubeNode::Crossing => "a crossing tangency of the pair",
-                    },
-                );
+                let end = if *end == 0 { "start" } else { "end" };
+                let node = match node {
+                    CubeNode::Apex => "a cone's apex on the partner",
+                    CubeNode::Crossing => "a crossing tangency of the pair",
+                    CubeNode::CrossingUnread => {
+                        return write!(
+                            f,
+                            "whether the pair has a crossing tangency at the chain's {end} is not \
+                             read, so no cube about it, up to {half:e} m across half, ends the tube"
+                        );
+                    }
+                };
                 return write!(
                     f,
                     "the chain's {end} is at {node}, and no cube about it up to {half:e} m \
@@ -5159,6 +5165,9 @@ pub enum CubeNode {
     /// A crossing tangency: the two surfaces tangent at a point where the
     /// section's arcs cross.
     Crossing,
+    /// Where the pair may have a crossing tangency: the reading of the box
+    /// about the end neither proves one nor excludes it.
+    CrossingUnread,
 }
 
 /// **What an ℝ³ chain's end reads at a node** ([`cube_ends`]).
@@ -5194,9 +5203,10 @@ impl CubeEnd {
 ///   how far a node is looked for, and measure nothing. The node is a cone
 ///   operand's apex where the partner's value there is decided zero in
 ///   metres (`SectionLimbRead::ApexOnPartner`): the apex lies on both
-///   surfaces. Or, of two quadrics one of them a cone, it is the pair's one
-///   tangency in the cube of that reach about the end, on the partner and a
-///   node ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
+///   surfaces. Or, of two surfaces the tangency system reads, one of them a
+///   cone or a torus, it is the pair's one tangency in the cube of that
+///   reach about the end, on the partner and a node
+///   ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system,
 ///   read at the farthest of the box it is contracted to. The box counts
 ///   against ε (at 1e-12 it takes 0.19 ε at unit size, and more than ε at a
@@ -5208,7 +5218,7 @@ impl CubeEnd {
 ///   that near the apex is not told apart from it. Where that cube's
 ///   reading is not made (no zero isolated, or one whose partner value or
 ///   kind is not decided) the end may be at a crossing the reading cannot
-///   claim, and it is [`CubeEnd::Unclaimed`], naming the crossing; where it
+///   claim, and it is [`CubeEnd::Unclaimed`], naming a crossing unread; where it
 ///   is decided no node (no tangency, a critical point decided off the
 ///   partner, a touch) or a gradient vanishes there, the end is an arc's.
 /// - **The cube is the node's:** the cube about the end holds the end
@@ -5295,8 +5305,10 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             )
         })
     };
-    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
-        && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
+    let crossings = [s1, s2].iter().all(|s| super::crossing::has_form(*s))
+        && [s1, s2]
+            .iter()
+            .any(|s| matches!(s, Surface::Cone { .. } | Surface::Torus { .. }));
     let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
@@ -5330,13 +5342,14 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                         (CubeNode::Crossing, Some(zero))
                     }
                     Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
-                        (CubeNode::Crossing, None)
+                        (CubeNode::CrossingUnread, None)
                     }
                     Reading::Node(_)
                     | Reading::Touch
-                    | Reading::Refused(
-                        R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
-                    ) => return CubeEnd::Arc,
+                    | Reading::Refused(R::NoForm | R::NoGradient | R::NoTangency | R::OffPartner) =>
+                    {
+                        return CubeEnd::Arc;
+                    }
                 }
             }
         };
@@ -8174,7 +8187,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -9565,7 +9578,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
@@ -9595,7 +9608,7 @@ mod one_reader_rows {
         let half_angle: f64 = 0.5;
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);
@@ -9930,7 +9943,7 @@ mod node_cube_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let plane = |x: f64| Surface::Plane {
             frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
@@ -10006,7 +10019,7 @@ mod node_cube_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
@@ -10061,7 +10074,7 @@ mod node_cube_rows {
             cube_ends(&base, (&cone, &near), (band, 1.0)),
             [
                 CubeEnd::Arc,
-                CubeEnd::Unclaimed(super::CubeNode::Crossing, widest)
+                CubeEnd::Unclaimed(super::CubeNode::CrossingUnread, widest)
             ],
             "against a rod whose crossing stands in the band off the cone"
         );
@@ -10103,7 +10116,7 @@ mod node_cube_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let round = |origin: Point3<f64>, axis: Vec3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),

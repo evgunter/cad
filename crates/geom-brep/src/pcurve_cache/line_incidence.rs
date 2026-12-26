@@ -110,11 +110,10 @@ pub(super) fn critical_fractions<T: SpanLocate>(
                 .into_iter()
                 .collect()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            Axial::of(o, u, mid_point(apex), mid3(axis)).cone(middle(half_angle.get()), span)
+            let (sin, cos) = slope.sin_cos();
+            Axial::of(o, u, mid_point(apex), mid3(axis)).cone((middle(sin), middle(cos)), span)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, _) = surface.revolved_radii();
@@ -179,9 +178,9 @@ impl Axial {
         (rho, slope)
     }
 
-    /// The cone's interior parameters (module docs).
-    fn cone(&self, half_angle: f64, span: (f64, f64)) -> Vec<f64> {
-        let (sin, cos) = geom_core::Real::sin_cos(half_angle);
+    /// The cone's interior parameters (module docs), for its
+    /// `(sin α, cos α)`.
+    fn cone(&self, (sin, cos): (f64, f64), span: (f64, f64)) -> Vec<f64> {
         let t_h = Some(-self.h0 / self.w).filter(|t| t.is_finite());
         let marks: Vec<f64> = t_h.into_iter().chain(self.star).collect();
         let sigma = |t: f64| (self.h0 + self.w * t).signum();

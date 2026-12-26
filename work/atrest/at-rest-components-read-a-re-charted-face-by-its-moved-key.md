@@ -53,7 +53,7 @@ turned face stands for. The old door is gone.
   `None` (`Unlocalized::Unnamed`), the fail-loud reading. This is stricter
   than before: a turned face that kept its key no longer names one lune
   it may not lie in. The row's fix is therefore still owed: which faces
-  of the shell the turned piece holds (`topo::overlap`, as the holdings
+  of the shell the turned piece holds (`topo::region_meeting`, as the holdings
   read it).
 - The quieting step's `crossing` names a component by any input face's
   solid. Every face of a shell lies in one solid, so this is the old

@@ -360,9 +360,17 @@ pub enum Subject {
     ///
     /// Issued by [`drag_status`], on every batch that moves one.
     Drag,
+    /// **What is drawn in the place of a node with no body yet** — retired
+    /// once the picture has the node's own.
+    ///
+    /// Issued by [`awaited_status`], once per picture.
+    Awaited {
+        /// The node.
+        node: RecipeNodeId,
+    },
 }
 
-/// **Three of the seven subjects are observationally identical on the
+/// **Three of the eight subjects are observationally identical on the
 /// LINE today**, and saying so is part of the vocabulary rather than a
 /// caveat on it. It is a statement about messages: a badge is retired
 /// by the state it reads changing and asks no issuer for anything.
@@ -386,7 +394,8 @@ pub enum Subject {
 ///
 /// **Deliberately partial, and told when [`Subject`] grows.** Nothing
 /// forces this list to be complete — completeness is what it does not
-/// claim, and the three without an issuer belong out of it. What the
+/// claim, and the three without an issuer belong out of it, and so does
+/// [`Subject::Awaited`], whose issuer is told of one node. What the
 /// `partial_mirror!` invocation below forces
 /// (`crates/viewer/src/vocab.rs` declares the macro) is that every
 /// subject is either offered at a seat of this list or named there as
@@ -419,6 +428,8 @@ partial_mirror! {
         Preferences => "its event is the next write of the preferences \
                         file, which nothing marks yet; swept only by \
                         `RankedVerdict::Clear`, for `Display`'s reason",
+        Awaited { node: _ } => "`awaited_status` retires it, for one node, \
+                                which no list can name",
     ],
 }
 
@@ -909,6 +920,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
@@ -939,6 +951,19 @@ pub fn refusal_subject(op: &SessionOp) -> Subject {
         Subject::Drag
     } else {
         Subject::Document
+    }
+}
+
+/// **What a picture retires**: the line's [`Subject::Awaited`] message
+/// about a node that it no longer `awaits`.
+#[must_use]
+pub fn awaited_status(
+    line: Option<&Message>,
+    awaits: impl FnOnce(RecipeNodeId) -> bool,
+) -> StatusUpdate {
+    match line.map(Message::subject) {
+        Some(subject @ Subject::Awaited { node }) if !awaits(node) => StatusUpdate::Expire(subject),
+        _ => StatusUpdate::Keep,
     }
 }
 
@@ -2465,7 +2490,11 @@ pub fn pick_refusal(
 ) -> Message {
     let (doc, evaluation) = landed;
     let by = Speaker::of(doc).within(evaluation);
-    Message::new(Subject::Document, Said(error, by).sentence(), Retold::Again)
+    let subject = match error {
+        PickError::NotYet { node } => Subject::Awaited { node: *node },
+        _ => Subject::Document,
+    };
+    Message::new(subject, Said(error, by).sentence(), Retold::Again)
 }
 
 /// **What a tool did on its own** — a survival drop or a declined pick
@@ -2658,9 +2687,9 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// and it is [`Tone::Advisory`] whatever it counts: red is for a node
 /// that failed to evaluate, and an overlap between copies that evaluated
 /// is a finding about a document that works. A loud overlap, or a
-/// finding the census could not look at, leads the badge, because only
+/// finding the check could not look at, leads the badge, because only
 /// the reader can answer it. The badge says "clear" only
-/// where the census could look at everything, and counts what it could
+/// where the check could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
 pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
@@ -2670,10 +2699,10 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         could_not_look,
     } = *at_rest?;
     // A loud overlap leads: it is what the reader acts on. "Clear" is
-    // said only where nothing is open: never beside what the census
+    // said only where nothing is open: never beside what the check
     // could not look at.
     let interference = format!("interference: {loud} loud, {quiet} quiet");
-    let blind = format!("{could_not_look} finding(s) the census could not look at");
+    let blind = format!("{could_not_look} finding(s) the check could not look at");
     let text = match (loud, quiet, could_not_look) {
         (0, 0, 0) => "at rest: clear".to_owned(),
         (0, _, 0) => format!("at rest: clear ({interference})"),
@@ -4213,7 +4242,8 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 ///
 /// **Two of its names are [`Outstanding`]'s, because they are the same
 /// facts.** `Progress::Evaluating` holds exactly when
-/// `Outstanding::Evaluating` does, `Progress::Canceled` exactly when
+/// `Outstanding::Evaluating` does, `Progress::Canceling` exactly when
+/// `Outstanding::Canceling` does, `Progress::Canceled` exactly when
 /// `Outstanding::Canceled` does, and `Progress::Exhausted` exactly when
 /// `Outstanding::Exhausted` does; `Current` is the one session
 /// state the index seam splits, into [`Self::Indexing`] and no state
@@ -4222,13 +4252,17 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 /// one; here a second spelling would be the defect, telling a reader
 /// the states differ where they do not. Nor is this [`Outstanding`]
 /// beside an [`IndexSeam`]: an evaluation outranks the index build
-/// behind it, so the eight pairs are seven states, and the one pair the
-/// chrome does not tell apart has no variant to be drawn from.
+/// behind it, so the ten pairs are eight states, and the two pairs the
+/// chrome does not tell apart have no variant to be drawn from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     /// A run is in flight: the picture is older than the document and
     /// someone is doing something about it.
     Evaluating,
+    /// The run was told to stop, and the operation it is in goes on to its
+    /// end ([`Outstanding::Canceling`]): work that is still being done, and
+    /// that no button stops.
+    Canceling,
     /// The picture is older than the document and **no EVALUATION is
     /// running** — what a cancel leaves behind. A spinner over that
     /// alone would be a lie about work nobody is doing.
@@ -4276,6 +4310,7 @@ pub enum Progress {
 pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> {
     match (outstanding, index) {
         (Outstanding::Evaluating, _) => Some(Progress::Evaluating),
+        (Outstanding::Canceling, _) => Some(Progress::Canceling),
         (Outstanding::Canceled, index) => Some(Progress::Canceled { index }),
         (Outstanding::Exhausted(out), index) => Some(Progress::Exhausted { index, out }),
         (Outstanding::Current, IndexSeam::Building) => Some(Progress::Indexing),
@@ -4905,7 +4940,11 @@ mod tests {
             // left to it.
             // An outline only unfinished is no fault, and leaves the
             // product as it is.
-            RowStatus::Ok | RowStatus::NoResult | RowStatus::Unfinished { .. } => 0_usize,
+            // One being worked out has none yet.
+            RowStatus::Ok
+            | RowStatus::NoResult
+            | RowStatus::Underway { .. }
+            | RowStatus::Unfinished { .. } => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [

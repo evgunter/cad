@@ -853,7 +853,7 @@ fn one_sided_tangency_classifies_with_its_material() {
 /// check (pinched pieces land on the correct SIDE for this call's
 /// normal).
 #[test]
-fn bob_mirror_pinch_refuses_typed() {
+fn bob_mirror_pinch_splits_in_both_presentations() {
     // MIRRORED under +n: pinched floor pieces are BELOW.
     let fx = prism::<f64>(MIRRORED, 1.0, Tol::witness());
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());

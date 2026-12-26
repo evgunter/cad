@@ -117,7 +117,7 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, decide, decide_reported, proved, steer, straddle,
+    Answer, Answered, Pick, Says, decide, decide_reported, proved, steer, straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -207,8 +207,9 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
-    /// greatest over the knot spans the piece meets
-    /// ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
+    /// greatest over the knot spans the piece meets, and over a box whose
+    /// members meet different ones an enclosure of theirs, whose upper end is
+    /// the bound ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
     /// for a fast one elsewhere, which leaves the pieces about a meeting
     /// several times too long to clear. The whole carrier's bound where the
     /// net gives none, and on every other carrier.
@@ -427,15 +428,12 @@ impl<T: Decide> Piece<T> {
     }
 }
 
-/// Whether a walk decision definitely came out `sign`; an escalation
-/// keeps the piece open.
-fn surely<N: geom_core::decision::Names, T: Decide>(
-    name: N,
-    margin: T,
-    band: Band,
-    sign: Sign,
-) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(read) if read == sign)
+/// Whether a walk decision definitely came out positive; an escalation
+/// keeps the piece open, and so does a zero, so at `Sym` no proof of one is
+/// asked ([`Margin::zero_as_read`]).
+fn surely<N: geom_core::decision::Names, T: Decide>(name: N, margin: T, band: Band) -> bool {
+    let margin = Margin::of(margin).zero_as_read();
+    matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
 /// Whether a polish step that moves its point `moved` metres is taken:
@@ -490,7 +488,7 @@ fn within<N: geom_core::decision::Names, T: Decide>(row: N, margin: T, band: Ban
 /// can cost an answer and cannot make a wrong one.
 fn stops<T: Decide>(reach: T, floor: T, band: Band) -> bool {
     (geom_core::is_finite_length(floor) && within(PairWalkRead::Piece, reach - floor, band))
-        || !surely(PairWalkRead::Piece, reach, band, Sign::Positive)
+        || !surely(PairWalkRead::Piece, reach, band)
 }
 
 /// The middle of the first piece of each run `q` may rest on
@@ -543,7 +541,7 @@ fn near_runs<T: Decide>(
         span.speed_sup(),
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
-            let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);
+            let clear = surely(PairWalkRead::FootClear, floor, band);
             if !clear && !within(PairWalkRead::FootPiece, p.reach, band) {
                 return PieceStep::Halve;
             }
@@ -959,7 +957,7 @@ fn pieces_apart<T: Decide>(
     let ((qa, da), (qb, db)) = (a.curve().ders1(pa.mid()), b.curve().ders1(pb.mid()));
     let gap = qa - qb;
     let dist = gap.norm();
-    let clear = |bound: T| surely(PairWalkRead::Clear, bound, band, Sign::Positive);
+    let clear = |bound: T| surely(PairWalkRead::Clear, bound, band);
     if clear(dist - a.reach(pa) - b.reach(pb)) {
         return true;
     }
@@ -1399,10 +1397,7 @@ fn return_in<T: geom::StoresFoot>(
     let back = geom_core::k_stats::ask(
         PairWalkRead::Return,
         || return_steps(part, carrier.eval(at), run, keep, band),
-        |fault| match fault {
-            MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
-            _ => AttemptEnd::Unsettled,
-        },
+        MeetFault::ending,
     )?;
     Ok(match (back.answer, back.value) {
         (Back::Kept(end), _) => {
@@ -1515,6 +1510,13 @@ fn return_steps<T: geom::StoresFoot>(
         // The carrier's own certificate names the parameter: this foot where
         // it was admitted, and where not a foot it found from another place,
         // which is a return of this run only inside it.
+        //
+        // Its reach is not carried on. `On` holds it, with the gap, in the zero
+        // along the carrier, so another candidate's point is within the zero of
+        // `q` too, on a piece that no reading cleared: it is in this run, and
+        // the meeting named here is that one to the zero. Round a clamped loop
+        // the way can cross the seam, whose two sides are two runs: a foot of
+        // this run is held to it, and the other side's is the other run's.
         let beyond =
             |s: T, t: T| super::compare(PairWalkRead::ReturnRun, s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
@@ -1679,6 +1681,8 @@ fn walked<T: geom::StoresFoot>(
             if stop_a && stop_b {
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
+                // To the ends of a whole turn too: a pair past its seam is in the
+                // piece at the other end, which stops there on its own.
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
                 let slack = slack.without_tangent();
                 let polished = super::tangent::closest_pair(
