@@ -8,7 +8,7 @@ priority: P2
 cost: M
 ---
 
-No answer is known to be wrong today. This is a missing net.
+This is a missing net, and answers fall through it (Measured, below).
 
 `cross` ends with a check of its own (`owed_ends`,
 `crates/geom-brep/src/curve_face/cross.rs`): a span's end decided on the
@@ -40,3 +40,21 @@ refused.
 The check reads an end on a cone by `height`; an end at the apex is held by the
 pose; and a run on a cone is read (`cone_reach` is what `between` uses). Then
 the answers on cones before and after, with none that built refusing.
+
+## Measured, 2026-12-26
+
+On 30,000 circles near square to a cone, 10,000 per ε, each on one random
+arc against the exact oracle (`conic_oracle::settled_meetings`): nine arcs
+at ε 1e-6 are answered with an end unread, none at 1e-9 or the least ε.
+Eight have an end 2.6 to 8.3 ε off, in the band's gap, which owes a
+refusal. One has its stop 0.78 ε off, on the surface and joined to the
+root 2.8e-4 rad past it, and answers no meeting. For example, a unit
+turn's arc `[4.470882426737663, 6.15269455573638]` of a circle of radius
+0.1511 about a cone of half-angle 1.2591, its crossing at
+6.152973693924939.
+
+Seven are answered so on `ad04cf3eee`. The other two were refused there by
+the first-harmonic arm's root slack, which was wide enough to reach the
+end. That slack is gone (`work/oneround/`,
+`a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`),
+so this check is now the only net there.

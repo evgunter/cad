@@ -44,3 +44,9 @@ The same read counts 20 such arcs on its battery: rows 15580 and its neighbours 
 
 `cross` now reads each span end against the surface once (`cross::owed_ends`): an end decided on the surface that no meeting holds or rings refuses on the meter `curve_face_end_owed`. So this door's quiet "no meeting" at an end on the surface is a refusal now, not an answer: on a unit circle bulging 2e-8 past a sphere of radius 2 (slope 1.414e-4, ε 1e-12), the arc whose stop stands 0.5ε off with the root just past it answered `meetings: []` on main and refuses on the meter at the stop (`gap_end_rows::an_end_on_the_surface_no_meeting_holds_refuses`). The door still drops the slack window, so the end's meeting is not found; this row stays open for that.
 
+## 2026-12-26: the first-harmonic arm is settled
+
+That arm meters no root's place, so it makes no slack window: a root past
+a span end is placed and read by the end rule
+(`gap_end_rows::an_end_beside_a_shallow_root_past_it_holds_the_root`, which
+was the row above's refusal). The line × cone arm is what is left.

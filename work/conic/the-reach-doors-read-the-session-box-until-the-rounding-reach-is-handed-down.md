@@ -2,11 +2,10 @@
 id: the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down
 kind: issue
 title: The reach doors read the session box until the rounding reach is handed down
-status: parked
+status: open
 opened: 2026-12-13
 priority: P2
 cost: E
-blocked_on: [a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol]
 ---
 
 The within-band reader reads a surface's stored frame only within a reach
@@ -39,3 +38,10 @@ At ε 1e-12 (`far ≈ 31.6 m`) it still reads `Lies`. Its in-box twin
 `within_reach` reads that reach in place of the box, and the row above
 reads `Lies` again at the default ε. `conic/far-touch`'s door beside its
 lever table joins this row when it merges.
+
+## Opened, 2026-12-26 (ONEROUND lane)
+
+The trigger has fired: the conic walk unit (PR 9591) threaded the run's
+`Tol` through the curve-face doors, and the row this waited on closed
+without needing the reach. The rounding reach can be read from that `Tol`
+(`geom_core::tolerance::rounding_reach`).

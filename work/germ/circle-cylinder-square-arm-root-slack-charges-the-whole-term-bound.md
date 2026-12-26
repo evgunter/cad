@@ -2,11 +2,13 @@
 id: circle-cylinder-square-arm-root-slack-charges-the-whole-term-bound
 kind: issue
 title: The circle x cylinder square arm charges its root slack with the whole harmonic term bound, not the near extreme's
-status: open
+status: closed
 opened: 2026-10-02
 priority: P2
 cost: M
 refs: [3847]
+closed: 2026-12-26
+branch: oneround/conic-root-slacks
 ---
 
 
@@ -68,3 +70,9 @@ GERM's `circle-torus-root-slack-crowds-the-zero-band-at-1e-12` asks
 that question of the same ladder.
 
 Moved from ROOTS to GERM on 2026-11-02, by `git mv`, when ROOTS merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## Closed
+
+The arm has no root slack: its roots are placed on the wall's residual
+between the pose's two extremes, and their place is not tested
+(`a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`).
