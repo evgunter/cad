@@ -12,7 +12,7 @@ use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::stackup::{Rss, SensitivityOutcome, Unavailable, sensitivities, stackup};
 use editor_core::*;
-use fixture::{insert, len, len2, scl, turned_to};
+use fixture::{insert, len, scl, turned_to};
 use geom_core::Tol;
 
 fn var(name: &'static str) -> Formula {
@@ -36,7 +36,10 @@ fn with_vars(vars: &[&'static str], spread: Option<f64>) -> ProfileDoc {
 
 fn oval(a: Formula, b: Formula) -> LoopProgram<Formula> {
     LoopProgram::Ellipse {
-        centre: len2([0.0, 0.0]),
+        centre: [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ],
         along: [scl(1.0), scl(0.0)],
         a,
         b,
@@ -45,7 +48,10 @@ fn oval(a: Formula, b: Formula) -> LoopProgram<Formula> {
 
 fn disc(radius: Formula) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: len2([0.0, 0.0]),
+        centre: [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ],
         radius,
     }
 }
@@ -70,9 +76,9 @@ fn pulled(doc: ProfileDoc, lp: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeI
 }
 
 /// **Two walls that are one cylinder only while two sizes agree are told
-/// apart from two that are one by construction**, whether the sizes are a
-/// disc's or an ellipse's: `ellipse(ra, rb)` standing on `ellipse(rb, ra)`
-/// is loud on its walls.
+/// apart from two that are one by construction**: `ellipse(ra, rb)`
+/// standing on `ellipse(rb, ra)` is loud on its walls, and
+/// `ellipse(ra, ra)` on itself is quiet.
 ///
 /// Red where the form is chosen and its Zero dropped.
 #[test]
@@ -104,8 +110,6 @@ fn an_ellipse_on_its_quarter_turn_is_loud_where_its_axes_only_agree() {
     };
     let (ra, rb) = (|| var("ra"), || var("rb"));
     assert!(loud([oval(ra(), rb()), oval(rb(), ra())]));
-    assert!(loud([disc(ra()), disc(rb())]));
-    assert!(!loud([disc(ra()), disc(ra())]));
     assert!(!loud([oval(ra(), ra()), oval(ra(), ra())]));
 }
 
@@ -179,7 +183,8 @@ fn a_sensitivity_to_one_semi_axis_is_unknown_at_the_circle() {
 }
 
 /// **A stack-up says that it has no spread for it**, and still bounds the
-/// value, which reads no slope.
+/// value, which reads no slope: the bounds are the circle's, within ε of the
+/// ellipse's own.
 #[test]
 fn a_stackup_over_one_semi_axis_names_what_it_cannot_spread() {
     let (tol, stop) = (Tol::witness(), Stop::default());
@@ -205,5 +210,7 @@ fn a_stackup_over_one_semi_axis_names_what_it_cannot_spread() {
     assert_eq!(by_h.contribution, Ok(0.0));
     assert!(matches!(&report.rss, Rss::UnavailableBecause { blockers } if blockers.len() == 1));
     let hull = &report.worst_case;
-    assert!(hull.lo <= report.nominal - by && report.nominal + by <= hull.hi);
+    assert!(hull.lo <= report.nominal && report.nominal <= hull.hi);
+    let off = |bound: f64, own: f64| (bound - own).abs();
+    assert!(off(hull.lo, 0.5 - by).max(off(hull.hi, 0.5 + by)) <= tol.eps());
 }

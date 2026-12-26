@@ -118,6 +118,14 @@ fn bend_at<T: Real>(leg: &Seg<T>, p: Point2<T>) -> T {
     }
 }
 
+/// How far `p` stands off the circle of `leg`, an arc.
+fn off_circle<T: Real>(leg: &Seg<T>, p: Point2<T>) -> T {
+    match &leg.kind {
+        SegKind::Arc(g) => g.arc.off_carrier(p).abs(),
+        SegKind::Line | SegKind::Ellipse(_) => T::zero(),
+    }
+}
+
 /// The circle's arc that would stand in for `ellipse`: its centre and
 /// its sweep, at the mean of its semi-axes. The sweep in the anomaly is
 /// within `g/r` of the polar angle, `g` the difference of the semi-axes
@@ -194,6 +202,11 @@ pub(crate) fn as_circle<T: Decide>(
 /// - *Two arcs of one circle* (`Gate::CarrierCirclesIdentity`) have no such
 ///   point: they are one carrier continuing, and one wall.
 ///
+/// **How far the vertex stands off the circle is added to it.** Each of
+/// those readers goes from the vertex, or an edge through it, to the
+/// carriers, so it meets the turn and that distance together, and the sum
+/// bounds what it makes of the two.
+///
 /// What moves a wall afterwards by a distance of its own, an offset or a
 /// shell, takes the turn over that distance, which no profile knows.
 ///
@@ -218,13 +231,16 @@ fn turn_in_metres<T: Decide>(
         Some(other) => (written.max(joint.turn(round, other)), other),
         None => (written, joint.other),
     };
-    let over_radius = turn * radius;
+    let [here, there] = joint.ends(round);
+    let off =
+        off_circle(round, here) + changed.as_ref().map_or(T::zero(), |o| off_circle(o, there));
+    let over_radius = turn * radius + off;
     if let (SegKind::Arc(one), SegKind::Arc(two)) = (&round.kind, &other.kind)
         && seg::one_circle(one, two, band)?.0.sign != Sign::Positive
     {
         return Ok(over_radius);
     }
-    Ok(over_radius.max(turn / joint.bend(round, other)))
+    Ok(over_radius.max(turn / joint.bend(round, other) + off))
 }
 
 /// **The circle's arc that stands in for the ellipse arc `leg`**, whose

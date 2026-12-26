@@ -287,6 +287,94 @@ fn a_turn_beside_an_arc_is_read_where_their_carriers_touch() {
     }
 }
 
+/// **The turn and the vertex's distance off the circle are read together**:
+/// a line drawn off a leg's end by `turn`, a third of a radian from its
+/// axis, where the circle is `0.4` of the gap off the vertex and turns by
+/// half of it. Each is within ε, and an edge there reads both.
+///
+/// Red where the greater of the two is taken.
+#[test]
+fn a_turn_and_a_miss_at_one_joint_add() {
+    let eps = tol().eps();
+    let round = |gap: f64, turn: f64| {
+        let lp = left_at(gap * eps, 0.31, turn * eps, false);
+        beside(table(lp), &format!("gap {gap}, turn {turn}")).is_some()
+    };
+    assert!(round(0.45, 0.4));
+    assert!(round(0.0, 0.95));
+    assert!(!round(0.45, 0.7));
+    // Into a second round leg: 0.31 of a radian from both legs' axes, each
+    // stands a fifth of an ε off the vertex and turns by a quarter.
+    let two = |turn: f64| {
+        let leg = |turn: f64, sweep: f64| Ellipse2 {
+            centre: p(0.0, 0.0),
+            principal: UnitVec2::of_angle(turn),
+            semi_u: 1.0 + 0.45 * eps,
+            semi_v: 1.0,
+            sweep,
+        };
+        let at = |leg: Ellipse2<f64>, e: f64| leg.on_phase(UnitVec2::of_angle(e));
+        let (first, back) = (leg(0.0, 0.31), leg(turn * eps, -0.6));
+        let shared = at(first, 0.31);
+        let from = PI + 0.31;
+        let next = Ellipse2 {
+            centre: shared - (at(back, from) - back.centre),
+            ..back
+        };
+        let lp = RawLoop::new([
+            (at(first, 0.0), Segment::Ellipse(first)),
+            (shared, Segment::Ellipse(next)),
+            (at(next, from - 0.6), Segment::Line),
+            (p(-1.0, 0.5), Segment::Line),
+            (p(-1.0, 0.0), Segment::Line),
+        ]);
+        beside(table(lp), &format!("two legs, turn {turn}")).is_some()
+    };
+    assert!(two(0.0));
+    assert!(two(0.3) && !two(0.5));
+}
+
+/// **At a cusp the second leg runs back**, so the two legs' bends count
+/// against each other the other way round: an arc of nearly the leg's own
+/// radius on the leg's other side touches it at one point, and one lying
+/// along the leg touches it all along.
+///
+/// Red where a cusp's bend is read as a smooth joint's.
+#[test]
+fn a_cusp_reads_its_bend_against_the_way_back() {
+    let eps = tol().eps();
+    let read = |rho: f64| {
+        let leg = Ellipse2 {
+            centre: p(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: 1.0 + 0.3 * eps,
+            semi_v: 1.0,
+            sweep: 1.2,
+        };
+        let on = |e: f64| leg.on_phase(UnitVec2::of_angle(e));
+        let (from, to) = (FRAC_PI_4 - 1.2, FRAC_PI_4);
+        let end = on(to);
+        let back = Vec2::new(leg.semi_u * to.sin(), -leg.semi_v * to.cos()).normalize();
+        let centre = end + Vec2::new(-back.y, back.x) * rho;
+        let next = geom_core::Arc2 {
+            centre,
+            radius: rho.abs(),
+            sweep: 0.4 * rho.signum(),
+        };
+        let lp = RawLoop::new([
+            (on(from), Segment::Ellipse(leg)),
+            (end, Segment::Arc(next)),
+            (next.landing(end), Segment::Line),
+            (p(3.0, 0.0), Segment::Line),
+        ]);
+        beside(table(lp), &format!("a cusp onto radius {rho}")).is_some()
+    };
+    // Outside the leg, on the other side of the common tangent.
+    assert!(read(0.9));
+    // Along the leg, inside it: the two carriers all but one.
+    assert!(!read(-0.9));
+}
+
 /// A leg with vertices off its ellipse, each within the tolerance: the arc
 /// has to reach them as well, and its landing has to.
 ///
@@ -350,6 +438,8 @@ fn a_leg_that_all_but_closes_keeps_the_ellipse() {
         let lp = RawLoop::new([
             (p(1.0, 0.0), Segment::Ellipse(leg)),
             (p(gap.cos(), -gap.sin()), Segment::Line),
+            (p(2.0, -1.0), Segment::Line),
+            (p(2.0, 1.0), Segment::Line),
         ]);
         beside(table(lp), &format!("a gap of {gap}")).is_some()
     };

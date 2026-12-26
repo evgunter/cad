@@ -311,7 +311,8 @@ lever of its own.
   radius, where a swept wall reads its wedge, and `r₁r₂/|r₁ − r₂|` beside
   another arc that bends the same way, which is how far a turn moves the
   point where the two carriers touch. The contact of the two legs and the
-  edge between their walls are read there. Two arcs of one circle are one
+  edge between their walls are read there. The vertex's distance off the
+  circle is added to it, since those readers meet the two together. Two arcs of one circle are one
   carrier continuing, and have only the first. An authored turn counts too,
   so a leg that is a circle to begin with stays an ellipse arc beside a
   joint already turned that far.
