@@ -1,16 +1,19 @@
-//! **A near-collinear run extrudes to its polygon's volume, joined or
-//! not**: the bottom `(0,0) (2,0) (3,δ)` of a five-sided table, from a
+//! **A near-collinear run extrudes to the volume its walls bound, joined
+//! or not**: the bottom `(0,0) (2,0) (3,δ)` of a five-sided table, from a
 //! fraction of ε (the cosurface verdict joins it into one wall, whose
 //! carrier and wall read the run's stride: the first member's director,
 //! the lengths summed, missing the stored last vertex by up to δ) to
-//! thousands of ε (two walls). The extruded body is the polygon swept,
-//! so its volume is the shoelace area times the depth, and the face
-//! count says which reading the extrude took.
+//! thousands of ε (two walls). Unjoined, the body is the polygon swept, so
+//! its volume is the shoelace area times the depth. Joined, its one bottom
+//! wall is the plane `y = 0`, which the last vertex stands `δ` off, and the
+//! solid the walls bound runs down to it
+//! (`[geom-brep.face-anchored.strip]`): the box's 3, `δ/2` more than the
+//! polygon. The face count says which reading the extrude took.
 //!
 //! Red under: a joined run's carrier or wall read off a stride that
 //! misses its last vertex by more than the edge's certification admits
-//! (a refusal), or a body whose volume leaves the polygon's by more than
-//! rounding.
+//! (a refusal), or a body whose volume leaves what its walls bound by more
+//! than rounding.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -31,7 +34,7 @@ fn shoelace(p: &[(f64, f64)]) -> f64 {
 }
 
 #[test]
-fn a_joined_runs_extruded_volume_is_its_polygons() {
+fn a_joined_runs_extruded_volume_is_what_its_walls_bound() {
     let eps = tol().eps();
     let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     let mut report = Vec::new();
@@ -52,10 +55,10 @@ fn a_joined_runs_extruded_volume_is_its_polygons() {
                 let faces = walls.faces().count();
                 let body = sweep::test_support::finished(&what, walls, tol());
                 let v = topo::test_support::volume_at(&what, &body, tol(), eps).volume;
-                let want = shoelace(&pts);
+                let want = if faces == 6 { 3.0 } else { shoelace(&pts) };
                 assert!(
-                    (v - want).abs() < 1e-9,
-                    "{what}: volume {v} against the polygon's {want} (off {:e})",
+                    (v - want).abs() < 1e-13,
+                    "{what}: volume {v} against the {want} its {faces} faces bound (off {:e})",
                     v - want
                 );
                 report.push(format!("{k}ε: {faces} faces, {:e}", v - want));

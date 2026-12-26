@@ -1505,18 +1505,126 @@ impl TwoEnds {
         against: Against,
     ) -> Result<Decided, Indeterminate> {
         Self::less(reading, (-reach, reach), against).map_err(|e| {
-            let alone = e.margin.ends().is_some_and(|(lo, hi)| {
-                MarginDiag::enclosure(lo + reach, hi - reach).in_one_sliver(against.band())
-            });
+            let alone = reading_alone(e.margin, reach);
             Indeterminate {
                 margin: if distance {
                     e.margin.floored()
                 } else {
                     e.margin
                 },
-                terminal_sliver: alone,
+                terminal_sliver: alone.is_some_and(|alone| alone.in_one_sliver(against.band())),
                 ..e
             }
+        })
+    }
+}
+
+/// The reading alone, of `ends` that a `reach` moved it out to each way.
+fn reading_alone(ends: MarginDiag, reach: f64) -> Option<MarginDiag> {
+    let (lo, hi) = ends.ends()?;
+    Some(MarginDiag::enclosure(lo + reach, hi - reach))
+}
+
+/// **The one sign that a question asks for**, against the two others, which
+/// it answers alike ([`Margin::of_one_sign`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OneSign {
+    Negative,
+    Positive,
+}
+
+impl OneSign {
+    /// The sign.
+    pub(crate) const fn sign(self) -> Sign {
+        match self {
+            Self::Negative => Sign::Negative,
+            Self::Positive => Sign::Positive,
+        }
+    }
+
+    /// Whether one reading answers, `true` for the sign asked for. One that is
+    /// refused in the band on the other side of zero does: it is not of that
+    /// sign, at any member.
+    fn answered(self, read: &Result<Decided, Indeterminate>, band: Band) -> Option<bool> {
+        match read {
+            Ok(decided) => Some(decided.sign == self.sign()),
+            Err(open) => {
+                let (lo, hi) = open.margin.ends()?;
+                let rest = match self {
+                    Self::Negative => lo >= -band.zero,
+                    Self::Positive => hi <= band.zero,
+                };
+                rest.then_some(false)
+            }
+        }
+    }
+}
+
+impl<T: Decide> Margin<T> {
+    /// **Whether this length is of the sign `asked`, for every candidate
+    /// within `reach` of it**: [`crate::k_stats::decide_whether_negative`]'s
+    /// and [`crate::k_stats::decide_whether_positive`]'s reading. The sign is
+    /// `asked` or, for the two others, `Zero`: the answer, and not the sign of
+    /// the end that it was read at, so a box leaves what its members leave (but
+    /// for a member within an ulp of an edge, which its own rounding can put
+    /// past it).
+    ///
+    /// **A refusal is final exactly where the length alone lies in a side of
+    /// the band whose two edges answer differently**, which is the side of
+    /// the sign asked for. No smaller reach then puts both ends in one
+    /// answer. A length anywhere else answers by itself, and so may a smaller
+    /// reach.
+    pub(crate) fn of_one_sign(
+        self,
+        asked: OneSign,
+        reach: Option<crate::solved::Reach>,
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        let band = against.band();
+        let said = |yes: bool, read: &Result<Decided, Indeterminate>| Decided {
+            sign: if yes { asked.sign() } else { Sign::Zero },
+            margin: seen(read),
+        };
+        let Some(reach) = reach else {
+            return one_sample(|| {
+                let read = self.reading.sign_within(against);
+                match asked.answered(&read, band) {
+                    Some(yes) => (0, Ok(said(yes, &read))),
+                    None => (0, read),
+                }
+            });
+        };
+        let reach = reach.get();
+        // The end that is of the sign asked for wherever a candidate is, and
+        // the one that is so only where each is.
+        let (some, each) = match asked {
+            OneSign::Negative => (-reach, reach),
+            OneSign::Positive => (reach, -reach),
+        };
+        let end = |b: f64| (self.reading + T::from_bound(HeldBound(b))).sign_within(against);
+        if reach.is_nan() {
+            return end(f64::NAN);
+        }
+        one_sample(|| {
+            let some = end(some);
+            if asked.answered(&some, band) == Some(false) {
+                return (0, Ok(said(false, &some)));
+            }
+            let each = end(each);
+            if asked.answered(&each, band) == Some(true) {
+                return (1, Ok(said(true, &each)));
+            }
+            let ends = seen(&some).hull(seen(&each)).unwrap_or(MarginDiag::INVALID);
+            let alone = reading_alone(ends, reach).and_then(|alone| {
+                let (lo, _) = alone.ends()?;
+                let side = (lo > 0.0) == (asked == OneSign::Positive);
+                Some(side && alone.in_one_sliver(band))
+            });
+            let refused = Indeterminate {
+                terminal_sliver: alone == Some(true),
+                ..Indeterminate::over_ends(ends, against, T::WITNESS)
+            };
+            (0, Err(refused))
         })
     }
 }
