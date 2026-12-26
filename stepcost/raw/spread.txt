@@ -1,0 +1,73 @@
+offset_fit, at least 1 steps: n=101 p10 20.6 us p50 27.5 us p90 256 us max 1.26 ms  p90/p10 12.4 max/p10 61 max/p50 46  all together 339 us
+offset_fit, at least 256 steps: n=18 p10 143 us p50 241 us p90 301 us max 1.26 ms  p90/p10 2.1 max/p10 9 max/p50 5  all together 347 us
+offset_fit, at least 2048 steps: n=10 p10 225 us p50 284 us p90 782 us max 1.26 ms  p90/p10 3.5 max/p10 6 max/p50 4  all together 364 us
+   at f64: n=18 p10 143 us p50 241 us p90 301 us max 1.26 ms  p90/p10 2.1 max/p10 9 max/p50 5  all together 347 us
+   over decide: only 0
+   over spline: n=18 p10 1.14 us p50 1.4 us p90 1.76 us max 5.13 us  p90/p10 1.5 max/p10 5 max/p50 4  all together 1.97 us
+   over coeff: n=18 p10 82.7 ns p50 130 ns p90 167 ns max 414 ns  p90/p10 2.0 max/p10 5 max/p50 3  all together 180 ns
+embedding, at least 1 steps: n=2345 p10 62.9 us p50 743 us p90 2.41 ms max 41.5 ms  p90/p10 38.3 max/p10 660 max/p50 56  all together 760 us
+embedding, at least 64 steps: n=1259 p10 53.1 us p50 883 us p90 2.21 ms max 7.63 ms  p90/p10 41.6 max/p10 144 max/p50 9  all together 739 us
+embedding, at least 512 steps: n=306 p10 36 us p50 68.6 us p90 1.62 ms max 6.29 ms  p90/p10 45.0 max/p10 174 max/p50 92  all together 582 us
+embedding, at least 4096 steps: n=18 p10 62.8 us p50 530 us p90 1.08 ms max 6.13 ms  p90/p10 17.2 max/p10 98 max/p50 12  all together 338 us
+   at Interval: n=580 p10 44.5 us p50 712 us p90 1.7 ms max 7.63 ms  p90/p10 38.3 max/p10 171 max/p50 11  all together 495 us
+   at f64: n=679 p10 68.2 us p50 1.19 ms p90 2.78 ms max 6.29 ms  p90/p10 40.8 max/p10 92 max/p50 5  all together 949 us
+   over decide: n=1259 p10 2.15 us p50 6.47 us p90 11.8 us max 205 us  p90/p10 5.5 max/p10 95 max/p50 32  all together 6.44 us
+   over spline: n=79 p10 461 ns p50 561 ns p90 907 ns max 1.83 us  p90/p10 2.0 max/p10 4 max/p50 3  all together 591 ns
+   over coeff: n=79 p10 120 ns p50 180 ns p90 228 ns max 319 ns  p90/p10 1.9 max/p10 3 max/p50 2  all together 180 ns
+volume.reading, at least 1 steps: n=2004 p10 644 ns p50 771 ns p90 10.4 us max 58.7 us  p90/p10 16.1 max/p10 91 max/p50 76  all together 384 ns
+volume.reading, at least 10000 steps: n=72 p10 131 ns p50 246 ns p90 1.01 us max 15 us  p90/p10 7.7 max/p10 114 max/p50 61  all together 323 ns
+volume.reading, at least 100000 steps: n=66 p10 124 ns p50 233 ns p90 324 ns max 1.06 us  p90/p10 2.6 max/p10 9 max/p50 5  all together 298 ns
+   at f64: n=72 p10 131 ns p50 246 ns p90 1.01 us max 15 us  p90/p10 7.7 max/p10 114 max/p50 61  all together 323 ns
+   over decide: n=72 p10 395 us p50 22.2 ms p90 89 ms max 1.67 s  p90/p10 225.2 max/p10 4224 max/p50 75  all together 17.6 ms
+   over spline: n=72 p10 339 ns p50 476 ns p90 612 ns max 284 us  p90/p10 1.8 max/p10 836 max/p50 596  all together 503 ns
+   over coeff: n=72 p10 139 ns p50 250 ns p90 405 ns max 12.3 us  p90/p10 2.9 max/p10 89 max/p50 49  all together 242 ns
+volume.refine, at least 1 steps: n=28 p10 82.1 ns p50 485 ns p90 1.01 us max 2.84 us  p90/p10 12.3 max/p10 35 max/p50 6  all together 366 ns
+volume.refine, at least 10000 steps: n=17 p10 74.9 ns p50 210 ns p90 2.28 us max 2.84 us  p90/p10 30.4 max/p10 38 max/p50 14  all together 366 ns
+   at f64: n=17 p10 74.9 ns p50 210 ns p90 2.28 us max 2.84 us  p90/p10 30.4 max/p10 38 max/p50 14  all together 366 ns
+   over decide: n=4 p10 20.8 ms p50 38.8 ms p90 42.8 ms max 42.8 ms  p90/p10 2.1 max/p10 2 max/p50 1  all together 37.4 ms
+   over spline: n=17 p10 305 ns p50 439 ns p90 578 ns max 594 ns  p90/p10 1.9 max/p10 2 max/p50 1  all together 486 ns
+   over coeff: n=17 p10 129 ns p50 171 ns p90 216 ns max 224 ns  p90/p10 1.7 max/p10 2 max/p50 1  all together 158 ns
+face_flux, at least 1 steps: n=4507 p10 268 ns p50 444 ns p90 818 ns max 26.9 us  p90/p10 3.1 max/p10 100 max/p50 61  all together 351 ns
+face_flux, at least 10000 steps: n=360 p10 78.4 ns p50 218 ns p90 873 ns max 4.25 us  p90/p10 11.1 max/p10 54 max/p50 19  all together 294 ns
+face_flux, at least 100000 steps: n=231 p10 108 ns p50 210 ns p90 305 ns max 1.06 us  p90/p10 2.8 max/p10 10 max/p50 5  all together 270 ns
+   at f64: n=360 p10 78.4 ns p50 218 ns p90 873 ns max 4.25 us  p90/p10 11.1 max/p10 54 max/p50 19  all together 294 ns
+   over decide: n=67 p10 23 us p50 22.3 ms p90 47.8 ms max 62.1 ms  p90/p10 2075.9 max/p10 2697 max/p50 3  all together 2.83 ms
+   over spline: n=343 p10 319 ns p50 450 ns p90 598 ns max 5.9 ms  p90/p10 1.9 max/p10 18528 max/p50 13113  all together 487 ns
+   over coeff: n=343 p10 129 ns p50 213 ns p90 368 ns max 369 us  p90/p10 2.8 max/p10 2853 max/p50 1731  all together 243 ns
+offset certificate, a cell: n=256 p10 289 us p50 369 us p90 624 us max 4.48 ms  p90/p10 2.2 max/p10 16 max/p50 12  all together 447 us
+embedding walk, a pair visited, 64 and more: n=1472 p10 28.3 us p50 373 us p90 916 us max 2.89 ms  p90/p10 32.4 max/p10 102 max/p50 8  all together 283 us
+   less its nested searches: n=1472 p10 27.9 us p50 357 us p90 860 us max 2.65 ms  p90/p10 30.8 max/p10 95 max/p50 7  all together 268 us
+embedding, 64 steps and more, the ends:
+   31.5 us 521 16.4 ms Interval found self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds {'faces': 10, 'curved': 0, 'spline': 0, 'controls': 0, 'candidates': 31, 'splits': 490}
+   31.5 us 521 16.4 ms Interval found self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds {'faces': 10, 'curved': 0, 'spline': 0, 'controls': 0, 'candidates': 31, 'splits': 490}
+   31.7 us 521 16.5 ms Interval found self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds {'faces': 10, 'curved': 0, 'spline': 0, 'controls': 0, 'candidates': 31, 'splits': 490}
+   6.18 ms 97 600 ms f64 found a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself {'faces': 14, 'curved': 12, 'spline': 12, 'controls': 48, 'candidates': 95, 'splits': 2}
+   6.29 ms 557 3.5 s f64 holds a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned {'faces': 6, 'curved': 4, 'spline': 0, 'controls': 0, 'candidates': 16, 'splits': 541}
+   6.29 ms 130 818 ms f64 holds self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose {'faces': 4, 'curved': 2, 'spline': 0, 'controls': 0, 'candidates': 8, 'splits': 122}
+   7.63 ms 116 885 ms Interval found self_intersection_proves_injectivity::an_arc_spine_past_a_full_turn_reads_violated {'faces': 6, 'curved': 4, 'spline': 4, 'controls': 136, 'candidates': 19, 'splits': 97}
+volume.reading 10,000 units and more, the ends:
+   11.9 ns 306816 3.67 ms f64  a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned {'faces': 6}
+   15.7 ns 212656 3.33 ms f64  a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned {'faces': 6}
+   14.8 us 22272 329 ms f64  a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'faces': 8}
+   14.8 us 22272 330 ms f64  a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'faces': 8}
+   15 us 22272 333 ms f64  a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'faces': 8}
+face_flux 10,000 units and more, the ends:
+   1.2 ns 76656 92.3 us f64  a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned {'k': 1, 'controls': 0, 'edges': 4}
+   1.21 ns 76656 92.7 us f64  a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned {'k': 1, 'controls': 0, 'edges': 4}
+   4.17 us 14848 61.9 ms f64  a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'k': 6, 'controls': 12, 'edges': 4}
+   4.17 us 14848 61.9 ms f64  a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'k': 6, 'controls': 12, 'edges': 4}
+   4.25 us 14848 63.1 ms f64  a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'k': 6, 'controls': 12, 'edges': 4}
+volume.refine 10,000 units and more, the ends:
+   69.3 ns 2167200 150 ms f64 answer a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut {'faces': 6, 'steps': 4}
+   73.9 ns 2167200 160 ms f64 answer a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut {'faces': 6, 'steps': 4}
+   1.11 us 1075328 1.19 s f64 answer encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row {'faces': 6, 'steps': 5}
+   2.57 us 55680 143 ms f64 answer m8_3_rational_volume::tier3_admits_the_rational_wall_body_and_its_volume_brackets_the_extrusion {'faces': 6, 'steps': 4}
+   2.84 us 549376 1.56 s f64 answer a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves {'faces': 8, 'steps': 4}
+questions that reached their cap:
+   offset_fit 16384 5034 6.35 s f64 encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row {'peak_cap': 2304, 'rounds': 9, 'peak': 2025}
+   offset_fit 16384 6137 1.86 s f64 saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit {'peak_cap': 2304, 'rounds': 11, 'peak': 2170}
+   embedding 1024 1024 391 ms Interval self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded {'faces': 2, 'curved': 2, 'spline': 0, 'controls': 0, 'candidates': 3, 'splits': 1021}
+   embedding 1024 1024 382 ms f64 self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded {'faces': 2, 'curved': 2, 'spline': 0, 'controls': 0, 'candidates': 3, 'splits': 1021}
+volume.refine less its settling (the interval reading again), a unit: n=28 p10 82.1 ns p50 482 ns p90 1.01 us max 2.84 us  p90/p10 12.3 max/p10 35 max/p50 6  all together 366 ns
+  settling is 4.5437413565904435e-05 of the refining that spent a unit
+embedding: asks before the walk 0.32076264340472194 of the time; under an inner counter in the walk 0.0523973176811722 , in the asks 0.7989667544122967
