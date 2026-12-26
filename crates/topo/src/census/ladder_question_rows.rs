@@ -282,13 +282,12 @@ fn two_edges_wedges_record_what_every_member_records() {
     fn wedge_of<T: Decide>(
         p: T,
         turns: &Turns,
-        (length, [f_plus, f_minus]): (geom_brep::EdgeReach<T>, [FaceKey; 2]),
+        (edge, length, [f_plus, f_minus]): (EdgeKey, geom_brep::EdgeReach<T>, [FaceKey; 2]),
     ) -> Wedge<T> {
         let sheet = |dir, face, outward_ccw| Sheet {
             dir,
             face,
             outward_ccw,
-            reach: length,
         };
         let ray = |(at, aside): (f64, Off)| {
             let (sin, cos) = (at * core::f64::consts::FRAC_PI_2).sin_cos();
@@ -298,6 +297,7 @@ fn two_edges_wedges_record_what_every_member_records() {
         let [next, own] = turns.map(ray);
         let middle = 0.5 * (turns[0].0 + turns[1].0);
         Wedge {
+            edge,
             axis: Vec3::unit_z(),
             at: Point3::origin(),
             own: sheet(own, f_plus, true),
@@ -318,7 +318,7 @@ fn two_edges_wedges_record_what_every_member_records() {
         let walls = [record.he_plus, record.he_minus].map(|he| body.face_of_half_edge(he).unwrap());
         wedges_overlap(
             pairs,
-            |pair, side| Ok(wedge_of(p, &pair[side], (length, walls))),
+            |pair, side| Ok(wedge_of(p, &pair[side], (edge, length, walls))),
             Wedge::probes,
             |w, v| strictly_inside(&body, w, v, band()),
         )

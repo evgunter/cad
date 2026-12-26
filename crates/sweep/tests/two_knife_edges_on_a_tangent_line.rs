@@ -172,6 +172,16 @@ fn holds(what: &str, body: &Body<f64>, overlap: bool) {
     }
 }
 
+/// `body`'s volume, taken with its two coincident edges on record.
+fn volume(body: &Body<f64>) -> f64 {
+    let pairs = validate_pseudomanifold(body, &ContactRecords::default(), tol())
+        .expect_err("the two edges are on no record");
+    let records = topo::test_support::records(body, pairs.iter().filter_map(cells));
+    let built = topo::Built::of(body.clone()).recording(records);
+    let body = topo::finish(built, tol()).expect("the recorded body finishes");
+    topo::test_support::pinned_volume("the knifed block", &body, tol()).volume
+}
+
 /// `cavity` inserted into `body`'s one solid.
 fn hollowed(mut body: Body<f64>, cavity: Body<f64>) -> Body<f64> {
     let (solid, _) = body.solids().next().unwrap();
@@ -296,9 +306,7 @@ fn material_in_both_thin_wedges_passes_as_two_knife_edges() {
         );
         holds(&format!("{pose:?}"), &body, false);
         let s = pose.scale;
-        let volume =
-            topo::test_support::pinned_volume("the knifed block", &at_rest(&body, tol()), tol())
-                .volume;
+        let volume = volume(&body);
         let vault = (1.0 + 0.75 * 0.75) * std::f64::consts::FRAC_PI_4 + 1.0 + 0.75 * 1.25;
         let want = (72.0 - vault) * s * s * s;
         assert!(
@@ -309,13 +317,13 @@ fn material_in_both_thin_wedges_passes_as_two_knife_edges() {
 }
 
 /// The horn between the circles of radii `outer` and `inner < outer` that
-/// touch `y = 0` at the origin from below, on the side `x > 0`.
+/// touch `y = 0` at the origin from below, on the side `x > 0`, a quarter
+/// radian of each.
 fn between_circles(outer: f64, inner: f64) -> [(f64, f64, f64); 3] {
-    [
-        (0.0, 0.0, -quarter()),
-        (inner, -inner, 0.0),
-        (outer, -outer, quarter()),
-    ]
+    let end = |r: f64| (r * 0.25_f64.sin(), r * (0.25_f64.cos() - 1.0));
+    let bulge = (0.25_f64 / 4.0).tan();
+    let ((xi, yi), (xo, yo)) = (end(inner), end(outer));
+    [(0.0, 0.0, -bulge), (xi, yi, 0.0), (xo, yo, bulge)]
 }
 
 /// Two solids in one body, each a horn with its cusp on one line: back to
@@ -365,33 +373,40 @@ fn two_horns_on_one_line_share_material_only_where_one_holds_the_other() {
 /// where the thin wedges between the walls are void, two rods side by
 /// side, and overlapping where they are material, a rod's cavity against
 /// the wall of the rod it is in: the two half planes are one first order
-/// in both.
+/// in both. On a line so short that the bend over its own length is
+/// inside the band, the walls' reach across it reads the same.
 #[test]
 fn an_edge_per_wall_overlaps_where_the_thin_wedges_are_material() {
+    let short = (3e4 * tol().eps()).max(1e-6);
     for pose in POSES {
-        let rod = |r: f64| pose.prism(&disc(r), (0.0, 1.0));
-        for r in [1.0, 0.3] {
-            // A rod above the plane, touching it at the origin.
-            let above = pose.prism(&[(0.0, 0.0, 1.0), (0.0, 2.0 * r, 1.0)], (0.0, 1.0));
-            let mut side_by_side = rod(1.0);
-            topo::graft_disjoint(&mut side_by_side, &above).unwrap();
-            holds(&format!("{pose:?}, two rods, {r}"), &side_by_side, false);
+        for long in [1.0, short] {
+            let what = format!("{pose:?}, over {long:e}");
+            let rod = |r: f64| pose.prism(&disc(r), (0.0, long));
+            for r in [1.0, 0.3] {
+                // A rod above the plane, touching it at the origin.
+                let above = pose.prism(&[(0.0, 0.0, 1.0), (0.0, 2.0 * r, 1.0)], (0.0, long));
+                let mut side_by_side = rod(1.0);
+                topo::graft_disjoint(&mut side_by_side, &above).unwrap();
+                holds(&format!("{what}, two rods, {r}"), &side_by_side, false);
+            }
+            // The Boolean's form of the same line, at its result gate.
+            let [fat, thin] = [2.0, 1.0].map(|r| at_rest(&rod(r), tol()));
+            let cut = topo::subtract(&fat, &thin, tol());
+            assert!(
+                matches!(
+                    cut,
+                    Err(BooleanError::LineWedges {
+                        fault: topo::LineWedgeFault::Overlap { .. },
+                        ..
+                    })
+                ),
+                "{what}: {cut:?}"
+            );
         }
-        let nested = hollowed(rod(2.0), pose.prism(&disc(1.0), (0.25, 0.75)));
-        holds(&format!("{pose:?}, nested"), &nested, true);
-
-        // The Boolean's form of the same line, at its result gate.
-        let [fat, thin] = [2.0, 1.0].map(|r| at_rest(&rod(r), tol()));
-        let cut = topo::subtract(&fat, &thin, tol());
-        assert!(
-            matches!(
-                cut,
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
-                    ..
-                })
-            ),
-            "{pose:?}: {cut:?}"
+        let nested = hollowed(
+            pose.prism(&disc(2.0), (0.0, 1.0)),
+            pose.prism(&disc(1.0), (0.25, 0.75)),
         );
+        holds(&format!("{pose:?}, nested"), &nested, true);
     }
 }
