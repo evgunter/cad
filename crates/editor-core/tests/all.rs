@@ -940,6 +940,8 @@ mod a_draft_is_a_document_node;
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
+#[path = "a_pick_is_its_own_clearance_seat.rs"]
+mod a_pick_is_its_own_clearance_seat;
 #[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
@@ -1018,6 +1020,8 @@ mod a_list_leaves_out_members;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_random_cuts_certified_leaves_hold_no_change.rs"]
+mod a_random_cuts_certified_leaves_hold_no_change;
 #[path = "a_range_stated_is_a_range_that_builds.rs"]
 mod a_range_stated_is_a_range_that_builds;
 #[path = "a_refusals_record_is_its_own_sizes.rs"]

@@ -1086,7 +1086,8 @@ class FrameError(PncadError):
 
     `variant` is `degenerate_aim`, `degenerate_roll_reference`,
     `non_finite_aim`, `non_finite_roll_reference`, `underflowed_aim`,
-    `underflowed_roll_reference`, or `band`. WHICH input was refused is
+    `underflowed_roll_reference`, `band`, or `non_finite`, a number
+    that states no motion. WHICH input was refused is
     that word and nothing else: the tag is minted per input, so there
     is no second attribute spelling the same fact.
 
@@ -2414,19 +2415,21 @@ class LoftMatch:
     def __eq__(self, other: object) -> bool: ...
 
 class Frame:
-    """An ABSOLUTE placement: a linear part and a translation.
+    """An ABSOLUTE placement: a rotation and a translation.
 
     What a placement's pose reads back as (`SolvedPoses.pose`,
     `SolvedPoses.placement`, `PlacedInstance.placement`). No edit door takes one: a placement is
     written as its bundle of mates and values (`Placed`). The
-    constructors build a frame from its meaning rather than field by
-    field — a linear part is a MATRIX, and that is how a mirror or a
-    shear arrives by accident — to compare a read-back against. A
-    mirror is a construction (`Node.mirror`), never a frame.
+    constructors build a frame from its meaning, to compare a read-back
+    against, and each builds a rigid motion or refuses; its matrix is
+    read (`columns`) and never written. A mirror is a construction
+    (`Node.mirror`), never a frame.
     """
 
     @staticmethod
-    def translation(v: tuple[Length, Length, Length]) -> Frame: ...
+    def translation(v: tuple[Length, Length, Length]) -> Frame:
+        """The pure translation by `v`. A component that is not a
+        finite number raises FrameError, variant `non_finite`."""
     @staticmethod
     def rotate_then_translate(
         axis: tuple[float, float, float],
@@ -2439,8 +2442,10 @@ class Frame:
         The axis is DECIDED here: an axis of no definite direction raises EditError with tag
         `placement_axis`, naming the axis and its role, rather than
         building a frame that is refused later for not being
-        finite. A run whose tolerance forms no band to decide it in
-        raises FrameError with `variant` `band`."""
+        finite. An angle or a translation that is not finite raises
+        FrameError, variant `non_finite`. A run whose
+        tolerance forms no band to decide it in raises FrameError with
+        `variant` `band`."""
 
     @staticmethod
     def rotate_by_turns_then_translate(
@@ -2475,18 +2480,17 @@ class Frame:
     @property
     def origin(self) -> tuple[Length, Length, Length]:
         """The image of the coordinate origin — the Rust value's
-        `translation` field. Spelled `origin` because `translation` is
-        already this class's pure-translation constructor."""
+        own `origin`. `translation` is this class's pure-translation
+        constructor."""
 
     @property
     def determinant(self) -> float: ...
     def __eq__(self, other: object) -> bool: ...
 
-    # Equality is BIT-exact — Rust's `Frame::bit_eq`, crossing
+    # Equality is BIT-exact — Rust's `RigidMotion::bit_eq`, crossing
     # unchanged: a frame carries no epsilon, so `-0.0` keeps its own
     # identity rather than being folded into `0.0`. No `__hash__`: the
-    # kernel's `Frame` derives `PartialEq` and no `Hash`, and this
-    # class mirrors its derives.
+    # kernel's `RigidMotion` has no `Hash`.
 
 _MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
 
@@ -6537,9 +6541,11 @@ class StructureNormalization:
     and `joined` are `one_record`'s (the surface record kept and the one
     its faces left), `singularity` is `chart_singularity_vertex`'s
     (`interior` or `inside_edge`), and `transform`
-    and `moved_by` are `placement_re_minted`'s (the placement whose
-    frames the import built by their axes, and the farthest a point of
-    the session box moved, in metres; `moved_by` also `one_record`'s,
+    and `moved_by` are `placement_snapped_to_identity`'s (the placement
+    the import read as the identity, and the farthest a point of the
+    session box moved, in metres) and `placement_read_as_stated`'s (the
+    placement whose pair the file lists the other way round, and the
+    farthest its two readings put a point apart; `moved_by` also `one_record`'s,
     the farthest a face on either of two records of one surface lies
     from the other's, `snapped`'s, how far the snap catalogue moved a
     point of a surface's faces (`relation` is which construction moved
@@ -6554,7 +6560,8 @@ class StructureNormalization:
     by up to the file's uncertainty, or the run's tolerance where that is
     more), each `None` on the other arms —
     present on every row, so a read never raises and a caller never has
-    to branch on `kind` first. On `placement_re_minted`, `face` is the
+    to branch on `kind` first. On `placement_snapped_to_identity` and
+    `placement_read_as_stated`, `face` is the
     transformation's entity id, the row naming no face."""
 
     @property
