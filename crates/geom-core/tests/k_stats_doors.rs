@@ -448,10 +448,7 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
         (sign, bracket.finish()),
         (Ok(Sign::Positive), Recorded::default())
     );
-    assert_eq!(
-        held.undecided().unwrap().predicate,
-        Asked::DoorA.erased()
-    );
+    assert_eq!(held.undecided().unwrap().predicate, Asked::DoorA.erased());
     // A point is no sliver, and no box narrows it.
     let mut point = Wanting::default();
     point.note(&one_sided(

@@ -1279,10 +1279,7 @@ fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String 
         }
         Ok(place) => format!("{place:?}"),
         Err(super::RootUnplaced::Band(gap)) => {
-            format!(
-                "refused: {}",
-                gap.diag().predicate
-            )
+            format!("refused: {}", gap.diag().predicate)
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
@@ -1294,10 +1291,7 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
         Ok(Place::Inside) => "Inside".into(),
         Ok(Place::Past) => "Past".into(),
         Ok(Place::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!(
-            "refused: {}",
-            diag.predicate
-        ),
+        Err(diag) => format!("refused: {}", diag.predicate),
     }
 }
 
@@ -1490,10 +1484,7 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
         Err(super::RootUnplaced::Band(gap)) => {
-            format!(
-                "refused: {}",
-                gap.diag().predicate
-            )
+            format!("refused: {}", gap.diag().predicate)
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }

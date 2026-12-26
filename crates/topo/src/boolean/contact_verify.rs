@@ -1579,10 +1579,7 @@ mod tests {
         let TangentVerdict::InBand(diag) = out else {
             panic!("an in-band defect escalates: {out:?}");
         };
-        assert_eq!(
-            diag.diag().predicate,
-            ContactVerifyRead::Parallel.erased()
-        );
+        assert_eq!(diag.diag().predicate, ContactVerifyRead::Parallel.erased());
         assert_eq!(
             escalations,
             vec![diag.diag()],

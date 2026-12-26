@@ -4830,11 +4830,7 @@ mod tests {
                 let Err(cause) = got else {
                     panic!("{odd}: {got:?}")
                 };
-                assert_eq!(
-                    cause.predicate,
-                    ContactRead::RowOrder.erased(),
-                    "{odd}"
-                );
+                assert_eq!(cause.predicate, ContactRead::RowOrder.erased(), "{odd}");
                 assert!(log.verdicts.is_empty(), "{odd}: {log:?}");
             }
         }
@@ -5063,11 +5059,7 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(
-                cause.predicate,
-                ContactRead::Crossing.erased(),
-                "{at}"
-            );
+            assert_eq!(cause.predicate, ContactRead::Crossing.erased(), "{at}");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {

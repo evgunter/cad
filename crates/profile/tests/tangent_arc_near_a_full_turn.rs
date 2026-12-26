@@ -128,9 +128,7 @@ fn f64_replay_or_unresolvable(
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
                 unresolvable(read.gate().erased(), crate::common::told(scale))
             }
-            PathError::Escalated { source, .. } => {
-                source.predicate.is_some_and(|read| unresolvable(read, r))
-            }
+            PathError::Escalated { source, .. } => unresolvable(source.predicate, r),
             _ => false,
         },
         ReplayErrorKind::Transition { .. } => false,

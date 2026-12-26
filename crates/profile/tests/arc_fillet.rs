@@ -45,9 +45,7 @@ fn s3() -> f64 {
 /// error when it is not an escalation).
 fn escalated_predicate(err: &PathError<f64>) -> geom_core::Predicate {
     match err {
-        PathError::Escalated { source, .. } => {
-            source.predicate
-        }
+        PathError::Escalated { source, .. } => source.predicate,
         other => panic!("expected an escalation, got {other:?}"),
     }
 }

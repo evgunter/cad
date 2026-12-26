@@ -2566,9 +2566,7 @@ pub enum CellFloor {
 /// so does the parameter-box driver that hands the engine its leaves,
 /// so the two cannot drift apart on what a sliver is.
 pub fn sliver(source: &geom_core::Indeterminate) -> Option<geom_core::Predicate> {
-    source
-        .terminal_sliver
-        .then(|| source.predicate)
+    source.terminal_sliver.then(|| source.predicate)
 }
 
 /// The counting receipt of one clearance query.

@@ -74,10 +74,7 @@ fn perp(a: Vec3<f64>, rng: &mut Rng) -> Vec3<f64> {
 
 fn esc<T>(r: &Result<T, SectionError>) -> String {
     match r {
-        Err(SectionError::Escalated(d)) => format!(
-            "ESC:{}",
-            d.predicate
-        ),
+        Err(SectionError::Escalated(d)) => format!("ESC:{}", d.predicate),
         Err(e) => format!(
             "ERR:{}",
             format!("{e:?}").split([' ', '(', '{']).next().unwrap_or("")
@@ -394,10 +391,7 @@ fn one_sum_differential() {
                 Ok(TangentLocus::Line { .. }) => "Line".to_string(),
                 Err(e) => match e {
                     geom_brep::TangentLocusError::Escalated(d) => {
-                        format!(
-                            "ESC:{}",
-                            d.predicate
-                        )
+                        format!("ESC:{}", d.predicate)
                     }
                     other => head_of(format!("{other:?}")),
                 },

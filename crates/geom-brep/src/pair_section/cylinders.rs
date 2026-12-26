@@ -93,14 +93,13 @@ impl SectionError {
         let Self::Escalated(diag) = self else {
             return false;
         };
-        diag.predicate.is_some_and(|p| {
-            [CcDecision::ParallelGap, CcDecision::ParallelNest]
+        let p = diag.predicate;
+        [CcDecision::ParallelGap, CcDecision::ParallelNest]
+            .into_iter()
+            .any(|d| p == d.erased() || p == d.floor().erased())
+            || crate::intersect::PC_PARALLEL_GAP
                 .into_iter()
-                .any(|d| p == d.erased() || p == d.floor().erased())
-                || crate::intersect::PC_PARALLEL_GAP
-                    .into_iter()
-                    .any(|d| p == d.erased())
-        })
+                .any(|d| p == d.erased())
     }
 }
 

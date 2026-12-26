@@ -116,10 +116,7 @@ fn ray<T: Decide + crate::props::AtRestPolicy>(
     let ball = selection_ball(body, sel.faces(), q, band).expect("a ball");
     let escalated = |frame: Bracket| -> Vec<_> {
         let log = frame.finish();
-        log.escalations
-            .iter()
-            .map(|e| e.source.predicate)
-            .collect()
+        log.escalations.iter().map(|e| e.source.predicate).collect()
     };
     let frame = Bracket::open();
     let side = cast_ray(body, &RayFaces::every(&geos), ball, d, band).map_err(|f| format!("{f:?}"));

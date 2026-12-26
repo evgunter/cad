@@ -854,8 +854,7 @@ mod rows {
                             | EndRootRefusal::Spread(Some(diag))
                             | EndRootRefusal::Window(Some(diag)),
                         ) => {
-                            spreads +=
-                                usize::from(diag.predicate == EndRootRead::Spread.erased());
+                            spreads += usize::from(diag.predicate == EndRootRead::Spread.erased());
                             assert_eq!(on_record, [diag], "{what}");
                         }
                         Err(EndRootRefusal::Spread(None) | EndRootRefusal::Window(None)) => {

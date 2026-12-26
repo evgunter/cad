@@ -8422,10 +8422,7 @@ mod tests {
         let JoinError::Escalated { diag, .. } = err else {
             panic!("expected an escalation, got {err:?}");
         };
-        assert_eq!(
-            diag.predicate,
-            ChordJoinRead::ArcLeaveSection.erased()
-        );
+        assert_eq!(diag.predicate, ChordJoinRead::ArcLeaveSection.erased());
     }
 
     #[test]

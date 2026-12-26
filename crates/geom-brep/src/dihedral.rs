@@ -3509,11 +3509,7 @@ mod tests {
             if b.offer_deciding(extent).is_none() {
                 // The arm offers no tolerance (D4 ¶4), so there is none
                 // to decide the wedge by: the arm keeps its own margin.
-                assert_eq!(
-                    err.diag().predicate,
-                    WedgeRead::Arm.erased(),
-                    "{extent:e}"
-                );
+                assert_eq!(err.diag().predicate, WedgeRead::Arm.erased(), "{extent:e}");
                 assert_eq!(m, extent, "{extent:e}");
                 continue;
             }

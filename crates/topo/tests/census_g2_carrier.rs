@@ -485,10 +485,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
     match r {
         Ok(o) => format!("Ok({o:?})"),
         Err(ChartRegionError::Escalated(diag)) => {
-            format!(
-                "Escalated({})",
-                diag.predicate
-            )
+            format!("Escalated({})", diag.predicate)
         }
         // By VARIANT only: a refusal that names a face names A's in one
         // order and B's in the other, which is the two descriptions

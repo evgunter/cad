@@ -96,10 +96,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
         Ok(ChartOverlap::PositiveArea) => "PositiveArea".into(),
         Ok(ChartOverlap::Empty) => "Empty".into(),
         Err(ChartRegionError::Escalated(d)) => {
-            format!(
-                "Escalated({})",
-                d.predicate
-            )
+            format!("Escalated({})", d.predicate)
         }
         Err(other) => format!("{other:?}")
             .split([' ', '{', '('])
@@ -367,10 +364,7 @@ fn radius_disagreement_is_three_outcome_honest() {
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(
-                d.predicate,
-                topo::ChartRegionRead::CylinderRadius.erased()
-            );
+            assert_eq!(d.predicate, topo::ChartRegionRead::CylinderRadius.erased());
         }
         other => panic!("an in-band radius disagreement escalates named: {other:?}"),
     }
@@ -474,10 +468,7 @@ fn a_bridged_verdict_tightens_the_premise_budget() {
         band(),
     ) {
         Err(ChartRegionError::Escalated(d)) => {
-            assert_eq!(
-                d.predicate,
-                topo::ChartRegionRead::CylinderRadius.erased()
-            );
+            assert_eq!(d.predicate, topo::ChartRegionRead::CylinderRadius.erased());
         }
         other => panic!("the bridged budget must escalate the same pair: {other:?}"),
     }

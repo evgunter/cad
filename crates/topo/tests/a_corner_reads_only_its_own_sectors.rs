@@ -201,11 +201,7 @@ fn assert_edge_contact_first(label: &str, out: &Result<topo::BooleanResult<f64>,
     else {
         panic!("{label}: the edge contact's containment: {out:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        topo::ContainRead::Edge.erased(),
-        "{label}"
-    );
+    assert_eq!(diag.predicate, topo::ContainRead::Edge.erased(), "{label}");
     let ErrorTextReading::Value(m) = diag.margin.diagnostic_f64_for_error_text() else {
         panic!("{label}: a value margin: {diag:?}");
     };

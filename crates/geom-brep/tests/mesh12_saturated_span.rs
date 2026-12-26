@@ -370,8 +370,7 @@ fn disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
         Ok(_) => Disp::Admit,
         r if is_admitted_then_one_curve(r) => Disp::Admit,
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == NAME.erased()
-                || cause.predicate == ARC_NAME.erased() =>
+            if cause.predicate == NAME.erased() || cause.predicate == ARC_NAME.erased() =>
         {
             Disp::Escalate
         }

@@ -126,10 +126,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
     let SsiError::CertificateEscalated { ref cause, .. } = err else {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
-    let (what, margin) = (
-        cause.predicate,
-        Some(cause.margin),
-    );
+    let (what, margin) = (cause.predicate, Some(cause.margin));
     assert_eq!(what, geom_brep::SectionLimbRead::HullSup.erased());
     let Some(geom_core::ErrorTextReading::Enclosure { lo, hi }) =
         margin.map(geom_core::MarginDiag::diagnostic_f64_for_error_text)

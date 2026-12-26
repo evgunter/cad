@@ -936,9 +936,8 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
         }
     } else if tol.eps() <= 1e-11 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == geom_brep::RulingRead::Tangency.erased()
-            })
+            e.escalated()
+                .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
         Want::Refuses("a minted edge's end-endpoint residual", |e| {
@@ -997,9 +996,8 @@ fn narrow_cone(orders: &[&str]) {
 fn narrow_cone_runs(tol: Tol) -> Want {
     if tol.eps() >= 1e-6 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == geom_brep::RulingRead::Tangency.erased()
-            })
+            e.escalated()
+                .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
         Want::Builds

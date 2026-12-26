@@ -227,11 +227,9 @@ fn outcome(built: Result<ConstructedLoop<f64>, PathError<f64>>) -> Outcome {
         Err(PathError::FilletCarrierBelowSceneResolution { gate, margin, .. }) => {
             Outcome::DoorSceneResolution(gate.erased(), crate::common::told(&margin))
         }
-        Err(PathError::Escalated { source, .. }) => Outcome::DoorEscalated(
-            source
-                .predicate
-                .to_string(),
-        ),
+        Err(PathError::Escalated { source, .. }) => {
+            Outcome::DoorEscalated(source.predicate.to_string())
+        }
         Err(e) => Outcome::DoorOther(e.to_string().chars().take(90).collect()),
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
             Ok(_) => Outcome::Validates,

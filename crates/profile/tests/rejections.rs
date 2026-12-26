@@ -135,10 +135,7 @@ fn near_coincident_vertices_escalate() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 1)));
-            assert_eq!(
-                source.predicate,
-                profile::Gate::VertexSeparation.erased()
-            );
+            assert_eq!(source.predicate, profile::Gate::VertexSeparation.erased());
         }
         other => panic!("expected escalation, got {other:?}"),
     }
@@ -742,10 +739,7 @@ fn an_in_band_line_circle_clearance_escalates_only_where_the_arc_holds_the_graze
     match err(&with_arc(-sagging)) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(0, 3)));
-            assert_eq!(
-                source.predicate,
-                profile::Gate::CarrierLineCircle.erased()
-            );
+            assert_eq!(source.predicate, profile::Gate::CarrierLineCircle.erased());
         }
         other => panic!("the arc through the graze must escalate, got {other:?}"),
     }
@@ -1732,10 +1726,7 @@ fn nan_bulge_poisons_to_a_typed_error() {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
             assert_eq!(source.margin, MarginDiag::INVALID);
-            assert_eq!(
-                source.predicate,
-                profile::Gate::ArcSweepLength.erased()
-            );
+            assert_eq!(source.predicate, profile::Gate::ArcSweepLength.erased());
         }
         other => panic!("expected poison escalation, got {other:?}"),
     }

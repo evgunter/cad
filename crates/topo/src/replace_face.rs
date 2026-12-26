@@ -9777,10 +9777,7 @@ mod corner_rows {
             let Err(diag) = got else {
                 unreachable!("the ends part: {got:?}")
             };
-            assert_eq!(
-                diag.predicate,
-                ReplaceFaceRead::VertexAgreement.erased()
-            );
+            assert_eq!(diag.predicate, ReplaceFaceRead::VertexAgreement.erased());
             let told = diag.margin.diagnostic_f64_for_error_text();
             let ErrorTextReading::Enclosure { lo: l, hi: h } = told else {
                 unreachable!("a straddle holds both ends: {told:?}")

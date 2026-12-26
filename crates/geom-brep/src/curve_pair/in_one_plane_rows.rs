@@ -237,9 +237,7 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
         Ok(m) => m,
         Err(r) => {
             let said = Err(match r.fault {
-                MeetFault::Escalated(i) | MeetFault::Touch(i) => {
-                    i.predicate.name()
-                }
+                MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.name(),
                 MeetFault::Unsettled(_) => "unsettled",
                 other => panic!("{other:?}"),
             });

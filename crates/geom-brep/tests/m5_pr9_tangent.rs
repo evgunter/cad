@@ -274,10 +274,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
         panic!("in-band second order escalates (F6): {err}");
     };
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
-    assert_eq!(
-        cause.predicate,
-        geom_brep::WedgeRead::SecondOrder.erased()
-    );
+    assert_eq!(cause.predicate, geom_brep::WedgeRead::SecondOrder.erased());
 }
 
 #[test]

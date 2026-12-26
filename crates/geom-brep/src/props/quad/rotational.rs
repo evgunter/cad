@@ -3469,8 +3469,7 @@ mod tests {
             &mut to_target(eps),
         ) {
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == FaceRead::RingWinding.erased()
-                    && cause.terminal_sliver =>
+                if cause.predicate == FaceRead::RingWinding.erased() && cause.terminal_sliver =>
             {
                 cause.margin
             }

@@ -3793,8 +3793,7 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate);
+                let read = arcs_lie_along(a, b, band).map_err(|e| e.source().predicate);
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);

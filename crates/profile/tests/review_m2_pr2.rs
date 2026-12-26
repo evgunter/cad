@@ -383,10 +383,7 @@ fn near_tangent_join_escalates() {
     let phi = (10.0 * eps).sqrt();
     match build(phi, true).expect_err("near-tangent join") {
         ProfileError::Escalated { source, .. } => {
-            assert_eq!(
-                source.predicate,
-                profile::Gate::CarrierLineCircle.erased()
-            );
+            assert_eq!(source.predicate, profile::Gate::CarrierLineCircle.erased());
         }
         other => panic!("expected tangency escalation, got {other:?}"),
     }

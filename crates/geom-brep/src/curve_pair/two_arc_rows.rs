@@ -419,8 +419,8 @@ fn arcs_that_meet_at_a_joint_share_no_run_at_any_width() {
                     second = second.joined(SpanEnd::Stop, c.eval(k(a.0)), band());
                 }
                 for (met, log) in both_ways(&first, &second, band()) {
-                    let own = [EdgePairPose::ArcsRun, EdgePairPose::Overlap]
-                        .map(|open| open.erased());
+                    let own =
+                        [EdgePairPose::ArcsRun, EdgePairPose::Overlap].map(|open| open.erased());
                     let open = log.1.iter().any(|open| own.contains(open));
                     assert!(!open, "{a:?}, {b:?} ± {w}: {log:?}");
                     if log.1.is_empty() {

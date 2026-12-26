@@ -5188,21 +5188,13 @@ mod tests {
         assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
         assert_eq!(
             read(b"un"),
-            (
-                vec![],
-                vec![no],
-                vec![RingPlaceRead::Outline.erased()]
-            )
+            (vec![], vec![no], vec![RingPlaceRead::Outline.erased()])
         );
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
         assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
         assert_eq!(
             read(b"cn"),
-            (
-                vec![],
-                vec![no],
-                vec![RingPlaceRead::Outline.erased()]
-            )
+            (vec![], vec![no], vec![RingPlaceRead::Outline.erased()])
         );
     }
 

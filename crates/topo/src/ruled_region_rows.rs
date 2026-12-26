@@ -2470,9 +2470,9 @@ fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
                         assert!(
                             matches!(
                                 region.contains(p, band),
-                                Err(RegionRefusal::Escalated(diag)) if diag
-                                    .predicate
-                                    .is_some_and(|row| splined.iter().any(|r| r.erased() == row))
+                                Err(RegionRefusal::Escalated(diag)) if splined
+                                    .iter()
+                                    .any(|r| r.erased() == diag.predicate)
                             ),
                             "{band:?}: in band at {p:?}: {:?}",
                             region.contains(p, band)

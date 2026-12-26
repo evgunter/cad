@@ -252,8 +252,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
          pins, never an accepted escape; direct {d}, re-posed {r}"
     );
     assert_eq!(
-        cause.predicate,
-        site_predicate,
+        cause.predicate, site_predicate,
         "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
     );
 }

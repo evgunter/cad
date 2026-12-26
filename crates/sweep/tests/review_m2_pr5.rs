@@ -1206,10 +1206,7 @@ fn survives_near_tangent_arc_join_classification() {
                 (0, 1),
                 "the wall-arc join"
             );
-            assert_eq!(
-                source.predicate,
-                profile::Gate::PathJunctionTurn.erased()
-            );
+            assert_eq!(source.predicate, profile::Gate::PathJunctionTurn.erased());
         }
         other => panic!("the join's turn must escalate at validation, got {other:?}"),
     }

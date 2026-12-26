@@ -34,11 +34,7 @@ fn k() -> f64 {
 /// `meet` of the `x` axis from `from` zero bands along with a line
 /// crossing it `along` zero bands along at `sin`, and the same pair in
 /// the other order: the first span's hits, or the refusal's predicate.
-fn read(
-    along: f64,
-    sin: f64,
-    from: f64,
-) -> [Result<Vec<Hit<f64>>, geom_core::Predicate>; 2] {
+fn read(along: f64, sin: f64, from: f64) -> [Result<Vec<Hit<f64>>, geom_core::Predicate>; 2] {
     let a = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
     let cos = f64::sqrt(1.0 - sin * sin);
     let b = Curve3::line(

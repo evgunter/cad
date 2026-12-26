@@ -138,7 +138,7 @@ fn offers(text: &str, exact: f64) -> bool {
 }
 
 /// An escalation carrying `name`, its margin inside the run's band.
-fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
+fn escalation(name: geom_core::Predicate) -> Indeterminate {
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
     Indeterminate {
         margin: MarginDiag::value((band.zero() + band.escalate()) / 2.0),
@@ -150,7 +150,7 @@ fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
 
 /// Renders the blend door's refusal for `decision` escalating with a
 /// payload that names `name`.
-fn rendered(decision: BlendDecision, name: Option<geom_core::Predicate>) -> String {
+fn rendered(decision: BlendDecision, name: geom_core::Predicate) -> String {
     BlendError::Escalated {
         site: BlendSite::Chain,
         decision,
@@ -173,7 +173,7 @@ fn every_decision_renders_its_own_lever_and_no_other() {
         "the pairing table and the closed set disagree"
     );
     for (decision, lever) in PAIRING {
-        let text = rendered(*decision, Some(decision.predicate()));
+        let text = rendered(*decision, decision.predicate());
         assert!(
             text.contains(lever),
             "{decision:?} should carry its own lever; it renders: {text}"
@@ -190,21 +190,20 @@ fn every_decision_renders_its_own_lever_and_no_other() {
 /// **The payload's name is data, never routing.**
 ///
 /// An escalation reads by the decision it carries whatever name its
-/// payload holds — another decision's, one the crate never decides, or
-/// none — and never renders the gap sentence, which no blend refusal
+/// payload holds — another decision's, or one the crate never decides —
+/// and never renders the gap sentence, which no blend refusal
 /// can reach.
 #[test]
 fn the_payloads_name_does_not_route_the_refusal() {
     let decision = BlendDecision::RadiusHeadroom;
-    let own = rendered(decision, Some(decision.predicate()));
+    let own = rendered(decision, decision.predicate());
     for name in [
-        Some(BlendDecision::ChainG1.predicate()),
-        Some(geom_core::test_support::StandIn::Reading.erased()),
-        None,
+        BlendDecision::ChainG1.predicate(),
+        geom_core::test_support::StandIn::Reading.erased(),
     ] {
         let text = rendered(decision, name);
         assert_eq!(text, own, "the payload's name {name:?} changed the refusal");
-        assert!(!text.contains(&MissingRecourse(name).to_string()), "{text}");
+        assert!(!text.contains(&MissingRecourse.to_string()), "{text}");
     }
 }
 
@@ -293,7 +292,7 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
                 decision,
                 source: Indeterminate {
                     margin: m,
-                    ..escalation(Some(decision.predicate()))
+                    ..escalation(decision.predicate())
                 },
             }
             .render(geom_brep::recourse::Reading::Build);

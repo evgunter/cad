@@ -362,10 +362,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let mid = (band.zero() + band.escalate()) / 2.0;
         let got = k_stats::decide(Handed(Row::Order.erased()), Margin::of(mid), band);
-        assert_eq!(
-            Row::of(got.unwrap_err().predicate),
-            Some(Row::Order)
-        );
+        assert_eq!(Row::of(got.unwrap_err().predicate), Some(Row::Order));
     }
 
     #[test]

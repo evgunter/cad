@@ -1713,10 +1713,7 @@ fn cc_axes_parallel_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        geom_brep::CcDecision::Parallel.erased()
-    );
+    assert_eq!(diag.predicate, geom_brep::CcDecision::Parallel.erased());
 }
 
 /// `geom_brep::CcDecision::Coaxial` in-band: parallel equal-radius cylinders 3ε apart are
@@ -1741,10 +1738,7 @@ fn cc_coaxial_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(
-        diag.predicate,
-        geom_brep::CcDecision::Coaxial.erased()
-    );
+    assert_eq!(diag.predicate, geom_brep::CcDecision::Coaxial.erased());
 }
 
 /// `geom_brep::SectionPoseRead::PlaneConeApexSection` in-band: an apex-through plane whose two-line

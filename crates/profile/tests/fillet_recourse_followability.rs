@@ -148,8 +148,7 @@ fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
 /// The escalation's predicate name, or a panic naming what came instead.
 fn escalating_predicate(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err.refusal() {
-        PathError::Escalated { source, .. } => source
-            .predicate,
+        PathError::Escalated { source, .. } => source.predicate,
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }

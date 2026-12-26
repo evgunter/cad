@@ -945,9 +945,7 @@ fn a_window_that_does_not_hold_leaves_what_was_open() {
     );
     let open = PairWindowRead::Recedes.erased();
     assert!(
-        left.escalations
-            .iter()
-            .any(|e| e.source.predicate == open),
+        left.escalations.iter().any(|e| e.source.predicate == open),
         "nothing on the record says why"
     );
 }

@@ -57,10 +57,7 @@ fn sliver_radius_is_typed() {
     // mint: under the revolve's own row, on the run's band.
     match e {
         RevolveError::SliverRadius { source, .. } => {
-            assert_eq!(
-                source.predicate,
-                geom::RadiusMint::RevolveVertex.erased()
-            );
+            assert_eq!(source.predicate, geom::RadiusMint::RevolveVertex.erased());
             assert_eq!(
                 source.band,
                 geom_core::Band::linear(Tol::witness()).unwrap()

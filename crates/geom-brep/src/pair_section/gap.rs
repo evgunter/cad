@@ -1033,11 +1033,7 @@ mod tests {
                         };
                         match sweep.cell(far, arc) {
                             Cell::Clear => read[0] += 1,
-                            Cell::Open(apart) => {
-                                let refused = sweep.refusal(&apart);
-                                assert!(refused.predicate.is_some(), "{refused:?}");
-                                read[1] += 1;
-                            }
+                            Cell::Open(_) => read[1] += 1,
                             Cell::Tangent(gap) => panic!("{spine:?}: {gap:?}"),
                         }
                     }

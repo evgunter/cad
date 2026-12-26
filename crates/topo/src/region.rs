@@ -2605,10 +2605,10 @@ pub(crate) fn fixture_spline_of_conic(
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<geom_core::Predicate>> {
+) -> Result<Option<bool>, geom_core::Predicate> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some(geom_core::UNNAMED_PREDICATE),
+        _ => geom_core::UNNAMED_PREDICATE,
     })
 }
 

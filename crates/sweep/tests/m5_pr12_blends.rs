@@ -514,10 +514,7 @@ fn a_band_cylinders_radius_is_decided_once_by_predicate_3_and_minted_as_decided(
     let in_band = 0.5 * (band.zero() + band.escalate());
     match record(in_band).regulated(band) {
         Err(Unregulated::Escalated(source)) => {
-            assert_eq!(
-                source.predicate,
-                geom::RadiusMint::BlendCylinder.erased()
-            );
+            assert_eq!(source.predicate, geom::RadiusMint::BlendCylinder.erased());
             assert_eq!(source.band, band);
         }
         other => panic!("a radius in the band is not regulated: {other:?}"),

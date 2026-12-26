@@ -191,8 +191,8 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
             |e| match e {
                 ConeTorusRefusal::Spent(_) => Some(None),
                 ConeTorusRefusal::Undecided { diag, .. }
-                    if <ConeTorusRead as geom_core::Decision>::of(diag.predicate)
-                        .is_some_and(|read| {
+                    if <ConeTorusRead as geom_core::Decision>::of(diag.predicate).is_some_and(
+                        |read| {
                             matches!(
                                 read,
                                 ConeTorusRead::Gap
@@ -201,7 +201,8 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                                     | ConeTorusRead::GapFloor
                                     | ConeTorusRead::GapStraddle
                             )
-                        }) =>
+                        },
+                    ) =>
                 {
                     Some(None)
                 }

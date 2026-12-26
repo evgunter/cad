@@ -184,11 +184,7 @@ fn entity_geo(body: &Body<f64>, id: EntityId) -> String {
 fn finding(e: &ValidationError) -> String {
     match e {
         ValidationError::CensusEscalated { cause, .. } => {
-            format!(
-                "esc {} {:e}",
-                cause.predicate,
-                cause.margin
-            )
+            format!("esc {} {:e}", cause.predicate, cause.margin)
         }
         other => format!("{other:?}").chars().take(160).collect(),
     }
