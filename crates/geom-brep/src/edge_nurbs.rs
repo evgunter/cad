@@ -2697,7 +2697,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 
 /// **The analytic kind whose closed forms are not built, where `surface`
 /// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image, wedge or measure is written on it.
+/// no edge certificate, chart image or wedge is written on it. A measure
+/// may be, and answers for itself ([`crate::props`]).
 /// A door that reads any of those asks this before it reads a margin, so
 /// its refusal names the kind and not a reading that nothing took. `None`
 /// for a spline, which the spline lanes read.
@@ -3362,7 +3363,7 @@ fn edge_piece<T: SpanLocate>(
             //   edge's parameter enclosure, a computed value entered as a constant (breakpoints
             //   keep their held values)
             let held = carrier.knot_values().restructure(kv, T::from_f64);
-            NurbsCurve3::new(held, control, vec![carrier.weights()[0]; n]).ok()
+            NurbsCurve3::new(held, control, vec![carrier.held_weights()[0]; n]).ok()
         })
         .ok_or_else(malformed)
 }
@@ -4583,7 +4584,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
+                predicate: SectionLimbRead::TubeOneArc.erased(),
                 terminal_sliver: false,
             }),
         };
@@ -5022,7 +5023,8 @@ mod tests {
         assert_eq!(piece.domain(), (a, b));
         assert!(
             piece
-                .weights_f64_interim()
+                .point_weights()
+                .unwrap()
                 .iter()
                 .all(|&x| x.to_bits() == w.to_bits())
         );
