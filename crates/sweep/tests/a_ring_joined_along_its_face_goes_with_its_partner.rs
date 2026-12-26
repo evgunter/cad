@@ -1,8 +1,8 @@
 //! **A ring whose every corner stands on the run that divides its face goes
 //! to one piece of it**, by the middles of its own edges, or where those lie
-//! on the run as well, by the segments still to be joined to it: where they
-//! end, and where nothing they reach is placed, their own middles (`topo`'s
-//! `ChordJoiner::rehome_rings`).
+//! on the run as well, by the segments still to be joined to it: the rings that
+//! they connect it to, and where none of those is placed, the segments' own
+//! middles (`topo`'s `ChordJoiner::rehome_rings`).
 //!
 //! Each solid is held to one volume and one count of cells whichever operand
 //! is written first and whichever way the lump was united.
@@ -178,4 +178,78 @@ fn a_ring_along_a_run_goes_with_the_segments_still_to_be_joined_to_it() {
         one_body_in_every_order(topo::BooleanOp::Union, (&lump, &slab), None),
         15
     );
+}
+
+/// **A strut goes with its partner though a later run passes through the
+/// partner.** A plug in a five-sided frame's hole, its corners on the hole's
+/// sides and one side an arc, under a plate's top. In this order of the
+/// union's segments a run goes through two of the plug's corners and leaves a
+/// third off it, and the next run goes through that one: the first two are
+/// placed by it while it still says its side.
+///
+/// Red where a segment whose two ends an earlier run left in two faces is not
+/// asked, and where a strut is left behind to wait for its own join.
+#[test]
+fn a_strut_goes_with_its_partner_before_a_run_passes_through_the_partner() {
+    let around = |radius: f64, from: f64| -> [(f64, f64); 5] {
+        core::array::from_fn(|i| {
+            let (s, c) = (from + core::f64::consts::TAU * i as f64 / 5.0).sin_cos();
+            (radius * c, radius * s)
+        })
+    };
+    let arcs = |at: [(f64, f64); 5], bulges: [f64; 5], z: (f64, f64)| {
+        let profile = at.iter().zip(bulges);
+        let profile = profile
+            .map(|(&(x, y), bulge)| (geom_core::Point2::new(x, y), bulge))
+            .collect();
+        let body = sweep::test_support::prism_at(profile, z.0, z.1 - z.0, tol());
+        finished("a prism", body, tol())
+    };
+    let turn = 0.3;
+    let corners = around(1.5, turn);
+    let bulge = -0.06;
+    let hole = arcs(corners, [0.0, 0.0, bulge, 0.0, 0.0], (0.0, 3.0));
+    let frame = arcs(
+        around(2.4, turn + 0.1),
+        [0.1, 0.0, 0.0, 0.0, 0.0],
+        (1.0, 2.0),
+    );
+    let frame = match topo::subtract(&frame, &hole, tol()) {
+        Ok(BooleanResult::Body(frame)) => frame.body,
+        other => panic!("{other:?}"),
+    };
+    // On each side of the hole, from the third: its middle, on the arc where it
+    // is one, but on the last a little past it.
+    let on = |i: usize, t: f64, bulge: f64| {
+        let ((x0, y0), (x1, y1)) = (corners[i], corners[(i + 1) % 5]);
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let out = bulge / 2.0;
+        (x0 + t * dx + out * dy, y0 + t * dy - out * dx)
+    };
+    let plug = [
+        on(2, 0.5, bulge),
+        on(3, 0.5, 0.0),
+        on(4, 0.62, 0.0),
+        on(0, 0.5, 0.0),
+        on(1, 0.5, 0.0),
+    ];
+    let plug = arcs(plug, [0.0, 0.0, 0.0, 0.0, 0.1], (1.0, 2.0));
+    let lump = united(&plug, &frame).body;
+    let (s, c) = turn.sin_cos();
+    let square = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+    let plate = upright(
+        &square.map(|(x, y)| (x * c - y * s, x * s + y * c)),
+        (0.5, 2.0),
+    );
+    let op = topo::BooleanOp::Union;
+    let sites = fixtures::boolean_segment_sites(op, &lump, &plate, tol()).unwrap();
+    let order = [
+        16, 6, 7, 18, 9, 5, 19, 11, 10, 0, 14, 17, 12, 8, 13, 20, 15, 3, 2, 1, 4,
+    ];
+    assert_eq!(sites.map(|(_, sites)| sites.len()), Some(order.len()));
+    let first = shape(&built(op, (&lump, &plate), None));
+    join_segments_in_order(Some(order.to_vec()));
+    let got = shape(&built(op, (&lump, &plate), None));
+    join_segments_in_order(None);
+    assert_eq!(got, first);
 }

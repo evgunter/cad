@@ -7357,7 +7357,7 @@ mod folded_run_rows {
     };
     use super::{
         Extent, RingClosure, RoleLane, Twins, choose_roles, keeps_together, on_one_segment, over,
-        ring_order, sharing_a_face,
+        ring_order, sharing_a_face, still_to_join,
     };
     use crate::chord_join::SegmentCurve;
     use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -7706,6 +7706,23 @@ mod folded_run_rows {
             matches!(parted, Err(BooleanError::JoinDesync { what }) if what.contains("two faces")),
             "{parted:?}"
         );
+    }
+
+    /// **A segment still to be joined states its middle only where it is known
+    /// to be straight** ([`still_to_join`]): the middle of the chord between
+    /// two sites is no point of an arc, and may be on the other side of a run.
+    #[test]
+    fn a_segment_still_to_be_joined_states_the_middle_of_a_straight_one_alone() {
+        let (on, halves) = chain(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
+        let ends = [halves[0], halves[2]];
+        let segments = [(ends, true), (ends, false)].into_iter();
+        let later = still_to_join(&on.red.a, segments).unwrap();
+        let middles: Vec<_> = later
+            .iter()
+            .map(|segment| segment.middle.map(|p| p.to_array()))
+            .collect();
+        let middle = at(1.0, 1.0).mid(at(2.0, 2.0));
+        assert_eq!(middles, [Some(middle.to_array()), None]);
     }
 
     /// Whether `r` is the refusal of a planar run whose turn is not read

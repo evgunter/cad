@@ -4878,7 +4878,9 @@ const OFF_THE_MIDDLE: [u32; 2] = [30, 63];
 ///   in its band refuses (the boolean's `VertexOnFace` coincidence, the
 ///   split's `SliverVertex`), so a ring left a bystander ([`ChordJoiner`]'s
 ///   `rehome_rings`, fate's rehome) does not cross it. The premise is the
-///   division's, and the ladders do not check it
+///   division's. A ladder of paths does not check it; the readers of a ring
+///   that place each of its points ([`loop_side::side_of_an_uncrossed_ring`])
+///   refuse where two say two sides
 ///   (`work/onecopy/not-crossed-means-one-side-at-a-pinch.md`).
 ///
 /// Under it, which decided reading is taken changes nothing.
