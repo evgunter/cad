@@ -18056,7 +18056,11 @@ fn leaves_curve(
             // tangent lies inside the range the curve's own takes over
             // `R`, so the first order cannot sign it, at any depth.
             (AtOrder::First, Some(g)) if tied => {
-                let stretch = if std::env::var_os("TAH_MD").is_some() { t } else { hull(t_v, t) };
+                let stretch = if std::env::var_os("TAH_MD").is_some() {
+                    t
+                } else {
+                    hull(t_v, t)
+                };
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
                 ((std::env::var_os("TAH_MB").is_some()
                     || straight_angle(h.rate(a, stretch) * away, onward.flip()))

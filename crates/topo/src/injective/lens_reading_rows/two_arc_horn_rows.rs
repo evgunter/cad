@@ -218,7 +218,11 @@ fn two_arc_horn(
             vec![(
                 11,
                 Tie {
-                    edges: if swap { [1, 2].map(key) } else { [2, 1].map(key) },
+                    edges: if swap {
+                        [1, 2].map(key)
+                    } else {
+                        [2, 1].map(key)
+                    },
                     ends: [End::Start; 2],
                     ray: v3(along.0, along.1, 0.0),
                     parting,
@@ -250,7 +254,11 @@ fn two_arc_horn(
             (hull(|c| c.0), hull(|c| c.1)),
         )
     };
-    let shared_edges: &[usize] = if std::env::var_os("TAH_ALONE").is_some() { &[] } else { &[1] };
+    let shared_edges: &[usize] = if std::env::var_os("TAH_ALONE").is_some() {
+        &[]
+    } else {
+        &[1]
+    };
     match present_plane(&piece, shared_edges, &[key(11)], band()) {
         Ok(Presentation::Of(q)) => Ok(q.zero),
         Ok(_) => Err(None),
@@ -436,7 +444,6 @@ fn a_horn_of_nearly_equal_arcs_is_left_to_a_smaller_cell() {
     }
 }
 
-
 /// Review probe: every case's verdict, printed.
 #[test]
 fn review_probe_verdicts() {
@@ -449,8 +456,12 @@ fn review_probe_verdicts() {
                     (true, Kept::Away, "tied away"),
                     (true, Kept::None, "untied"),
                 ] {
-                    let read = two_arc_horn(pose, radii, shared, Other::Circle, between, kept, cell);
-                    eprintln!("PROBE circle {pose:?} {radii:?} {shared:?} {what}: alone={} {read:?}", read_alone(&read));
+                    let read =
+                        two_arc_horn(pose, radii, shared, Other::Circle, between, kept, cell);
+                    eprintln!(
+                        "PROBE circle {pose:?} {radii:?} {shared:?} {what}: alone={} {read:?}",
+                        read_alone(&read)
+                    );
                 }
             }
         }
@@ -461,14 +472,28 @@ fn review_probe_verdicts() {
             (Other::Leaning(1e-9), "lean 1e-9"),
         ] {
             for (cell, cname) in [(AT_V, "AT_V"), (NEAR_V, "NEAR_V"), (AT_TIP, "AT_TIP")] {
-                let read = two_arc_horn(pose, (0.5, 0.25), Shared::Outer, other, true, Kept::True, cell);
-                eprintln!("PROBE other {pose:?} {what} {cname}: alone={} {read:?}", read_alone(&read));
+                let read = two_arc_horn(
+                    pose,
+                    (0.5, 0.25),
+                    Shared::Outer,
+                    other,
+                    true,
+                    Kept::True,
+                    cell,
+                );
+                eprintln!(
+                    "PROBE other {pose:?} {what} {cname}: alone={} {read:?}",
+                    read_alone(&read)
+                );
             }
         }
         for (radii, cname, cell) in [((0.5, 0.25), "AT_V", AT_V), ((0.5005, 0.5), "AT_V", AT_V)] {
             for shared in [Shared::Outer, Shared::Inner] {
                 let read = two_arc_horn(pose, radii, shared, Other::Circle, true, Kept::True, cell);
-                eprintln!("PROBE wide {pose:?} {radii:?} {cname} {shared:?}: alone={} {read:?}", read_alone(&read));
+                eprintln!(
+                    "PROBE wide {pose:?} {radii:?} {cname} {shared:?}: alone={} {read:?}",
+                    read_alone(&read)
+                );
             }
         }
     }
