@@ -806,6 +806,152 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
     );
 }
 
+/// **A run of slabs that each lie in their neighbour's plane, where no one
+/// plane holds the run, refuses naming the wall** (DESIGN
+/// `[verdicts.consumers]`: which link to leave unglued would be a guess).
+/// Eight slabs of a side bowed by two band widths; on nets the loft builds.
+#[test]
+fn slabs_that_drift_out_of_one_plane_refuse_naming_the_wall() {
+    let bow = 2.0 * tol().eps();
+    let heights: Vec<f64> = (0..=8).map(|i| f64::from(i) * 0.5).collect();
+    let sections: Vec<Section> = (0..=8)
+        .map(|i| {
+            let t = f64::from(i) / 4.0 - 1.0;
+            let y = -1.0 - bow * (1.0 - t * t);
+            polygon(&[(-1.0, y), (1.0, y), (1.0, 1.0), (-1.0, 1.0)])
+        })
+        .collect();
+    let places = stacked_at(&heights);
+    let order = sweep::LoftMatch::InOrder;
+    let refused = loft_body::<f64>(&sections, &places, &order, 1, tol())
+        .expect_err("no one plane holds the bowed side");
+    assert!(
+        matches!(
+            refused,
+            LoftError::MergeUndecided {
+                site: Some(sweep::MergeSite::Wall {
+                    loop_index: 0,
+                    segment: 0,
+                    ..
+                }),
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+    let said = refused.to_string();
+    assert!(
+        said.contains("segment 0 of loop 0, does not join the flat faces beside it"),
+        "the wall is named: {said}"
+    );
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, &order, 1, tol())
+        .expect("the nets build");
+}
+
+/// **A wall in a cap's plane is one face with it**, at either end: the far
+/// section is turned about a line of the near one's plane and moved along
+/// it, so that the wall between lies in that plane. The other walls and
+/// their volume are the closed form's: a prism over the quadrilateral that
+/// the two sections and the flush side bound in `y = 0`.
+#[test]
+fn a_wall_flush_with_a_cap_is_one_face_with_it() {
+    let rectangle = |flip: f64| {
+        let mut corners = [(0.0, -1.0), (2.0, -1.0), (2.0, 1.0), (0.0, 1.0)];
+        if flip < 0.0 {
+            corners = corners.map(|(x, y)| (-x, y));
+            corners.reverse();
+        }
+        polygon(&corners)
+    };
+    for (pose, m) in poses() {
+        for (angle, gap) in [(0.5_f64, 0.3), (1.2, 1.0)] {
+            let far = Affine3::translation(Vec3::new(-gap, 0.0, 0.0))
+                * turn_about([0.0; 3], [0.0, 1.0, 0.0], -angle);
+            // The far cap flush instead: the same body from its other end,
+            // the sketches turned over.
+            let over = turn_about([0.0; 3], [0.0, 1.0, 0.0], core::f64::consts::PI);
+            for (end, at, flip) in [
+                ("the first cap", [m, m * far], 1.0),
+                ("the last cap", [m * far * over, m * over], -1.0),
+            ] {
+                let what = format!("{pose}, {end}, turned {angle}");
+                let sections = [rectangle(flip), rectangle(flip)];
+                let lofted = loft(&what, &sections, &rigid_places(&at, tol()), 1);
+                assert_eq!(planes_and_nets(&lofted.body), (5, 0), "{what}");
+                assert_eq!(counts(&lofted.body), (6, 9, 5), "{what}");
+                let cap = if flip > 0.0 {
+                    lofted.bottom
+                } else {
+                    lofted.top
+                };
+                let walls = &lofted.side_faces[0];
+                assert!(
+                    walls.iter().any(|wall| wall[0][0] == Some(cap)),
+                    "{what}: the flush wall is the cap's face"
+                );
+                at_rest(&what, &lofted.body);
+                // The corners (0, 0), (2, 0), the far side's end and
+                // (−gap, 0): a triangle of base 2 + gap under that end.
+                let area = 0.5 * (2.0 + gap) * 2.0 * angle.sin();
+                let (v, pad) = volume(&lofted.body);
+                assert!(
+                    (v - 2.0 * area).abs() <= pad + 1e-9 + 20.0 * tol().eps(),
+                    "{what}: volume {v} against {}",
+                    2.0 * area
+                );
+            }
+        }
+    }
+}
+
+/// **A seam that turns beside a merged plane builds at any size over ε**:
+/// near a turn its faces cross at almost no angle, which no certificate
+/// shows, and the edge keeps the net's column. Four slabs' width of a side
+/// that stays, the sides beside it sliding, ten thousand ε across.
+#[test]
+fn a_turning_seam_beside_a_merged_plane_builds_when_small() {
+    let scale = 1e4 * tol().eps();
+    let shape = |s: f64, r: f64| {
+        polygon(
+            &[
+                (-1.0, -1.0),
+                (0.3, -1.0),
+                (1.5, -1.0 + s),
+                (1.5, 2.0),
+                (-2.5, 2.0),
+                (-2.5, -1.0 + r),
+            ]
+            .map(|(x, y)| (x * scale, y * scale)),
+        )
+    };
+    let runs = [
+        [(0.0, 0.4), (-0.2, 0.4), (0.3, 0.4), (-0.495, 0.4)],
+        [(-0.4, 0.6), (0.04, 0.0), (0.0, -0.2), (-0.16, 0.0)],
+        [(0.6, -0.5), (0.53, -0.2), (0.05, 0.0), (-0.24, 0.0)],
+    ];
+    for (which, run) in runs.into_iter().enumerate() {
+        let what = format!("run {which}");
+        let sections = run.map(|(s, r)| shape(s, r));
+        let places = stacked_at(&[0.0, 1.0, 2.0, 3.0].map(|z| z * scale));
+        let lofted = loft(&what, &sections, &places, 1);
+        assert!(lofted.closing_merge.is_some(), "{what}: the side is glued");
+        at_rest(&what, &lofted.body);
+        let nets = sweep::test_support::loft_body_on_nets::<f64>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the nets build");
+        let ((a, pad_a), (b, pad_b)) = (volume(&lofted.body), volume(&nets.body));
+        assert!(
+            (a - b).abs() <= pad_a + pad_b + 1e-9 * scale.powi(3),
+            "{what}: volume {a:e} against the nets' {b:e}"
+        );
+    }
+}
+
 /// **A wall from a line to a corner is a triangle, stored as its plane**,
 /// and one from an arc to a corner keeps its net, which is a cone's: a
 /// rectangle under a circle, and three triangles each turned half round on

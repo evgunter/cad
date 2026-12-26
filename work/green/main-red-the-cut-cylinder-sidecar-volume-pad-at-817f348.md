@@ -59,3 +59,5 @@ numbers there as on main.
 file in their last one or two digits. The body holds no spiric and that
 branch changes the spiric's arm alone, so the drift reads as main's, with
 `swept_elbow`'s volume above; it was not run on main itself.
+
+- 2026-12-26 — Read again at `1b4bca6ef4` (OVOID, `ovoid/spheroid-step`, whose diff touches none of these bodies): `cut_cylinder` still at 1405.83, and five more sidecars are stale in their last digits, `boss_union`, `donut`, `loft_prism`, `nonuniform_loft` and `swept_elbow`.

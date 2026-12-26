@@ -62,7 +62,7 @@ pub(crate) fn square_loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
             ]))
         };
         LoopProgram::Chain(vec![
-            editor_core::ProgramStep::At([fixture::len(0.0), fixture::len(0.0)]),
+            editor_core::ProgramStep::Start([fixture::len(0.0), fixture::len(0.0)]),
             at(w.clone(), 0.0),
             at(w, 1.0),
             at(fixture::len(0.0), 1.0),
@@ -128,7 +128,7 @@ fn loft_doc_of(
     let (doc, lower) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lower],
+            loops: vec![lower.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -136,7 +136,7 @@ fn loft_doc_of(
     let (doc, upper) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![upper],
+            loops: vec![upper.into()],
             ids: Vec::new(),
             on: None,
         }),

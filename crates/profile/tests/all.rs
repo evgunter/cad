@@ -69,6 +69,8 @@ mod a_line_records_its_stride;
 mod a_radius_is_decided_before_it_is_read;
 #[path = "a_segment_names_the_zero_its_verb_chose_it_on.rs"]
 mod a_segment_names_the_zero_its_verb_chose_it_on;
+#[path = "a_shallow_crossing_beside_a_corner_is_the_corners_own.rs"]
+mod a_shallow_crossing_beside_a_corner_is_the_corners_own;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
 #[path = "a_thin_loop_is_read_by_its_gaps.rs"]
@@ -232,6 +234,8 @@ mod review_s2_probe;
 mod review_s6_probe;
 #[path = "review_s8_probe.rs"]
 mod review_s8_probe;
+#[path = "round_leg.rs"]
+mod round_leg;
 #[path = "scalar_channels.rs"]
 mod scalar_channels;
 #[path = "scalar_channels_probe.rs"]

@@ -2,7 +2,7 @@
 //! ([`Cone::end_on_sheets`]): corners that lie within the band of each other,
 //! read by directions far longer than either.
 
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::panic)]
 
 use super::{Cone, Dir, Fan, Material, Sector};
 use geom_brep::LeverBounds;
@@ -196,6 +196,80 @@ fn a_reference_beside_a_straight_corner_is_drawn_across_its_face() {
             faces.reverse();
         }
         let cone = Cone::gathered(Point3::origin(), faces, Vec::new()).expect("a cone of faces");
+        for (q, want) in [
+            (v(-1.0, 0.5, 0.5), Material::Out),
+            (v(1.0, 0.0, 0.0), Material::In),
+        ] {
+            let at = super::point_ray(Point3::origin(), Point3::origin() + q);
+            assert_eq!(cone.reads_tied(at, &[], band()).ok(), Some(want), "{q:?}");
+        }
+    }
+}
+
+/// **A corner cut again runs as far as its face does along its new cut.**
+/// The middle of a thin edge a fiftieth long, as above, its two long faces
+/// cut in from their far side to a fiftieth of the point. The walk divides
+/// each square to the edge, into that notch; a plane 5 ε off that cut puts it
+/// in doubt, and the new one leaves beside the notch, where the face runs
+/// `√2`. Red where the new cut keeps the walk's run: a reference then leans
+/// to the thin edge, and the two faces are one there within the band.
+#[test]
+fn a_corner_cut_again_runs_along_its_new_cut() {
+    use crate::star::{Around, Star, place};
+    let (v, tol) = (Vec3::new, Tol::witness());
+    let outline = [
+        (0.0, 0.0),
+        (0.0, -0.01),
+        (0.01, -1.2),
+        (1.0, -1.2),
+        (1.0, -0.1),
+        (0.02, -0.005),
+        (0.02, 0.005),
+        (1.0, 0.1),
+        (1.0, 1.2),
+        (0.01, 1.2),
+        (0.0, 0.01),
+    ];
+    let p = crate::test_support_fixtures::prism_z::<f64>(&outline, 0.0, 1.0, tol);
+    let tips = crate::sector_shape::SlitTips::of(&p.body);
+    let mut star = Star::walk(&p.body, p.top[0], &tips, band()).expect("a star");
+    // The cap's cut, and how far the cap runs along it.
+    let cut = |star: &Star<f64>| {
+        let cap = star.dividers().map(|(_, bound)| *bound);
+        let mut cap = cap.filter(|bound| bound.dir.get().z.abs() < 1e-9);
+        let bound = cap.next().expect("a straight corner is cut");
+        let crate::bound_side::BoundSupport::Bisector { run, .. } = bound.support() else {
+            panic!("a divider: {bound:?}");
+        };
+        (bound, run.expect("a planar face of lines").below().length())
+    };
+    assert!((cut(&star).1 - 0.02).abs() < 1e-9, "into the notch");
+    let beside = v(5.0 * band().zero() / 0.01, 1.0, 0.0).normalize();
+    place(&mut [(&p.body, &mut star)], Around::plane(beside), band());
+    let (placed, run) = cut(&star);
+    assert!(
+        placed.clear() && run > 1.0,
+        "beside the notch: {run}, {placed:?}"
+    );
+    let half = 500.0 * band().zero();
+    let face = |side: f64| {
+        // The cap stood up on the edge and leant by `half` to `side`.
+        let stood = |d: Vec3<f64>| v(d.x, side * half * d.x, d.y);
+        let ray = |y: f64| super::point_ray(Point3::origin(), Point3::origin() + v(0.0, 0.0, y));
+        let across = Dir::of_bound(stood(placed.dir.get()), placed.support());
+        Fan {
+            outward: v(-side * half, 1.0, 0.0).normalize() * side,
+            apex: Point3::origin(),
+            rays: vec![
+                ray(side * 0.01),
+                across.expect("a divider with a reach"),
+                ray(-side * 0.01),
+            ],
+        }
+    };
+    for sides in [[1.0, -1.0], [-1.0, 1.0]] {
+        let cone = Cone::gathered(Point3::origin(), Vec::from(sides.map(face)), Vec::new())
+            .expect("a cone of faces");
         for (q, want) in [
             (v(-1.0, 0.5, 0.5), Material::Out),
             (v(1.0, 0.0, 0.0), Material::In),
