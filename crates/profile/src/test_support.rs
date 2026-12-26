@@ -567,7 +567,7 @@ impl<T: geom_core::Decide> SegmentAsRead<T> {
 }
 
 impl<T: geom_core::Decide> PairAsRead<T> {
-    /// What `seg::pair_contacts` reads of `s1` and `s2`. `None` where
+    /// What `seg`'s closed forms read of `s1` and `s2`. `None` where
     /// either is not to be given ([`SegmentAsRead::of`]).
     pub(crate) fn of(
         s1: &seg::Seg<T>,
@@ -575,24 +575,18 @@ impl<T: geom_core::Decide> PairAsRead<T> {
         ends: &[seg::SharedEnds],
         band: Band,
     ) -> Option<Self> {
-        // As `validate::judge_pair` hands them: a two-vertex loop's pair,
-        // which shares both, is read with none.
-        let shared = match ends {
-            [one] => Some(*one),
-            _ => None,
-        };
         let kind = |kind| match kind {
             seg::CKind::Touch => ContactAsRead::Touch,
             seg::CKind::SharedVertex => ContactAsRead::SharedVertex,
             seg::CKind::Crossing => ContactAsRead::Crossing,
             seg::CKind::Tangency => ContactAsRead::Tangency,
         };
-        let read = match seg::pair_contacts(s1, s2, shared, band) {
+        let read = match seg::contacts_as_read(s1, s2, ends, band)? {
             Ok(seg::PairOutcome::Overlap) => Ok(None),
             Ok(seg::PairOutcome::Contacts(c)) => {
                 Ok(Some(c.iter().map(|c| (c.point, kind(c.kind))).collect()))
             }
-            Err(e) => Err(e.predicate()),
+            Err(e) => Err(Some(e.source().predicate)),
         };
         Some(Self {
             pair: [SegmentAsRead::of(s1)?, SegmentAsRead::of(s2)?],
