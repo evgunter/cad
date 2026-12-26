@@ -131,3 +131,14 @@ does not give. None of this is unsound; it costs splits or a refusal.
 Still not taken: whether any refusal of the apex census
 (`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`)
 has a last pair that straddles at one of these sites.
+
+## A spline quadrant is presented by an affine map (2026-12-26)
+
+Read, not measured. `rates_on`'s centred form was taken out on 2026-12-20
+because no spline face was then presented but in its own chart coordinates,
+where the form could not narrow the direct reading. That premise no longer
+holds: `line_quadrant_chart` admits a spline, and `quadrant` then presents
+the face by `Map::Affine`. Its rates there are the world jets over the
+rectangle's chart footprint, dotted with `n`. That is sound. Whether a
+centred form would narrow it, and whether any refusal turns on that, was not
+asked.

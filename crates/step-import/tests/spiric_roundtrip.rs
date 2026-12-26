@@ -4,23 +4,18 @@
 //!
 //! A spiric is a bicircular quartic of genus 1, so no rational
 //! parameterization of it exists and AP214 has no entity for it. The
-//! writer's one approximation is therefore this: an export-only cubic
+//! writer's one approximation is therefore this: an export-only
 //! `B_SPLINE_CURVE_WITH_KNOTS` whose bound the file states in its
-//! `FILE_DESCRIPTION`. This row measures the other end of that trip —
-//! what the kernel makes of the spline when it reads it back — and
-//! pins it, because the two halves live in two crates and only this
-//! one dev-depends on both.
-//!
-//! The export runs at `uncertainty_m = 1e-4`: §5's sagitta
-//! certificate is second order and cannot state the kernel's own ε
-//! under its 1024-node cap
-//! (`work/curved/spiric-step-spline-bound-is-second-order.md`), which
-//! `sweep`'s `spiric_rim` row pins from the writer's side.
+//! `FILE_DESCRIPTION`. These rows measure the other end of that trip,
+//! what the kernel makes of the spline when it reads it back, at the
+//! kernel's own ε. They stand here because the two halves live in two
+//! crates and only this one dev-depends on both.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Tol};
 use profile::path::{Open, Start};
+use profile::test_support::bulge_loop;
 use profile::{ArcSweep, Center, Profile, ProfileLoop, SketchPlane};
 use step_import::{ImportOptions, import_step};
 use sweep::{Revolution, RevolveAxis, revolve};
@@ -109,20 +104,18 @@ fn vessel_cavity() -> topo::Body<f64> {
     cavity
 }
 
-/// **Where the trip lands.** The cavity writes out with one cubic
+/// **Where the trip lands.** The cavity writes out with one
 /// `B_SPLINE_CURVE_WITH_KNOTS` per spiric rim, and comes back whole. The
 /// native body passes tier 3: check 7 measures its spiric-bounded caps
 /// by the spiric quadrature lane and its torus wall by the rotational
 /// lane's spiric arm.
 ///
-/// Each rim comes back as a spline, the export's sagitta-bounded
-/// stand-in for the spiric (uncertainty 1e-4 m;
-/// `step_export::spiric_export_spline`), whose `Intersection` reading is
+/// Each rim comes back as a spline, the export's bounded stand-in for the
+/// spiric (`step_export::spiric_export_spline`), whose `Intersection` reading is
 /// a rung-3 carrier between the cutting plane and the torus. That
 /// reading certifies: rebuilt here from each native rim by the writer's
 /// own door, the spline passes the edge certificate against the plane
-/// and the torus (limbs 2 and 3; the spline lies within about 3e-13 m of
-/// the torus). Check 7 then measures the torus wall the spline bounds
+/// and the torus (limbs 2 and 3). Check 7 then measures the torus wall the spline bounds
 /// through the rotational lane's projected arm, and the native and the
 /// imported cavity each hold the volume sliced from the authored
 /// stations ([`cavity_volume`]).
@@ -142,13 +135,10 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
 
     let text = step_export::step_string(
         &crate::common::at_rest(&native),
-        &step_export::StepOptions {
-            uncertainty_m: Some(1e-4),
-            ..Default::default()
-        },
+        &step_export::StepOptions::default(),
         tol(),
     )
-    .expect("the cavity exports at a tolerance the sagitta bound can state");
+    .expect("the cavity exports at the kernel's ε");
     assert_eq!(
         text.matches("B_SPLINE_CURVE_WITH_KNOTS").count(),
         rims,
@@ -182,17 +172,9 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
             carrier_frame.u_ref(),
         );
         let (t0, t1) = curve.params();
-        let (spline, _) = step_export::spiric_export_spline(
-            1e-4,
-            curve.carrier(),
-            key,
-            t0,
-            t1,
-            major_radius,
-            minor_radius,
-            offset,
-        )
-        .expect("the writer's spline");
+        let (spline, _) =
+            step_export::spiric_export_spline(tol().eps(), curve.carrier(), key, (t0, t1))
+                .expect("the writer's spline");
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(center + u_ref * offset, u_ref, axis),
         };
@@ -221,29 +203,6 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
     );
 
     let back = import_step(&text, &ImportOptions::default(), tol());
-    // At a coarse band the census's edge-meeting read exhausts on the
-    // rims the build makes, where it passes the native body's
-    // (`work/cpair/the-census-meeting-read-exhausts-on-an-imported-spiric-rim-at-a-coarse-band.md`):
-    // that refusal is pinned here, and the volume is measured below it.
-    if tol().eps() >= 1e-6 {
-        assert!(
-            matches!(
-                &back,
-                Err(step_import::StepImportError::TierInvalid { errors, .. })
-                    if errors.iter().all(|e| matches!(
-                        e,
-                        topo::ValidationError::CensusUnsupported { .. }
-                    ))
-            ),
-            "at a coarse band the census refuses the imported rims' meetings, got {back:?}"
-        );
-        println!(
-            "SKIPPED at ε {:e}: the cavity's volume is not measured; the census's refusal is \
-             pinned instead",
-            tol().eps()
-        );
-        return;
-    }
     let Ok(step_import::StepImport::Solid { body, .. }) = &back else {
         panic!("the imported cavity builds, its spline-trimmed torus wall measured, got {back:?}");
     };
@@ -271,6 +230,74 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
             "the {what} cavity's volume {} ± {} misses the sliced {truth}",
             measured.volume,
             measured.volume_pad
+        );
+    }
+}
+
+/// **A flat cut on a round-rimmed disc comes back at its volume.** The
+/// disc's rim is half a turn of tube on a circle of radius 0.05, and the
+/// flat, 0.036 off the axis, cuts the rim's torus in the outer halves of
+/// two spiric ovals. The export is at the kernel's ε, and the exported and
+/// the imported body each hold the volume summed over the rim's angle.
+#[test]
+fn a_flat_on_a_round_rimmed_disc_exports_and_reimports_at_its_volume() {
+    use core::f64::consts::PI;
+    let (core, tube, flat) = (0.05_f64, 0.005_f64, 0.036_f64);
+    let section = bulge_loop(vec![
+        (p2(0.0, -tube), 0.0),
+        (p2(core, -tube), 1.0),
+        (p2(core, tube), 0.0),
+        (p2(0.0, tube), 0.0),
+    ]);
+    let profile = Profile::new(SketchPlane::xy(), vec![section])
+        .validate(tol())
+        .expect("the meridian validates");
+    let axis = RevolveAxis {
+        origin: p2(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let disc = revolve(&profile, axis, Revolution::Full, tol())
+        .expect("the disc revolves")
+        .body;
+    let block = topo::test_support::brick::<f64>((-0.2, 0.2), (-0.2, 0.2), (flat, 0.2), tol());
+    let block = topo::test_support::finished("the block", block, tol());
+    let cut = topo::subtract(&disc, &block, tol()).expect("the flat cuts");
+    let cut = &cut.body().expect("a body").body;
+
+    let text = step_export::step_string(cut, &step_export::StepOptions::default(), tol())
+        .expect("the cut disc exports at the kernel's ε");
+    assert_eq!(
+        text.matches("B_SPLINE_CURVE_WITH_KNOTS").count(),
+        2,
+        "one export-only spline per oval"
+    );
+    let back = import_step(&text, &ImportOptions::default(), tol());
+    let Ok(step_import::StepImport::Solid { body, .. }) = &back else {
+        panic!("the cut disc comes back as a solid, got {back:?}");
+    };
+
+    // The midpoint rule over the rim's angle, whose integrand and all its
+    // odd derivatives vanish at both ends.
+    let steps = 20_000;
+    let truth: f64 = (0..steps)
+        .map(|i| {
+            let at = -0.5 * PI + PI * (f64::from(i) + 0.5) / f64::from(steps);
+            let rho = core + tube * at.cos();
+            let slice =
+                rho * rho * (PI - (flat / rho).acos()) + flat * (rho * rho - flat * flat).sqrt();
+            slice * tube * at.cos() * PI / f64::from(steps)
+        })
+        .sum();
+    for (what, body) in [("exported", cut), ("imported", body)] {
+        let got = body
+            .measure(topo::test_support::pinned_resolution(tol()))
+            .expect("the cut disc measures")
+            .enclosure;
+        assert!(
+            (got.volume - truth).abs() <= got.volume_pad + ORACLE_SLACK,
+            "the {what} disc's volume {} ± {} misses {truth}",
+            got.volume,
+            got.volume_pad
         );
     }
 }

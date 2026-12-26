@@ -36,3 +36,17 @@ Left by `a-node-name-the-viewer-shows-is-not-a-link-to-it`, which made the statu
 `frame::Badge` now holds a `Sentence` (`Badge::said`), and `app::draw_badge` draws a read badge through `widgets::sentence_drawn`, each mention a link followed as `SessionOp::Follow`. `frame::product_badge` keeps `fault.spoken(doc)` and the pick-index badge keeps its refusal and its first undrawn copy as sentences (the tooltip listing every copy stays text, by design). Landed by VNEWS's failed-nodes badge PR, which needed it. Still text, and still this row's: `drafts::latch_said` and `session::OutOfBudget::said` (neither is a toolbar `Badge`), and every pane line, panel refusal and viewer fault above.
 
 §6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; the placement editor's edit refusals on the row and the row's disabled hover texts went with it. A node's refusal is now said in its status (`pane/status.rs`).
+
+## Read 2026-12-26 (nothing run)
+
+Which listed sites still flatten? The seat lines do not: `seat_line` and
+`pick_said` return a `Sentence`, and `pane/create.rs` draws them through
+`picks_line_ui`, whose tail is `widgets::sentence` with a tone and a
+`SessionOp::Follow`. They can come off the list.
+Still text: the chooser's refusals (`crate::shown(refusal)` in
+`pane/create.rs`, three calls), `PanelRefusal`'s `why: String` (`tools.rs`),
+`latch_said` (`drafts.rs`, now through `nodes::said_landed`, returning
+`String`), `OutOfBudget::said` (`session.rs`, now through `nodes::name_of`), and
+`Refusal::Display`, which writes its `DisplayFault` by `to_string()`
+(`session/refuse.rs`). No `impl Say` was found for `DisplayFault`,
+`PlacementError`, `SlotUnitFault` or `StepClearFault`.
