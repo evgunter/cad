@@ -851,6 +851,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "LineMaterialUnread (edge by line)",
+            BooleanError::LineMaterialUnread {
+                a_vertex: VertexKey::default(),
+                b_vertex: VertexKey::default(),
+                why: topo::LineUnread::EdgeByLine,
+            },
+        ),
+        (
             "LineMaterialUnread (contradicted)",
             BooleanError::LineMaterialUnread {
                 a_vertex: VertexKey::default(),

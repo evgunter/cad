@@ -1945,6 +1945,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "sections_swept_along_a_screw.rs"]
+mod sections_swept_along_a_screw;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
 #[path = "shell_drafted_cup.rs"]
@@ -1964,5 +1966,8 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+
+#[path = "bodies_flush_at_the_size_of_the_box.rs"]
+mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
