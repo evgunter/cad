@@ -940,6 +940,8 @@ mod a_draft_is_a_document_node;
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
+#[path = "a_pick_is_its_own_clearance_seat.rs"]
+mod a_pick_is_its_own_clearance_seat;
 #[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
