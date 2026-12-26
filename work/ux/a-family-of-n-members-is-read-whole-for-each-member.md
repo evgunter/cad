@@ -39,3 +39,22 @@ the whole table in the same way.
 
 Done: each stage's time at 1600 is about four times what it is at 400, and
 a row that counts holds it, if one can be had with what the code has.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so in the code. `NodePick::admitted` (`resolve/pick.rs`) has four
+  callers. Two, `boundary_end_names` and one more, drop the listing it
+  returns: they want only the pairing check and the standing. For
+  `boundary_end_names` the list is built and thrown away at every boundary.
+- So those two need a check that builds no list. In `node_sources`
+  (`product.rs`) the copying is in the last `map`, which runs
+  `carry.contacts(..).into_owned()` for each member. The standing is known
+  before it, but whether the family is one of bodies comes from
+  `FamilyResult::indexed`, whose own cost was not read.
+- `CarriedRows::carry` (`names/defer.rs`) needs name, candidate and entity.
+  `NameTable::of_body` gives name and entity, by a range over the reverse map,
+  and `NameTable::candidate_of` gives the third, but by a scan of the name's
+  row: cheap for a strict name, long for a name tied across many members.
+- `carry` also calls `carry_left(from, ..)`, which answers `Fate::Elsewhere`
+  for other bodies' rows, so it likely walks all of the left rows too. Curing
+  the first loop alone may leave that one.
