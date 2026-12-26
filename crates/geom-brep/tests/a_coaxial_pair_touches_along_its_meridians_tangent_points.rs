@@ -55,7 +55,7 @@ fn beside(degrees: f64, along: f64, off: f64) -> (f64, f64) {
 }
 
 fn alone(a: &Surface<f64>, b: &Surface<f64>) -> Result<Option<CoaxialTangent<f64>>, SectionError> {
-    coaxial_tangent(a, b, fixture_lever(10.0), band())
+    Ok(coaxial_tangent(a, b, fixture_lever(10.0), band())?.along())
 }
 
 /// The circle by the point `(x, z)` of the half-plane.

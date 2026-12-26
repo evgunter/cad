@@ -1020,7 +1020,7 @@ BOUND_AS = {
     # `StepImport` is what `import_step` answers. Its `Solid` arm is
     # the whole of what Python's door can adopt, so the carrier crosses
     # AS that arm — `ImportReport`, a frozen value with `body`,
-    # `measure`, `eps_in` and the three record lists — rather than as
+    # `measure`, `eps_in` and the four record lists — rather than as
     # a two-arm sum with a `variant` a Python caller could never see
     # the other value of. The `Wireframe` arm is not dropped: it is
     # already this door's typed refusal (`StepImportError.variant ==
@@ -1040,8 +1040,8 @@ BOUND_AS = {
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
     # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
-    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
-    # between — is NOT mapped here and needs no entry: each crosses as a
+    # its `HeldBy`, `PassedOver`, and the `FaceCensus` pair a normalization
+    # maps between — is NOT mapped here and needs no entry: each crosses as a
     # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
@@ -1071,6 +1071,9 @@ BOUND_AS = {
     # `kind` word (`coaxial`, `tangent`, `axis_normal`; `None` on every
     # other arm).
     "SnapRelation": "StructureNormalization.relation",
+    # `PassedOver::why`, the same rule: why a record that the import did
+    # not read changes nothing in the shape returned.
+    "PassedOverWhy": "PassedOver.why",
     # `CurvePromotion::kind`, the same rule one row over. Two words
     # (`circle`, `line` — the degree-1 follow-up, #388) and a map
     # rather than a literal because the recognizer's remaining named

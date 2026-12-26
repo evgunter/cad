@@ -90,14 +90,8 @@ fn cases() -> Vec<Case> {
             Vec3::unit_x(),
         )
     };
-    let up = Curve3::line(
-        Point3::new(1.0, 0.0, 0.0),
-        UnitVec3::squared(Vec3::unit_z()),
-    );
-    let across = Curve3::line(
-        Point3::new(0.5, 0.25, 0.0),
-        UnitVec3::squared(Vec3::unit_x()),
-    );
+    let up = Curve3::line(Point3::new(1.0, 0.0, 0.0), UnitVec3::along(Vec3::unit_z()));
+    let across = Curve3::line(Point3::new(0.5, 0.25, 0.0), UnitVec3::along(Vec3::unit_x()));
     for (what, wall, carrier, span) in [
         ("a rim", cylinder.clone(), ring(0.5, 1.0), (0.25, 1.5)),
         ("a ruling", cylinder.clone(), up, (0.25, 1.5)),

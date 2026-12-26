@@ -1396,14 +1396,8 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         // span is read from.
         let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
-                matches!(
-                    decide(
-                        SolidPointRead::PastEveryReach,
-                        Margin::of(m - pad).zero_as_read(),
-                        band
-                    ),
-                    Ok(Sign::Positive)
-                )
+                let floor = geom_core::DistanceFloor::of(m).less(pad);
+                crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
             };
             past(at - hi) || past(lo - at)
         };
@@ -1920,7 +1914,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
         let ask = || {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
-            let ray = geom::Ray::new(q, UnitVec3::squared(SCHEDULE[0].map(T::from_f64)));
+            let ray = geom::Ray::new(q, UnitVec3::along(SCHEDULE[0].map(T::from_f64)));
             let reached: std::collections::BTreeSet<SolidKey> = near
                 .along(&ray)
                 .into_iter()
@@ -2689,7 +2683,7 @@ fn side_off_rays<T: Decide + crate::props::AtRestPolicy>(
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
-            let d = UnitVec3::squared(r.map(T::from_f64));
+            let d = UnitVec3::along(r.map(T::from_f64));
             let faces = query.along(&geom::Ray::new(q, d))?;
             match cast_ray(sel.body, &faces, ball, d, band)? {
                 Some(side) => Ok(side),
@@ -4002,7 +3996,6 @@ fn wall_crosses_by_turn<N: geom_core::Names, T: Decide>(
     ray: TurnRay<N>,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     let band = ray.band;
-    let axis = UnitVec3::squared(axis.get());
     let radius = radius.abs();
     let split = |x: Point3<T>| {
         let (h, radial) = geom::Line { origin, dir: axis }.param_and_offset(x);
@@ -6464,6 +6457,30 @@ mod infinity_rows {
         point_in_solid_faces(sel, Point3::new(f(q.0), f(q.1), f(q.2)), band, tol)
     }
 
+    /// **A point whose distance from the hull lies in the band is not past
+    /// it**, and keeps the refusal it came with. Over the brick's top, at the
+    /// pad and a rest: between ε and Kε it is refused, with no escalation
+    /// left, and past the band it is out. Red where a rest in the band puts
+    /// the point past the hull.
+    #[test]
+    fn a_point_short_of_past_the_hull_keeps_its_refusal() {
+        let (band, tol) = keys();
+        let (eps, far) = (band.zero(), band.escalate());
+        let body = brick::<f64>();
+        let sel = Sel::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
+        let refusal = PointInSolidError::VolumeUncertified;
+        for (rest, past) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let q = Point3::new(0.5, 0.5, 1.0 + crate::boxes::sweep_pad(band) + rest);
+            let (got, left) = recorded(|| past_reach(&sel, q, refusal.clone(), band, tol));
+            if past {
+                assert_eq!(got, Ok(SolidContainment::Out), "a rest of {rest:e}");
+            } else {
+                assert_eq!(got, Err(refusal.clone()), "a rest of {rest:e}");
+                assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            }
+        }
+    }
+
     /// **A second band is read afresh**, and the first's reading stays.
     #[test]
     fn a_second_band_is_read_afresh() {
@@ -7287,7 +7304,7 @@ mod per_solid_entry_tests {
                 &body,
                 &RayFaces::every(&geos),
                 ball,
-                geom_core::UnitVec3::squared(d),
+                geom_core::UnitVec3::along(d),
                 band,
             )
         };

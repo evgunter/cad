@@ -16,7 +16,7 @@ for a crossing and leaves these. Main has them too: the PR changes no answer.
 
 `contact::decide_cover` (`crates/geom-brep/src/contact.rs`) answers `Mixed`
 at the first two neighbours that disagree, and records those two. Both turn on
-how the cover was cut. A touch's record turns on which factor decided it.
+how the cover was cut.
 
 - **The class.** An end piece that a member reads whole, as a crease closing
   there, a box may have to halve. The half at the end can be so short that all
@@ -26,11 +26,10 @@ how the cover was cut. A touch's record turns on which factor decided it.
 - **The record.** Where a box and its member both answer `Mixed`, the two
   pieces that disagree need not be the same two: an end's reading for the one
   can be a crossing for the other.
-- **A touch along a cone's ruling.** The record is the touch of the first
-  factor that decides one. The box can be decided by the ruling's, whose reach
-  is exact, and records one `Touch` (Zero). Its member can be decided by the
-  sine's, whose reach is lazy, and records `Touch` (Zero), `FoldBinds`
-  (Negative) and `Touch` (Zero).
+- **A touch along a cone's ruling: cured 2026-12-26.** The record was the way
+  the first factor that decided the touch went about it, which could be the
+  ruling's for the box and the sine's for its member. A touch is one question
+  now, and records its answer alone (`touch`).
 
 ## Measured
 
@@ -53,12 +52,12 @@ the sine's coefficients are zero twice, then about 1e-8 for three, then about
 1e-9, then −0.44, then zero. The member's two ends close (`EndOrder` twice).
 The box records two readings of a touch and a crossing.
 
-Over a ruling, the review drew 24,000 covers at four seeds: of 280 pairs that
-both touch, 31 differ. Its row
+Over a ruling, before a touch was one question, the review drew 24,000 covers
+at four seeds: of 280 pairs that both touch, 31 differ. Its row
 (`a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms`, on
 `review/end-orders` at `d3d4f38975`) was run again at `R_SEED` 1, 2 and 3: 7
-of 132 pairs over a ruling differ, and none of 11 with no ruling. One of the 7,
-at seed 1, on one piece:
+of 132 pairs over a ruling differ, and none of 11 with no ruling. One of the
+7, at seed 1, on one piece:
 
 - the sine's coefficients are the boxes [−2.97e-10, −1.60e-10], 0 and
   [−1.06e-9, 7.5e-10];

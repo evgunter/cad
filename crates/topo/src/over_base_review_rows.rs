@@ -155,7 +155,6 @@ fn carried_far<T: Decide + AtRestPolicy>() -> Body<T> {
         &crate::Isometry::Proper(out),
     )
     .expect("the map")
-    .body
 }
 
 /// **A body past the session box, handed to a finish, refuses in the

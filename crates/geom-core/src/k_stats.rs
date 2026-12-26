@@ -18,7 +18,7 @@
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
 //! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), the
-//! band's own ([`decide_past`]), and
+//! band's own ([`decide_past`]), a lower bound's ([`decide_apart`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`respell`] and [`steer`] (a pick off the record, unlogged) —
 //! delegates to one private body, `classify_as`. The name write and the verdict
@@ -251,8 +251,8 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
-    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    OneSign, OpenSign, SettledSign, Sign, SizedPass, UpperBound,
+    Against, Band, Decide, Decided, DistanceFloor, FloorTerms, Indeterminate, Margin, MarginDiag,
+    MarginTerms, OneSign, OpenSign, SettledSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -2651,7 +2651,7 @@ pub fn decide_past<T: Decide, A: MarginTerms, N: Names>(
 ///
 /// So over a box a floor read loosely costs nothing where the upper bound
 /// answers at every member. The floor is held in `T`, where
-/// [`Margin::floor`] takes an `f64`. A poisoned one shows nothing.
+/// [`Margin::at_least`] takes an `f64`. A poisoned one shows nothing.
 ///
 /// # Errors
 ///
@@ -2697,33 +2697,88 @@ fn past_by<N: Names>(
     })
 }
 
-/// **Whether a floor on a distance shows a miss** ([`decide_miss`]). It is
-/// not a sign: a floor that shows no miss does not say that the distance is
-/// zero.
+/// **What a lower bound on a distance shows** ([`decide_apart`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Miss {
-    /// The floor lies past the band, at this margin: a miss.
+#[must_use]
+pub enum Apart {
+    /// Past the band, at this margin: the two are apart.
     Shown(MarginDiag),
-    /// The floor shows none.
-    NotShown,
+    /// Not past it. It says nothing of the geometry: a lower bound never
+    /// shows that things touch or overlap.
+    NotShown(ShortFloor),
 }
 
-/// **Whether the floor `floor` shows a miss**, decided and logged under
-/// `name` as [`decide`] logs. A floor at zero shows none, which is an answer
-/// and no refusal.
+/// **A floor that shows nothing apart** ([`Apart::NotShown`]), kept for a
+/// reader whose question is whether the distance is within ε.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShortFloor {
+    /// Its escalation where it lies past ε, off the record.
+    past_zero: Option<Indeterminate>,
+}
+
+impl ShortFloor {
+    /// **Escalates on a floor past ε**: its escalation goes on this thread's
+    /// open frame and is handed back. `None` where the floor may lie at ε or
+    /// under it, which leaves none.
+    ///
+    /// The distance is then past ε as well, so no nearer upper bound shows it
+    /// within: a reader that needs it there refuses on the reading, and not on
+    /// a limit of its own. A reader that asks only whether things are apart has
+    /// its answer, and does not call this.
+    #[must_use]
+    pub fn escalate_past_zero(self) -> Option<Indeterminate> {
+        self.past_zero.map(record_escalation)
+    }
+}
+
+/// **Whether two things are shown apart** (DESIGN `[verdicts.apart]`): whether
+/// `floor`, a lower bound on their distance less the error its reading may be
+/// out by, lies past the run's band.
+///
+/// - shown, where every member is `escalate` or more;
+/// - not shown, where every member is less, zero and negative with them, which
+///   is an answer and no refusal;
+/// - undecided, where the members lie on both sides of `escalate`, which a
+///   smaller box may decide.
+///
+/// **[`decide_past`] is another question.** A length within the band is
+/// decided to be there, and its reader may act on it: a ray within the band of
+/// an edge meets the edge. A lower bound within the band leaves the distance
+/// anything at all above it. A caller that holds one says so in its type,
+/// [`DistanceFloor`], which that door does not take.
+///
+/// **What it leaves** is one verdict or one escalation under `name`:
+/// [`Sign::Positive`] shown and [`Sign::Zero`] not. Its sample where nothing is
+/// shown is a `SampleOutcome::NotShown`, on which no rule of `tools/k-lint`
+/// speaks.
 ///
 /// # Errors
 ///
-/// [`decide`]'s, for a floor in the band or one that is no number.
-pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
+/// An enclosure across the band's escalation, or a floor that is no number.
+pub fn decide_apart<T: Decide, A: FloorTerms, N: Names>(
     name: N,
-    floor: Margin<T, A>,
+    floor: DistanceFloor<T, A>,
     band: Band,
-) -> Result<Miss, N::Escalation> {
-    let decided = decide_reported(name, floor.for_a_miss(), band)?;
+) -> Result<Apart, N::Escalation> {
+    let floor = floor.for_apart();
+    let shown = |settled: SettledSign| SettledSign {
+        sign: match settled.sign {
+            Sign::Positive => Sign::Positive,
+            Sign::Zero | Sign::Negative => Sign::Zero,
+        },
+        ..settled
+    };
+    let read = || floor.sign_within(Against::apart(band)).map(shown);
+    let decided = classify_as(name.predicate(), read, |source| source)
+        .map_err(|e| name.escalation(e, Mint(())))?;
     Ok(match decided.sign {
-        Sign::Positive => Miss::Shown(decided.margin),
-        Sign::Zero | Sign::Negative => Miss::NotShown,
+        Sign::Positive => Apart::Shown(decided.margin),
+        Sign::Zero | Sign::Negative => {
+            let open = OpenSign::of_a_short_floor(decided.margin, A::HELD, band, T::WITNESS);
+            Apart::NotShown(ShortFloor {
+                past_zero: open.map(|open| open.named(name.predicate())),
+            })
+        }
     })
 }
 
@@ -4973,6 +5028,10 @@ pub enum SampleOutcome {
     /// on the side that a question of one sign does not ask for
     /// ([`decide_whether_negative`]).
     Within,
+    /// **A lower bound on a distance that is not past the band**
+    /// ([`decide_apart`]), wherever short of it: an answer that rests on no
+    /// threshold being cleared, so no evidence about K.
+    NotShown,
     /// The margin landed in the ambiguity band.
     Indeterminate,
     /// The margin was poisoned (NaN).
@@ -5000,11 +5059,12 @@ impl SampleOutcome {
     /// prove the list is complete, so adding one without listing it
     /// here reds a test rather than leaving a silent hole in whatever
     /// derives from it.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Definite(Sign::Negative),
         Self::Definite(Sign::Zero),
         Self::Definite(Sign::Positive),
         Self::Within,
+        Self::NotShown,
         Self::Indeterminate,
         Self::Invalid,
         Self::Symbolic,
@@ -5029,6 +5089,7 @@ impl SampleOutcome {
             Self::Definite(Sign::Zero) => "zero",
             Self::Definite(Sign::Positive) => "positive",
             Self::Within => "within",
+            Self::NotShown => "not_shown",
             Self::Indeterminate => "indeterminate",
             Self::Invalid => "invalid",
             Self::Symbolic => "symbolic",
@@ -5390,6 +5451,10 @@ impl Real for Probe {
         f64::nearest_unit(v.map(|x| x.0)).map(Self)
     }
 
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        f64::unit_along(v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -5631,6 +5696,9 @@ impl Decide for Probe {
         let sample = match &outcome {
             Ok(decided) if against.asks_past() && decided.sign == Sign::Zero => {
                 SampleOutcome::Within
+            }
+            Ok(decided) if against.asks_apart() && decided.sign != Sign::Positive => {
+                SampleOutcome::NotShown
             }
             Ok(decided) => SampleOutcome::Definite(decided.sign),
             Err(e) => SampleOutcome::of_undecided(e),
@@ -5937,6 +6005,7 @@ mod tests {
                 | SampleOutcome::Definite(Sign::Zero)
                 | SampleOutcome::Definite(Sign::Positive)
                 | SampleOutcome::Within
+                | SampleOutcome::NotShown
                 | SampleOutcome::Indeterminate
                 | SampleOutcome::Invalid
                 | SampleOutcome::Symbolic => true,

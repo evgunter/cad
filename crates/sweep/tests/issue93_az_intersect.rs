@@ -93,7 +93,10 @@ fn lp<T: Decide>(poly: &[(f64, f64)]) -> ProfileLoop<T> {
     )
 }
 
-fn validated<T: Decide>(plane: SketchPlane<T>, loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(
+    plane: SketchPlane<T>,
+    loops: Vec<ProfileLoop<T>>,
+) -> ValidatedProfile<T> {
     Profile::new(plane, loops)
         .validate(Tol::witness())
         .expect("profile validation")
