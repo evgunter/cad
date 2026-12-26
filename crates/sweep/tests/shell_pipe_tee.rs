@@ -396,14 +396,25 @@ fn a_drilled_rod_shells_wherever_its_seam_is() {
 /// **A tee and a drilled run shell alike wherever nobody placed their
 /// seams**: each is drawn a turn for each rod's seams, an offset and a
 /// thickness, and the volume is the one the drawing has, which no seam is
-/// in. A draw whose cut touches a loop within the band would refuse, and
-/// so few do that none is allowed for.
+/// in. At a tolerance over 1e-7 a reading of a draw in seven or so falls in
+/// the band, in the union, the cut or the shell, and such a draw is drawn
+/// again; at a finer one so few do that none is allowed for.
 #[test]
 fn a_shell_does_not_depend_on_where_the_seams_are() {
     let mut rng = test_utils::fuzz::start("shell_pipe_tee_seams");
     let tol = Tol::witness();
     let still = Vec3::new(0.0, 0.0, 0.0);
-    for _ in 0..test_utils::fuzz::scaled(2) {
+    let undecided =
+        |e: &dyn std::fmt::Debug| tol.eps() > 1e-7 && format!("{e:?}").contains("Indeterminate");
+    let wanted = test_utils::fuzz::scaled(2);
+    let (mut drew, mut shelled) = (0, 0);
+    'draw: while shelled < wanted {
+        drew += 1;
+        assert!(
+            drew <= 5 * wanted,
+            "most draws are read: {}",
+            test_utils::fuzz::replay()
+        );
         let (run, branch) = (rng.range(0.0, PI), rng.range(0.0, PI));
         let off = rng.range(-0.003, 0.003);
         // The widened hole stays inside the inset rod: `|off| + 6 + t < 10 − t`.
@@ -416,28 +427,45 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
                 rod_x(0.006, (from, REACH), branch, shift),
             )
         };
-        let (a, b) = drawn(true);
-        let tee = united(&a, &b);
+        let cut = |thin| {
+            let (a, b) = drawn(thin);
+            let made = if thin {
+                topo::union(&a, &b, tol)
+            } else {
+                topo::subtract(&a, &b, tol)
+            };
+            match made {
+                Ok(BooleanResult::Body(made)) => Some(made.body),
+                other if undecided(&other) => None,
+                other => panic!("{}: got {other:?}", test_utils::fuzz::replay()),
+            }
+        };
+        let (Some(tee), Some(bored)) = (cut(true), cut(false)) else {
+            continue;
+        };
         let tee_of = |inset: f64| {
             let reach = REACH - inset;
             tee_volume(BIG - inset, reach, 0.006 - inset, off, reach, 1.0)
-        };
-        let (a, b) = drawn(false);
-        let Ok(BooleanResult::Body(bored)) = topo::subtract(&a, &b, tol) else {
-            panic!("the hole cuts")
         };
         let bored_of =
             |inset: f64| tee_volume(BIG - inset, REACH - inset, 0.006 + inset, off, 0.0, 2.0);
         for (what, body, want) in [
             ("tee", &tee, tee_of(0.0) - tee_of(t)),
-            ("bore", &bored.body, bored_of(0.0) - bored_of(t)),
+            ("bore", &bored, bored_of(0.0) - bored_of(t)),
         ] {
             let label = format!(
                 "{what}: seams at {run} and {branch}, {off} off, {t} thick, {}",
                 test_utils::fuzz::replay()
             );
+            if tol.eps() > 1e-7
+                && topo::shell(body, t, tol, geom_core::WorkAllowance::ONE)
+                    .is_err_and(|e| undecided(&e))
+            {
+                continue 'draw;
+            }
             shells(&label, body, t, &[], want, 1e-9 + 6e-3 * tol.eps() / want);
         }
+        shelled += 1;
     }
 }
 
