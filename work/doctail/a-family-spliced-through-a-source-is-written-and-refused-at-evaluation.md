@@ -15,3 +15,7 @@ Found by the unit `doors/lists-keep-their-entries` (DOORS).
 The edit door admits it on purpose: `Doc::spell` splices what is a family *through its sources* (`crates/editor-core/src/repetition.rs`). So either the evaluation reads a family through a source, or the door refuses it.
 
 **Closes when** the two agree, with a row for each of the two spellings.
+
+Met again by a REFS designer's run (2026-12-26), with a member left out:
+`assemble([…u less u[1]])`, `u` a source that reads a family, refuses
+`WrongOperand`, and a `union` of the same list builds.
