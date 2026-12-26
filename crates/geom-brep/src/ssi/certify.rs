@@ -4042,7 +4042,7 @@ impl core::fmt::Display for OneArcRefusal {
             Self::JoinsArms => {
                 "the carrier passes along a side of the wall between two points where the \
                  partner crosses it, farther apart than the tolerance: it joins two arcs of the \
-                 intersection, one that leaves the wall there and one that enters"
+                 intersection"
             }
             Self::Undecided(_) => {
                 "a box's boundary walk resolved no count: a solution tangent to it, where \

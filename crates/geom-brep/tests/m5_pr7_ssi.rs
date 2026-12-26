@@ -4847,7 +4847,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
 /// curvature rungs would step across each inflection at the domain's
 /// diagonal. The residual test keeps a step only where its predicted
 /// state lies on the locus, so the march halves there, and the fit reads
-/// the arc between the samples and stores it on 36, 122 and 471 control
+/// the arc between the samples and stores it on 36, 113 and 441 control
 /// points.
 #[test]
 fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
@@ -4861,8 +4861,8 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
     let points = match test_utils::eps_row(eps()).as_str() {
         "1e-6" => 34..38,
-        "1e-9" => 115..129,
-        "least" => 447..495,
+        "1e-9" => 107..119,
+        "least" => 419..463,
         _ => {
             vacuity::stood_down(
                 &at,
