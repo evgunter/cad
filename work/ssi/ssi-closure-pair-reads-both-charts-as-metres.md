@@ -2,12 +2,10 @@
 id: ssi-closure-pair-reads-both-charts-as-metres
 kind: issue
 title: ssi: the march's closure pair reads the ℝ⁴ state, both charts, where its margins claim the carrier in metres
-status: closed
+status: open
 opened: 2026-10-03
 priority: P3
 cost: E
-closed: 2026-12-26
-pr: 11476
 ---
 
 Found by the sweep of `ssi-step-rungs-mix-state-and-carrier-units`
@@ -49,9 +47,18 @@ velocity `tangent_speed` measures). On the ℝ³ lane the state is the
 point and the scales are 1, so both are the same numbers there. Pin a
 loop whose closure distance falls between `h/√2` and `h`.
 
-## Closed (PR 11476, 2026-12-26)
+## Tried and taken out (PR 11476, 2026-12-26)
 
-Both margins read the carrier, with the row
-`a_loop_closes_on_the_carriers_distance_to_its_seed`. The closure pop is
-deleted: a state near enough to the seed to be popped would itself have
-closed.
+Reading `back` on the carrier alone, as **Fix** says, is wrong. An open
+branch across a closed wall's seam ends at the point of space where it
+began, one lap on in the chart. The last sample before the seam is then
+within a step of the seed, the march reads `Closed` before it leaves the
+rectangle, and `Ends::march_from` refuses `CrossingUnmatched`. Of 32
+sections of closed tubes by planes, spheres and a sheet, the state's
+reading answers 32 and that one answered 4.
+
+- **A return needs the chart state to return as well as the carrier.**
+  Metres on the carrier cannot tell a closure from a lap.
+- `a_plane_across_a_closed_walls_seam_is_one_lap` and
+  `a_sheet_across_a_closed_walls_seam_is_one_lap` (`ssi/pair.rs`) hold it.
+- The angle between the carrier's tangents had no test of its own.

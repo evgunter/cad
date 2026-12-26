@@ -38,9 +38,20 @@ re-certified through it.
 
 ## Closed (PR 11476, 2026-12-26)
 
-Both chains ask the closing link where the carrier closes
-(`one_arc_r3` and `one_arc`, `closes`). Measured over geom-brep's SSI
-tests, slow set included: every closed ℝ³ chain and every chart image
-that closes holds it, so no carried loop is refused. An image that runs
-from side to side of its chart is not asked, nor is a loop that ends on a
-node.
+Limb 3 now asks the last box and the first for a shared point, but only
+under these conditions:
+
+- The carrier's two ends are not read apart (`closes`). That is closed to
+  rounding, not proved closed.
+- Neither end box is a node's.
+- In the chart, the image closes too. An image that runs from side to
+  side of its chart is not asked, and neither is one that the caller cuts
+  at a seam, whose chains are read one by one.
+
+Elsewhere `winds` still presumes the link:
+`winds-presumes-a-seam-link-that-limb-three-may-not-have-made`.
+
+As a function, `one_arc_r3` accepted half a circle's chain for the closed
+circle (`half_of_a_closed_circles_chain_is_refused`). No cover that limb 3
+lays is known to need the link: such a cover holds the whole carrier.
+Nor is a proof written that none does.
