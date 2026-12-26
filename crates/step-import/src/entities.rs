@@ -3675,6 +3675,52 @@ const ASSEMBLY_COPIES: Cap = Cap::new(
     1 << 16,
 );
 
+/// The copies that one file's assembly may make of its wireframe, each
+/// curve counted by its size ([`Copied::of`]).
+///
+/// A copy of a curve is moved and not checked against the rest, so what
+/// bounds the copies is the memory that they are handed back in. A unit
+/// of size is about 40 bytes, so 2²³ hold some 340 megabytes.
+// work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
+const WIREFRAME_COPIES: Cap = Cap::new(
+    &Counted {
+        name: "wireframe_copies",
+        unit: "points and records of a wireframe's curves that the file's assembly copies",
+    },
+    1 << 23,
+);
+
+/// The size of a curve that stores no points, in points: its record and
+/// its instance's are some 310 bytes, and a point with its weight and its
+/// knot is 40.
+const CURVE_RECORD: usize = 8;
+
+/// What the copies of a file's items cost: each item's size, and the cap
+/// that they share.
+struct Copied {
+    sizes: Vec<usize>,
+    cap: Cap,
+}
+
+impl Copied {
+    /// A solid's size is one, and a curve's its points and its record.
+    fn of(shape: &Shape) -> Self {
+        match shape {
+            Shape::Solids(solids) => Self {
+                sizes: vec![1; solids.len()],
+                cap: ASSEMBLY_COPIES,
+            },
+            Shape::Wireframe(curves) => Self {
+                sizes: curves
+                    .iter()
+                    .map(|c| c.stored_points().saturating_add(CURVE_RECORD))
+                    .collect(),
+                cap: WIREFRAME_COPIES,
+            },
+        }
+    }
+}
+
 /// The placements that the walks from one file's parts may compose.
 ///
 /// A copy composes one placement for each level above it, so few copies
