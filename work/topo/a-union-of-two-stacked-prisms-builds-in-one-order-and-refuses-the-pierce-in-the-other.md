@@ -2,12 +2,12 @@
 id: a-union-of-two-stacked-prisms-builds-in-one-order-and-refuses-the-pierce-in-the-other
 kind: issue
 title: a union of two prisms touching along a shallow edge refuses its own record of the touch, in both operand orders
-status: open
+status: parked
 opened: 2026-12-24
 priority: P2
 cost: M
-design: true
-refs: [a-short-near-collinear-overlap-is-recorded-as-a-crossing-not-an-overlap, the-line-pair-chain-goes-once-one-record-pairs-read-the-plane-instance, the-census-reads-one-plane-records-pairs-through-the-plane-instance]
+refs: [a-short-near-collinear-overlap-is-recorded-as-a-crossing-not-an-overlap, the-line-pair-chain-goes-once-one-record-pairs-read-the-plane-instance]
+blocked_on: [the-census-reads-one-plane-records-pairs-through-the-plane-instance]
 ---
 
 **The two solids.** `a` is the block `[-1, 1] × [-1, 0] × [0, 1]`. `b` is a
@@ -136,3 +136,11 @@ without.
 
 **Done** when both orders of the union build at 1e-6, 1e-9 and 1e-12 with the
 volumes 2 and 0.25, by whichever road the design row takes.
+
+## Waits on the plane instance (2026-12-26)
+
+The chain is not mended in the meantime. CPAIR has dispatched the plane
+instance, and its census unit replaces this chain and reads such a pair as the
+run that it is, which is how C5 already reads one across two records. The trial
+above would reverse three pinned rows for a reader that is about to go. If
+that unit stalls, open this row and land the trial.
