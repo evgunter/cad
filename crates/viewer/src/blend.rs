@@ -838,11 +838,6 @@ impl BlendTool {
     /// (`work/chrome/blend-reconcile-says-the-commit-door-admits-only-single-body-targets.md`).
     /// Closing the gap would need the pick index, which the survival
     /// step runs before this frame's is built.
-    ///
-    /// The id-reuse hazard it does not cover is the one
-    /// [`crate::seats`] states for every tool holding a
-    /// `RecipeNodeId` across a history rewind (issue #1384) — not
-    /// restated here, and no narrower for holding a set.
     pub fn reconcile(
         &mut self,
         doc: &Doc<ProfileProgram>,
