@@ -2,11 +2,10 @@
 id: a-rank-change-leaves-readers-unsaveable
 kind: issue
 title: A door that changes a family's rank or a side index's definition admits a document the load door refuses
-status: parked
+status: open
 opened: 2026-11-10
 priority: P1
 cost: H
-blocked_on: [a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved]
 ---
 
 Found by the review of PR 6555 (probes P1, P3, P5; the reviewer's `zz_review_probe.rs`).

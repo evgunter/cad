@@ -2,10 +2,11 @@
 id: a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved
 kind: issue
 title: A left-out member's key silently names a row after its family is deleted and redefined with another nesting
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: H
+closed: 2026-12-26
 branch: reads/keys-by-index
 ---
 
@@ -49,3 +50,23 @@ Where the family reads both indices, step 1 is refused (`TwoBinders`).
 **Decided** (Ev, PR 11430, 2026-12-26). A key stores each count with the
 index that it counts; DESIGN `[repetition.keys]`. **Review tier: single,
 full**, since a key that resolves to the wrong member says nothing.
+
+## Closed
+
+A key holds each count with the id of the index that it is a count of
+(`KeyCount`, `crates/editor-core/src/operand.rs`), at every body seat, in
+a list's left-out keys and rows, and in the read of a selection and of a
+source. The door that writes a read fills the ids in from the family as
+it then stands, and refuses where the family is gone. `Doc::key_fits` is
+the one rule of which key names a member or a row, and a read whose key
+does not fit is refused at evaluation as `MemberKeyUnfit`, in words of
+its own.
+
+`check_left_out` compares no ranks any more. It stays for the two input
+rules that it asks again (a key longer than its family's, and two keys
+that become one), which
+`a-rank-change-leaves-readers-unsaveable` retires.
+
+Pinned in
+`crates/editor-core/tests/a_key_says_what_its_counts_are_of.rs`: the two
+recipes, and random edits that write no key.
