@@ -8,14 +8,14 @@
 //! part's, by the at-rest check: an overlap between its copies as a
 //! carried interference finding, and a pair it could not look at as a
 //! carried could-not-look finding, neither ever a refusal (D10). The
-//! census's re-finding inside the copy is not a second finding where it
-//! names the pair it is about.
+//! census's re-finding inside the copy names the pair it is about, so it
+//! is not a second finding.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{in_world, insert, insert_pinned, len, on_frame, pin, square};
-use editor_core::test_support::evaluate;
+use editor_core::test_support::{axes_at, evaluate};
 use editor_core::{
     AtRestEvidence, CancelToken, CarriedAtRestFinding, CarriedInterference, CheckEvidence,
     EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId,
@@ -31,6 +31,18 @@ fn block(
     h: f64,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
+    let up = Frame::translation([0.0, 0.0, z]);
+    block_on(doc, (cx, cy), h, height, &up)
+}
+
+/// [`block`], its copy standing in the world on `frame`.
+fn block_on(
+    doc: ProfileDoc,
+    (cx, cy): (f64, f64),
+    h: f64,
+    height: f64,
+    frame: &Frame,
+) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = on_frame(
         doc,
         [0.0, 0.0, 0.0],
@@ -43,9 +55,10 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
-    in_world(doc, body, &Frame::translation([0.0, 0.0, z]))
+    in_world(doc, body, frame)
 }
 
 /// A part of two copies: a unit block, and a smaller block whose −x
@@ -74,6 +87,22 @@ fn in_band_gap() -> f64 {
 /// cannot look at, which the part's own check reports.
 pub(crate) fn in_band(label: &str) -> ProfileDoc {
     two_blocks(label, 0.5 + in_band_gap())
+}
+
+/// The two copies are a unit block and a cube turned so that it stands on
+/// a corner, that corner `lift` over the middle of the block's top: only
+/// the corner and the edges and faces that leave it come near the top, and
+/// each of the three faces crosses its plane well clear of parallel.
+fn on_a_corner(label: &str, lift: f64) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived(label, Tol::witness());
+    let (doc, _) = block(doc, (0.0, 0.0, 0.0), 0.5, 1.0);
+    let third = |x: f64, y: f64, z: f64| [x / 3.0, y / 3.0, z / 3.0];
+    let stood = axes_at(
+        [0.0, 0.0, 1.0 + lift],
+        third(2.0, 1.0, 2.0),
+        third(-2.0, 2.0, 1.0),
+    );
+    block_on(doc, (0.1, 0.1), 0.1, 0.2, &stood).0
 }
 
 fn run(doc: &ProfileDoc, opts: &EvalOptions) -> Evaluation<f64> {
@@ -295,8 +324,50 @@ fn what_a_part_could_not_look_at_is_reported_as_the_parts() {
     );
     let line = findings[0].to_string();
     assert!(
-        line.contains("reports what its own census could not look at"),
+        line.contains("reports what its own census of ") && line.contains(" could not look at: "),
         "the sentence sends the author to the part: {line}"
+    );
+}
+
+/// **An escalation the part reported is not the host's too.** The part's
+/// cube stands on a corner inside the sliver band of the block's top, so
+/// what its census leaves undecided is a decision that escalated, of a
+/// cell against a cell, and no face pair it could not read. Each names the
+/// two cells, so the host's census finding them again inside the
+/// instance's copy discards them, and the host reports the part's alone.
+///
+/// *Breaks if* an escalation cannot be placed inside the copy: the host
+/// then reports each again as its own ([`AtRestEvidence::NoLane`]).
+#[test]
+fn an_escalation_in_a_part_is_reported_once_as_the_parts() {
+    let part = on_a_corner("seam-corner-part", in_band_gap());
+    let own = gate(&part, &EvalOptions::default())
+        .expect("the part's own check runs")
+        .could_not_look;
+    let escalated = own
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                AtRestEvidence::NoLane(topo::ValidationError::CensusEscalated { a, b, .. })
+                    if a != b
+            )
+        })
+        .count();
+    assert!(escalated > 0, "the premise: an escalation: {own:?}");
+    let (doc, _, opts) = instantiating("seam-corner", &part, 1);
+    let outer = gate(&doc, &opts).expect("nothing refuses");
+    assert_eq!(
+        outer
+            .could_not_look
+            .iter()
+            .map(|e| match e {
+                AtRestEvidence::Carried(row) => Some(&row.finding),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        own.iter().map(Some).collect::<Vec<_>>(),
+        "the part's own findings, once each, and none of the host's"
     );
 }
 
@@ -359,9 +430,7 @@ fn an_in_band_pair_two_documents_down_is_reported_once_as_the_parts() {
 /// **A part in the world and in a space of its own reports its overlap
 /// once.** One instance is pinned to the world and another placed into
 /// a `new_space()`; the part's overlap inside its copies is one finding
-/// of one part row, by the world instance's route. (The census reads
-/// the world's copies alone until D′3 gathers a space's; either way the
-/// row is one.)
+/// of one part row, by the world instance's route.
 ///
 /// *Breaks if* the world's and a space's carried rows are not read as
 /// one list.

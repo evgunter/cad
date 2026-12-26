@@ -2,8 +2,9 @@
 id: a-pieces-midpoint-can-fall-inside-a-touchs-arc
 kind: issue
 title: The overlap witness reads a boundary piece's midpoint by its tangents where it falls inside a touch's arc
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 ---
@@ -38,3 +39,11 @@ closer than the band can order then refuse, where today they read.
 **Done when** a row stands another cut inside twice a touch's arc and
 `edge_witness` answers as it does with the cut far away, for a kiss and
 for two faces on one side.
+
+**Closed.** Confirmed by a run: `overlap` gave `Ok(true)` for a kiss. The
+other cut is the end of a window that the boundary pass left unread, and not
+a vertex, since a vertex so near takes the touch's own cut away. The rule has
+one home, `crates/topo/src/touch_arc.rs`, which the census and
+`piece_witness` both call. Two faces on one side already read as sharing, and
+still do. The row that holds it is
+`a_touch_beside_an_unread_windows_end_is_no_witness`.

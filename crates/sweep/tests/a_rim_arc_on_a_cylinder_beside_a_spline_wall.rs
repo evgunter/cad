@@ -58,10 +58,7 @@ fn cylinder() -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()
@@ -183,7 +180,7 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
 fn the_tubes_walls_stand_past_the_cylinders_face() {
     let (a, b) = (cylinder(), tube(Point3::new(1.5, 0.0, 3.0)));
     let kind = |body: &topo::Body<f64>, face| body.face_surface(face).unwrap().kind();
-    let pairs: Vec<String> = topo::test_support::no_event_section_report(&a, &b, tol())
+    let pairs: Vec<String> = topo::test_support::no_event_section_report(&a, &b, &[], tol())
         .expect("the section pass reads every pair")
         .into_iter()
         .filter(|(fa, fb, _)| {

@@ -48,9 +48,14 @@ fn spacing(kind: &str, n: usize) -> Vec<f64> {
 /// Lofts at `z` and v-degree `deg`: the walls skin, and every seam
 /// mints its pcurve.
 fn lofts(what: &str, z: &[f64], deg: usize) -> sweep::Lofted<f64> {
-    loft_body::<f64>(&sections(z.len()), &stacked(z, 1.0), deg, Tol::witness()).unwrap_or_else(
-        |e| panic!("{what}: the arc loft at z = {z:?}, degree {deg} refuses: {e:?}"),
+    loft_body::<f64>(
+        &sections(z.len()),
+        &stacked(z, 1.0),
+        &sweep::LoftMatch::InOrder,
+        deg,
+        Tol::witness(),
     )
+    .unwrap_or_else(|e| panic!("{what}: the arc loft at z = {z:?}, degree {deg} refuses: {e:?}"))
 }
 
 /// The spacings the defect was found at — two that refused, one that
@@ -114,6 +119,7 @@ fn stacked_arc_sections_refuse_at_the_carriers_door_at_interval() {
         match sweep::test_support::loft_body_construction::<Interval>(
             &lift_sections::<Interval>(&sections(n)),
             &places,
+            &sweep::LoftMatch::InOrder,
             deg,
             Tol::witness(),
         ) {

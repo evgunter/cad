@@ -488,10 +488,12 @@ fn face_walk<T: CertifiedBounds>(
 /// The pieces the boundary pass's walk of the domain box may read:
 /// eight faces of the whole product, each read from its full extent. A
 /// cap: spent, it refuses ([`super::PairBoundaryCause::Budget`]).
+// work-bound: cap — the whole pass refuses as `PairBoundaryCause::Budget`
 pub(crate) const PAIR_BOUNDARY_PIECES: Budget = Budget::new(1 << 18);
 
 /// The deepest that walk cuts one face piece. A cap: spent, it refuses
 /// ([`super::PairBoundaryCause::Unresolved`]).
+// work-bound: cap — the whole pass refuses as `PairBoundaryCause::Unresolved`
 const PAIR_BOUNDARY_DEPTH: Cap = Cap::new(
     &Counted {
         name: "pair_boundary_depth",
@@ -539,14 +541,15 @@ pub(crate) fn face_roots_outside<T: CertifiedBounds>(
 /// The most cuts [`covered`] takes of a face piece that the boundary
 /// pass's walk may drop.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a piece that spends it is read, so a solution that the cover's boxes
+/// A piece that spends it is read, so a solution that the cover's boxes
 /// hold together is listed as a crossing of its own.
+// work-bound: construction — the piece is read, and a solution on it is listed as a crossing of its own
 const SKIP_CUTS: usize = 256;
 
 /// The most cuts [`covered`] takes of a cell of the accounting
 /// (`super::exhaust`). A cap: a cell that spends it is halved, or refuses
 /// at the floor, and no branch turns on it.
+// work-bound: cap — the cell is halved, or at the floor the section refuses as `SsiError::ExhaustivenessInconclusive`
 pub(crate) const ACCOUNT_CUTS: Cap = Cap::new(
     &Counted {
         name: "account_cuts",
@@ -711,6 +714,7 @@ pub(crate) fn dominant<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, e: [f64; 4])
 }
 
 /// The four axes of the state.
+// work-bound: unspendable — no loop: the names of the four axes
 pub(crate) const ALL_AXES: [usize; 4] = [0, 1, 2, 3];
 
 /// The axis of `axes` (non-empty) with the largest weight `w`, the
@@ -907,19 +911,21 @@ fn margin_of<T: CertifiedBounds>(
 }
 
 /// The pieces a row's span is first cut into ([`row_crossing`]).
+// work-bound: unspendable — every piece is read, and where the halving starts from turns on how many
 const ROW_PIECES: usize = 8;
 
 /// How many times [`row_crossing`] may halve a piece before it stops. A
 /// cap: a row that spends it is [`RowCrossing::Unread`], which refuses.
+// work-bound: cap — the row is `RowCrossing::Unread`, and the certificate at rest escalates
 const ROW_DEPTH: u32 = 10;
 
 /// How many times [`row_cover`] may halve a piece of the pair lane's cover
 /// before it stops.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a width that spends it gives way to the next narrower one, whose boxes
+/// A width that spends it gives way to the next narrower one, whose boxes
 /// the boundary pass then drops its pieces by. Spent at the narrowest, it
 /// refuses.
+// work-bound: construction — the next narrower width gives the cover; spent at the narrowest, it refuses
 pub(crate) const COVER_ROW_DEPTH: u32 = 10;
 
 /// The share of a chart's domain a row's box is widened by across the row
@@ -1037,8 +1043,28 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
     span: (f64, f64),
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<RowCrossing, RowUnreadable> {
-    row_cover(walls, span, [0.0; 4], ROW_DEPTH, Unsigned::ReadOn, read)
-        .map(|(crossing, _)| crossing)
+    let none = |_| false;
+    row_cover(
+        walls,
+        span,
+        [0.0; 4],
+        ROW_DEPTH,
+        Unsigned::ReadOn,
+        read,
+        none,
+    )
+    .map(|(crossing, _)| crossing)
+}
+
+/// What one piece of a row's cover read ([`row_cover`]).
+#[derive(Clone, Copy, PartialEq)]
+enum PieceRead {
+    /// A zero-free crossing margin, and whether it is positive.
+    Signed(bool),
+    /// No sign, and the caller's own reading of the piece holds.
+    Apart,
+    /// Neither, at depth.
+    Unread,
 }
 
 /// What [`row_cover`] does at a piece that reads no sign at its depth.
@@ -1063,6 +1089,11 @@ pub(crate) enum Unsigned {
 /// zero-free margin across `e` makes the solutions in it a graph over
 /// `e`, one at most in each slice square to `e`.
 ///
+/// `apart` is the caller's own reading of a piece the margin reads no
+/// sign of, given the Jacobian over its box ([`super::apart`]): where it
+/// holds the piece is read, and a change of sign across such a piece is no
+/// turn. [`row_crossing`] has none.
+///
 /// `unsigned` says what a piece that reads no sign at `deepest` halvings
 /// does to the rest.
 pub(crate) fn row_cover<T: CertifiedBounds>(
@@ -1072,6 +1103,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     deepest: u32,
     unsigned: Unsigned,
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
+    apart: impl Fn([[Interval; 4]; 3]) -> bool,
 ) -> Result<(RowCrossing, Vec<Box4>), RowUnreadable> {
     let ca = super::ChartedNurbs::mint(a).map_err(|e| unreadable(0, e))?;
     let cb = super::ChartedNurbs::mint(b).map_err(|e| unreadable(1, e))?;
@@ -1081,13 +1113,20 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     #[allow(clippy::cast_precision_loss)]
     let roots: Vec<(f64, f64, u32)> = (0..ROW_PIECES)
         .map(|k| {
-            let at = |k: usize| t0 + (t1 - t0) * (k as f64 / ROW_PIECES as f64);
+            let at = |k: usize| {
+                if k == ROW_PIECES {
+                    // The sum below can round short of the end, and the
+                    // pieces cover the row to it.
+                    t1
+                } else {
+                    t0 + (t1 - t0) * (k as f64 / ROW_PIECES as f64)
+                }
+            };
             (at(k), at(k + 1), 0)
         })
         .collect();
-    // Each read piece: its start, its box, and its margin's sign where it
-    // is zero-free (`None` for a piece read at depth with no sign).
-    let mut pieces: Vec<(f64, Box4, Option<bool>)> = Vec::new();
+    // Each read piece: its start, its box, and what it read.
+    let mut pieces: Vec<(f64, Box4, PieceRead)> = Vec::new();
     let mut least = f64::INFINITY;
     let mut reads = Budget::implied_by_depth(ROW_PIECES, deepest);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
@@ -1107,8 +1146,9 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
                 (l, h)
             }
         }));
+        let jacobian = pair.jacobian_closed(x);
         let margin = scaled_unit(chord, pair.speeds)
-            .map(|e| margin_of(&pair, pair.jacobian_closed(x), e))
+            .map(|e| margin_of(&pair, jacobian, e))
             .and_then(|i| {
                 let m = super::enclose::tube_margin(i)?.clear()?;
                 Some((m, certified_lo(i) > 0.0))
@@ -1116,7 +1156,11 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
         match margin {
             Some((m, positive)) => {
                 least = least.min(m);
-                pieces.push((lo, x, Some(positive)));
+                pieces.push((lo, x, PieceRead::Signed(positive)));
+                Step::Settled
+            }
+            None if apart(jacobian) => {
+                pieces.push((lo, x, PieceRead::Apart));
                 Step::Settled
             }
             None if depth < deepest => {
@@ -1125,7 +1169,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
             }
             None if unsigned == Unsigned::GiveUp => Step::Stop(()),
             None => {
-                pieces.push((lo, x, None));
+                pieces.push((lo, x, PieceRead::Unread));
                 Step::Settled
             }
         }
@@ -1137,18 +1181,20 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     }
     pieces.sort_by(|p, q| p.0.total_cmp(&q.0));
     let signed: Vec<usize> = (0..pieces.len())
-        .filter(|&k| pieces[k].2.is_some())
+        .filter(|&k| matches!(pieces[k].2, PieceRead::Signed(_)))
         .collect();
     let turns = signed.windows(2).any(|w| {
         let (i, j) = (w[0], w[1]);
+        let between = &pieces[i + 1..j];
         pieces[i].2 != pieces[j].2
+            && (between.is_empty() || between.iter().any(|p| p.2 == PieceRead::Unread))
             && pair.first_order_continuous_in(
                 pieces[i..=j].iter().fold(pieces[i].1, |h, p| h.hull(p.1)),
             )
     });
     let crossing = if turns {
         RowCrossing::Turns
-    } else if pieces.iter().any(|p| p.2.is_none()) {
+    } else if pieces.iter().any(|p| p.2 == PieceRead::Unread) {
         RowCrossing::Unread
     } else {
         RowCrossing::Clear(least)

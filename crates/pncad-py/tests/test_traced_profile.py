@@ -84,6 +84,37 @@ def footprint(passage="leave", nth=1):
 
 
 class TracedProfileTest(unittest.TestCase):
+    def test_a_chains_tangent_leaves_along_the_piece_before(self):
+        """`Chain.tangent` heads the leg after it on, to a point or a
+        crossing: the boss is as tall as the one drawn in one side."""
+        boxes = []
+        for up in (
+            lambda c: c.line_to(TraceTarget.on_trace(0, "leave")),
+            lambda c: c.line(0.1 * m).tangent().line_to(TraceTarget.on_trace(0, "leave")),
+            lambda c: c.line(0.1 * m)
+            .tangent()
+            .line_to((0 * m, 0 * m))
+            .tangent()
+            .line_to(TraceTarget.on_trace(0, "leave")),
+        ):
+            doc = Doc()
+            cyl = cylinder(doc)
+            frame, wall = frame_and_wall(doc, cyl)
+            chain = (
+                up(Chain.at(0 * m, -0.25 * m).toward(0.0, 1.0))
+                .along_trace("against")
+                .line_to(TraceTarget.at_x(1.0 * m))
+                .line_to((1.0 * m, -0.25 * m))
+                .line_to(Start)
+            )
+            sketch = doc.insert(Node.drawn_profile(frame, [(cyl, wall)], chain))
+            boss = doc.insert(Node.extrude(sketch, 0.5 * m))
+            ev = evaluate(doc)
+            ev.value(boss).body().validate()
+            boxes.append(max(ev.vertex_position(boss, v)[1].meters for v in ev.all_vertices(boss)))
+        for high in boxes[1:]:
+            self.assertAlmostEqual(high, boxes[0], delta=1e-12)
+
     def test_the_boss_runs_tangent_to_the_cylinders_wall(self):
         doc = Doc()
         cyl = cylinder(doc)

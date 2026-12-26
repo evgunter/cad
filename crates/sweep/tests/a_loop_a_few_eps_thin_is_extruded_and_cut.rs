@@ -98,10 +98,7 @@ fn a_loop_a_few_eps_thin_is_extruded_and_cut() {
             ("a square", square(gap)),
         ] {
             let what = format!("{what}, {by}ε");
-            let depth = Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            };
+            let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
             let valid = Profile::new(SketchPlane::xy(), vec![outline])
                 .validate(tol())
                 .unwrap_or_else(|e| panic!("{what}: no profile: {e}"));

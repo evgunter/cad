@@ -479,7 +479,9 @@ fn a_ring_whose_round_walls_cross_refuses_at_interval() {
     let volume = topo::mass_properties(&opened, tol, topo::test_support::pinned_resolution(tol))
         .expect("the wall is measured")
         .enclosure
-        .volume;
+        .enclosure()
+        .volume
+        .expect("a certified volume");
     let want = opened_ring(1.0);
     assert!(
         volume.lo() - 1e-12 <= want && want <= volume.hi() + 1e-12,

@@ -53,9 +53,8 @@ chart's map into sketch coordinates (`eval/wire/trace.rs`'s
   `c` the carrier's centre, `winding` from the edge's sense against the
   face's outward normal;
 - at a joint U1 reads **tangent**: `.tangent()` then the continuation
-  the lattice admits after it (today `continue_to(p)` and
-  `tangent_arc_to(p)`; after PR 7251's build, `line_to(p)` and
-  `arc_to(End { p })`), the close at `Start` likewise.
+  the lattice admits after it (`line_to(p)` or `arc_to(End { p })`),
+  the close at `Start` likewise.
 
 **Tests a bug could break:**
 
@@ -168,10 +167,9 @@ chart's map into sketch coordinates (`eval/wire/trace.rs`'s
 `names/README.md` (BORDERS, REFS); `coincide/stated.rs` (COINCIDE);
 `viewer/src/*` (CHROME, VSEAM); `pncad-py` (PYDOOR). Coupled, so owed
 an announcement while live: **SELFREF**, which adds document reads to
-the same resolve hop (`resolve_with`, `Traces`); **PROFILE**, whose
-PR 7251 build deletes `Step::ContinueTo` and `Step::TangentArcTo`,
-which this lowering writes (whichever lands second re-spells the other's
-sites; the lowering adds about four); **REFS** and **DOCTAIL** for the
+the same resolve hop (`resolve_with`, `Traces`); **PROFILE**
+(its PR 7251 build is done: at a smooth joint this lowering writes
+`Step::Tangent`, then `Step::LineTo` or `Step::ArcTo(End)`); **REFS** and **DOCTAIL** for the
 locator variant; the away channel for the persist schema.
 
 ## Rows it closes or changes
@@ -196,3 +194,17 @@ every lane including `Sym<Interval>` over a box of width. The plan's
 questions 1–3 are still open on it, hence `design: true`. The joint
 read reaches a filleted body at every lane, `Sym<Interval>` over a box of
 width among them.
+
+## 2026-12-26: what moved under this spec
+
+Where this section and the body above differ, this section holds.
+
+- **The elbow builds on both headings and unites with its pipe**: the
+  LATHE and HELDRECORDS rows cited above are closed. The elbow row
+  asserts both headings of the axis, and the union.
+- **An ellipse edge lowers.** The profile has `ellipse` and
+  `ellipse_to`, so an ellipse is no refusal; a spline or a spiric is.
+- **First checks 1 and 2** are measured on `faceloop/probe-rim-and-lanes`,
+  on today's naming rule (`names/README.md` N1, N4, N5: a shortened edge
+  keeps its name, a divided one refuses).
+- **The plan's questions 1 to 3** are with two designers.

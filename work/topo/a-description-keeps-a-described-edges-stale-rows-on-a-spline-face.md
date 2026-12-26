@@ -4,7 +4,7 @@ kind: issue
 title: set_edge_curve and kev_describing keep a certified edge's rows on a spline-chart face across a description that moves its carrier or interval
 status: open
 opened: 2026-11-23
-priority: P3
+priority: P0
 cost: E
 ---
 
@@ -62,3 +62,14 @@ kept edge bounds and derive those faces whole again
 `crate::pcurves::complete_faces`). The general door, `kev_describing` /
 `set_edge_curve` keeping or writing a described edge's stale face rows,
 stays this row's.
+
+## A witness on normal geometry (2026-12-25)
+
+A loft of square sections, half-width 1, 1.4, 1 at z = 0, 1, 2, degree 2, and
+a block x in [1, 3], y in [0, 0.9], z in [0.9, 3]. Their common part refuses
+`ResultInvalid` at eps 1e-6, 1e-9 and 1e-12 on main (`98505a87c`): two findings
+on one half-edge of the loft's wall, `RowInterval` and
+`Certify { ResidualExceeded { MapResidual, sample 0 } }`. The kept piece of the
+loft's top rim is described again as a chord over (0, 0.9), and the wall's row
+stays over (1.0, 1.9). Hence P0. The poses are in
+[the rim's row](../sectarms/a-block-whose-face-holds-part-of-a-lofts-end-rim-refuses.md).

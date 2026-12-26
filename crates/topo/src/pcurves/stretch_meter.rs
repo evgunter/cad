@@ -127,6 +127,45 @@ fn the_stretch_arm_carries_a_uniform_scale() {
     );
 }
 
+/// **A box says no gap for good where a member closes.** The column
+/// `u = 1` runs `w` metres along `v`, and the predecessor's exit on it is
+/// half the band's zero over in `v`.
+#[test]
+fn a_joint_whose_members_part_is_undecided_over_their_box() {
+    use super::{ChartPeriods, PinMiss, decide_plain_joint};
+    use geom_core::{Decide, Interval, Point2};
+
+    fn joint<T: Decide>(w: T) -> &'static str {
+        let k = || {
+            geom_core::spline::Knots::from(KnotVector::unit_segment(core::num::NonZeroUsize::MIN))
+                .fixture_at(T::from_f64)
+        };
+        let (z, o) = (T::zero(), T::one());
+        let control = [(z, z), (z, o), (o, z), (o, w)].map(|(x, y)| Point3::new(x, z, y));
+        let surface = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(k(), k(), control.to_vec(), vec![o; 4]).unwrap(),
+        ));
+        let image = geom_brep::Pcurve::iso_line_for_tests([1.0, 0.0], [-1.0, 0.0]).unwrap();
+        match decide_plain_joint(
+            DescribedChart::of(&surface),
+            &image,
+            z,
+            Point2::new(o, T::from_f64(0.5e-9)),
+            Point3::new(o, z, z),
+            ChartPeriods::of(&surface, band()),
+            band(),
+        ) {
+            Ok(_) => "closes",
+            Err(PinMiss::Discontinuity) => "a gap",
+            Err(PinMiss::Escalated(cause, _)) if !cause.terminal_sliver => "undecided",
+            Err(_) => "another refusal",
+        }
+    }
+    assert_eq!(joint(1.0), "closes");
+    assert_eq!(joint(100.0), "a gap");
+    assert_eq!(joint(Interval::from_bounds(1.0, 100.0)), "undecided");
+}
+
 /// **The plane arm is 1 by construction, not by default**, and
 /// stays bit-identical: a plane chart's u and v ARE metres.
 #[test]
@@ -309,7 +348,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
     let read = |out: Result<JointElement, super::PinMiss>| match out {
         Ok(element) => format!("{element:?}"),
         Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-        Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+        Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
         Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
         Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
         Err(super::PinMiss::FitGap) => "FitGap".into(),
@@ -331,7 +370,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     for d in [2.0, 5.0, 10.0, 100.0, 1000.0].map(|m| m * band().escalate()) {
         let vertex = Point3::new(d * alpha.sin(), 0.0, d * alpha.cos());
@@ -454,7 +493,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
     let (zero, esc) = (band().zero(), band().escalate());
@@ -480,7 +519,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             }
             Ok(other) => format!("{other:?}"),
             Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-            Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+            Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
             Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
             Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
             Err(super::PinMiss::FitGap) => "FitGap".into(),

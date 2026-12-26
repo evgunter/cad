@@ -1,0 +1,34 @@
+---
+id: a-ridge-in-band-over-a-notchs-corner-refuses-as-a-kernel-fault
+kind: issue
+title: a bar whose ridge runs in band over a notch in a face refuses as a kernel fault (two crossing germs along one direction, or an odd number of crossing records)
+status: open
+opened: 2026-12-25
+priority: P2
+---
+
+
+Found by the second review of PR 10816, and not of its making. A triangular bar
+whose ridge starts within half a zero band or so of a plate's top, over a notch
+cut into the plate's side, refuses every operation as
+`BooleanError::ClassificationInvariant`, which is the kind for a kernel fault,
+on input that is only near the band.
+
+| what it says | poses |
+|---|---|
+| two crossing germs of a vertex pair lie along one direction in one sector entry | 48, 162, 870, 935 |
+| odd number of surviving crossing records at a vertex pair | 170 |
+
+The poses are of the review's third family at ε 1e-9: branch
+`splice/review2-10816-confirm-rows`,
+`analysis/splice/joined-run-battery/review2/rv3_bars.rs`, `RV_FAM=3 RV_SEED=5`,
+`RV_ONLY` the pose. Over that family's 1,000 poses main refuses 11 operations
+so: `B ∖ A` at all five, and the other three at 48 and 935. The other three
+operations at 162, 170 and 870 it refused earlier, as `CurvedPierceUnsupported`,
+and with PR 10816, which takes that refusal away, they reach the same fault: 20
+in all. The count is the same with no joined run read against the boundary, so
+the split does not make them.
+
+What is owed is the fault's own cause, or a refusal in band. It may share one
+with
+`a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant`.

@@ -23,7 +23,7 @@ junction's row carries the rim's identity margin but not the circle.
 
 `given_verdicts` then records a `JunctionCert { rim: None }`, and every
 sector reader's junction arm (`sectors::junction_lump`,
-`sectors::junction_bound_side`, through `GluedPairs::junction_at`)
+`sectors::junction_bound_side`, through `GluedPairs::junction`)
 cannot place its site on a rim it does not hold. It refuses
 `CurvedBooleanUnsupported` on the sector's face ("unplaced"). So an
 n-ary union whose members meet on a rim junction refuses at the first

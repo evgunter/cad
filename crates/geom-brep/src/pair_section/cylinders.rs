@@ -32,7 +32,7 @@ use crate::intersect::{
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
 use geom_core::k_stats::{Pick, decide_across_reported};
-use geom_core::scalar_map::resting_on;
+use geom_core::scalar_map::{MapScalar as _, resting_on};
 
 geom_core::decisions! {
     /// **The questions the cylinder pair's pose decides**, each on one
@@ -790,11 +790,11 @@ fn bisector_nodes<T: Decide>(
             point,
             normal: n_hat,
             lines: [u1, if i == 0 { u2 } else { -u2 }],
-            above: if i == 0 {
+            above: Some(if i == 0 {
                 PairSide::First
             } else {
                 PairSide::Second
-            },
+            }),
         });
     }
     let end = |i: usize, line, sense| index[i].map(|node| NodeEnd { node, line, sense });
@@ -1037,7 +1037,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                     let ruled = pose.ruled().unwrap_or_else(|| {
                         unreachable!("a crossing stance's pose reads its ruled side")
                     });
-                    let swept = ruling::sweep(&ruled, pose.region, band)?;
+                    let swept = ruling::sweep(&ruled.projected(), pose.region.projected(), band)?;
                     debug_assert_eq!(
                         swept.loops,
                         if nest.map(|n| n.sign) == Some(Sign::Positive) {
@@ -1059,7 +1059,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                         .into_iter()
                         .map(|c| SectionComponent {
                             cut_ends: c.cut_ends(),
-                            ..component(
+                            ..SectionComponent::witnessed(
                                 match c.cut_ends() {
                                     Some(_) => cut,
                                     None => ComponentShape::Loop,

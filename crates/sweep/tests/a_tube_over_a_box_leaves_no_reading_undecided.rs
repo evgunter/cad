@@ -222,10 +222,7 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         let profile = Profile::new(SketchPlane::from_frame(turn), vec![rim])
             .validate(tol)
             .expect("the disc validates");
-        let along = Extrusion::Distance {
-            depth: c(2.0),
-            side: ExtrudeSide::Along,
-        };
+        let along = Extrusion::straight(c(2.0), ExtrudeSide::Along);
         let pin = extrude(&profile, along, tol).expect("the pin builds").body;
         let pin = topo::take::<Boxed>(&Arc::new(pin), tol).expect("the pin finishes");
         // The pin's axis runs `(0, −sin, cos)`; the cube's edge along z

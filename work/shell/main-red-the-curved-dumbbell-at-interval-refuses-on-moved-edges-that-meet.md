@@ -2,9 +2,10 @@
 id: main-red-the-curved-dumbbell-at-interval-refuses-on-moved-edges-that-meet
 kind: issue
 title: Main red at ε 1e-6: the curved dumbbell at Interval refuses MovedEdgesMeet, where its row expects the caps' boundaries to cross themselves
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
+closed: 2026-12-24
 ---
 
 `sweep::all shell_cavity_embedded::the_curved_dumbbell_waits_on_the_offset_door_at_interval`
@@ -22,3 +23,9 @@ what the row owes is its arm for 1e-6.
 
 **Done** when the row is green on main at 1e-6, 1e-9 and the least ε, with the
 cause named. (Filed by the LOFTMATCH orchestrator)
+
+## Closed
+
+The cause is PR 10381, as supposed: the offset door reads whether two moved
+edges meet anywhere but at a corner they share, and refuses `MovedEdgesMeet`
+before it builds the caps that cross themselves. The row expects that at 1e-6.

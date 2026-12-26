@@ -87,3 +87,8 @@ dispatched.
   gets the fitted surface with its bound stated. Whether an export may leave
   threads out is part of `a-thread-may-be-written-without-its-geometry`,
   which is open.
+- 2026-12-26 — **Sitting picked up; track `active`.** Two P1 rows, both started at once:
+  - `spiric-step-spline-bound-is-second-order`, on `export/spiric-fourth-order`. Tier: **single, full** — one certified bound with one caller, which takes more than reading to believe. The item's old note that this is an `[ev]` question "only if the export is ever wanted at the kernel's own ε" is settled: the design page promises it and marks it *Not yet*.
+  - `a-document-cannot-hold-an-imported-body` is a design fork, and is with two designers. The draw is on `analysis/design-fork/imported-body-in-a-document`.
+
+  Beside them, `export/easy-stl` and `export/easy-step` carry seven small P3 and P4 rows. Tier: **my own read**, or a single style review where a change proves more than mechanical. `stl-writes-a-solid-for-a-mesh-with-no-triangles` is decided as a typed refusal ([loud-failure]); the alternative was to document that an empty mesh writes an empty file.

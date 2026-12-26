@@ -125,6 +125,7 @@ fn probe_sampled_bounds_hold_on_the_acceptance_walls() {
             SketchPlane::xy(),
             SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         ],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -154,6 +155,7 @@ fn probe_sampled_bounds_hold_on_the_acceptance_walls() {
             SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
             SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
         ],
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

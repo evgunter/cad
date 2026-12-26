@@ -16,8 +16,8 @@
 //! door names no method: [`read`] asks each method behind it in turn and
 //! intersects what each returns.
 //!
-//! A bound over a stretch is asked of the first method alone before that
-//! ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
+//! A bound over a stretch is read on its interval and by the first method
+//! alone ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
 //!
 //! It is open only for a node whose expression reaches a parameter of
 //! real width in the leaf (`opens`, the one place the condition is
@@ -222,6 +222,24 @@ enum Domain {
     Checked,
 }
 
+/// **What a value brings to the door's reads**: its enclosure where it is
+/// valid, and the rule its expression is then read under; an invalid one
+/// encloses nothing, and its expression answers alone, where every
+/// operation is shown inside its domain ([`Domain`]).
+fn asked_of(value: Interval) -> (Option<Interval>, Domain) {
+    if value.is_certified() {
+        (Some(value), Domain::Held)
+    } else {
+        (None, Domain::Checked)
+    }
+}
+
+/// A method's enclosure `e` met with what is held already ([`meet`]): `e`
+/// itself where nothing is ([`asked_of`]), `None` where the two miss.
+fn met(at: Option<Interval>, e: Interval) -> Option<Interval> {
+    at.map_or(Some(e), |v| meet(v, e))
+}
+
 /// **The read door**: the sign of the margin `node`, whose value reads
 /// `value` over the box and no definite sign, read on the intersection
 /// of `value` (where it is valid) and each method's enclosure.
@@ -242,53 +260,61 @@ pub(super) fn read(
     })
 }
 
-/// **The door's first method alone** ([`first_order`]): the sign of
-/// `node` where the meet of `value` and its first-order enclosure settles
-/// one ([`Asks::HullBound`](super::Asks::HullBound)). `None` where it does
-/// not, and [`read`] is then asked as for any margin; the leaf's memo
-/// keeps the enclosure, so nothing is walked twice.
-pub(super) fn read_first_order(node: SymId, value: Interval, against: Against) -> Option<Decided> {
+/// **The door's first method alone** ([`first_order`]), which is all a
+/// bound over a stretch is read by past its number
+/// ([`Asks::HullBound`](super::Asks::HullBound)): the sign of `node` on the
+/// meet of `value` and its first-order enclosure, settled or not. `None`
+/// where the door is shut or declines, and the value's answer stands.
+pub(super) fn read_first_order(
+    node: SymId,
+    value: Interval,
+    against: Against,
+) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
         if !opens(sess, node) {
             return None;
         }
-        let held = value.is_certified();
-        let domain = if held { Domain::Held } else { Domain::Checked };
-        let e = first_order(sess, node, domain)?;
-        let x = if held { meet(value, e)? } else { e };
-        let decided = settled(sess, x, e, against)?;
         sess.reads.counts.asks += 1;
-        sess.reads.counts.decided += 1;
-        Some(decided)
+        let (at, domain) = asked_of(value);
+        let read = first_order(sess, node, domain).and_then(|e| Some((met(at, e)?, e)));
+        let Some((x, e)) = read else {
+            sess.reads.counts.declined += 1;
+            return None;
+        };
+        if let Some(decided) = settled(sess, x, e, against) {
+            sess.reads.counts.decided += 1;
+            return Some(Ok(decided));
+        }
+        unsettled(sess, x, against)
     })
 }
 
 /// **A moving value's ends, read through the door** (E12: a value whose
 /// expression holds a parameter bracketed with real width is read
-/// through its expression, its ends included): `value`, the value's
-/// valid enclosure over the box, met with its expression's first-order
-/// enclosure over the leaf's brackets. `None` where the door is shut
-/// for `node` (nothing in its expression moves, so `value` is its read),
-/// where `value` is not valid, where a bracket this session held was
-/// moved, or where the method declines or misses `value`: the value's
-/// own enclosure stands there.
+/// through its expression, its ends and its validity included): its
+/// expression's first-order enclosure over the leaf's brackets, met with
+/// `value`, the value's own, where that is valid ([`asked_of`]). An
+/// invalid value, one whose operands' enclosures left an operation's
+/// domain though no member does, has its expression's bracket alone.
+/// `None` where the door is shut for `node` (nothing in its expression
+/// moves, so `value` is its read), where a bracket this session held was
+/// moved, or where the method declines or misses `value`: the value's own
+/// reading stands there.
 pub(super) fn bracket(node: SymId, value: Interval) -> Option<Interval> {
-    if !value.is_certified() {
-        return None;
-    }
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        // After a moved bracket the value encloses its real over the
-        // old box and the expression is read over the new one: their
-        // meet holds neither family, so the value's enclosure stands
-        // (`settled`'s rule).
+        // After a moved bracket the value speaks for the old box and the
+        // expression is read over the new one: neither their meet nor the
+        // expression alone is the value's bracket (`settled`'s rule).
         if sess.reads.moved || !opens(sess, node) {
             return None;
         }
-        meet(value, first_order(sess, node, Domain::Held)?)
+        let (at, domain) = asked_of(value);
+        let e = first_order(sess, node, domain)?;
+        met(at, e)
     })
 }
 
@@ -349,12 +375,11 @@ fn read_in(
         return None;
     }
     sess.reads.counts.asks += 1;
-    let held = value.is_certified();
-    let domain = if held { Domain::Held } else { Domain::Checked };
-    let mut at = held.then_some(value);
+    let (mut at, domain) = asked_of(value);
+    let held = domain == Domain::Held;
     // 1. The first-order enclosure.
     if let Some(e) = first_order(sess, node, domain) {
-        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+        let Some(x) = met(at, e) else {
             sess.reads.counts.declined += 1;
             return None;
         };
@@ -368,7 +393,7 @@ fn read_in(
     // is an exact rewrite where the expression is defined, so it says
     // nothing about an invalid value's domain).
     if held && let Some(e) = form_enclosure(sess, node) {
-        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+        let Some(x) = met(at, e) else {
             sess.reads.counts.declined += 1;
             return None;
         };
@@ -380,21 +405,31 @@ fn read_in(
         at = Some(x);
     }
     // Neither method narrowed an invalid value: no read.
-    if !held && at.is_none() {
+    let Some(x) = at else {
         sess.reads.counts.declined += 1;
         return None;
-    }
+    };
+    unsettled(sess, x, against)
+}
+
+/// **The door's answer where no method settled `x`**, the intersection it
+/// read: `x`'s own escalation.
+fn unsettled(
+    sess: &mut Session,
+    x: Interval,
+    against: Against,
+) -> Option<Result<Decided, Indeterminate>> {
     // read-door: door — the intersection's own reading, unsettled
-    match at.map(|x| x.sign_within(against)) {
+    match x.sign_within(against) {
         // Only a zero `settled` refused reads as settled here: the door
         // declines it, and the value's answer stands.
-        Some(Ok(_)) => {
+        Ok(_) => {
             sess.reads.counts.declined += 1;
             None
         }
-        unsettled => {
+        escalation => {
             sess.reads.counts.unsettled += 1;
-            unsettled
+            Some(escalation)
         }
     }
 }
@@ -407,9 +442,9 @@ fn read_in(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it. That covers a claim's `Zero` ([`Against`]), which
-/// takes the lower end alone: the value held no claim, so the end that
-/// does is a method's.
+/// alone reads it. That covers the `Zero` of a reading that asks for no
+/// sign ([`Against`]): the value did not answer it, so an end that does is
+/// a method's.
 fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
     // read-door: door — the intersection with a method's enclosure
     let decided = x.sign_within(against).ok()?;
@@ -1001,13 +1036,22 @@ mod review_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
+    use super::super::{
+        ParamSymbol, Sym, SymBudget, SymCounts, SymRules, session_counts, with_session_rules,
+    };
     use super::*;
     use crate::predicate::{Band, Sign};
     use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
 
     type S = Sym<Interval>;
+
+    crate::decisions! {
+        /// What this module's rows pick.
+        enum PickAsked {
+            PickRow,
+        }
+    }
 
     fn budget() -> SymBudget {
         SymBudget {
@@ -1408,6 +1452,81 @@ mod tests {
         assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
     }
 
+    /// **A pick of a margin that is zero at every member asks the identity
+    /// test nothing, and is a tie.** `x·y − y·x` over a box is undecided on
+    /// its number, and at a point it reads `Zero`; a decision proves both,
+    /// and a pick neither. Red where a pick is asked as a decision is.
+    #[test]
+    fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        fn row<T: crate::Decide>(
+            x: Sym<T>,
+            y: Sym<T>,
+        ) -> (Result<Sign, Indeterminate>, Pick, [u64; 2]) {
+            let m = x * y - y * x;
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            let picked = session_counts().expect("a session").symbolic;
+            let decided = m.sign_within(band()).map(|d| d.sign);
+            let asked = session_counts().expect("a session").symbolic;
+            (decided, pick, [picked, asked])
+        }
+        let (over_a_box, _) = shipped(|| row(param("x", 1.0, 2.0), param("y", 3.0, 5.0)));
+        let at = |name, v| Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id(name)), v);
+        let (at_a_point, _) = shipped(|| row(at("x", 1.5), at("y", 4.0)));
+        for (lane, read) in [("box", over_a_box), ("point", at_a_point)] {
+            assert_eq!(read, (Ok(Sign::Zero), Pick::Tie, [0, 1]), "{lane}");
+        }
+    }
+
+    /// **A pick's zero is no entry of a deferring session's list**, where a
+    /// decision's is one. Red where a pick's margin is listed.
+    #[test]
+    fn a_pick_leaves_a_deferring_session_nothing_to_discharge() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let listed = || {
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let list = s.as_ref().and_then(|s| s.deferred.as_ref());
+                list.expect("a deferring session").len()
+            })
+        };
+        let (out, _) = super::super::deferred::with_deferred_session(
+            budget(),
+            SymRules::shipped(),
+            super::super::SymRetry::none(),
+            || {
+                let x = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.5);
+                let m = x - x;
+                let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+                let after_the_pick = listed();
+                let decided = m.sign_within(band()).map(|d| d.sign);
+                (pick, after_the_pick, decided, listed())
+            },
+        );
+        assert_eq!(out, (Pick::Tie, 0, Ok(Sign::Zero), 1));
+    }
+
+    /// **A pick is read by its normal form where nothing cheaper decides
+    /// it**, as a decision is: the margin of
+    /// [`a_margin_the_first_order_read_leaves_unsettled_is_read_on_its_normal_form`]
+    /// picks the positive side. Red where a pick is read as a bound over a
+    /// stretch is.
+    #[test]
+    fn a_pick_reads_its_normal_form() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let ((pick, counts), _) = shipped(|| {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
+            let m = x * y - x * y + x - lit(0.5);
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            (pick, read_counts().expect("a session"))
+        });
+        assert_eq!(pick, Pick::Positive);
+        assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
+
     /// **A zero across a moved bracket is the new enclosure's alone**:
     /// with `t` a thousandth of `ε`, `x` made over `[-t, 1]` holds the
     /// value `[-t, 1]`; moved to `[-1, t]`, its expression reads `[-1, t]`,
@@ -1457,6 +1576,71 @@ mod tests {
                 x.door_bracket()
             });
             assert_eq!(got, None, "{first:?} moved to {then:?}");
+        }
+    }
+
+    /// **An invalid value has its expression's bracket where every member
+    /// is inside every operation's domain, and none elsewhere**: over `x`
+    /// in `[1, 3]`, `x − x/2` holds the value `[−½, 5/2]`, so
+    /// `1/(x − x/2)` and `√(x − x/2)` read no valid value, while every
+    /// member has its number, `2/x` and `√(x/2)`. Over `[−1, 1]`, `√x` is
+    /// undefined at half its members and `x/x` at zero. Red where an
+    /// invalid value declines; where its expression is read as a valid
+    /// value's ([`Domain::Held`], `√x`); where its normal form answers for
+    /// it (`x/x`); and, across a moved bracket, without the moved guard.
+    #[test]
+    fn an_invalid_values_bracket_is_its_expressions_where_that_is_defined() {
+        use crate::real::CertifiedEnclosure as _;
+        type Expr = fn(S) -> S;
+        type Row = (&'static str, Expr, fn(f64) -> f64);
+        let rows: [Row; 2] = [
+            (
+                "1/(x − x/2)",
+                |x| lit(1.0) / (x - x * lit(0.5)),
+                |x| 2.0 / x,
+            ),
+            (
+                "√(x − x/2)",
+                |x| (x - x * lit(0.5)).sqrt(),
+                |x| (x / 2.0).sqrt(),
+            ),
+        ];
+        for (what, f, exact) in rows {
+            let ((valid, got), _) = shipped(|| {
+                let y = f(param("x", 1.0, 3.0));
+                (y.own_number().is_certified(), y.door_bracket())
+            });
+            assert!(!valid, "{what}: the value is invalid");
+            let (lo, hi) = got.unwrap_or_else(|| panic!("{what}: defined at every member"));
+            for i in 0..=16 {
+                let at = exact(1.0 + f64::from(i) / 8.0);
+                assert!(
+                    lo - 1e-12 <= at && at <= hi + 1e-12,
+                    "{what}: ({lo}, {hi}) misses {at}"
+                );
+            }
+            let (moved, _) = shipped(|| {
+                let y = f(param("x", 1.0, 3.0));
+                let _moved = param("x", 2.0, 3.0);
+                y.door_bracket()
+            });
+            assert_eq!(moved, None, "{what}: across a moved bracket");
+        }
+        // Undefined at some member: `√x`'s range inside its domain is
+        // `[0, 1]`, and `x/x`'s normal form is 1, a bracket each that some
+        // member does not have.
+        let undefined: [(&str, Expr); 2] = [("√x", |x| x.sqrt()), ("x/x", |x| x / x)];
+        for (what, f) in undefined {
+            let ((form, got), _) = shipped(|| {
+                let y = f(param("x", -1.0, 1.0));
+                let form = SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    form_enclosure(slot.as_mut().expect("a session"), y.node())
+                });
+                (form, y.door_bracket())
+            });
+            assert!(what != "x/x" || form.is_some(), "{what}: the form encloses");
+            assert_eq!(got, None, "{what}: some member has none");
         }
     }
 

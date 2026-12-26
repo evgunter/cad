@@ -39,12 +39,20 @@
 //!   with its two certified images, is a [`PairRegion::Side`]. Its
 //!   cover is the chain of boxes [`super::four::row_cover`] reads along
 //!   it, each at least [`COVER_FLOOR_CELLS`] accounting-floor cells wide
-//!   across it, over which the crossing reading is zero-free across the
-//!   first chart's coordinate along the row. Each slice of a box at that
-//!   coordinate holds at most one solution, so no closed loop lies in the
-//!   cover; where the row is an exact solution, it is that solution. Its
-//!   boxes are contact cells in the accounting, and the pass walks no
-//!   piece they hold.
+//!   across it, each read one of two ways:
+//!   - *the walls cross*: the crossing reading is zero-free across the
+//!     first chart's coordinate along the row, so each slice of the box at
+//!     that coordinate holds at most one solution;
+//!   - *the walls are apart*, so every solution in the box is on the row
+//!     to ε ([`super::apart`]).
+//!
+//!   A closed loop wholly in the cover passes twice through each slice it
+//!   reaches, so it lies in boxes read apart alone, and is on the row to
+//!   ε. One partly in it runs on outside, where the walk or the
+//!   accounting meets it. The boxes are contact cells in the accounting,
+//!   and the pass walks no piece they hold. Where one wall's side stops
+//!   along the other's, a cell past the row's end is read as a shared
+//!   corner is, by the walls being apart.
 //! - **A shared corner** ([`PairCorner`]), a corner of both rectangles,
 //!   is read over a cell as deep along each coordinate (the widest of
 //!   the same rungs that reads it). The section's
@@ -60,7 +68,10 @@
 //!   boundary; it is then part of a component that runs on outside the
 //!   cell, which the trace and the accounting meet there. A component
 //!   lying wholly in the cell has both ends on the domain's boundary, and
-//!   the region stands for those.
+//!   the region stands for those. Where the walls run on smoothly
+//!   through the corner no such signs are read, and the cell is read by
+//!   the walls being apart: every solution in it is the corner to ε, no
+//!   branch starts there, and the corner is a region.
 //!
 //! A row the caller does not hand in, or a cover or corner the reading
 //! does not certify, refuses as an unresolved face does.
@@ -71,9 +82,12 @@
 use std::cell::OnceCell;
 
 use geom::{NurbsSurface, Surface};
-use geom_core::{Band, Point3, SupSpeed};
+use geom_core::k_stats::proved;
+use geom_core::{Band, Margin, Point3, SupSpeed};
 
-use super::boundary::{BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, Crossing};
+use super::boundary::{
+    BoundaryChart, BoundaryPoint, BoundaryRead, ChartCorner, ChartEnd, ChartSide, Crossing,
+};
 use super::certify::SsiTube;
 use super::enclose::Box3;
 use super::ends::Ends;
@@ -89,7 +103,7 @@ use super::{
     ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SsiBranch, SsiDomain, SsiError,
     SsiOutcome, finite_net,
 };
-use crate::Pcurve;
+use crate::{Pcurve, PcurveCache};
 use geom_core::linalg::svd::Svd;
 
 /// What the section is read over: the two charts and the march, fixed
@@ -147,13 +161,16 @@ const COVER_TOP_SHARE: f64 = 1.0 / 8.0;
 
 /// **A row of both charts, handed in as a known solution**: each
 /// chart's image of one curve over one parameter span, each a row on a
-/// side of its chart's rectangle (`description::domain_side`). The
-/// caller certifies that the two images trace one curve on the two
-/// walls; the reading certifies the section beside it.
+/// side of its chart's rectangle (`description::domain_side`). Each
+/// image is certified on its own wall against that curve, so the two
+/// walls stand apart along the row by at most the two certificates'
+/// envelopes together; the reading certifies the section beside it.
 #[derive(Clone, Debug)]
 pub struct PairRow {
     images: [Pcurve<f64>; 2],
     span: (f64, f64),
+    /// The most the two images stand apart by, in metres.
+    gap: f64,
     /// The side each image runs along, as `description::domain_side`
     /// decided it.
     sides: [ChartSide; 2],
@@ -164,7 +181,7 @@ pub struct PairRow {
 pub enum PairRowRefusal {
     /// That chart's image is not a row on a side of its rectangle.
     NotOnASide(BoundaryChart),
-    /// The span is not an ordered, finite interval.
+    /// The two images are not certified over one ordered, finite span.
     Span,
 }
 
@@ -178,36 +195,48 @@ impl core::fmt::Display for PairRowRefusal {
             ),
             Self::Span => write!(
                 f,
-                "a row handed to the spline pair's reading has no ordered, finite span"
+                "a row handed to the spline pair's reading is not certified on both walls over one \
+                 ordered, finite span"
             ),
         }
     }
 }
 
 impl PairRow {
-    /// The row with `image_a` on `a` and `image_b` on `b` over `span`.
+    /// The row with `image_a` on `a` and `image_b` on `b`, each certified
+    /// there against the curve they share.
     ///
     /// # Errors
     ///
     /// [`PairRowRefusal`], naming what it is not.
     pub fn new(
-        (a, image_a): (&NurbsSurface<f64>, Pcurve<f64>),
-        (b, image_b): (&NurbsSurface<f64>, Pcurve<f64>),
-        span: (f64, f64),
+        (a, image_a): (&NurbsSurface<f64>, &PcurveCache<f64>),
+        (b, image_b): (&NurbsSurface<f64>, &PcurveCache<f64>),
     ) -> Result<Self, PairRowRefusal> {
-        let side = |chart, image: &Pcurve<f64>, which| {
-            crate::description::domain_side(chart, image).ok_or(PairRowRefusal::NotOnASide(which))
+        let side = |chart, image: &PcurveCache<f64>, which| {
+            crate::description::domain_side(chart, image.pcurve())
+                .ok_or(PairRowRefusal::NotOnASide(which))
         };
         let sides = [
-            side(a, &image_a, BoundaryChart::First)?,
-            side(b, &image_b, BoundaryChart::Second)?,
+            side(a, image_a, BoundaryChart::First)?,
+            side(b, image_b, BoundaryChart::Second)?,
         ];
-        if !(span.0.is_finite() && span.1.is_finite() && span.0 < span.1) {
+        let span = image_a.params();
+        if !(span.0.is_finite()
+            && span.1.is_finite()
+            && span.0 < span.1
+            && span == image_b.params())
+        {
             return Err(PairRowRefusal::Span);
         }
+        let off = |image: &PcurveCache<f64>| {
+            let (sampled, between) = image.certificate().limbs();
+            sampled.max(between)
+        };
         Ok(Self {
-            images: [image_a, image_b],
+            images: [image_a.pcurve().clone(), image_b.pcurve().clone()],
             span,
+            gap: off(image_a) + off(image_b),
             sides,
         })
     }
@@ -488,9 +517,8 @@ impl<'a> PairLane<'a> {
         let rungs = self.cover_rungs(r)?;
         let mut pass = Pass::default();
         for row in rows {
-            let cover = self.row_cover(row, &rungs)?;
+            pass.cells.extend(self.beside(row, &rungs)?);
             pass.regions.push(PairRegion::Side { sides: row.sides });
-            pass.cells.extend(cover);
         }
         let covers = pass.cells.clone();
         for &PairCorner(corners) in corners {
@@ -510,8 +538,13 @@ impl<'a> PairLane<'a> {
                 continue;
             }
             let inward: [bool; 4] = core::array::from_fn(|k| at[k] == r.0[k].0);
+            let gap = {
+                let [x, y, z] = self.sys.residual(&at);
+                geom_core::Vec3::new(x, y, z).norm()
+            };
             // The widest rung whose cell reads every component of the
-            // section's direction one-signed.
+            // section's direction one-signed, or the walls apart but for
+            // the corner.
             let read = rungs.iter().find_map(|width| {
                 let cell = Box4(core::array::from_fn(|k| {
                     let (lo, hi) = r.0[k];
@@ -523,13 +556,22 @@ impl<'a> PairLane<'a> {
                 }));
                 let signs = direction_over(&pair, cell).map(super::section::sign);
                 let signs: Option<Vec<bool>> = signs.into_iter().collect();
-                signs.map(|s| (cell, s))
+                if signs.is_some() {
+                    return Some((cell, signs));
+                }
+                super::apart::corner_reach(pair.jacobian_closed(cell), inward, gap)
+                    .is_some_and(|reach| self.on_the_shared(reach))
+                    .then_some((cell, None))
             });
             let Some((cell, signs)) = read else {
                 return Err(unresolved(PairBoundaryCause::CornerUnsigned));
             };
-            let along: Vec<bool> = (0..4).map(|k| signs[k] == inward[k]).collect();
-            if along.iter().all(|&x| x) || along.iter().all(|&x| !x) {
+            // Walls apart but for the corner start no branch there.
+            let starts = signs.is_some_and(|signs| {
+                let along = |k: usize| signs[k] == inward[k];
+                (0..4).all(along) || !(0..4).any(along)
+            });
+            if starts {
                 pass.crossings.push(self.corner_crossing(at, corners[0])?);
             } else {
                 pass.regions.push(PairRegion::Corner { corners });
@@ -571,6 +613,18 @@ impl<'a> PairLane<'a> {
         Ok(rungs)
     }
 
+    /// The cells a handed-in row answers for: its cover, and the cells past
+    /// its ends.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::row_cover`]'s.
+    fn beside(&self, row: &PairRow, rungs: &[[f64; 4]]) -> Result<Vec<Box4>, SsiError> {
+        let mut cells = self.row_cover(row, rungs)?;
+        cells.extend(self.end_caps(row, rungs));
+        Ok(cells)
+    }
+
     /// **A handed-in row's cover** (module docs): the boxes
     /// [`row_cover`] reads along it at the widest of `rungs` it reads
     /// clear (each but the last given up at its first unread piece, the
@@ -603,6 +657,14 @@ impl<'a> PairLane<'a> {
             along[along_a] = chord[along_a];
             (state, along)
         };
+        // Both flags swapped read alike: that turns both inward columns
+        // round, and `row_reach` takes the direction between them either way.
+        let low = |i: usize| row.sides[i].end == ChartEnd::Low;
+        let apart = |jacobian| {
+            let held = [(held_a, low(0)), (held_b, low(1))];
+            super::apart::row_reach(jacobian, held, along_b, row.gap)
+                .is_some_and(|reach| self.on_the_shared(reach))
+        };
         let walls = (self.a.surface(), self.b.surface());
         for (n, width) in rungs.iter().enumerate() {
             let unsigned = if n + 1 == rungs.len() {
@@ -614,10 +676,16 @@ impl<'a> PairLane<'a> {
             for k in [held_a, held_b, along_b] {
                 wide[k] = width[k];
             }
-            let (crossing, boxes) =
-                row_cover(walls, row.span, wide, COVER_ROW_DEPTH, unsigned, read).map_err(
-                    |super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal),
-                )?;
+            let (crossing, boxes) = row_cover(
+                walls,
+                row.span,
+                wide,
+                COVER_ROW_DEPTH,
+                unsigned,
+                read,
+                apart,
+            )
+            .map_err(|super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal))?;
             match crossing {
                 RowCrossing::Clear(_) => return Ok(boxes),
                 RowCrossing::Turns => return Err(SsiError::PairRowTangent),
@@ -628,6 +696,78 @@ impl<'a> PairLane<'a> {
             pieces: PAIR_BOUNDARY_PIECES.left(),
             cause: PairBoundaryCause::CoverUnread,
         })
+    }
+
+    /// **The cells past a row's ends** where one wall's side stops along
+    /// the other's: there the first wall is met by the second's corner,
+    /// a state all four coordinates of which leave one way, as at a
+    /// shared corner ([`super::apart::corner_reach`]). Each end is asked
+    /// with either chart as the one that stops, at the widest of `rungs`
+    /// that reads; the gap is the residual there, so a chart that does not
+    /// stop reads none. An end nothing reads leaves its pieces to the walk.
+    fn end_caps(&self, row: &PairRow, rungs: &[[f64; 4]]) -> Vec<Box4> {
+        let pair = self.boxes();
+        let r = Box4::of_charts(self.a.surface(), self.b.surface());
+        let axes = row.axes();
+        let state = |t: f64| -> [f64; 4] {
+            let [p, q] = [0, 1].map(|i| row.images[i].eval(t));
+            [p.x, p.y, q.x, q.y]
+        };
+        let (first, last) = (state(row.span.0), state(row.span.1));
+        let mut caps = Vec::new();
+        for (from, end) in [(last, first), (first, last)] {
+            for stops in [0, 1] {
+                let (stop, _) = axes[stops];
+                let (on, _) = axes[1 - stops];
+                let mut at = end;
+                for (i, (_, held)) in axes.into_iter().enumerate() {
+                    at[held] = match row.sides[i].end {
+                        ChartEnd::Low => r.0[held].0,
+                        ChartEnd::High => r.0[held].1,
+                    };
+                }
+                let ahead = |k: usize| end[k] > from[k];
+                at[stop] = if ahead(stop) {
+                    r.0[stop].1
+                } else {
+                    r.0[stop].0
+                };
+                // Whether each coordinate leaves the state upward.
+                let up: [bool; 4] =
+                    core::array::from_fn(|k| if k == on { ahead(k) } else { at[k] == r.0[k].0 });
+                let [x, y, z] = self.sys.residual(&at);
+                let gap = geom_core::Vec3::new(x, y, z).norm();
+                caps.extend(rungs.iter().find_map(|width| {
+                    let cell = Box4(core::array::from_fn(|k| {
+                        let (lo, hi) = r.0[k];
+                        if up[k] {
+                            (at[k], (at[k] + width[k]).min(hi))
+                        } else {
+                            ((at[k] - width[k]).max(lo), at[k])
+                        }
+                    }));
+                    if cell.0[on].0 >= cell.0[on].1 {
+                        return None;
+                    }
+                    super::apart::corner_reach(pair.jacobian_closed(cell), up, gap)
+                        .is_some_and(|reach| self.on_the_shared(reach))
+                        .then_some(cell)
+                }));
+            }
+        }
+        caps
+    }
+
+    /// Whether `reach`, the farthest a solution beside a shared row or
+    /// corner stands from it ([`super::apart`]), is proved within the band's
+    /// zero.
+    fn on_the_shared(&self, reach: f64) -> bool {
+        proved(
+            BoundaryRead::ApartReach,
+            Margin::of(self.band.zero() - reach),
+            "a narrower cell is asked, and at the last the cover or corner refuses, or an end's \
+             pieces are the walk's",
+        )
     }
 
     /// **The crossing at a handed-in corner** where a branch starts:
@@ -864,6 +1004,40 @@ impl Section<'_> {
     }
 }
 
+/// The shared row of two test walls: the line `y = y`, `z = 0` over
+/// `x ∈ span`, stated on `x`, with each wall's image of it, certified.
+/// `None` where a certificate refuses it.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(super) fn line_row(
+    walls: [(&NurbsSurface<f64>, crate::Pcurve<f64>); 2],
+    span: (f64, f64),
+    y: f64,
+    band: Band,
+) -> Option<PairRow> {
+    let line = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(0.0, y, 0.0),
+        dir: geom_core::UnitVec3::exact_x(),
+    });
+    let [a, b] = walls.map(|(wall, image)| {
+        let on = geom::Surface::Nurbs(std::sync::Arc::new(wall.clone()));
+        let cache = crate::PcurveCache::certify(image, span.0, span.1, &line, &on, band);
+        cache.ok().map(|cache| (wall, cache))
+    });
+    let (a, b) = (a?, b?);
+    Some(PairRow::new((a.0, &a.1), (b.0, &b.1)).unwrap())
+}
+
+#[cfg(test)]
+impl Section<'_> {
+    /// The cells the pass takes each shared row to answer for.
+    pub(super) fn row_cells(&self) -> Result<Vec<Vec<Box4>>, SsiError> {
+        let lane = &self.lane;
+        let rungs = lane.cover_rungs(Box4::of_charts(lane.a.surface(), lane.b.surface()))?;
+        self.rows.iter().map(|r| lane.beside(r, &rungs)).collect()
+    }
+}
+
 impl PairLane<'_> {
     /// The product of the two knot rectangles as the pair lane's root
     /// cell, and the fastest of the four chart speeds its floors are
@@ -913,6 +1087,7 @@ impl PairLane<'_> {
 /// The most halvings [`branch_witness`] takes of a slice about the
 /// branch's middle before it gives up. A cap: a branch with no witness is
 /// one the pair's rule cannot place, which refuses.
+// work-bound: cap — the branch has no witness, and the section's certificate refuses
 const WITNESS_HALVINGS: u32 = 48;
 
 /// **A point of a certified branch, and how far it may stand from it**,
@@ -1035,6 +1210,74 @@ mod tests {
             .flat_map(|&(x, y)| [Point3::new(x, y, 0.0), Point3::new(x, y, 1.0)])
             .collect();
         NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
+    }
+
+    /// Wall `i` of a barrel, a square ring ruled along `u` and bulging
+    /// quadratically along `v`, its points placed by `place`.
+    fn barrel_wall(i: usize, place: &dyn Fn([f64; 3]) -> Point3<f64>) -> NurbsSurface<f64> {
+        let ring = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let control = [ring[i], ring[(i + 1) % 4]]
+            .iter()
+            .flat_map(|&(x, y)| {
+                [(1.0, 0.0), (1.6, 0.5), (1.0, 1.0)].map(|(h, z)| place([x * h, y * h, z]))
+            })
+            .collect();
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap()
+    }
+
+    /// **A crossing on a side is isolated by the side's own slope.** Two
+    /// barrel walls, one turned by 0.7 and moved, cross cleanly at one
+    /// point of a side of each. The states are a separate Newton solve's.
+    ///
+    /// Red where a side's derivative is read over its wall's whole span
+    /// (`enclose::inside` cutting no window of no width): the slope along
+    /// `v` at `u = 1` then holds zero, no root on the side isolates, and
+    /// the pass refuses `PairBoundaryUnresolved`.
+    #[test]
+    fn a_clean_crossing_on_a_side_is_isolated() {
+        let (k, (sin, cos)) = ([0.6, 0.8, 0.0], 0.7_f64.sin_cos());
+        let turned = |p: [f64; 3]| {
+            let dot = k[0] * p[0] + k[1] * p[1] + k[2] * p[2];
+            let cross = [
+                k[1] * p[2] - k[2] * p[1],
+                k[2] * p[0] - k[0] * p[2],
+                k[0] * p[1] - k[1] * p[0],
+            ];
+            let by = [1.1, 0.3, 0.2];
+            Point3::from_array(core::array::from_fn(|i| {
+                p[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos) + by[i]
+            }))
+        };
+        let (a, b) = (barrel_wall(1, &Point3::from_array), barrel_wall(2, &turned));
+        let domain = SsiDomain {
+            center: Point3::new(0.0, 0.0, 0.0),
+            half_extent: 8.0,
+            extent: 16.0,
+            floor_scale: 1.0,
+        };
+        for eps in [1e-6, 1e-9, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let section = Section::of(&a, &b, domain, band).unwrap();
+            let pass = section
+                .lane
+                .boundary_pass(&section.rows, &section.corners)
+                .unwrap_or_else(|e| panic!("at {eps:e}: {e:?}"));
+            let mut states: Vec<_> = pass.crossings.iter().map(|c| c.state).collect();
+            states.sort_by(|x, y| x[0].total_cmp(&y[0]));
+            let known = [
+                [0.972_339_3, 0.534_542_7, 0.449_563_0, 0.0],
+                [1.0, 0.675_482_8, 0.499_002_8, 0.075_452_4],
+            ];
+            assert_eq!(states.len(), known.len(), "at {eps:e}: {states:?}");
+            for (x, y) in states.iter().zip(&known) {
+                assert!(
+                    x.iter().zip(y).all(|(x, y)| (x - y).abs() < 2e-7),
+                    "at {eps:e}: {x:?} against {y:?}"
+                );
+            }
+        }
     }
 
     /// **The Hermite candidate between a seam's two chart copies of one
@@ -1318,7 +1561,7 @@ mod r2_line_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3};
 
-    use super::{PairRow, Section};
+    use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain};
 
     /// `z = k·y·(y − δ)` over the unit square, a biquadratic (exact).
@@ -1357,8 +1600,8 @@ mod r2_line_rows {
             at0: 0.25,
             rate: 0.5,
         };
-        let row = PairRow::new((&a, image), (&b, image_b), (0.0, 1.0)).unwrap();
         let band = Band::new(zero, 10.0 * zero).unwrap();
+        let row = line_row([(&a, image), (&b, image_b)], (0.0, 1.0), 0.0, band).unwrap();
         let domain = SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
             half_extent: 40.0,
@@ -1409,8 +1652,8 @@ mod r2_line_rows {
             at0: 0.25,
             rate: 0.5,
         };
-        let row = PairRow::new((&a, image), (&b, image_b), (0.0, 1.0)).unwrap();
         let band = Band::new(zero, 10.0 * zero).unwrap();
+        let row = line_row([(&a, image), (&b, image_b)], (0.0, 1.0), 0.0, band).unwrap();
         let domain = SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
             half_extent: 40.0,
@@ -1450,12 +1693,9 @@ mod r2_ellipse_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3};
 
-    use super::{PairRow, Section};
+    use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
-
-    fn binom(n: usize, k: usize) -> f64 {
-        (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
-    }
+    use geom_core::spline::pieces::binomial_rounded as binomial;
 
     /// `z = Σ c[m][n] u^m y^n` over `x = x0 + l·u`, `u ∈ [0, 1]`, and
     /// `y ∈ [0, s]` (`v = y / s`), exactly: a biquadratic in `u` by cubic
@@ -1469,8 +1709,9 @@ mod r2_ellipse_rows {
                 let mut b = 0.0;
                 for m in 0..=i {
                     for n in 0..=j {
-                        b += c[m][n] * s.powi(n as i32) * binom(i, m) / binom(2, m) * binom(j, n)
-                            / binom(3, n);
+                        b += c[m][n] * s.powi(n as i32) * binomial(i, m) / binomial(2, m)
+                            * binomial(j, n)
+                            / binomial(3, n);
                     }
                 }
                 control.push(Point3::new(x0 + l * i as f64 / 2.0, s * j as f64 / 3.0, b));
@@ -1511,8 +1752,8 @@ mod r2_ellipse_rows {
             at0: 0.0,
             rate: 1.0,
         };
-        let row = PairRow::new((&a, image.clone()), (&b, image), (0.0, 1.0)).unwrap();
         let band = Band::new(zero, 10.0 * zero).unwrap();
+        let row = line_row([(&a, image.clone()), (&b, image)], (0.0, 1.0), 0.0, band).unwrap();
         let domain = SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
             half_extent: 40.0,

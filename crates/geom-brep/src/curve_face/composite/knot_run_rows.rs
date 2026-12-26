@@ -203,7 +203,7 @@ fn two_knots_within_the_band_are_one_run() {
     let half = 0.6_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     // Each surface, a point of it, and the way the edge runs through it.
     let surfaces = [

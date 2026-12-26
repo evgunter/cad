@@ -94,10 +94,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Option<Body<f64>> {
     Some(
         extrude(
             &profile,
-            Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(h, ExtrudeSide::Along),
             Tol::witness(),
         )
         .ok()?

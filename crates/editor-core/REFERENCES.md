@@ -121,11 +121,10 @@ the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 and a family is spliced into a written one as `[a, …xs]`, or as
 `[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
 as a member's is: one outside the family's range is unresolved and typed,
-and the members that stay keep their own keys and names. Every reader
-of a `Bodies` takes any of these. *Not yet:* a family less a member
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`). A list of one builds that body, and an empty
-one builds the typed empty body, so a family whose count reaches 1 or 0
-still builds. *Not yet:* naming a written-out list so that several
+and the members that stay keep their own keys and names. Every reader of
+a `Bodies` takes any of these. A list of one builds that body, and an
+empty one builds the typed empty body, so a family whose count reaches 1
+or 0 still builds. *Not yet:* naming a written-out list so that several
 readers share it
 (`work/selfref/a-written-out-list-of-bodies-cannot-be-named.md`).
 
@@ -148,7 +147,8 @@ tool, one deletion would break up to twenty fillets.
   new list. It refuses a member that is not live, a cycle, and a family
   written as one member. A loft's sections may be re-pointed by it, but
   are added, dropped and reordered by `SetLoftSections`, since each
-  after the first carries a station.
+  after the first carries a station. The same edit writes the loft's
+  match, since each strut of one ends once on every section.
 - **What follows the list's order says so.** The order is the author's
   statement. It decides which description a glue keeps (the first
   listed; a subtract keeps `from`'s) and which member a refused fold
@@ -173,7 +173,7 @@ parents. This is why:
 - **A row names member cells.** One the fold minted is spelled as the
   member cells it is made of, so one fact has one spelling. Its relation
   is `Meet`, the carriers sharing a point; `OnCarrier` stays only for
-  one member vertex on one member cell.
+  one member's own vertex or edge on one member cell.
 - **A step builds the same body and rows from a verdict it is handed as
   from one it decides.**
 
@@ -267,8 +267,10 @@ could; and `crates/profile` has no word for an authored step.
   only the direction, so a segment keeps its number or is reflected (`s
   ↦ n − 1 − s`).
 - **A canonical segment is a position, not a name**, and the same anchor
-  pairs each with the piece whose name it has. A loft pairs position `k`
-  of every section into one wall, named by the pieces it joined.
+  pairs each with the piece whose name it has. A loft's match says which
+  point of each section a strut joins; `in_order` takes vertex `k` of
+  every section, which is a position. A wall is named by the pieces it
+  lies on.
 - **The anchor is checked** against canonicalization's own record of the
   reversal. A disagreement is the evaluation contradicting itself, and
   asserts. A record that is absent or misshapen refuses.

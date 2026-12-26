@@ -615,13 +615,15 @@ fn a_gap_along_the_tangents_is_part_of_the_way_out() {
 
 /// **A stop's pair says a crossing where its window's basin is proved, and
 /// neither where it is not**: the line `y = 0` met at the origin by the
-/// cubic `y = g·x + x³`, one meeting each time and no touch. At `g = 0.05`
-/// the basin over the way out of the band is proved, and at `0.02` it is
+/// cubic `y = g·x + x³`, one meeting each time and no touch. At `g = 0.02`
+/// the basin over the way out of the band is proved, and at `0.01` it is
 /// not (ε = 1e-6). Red where a stop falls back to undecided, and where a
-/// sine merely definite decides.
+/// sine merely definite decides. Red at `0.02` where the bend about the
+/// crossing, which falls to nothing there, is read over the whole cubic's
+/// least speed.
 #[test]
 fn a_stop_says_crossing_only_on_its_basin() {
-    for (g, crosses) in [(0.05, true), (0.02, false)] {
+    for (g, crosses) in [(0.05, true), (0.02, true), (0.01, false)] {
         let vector = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
         let third = 1.0 / 3.0;
         let points = [

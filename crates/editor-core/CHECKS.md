@@ -94,6 +94,8 @@ All four are certified.
   deleting the thing.
 - **`UnprovenCoincidence`** reports each row the coincidence door leaves
   unproven (DESIGN `[coincidence.door]`), an operation's or a census's.
+  What the door proved is kept while everything the proof read stands
+  (`crates/viewer/README.md`, *A coincidence is proved once*).
 - **`AtRest`** reports what the census at each `⊔` found between its
   arrivals (`crates/editor-core/ASSEMBLY.md` A5): an overlap, and a pair
   it could not look at. It reports rather than refuses by default, so a

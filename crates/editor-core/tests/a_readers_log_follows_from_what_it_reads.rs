@@ -15,7 +15,7 @@ use editor_core::eval::evaluate_reads;
 use editor_core::test_support::evaluate;
 use editor_core::{Bodies, CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId};
 use geom_core::k_stats::{Escalation, Mark, Verdict};
-use geom_core::sym::DriveMemo;
+use geom_core::sym::{DriveMemo, NodeRecord};
 use geom_core::{Interval, Sym, Tol};
 
 use crate::blocks::{block, block_on};
@@ -34,22 +34,24 @@ enum Door {
 
 const DOORS: [Door; 3] = [Door::Join, Door::Cut, Door::Meet];
 
-/// What a node logged.
+/// What a node left: its log, and its record in the symbolic session.
 #[derive(Clone, Debug, PartialEq)]
 struct Left {
     verdicts: Vec<Verdict>,
     escalations: Vec<Escalation>,
     marks: Vec<Mark>,
+    sym: Arc<NodeRecord>,
 }
 
 impl Left {
-    /// How much it holds, for a failure's words.
+    /// How much it holds, and which record, for a failure's words.
     fn said(&self) -> String {
         format!(
-            "{} verdicts, {} escalations and {} marks",
+            "{} verdicts, {} escalations, {} marks and {:?}",
             self.verdicts.len(),
             self.escalations.len(),
-            self.marks.len()
+            self.marks.len(),
+            self.sym
         )
     }
 
@@ -135,6 +137,7 @@ fn left<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>, node: Rec
         verdicts: stand.verdicts().to_vec(),
         escalations: stand.escalations().to_vec(),
         marks: stand.marks().to_vec(),
+        sym: Arc::clone(stand.sym()),
     }
 }
 
@@ -394,4 +397,49 @@ fn a_kept_gather_is_logged_at_every_landing() {
     }
     lands_alike::<f64>("f64");
     lands_alike::<Interval>("Interval");
+}
+
+/// **A counting that refuses is every reader's refusal**: nothing is kept,
+/// so each of three readers runs it, and each is refused in the same words
+/// with one log and one symbolic record, whoever asked first.
+#[test]
+fn a_counting_that_refuses_is_every_readers() {
+    fn hold<T: editor_core::eval::OwnRecord>(lane: &str, table: Option<&Arc<DriveMemo>>) {
+        let tol = Tol::witness();
+        let (doc, at, _) = read_twice(Door::Join);
+        let ask = |census: &editor_core::product::Census<T>| {
+            let gathers = editor_core::gathers_on_this_thread();
+            let log = geom_core::k_stats::Bracket::open();
+            let (refused, sym) = geom_core::sym::apart(|| {
+                census
+                    .verdict(&doc, tol)
+                    .map(|_| ())
+                    .expect_err("its counting refuses")
+                    .to_string()
+            });
+            let ran = editor_core::gathers_on_this_thread() - gathers;
+            (refused, log.finish(), sym, ran)
+        };
+        let asked = replay(table, || {
+            let ev = evaluate::<T>(
+                &doc,
+                None,
+                &CancelToken::new(),
+                &EvalOptions::default(),
+                tol,
+            );
+            let census = ev.stand(at).unwrap().carry().census.clone();
+            let census = census.expect("the door counts").with_a_piece_past_the_box();
+            [(); 3].map(|()| ask(&census))
+        });
+        let [first, later @ ..] = &asked;
+        assert!(!first.1.verdicts.is_empty(), "{lane}: it logs");
+        assert_eq!(first.3, 1, "{lane}: it is run");
+        for (k, reader) in later.iter().enumerate() {
+            assert_eq!(reader, first, "{lane}: reader {}", k + 1);
+        }
+    }
+    hold::<f64>("f64", None);
+    hold::<Interval>("Interval", None);
+    hold::<Sym<Interval>>("Sym", Some(&drive_table()));
 }

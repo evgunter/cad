@@ -25,10 +25,12 @@ repo_check() {
       || { echo "repo $r: git log (detached HEAD) failed: $out"; return 1; }
     [[ -z $out ]] || { printf 'repo %s: unpushed commits on detached HEAD:\n%s\n' "$r" "$out"; return 1; }
   fi
-  out=$(git --no-optional-locks -C "$r" status --porcelain)
+  out=$(git --no-optional-locks -C "$r" status --porcelain 2>&1) \
+    || { echo "repo $r: git status failed: $out"; return 1; }
   dirty=$(grep -v '^??' <<<"$out" || true)
   [[ -z $dirty ]] || { printf 'repo %s: modified/staged tracked files:\n%s\n' "$r" "$dirty"; return 1; }
-  stashes=$(git -C "$r" stash list)
+  stashes=$(git -C "$r" stash list 2>&1) \
+    || { echo "repo $r: git stash list failed: $stashes"; return 1; }
   [[ -z $stashes ]] || { printf 'repo %s: stash entries:\n%s\n' "$r" "$stashes"; return 1; }
   grep -c '^??' <<<"$out" || true
 }
@@ -44,7 +46,8 @@ clean_one() {
     [[ $base != "$p" ]] || { echo "REFUSED $d: protected name '$base'" >&2; return 1; }
   done
   local repos untracked=0
-  mapfile -t repos < <(find "$rp" -maxdepth 2 -type d -name .git)
+  # A linked worktree's .git is a file, and its uncommitted work counts too.
+  mapfile -t repos < <(find "$rp" -maxdepth 2 -name .git)
   if [[ ${#repos[@]} -eq 0 ]]; then
     if (( FORCE_NONGIT )); then
       echo "note: $rp has no git repo; deleting due to --force-nongit"

@@ -35,10 +35,7 @@ fn lifted_extrude(lp: ProfileLoop<f64>, tol: Tol) -> Result<(), String> {
         .map_err(|e| format!("lift: {e:?}"))?;
     extrude(
         &lifted,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         tol,
     )
     .map(|_| ())

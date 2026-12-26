@@ -338,6 +338,10 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "pipe cut on a tilt",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
+            // PR 10790's value (every frame a rotation). PR 10738 re-pinned it
+            // on its branch before PR 10790 joined it; on main its root's ulp
+            // no longer moves the bytes: PR 10738's parent and its merge both
+            // read this.
             0x4a31_2b95_2160_7ee9,
         ),
         (

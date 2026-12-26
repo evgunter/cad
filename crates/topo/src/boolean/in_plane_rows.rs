@@ -280,6 +280,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
         );
     }
     acc.in_face.push(InFace {
+        place: [0, 0],
         x_is: Operand::A,
         fragment: edge,
         mark: acc.splits.mark(Operand::A),

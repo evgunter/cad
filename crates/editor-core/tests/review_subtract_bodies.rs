@@ -278,7 +278,7 @@ fn a_family_of_one_at_the_tools_cuts_as_its_member() {
     };
     let (doc, spelled) = cut(
         doc,
-        Bodies::Spelled(vec![editor_core::Spell::All(read(row))]),
+        Bodies::Spelled(vec![editor_core::Spell::all(read(row))]),
     );
     let (doc, whole) = cut(doc, Bodies::Family(read(row)));
     let (doc, member) = cut(

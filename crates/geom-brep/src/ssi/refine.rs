@@ -99,7 +99,7 @@ pub enum RefineStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResidualTrend {
     /// It stopped falling: both rounds undecided in the band, or both
-    /// definite with the later bound no smaller.
+    /// past it with the later bound no smaller.
     Stalled,
     /// It fell, or no earlier round shows it did not: the branch's size.
     Falling,
@@ -122,9 +122,9 @@ pub struct RefusedRound {
 /// refusal's report only ([`MarginDiag`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RoundMargin {
-    /// A definite refusal: limb 2's bound over the whole carrier or its
-    /// value at a break, or limb 1's residual at the first sample that
-    /// refused.
+    /// Past the band: a miss measured by limb 1 at the first sample that
+    /// refused or by limb 2 at a break, or limb 2's bound over the whole
+    /// carrier, which shows none.
     Over(MarginDiag),
     /// Undecided: inside the band.
     InBand(MarginDiag),
@@ -136,9 +136,9 @@ pub enum RoundMargin {
 /// round's report is its [`RoundMargin`], which takes its arm from here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RefusedResidual {
-    /// A definite refusal: the upper end of the limb's residual
-    /// enclosure, in metres — limb 2's bound over the whole carrier, or
-    /// limb 1's foot distance at the first sample that refused.
+    /// Past the band: the upper end of the limb's residual enclosure, in
+    /// metres — limb 2's bound over the whole carrier, or limb 1's foot
+    /// distance at the first sample that refused.
     Over(f64),
     /// A definite refusal on a measured miss — limb 1's at a sample, or
     /// limb 2's value at a break of its composite: the LOWER end of the
@@ -150,7 +150,7 @@ pub(crate) enum RefusedResidual {
 }
 
 /// Whether the refused residual stopped falling over two consecutive
-/// rounds: both in the band, or both definite of one kind with the later
+/// rounds: both in the band, or both past it of one kind with the later
 /// no smaller. A round whose residual changed kind has not shown it. It
 /// decides when refinement asks limb 3 of the carrier, and the step
 /// budget's [`ResidualTrend`].

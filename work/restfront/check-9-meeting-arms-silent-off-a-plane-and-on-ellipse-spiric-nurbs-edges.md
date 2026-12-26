@@ -15,12 +15,11 @@ cycles do not meet") and nothing has measured its effect. The kinds left
 on a plane have a P0 of their own:
 `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
 
-Check 9's contact half (`validate::ring_outer_contact`) gained two
-arms that see a ring crossing or touching its outer loop at a point no
-vertex carries: arm 4 (`validate::circle_pair`, both loops whole
-circles) and arm 5 (`validate::segments_meet`, every other pair of
+Check 9's contact half (`validate::ring_outer_contact`) has an
+arm that sees a ring crossing or touching its outer loop at a point no
+vertex carries: arm 4 (`validate::segments_meet`, every pair of
 `Line` and `Circle` edges, trims tested by the line span and by
-`contain::point_on_arc`). Both run in the plane of the outer
+the arc's window). It runs in the plane of the outer
 loop's face (`validate::ring_outer_meeting`). Silent, and named at
 check 9's banner and in `validate_geometric`'s not-yet-checked list:
 
@@ -73,7 +72,7 @@ it there too. (TANG implementer)
 
 ## A second reading of two spans' meetings (stage (c) of the curve-pair reader)
 
-`validate.rs` `segments_meet` (check 9's arm 5) and `lines_meet` decide where two edges meet with their own closed forms. `geom_brep::curve_pair::meet` reads the same question through one `(CurveKind, CurveKind)` table (C5), and `carrier_cross` and the census read it there since `the-curve-pair-reader` (closed, PRs 5154, 5162 and 5227) stage (c). The arms this row finds silent are pairs `meet` reads: an ellipse by its closed forms, and a spiric or spline by its walk. Making check 9 a caller of `meet` would close both. Found by the review of PR 5154.
+`validate.rs` `segments_meet` (check 9's arm 4) and `lines_meet` decide where two edges meet with their own closed forms. `geom_brep::curve_pair::meet` reads the same question through one `(CurveKind, CurveKind)` table (C5), and `carrier_cross` and the census read it there since `the-curve-pair-reader` (closed, PRs 5154, 5162 and 5227) stage (c). The arms this row finds silent are pairs `meet` reads: an ellipse by its closed forms, and a spiric or spline by its walk. Making check 9 a caller of `meet` would close both. Found by the review of PR 5154.
 
 ## Widened to torus walls (FLUX unit E, PR 5567, 2026-10-21)
 
@@ -96,7 +95,7 @@ Seen from SPLICE's sweep for doors that read a spline by its kind.
 `validate::meet_segment` reads a `Line` or a `Circle` and answers `None`
 for an `Ellipse`, `Spiric` or `Nurbs` edge (`_ => return None`), and
 `locus_gap` likewise; `ring_outer_contact_about`'s arms then `continue`
-past such a pair (arm 3, arm 5) or read it "not on the edge" (arm 2's
+past such a pair (arm 3, arm 4) or read it "not on the edge" (arm 2's
 `vertex_on_edge_interior`), and the walk ends `RingOuterVerdict::Disjoint`.
 That verdict is read as a real one beyond check 9: `shell.rs`'s rim-glue
 precondition takes `Disjoint => {}` as passed (its two calls), and the
@@ -121,7 +120,7 @@ loop through `geom_brep::curve_pair::meet`, whose closed forms cover
 every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
 spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
-arms 2, 3 and 5 skip, without a new closed form here.
+arms 2, 3 and 4 skip, without a new closed form here.
 
 ## A closed solid passes with the planar half (2026-12-23)
 
@@ -150,7 +149,7 @@ tilted cap or a spline on a flat one, runs out through the outer loop
 
 Check 9 now reads every pair of edges of two loops on a planar face with
 an `Ellipse` in it through `geom_brep::curve_pair::meet`
-(`validate::spans_meet`, arm 6), and `shell.rs`'s two calls and the
+(`validate::spans_meet`, arm 5), and `shell.rs`'s two calls and the
 split's `outlines_disjoint` read the same answer. What is left:
 
 - a face on a non-planar surface, this row's;

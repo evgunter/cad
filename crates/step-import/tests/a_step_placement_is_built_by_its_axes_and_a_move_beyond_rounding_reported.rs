@@ -58,10 +58,7 @@ fn exported_at(eps_in: f64) -> String {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let options = step_export::StepOptions {
         uncertainty_m: Some(eps_in),

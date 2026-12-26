@@ -66,6 +66,25 @@ use geom_core::{Point3, Tol};
 use std::collections::HashSet;
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary, VertexKey};
 
+/// Each contact `report` says the census found between two pieces, with
+/// its finding.
+pub fn rests_said(
+    report: &editor_core::ChecksReport,
+) -> Vec<(&editor_core::CheckFinding, &editor_core::NamedCoincidence)> {
+    report
+        .findings
+        .iter()
+        .filter_map(|f| match &f.evidence {
+            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
+                if row.site == topo::DecisionSite::CensusAtRest =>
+            {
+                Some((f, &**row))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// **The evaluation, through the ordinary door** — `evaluate` at
 /// `f64` with a fresh cancel token and the witness tolerance, which
 /// is what every suite here wants and what none of them should spell
@@ -188,6 +207,7 @@ pub fn floor(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, space) = insert(doc, Node::Space);
@@ -2040,6 +2060,7 @@ pub fn unplaced_world(id: &str) -> (ProfileDoc, EvalOptions) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part_ref, _) = store.insert_part((part, body), Tol::witness());
@@ -2100,7 +2121,7 @@ pub fn union_of_families(doc: ProfileDoc, families: &[RecipeNodeId]) -> (Profile
                 operand_var(&doc, &read).is_some_and(|var| doc.yielding(var).is_some()),
                 "union_of_families splices families; {family:?} is no yield"
             );
-            editor_core::Spell::All(editor_core::BodyRead::plain(read))
+            editor_core::Spell::all(editor_core::BodyRead::plain(read))
         })
         .collect();
     insert(
@@ -2278,6 +2299,7 @@ pub fn wall_row(id: &str, loops: Vec<LoopProgram<Formula>>) -> Swept {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc, &EvalOptions::default());
@@ -2530,6 +2552,7 @@ impl Recorder {
         let cube = self.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         // The copy slid `param` along the cube's own x: a plane mate of
         // its start cap to the cube's, the slide a value.
@@ -3213,6 +3236,7 @@ pub fn die() -> Die {
     let cube = r.insert(Node::Extrude {
         profile: cube_profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
 
     // Per-face masters: a pip profile centered at its own origin,
@@ -3228,6 +3252,7 @@ pub fn die() -> Die {
         let ext = r.insert(Node::Extrude {
             profile: prof.into(),
             distance: Formula::named(VarName::from_static("pip_depth"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         masters.push((ext, o, u, v, pips));
     }
@@ -3343,6 +3368,7 @@ pub fn prism(doc: ProfileDoc, pts: Vec<(f64, f64)>, dz: f64) -> (ProfileDoc, Rec
         Node::Extrude {
             profile: profile.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -3388,6 +3414,7 @@ pub fn u_cutter_tie(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = u_cutter(doc);
@@ -3495,6 +3522,26 @@ pub fn resolve_with_prior_at_mint<
     }
     editor_core::resolve::resolve_with_prior(new, prior, at_mint(new, name), name)
         .expect("the mint's read holds a body")
+}
+
+/// `editor_core::resolve::resolve_with_prior` in the one output of `at`:
+/// where a selection of a name that `at` passed on, or divided, is read.
+///
+/// # Panics
+///
+/// Where `at` has no one body.
+pub fn resolve_with_prior_in<
+    T: topo::AtRestPolicy + geom_core::Decide,
+    U: topo::AtRestPolicy + geom_core::Decide,
+>(
+    new: editor_core::RunCtx<'_, T>,
+    prior: editor_core::RunCtx<'_, U>,
+    at: RecipeNodeId,
+    name: &StableName,
+) -> editor_core::Resolution {
+    let read = new.eval.at_var(at).or_else(|| new.doc.read_of_node(at));
+    editor_core::resolve::resolve_with_prior(new, prior, read.expect("one output"), name)
+        .expect("the node's output holds a body")
 }
 
 /// **The body read an appearance entry on `name` is read in**, for a
@@ -4057,7 +4104,8 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
-        | RoleSeg::ConventionalVertex(x) => vec![x.as_ref()],
+        | RoleSeg::ConventionalVertex(x)
+        | RoleSeg::Copy(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,
@@ -4083,6 +4131,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         RoleSeg::OutputBody
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Cap(_)
@@ -4102,13 +4151,16 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::LoftWall(_)
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
-        | RoleSeg::LoftSectionVertex(..) => Vec::new(),
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..) => Vec::new(),
     }
 }
 
 /// **A run on a rayon pool of exactly `threads` workers** — `install`
 /// binds the pool for the closure, so every `par_iter` under it (the
-/// evaluator's level map, the driver's leaf map) runs on that pool.
+/// evaluator's steps, the driver's leaf map) is as wide as that pool.
 /// A width-blind row cannot tell an ordered fold from a lucky
 /// schedule; a row that names the width can.
 pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R {
@@ -4120,7 +4172,8 @@ pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R 
 }
 
 /// **Two overlapping unit blocks on two frames, and their union** — the
-/// smallest document whose level schedule and serial order DISAGREE,
+/// smallest document that a schedule can run in another order than the
+/// serial one,
 /// which is what a row about the parallel node map needs.
 ///
 /// The blocks overlap in all three axes and share no plane, so the union
@@ -4147,6 +4200,7 @@ pub fn two_blocks_and_their_union(label: &str) -> (ProfileDoc, RecipeNodeId) {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         })
     };
     let a = block(&mut r, [0.0, 0.0]);
@@ -4322,6 +4376,7 @@ fn glued_block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }

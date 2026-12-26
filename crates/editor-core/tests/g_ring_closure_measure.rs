@@ -106,6 +106,7 @@ fn wedge(doc: ProfileDoc, n: u64, far: Far) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -357,6 +358,7 @@ fn two_wedges(near: &str, spin: impl Fn(&ProfileDoc) -> Formula) -> Vec<Seat> {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         doc = d;
@@ -450,6 +452,7 @@ fn a_rectangle_on_a_table_polygon() -> Vec<Seat> {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let body = d.output(block, 0).unwrap();
@@ -548,6 +551,7 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let body = d.output(block, 0).unwrap();

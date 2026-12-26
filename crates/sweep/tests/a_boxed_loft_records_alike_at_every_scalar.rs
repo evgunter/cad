@@ -40,8 +40,13 @@ fn record<T: Decide + topo::AtRestPolicy>(what: &str, w: T, h: T, shear: f64) ->
     };
     let sections = [section(zero, 0.0), section(h, shear)];
     let bracket = Bracket::open();
-    let lofted = sweep::test_support::loft_profiles_construction(&sections, 1, tol)
-        .unwrap_or_else(|e| panic!("{what}: the loft builds: {e}"));
+    let lofted = sweep::test_support::loft_profiles_construction(
+        &sections,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: the loft builds: {e}"));
     assert_eq!(lofted.one_wall_junctions, [], "{what}: held on one wall");
     topo::finish(topo::Built::of(lofted.body), tol)
         .unwrap_or_else(|e| panic!("{what}: the loft finishes: {e}"));

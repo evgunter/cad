@@ -96,25 +96,9 @@ pins { if ($0 !~ /^[[:space:]]*#/) cites(FILENAME, FNR, $0); next }
 END { flush_block() }
 '
 
-# `work/<program>/<file>.md<TAB>status<TAB>kind` for every row, `-` where
-# the header carries none (plan.md, log.md, …). The header is the first
-# dozen lines; nothing past it is read.
-row_index() {
-  awk 'FNR == 1 { st[FILENAME] = "-"; kd[FILENAME] = "-" }
-       FNR > 12 { nextfile }
-       /^status:/ { st[FILENAME] = $2 }
-       /^kind:/ { kd[FILENAME] = $2 }
-       END { for (f in st) print f "\t" st[f] "\t" kd[f] }' work/*/*.md \
-    || gate_reader_died_refusal "the work/ row index (awk)" "$?"
-}
-
 gate() {
   gate_require_crate_sources
-  local rows=(work/*/*.md)
-  if [ ! -f "${rows[0]}" ]; then
-    gate_error "$(gate_name): no work/<program>/<id>.md under $PWD, so no citation can be resolved — that is not a pass"
-    exit 1
-  fi
+  gate_require_rows
   local roots=() r
   for r in crates demos tools interval-transcendentals; do
     [ -d "$r" ] && roots+=("$r")
@@ -131,8 +115,7 @@ gate() {
   if [ -f "${counts[0]}" ]; then
     mapfile -t -O "${#files[@]}" files < <(gate_grep -lE 'work/' "${counts[@]}" | sort)
   fi
-  local index cites=""
-  index=$(row_index)
+  local cites=""
   if [ "${#files[@]}" -gt 0 ]; then
     cites=$(CITE_ERE="$GATE_ROW_CITATION_ERE" FN_RE='^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?((const|async|unsafe|extern)[[:space:]]+)*fn[[:space:]]' \
       PIN_PHRASE_RE="$PIN_PHRASE_RE" WORKFLOW_PHRASE_RE="$WORKFLOW_PHRASE_RE" \
@@ -142,24 +125,7 @@ gate() {
   GATE_SCAN_FILES=0
   if [ -n "$cites" ]; then GATE_SCAN_FILES=$(printf '%s\n' "$cites" | wc -l); fi
   local bad
-  bad=$(printf '%s\n' "$index" | awk -F'\t' '
-    NR == FNR { st[$1] = $2; kd[$1] = $3; n = split($1, p, "/"); id = p[n]; at[id] = at[id] (at[id] ? " " : "") $1; next }
-    $0 == "" { next }
-    {
-      path = $3; sub(/\.md$/, "", path); row = path ".md"
-      if (row in st) {
-        if (st[row] == "closed") print $1 ":" $2 ": cites " $3 " — that row is closed; lift the pin or point it at the open row that owns the fix"
-        else if ($4 == "strict" && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); a pin rises only for a site an open item (open, spec, dispatched or review) retires, so cite that item"
-        next
-      }
-      n = split(row, p, "/"); id = p[n]; live = ""; dead = ""
-      m = split(at[id], hits, " ")
-      for (k = 1; k <= m; k++) { if (st[hits[k]] == "closed") dead = hits[k]; else live = hits[k] }
-      if (live != "") print $1 ":" $2 ": cites " $3 " — that row moved to " live "; cite it there"
-      else if (dead != "") print $1 ":" $2 ": cites " $3 " — that row moved to " dead ", where it is closed; lift the pin or point it at the open row that owns the fix"
-      else print $1 ":" $2 ": cites " $3 " — that row does not exist under work/; point it at the open row that owns the fix, or file one"
-    }' - <(printf '%s\n' "$cites")) \
-    || gate_reader_died_refusal "the row resolver (awk)" "$?"
+  bad=$(printf '%s\n' "$cites" | gate_row_faults "lift the pin or point it at the open row that owns the fix")
   if [ -n "$bad" ]; then
     printf '%s\n' "$bad" >&2
     gate_error "$(gate_name): $(printf '%s\n' "$bad" | wc -l) pin citation(s) above name a row that is closed, moved or missing — a pin is honest only while the row that owns its fix is open"

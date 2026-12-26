@@ -360,7 +360,8 @@ fn joinable(surface: &Surface<f64>) -> bool {
 /// metres, read over the region `reach` a face occupies: two axes'
 /// separation there ([`Reach::axes_apart`]), a centre's or
 /// an apex's offset with an axis's tilt levered at the faces' reach from
-/// it, and the difference of their radii, a cone's half-angles levered at
+/// it, and the difference of their radii, a cone's half-angles, by the sine
+/// of their difference, levered at
 /// the faces' reach from its apex. It bounds the farthest a
 /// point of either record lies from the other over that region. `None` for two kinds,
 /// or two cones whose axes point opposite ways (two nappes, never one
@@ -395,7 +396,7 @@ fn round_gap(a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) -> Option<f64> {
 /// arbitrary) or a point on it is (an apex, a centre), whether the axis
 /// turns the surface (not a sphere's, whose stored axis is only its
 /// chart's), the difference of their radii, and of two cones'
-/// half-angles.
+/// half-angles, as its sine.
 struct Datums {
     radii: f64,
     on_axis: bool,
@@ -418,11 +419,11 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             turns: true,
             half_angles: None,
         },
-        (&Surface::Cone { half_angle: h1, .. }, &Surface::Cone { half_angle: h2, .. }) => Datums {
+        (&Surface::Cone { slope: h1, .. }, &Surface::Cone { slope: h2, .. }) => Datums {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some((h1.get() - h2.get()).abs()),
+            half_angles: Some(h1.sine_from(h2).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
             point((r1.get() - r2.get()).abs(), false)

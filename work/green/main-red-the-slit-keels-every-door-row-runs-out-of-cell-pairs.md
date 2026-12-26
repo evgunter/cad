@@ -87,3 +87,37 @@ cargo nextest run --profile ci --ignore-default-filter -p topo \
 
 about 123 s locally at the default ε, with no slow-job environment.
 No row in `work/` names it.
+
+## 2026-12-25: `every_door_s_slit_reads_crossing_its_floor` refuses otherwise
+
+On `4a79bda83b` (merged to main as `51bf6355a1`), at the default ε, the
+`slab ∖ trench` door at the first pose now panics at the same assertion with
+
+```
+closed at both ends, at rest, slab ∖ trench: Refused(Sliver { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(2v1), b: FaceKey(7v5), near: Some(NearPart { shared: Edge(EdgeKey(21v3)), of: First, stranger: WholeEdge(EdgeKey(16v7)), length: (0.0, 1.1000000000000001e-8) }) })
+```
+
+`the_slit_reads_crossing_its_floor_at_interval` still stops at the cell-pair
+budget there. When the refusal changed is not bisected.
+
+## The third row stops elsewhere now (2026-12-25)
+
+`asymmetric_keels_subtract_as_a_valid_slit` no longer spends its cell pairs:
+it refuses as a `Sliver` at `SelfGap`, on main at `25653778f81` and already at
+`eceb1b21f0e`, with the same keys. The other two rows read as above.
+
+## Two of the three refuse otherwise now (2026-12-25)
+
+On main at `1669d975848`, run alone at the default ε, all three rows are still
+red, and two no longer spend the budget:
+
+- `every_door_s_slit_reads_crossing_its_floor` (closed at both ends, at rest,
+  slab ∖ trench) and `asymmetric_keels_subtract_as_a_valid_slit` (at rest,
+  shallow+steep, ring) read `Refused(Sliver { predicate:
+  "topo::ClearanceRead::SelfGap", … })`, near a shared edge and a stranger's
+  whole edge, over a length of 0 to 1.1e-8.
+- `the_slit_reads_crossing_its_floor_at_interval` still reads
+  `Refused(Budget { … max_cell_pairs: 65536 … })`.
+
+Not looked into. Seen on PR 11121's run of `topo`'s fast set, which holds all
+three. (SCALAR)

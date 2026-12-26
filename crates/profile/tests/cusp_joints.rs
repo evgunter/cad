@@ -10,7 +10,7 @@
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{
-    ClosedLoop, ConstructedProfile, Decision, Open, Profile, ProfileError, ProfileLoop,
+    ClosedLoop, ConstructedProfile, Decision, End, Open, Profile, ProfileError, ProfileLoop,
     SketchPlane, Start, ValidatedProfile, replay_guided, replay_recording,
 };
 
@@ -35,10 +35,15 @@ fn lune_closed() -> ClosedLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
 }
 

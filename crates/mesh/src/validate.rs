@@ -674,7 +674,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame,
-                    half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
                 },
                 Box::new(foot),
                 vec![
@@ -751,7 +751,7 @@ mod tests {
                 "needle cone",
                 Surface::Cone {
                     frame,
-                    half_angle: geom::HalfAngle::fixture(0.02f64.atan()),
+                    slope: geom::ConeSlope::fixture(0.02f64),
                 },
                 Box::new(foot),
                 vec![(
@@ -959,7 +959,7 @@ mod tests {
         use core::f64::consts::{FRAC_PI_4, PI};
         let cone = Surface::Cone {
             frame: frame(),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let fan = |theta: f64| [[0.0, 1.0], [theta, 1.0], [0.0, 0.0]];
         let apex = [false, false, true];
@@ -998,7 +998,7 @@ mod tests {
     fn a_triangle_with_no_corner_read_is_folded() {
         let cone = Surface::Cone {
             frame: frame(),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let tri = [[0.0, 1.0], [0.5, 1.0], [0.2, 1.5]].map(|[u, v]| cone.eval(u, v));
         let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);

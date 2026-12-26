@@ -85,6 +85,7 @@ fn rich() -> Rich {
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_copy) = fixture::insert(
@@ -107,6 +108,7 @@ fn rich() -> Rich {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, revolve) = fixture::insert(

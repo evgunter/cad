@@ -56,6 +56,7 @@ pub mod boxes;
 pub mod compose;
 pub mod conic;
 pub mod fit;
+pub mod nearest_on;
 pub mod nurbs;
 mod on_carrier;
 pub mod one_foot;
@@ -81,7 +82,7 @@ use geom_core::{
 
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
-pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
+pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanDers, SpeedsBySpan};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
     PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
@@ -354,6 +355,26 @@ impl<T: Real> Curve3<T> {
     {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_across(theta)))
+    }
+
+    /// An [`Curve3::Ellipse`]'s [seam across](Ellipse::seam_across)
+    /// `theta`, in its two choices; `None` for every other kind.
+    #[must_use]
+    pub fn seam_across(&self, theta: T) -> Option<(Self, bool)>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse().map(|e| {
+            let (axis, far) = e.seam_across(theta);
+            (Self::Ellipse(axis), far)
+        })
+    }
+
+    /// An [`Curve3::Ellipse`] [half turned](Ellipse::half_turned); `None`
+    /// for one held on its arc and for every other kind.
+    #[must_use]
+    pub fn half_turned(&self) -> Option<Self> {
+        self.as_ellipse()?.half_turned().map(Self::Ellipse)
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
@@ -812,11 +833,10 @@ impl<T: Real> Line<T> {
     /// parallel pair means are the caller's, each named at its call.
     ///
     /// It is the plain closed form, for a caller that reads its answer as
-    /// a position. A caller that decides whether two edges cross reads the
-    /// certified reading instead: `topo`'s census `ee_lines_closest`, which
-    /// encloses the gap and each end's reach with their rounding charge
-    /// and is exact at a shared end. Two coplanar edges' meeting is read by
-    /// sides in `topo`'s `lines_meet`, which needs no closest point.
+    /// a position. A caller that decides whether two edges cross asks no
+    /// position: `topo`'s census reads their ends against each other's
+    /// lines (`crossing_run`), and `lines_meet` reads two coplanar edges by
+    /// sides.
     #[must_use]
     pub fn closest_params(&self, other: &Self) -> LinePair<T> {
         let w = self.origin - other.origin;
@@ -1426,6 +1446,18 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
+    /// **The parameter that a run along the carrier from `from` to `p` ends
+    /// at**, the shorter way round: the copy an extent is formed on
+    /// ([`Period::beside`]). A point that is only placed on the carrier is
+    /// [`Self::param_near`]'s.
+    #[must_use]
+    pub fn param_beside(&self, p: Point3<T>, from: T) -> Option<T> {
+        match self {
+            Curve3::Line(line) => Some(line.param(p)),
+            _ => Some(self.azimuth(p)?.beside(from)),
+        }
+    }
+
     /// The one deciding door into [`Curve3::Ellipse`]: refuses a frame
     /// with no basis. Its semi-axes are [`Size`]s, whose existence the
     /// caller's pose decided before it minted them (DESIGN `[sizes]`: no
@@ -1978,10 +2010,7 @@ impl<T: SpanLocate> Curve3<T> {
     ) -> Option<Result<Arc<NurbsCurve3<T>>, PeriodicViewError>> {
         match self {
             Curve3::Nurbs(net) => Some(Ok(Arc::clone(net))),
-            Curve3::Periodic(p) => Some(
-                p.clamped_view((t0.value_channel(), t1.value_channel()))
-                    .map(Arc::new),
-            ),
+            Curve3::Periodic(p) => Some(p.clamped_view((t0, t1)).map(Arc::new)),
             Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 None
             }
@@ -3532,6 +3561,44 @@ mod tests {
                     .param_near(other.eval(v), anchor)
                     .expect("a spiric inverts");
                 assert!((t2 - want).abs() <= 1e-12, "other oval: {t2} vs {want}");
+            }
+        }
+    }
+
+    /// **At a point `param_beside` is `param_near` bit for bit**, about the
+    /// point's own antipode and a few ulps to either side of it, on every
+    /// kind whose parameter is an angle; and so is [`Azimuth::beside`] the
+    /// direction's [`Azimuth::near`]. Red where `near`'s own answer is named
+    /// again, which at half a turn takes it a whole turn back.
+    #[test]
+    fn param_beside_is_param_near_on_half_turns() {
+        use core::f64::consts::PI;
+        let at = Point3::new(0.3, -0.7, 1.1);
+        let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
+        let size = geom_core::Size::fixture;
+        let kinds = [
+            Curve3::circle(at, axis, size(0.8), u_ref),
+            Curve3::ellipse(at, axis, size(1.3), size(0.6), u_ref).unwrap(),
+            tilted_spiric(),
+        ];
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a20);
+        for c in &kinds {
+            for _ in 0..20_000 {
+                let v = rng.range(-7.0, 7.0);
+                let way = if rng.below(2) == 0 { PI } else { -PI };
+                let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
+                let p = c.eval(v);
+                let from = f64::from_bits((v + way).to_bits().wrapping_add_signed(ulps));
+                let near = c.param_near(p, from).unwrap();
+                let azimuth = c.azimuth(p).unwrap();
+                assert_eq!(
+                    (
+                        c.param_beside(p, from).unwrap().to_bits(),
+                        azimuth.beside(from).to_bits(),
+                    ),
+                    (near.to_bits(), azimuth.near(from).to_bits()),
+                    "{v} about {from}"
+                );
             }
         }
     }

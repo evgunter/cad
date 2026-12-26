@@ -226,13 +226,11 @@ enum Channel {
     Core(geom::Circle<f64>),
 }
 
-/// A computed value lifted to its point interval: the scalar's own lift
-/// of a computed value (`Real::from_computed`, the point itself on the
-/// interval lane).
+/// An `f64` as its point interval.
 fn lift(v: f64) -> Interval {
-    // from_computed: owed(constants-spelled-through-from-computed) — lift: exact f64 values lifted
-    //   to concrete Interval, a constant embed spelled as computed
-    <Interval as geom_core::Real>::from_computed(v)
+    // from_f64: concrete — a literal, a stored radius or a stored direction's component,
+    //   each the f64 it is held as
+    <Interval as geom_core::Real>::from_f64(v)
 }
 
 /// Whether the interval `x` excludes zero; never where it is refused.

@@ -21,7 +21,7 @@ use crate::props::AtRestPolicy;
 
 /// One loop of a face as [`loop_windings`] reads it off the walk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoopWinding {
+pub struct ChartWinding {
     /// The loop.
     pub r#loop: LoopKey,
     /// Some joint of the loop lies on the chart's singular set (a
@@ -183,7 +183,7 @@ pub fn loop_windings<T: AtRestPolicy>(
     face: FaceKey,
     chart: &Surface<T>,
     band: Band,
-) -> Result<Vec<LoopWinding>, PcurveMintError> {
+) -> Result<Vec<ChartWinding>, PcurveMintError> {
     let view = body.face(face).ok_or(PcurveMintError::Stale {
         role: "face",
         key: EntityId::Face(face),
@@ -196,14 +196,18 @@ pub fn loop_windings<T: AtRestPolicy>(
         let read = read_loop(face, cycle, (chart, described), period, band)?;
         out.push(match read.singular {
             Some((half_edge, Some(cause))) => {
-                return Err(PcurveMintError::Escalated { half_edge, cause });
+                return Err(PcurveMintError::Escalated {
+                    half_edge,
+                    cause,
+                    asks: super::UndecidedPcurve::Side,
+                });
             }
-            Some((_, None)) => LoopWinding {
+            Some((_, None)) => ChartWinding {
                 r#loop: lp,
                 singular: true,
                 zero: false,
             },
-            None => LoopWinding {
+            None => ChartWinding {
                 r#loop: lp,
                 singular: false,
                 zero: Winding::of(read.elements).is_zero(),

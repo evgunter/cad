@@ -15,7 +15,6 @@
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::Interval;
-use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 use super::circle_lane_rows::{
@@ -65,10 +64,10 @@ fn cone_needle(
     (a, b, chi): (f64, f64, f64),
     off: f64,
 ) -> Curve3<f64> {
-    let Surface::Cone { half_angle, .. } = *surface else {
+    let Surface::Cone { slope, .. } = *surface else {
         unreachable!("a cone needle is a cone's")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = slope.sin_cos();
     let g = Vec3::new(sa, 0.0, ca * sigma);
     let n = Vec3::new(ca, 0.0, -sa * sigma);
     let (sx, cx) = chi.sin_cos();
@@ -145,10 +144,10 @@ fn squashed_parallel(surface: &Surface<f64>, z: f64, d: f64) -> Curve3<f64> {
 /// plane's turning parallel to a generator): its minor semi-axis along
 /// `x`, its major along the plane's slope, stored second.
 fn cone_section_ellipse(surface: &Surface<f64>, h: f64, tau: f64) -> Curve3<f64> {
-    let Surface::Cone { half_angle, .. } = *surface else {
+    let Surface::Cone { slope, .. } = *surface else {
         unreachable!("a cone section is a cone's")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = slope.sin_cos();
     let (st, ct) = tau.sin_cos();
     let n = Vec3::new(0.0, -st, ct);
     let sigma = h.signum();
@@ -422,7 +421,7 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
     let cone_at = |alpha: f64| Surface::Cone {
         frame: geom::Frame::new(at, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let eccentric = |centre: Point3<f64>, n: Vec3<f64>, big: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
@@ -480,7 +479,7 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
             format!("{what}, α {alpha:e}"),
             Surface::Cone {
                 frame: geom::Frame::new(at, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(alpha),
+                slope: geom::ConeSlope::fixture_half_angle(alpha),
             },
             carrier.clone(),
         ));
@@ -544,7 +543,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
             let alpha = s.log_uniform(0.003, 1.567);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(place, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(alpha),
+                slope: geom::ConeSlope::fixture_half_angle(alpha),
             };
             let carrier = if s.below(2) == 0 {
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(s);
@@ -847,9 +846,7 @@ fn oracle_row(
             let (origin, axis) = (frame.origin(), frame.axis());
             format!("cylinder {} {} {:e}", p(origin), v(axis), radius.get())
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let Some(nappe) = nappe else {
                 unreachable!("a cone's image is read on a nappe")
@@ -858,7 +855,7 @@ fn oracle_row(
                 "cone {} {} {:e} {:e}",
                 p(apex),
                 v(axis),
-                half_angle.get(),
+                slope.get(),
                 f64::from(projected::nappe_sign(nappe))
             )
         }
@@ -898,7 +895,7 @@ fn extremes() -> Vec<Extreme> {
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
     let cone_at = |d: f64, alpha: f64| Surface::Cone {
         frame: geom::Frame::new(far(d), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let needle = cone_at(1e5, 0.003);
     let flat = cone_at(1e5, FRAC_PI_2 - 1e-3);
@@ -1003,14 +1000,14 @@ fn the_extremes_are_covered_at_their_50_digit_distance() {
                 &carrier,
                 nappe_of(p.chart().locus()),
                 (t0, t1),
-                (t.total(), ti.total().hi())
+                (t.total().hi(), ti.total().hi())
             )
         );
         assert!(
-            t.total() >= exact && ti.total().hi() >= exact,
+            t.total().hi() >= exact && ti.total().hi() >= exact,
             "{what}: the envelopes {:e} (f64) and {:?} (Interval) are under the 50-digit \
              distance {exact:e}",
-            t.total(),
+            t.total().hi(),
             ti.total()
         );
     }
@@ -1035,7 +1032,7 @@ macro_rules! certify_on_the_unit_sphere {
         EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(key),
-                carrier: carrier.clone(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

@@ -66,6 +66,7 @@ fn volume<T: Decide + topo::AtRestPolicy>(body: &Body<T>) -> T {
     let body = topo::test_support::finished("the blended cube", body.clone(), Tol::witness());
     topo::mass_properties_structural(&body, Tol::witness())
         .expect("a planar/cylindrical/spherical blended cube measures in closed form")
+        .closed
         .volume
 }
 
@@ -206,4 +207,43 @@ fn an_upstream_size_tangent_reaches_through_the_blend() {
         }
     }
     assert_none(&misses);
+}
+
+/// **At a dual the reach's verdict is its base's**, margin and all: a
+/// slab `0.2` thick, its height and the band's radius each seeded with a
+/// tangent, one top edge blended by a band that its floor clears and by
+/// one that cuts it. Every cell the reach reads is a place, at which no
+/// tangent is claimed, so what leaves is a selection. Red if a reading
+/// answers by anything but the value.
+#[test]
+fn at_a_dual_the_reach_reads_its_bases_verdict() {
+    use sweep::blend::{BlendError, BlendRequest, Meet};
+    fn verdict<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+        height: T,
+        r: T,
+    ) -> Result<(), BlendError> {
+        let (z, one) = (T::zero(), T::one());
+        let verts = [(z, z), (one, z), (one, one), (z, one)]
+            .map(|(x, y)| (Point2::new(x, y), z))
+            .to_vec();
+        let body = prism(verts, height, Tol::witness());
+        let top = crate::common::cavity::edges_with_corners(&body, |p| {
+            p.y.value_channel() == 0.0 && p.z.value_channel() > 0.1
+        });
+        sweep::test_support::band_reach(
+            &BlendRequest {
+                body: &body,
+                records: &topo::ContactRecords::default(),
+                meets: Meet::edges(top),
+                size: geom_core::Size::fixture(r),
+            },
+            geom_core::Band::linear(Tol::witness()).expect("the witness band"),
+        )
+    }
+    for (r, clear) in [(0.1, true), (0.3, false)] {
+        let base = verdict(0.2, r);
+        assert_eq!(base.is_ok(), clear, "r = {r}: {base:?}");
+        let dual = verdict(Dual64::new(0.2, -7e2), Dual64::new(r, 3e3));
+        assert_eq!(format!("{base:?}"), format!("{dual:?}"), "r = {r}");
+    }
 }

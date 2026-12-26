@@ -55,6 +55,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -248,7 +249,6 @@ fn slot_subtract_names_cap_fragments_by_the_walls_they_border() {
     let ev = run(&doc);
     let t = table(&ev, sub);
     let end = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
-    let a_read = out(&doc, a);
     // Exactly two pieces of A's end cap, `Borders`-qualified, with
     // DISTINCT wall sets (each Unique — no tie: each borders its own
     // slot wall).
@@ -256,10 +256,8 @@ fn slot_subtract_names_cap_fragments_by_the_walls_they_border() {
         .iter()
         .filter_map(|(n, e)| {
             let is_frag = n.kind == EntityKind::Face
-                && matches!(
-                    n.path.first(),
-                    Some(RoleSeg::From { read, of: inner }) if *read == a_read && **inner == end
-                )
+                && n.node == a
+                && n.path.first() == end.path.first()
                 && matches!(
                     n.path.get(1),
                     Some(RoleSeg::Fragment(Qualifier::Borders(_)))
@@ -322,6 +320,7 @@ fn symmetric_u_cutter_fragments_tie_and_naming_stays_total() {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);

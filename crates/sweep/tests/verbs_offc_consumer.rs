@@ -822,10 +822,7 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
         .expect("a square is a valid profile");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a square prism extrudes at Interval")

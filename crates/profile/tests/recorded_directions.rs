@@ -19,7 +19,7 @@ use geom_core::{
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
-    ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, Gate, Open, Profile,
+    ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, End, Gate, Open, Profile,
     ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile,
 };
 
@@ -345,7 +345,12 @@ fn bulge_and_tangent_arcs_record_their_centre_to_vertex_radials() {
             .line_to(Point2::new(2.0, 0.0), tol())
             .unwrap()
             .tangent()
-            .tangent_arc_to(Point2::new(3.0, y), tol())
+            .arc_to(
+                End {
+                    p: Point2::new(3.0, y),
+                },
+                tol(),
+            )
             .unwrap()
             .line_to(Point2::new(0.0, 2.0 * y), tol())
             .unwrap()
@@ -453,7 +458,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
                 .line_to(p(2.0, 0.0), t)
                 .unwrap()
                 .tangent()
-                .tangent_arc_to(p(3.0, 1.0), t)
+                .arc_to(End { p: p(3.0, 1.0) }, t)
                 .unwrap()
                 .line_to(p(0.0, 2.0), t)
                 .unwrap()
@@ -471,7 +476,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
                 .unwrap()
                 .toward(1.0, 0.0, t)
                 .unwrap()
-                .tangent_arc_to(p(0.25, 1.0), t)
+                .arc_to(End { p: p(0.25, 1.0) }, t)
                 .unwrap()
                 .arc_onto(Start, t)
                 .unwrap()
@@ -517,7 +522,12 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
             .line_to(Point2::new(param("L", 2.0, h), z), t)
             .unwrap()
             .tangent()
-            .tangent_arc_to(Point2::new(Lane::from_f64(3.0), param("Y", 1.0, h)), t)
+            .arc_to(
+                End {
+                    p: Point2::new(Lane::from_f64(3.0), param("Y", 1.0, h)),
+                },
+                t,
+            )
             .unwrap()
             .line_to(Point2::new(z, Lane::from_f64(2.0)), t)
             .unwrap()
@@ -555,7 +565,12 @@ fn a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs() {
             .line_to(Point2::new(3.0, 1.0), t)
             .unwrap()
             .tangent()
-            .tangent_arc_to(Point2::new(2.0, 3.0), t)
+            .arc_to(
+                End {
+                    p: Point2::new(2.0, 3.0),
+                },
+                t,
+            )
             .unwrap()
             .line_to(Start, t)
             .unwrap()
@@ -717,7 +732,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .line(2.0, tol())
         .unwrap()
-        .continue_to(Point2::new(3.0, 0.0), tol())
+        .tangent()
+        .line_to(Point2::new(3.0, 0.0), tol())
         .unwrap()
         .line_to(Point2::new(3.0, 1.0), tol())
         .unwrap()
@@ -818,7 +834,12 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Point2::new(2.0, 0.0), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(3.0, 1.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(3.0, 1.0),
+            },
+            tol(),
+        )
         .unwrap()
         .line_to(Point2::new(0.0, 2.0), tol())
         .unwrap()
@@ -845,7 +866,12 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .toward(1.0, 0.0, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.25, 1.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.25, 1.0),
+            },
+            tol(),
+        )
         .unwrap()
         .arc_onto(Start, tol())
         .unwrap()

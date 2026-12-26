@@ -114,7 +114,7 @@ pub(crate) fn axial_radial<T: Real>(
 /// all a carrier verdict needs: definitely off stays definitely off.
 pub fn cone_elevation<T: Real>(
     axis: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> T {
@@ -122,34 +122,70 @@ pub fn cone_elevation<T: Real>(
         origin: apex,
         dir: axis,
     } = axis;
-    let (s_a, c_a) = half_angle.sin_cos();
     let (h, w) = axial_radial(p, apex, axis.get());
     let s = match nappe {
         None => h.abs(),
-        Some(crate::Nappe::Opening) => h,
-        Some(crate::Nappe::Mirror) => T::zero() - h,
+        Some(nappe) => nappe.turn(h),
     };
-    cone_offset(w.norm(), s, s_a, c_a)
+    cone_offset(w.norm(), s, slope)
+}
+
+/// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
+/// `ŵ cos α − â s′ sin α`, with `ŵ` the point's direction off the axis and
+/// `s′` the sign `s` takes the height at:
+///
+/// - `None` — the nearer nappe's, by the sign of the point's own height.
+///   This is [`implicit_gradient`]'s cone arm. A point within the band of
+///   the apex plane may stand on either side of it, and the two nappes'
+///   gradients there are `2α` apart.
+/// - `Some(nappe)` — that nappe's, wherever the point stands: the normal
+///   of a face known to lie on it.
+///
+/// Poison on the axis (`0/0`), including the apex, where no tangent plane
+/// exists.
+pub fn cone_gradient<T: Real>(
+    axis: geom::Line<T>,
+    slope: geom::ConeSlope<T>,
+    nappe: Option<crate::Nappe>,
+    p: Point3<T>,
+) -> Vec3<T> {
+    let geom::Line {
+        origin: apex,
+        dir: axis,
+    } = axis;
+    let (s_a, c_a) = slope.sin_cos();
+    let (h, w) = axial_radial(p, apex, axis.get());
+    let rise = match nappe {
+        // copysign-mint: asked — the nearer nappe's gradient, the sign of the axial offset h
+        None => s_a.copysign(h),
+        Some(nappe) => nappe.turn(s_a),
+    };
+    w.normalize() * c_a - axis.get() * rise
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
-/// and its height `s` toward the nappe asked about, at `(sin α, cos α)`:
-/// `rho·cos α − s·sin α` ([`cone_elevation`]'s arithmetic, for a caller
-/// that holds `rho` and `s` already — a coaxial circle's radius and
-/// height, or a unit direction's two components).
-pub fn cone_offset<T: Real>(rho: T, s: T, sin_a: T, cos_a: T) -> T {
-    rho * cos_a - s * sin_a
+/// and its height `s` toward the nappe asked about: `(rho − s·k)·cos α`
+/// for the slope `k`, [`cone_elevation`]'s arithmetic, for a caller that
+/// holds `rho` and `s` already (a coaxial circle's radius and height, or a
+/// unit direction's two components). The difference is taken before the
+/// cosine, so beside the cone the cosine's rounding is of the residual and
+/// not of `rho`.
+pub fn cone_offset<T: Real>(rho: T, s: T, slope: geom::ConeSlope<T>) -> T {
+    (rho - s * slope.get()) * slope.cos()
 }
 
-/// **A cone's half-angle's sine and cosine at the scalar it is crossed
-/// into**: the stored angle crossed by `cross` first, and the pair taken
-/// at the crossed scalar. At an enclosure scalar they then enclose the
-/// stored angle's, where crossing the lane's own `sin_cos` would read
-/// its rounded values (libm's, at `f64`) as exact points. The one
-/// spelling for every reader that carries a cone into certification
+/// **A cone's `(sin α, cos α)` at the scalar its slope is crossed
+/// into**: the stored slope crossed by `cross` first, and the pair taken
+/// at the crossed scalar ([`Real::slope_sin_cos`]). At an enclosure
+/// scalar they then enclose the stored slope's, where crossing the
+/// lane's own pair would read its rounded values as exact points. The
+/// one spelling for every reader that carries a cone into certification
 /// arithmetic.
-pub fn cone_sin_cos<U, S: Real>(half_angle: U, cross: impl FnOnce(U) -> S) -> (S, S) {
-    cross(half_angle).sin_cos()
+pub fn cone_sin_cos<U: Real, S: Real>(
+    slope: geom::ConeSlope<U>,
+    cross: impl FnOnce(U) -> S,
+) -> (S, S) {
+    cross(slope.get()).slope_sin_cos()
 }
 
 /// The linearized implicit residual of `p` against `s`, in meters (the
@@ -174,16 +210,14 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             let (_, w) = axial_radial(p, origin, axis);
             (w.norm_squared() - radius.get().powi(2)) / (two * radius.get())
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let apex = frame.origin();
             cone_elevation(
                 geom::Line {
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle.get(),
+                slope,
                 None,
                 p,
             )
@@ -231,18 +265,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
             let (_, w) = axial_radial(p, origin, axis);
             w / radius.get()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (s_a, c_a) = half_angle.sin_cos();
-            let (h, w) = axial_radial(p, apex, axis);
-            // w/ρ poisons on the axis (0/0) — including the apex, where
-            // no tangent plane exists (honest, per the module docs).
-            let w_hat = w.normalize();
-            // copysign-mint: asked — the cone gradient's nappe, the sign of the axial offset h
-            w_hat * c_a - axis * s_a.copysign(h)
-        }
+        Surface::Cone { frame, slope, .. } => cone_gradient(frame.axis_line(), slope, None, p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -321,10 +344,9 @@ pub fn min_radius_of_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 pub fn one_sheet_radius<T: Real>(surface: &Surface<T>, p: Point3<T>, spread: T) -> T {
     let radius = min_radius_of_curvature(surface, p);
     match *surface {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * half_angle.get()).sin();
+        Surface::Cone { frame, slope, .. } => {
+            let (sin, cos) = slope.sin_cos();
+            let nappe = (p - frame.origin()).norm() * (T::from_f64(2.0) * sin * cos);
             (radius - spread).min(nappe)
         }
         _ => radius,
@@ -427,11 +449,9 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         // F = |w|·cos α − |h|·sin α: away from h = 0 the |h| term is
         // linear; ∇²(|w|) = (I − aaᵀ − ŵŵᵀ)/ρ. Poison on the axis
         // (ρ = 0), as the gradient already is.
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (_, c_a) = half_angle.sin_cos();
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = axial_radial(p, apex, axis);
             let (w_hat, rho) = w.direction_and_length();
             let d_ax = d.dot(axis);
@@ -671,7 +691,7 @@ pub fn conic_sphere_form<T: Real>(
 }
 
 /// [`ConicForm`] of `conic` against the cone `(apex, c_axis,
-/// half_angle)`: its quadric form `Q = cos²α·|⊥q|² − sin²α·(q·â)²`,
+/// slope)`: its quadric form `Q = cos²α·|⊥q|² − sin²α·(q·â)²`,
 /// `q = C(θ) − apex`, over the carrier's reach from the apex
 /// `R ≥ max |q|`. `c_axis` unit, unchecked. Total arithmetic.
 ///
@@ -690,28 +710,24 @@ pub fn conic_sphere_form<T: Real>(
 pub fn conic_cone_form<T: Real>(
     conic: &dyn Conic<T>,
     cone: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
 ) -> ConicForm<T> {
     let geom::Line {
         origin: apex,
         dir: c_axis,
     } = cone;
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    let (cc, ss) = (
-        geom::transcendental(cos_a).square(),
-        geom::transcendental(sin_a).square(),
-    );
+    let (sin_a, cos_a) = slope.running_sin_cos();
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = canonical_form::cone((cc, ss), &wall, &height.square());
+    let q = canonical_form::cone((cos_a.square(), sin_a.square()), &wall, &height.square());
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
     ConicForm {
         f: q.divided(per),
         per,
-        floor: sin_a.min(cos_a) * near / per,
+        floor: sin_a.value.min(cos_a.value) * near / per,
     }
 }
 
@@ -750,9 +766,7 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
                 radius.get(),
             ))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let apex = frame.origin();
             quadric(conic_cone_form(
                 conic,
@@ -760,7 +774,7 @@ pub(crate) fn conic_form_sup<T: Real>(surface: &Surface<T>, conic: &dyn Conic<T>
                     origin: apex,
                     dir: frame.axis_unit(),
                 },
-                half_angle.get(),
+                slope,
             ))
         }
         Surface::Torus { frame, ring, .. } => {
@@ -811,13 +825,13 @@ fn running_offset<T: Real>(conic: &dyn Conic<T>, theta: T, origin: Point3<T>) ->
 /// `theta`, `ρ cos α − |h| sin α` ([`cone_elevation`] with no nappe),
 /// carried with a first-order running bound on its rounding
 /// ([`Rounded`]): the point's own evaluation (the kind's own [`Conic::point_at`] order, through [`Conic::running_point`]), the axial split, the distance
-/// from the axis and the elevation, `sin α` and `cos α` charged an ulp
-/// each. `theta`, the frames and the half-angle are taken as exact.
+/// from the axis and the elevation, formed as `(ρ − k|h|)·cos α` off the
+/// slope `k`. `theta`, the frames and the slope are taken as exact.
 #[must_use]
 pub fn conic_cone_residual<T: Real>(
     conic: &dyn Conic<T>,
     cone: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     theta: T,
 ) -> Rounded<T> {
     let geom::Line {
@@ -825,8 +839,6 @@ pub fn conic_cone_residual<T: Real>(
         dir: c_axis,
     } = cone;
     use geom_core::running::{dot, exact_vec};
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    let (sin_a, cos_a) = (geom::transcendental(sin_a), geom::transcendental(cos_a));
     let q = running_offset(conic, theta, apex);
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let axis = exact_vec(c_axis.get());
@@ -834,7 +846,8 @@ pub fn conic_cone_residual<T: Real>(
     let h = dot(q, axis);
     let w: [Rounded<T>; 3] = core::array::from_fn(|i| q[i] - axis[i] * h);
     let rho = (w[0].square() + w[1].square() + w[2].square()).sqrt();
-    rho * cos_a - h.abs() * sin_a
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    (rho - h.abs() * Rounded::exact(slope.get())) * slope.running_sin_cos().1
 }
 
 /// **The torus's implicit along a conic, as the polynomial along it**
@@ -1300,7 +1313,7 @@ mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
@@ -1375,7 +1388,7 @@ mod tests {
     fn cone_residual_covers_both_nappes_and_apex() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
         };
         // Mirror nappe (v < 0) is on the locus too.
         let p = cone.eval(1.0, -0.75);
@@ -1432,6 +1445,42 @@ mod conic_tests {
     use core::f64::consts::TAU;
 
     use super::*;
+
+    /// **A needle's and a nearly flat cone's residual encloses to its
+    /// terms' own rounding at `Interval`.** A point stands `1e-3` of its
+    /// distance off a cone of slope `1e-9` and one of `1e9`, each stored
+    /// as a point, and the enclosure is a few ulps of the residual's
+    /// terms wide, `ρ·cos α` on the flat cone being a billionth of `ρ`.
+    ///
+    /// Mutant: `cos α` taken as the cosine of the slope's arctangent is
+    /// `1e-16` wide whatever its size, `1e-7` of itself on the flat cone.
+    #[test]
+    fn a_needles_and_a_flat_cones_residual_enclose_to_their_own_rounding() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        for (slope, height) in [(1e-9, 1e3), (1e9, 1e-6)] {
+            let rho = slope * height * (1.0 + 1e-3);
+            let cone = Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                slope: geom::ConeSlope::fixture(slope),
+            }
+            .fixture_at(geom_core::lift::Embed);
+            let at = Point3::new(rho, 0.0, height).map(Interval::from_f64);
+            let got = implicit_residual(&cone, at);
+            // Over the point's own terms, `ρ·cos α` and `|h|·sin α`.
+            let size = rho / slope.hypot(1.0);
+            let width = got.hi() - got.lo();
+            assert!(
+                width <= 16.0 * f64::EPSILON * size,
+                "slope {slope:e}: {got:?} is {width:e} wide over {size:e}"
+            );
+            let want = (rho - slope * height) / slope.hypot(1.0);
+            assert!(
+                (0.5 * (got.lo() + got.hi()) - want).abs() <= 16.0 * f64::EPSILON * size,
+                "slope {slope:e}: {got:?} against {want:e}"
+            );
+        }
+    }
 
     /// **The running residuals are the plain ones, bit for bit.** The
     /// the cone's
@@ -1493,11 +1542,12 @@ mod conic_tests {
         let c = Point3::new(0.3, -0.1, 0.4);
         let frame = geom::Frame::new(c, Vec3::new(0.2, 1.0, -0.3), Vec3::new(1.0, 0.0, 0.0));
         let ax = frame.axis();
-        let (apex, half) = (Point3::new(-0.2, 0.5, -1.0), 0.6);
+        let apex = Point3::new(-0.2, 0.5, -1.0);
+        let slope = geom::ConeSlope::fixture_half_angle(0.6);
         let surfaces = [
             Surface::Cone {
                 frame: frame.with_origin(apex),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope,
             },
             Surface::Sphere {
                 frame,
@@ -1519,7 +1569,7 @@ mod conic_tests {
                                 origin: apex,
                                 dir: geom::stated_direction(ax),
                             },
-                            half,
+                            slope,
                             t,
                         ),
                         Surface::Sphere { radius, .. } => {

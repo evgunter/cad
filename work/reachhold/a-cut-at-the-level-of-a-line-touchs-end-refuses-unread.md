@@ -22,6 +22,9 @@ Two cuts exactly at the end of a line touch refuse `Unread`:
   disc's wall, and the two edges' meeting does not settle
   (`MeetUnread(Unsettled)`, `geom_brep::EdgePairPose::Basin`). With a
   vertex of the rim on the ruling, or for a square-ended rod, it builds.
+  A level split there, or at the lower end, refuses on two edges the same
+  way, in either order of the union. It builds with the disc's seam on the
+  ruling.
 - **Two discs that kiss along a ruling, split by a slanted plane through
   the touch's end at their tops.** The upper sides touch at that point
   alone, and the walls' record does not read there.

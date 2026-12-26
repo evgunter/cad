@@ -501,11 +501,11 @@ pub fn site_said(
 ) -> Option<String> {
     let hover = hover?;
     // A failed profile's outline is its own stand-in, lit where it failed.
-    if let Hovered::Profile(profile) = hover
+    if let Hovered::Outline(profile) = hover
         && mark.stand_ins.contains(profile)
     {
         return Some(format!(
-            "where {} failed: drawn as the loops it wrote",
+            "where {} failed: drawn as far as it was written",
             crate::nodes::name_of(doc, *profile)
         ));
     }
@@ -703,8 +703,19 @@ pub struct Paired {
     pub gives: Option<Gives>,
 }
 
+impl Paired {
+    /// **Drawn as the pose of `kind` it makes beside `first`**, the flat
+    /// face the same side reads first: a flag's line, a pivot's axis. A
+    /// frame's two are each what they give alone.
+    pub fn beside(&mut self, kind: VarKind, first: &Self) {
+        if matches!(kind, VarKind::Flag | VarKind::Pivot) && first.gives.is_some() {
+            self.gives = Some(Gives::Beside(kind, Box::new(first.what.clone())));
+        }
+    }
+}
+
 /// **What a seat takes of the entity it reads.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Gives {
     /// A flat face's plane.
     Plane,
@@ -718,6 +729,12 @@ pub enum Gives {
     /// This role of a datum's frame: one of its axes or planes, or its
     /// origin.
     Role(PoseRole),
+    /// A rim's, a cone's or a ring's axis with the point on it.
+    Pivot,
+    /// The pose of this kind it makes beside this flat face
+    /// ([`pncad::select::entity_pose_beside`]): a flag, whose line is
+    /// drawn the way it runs, or a pivot.
+    Beside(VarKind, Box<Referent>),
 }
 
 /// **The picks a form or a tool HOLDS**: the second source of marks
@@ -930,7 +947,9 @@ const ACROSS_NORMAL: f64 = 0.5;
 pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
     match eval.named_outputs(on.node()).as_slice() {
         [_] | [] => Some(At::Node(on.node())),
-        several => several.get(on.body() as usize).map(|&var| At::Read(var)),
+        _ => eval
+            .body_read_of(on.node(), on.body())
+            .map(|(var, _)| At::Read(var)),
     }
 }
 
@@ -939,7 +958,8 @@ pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<A
 /// plane as a circle on the face with its normal standing off it, an axis
 /// as a line past both ends of the body with an arrowhead at the end it
 /// points to and a dot at each, a point as a dot, a direction as the
-/// normal or the axis it runs along. Empty where the picture does not draw
+/// normal or the axis it runs along, a flag's line as an axis is, the way
+/// the line runs, and a pivot as its axis and its point. Empty where the picture does not draw
 /// `what`, and where it gives none.
 ///
 /// A pose that does not read draws nothing here: a mate that reads it is
@@ -953,11 +973,11 @@ pub fn given(
     eval: &Evaluation<f64>,
     tol: Tol,
     what: &Referent,
-    gives: Gives,
+    gives: &Gives,
 ) -> Vec<[f32; 3]> {
     let (name, on) = match (what, gives) {
         (Referent::Datum(node), Gives::Role(role)) => {
-            return datum_given(&index.drawn_outline(*node, display), role);
+            return datum_given(&index.drawn_outline(*node, display), *role);
         }
         (Referent::Datum(_), _) | (Referent::Entity(..), Gives::Role(_)) => return Vec::new(),
         (Referent::Entity(name, on), _) => (name, *on),
@@ -989,12 +1009,33 @@ pub fn given(
         }
         _ => None,
     };
-    let axis = || match pose(VarKind::Axis)? {
-        PoseValue::Axis(line) => Some(axis_legs(
-            point(line.foot()),
-            turn(line.dir().get()),
+    let along = |foot, dir: Vec3<f64>| {
+        axis_legs(
+            point(foot),
+            turn(dir),
             &index.body_points(node, body, display),
-        )),
+        )
+    };
+    let axis = || match pose(VarKind::Axis)? {
+        PoseValue::Axis(line) => Some(along(line.foot(), line.dir().get())),
+        _ => None,
+    };
+    let beside = |kind, face: &Referent| {
+        let Referent::Entity(face, of) = face else {
+            return None;
+        };
+        let read = [(named_at(eval, *of)?, face), (named_at(eval, on)?, name)];
+        pncad::select::entity_pose_beside(eval, read, kind, tol)
+            .ok()?
+            .ok()?
+    };
+    let two_part = |pose: PoseValue<f64>| match pose {
+        PoseValue::Flag(flag) => Some(along(flag.line().foot(), flag.line().dir().get())),
+        PoseValue::Pivot { point: at, dir } => {
+            let mut legs = along(at, dir.get());
+            legs.extend(dot(point(at)));
+            Some(legs)
+        }
         _ => None,
     };
     match gives {
@@ -1005,6 +1046,8 @@ pub fn given(
             _ => None,
         },
         Gives::Direction => plane(false).or_else(axis),
+        Gives::Pivot => pose(VarKind::Pivot).and_then(two_part),
+        Gives::Beside(kind, face) => beside(*kind, face).and_then(two_part),
         Gives::Role(_) => None,
     }
     .unwrap_or_default()
@@ -1064,6 +1107,74 @@ pub fn plane_across(
         }
     }
     legs
+}
+
+/// **The line a leaning extrude runs along**, through the middle of its
+/// profile and past both ends of the body, an arrow towards its far end:
+/// drawn while the extrude is the selection. It is drawn where the picture
+/// draws the body, by [`plane_across`]'s rule: across the body itself or
+/// each drawn copy of it, and a body drawn as neither (it went into
+/// another) across what is drawn of its space. Empty for a straight
+/// extrude, whose profile already shows the way it runs, and for any other
+/// node.
+///
+/// `landed` is the pair `index` was built from.
+#[must_use]
+pub fn slant_line(
+    index: &PickIndex,
+    display: &DisplayView,
+    landed: (&Doc<ProfileProgram>, &Evaluation<f64>),
+    node: RecipeNodeId,
+) -> Vec<[f32; 3]> {
+    let Some((foot, dir)) = slant(landed, node) else {
+        return Vec::new();
+    };
+    let (doc, eval) = landed;
+    let space = doc.node_space(node);
+    let shown =
+        |of: &dyn Fn(RecipeNodeId, u32) -> bool| drawings(index, display, landed, space, of);
+    let mut along = shown(&|at, body| output_of(eval, at, body) == Some((node, 0)));
+    if along.is_empty() {
+        along = shown(&|at, _| doc.node_space(at) == space);
+    }
+    along
+        .into_iter()
+        .flat_map(|Drawing { map, points }| {
+            let foot = map.map_or(foot, |map| map.transform_point(foot));
+            let dir = map.map_or(dir, |map| map.transform_vec(dir));
+            axis_legs(foot, dir, &points)
+        })
+        .collect()
+}
+
+/// The middle of a leaning extrude's profile and the unit direction the
+/// extrude runs in, in its space's coordinates; `None` where `node` is no
+/// extrude or runs along its profile's normal, and where its profile has
+/// no value to stand on.
+fn slant(
+    (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    node: RecipeNodeId,
+) -> Option<(Point3<f64>, Vec3<f64>)> {
+    let held = doc.node(node)?;
+    let Node::Extrude { profile, .. } = held else {
+        return None;
+    };
+    let by = pncad::document::extrude_translation(held, doc.nominal_env())?;
+    if by.x == 0.0 && by.y == 0.0 {
+        return None;
+    }
+    let (drawn, _) = eval.read_port(*profile)?;
+    let pncad::document::ValuePayload::Profile(drawn) = &eval.value(drawn)?.payload else {
+        return None;
+    };
+    let [lo, hi] = crate::sketch::extent(&drawn.validated)?;
+    let mid = |k: usize| pncad::geom::mid_param(lo[k], hi[k]);
+    let middle = Point3::new(mid(0), mid(1), 0.0);
+    let dir = by.direction_and_length().0;
+    Some(match drawn.drawn_frame() {
+        Some(frame) => (frame.transform_point(middle), frame.transform_vec(dir)),
+        None => (middle, dir),
+    })
 }
 
 /// **Bodies drawn together**, and the map that takes the coordinates of the
@@ -1165,7 +1276,12 @@ fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
         PoseRole::Yz => plane_legs(origin, unit(x), half, Some(half * PLANE_INSET)),
         PoseRole::Zx => plane_legs(origin, unit(y), half, Some(half * PLANE_INSET)),
         PoseRole::Origin => dot(origin),
-        PoseRole::Normal | PoseRole::Direction => Vec::new(),
+        PoseRole::Normal
+        | PoseRole::Direction
+        | PoseRole::Axis
+        | PoseRole::Point
+        | PoseRole::Plane
+        | PoseRole::Line => Vec::new(),
     }
 }
 
@@ -1577,8 +1693,8 @@ pub struct EdgeOverlay {
     /// the opposite of [`Highlight`]'s convention. [`edge_overlay`]
     /// states why it is decided at this end.
     pub hovered: Vec<[f32; 3]>,
-    /// The selected profile's or datum's outline, two positions per
-    /// segment.
+    /// The selected profile's or datum's outline, or the line a selected
+    /// extrude leans along ([`slant_line`]), two positions per segment.
     pub selected_outline: Vec<[f32; 3]>,
     /// The hovered profile's or datum's outline, empty where it is the
     /// selected one.

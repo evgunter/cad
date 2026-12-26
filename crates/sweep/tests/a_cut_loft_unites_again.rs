@@ -33,7 +33,13 @@ fn lofted(widths: &[f64], tol: Tol) -> AtRestBody<f64> {
         .collect();
     let heights: Vec<_> = (0u32..).map(f64::from).take(widths.len()).collect();
     let degree = widths.len() - 1;
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&heights), degree, tol);
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&heights),
+        &sweep::LoftMatch::InOrder,
+        degree,
+        tol,
+    );
     finished("the loft", built.unwrap().body.into_body(), tol)
 }
 
@@ -263,7 +269,7 @@ fn a_round_loft_cut_at_its_walls_knot_holds_its_halves() {
         })
         .collect();
     let at = stacked_at(&[0.0, 1.0, 2.0, 3.0]);
-    let loft = sweep::loft_body::<f64>(&sections, &at, 2, tol).unwrap();
+    let loft = sweep::loft_body::<f64>(&sections, &at, &sweep::LoftMatch::InOrder, 2, tol).unwrap();
     let loft = finished("the loft", loft.body.into_body(), tol);
     let far = 5.0;
     let above = brick::<f64>((-far, far), (-far, far), (1.5, far), tol);

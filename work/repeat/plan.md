@@ -5,23 +5,26 @@ The build spec is each unit's own body; the ruling is the parent row's
 
 ## The slate, in dependency order
 
-1. **`profile-readers-read-kernel-steps-through-the-written-address-map`**
-   (H, open): one map from kernel (loop, step) to written (loop, step)
-   plus member, identity today. Settles the riskiest unknown: whether
-   every flat reader can be routed through one map.
-2. **`a-profile-piece-name-carries-its-member`** (M, open): the piece's
-   name gains a member key, empty everywhere. Runs beside 1, coupled at
-   `ProfilePieces::publish`.
-3. **`a-profiles-loop-list-repeats-a-loop-with-each`** (H, parked on 1
-   and 2): the first block, with the reach rule, the stray-read refusal
-   and the lowering.
-4. **`a-chain-repeats-a-run-of-its-steps-with-each`** (H, parked on 3):
-   the run, and the door's lattice-state check with the count unknown.
-5. **`a-ring-closes-each-k-from-its-start-point`** (M, parked on 4):
-   `each k from P[k] { …, to Next }`.
+The address map, the piece's member, the loop block and the one-namer
+build are done. What is left is two things in a row.
 
-Off this slate, parked on 3 or 4: the viewer half on VSEAM, the
-Python half on PYDOOR.
+**The walk's state** (PATHS §2), whose carrier is `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`:
+
+1. `arc-onto-names-its-arrival-direction-in-its-target` (M) and `the-entry-is-one-value-start-p` (M), beside each other.
+2. `one-fillet-verb-draws-every-piece-at-its-own-step` (H), started at the same time.
+3. `the-four-fillet-verbs-and-their-arrival-states-retire` (H), stacked on 2 and landing with it.
+4. `the-tip-is-five-shapes-and-the-walk-holds-nothing-else` (H), after 3 and after Ev's ruling on
+   `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two`.
+5. `the-walk-and-the-pen-each-refuse-the-order` (H), and the independent audit on the carrier.
+
+**Repetition** (PATHS §2 *Composition*), on the state that 4 leaves:
+
+6. `a-chain-repeats-a-run-of-its-steps-with-each` (H). Its body
+   describes the old state, and is re-cut before dispatch.
+7. `a-ring-closes-each-k-from-its-start-point` (M).
+
+Off this slate, parked on 6 or 7: the viewer half on VSEAM, the Python
+half on PYDOOR.
 
 ## Exit shape
 

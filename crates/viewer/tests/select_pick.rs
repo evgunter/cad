@@ -70,6 +70,7 @@ fn patterned_blocks(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -926,6 +927,7 @@ fn two_boxes(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );

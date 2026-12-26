@@ -43,7 +43,7 @@ station (and usually its radius) rather than by a record:
 - `crates/step-import/tests/lamina_annulus_round_trip.rs` — near `:50`.
 - `crates/topo/tests/sphere_twin_rows_interval.rs` — near `:234`.
 - `crates/sweep/tests/blend_band_reach_rows.rs` —
-  `an_open_arc_link_s_reach_is_its_whole_turn`'s `arc_of`: the boss's
+  `an_open_arc_links_reach_is_its_own_arc`'s `arc_of`: the boss's
   open arcs by `edges_with_corners` at `z = 2`, `ρ = 1` and a `Circle`
   carrier filter. A vertex-point scan, so the frame pattern above
   misses it; found by the blend-suite lane's second pass over

@@ -47,16 +47,9 @@ fn prism(pts: &[(f64, f64)], h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .unwrap();
-    let prism = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let prism = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     finished("the prism", prism, tol())
 }
 
@@ -65,16 +58,9 @@ fn rod(h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .unwrap();
-    let rod = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     finished("the rod", rod, tol())
 }
 
@@ -300,10 +286,7 @@ fn y_prism(xz: &[(f64, f64)], y: (f64, f64)) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: y.1 - y.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(y.1 - y.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

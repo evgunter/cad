@@ -295,10 +295,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::MixedEdge { edge, stations } => R::MixedEdge { edge, stations },
         R::ReanchorPastCarrierEnd { edge, gap } => R::ReanchorPastCarrierEnd {
             edge,
-            gap: match gap {
-                topo::EndGap::Measured(gap) => topo::EndGap::Measured(end(gap, Supremum)),
-                topo::EndGap::Bound(gap) => topo::EndGap::Bound(gap),
-            },
+            gap: end(gap, Supremum),
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.
@@ -493,10 +490,7 @@ mod tests {
             .expect("a unit square validates");
         let cube = sweep::extrude(
             &prof,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("a unit cube extrudes");

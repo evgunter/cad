@@ -60,7 +60,7 @@ fn passes(graft: &Assembled<f64>, passes: usize) -> Vec<(Vec<ValidationError>, u
                 f64::region_lane(),
                 CensusStrategy::Realized,
                 None,
-                Some(&mut own),
+                super::Asked::Arrivals(&mut own),
                 Some(&mut trace),
             );
             let CensusTrace {
@@ -163,19 +163,19 @@ fn an_edge_crossing_in_a_curved_face_keeps_its_arrival_from_being_clean() {
 /// **A part with an own pair that escalates and finds nothing is not
 /// clean**: its pairs are read in place, so the escalation reaches the
 /// gate's log at every copy, as with every pair read in place. The part
-/// is two towers on one base, a slot of 15 ε between them, one top 5 ε
-/// above the other: a corner beside the slot is in the band of the other
-/// top's plane and decided off that top. Red where only what finds
+/// is two towers on one base, a slot of 15 ε between them, one side of it
+/// leaning away by 5 ε over its length: whether the two sides are parallel is
+/// in the band, and they are decided apart. Red where only what finds
 /// something keeps a part from being clean.
 #[test]
 fn an_own_pair_that_escalates_and_finds_nothing_is_read_in_place() {
     let eps = tol().get().eps;
-    let (slot, step) = (15.0 * eps, 5.0 * eps);
+    let (slot, lean) = (15.0 * eps, 5.0 * eps);
     let towers = [
         (0.0, 0.0),
         (2.0 + slot, 0.0),
-        (2.0 + slot, 1.0 + step),
-        (1.0 + slot, 1.0 + step),
+        (2.0 + slot, 1.0),
+        (1.0 + slot + lean, 1.0),
         (1.0 + slot, 0.5),
         (1.0, 0.5),
         (1.0, 1.0),
@@ -223,6 +223,7 @@ fn a_contact_between_two_copies_is_found_and_recorded() {
             &ContactRecords::default(),
             |records| census_and_certify(graft.body(), records, band(), tol(), f64::region_lane()),
             &|solid| of.get(&solid).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         );
         assert!(
             !in_place.rows.is_empty() && in_place.findings.is_empty(),
@@ -291,13 +292,20 @@ fn an_own_pair_that_stands_and_finds_nothing_is_named_at_every_copy() {
         let gate = crate::finish_assembled(graft, tol()).unwrap();
         let marks = scope.finish().marks;
         assert!(gate.findings.is_empty(), "{:?}", gate.findings);
+        // The pair sweeps' own searches: another pass's names are read in
+        // place whatever this one calls clean.
+        let sweeps = [
+            "census_vertex_vertex",
+            "census_vertex_edge",
+            "census_edge_edge",
+        ];
         let stands = |m: &&geom_core::k_stats::Mark| {
             matches!(m.item, MarkItem::Named(CandidateRead::Stands, _))
-                && m.site.name.starts_with("census_")
+                && sweeps.contains(&m.site.name)
         };
         marks.iter().filter(stands).count()
     };
     let one = named(1);
-    assert!(one > 0, "the premise: an own pair stands");
+    assert!(one > 0, "an own pair stands, and is named");
     assert_eq!(named(3), 3 * one);
 }

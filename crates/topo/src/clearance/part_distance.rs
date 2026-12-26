@@ -458,6 +458,7 @@ fn point_on(piece: &Stretch<'_>, toward: &Point3<Interval>) -> Point3<Interval> 
 /// A choice, but not one of cost alone: a part handed on is read by the cells,
 /// which may refuse it. A tube circle just past the side of a torus's patch
 /// can take a thousand pieces (`feet_rows`), and the cells do not decide it.
+// work-bound: cap — the part is left to the cells, which refuse by their own bounds
 const FEET_BUDGET: u32 = 2048;
 
 /// **What a piece costs that its stops clear and the part's own distance does
@@ -465,17 +466,21 @@ const FEET_BUDGET: u32 = 2048;
 /// and spends three on it at least, itself and two halves. Over the face it
 /// spends no less than [`on_the_face`] reads of the piece, so that is charged
 /// only past the price already paid.
+// work-bound: unspendable — no loop: a price on `FEET_BUDGET`
 const BY_STOPS: u32 = 3;
 
 /// After how many pieces [`by_feet`] first asks whether those it has left
 /// will be enough ([`will_fit`]); it asks again each time they double.
+// work-bound: unspendable — no loop: when `FEET_BUDGET` is first asked whether it will do
 const FIRST_LOOK: u32 = 16;
 
 /// How many stretches of what is left of a part [`will_fit`] looks at.
+// work-bound: unspendable — each stretch is looked at until the cost is past what is left, and whether the part is left to the cells turns on how many there are
 const LOOKS: u32 = 8;
 
 /// How many of a run's stations [`side_of_run`] places before it leaves the
 /// run unread.
+// work-bound: cap — the run is left with no side, and the part is left to the cells
 const RUN_STATIONS: usize = 8;
 
 /// **The part read by its feet beside a trim it is clear of**
@@ -1272,6 +1277,7 @@ fn piece_of<'a>(
 /// search for a point away from the face's boundary, spent one cell's
 /// region at a time ([`a_point_clear_of`]). Spent with no point found,
 /// the ask refuses as [`CellBudget::WitnessCells`].
+// work-bound: cap — refuses as `EngineRefusal::Budget`, at `CellBudget::WitnessCells`
 pub(crate) const WITNESS_CELLS: u32 = RUN_CUTS;
 
 /// **How far the part `at` stands from the face of window `face`**,
@@ -1325,6 +1331,7 @@ fn distance_to_trim(
 }
 
 /// The cuts [`distance_to_trim`] spends past the band.
+// work-bound: cap — the distance to the trim is lower than more would leave it, and the part can be left to the cells, which refuse at the walk's own bounds
 const CLOSER_CUTS: u32 = 64;
 
 /// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
@@ -2124,6 +2131,7 @@ fn course(
 }
 
 /// The most steps [`run_off`] takes back to the trim.
+// work-bound: construction — the place reached is where the leave is looked for from
 const TRIM_STEPS: u32 = 80;
 
 /// **The leave of an edge that runs off the face over `way`**, looked for
@@ -2190,6 +2198,7 @@ pub(crate) fn head_least(band: Band) -> f64 {
 }
 
 /// The most places [`leave`] reads closing in on one.
+// work-bound: construction — no place is guessed, and the head is read to another
 const LEAVE_STEPS: u32 = 80;
 
 /// **Where an edge first leaves the head's level of something, guessed**: a
@@ -2817,8 +2826,8 @@ fn nearest_ray(places: &[f64], off: impl Fn(f64) -> f64) -> Option<f64> {
 /// How often [`nearest_ray`] halves: to a four thousandth of the seeds'
 /// spacing, from where a search squares what is left.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// all of them run, and the nearest ray they reached is the place returned.
+/// All of them run, and the nearest ray they reached is the place returned.
+// work-bound: unspendable — every step is taken, and the ray that a foot is sought from turns on how many
 const RAY_STEPS: u32 = 12;
 
 /// **A place of a carrier's chart near `p`'s foot**: the closed form's
@@ -3110,9 +3119,11 @@ fn inside_span((a, b): (Interval, Interval)) -> Option<(f64, f64)> {
 /// or so of the foot each squares the error, so two or three reach rounding
 /// and the loop stops itself. From farther (an ellipse whose parameter of a
 /// point is not its foot, a chart's seed) the first few close the distance.
+// work-bound: construction — the place reached is the one that a distance is read to
 const FOOT_STEPS: u32 = 8;
 
 /// The most pieces [`nearest_foot`]'s walk reads.
+// work-bound: construction — the nearest foot found by then is the one taken
 const FOOT_PIECES: u32 = 512;
 
 /// **The parameter of `edge` the search about `p` settles at from `near`**:
@@ -3437,6 +3448,7 @@ pub(crate) fn piece_off_plane(
 /// It is not `geom_core::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
 /// of two; this reading keeps two ends and cuts one pair a round.
+// work-bound: cap — refuses as `EngineRefusal::BandGap`, whose bracket is the one reached and which does not say that this bound ended it
 pub(crate) const STALL_CUTS: u32 = 256;
 
 /// **What is left of a low below zero where a cut pays** ([`STALL_CUTS`]):
@@ -3937,7 +3949,7 @@ pub(super) enum RestAsk {
 
 impl RestAsk {
     /// The ask at the body scalar `T`: asked where a value is one float
-    /// ([`geom_brep::ScalarLanes::ROUNDED`]).
+    /// ([`geom_brep::ValueLanes::ROUNDED`]).
     pub(super) const fn at<T: geom_brep::ScalarLanes>() -> Self {
         if T::ROUNDED {
             Self::Asked
@@ -4090,7 +4102,9 @@ impl AskedPair {
                 predicate: ClearanceRead::SelfGap.erased(),
                 a: self.a,
                 b: self.b,
-                max_bracket_pairs: RUN_CUTS as usize,
+                stop: super::BracketBudget::Pairs {
+                    max_bracket_pairs: RUN_CUTS as usize,
+                },
                 separation,
                 near: self.near(of, stranger, separation),
             },
@@ -4291,7 +4305,7 @@ pub(super) mod rows {
                 "cone",
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(0.4),
+                    slope: geom::ConeSlope::fixture_half_angle(0.4),
                 },
             ),
             (

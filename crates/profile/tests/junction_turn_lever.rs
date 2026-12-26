@@ -13,7 +13,7 @@ use geom_core::{Point2, Tol};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use profile::{
-    ArcSweep, Center, EscalatedAt, Gate, LeveredTurn, Open, PathError, Start, TurnLever,
+    ArcSweep, Center, End, EscalatedAt, Gate, LeveredTurn, Open, PathError, Start, TurnLever,
 };
 
 /// Runs every row's check, so one red names every row that fails rather
@@ -162,6 +162,7 @@ fn rows(k: f64, tol: Tol) -> Vec<Row> {
             .at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(lever, 0.0), tol)
             .expect("a first leg of k·ε authors")
+            .tangent()
             .line(1.0, tol)
             .expect("the first side runs on along +x")
             .line_to(Point2::new(1.0 + lever, -2.0), tol)
@@ -199,7 +200,7 @@ fn a_real_turn_on_a_short_leg_names_its_factors_at_junction_and_seam() {
                     (true, PathError::SeamTurnWithinTolerance { turn }) => {
                         assert_names_its_factors(&row, turn, &shown, want, 1e-3);
                         assert!(
-                            shown.contains("DECLARE it with Start.arrives_tangent() on the target"),
+                            shown.contains("ending the last step at Start, arriving tangent (`arrives_tangent`)"),
                             "{row}: the seam's declaration is offered: {shown}"
                         );
                     }
@@ -244,14 +245,15 @@ fn the_same_turn_escalates_at_three_eps_and_builds_at_fifty() {
             if seam {
                 assert_eq!(*site, EscalatedAt::Seam, "{spelling}");
                 assert!(
-                    shown.contains("DECLARE it with Start.arrives_tangent() on the target")
-                        && !shown.contains(".tangent()"),
+                    shown.contains(
+                        "ending the last step at Start, arriving tangent (`arrives_tangent`)"
+                    ) && !shown.contains("`tangent`"),
                     "{spelling}: the seam's ending offers the seam's declaration: {shown}"
                 );
             } else {
                 assert_eq!(*site, EscalatedAt::Door, "{spelling}");
                 assert!(
-                    shown.contains("if smooth, declare it: .tangent()")
+                    shown.contains("if smooth, continue smoothly (`tangent`)")
                         && !shown.contains("arrives_tangent"),
                     "{spelling}: the junction's ending offers the junction's declarations: {shown}"
                 );
@@ -305,12 +307,88 @@ fn an_arcs_arm_is_its_radius_when_the_radius_is_the_shorter() {
     half_turn(2000.0 * eps).expect("the grown radius builds");
 }
 
-/// A genuinely smooth joint on metre-long legs is refused the same way,
-/// and its recourse fits it: the declaration it offers is the one the
-/// joint takes, and followed, it builds.
+/// **A near-zero turn is refused with a recourse of which every part
+/// builds**, on a straight leg and on an arc, zero at tolerance and in
+/// band. The in-band row is the one that a target checked against the ray
+/// would refuse again: 1e-9 rad after a leg of 2 m, on a leg of 5 m, puts
+/// the end 5e-9 off the line.
 #[test]
 fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     let tol = Tol::witness();
+    for (first, second, k, in_band) in [(1.0, 1.0, 0.1, false), (2.0, 5.0, 1.0, true)] {
+        let phi: f64 = k * tol.eps();
+        let (c, s) = (phi.cos(), phi.sin());
+        let after = |first: f64| {
+            Open.at(Point2::new(0.0, 0.0))
+                .line_to(Point2::new(first, 0.0), tol)
+                .expect("a leg east")
+        };
+        let leg = after(first);
+        let target = |first: f64, second: f64| Point2::new(first + second * c, second * s);
+        // A quarter turn left of radius `second`, leaving at `phi`.
+        let centre = Point2::new(first - second * s, second * c);
+        let arc_end = Point2::new(first + second * (c - s), second * (s + c));
+        let arc = Center {
+            c: centre,
+            winding: ArcSweep::Ccw,
+            p: arc_end,
+        };
+        for (spelling, outcome) in [
+            ("toward", leg.clone().toward(c, s, tol).map(|_| ())),
+            (
+                "line_to",
+                leg.clone().line_to(target(first, second), tol).map(|_| ()),
+            ),
+            ("arc_to", leg.clone().arc_to(arc, tol).map(|_| ())),
+            (
+                "arc_fillet",
+                leg.clone().arc_fillet(arc, second / 8.0, tol).map(|_| ()),
+            ),
+        ] {
+            let err = outcome.expect_err(spelling);
+            match &err {
+                PathError::Escalated { gate, .. } if in_band => {
+                    assert_eq!(*gate, Gate::PathJunctionTurn, "{spelling}");
+                }
+                PathError::JunctionTurnWithinTolerance { .. } if !in_band => {}
+                _ => panic!("{spelling} at {phi:e}: {err:?}"),
+            }
+            let shown = err.to_string();
+            for offered in [
+                "lengthen the shorter leg",
+                "continue smoothly (`tangent`) instead of a direction, into",
+                "a line of length (`line`)",
+                "arc by its end (`End`)",
+            ] {
+                assert!(
+                    shown.contains(offered),
+                    "{spelling}: {offered:?} in {shown}"
+                );
+            }
+        }
+        // Each part, followed: the declaration for a director, a straight
+        // leg by its length and an arc by its end.
+        let declared = leg.clone().tangent();
+        if in_band {
+            declared
+                .clone()
+                .line_to(target(first, second), tol)
+                .expect_err("the same end, asked of the ray, is off it");
+        }
+        declared.line(second, tol).expect("the straight leg");
+        leg.clone()
+            .tangent()
+            .arc_to(End { p: arc_end }, tol)
+            .expect("the arc by its end");
+        leg.tangent()
+            .arc_fillet(End { p: arc_end }, second / 8.0, tol)
+            .expect("the fused verb's arc by its end");
+        // The same angle, taken for real, on legs long enough to say it.
+        let long = 1e3 / k;
+        after(long)
+            .line_to(target(long, long), tol)
+            .expect("the longer legs turn");
+    }
     let sin_turn = 0.1 * tol.eps();
     let leg = Open
         .at(Point2::new(0.0, 0.0))
@@ -325,13 +403,6 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     };
     let shown = err.to_string();
     assert_names_its_factors("junction", turn, &shown, [sin_turn, 1.0, 1.0], 1e-9);
-    assert!(
-        shown.contains("if smooth, declare it: .tangent()")
-            && shown.contains("or, to continue straight, .continue_to(p) or line(len)"),
-        "the smooth joint's declarations are offered: {shown}"
-    );
-    leg.line(1.0, tol)
-        .expect("the straight continuation it offers builds");
 
     // The seam: a closing metre arriving along the entry's first side.
     let tip = Open
@@ -354,7 +425,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     let shown = err.to_string();
     assert_names_its_factors("seam", turn, &shown, [0.0, 1.0, 1.0], 1e-9);
     assert!(
-        shown.contains("DECLARE it with Start.arrives_tangent() on the target"),
+        shown.contains("ending the last step at Start, arriving tangent (`arrives_tangent`)"),
         "the seam's declaration is offered: {shown}"
     );
     tip.line_to(Start.arrives_tangent(), tol)
@@ -389,7 +460,7 @@ fn the_seam_reads_a_short_closing_arc_at_its_arm() {
         .line_to(before, tol)
         .expect("a metre-long leg along −39°")
         .tangent()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .expect_err("the seam's turn is zero at the closing arc's arm");
     let PathError::SeamTurnWithinTolerance { turn } = &err else {
         panic!("expected the seam's turn-within-tolerance refusal, got {err:?}")

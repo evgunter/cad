@@ -239,7 +239,7 @@ fn a_node_lists_its_lines_side_and_four_arcs() {
         let wall_above = on_cross(mid) * node.normal.z > 0.0;
         assert_eq!(
             node.above,
-            if wall_above { wall } else { wall.other() },
+            Some(if wall_above { wall } else { wall.other() }),
             "flipped {flipped}, plane first {plane_first}: the side in sector 0, along the \
              node's normal"
         );
@@ -898,7 +898,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                     pair: SurfacePair::new(k_a, k_b),
                     selector: CurveSelector::Witness(carrier.mid_point(0.0, 1.0)),
                 },
-                carrier: carrier.clone(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: 0.0,
                 param_end: 1.0,
             },
@@ -927,7 +927,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(short.mid_point(0.0, 1.0)),
             },
-            carrier: short.clone(),
+            carrier: crate::StatedCurve::new(short.clone()),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -1051,7 +1051,7 @@ fn chord_at_rest(
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -1070,19 +1070,26 @@ fn chord_at_rest(
 /// to its node on the sphere of radius 100 resting there, over its whole
 /// span, the half that ends at the node and the tenth that does; against
 /// the plane at walls a hundredth, one and a hundred units across. The
-/// wall's image of the arc is built on the arc's own knots, graded toward
-/// the node as the trace graded them, so its end span lies in the node's
-/// box as the trace's did, and the tenth's tube ends in the node's box at
-/// the node's end and at no other.
+/// surfaces cross at an angle that falls to nothing at the node, so the
+/// tenth's sample nearest it has a margin of 3e-4 of the wall, and the
+/// smallest wall is `5e4 ε` across where that is more than a hundredth,
+/// which holds that margin past the band: at ε 1e-6 the wall is 0.05 across
+/// and the margin 1.56 times the band's edge. The wall's image of the arc is
+/// built on the arc's own knots, graded toward the node as the trace graded
+/// them, so its end span lies in the node's box as the trace's did, and the
+/// tenth's tube ends in the node's box at the node's end and at no other.
 ///
-/// Red against: the image built on a uniform chain
-/// (`carrier_image::chain` reading every carrier as a closed form),
-/// whose end span is far wider than the node's box: every chord refuses
-/// `TubeStraddles`.
+/// Red against: the chord's tube reading no node at its ends (`node_ends`
+/// giving none in `ssi::certify`), whose crossing bound at the node's end
+/// then falls into the band. The image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form) turns
+/// the row red at ε 1e-6 alone, in the trace: a chord's own image is
+/// refined until it fits, and certifies from that chain too.
 #[test]
 fn a_carried_node_arcs_chord_certifies_at_rest() {
     let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
-    for s in [0.01, 1.0, 100.0] {
+    let small = 0.01_f64.max(5e4 * Tol::witness().eps());
+    for s in [small, 1.0, 100.0] {
         for (what, wall) in scaled(s) {
             poses.push((format!("{what} at {s}"), s, level(0.0), wall));
         }
@@ -1121,15 +1128,16 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
             let Surface::Nurbs(net) = wall else {
                 unreachable!("the poses' walls are splines")
             };
-            let tube = crate::edge_nurbs::residual_nurbs_limbs(
+            let tube = crate::edge_nurbs::spline_door(
                 &arc.carrier,
                 toward(0.1),
-                partner,
-                net,
-                geom_core::test_support::fixture_lever(*s),
+                crate::edge_nurbs::SplinePair::Residual { partner, wall: net },
+                *s,
                 band(),
+                &|_| Ok(0.0),
             )
             .unwrap_or_else(|e| panic!("{what}, arc {k}: the limbs hold: {e:?}"))
+            .1
             .tube;
             let SsiTube::Chart { nodes, .. } = tube else {
                 panic!("{what}, arc {k}: proved on the wall's chart: {tube:?}");
@@ -1712,7 +1720,7 @@ fn flat() -> (NurbsSurface<f64>, SectionNode<f64>) {
         point: pt(0.5, 0.5, 0.0),
         normal: Vec3::unit_z(),
         lines: [Vec3::unit_x(), Vec3::unit_y()],
-        above: PairSide::First,
+        above: Some(PairSide::First),
     };
     (net, node)
 }

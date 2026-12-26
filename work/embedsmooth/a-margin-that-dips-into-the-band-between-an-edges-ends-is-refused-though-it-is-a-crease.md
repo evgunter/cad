@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
+refs: [11142]
 ---
 
 **What happens.** By the rule Ev answered yes to on PR 9884, a crease's
@@ -36,3 +37,11 @@ cure: such a crease has not changed, and has no vertex there
 joint is smooth, between sections with corners there, is of this shape.
 Raised from P3 to P1 on this: it is a verb refusing the next loft that a
 person tries. (LOFTMATCH orchestrator)
+
+**A second body, at ε 1e-6 alone** (2026-12-25, LOFTMATCH's turning-seam
+lane). A square whose side is an arc of bulge `tan(π/8)`, `tan 50°` and
+`tan 30°` in three sections, lofted at v-degree 2. Two seams of the arc's
+wall crease one way, come within some 3e-6 m of flat at 0.507 of their
+length and return. At the default ε the loft builds. At 1e-6 each is
+refused `MixedStations::Turn { sign: false }`, a crossing beside a touch
+(`sweep`'s `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`).

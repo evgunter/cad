@@ -1,5 +1,6 @@
-//! **Which way a planar loop turns, for every site that asks**
-//! (`docs/DESIGN.md` `[topology.operators]`). The sites:
+//! **Which way a loop turns on a plane or a cylinder's wall**
+//! (`docs/DESIGN.md` `[topology.operators]`), for every site that asks it
+//! there. The sites:
 //!
 //! - of a stored loop: the merge's role assigner (`merge_faces`'
 //!   `merged_outline_ring`), which assigns outer and ring roles by it;
@@ -13,7 +14,11 @@
 //! - of an open run closed by the chord an operation will mint: the
 //!   boolean join's ring lane (`boolean::join::ring_run_turn`) and the
 //!   fate cut's ring (`boolean::fate`); and of the one closed curve such
-//!   a cut mints.
+//!   a cut mints;
+//! - of an open run on a cylinder's wall, closed by the section that the
+//!   join will mint: the same ring lane, through
+//!   `chord_join::chart_island_region`. The wall is unrolled into a plane
+//!   ([`wall`]), and the run is read there as any other.
 //!
 //! One home is what keeps them from answering about different carriers,
 //! by different claims or by different arithmetic. [`turn`] reads the
@@ -37,11 +42,8 @@
 //! - *one closed curve*: a conic, or a spline cut of a face, crosses
 //!   itself nowhere.
 //!
-//! A chart's winding is not read here yet: a cylinder's
-//! (`chord_join::chart_island_winding`) and a spline face's
-//! (`crate::spline_trim::chart_side`) hold a mean width against ε, the
-//! second through [`winding_refined`]
-//! (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+//! A spline chart's winding is not read here, but at a point that its loops
+//! wind round (`crate::spline_trim::side`).
 //!
 //! # What is left out of a loop
 //!
@@ -119,8 +121,7 @@
 //! reversed face.
 
 use geom::Curve3;
-use geom_core::decision::Escalation;
-use geom_core::{Decided, Indeterminate, Margin, NonzeroSign, Real, Vec3};
+use geom_core::{NonzeroSign, Real, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey};
@@ -128,25 +129,9 @@ use crate::live::{NoArea, linked};
 use crate::null::EdgeExtent;
 
 pub(crate) mod turn;
+pub(crate) mod wall;
 
-pub(crate) use turn::CHOICES;
-use turn::{LoopTurnEdge, LoopTurnUnread, Region, Side};
-
-geom_core::decisions! {
-    /// Which way a loop winds in a curved face's chart.
-    pub enum LoopWindingRead {
-        /// Which way a ring's run winds about its face.
-        ///
-        /// Every margin under it is a mean width in metres: a wall
-        /// chart's `2·R·A/P` (`chord_join::chart_island_winding`) and a
-        /// spline chart's `2A·lever/P`, its chart mean width taken to
-        /// metres by the least stretch over the region
-        /// (`crate::spline_trim::chart_side`).
-        RingRun,
-        /// A coarser enclosure of the winding settles it.
-        EnclosureRefine,
-    }
-}
+use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 /// [`Body::planar_run_winding`]'s refusal: the run's walk from
 /// its first half came back round to it without reaching its last, so
@@ -184,9 +169,13 @@ pub enum Unwound {
     Undescribed,
 }
 
-/// The piece counts an enclosed bulge is taken at, coarse to fine: each
-/// refines the last where the winding it reads is undecided.
-const ENCLOSURE_PIECES: [usize; 4] = [16, 128, 1024, 8192];
+/// The piece counts an enclosed bulge is taken at, coarse to fine, a
+/// spline's in each of its spans: each refines the last where the winding
+/// it reads is undecided. What is asked is a sign, so the climb starts at
+/// the fewest pieces there are, and a count that encloses nothing is
+/// passed over for a finer one.
+// work-bound: cap — the turn is left undecided, and refuses as `LoopTurnUnread`; a merge that has found its outline passes over a hole left so, and check 6 refuses it
+const ENCLOSURE_PIECES: [usize; 6] = [1, 4, 16, 128, 1024, 8192];
 
 /// A curve as one traversal reads it: its carrier and the interval it
 /// spans, and whether the traversal runs with the carrier's parameter.
@@ -296,7 +285,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let run = self.run_halves((h1, h2)).ok_or(RunMissesEnd)?;
         let end = self.half_end(h2);
         let curve = match closing {
-            RunClosing::Curve(carrier, params) => Some(((carrier, params), true)),
+            RunClosing::Curve(carrier, params) => Some(Carried::run(((carrier, params), true))),
             RunClosing::Straight => None,
         };
         let (mut sides, dropped) = match self.sides_of(&run) {
@@ -355,7 +344,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             name: LoopTurnEdge::Closing,
             from: start,
             to: start,
-            curve: Some(((carrier, params), true)),
+            curve: Some(Carried::run(((carrier, params), true))),
         };
         Self::winding_of(Ok((vec![side], 0)), normal, band)
     }
@@ -398,7 +387,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ) -> LoopWinding {
         let carriers: Vec<_> = sides
             .iter()
-            .map(|side| side.curve.map(|((carrier, _), _)| carrier.value_view()))
+            .map(|side| {
+                side.curve.map(|((carrier, _), _)| {
+                    let Carried::Curve(carrier) = carrier else {
+                        unreachable!("an unrolled wall is not read through this door")
+                    };
+                    carrier.value_view()
+                })
+            })
             .collect();
         let sides = sides
             .iter()
@@ -410,7 +406,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 curve: side.curve.zip(carrier.as_ref()).map(
                     |(((_, (t0, t1)), forward), carrier)| {
                         let span = (t0.without_tangent(), t1.without_tangent());
-                        ((&**carrier, span), forward)
+                        ((Carried::Curve(&**carrier), span), forward)
                     },
                 ),
             })
@@ -511,49 +507,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 name: LoopTurnEdge::Edge(hd.edge),
                 from: self.linked_vertex_point(hd.start, EntityId::HalfEdge(he), "start"),
                 to: self.linked_vertex_point(end, EntityId::HalfEdge(he), "end"),
-                curve: curve.map(|c| ((c.carrier(), c.params()), claim.plus)),
+                curve: curve.map(|c| Carried::run(((c.carrier(), c.params()), claim.plus))),
             });
         }
         Ok((sides, runs.values().filter(|&&n| n > 1).count()))
     }
-}
-
-/// **A chart's winding read off enclosures refined to a decision**: the
-/// margin `margin` reads at each of the caller's `rungs` in turn, coarse
-/// to fine, decided as `LoopWindingRead::RingRun` at the first that decides a
-/// side (**`LoopWindingRead::EnclosureRefine`**: the same margin, read
-/// where a finer enclosure may yet decide it), else at the finest, where
-/// a margin in band is `Zero` and an undecided one escalates. A rung at
-/// which `margin` reads nothing is passed over; at the finest its error
-/// is the answer. A chart's margin is a lower bound on a width that a
-/// finer tiling raises, so a coarse rung's `Zero` settles nothing. Read
-/// by `crate::spline_trim::chart_side`, whose rungs are its curved
-/// pieces' halvings and its window's tile depths.
-pub(crate) fn winding_refined<R: Copy, E>(
-    rungs: &[R],
-    mut margin: impl FnMut(R) -> Result<Margin<geom_core::Interval>, E>,
-    band: geom_core::Band,
-) -> Result<Result<Decided, Indeterminate>, E> {
-    let Some((&finest, coarser)) = rungs.split_last() else {
-        unreachable!("every caller's rungs are a non-empty constant")
-    };
-    for &rung in coarser {
-        let Ok(read) = margin(rung) else {
-            continue;
-        };
-        if crate::validate::decide(LoopWindingRead::EnclosureRefine, read, band)
-            .is_ok_and(|sign| sign != geom_core::Sign::Zero)
-        {
-            return Ok(
-                crate::validate::decide_reported(LoopWindingRead::RingRun, read, band)
-                    .map_err(Escalation::erased),
-            );
-        }
-    }
-    Ok(
-        crate::validate::decide_reported(LoopWindingRead::RingRun, margin(finest)?, band)
-            .map_err(Escalation::erased),
-    )
 }
 
 /// The winding of the steps' chain, each a start and the curve that
@@ -572,17 +530,17 @@ fn wind_steps<T: crate::props::AtRestPolicy>(
 
 /// [`wind_steps`]' sides.
 #[cfg(test)]
-fn step_sides<'a, T: Real>(
+fn step_sides<'a, T: geom_core::SpanLocate>(
     steps: &[(geom_core::Point3<T>, Option<Traversed<'a, T>>)],
     end: geom_core::Point3<T>,
     closes: bool,
 ) -> Vec<Side<'a, T>> {
     let ends = steps.iter().skip(1).map(|s| s.0).chain([end]);
-    let side = |from, to, curve| Side {
+    let side = |from, to, curve: Option<Traversed<'a, T>>| Side {
         name: LoopTurnEdge::Closing,
         from,
         to,
-        curve,
+        curve: curve.map(Carried::run),
     };
     let mut sides: Vec<_> = steps
         .iter()
@@ -607,3 +565,6 @@ pub(crate) use spline_rows::quarter as quarter_arc;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod turn_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wall_rows;

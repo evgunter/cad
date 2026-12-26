@@ -669,10 +669,7 @@ fn consumer_e2e_vase_and_bracket() {
     };
     let bracket = extrude(
         &common::validated(vec![outer, hole(2.2, 0.5, 0.25), hole(0.5, 2.2, 0.25)]),
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.5, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

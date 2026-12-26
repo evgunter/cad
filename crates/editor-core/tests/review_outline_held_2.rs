@@ -165,7 +165,10 @@ fn a_write_beside_a_deleted_read_loads() {
     for step in [
         to(0.0, 2.0),
         ProgramStep::Angle(Formula::var(w, Dimension::Angle)),
-        ProgramStep::Line(Formula::var(w, Dimension::Length)),
+        ProgramStep::LineTo(ProgramTarget::Point([
+            len(0.0),
+            Formula::var(w, Dimension::Length),
+        ])),
     ] {
         let Ok(applied) = pushed(&doc, id, w, step) else {
             continue;

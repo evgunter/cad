@@ -88,6 +88,7 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: pa.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pb) = on_frame(
@@ -102,6 +103,7 @@ fn subtract_doc(swap: bool) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: pb.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (x, y) = if swap { (b, a) } else { (a, b) };
@@ -166,6 +168,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let e0 = run(&doc, None, false);
@@ -179,6 +182,7 @@ fn delete_and_reinsert_identical_node_recomputes() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     assert_ne!(e_old, e_new, "ids are never reused");
@@ -216,6 +220,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         Node::Extrude {
             profile: p.into(),
             distance: bad(),
+            slide: editor_core::straight(),
         },
     );
     let (doc, fb) = insert(
@@ -223,6 +228,7 @@ fn diamond_with_two_failed_ancestors_has_deterministic_through() {
         Node::Extrude {
             profile: p.into(),
             distance: bad(),
+            slide: editor_core::straight(),
         },
     );
     // The second joins the first's space, as an operator's operands
@@ -362,6 +368,7 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // Diamond: two placed copies of base, unioned. The stressor shears
@@ -409,6 +416,7 @@ fn rich_doc() -> (ProfileDoc, Vec<RecipeNodeId>) {
         Node::Extrude {
             profile: p.into(),
             distance: Formula::div(len(1.0), scl(0.0)).unwrap(),
+            slide: editor_core::straight(),
         },
     );
     // The tool joins the union's space, as an operator's operands
@@ -665,6 +673,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
             Node::Extrude {
                 profile: cp.into(),
                 distance: len(2.0),
+                slide: editor_core::straight(),
             },
         );
         let (doc, pp) = on_frame(
@@ -679,6 +688,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
             Node::Extrude {
                 profile: pp.into(),
                 distance: len(0.125),
+                slide: editor_core::straight(),
             },
         );
         // The pip is CENTERED on its own origin, so a π/2 turn about its
@@ -847,21 +857,19 @@ fn interval_memo_reuses_and_invalidates_like_f64() {
     .expect("the pinned resolution is met")
     .volume;
     let vi = match &e2.value(s).unwrap().payload {
-        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => {
-            topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body.body()),
-                    Tol::witness(),
-                ),
+        ValuePayload::Boolean(BooleanValue::Body { body, .. }) => topo::mass_properties(
+            &topo::test_support::finished(
+                "the measured body",
+                topo::Body::clone(body.body()),
                 Tol::witness(),
-                topo::test_support::pinned_resolution(Tol::witness()),
-            )
-            .expect("the measured body")
-            .met()
-            .expect("the measured body")
-            .volume
-        }
+            ),
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        )
+        .expect("the measured body")
+        .met()
+        .expect("the measured body")
+        .volume_bracket(),
         other => panic!("expected boolean body, got {}", other.kind_name()),
     };
     assert!(

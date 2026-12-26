@@ -35,3 +35,5 @@ The import holds an iso image to its own ends
 (`crates/step-import/src/build.rs`, `IsoMap::image`), so no committed
 fixture reaches it. The witness above is a two-line change to that
 clamp.
+
+- 2026-12-24 — Probably fixed by `how-near-a-bound-cell-a-wall-is-cut-sets-its-whole-lattice`: an image an ulp past the domain leaves the same strip there, past the last cut, and it no longer enters the lattice metric (`nurbs_cert::tests::a_strip_past_a_cut_leaves_the_rows_of_the_wall_alone` holds a trim that ends an ulp past the chart). Whatever the metric, the lattice's points now refuse typed past the cap instead of growing. This row's own witness (the half cone with its clamp taken out) has not been run again: close it if it meshes.

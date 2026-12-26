@@ -64,10 +64,7 @@ fn stadium_extrude<T: Decide + topo::AtRestPolicy>(d: T, r: T) -> Result<usize, 
         .map_err(|e| format!("validate: {e:?}"))?;
     sweep::extrude(
         &vp,
-        Extrusion::Distance {
-            depth: lit(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(lit(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.faces().count())
@@ -119,10 +116,7 @@ fn triangle_extrude<T: Decide + topo::AtRestPolicy>(d: T, _r: T) -> Result<usize
         .map_err(|e| format!("validate: {e:?}"))?;
     sweep::extrude(
         &vp,
-        Extrusion::Distance {
-            depth: lit(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(lit(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.faces().count())
