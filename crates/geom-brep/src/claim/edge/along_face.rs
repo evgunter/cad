@@ -71,7 +71,9 @@ struct Open<V> {
 
 /// The pieces a walk may read. Two edges that bend alike are bounded as if
 /// they bent apart, so a piece is some `√(zero/κ)` long while the two stand
-/// within the zero, and nothing else reads a pair this cannot.
+/// within the zero. Rims of 0.1 m and 0.8 m on two walls, cut a thousand
+/// zeros apart in slope, take more than [`PIECE_BUDGET`] at `1e-9`, and
+/// nothing else reads them.
 const PIECES: usize = 4 * PIECE_BUDGET;
 
 const SIDES: [NonzeroSign; 2] = [NonzeroSign::Positive, NonzeroSign::Negative];

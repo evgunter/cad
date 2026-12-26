@@ -648,6 +648,8 @@ mod sf2b_interval_probe;
 mod sf2b_r1_probes;
 #[path = "sf2b_r2_probes.rs"]
 mod sf2b_r2_probes;
+#[path = "shafts_cut_at_two_slopes.rs"]
+mod shafts_cut_at_two_slopes;
 #[path = "shallow_arc_extrude_grid_interval.rs"]
 mod shallow_arc_extrude_grid_interval;
 #[path = "sheets_part_on_slanted_rims.rs"]

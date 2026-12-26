@@ -159,6 +159,8 @@ mod decoration_plane_mint;
 mod departures_sampled;
 #[path = "edge_extent_bounds.rs"]
 mod edge_extent_bounds;
+#[path = "edges_on_walls_that_touch.rs"]
+mod edges_on_walls_that_touch;
 #[path = "ellipse_semi_axis_order_gate.rs"]
 mod ellipse_semi_axis_order_gate;
 #[path = "end_samples_read_the_carrier.rs"]

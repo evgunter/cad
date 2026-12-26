@@ -2246,6 +2246,28 @@ fn lane_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
     lo.error.max(hi.error) + rest
 }
 
+/// **The most a conic's residual against a quadric is**, over the
+/// carrier's whole turn, its rounding charged: the wider extreme of the
+/// first degree with the second harmonic's bound over the turn, in metres.
+/// `None` where the carrier is no conic or the surface no quadric.
+pub(crate) fn conic_quadric_most<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+) -> Option<T> {
+    let conic = span.carrier().conic()?;
+    let widest = |lo: geom_core::Rounded<T>, hi: geom_core::Rounded<T>| {
+        (lo.value.abs() + lo.error).max(hi.value.abs() + hi.error)
+    };
+    Some(match quadric_harmonics(span, &conic, surface)? {
+        QuadricHarmonics::First(first) => widest(first.lo, first.hi),
+        QuadricHarmonics::Lane { h, cone } => {
+            let (first, _, rest) = h.f.split_second();
+            let (lo, hi) = first.extremes_rounded();
+            (widest(lo, hi) + rest) / cone.unwrap_or(T::one())
+        }
+    })
+}
+
 /// **The noise the conic × quadric arm's meter reads**
 /// (`EdgeFacePose::Noise`) for `span` against `surface`, computed as the
 /// arm computes it ([`sphere_first`], [`lane_noise`],

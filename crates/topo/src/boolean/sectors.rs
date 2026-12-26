@@ -2819,7 +2819,9 @@ pub(super) fn direction_sense<T: Decide>(
 
 /// **Whether two coplanar sectors, one of each operand, overlap**: some bound
 /// of one is inside the other, or both bounds of one run together with the
-/// other's two, or over them ([`sector_holds`]). The question is of the
+/// other's two, or over them ([`sector_holds`]), read on either's face: each
+/// turns at its own rate, so two edges that read one over the other on one
+/// face may read beside each other on the other. The question is of the
 /// tangent plane the two share: two faces that touch there and part overlap
 /// in it where one's sector stands over the other's. The ends of a shared
 /// part are bounds of one inside or on the other, and two sectors that share
@@ -2847,7 +2849,7 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
             holds => Ok(holds),
         };
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
-    let climbed = climb(Answering::Any, 0..5, |k| {
+    let climbed = climb(Answering::Any, 0..6, |k| {
         let held = match k {
             0 => read(a, &b0).map(|h| h == Holds::In),
             1 => read(a, &b1).map(|h| h == Holds::In),
@@ -2855,7 +2857,12 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
             3 => read(b, &a1).map(|h| h == Holds::In),
             _ => {
                 let along = |h| matches!(h, Holds::Along(_) | Holds::Over(_));
-                match (read(a, &b0).map(along), read(a, &b1).map(along)) {
+                let (on, [one, two]) = if k == 4 {
+                    (a, [&b0, &b1])
+                } else {
+                    (b, [&a0, &a1])
+                };
+                match (read(on, one).map(along), read(on, two).map(along)) {
                     (Ok(false), _) | (_, Ok(false)) => Ok(false),
                     (Ok(true), both) | (both, Ok(true)) => both,
                     (Err(first), Err(_)) => Err(first),

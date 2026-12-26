@@ -467,8 +467,9 @@ impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// run of the two edges: a loop that comes to the run from one side and
     /// leaves it to the other crosses, and lies apart at each end. Where the
     /// census reads the two on one curve ([`Self::shared_run`]) their pair's
-    /// run says which ([`Self::pair`]). Two within the zero of each other on two curves have
-    /// no such reading, and refuse ([`SelfMeetingUnread::Unsided`]).
+    /// run says which ([`Self::pair`]). Two within the zero of each other on
+    /// two curves have no such reading, and refuse
+    /// ([`SelfMeetingUnread::Unsided`]).
     ///
     /// # Errors
     ///
