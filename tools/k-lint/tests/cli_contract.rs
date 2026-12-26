@@ -104,6 +104,34 @@ fn findings_fail_with_the_discipline_message() {
     assert!(se.contains("2 margin(s)"), "the count is reported: {se}");
 }
 
+/// **The flags are counted by decision, past the listing's cap**: 250
+/// flags of one decision and one of another, sorted last in the file, are
+/// both in the counts, the most flagged first, while the listing stops at
+/// 200.
+#[test]
+fn every_flag_is_counted_by_decision_past_the_cap() {
+    let mut text = format!("{HEADER}\n");
+    for _ in 0..250 {
+        text.push_str("demo/a,near_the_floor,3e-5,1e-9,1e-8,positive\n");
+    }
+    text.push_str("demo/a,in_the_band,2e-9,1e-9,1e-8,indeterminate\n");
+    let out = run(&[&csv("by-decision.csv", &text)]);
+    assert_eq!(out.status.code(), Some(2), "the counts gate nothing new");
+    let so = stdout(&out);
+    let most = "near_the_floor: 250 flagged — rule 1: 0, rule 2: 0, rule 3: 250";
+    let least = "in_the_band: 1 flagged — rule 1: 1, rule 2: 0, rule 3: 0";
+    let at = |line: &str| {
+        so.find(line)
+            .unwrap_or_else(|| panic!("missing {line:?}: {so}"))
+    };
+    assert!(at(most) < at(least), "the most flagged first: {so}");
+    assert_eq!(so.matches("  FLAG ").count(), 200, "the listing is capped");
+    assert!(
+        !so.contains("FLAG demo/a:in_the_band"),
+        "and hides it: {so}"
+    );
+}
+
 /// VOICE (b): harness breakage — a malformed row — is its OWN voice.
 /// Same failing row, different meaning: the lint could not run, so it
 /// says nothing about geometry and must not print the discipline text.
