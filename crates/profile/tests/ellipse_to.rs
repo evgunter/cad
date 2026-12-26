@@ -524,12 +524,12 @@ fn a_stretch_near_one_is_read_by_its_semi_axes() {
 /// and offers no form that does not exist.
 #[test]
 fn one_leg_draws_no_whole_ellipse() {
-    let start = p(2.0, 0.0);
+    let from = p(2.0, 0.0);
     let seen = [
-        start(start)
+        start(from)
             .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Ccw, Start), tol())
             .err(),
-        start(start)
+        start(from)
             .ellipse_to(
                 oval(O, (2.0, 1.0), ArcSweep::Ccw, Start.arrives_tangent()),
                 tol(),
@@ -547,7 +547,7 @@ fn one_leg_draws_no_whole_ellipse() {
         assert!(!says.contains("circle"), "{says}");
     }
     let one = [
-        Step::Start(start),
+        Step::Start(from),
         Step::EllipseTo {
             c: O,
             along: Vec2::new(1.0, 0.0),

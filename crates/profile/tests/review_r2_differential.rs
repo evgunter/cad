@@ -128,8 +128,8 @@ fn corner_out(
 ) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let corner = Point2::new(r_carrier, 0.0);
     let dir = Point2::new(sin_turn, (1.0 - sin_turn * sin_turn).sqrt());
-    let start = Point2::new(corner.x - arm * dir.x, corner.y - arm * dir.y);
-    start(start)
+    let from = Point2::new(corner.x - arm * dir.x, corner.y - arm * dir.y);
+    start(from)
         .toward(dir.x, dir.y, tol())?
         .fillet_arc(
             radius,

@@ -896,7 +896,7 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///
 /// ```
 /// use geom_core::{Point2, Tol};
-/// use profile::{Open, ProfileLoop, Start};
+/// use profile::{ProfileLoop, Start, start};
 ///
 /// let tol = Tol::witness();
 /// let square: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))

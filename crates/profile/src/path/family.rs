@@ -147,7 +147,7 @@ use super::verbs::{
 use super::{
     Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
     PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
-    leg_end_tip, linear_band, seam_joint, start,
+    leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------

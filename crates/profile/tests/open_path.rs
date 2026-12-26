@@ -14,8 +14,8 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::test_support::{every_state, prefix};
 use profile::{
-    Bulge, End, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
-    Step, TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording, start,
+    Bulge, End, JointKind, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start, Step,
+    TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording, start,
 };
 
 fn tol() -> Tol {

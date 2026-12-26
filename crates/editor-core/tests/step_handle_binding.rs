@@ -4,7 +4,7 @@
 //! values erased, and a profile's program binds it to the id that
 //! placement minted, against the loop the author states.
 //!
-//! The chain is the README's own: `at`, `toward(+x)`, `fillet(r)`,
+//! The chain is the README's own: `start`, `toward(+x)`, `fillet(r)`,
 //! `toward(+y)`, `to (2, 2)`, `line_to(0, 2)`, `line_to(Start)`, whose
 //! right wall is the far end's `Leg`.
 

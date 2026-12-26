@@ -428,6 +428,9 @@ mod prefix_rule_rows {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_core::{ArcSweep, Point2, Tol};
 
+    fn start(x: f64, y: f64) -> Step<f64> {
+        Step::Start(Point2::new(x, y))
+    }
     fn at(x: f64, y: f64) -> Step<f64> {
         Step::At(Point2::new(x, y))
     }
@@ -462,14 +465,14 @@ mod prefix_rule_rows {
     fn every_leg_before_a_refused_one_draws() {
         let tol = Tol::witness();
         for (steps, want) in [
-            (vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)], 1),
+            (vec![start(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)], 1),
             (
-                vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0), to(1.0, 1.0)],
+                vec![start(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0), to(1.0, 1.0)],
                 2,
             ),
             (
                 vec![
-                    at(0.0, 0.0),
+                    start(0.0, 0.0),
                     to(1.0, 0.0),
                     to(1.0, 1.0),
                     to(0.0, 0.0),
@@ -521,7 +524,11 @@ mod prefix_rule_rows {
     /// shift with the re-spelling, or if one binder is enough.
     #[test]
     fn a_side_past_a_fillet_is_drawn_to_its_anchor() {
-        let lead = vec![at(0.0, 0.0), Step::Angle(0.0), Step::Fillet { radius: 0.5 }];
+        let lead = vec![
+            start(0.0, 0.0),
+            Step::Angle(0.0),
+            Step::Fillet { radius: 0.5 },
+        ];
         let side = [at(2.0, 1.5), Step::Angle(FRAC_PI_2)];
         let north = Step::Toward { dx: 0.0, dy: 1.0 };
         let vertices = [[0.0, 0.0], [1.5, 0.0], [2.0, 0.5], [2.0, 1.5]];
@@ -548,7 +555,7 @@ mod prefix_rule_rows {
             side: ArcSide::Left,
             angle: FRAC_PI_2,
         };
-        let lead = [at(0.0, 0.0), to(2.0, 0.0), Step::Tangent];
+        let lead = [start(0.0, 0.0), to(2.0, 0.0), Step::Tangent];
         for fused in [
             Step::ArcFillet {
                 spec: quarter,
@@ -583,7 +590,7 @@ mod prefix_rule_rows {
     #[test]
     fn a_side_no_close_can_leave_is_drawn() {
         let steps = [
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(2.0, 0.0),
             Step::Angle(FRAC_PI_2),
             Step::Fillet { radius: 0.25 },
@@ -614,7 +621,7 @@ mod prefix_rule_rows {
     fn what_stops_a_drawing_stays_at_the_step_that_raised_it() {
         let tol = Tol::witness();
         let cusped = [
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(4.0, 0.0),
             to(4.0, 3.0),
             Step::Cusp,

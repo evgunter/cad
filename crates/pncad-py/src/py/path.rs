@@ -29,9 +29,10 @@
 //! `HasPos<WithIncoming>`), because the Rust impl that gives them
 //! their methods is one impl generic over the flavor — the method sets
 //! are the same set, so splitting the class would invent an asymmetry
-//! Rust does not have; and the entry `Open` is its own class, distinct
-//! from a fillet's arrival `PathOpen`, because Rust's `Open` genuinely
-//! lacks `.to(Start)` (there is no `Start` yet at the entry).
+//! Rust does not have; and `Open`, the entry of a chain whose first side
+//! is a filleted arc, is its own class, distinct from a fillet's arrival
+//! `PathOpen`, because Rust's `Open` genuinely lacks `.to(Start)` (there
+//! is no `Start` yet at the entry).
 
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -1480,46 +1481,27 @@ point_state!(
 );
 
 // ------------------------------------------------------------------
-// Open = {} — the entry
+// The entry
 // ------------------------------------------------------------------
 
-/// The entry point of the algebra: nothing bound yet.
+/// Starts a chain at `p`, its first vertex: a plain point, whose first
+/// direction follows it (`.angle`, `.toward`) or is the one a
+/// self-aiming leg leaves along.
+#[pyfunction]
+fn start(p: (Length, Length)) -> PathPoint {
+    PathPoint(pf::start(pt(p)))
+}
+
+/// The entry of a chain whose first side is an arc that a fillet trims,
+/// which names the chain's first point itself. Every other chain begins
+/// with `start(p)`.
 ///
-/// `Open` is a token, not a value you construct — write `start(p)`
-/// exactly as Rust does. It is distinct from `PathOpen` (a fillet's
-/// freshly opened arrival side) because the entry cannot close: there
-/// is no `Start` to target until the entry has authored one.
+/// `Open` is a token, not a value you construct.
 #[pyclass(frozen, module = "pncad")]
 pub(crate) struct Open;
 
 #[pymethods]
 impl Open {
-    /// Bind the entry position (`Open -> Point`, plain flavor — the
-    /// entry has no incoming carrier; its junction check happens at
-    /// the seam).
-    #[staticmethod]
-    fn at(p: (Length, Length)) -> PathPoint {
-        PathPoint(pf::start(pt(p)))
-    }
-
-    /// Bind the entry direction first (`Open -> Angle`).
-    #[staticmethod]
-    fn angle(theta: Angle) -> PathAngle {
-        PathAngle(pf::Open.angle(theta.0.radians()))
-    }
-
-    /// Bind the entry direction as exact COMPONENTS: only the RATIO
-    /// carries meaning, and the unit ray is stored verbatim, so an
-    /// axis-aligned or Pythagorean direction is exact.
-    #[staticmethod]
-    fn toward(py: Python<'_>, dx: f64, dy: f64) -> PyResult<PathAngle> {
-        let tol = Tol::witness();
-        pf::Open
-            .toward(dx, dy, tol)
-            .map(PathAngle)
-            .map_err(|err| path_err(py, &err))
-    }
-
     /// The ENTRY fused verb: author the entry side ON an arc carrier
     /// — the spec's `p` is the entry anchor and the direction is the
     /// carrier's tangent there, derived rather than authored — and
@@ -2051,6 +2033,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Sweep>()?;
     m.add_class::<ArcLen>()?;
     m.add_class::<End>()?;
+    m.add_function(wrap_pyfunction!(start, m)?)?;
     m.add_function(wrap_pyfunction!(circle, m)?)?;
     m.add_function(wrap_pyfunction!(circle_split, m)?)?;
     m.add_function(wrap_pyfunction!(ellipse, m)?)?;

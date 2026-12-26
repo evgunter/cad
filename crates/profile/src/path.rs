@@ -184,9 +184,10 @@
 //! A second director on a Directed tip is ill-typed:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
+//! use geom_core::{Point2, Tol};
 //! use profile::start;
-//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap().angle(1.0);
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap().angle(1.0, tol);
 //! ```
 //!
 //! `.tangent()` on a plain point (no incoming direction to inherit):
@@ -216,15 +217,17 @@
 //! second director on a Directed tip exactly as `.angle` is:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
+//! use geom_core::{Point2, Tol};
 //! use profile::start;
-//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap().toward(1.0, 0.0);
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap().toward(1.0, 0.0, tol);
 //! ```
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
+//! use geom_core::{Point2, Tol};
 //! use profile::start;
-//! let p = start(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0, tol).unwrap().toward(0.0, 1.0, tol);
 //! ```
 //!
 //! `Radius` says neither where an arc ends nor how far it runs, so it
@@ -312,30 +315,33 @@
 //! tip to continue from, so no chain verb exists on its result:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
-//! let loop_ = profile::circle(Point2::new(0.0, 0.0), 1.0).unwrap();
-//! let more = loop_.line_to(Point2::new(1.0, 0.0));
+//! use geom_core::{Point2, Tol};
+//! let tol = Tol::witness();
+//! let loop_ = profile::circle(Point2::new(0.0, 0.0), 1.0, tol).unwrap();
+//! let more = loop_.line_to(Point2::new(1.0, 0.0), tol);
 //! ```
 //!
 //! The far-end anchor is an ARRIVAL-side form: it needs the position
 //! slot empty and the angle slot bound, so it is ill-typed on a
 //! Directed tip (position already bound) …
 //!
-//! ```compile_fail,E0308
-//! use geom_core::Point2;
+//! ```compile_fail,E0599
+//! use geom_core::{Point2, Tol};
 //! use profile::start;
-//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
-//!     .to(Point2::new(1.0, 0.0));
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//!     .to(Point2::new(1.0, 0.0), tol);
 //! ```
 //!
 //! … and its `Start` spelling is deliberately absent (the seam fillet
 //! `.fillet(r).to(Start)` is the closing form, from the unbound Open):
 //!
-//! ```compile_fail,E0277
-//! use geom_core::Point2;
+//! ```compile_fail,E0308
+//! use geom_core::{Point2, Tol};
 //! use profile::{Start, start};
-//! let p = start(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
-//!     .fillet(0.5).unwrap().angle(1.0).unwrap().to(Start);
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//!     .fillet(0.5, tol).unwrap().angle(1.0, tol).unwrap().to(Start, tol);
 //! ```
 //!
 //! **§2c**: the fused family's INADMISSIBLE (state, mode) pairs are
@@ -343,10 +349,11 @@
 //! there) …
 //!
 //! ```compile_fail,E0277
-//! use geom_core::Point2;
+//! use geom_core::{Point2, Tol};
 //! use profile::{Bulge, start};
-//! let p = start(Point2::new(0.0, 0.0_f64)).angle(0.0).unwrap()
-//!     .fillet_arc(0.25, Bulge { p: Point2::new(2.0, 2.0), b: 0.5 });
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0_f64)).angle(0.0, tol).unwrap()
+//!     .fillet_arc(0.25, Bulge { p: Point2::new(2.0, 2.0), b: 0.5 }, tol);
 //! ```
 //!
 //! … an interior arc arrival EMITS its run at the verb and lands on an
@@ -376,30 +383,32 @@
 //! loop, so nothing continues from its result:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
+//! use geom_core::{Point2, Tol};
 //! use profile::{ArcSweep, Center, Start, start};
-//! let done = start(Point2::new(0.0, 0.0_f64)).toward(1.0, 0.0).unwrap()
+//! let tol = Tol::witness();
+//! let done = start(Point2::new(0.0, 0.0_f64)).toward(1.0, 0.0, tol).unwrap()
 //!     .fillet_arc(0.3, Center {
 //!         c: Point2::new(2.0, -2.0),
 //!         winding: ArcSweep::Ccw,
 //!         p: Start,
-//!     })
+//!     }, tol)
 //!     .unwrap();
-//! let more = done.line_to(Point2::new(1.0, 1.0));
+//! let more = done.line_to(Point2::new(1.0, 1.0), tol);
 //! ```
 //!
 //! Use after close (closing verbs consume the path):
 //!
 //! ```compile_fail,E0382
-//! use geom_core::Point2;
-//! use profile::{Open, Start};
+//! use geom_core::{Point2, Tol};
+//! use profile::{Start, start};
+//! let tol = Tol::witness();
 //! let path = start(Point2::new(0.0, 0.0))
-//!     .line_to(Point2::new(1.0, 0.0))
+//!     .line_to(Point2::new(1.0, 0.0), tol)
 //!     .unwrap()
-//!     .line_to(Point2::new(0.5, 1.0))
+//!     .line_to(Point2::new(0.5, 1.0), tol)
 //!     .unwrap();
-//! let done = path.line_to(Start);
-//! let again = path.line_to(Start);
+//! let done = path.line_to(Start, tol);
+//! let again = path.line_to(Start, tol);
 //! ```
 
 use core::marker::PhantomData;
@@ -8958,8 +8967,8 @@ mod fillet_stored_form {
     /// origin meets that circle at (4, 0) and the fillet closes along it.
     fn line_arc(theta: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
         let c = line_arc_centre(theta);
-        let start = c + Vec2::new(2.0 * theta.cos(), 2.0 * theta.sin());
-        start(start)
+        let from = c + Vec2::new(2.0 * theta.cos(), 2.0 * theta.sin());
+        start(from)
             .line_to(Point2::new(0.0, 0.0), Tol::witness())?
             .toward(1.0, 0.0, Tol::witness())?
             .fillet_arc(

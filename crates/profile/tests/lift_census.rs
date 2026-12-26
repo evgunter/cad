@@ -435,7 +435,7 @@ fn a_cocircular_run_lifts_with_its_joint_constructed() {
     assert_eq!(
         verbs,
         vec![
-            Verb::At,
+            Verb::Start,
             Verb::ArcTo,
             Verb::Tangent,
             Verb::ArcTo,

@@ -2310,7 +2310,10 @@ fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>
         LoopProgram::Chain(steps) => steps
             .iter()
             .map(|step| match step {
-                ProgramStep::At(_) | ProgramStep::Toward { .. } | ProgramStep::Tangent => vec![],
+                ProgramStep::Start(_)
+                | ProgramStep::At(_)
+                | ProgramStep::Toward { .. }
+                | ProgramStep::Tangent => vec![],
                 ProgramStep::Line(_) | ProgramStep::LineTo(_) | ProgramStep::FarEndTo(_) => {
                     vec![PieceRole::Leg]
                 }
@@ -2767,6 +2770,7 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
         steps
             .into_iter()
             .map(|step| match step {
+                ProgramStep::Start(p) => ProgramStep::Start(flip(&p)),
                 ProgramStep::At(p) => ProgramStep::At(flip(&p)),
                 ProgramStep::Toward { dx, dy } => ProgramStep::Toward { dx: dy, dy: dx },
                 ProgramStep::LineTo(ProgramTarget::Point(p)) => {

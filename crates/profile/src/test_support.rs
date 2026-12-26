@@ -168,17 +168,17 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
 
 /// **A program that leaves the tip in `state`**: the shortest lead that
 /// takes each state, then [`way_in`]. The fused and fillet ways in take
-/// their bearing from `at, angle 0`, which puts the tip at the origin
+/// their bearing from `start, angle 0`, which puts the tip at the origin
 /// heading `+x`, in place of the `tangent` that they take at a leg's end;
-/// `turn`, `arc_onto` and the closing legs need a leg end, `at` then a leg
+/// `turn`, `arc_onto` and the closing legs need a leg end, `start` then a leg
 /// to `(10, 0)`.
 #[must_use]
 pub fn prefix(state: TipState) -> Vec<Step<f64>> {
-    let at = Step::At(Point2::new(0.0, 0.0));
+    let start = Step::Start(Point2::new(0.0, 0.0));
     match state {
         TipState::Entry => return Vec::new(),
-        TipState::PlainPoint => return vec![at],
-        TipState::DirectedPlain => return vec![at, Step::Angle(0.0)],
+        TipState::PlainPoint => return vec![start],
+        TipState::DirectedPlain => return vec![start, Step::Angle(0.0)],
         _ => {}
     }
     let way = way_in(state).unwrap_or_default();
@@ -186,7 +186,7 @@ pub fn prefix(state: TipState) -> Vec<Step<f64>> {
         Some((Step::Tangent, rest)) => [&prefix(TipState::DirectedPlain), rest].concat(),
         _ => {
             let leg = Step::LineTo(Target::Point(Point2::new(10.0, 0.0)));
-            [vec![at, leg], way].concat()
+            [vec![start, leg], way].concat()
         }
     }
 }

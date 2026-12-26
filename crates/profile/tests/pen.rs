@@ -12,7 +12,7 @@ fn tol() -> Tol {
 
 #[test]
 fn a_heading_is_the_direction_bound_or_the_tangent_a_leg_arrived_along() {
-    let at = Step::At(Point2::new(1.0, 2.0));
+    let at = Step::Start(Point2::new(1.0, 2.0));
     let toward = Step::Toward { dx: 0.0, dy: 2.0 };
     let pen = profile::path::program::pen(&[at, toward], None, tol())
         .expect("the prefix replays")
@@ -48,12 +48,16 @@ fn a_heading_is_the_direction_bound_or_the_tangent_a_leg_arrived_along() {
 
 #[test]
 fn a_tip_with_no_position_or_a_closed_loop_has_no_pen() {
-    let angle = Step::Angle(0.5);
+    let open = [
+        Step::Start(Point2::new(0.0, 0.0)),
+        Step::Angle(0.5),
+        Step::Fillet { radius: 0.1 },
+    ];
     assert!(
-        profile::path::program::pen(&[angle], None, tol())
+        profile::path::program::pen(&open, None, tol())
             .expect("the prefix replays")
             .is_none(),
-        "a direction bound first has no position"
+        "a fillet's arrival has no position until its anchor is bound"
     );
     let square = [
         Step::Start(Point2::new(0.0, 0.0)),

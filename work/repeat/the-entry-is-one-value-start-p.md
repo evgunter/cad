@@ -18,6 +18,10 @@ A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The
 - **Deleted at the entry**: `Open` as an authoring value, `Open.at`,
   `Open.angle`, `Open.toward` and any entry `.to`. So a chain can no
   longer bind its first direction before its first point.
+- `Open` keeps its two fused rows, `arc_fillet` and `arc_fillet_arc`,
+  which return an open fillet:
+  `the-four-fillet-verbs-and-their-arrival-states-retire` rewrites their
+  callers and deletes it.
 - The rows of `.at`, `.angle` and `.toward` that bind a fillet's or an
   arc's arrival stay for now: `the-four-fillet-verbs-and-their-arrival-states-retire` deletes them.
 - The stored step and every surface (Python, the viewer, the guide, the

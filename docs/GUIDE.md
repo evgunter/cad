@@ -699,8 +699,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -745,8 +744,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -774,8 +772,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -869,8 +866,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -907,8 +903,7 @@ use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -959,8 +954,7 @@ use pncad::step_import::StepImport;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?

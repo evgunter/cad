@@ -475,7 +475,8 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         ProgramStep::LineTo(target)
         | ProgramStep::EllipseTo { target, .. }
         | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
-        ProgramStep::At(_)
+        ProgramStep::Start(_)
+        | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
         | ProgramStep::Tangent
@@ -698,7 +699,8 @@ fn every_target_form_is_a_document_program() {
             .filter_map(|s| s.target())
             .map(profile::Target::kind)
             .collect(),
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent
@@ -790,7 +792,8 @@ fn every_arc_mode_is_a_document_program() {
         // Named rather than swept into a trailing arm: which verbs
         // carry an arc spec is what this clause assumes, so a verb
         // that gains one is adjudicated here.
-        profile::Step::At(_)
+        profile::Step::Start(_)
+        | profile::Step::At(_)
         | profile::Step::Angle(_)
         | profile::Step::Toward { .. }
         | profile::Step::Tangent

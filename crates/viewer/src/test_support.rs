@@ -225,7 +225,7 @@ pub fn rectangle_loop(origin: [f64; 2], w: f64, h: f64) -> LoopProgram<Formula> 
 pub fn rectangle_chain(origin: [f64; 2], w: f64, h: f64) -> pncad::trace::Chain {
     let [x0, y0] = origin;
     let point = |x: f64, y: f64| pncad::document::ProgramTarget::Point([len(x), len(y)]);
-    pncad::trace::Chain::at(len(x0), len(y0))
+    pncad::trace::Chain::start(len(x0), len(y0))
         .line_to(point(x0 + w, y0))
         .line_to(point(x0 + w, y0 + h))
         .line_to(point(x0, y0 + h))
@@ -978,7 +978,7 @@ pub fn ring_delta() -> DisplayTolerance {
     DisplayTolerance::new(2.0e-3).expect("a positive delta")
 }
 
-/// **Two legs of a path from `(x, y)`**: `at`, a leg along `+x`, then
+/// **Two legs of a path from `(x, y)`**: `start`, a leg along `+x`, then
 /// one along `+y`, ending at `(x + 0.01, y + 0.01)` on a leg end that
 /// arrives heading `+y` — the chain the path-preview rows leave
 /// unfinished or cut short.
@@ -988,6 +988,23 @@ pub fn two_legs(x: f64, y: f64) -> Vec<Step<f64>> {
         Step::LineTo(Target::Point(Point2::new(x + 0.01, y))),
         Step::LineTo(Target::Point(Point2::new(x + 0.01, y + 0.01))),
     ]
+}
+
+/// **A chain of straight sides with a fillet after each**: every side
+/// `(x, y, theta)` runs through `(x, y)` along `theta`, and the first
+/// starts the chain at its point.
+#[cfg(test)]
+pub fn filleted_sides(radius: f64, sides: &[(f64, f64, f64)]) -> Vec<Step<f64>> {
+    let mut steps = Vec::with_capacity(3 * sides.len());
+    for &(x, y, theta) in sides {
+        let point = Point2::new(x, y);
+        steps.push(match steps.is_empty() {
+            true => Step::Start(point),
+            false => Step::At(point),
+        });
+        steps.extend([Step::Angle(theta), Step::Fillet { radius }]);
+    }
+    steps
 }
 
 /// **A straight leg to a point**, `line_to (x, y)`.
@@ -1013,7 +1030,7 @@ pub fn square_onto_the_start() -> Vec<Step<f64>> {
 }
 
 /// **A 10 mm square chain from the origin, closed on its start**:
-/// `at`, three `line_to` legs and a `line_to` the start — a closed
+/// `start`, three `line_to` legs and a `line_to` the start — a closed
 /// path loop the editor's rows are exercised on.
 #[cfg(test)]
 pub fn square_path() -> Vec<Step<f64>> {
@@ -1045,8 +1062,7 @@ pub struct RefusedClose {
 
 /// **Every shape of close refused on its geometry**, from `(0, 0)`: a
 /// last leg onto the start point, whose close would have no length,
-/// after an entry that opens with `at` (a triangle and a square) and
-/// after one that opens with a direction; and a last leg with the start
+/// after a leg (a triangle and a square) and after a direction; and a last leg with the start
 /// behind it on its own line, whose close would run back along it.
 #[cfg(test)]
 pub fn geometry_refused_closes() -> Vec<RefusedClose> {
@@ -1064,8 +1080,8 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
         onto_the_start(square_onto_the_start(), square_vertices()),
         onto_the_start(
             vec![
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::Angle(0.0),
-                Step::At(Point2::new(0.0, 0.0)),
                 Step::Line(0.01),
                 line_to(0.01, 0.01),
                 line_to(0.0, 0.01),

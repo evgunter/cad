@@ -358,8 +358,8 @@ fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
         ("line x arc", || {
             let theta: f64 = 0.4;
             let c = Point2::new(4.0 - 2.0 * theta.sin(), 2.0 * theta.cos());
-            let start = Point2::new(c.x + 2.0 * theta.cos(), c.y + 2.0 * theta.sin());
-            start(start)
+            let from = Point2::new(c.x + 2.0 * theta.cos(), c.y + 2.0 * theta.sin());
+            start(from)
                 .line_to(Point2::new(0.0, 0.0), tol())?
                 .toward(1.0, 0.0, tol())?
                 .fillet_arc(

@@ -462,7 +462,7 @@ mod driven {
     fn every_choice_lands_or_says_why_it_is_greyed() {
         let mut d = begun("rv10160-choices", 4);
         let verbs: Vec<&str> = (pncad::profile::Verb::ALL.iter())
-            .map(|verb| verb.phrase_at(Some(pncad::profile::TipState::DirectedPoint)))
+            .map(|verb| verb.phrase())
             .collect();
         let targets = ["Start (close)", "Start, arriving tangent"];
         let last_target = |d: &Driver| *places(d, "point").last().expect("the last row's target");

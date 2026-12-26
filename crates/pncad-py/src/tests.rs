@@ -3382,7 +3382,7 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{End, Open, Start, circle, p2, polygon, start};
+    use pncad::prelude::{End, Start, circle, p2, polygon, start};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");

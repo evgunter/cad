@@ -353,6 +353,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
             .chain(spec_target(spec2))
             .collect(),
         ProgramStep::AlongTrace { .. }
+        | ProgramStep::Start(_)
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }

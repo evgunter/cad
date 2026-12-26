@@ -13,7 +13,7 @@ use crate::common;
 use common::{tol, try_replay_at};
 use geom_core::{Interval, Point2, Real};
 use profile::{
-    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, End, Open, PathErrorKind, ReplayError,
+    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, End, PathErrorKind, ReplayError,
     ReplayErrorKind, Segment, SketchPlane, Start, Step, Target, TipState, Verb, start,
 };
 
@@ -288,9 +288,15 @@ fn arc_onto_is_ill_typed_off_a_point_and_its_pending_states_take_one_director() 
     let o = onto(3.0, 1.0);
     ill_typed(&[o], TipState::Entry, "at the entry");
     ill_typed(
-        &[Step::Angle(0.0), o],
+        &[
+            Step::Start(pt(0.0, 0.0)),
+            Step::Angle(0.0),
+            Step::Fillet { radius: 0.5 },
+            Step::Angle(1.0),
+            o,
+        ],
         TipState::Angle,
-        "on an angle-first entry",
+        "on a fillet arrival with its heading bound",
     );
     ill_typed(
         &[Step::Start(pt(0.0, 0.0)), Step::Angle(0.0), o],
@@ -313,7 +319,7 @@ fn arc_onto_is_ill_typed_off_a_point_and_its_pending_states_take_one_director() 
         "on an open fillet arrival",
     );
     for follower in [
-        Step::Start(pt(4.0, 4.0)),
+        Step::At(pt(4.0, 4.0)),
         Step::FarEndTo(pt(4.0, 4.0)),
         Step::Tangent,
         Step::Turn(0.5),

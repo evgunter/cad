@@ -1833,7 +1833,7 @@ mod review_10773_b {
         let drawn = |points: &[[f64; 2]]| {
             let steps = (points.iter().enumerate())
                 .map(|(k, &p)| match k {
-                    0 => ProgramStep::At(len2(p)),
+                    0 => ProgramStep::Start(len2(p)),
                     _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
                 })
                 .chain([ProgramStep::LineTo(ProgramTarget::Start)])

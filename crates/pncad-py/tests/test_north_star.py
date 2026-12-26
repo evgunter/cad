@@ -39,7 +39,7 @@ from pncad import (
     NamePat,
     LoftMatch,
     Node,
-    Open, start,
+    Open,
     VarDecl,
     VarName,
     Pose2Def,
@@ -66,6 +66,7 @@ from pncad import (
     m,
     mm,
     rad,
+    start,
 )
 
 from placing import against as joined

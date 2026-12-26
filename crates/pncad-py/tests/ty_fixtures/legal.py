@@ -109,7 +109,7 @@ from pncad import (
     SolvedPoses,
     SplitOutcome,
     Via,
-    Open, start,
+    Open,
     SegPat,
     SegTag,
     Ray,
@@ -171,6 +171,7 @@ from pncad import (
     run_checks,
     solve_document,
     split,
+    start,
     subject_body,
     update_references,
     ValidationError,
@@ -196,10 +197,10 @@ rounded = (
     .line_to(Start)
 )
 
-# The angle-first entry, the incoming tangent, and the arc modes.
+# The incoming tangent, and the arc modes.
 walked = (
-    Open.angle(0 * deg)
-    .at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
+    .angle(0 * deg)
     .line(20 * mm)
     .turn(90 * deg)
     .line(10 * mm)
@@ -779,7 +780,7 @@ pocket_tool: NodeId = doc.insert(Node.extrude(boss_profile, -0.1 * m))
 on_the_face_level: NodeId = doc.draw_on_face(
     upright,
     cap_name,
-    [Chain.at(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
+    [Chain.start(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
     orient=Orientation.identity(),
     traced=[(upright, cap_name)],
 )

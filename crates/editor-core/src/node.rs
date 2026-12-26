@@ -309,7 +309,7 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`at`, an arc spec's anchor, the
+    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
     /// far-end `to`).
     PointX,
     /// That point's y.

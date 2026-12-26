@@ -149,9 +149,9 @@ fn corner_out(
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let corner = Point2::new(r_carrier, 0.0);
     let d = Point2::new(sin_turn, (1.0 - sin_turn * sin_turn).sqrt());
-    let start = Point2::new(corner.x - arm * d.x, corner.y - arm * d.y);
+    let from = Point2::new(corner.x - arm * d.x, corner.y - arm * d.y);
     let ang = sweep_frac * core::f64::consts::TAU;
-    start(start)
+    start(from)
         .toward(d.x, d.y, tol())?
         .fillet_arc(
             radius,

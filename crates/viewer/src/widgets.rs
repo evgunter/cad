@@ -3189,7 +3189,7 @@ pub(crate) fn path_step_fields(
     const POINT: (StepArg, StepArg) = (StepArg::PointX, StepArg::PointY);
     const CENTRE: (StepArg, StepArg) = (StepArg::CenterX, StepArg::CenterY);
     match step {
-        Step::At(point) => point_args(ui, args, row, POINT, point),
+        Step::Start(point) | Step::At(point) => point_args(ui, args, row, POINT, point),
         Step::FarEndTo(point) => {
             ui.label("far end");
             point_args(ui, args, row, POINT, point);

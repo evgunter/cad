@@ -49,7 +49,6 @@ from pncad import (
     NodeId,
     NodePick,
     Ray,
-    Open, start,
     VarName,
     VarDecl,
     SegPat,
@@ -86,6 +85,7 @@ from pncad import (
     product,
     solve_document,
     split,
+    start,
     update_references,
 )
 
@@ -96,11 +96,10 @@ start((0 * mm, 0 * mm)).angle(0 * deg).angle(90 * deg)  # ty: error
 start((0 * mm, 0 * mm)).tangent()  # ty: error
 
 # A leading fillet would author the seam from the front.
-Open.fillet(1 * mm)  # ty: error
+start((0 * mm, 0 * mm)).fillet(1 * mm)  # ty: error
 
-# No leg departs a half-bound tip.
+# No bearing-taking leg departs a tip with no bearing.
 start((0 * mm, 0 * mm)).line(1 * mm)  # ty: error
-Open.angle(0 * deg).line_to((1 * mm, 0 * mm))  # ty: error
 
 # There is deliberately no `close()`; targeting Start is the mechanism.
 start((0 * mm, 0 * mm)).line_to(Start).close()  # ty: error

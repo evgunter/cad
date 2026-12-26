@@ -850,10 +850,6 @@ fn the_center_mode_stores_its_authored_endpoints_verbatim() {
 #[test]
 fn toward_refuses_a_zero_direction() {
     assert!(matches!(
-        Open.toward(0.0, 0.0_f64, Tol::witness()),
-        Err(PathError::ZeroDirection { .. })
-    ));
-    assert!(matches!(
         start(Point2::new(0.0, 0.0)).toward(0.0, 0.0_f64, Tol::witness()),
         Err(PathError::ZeroDirection { .. })
     ));
@@ -906,24 +902,6 @@ fn far_end_anchor_makes_its_authored_point_a_vertex() {
         lowered.vertices().iter().any(|v| v.same_bits(far)),
         "the authored far vertex must be on the path verbatim"
     );
-}
-
-/// G1-4 — at the ENTRY there is no arrival side to end, so the far-end
-/// form refuses typed rather than silently meaning something else
-/// (PATHS-DESIGN §2's entry rule).
-#[test]
-fn far_end_anchor_refuses_at_the_entry() {
-    assert!(matches!(
-        Open.angle(0.0_f64)
-            .to(Point2::new(1.0, 0.0), Tol::witness()),
-        Err(PathError::FarEndAnchorWithoutFillet)
-    ));
-    assert!(matches!(
-        Open.toward(1.0, 0.0_f64, Tol::witness())
-            .unwrap()
-            .to(Point2::new(1.0, 0.0), Tol::witness()),
-        Err(PathError::FarEndAnchorWithoutFillet)
-    ));
 }
 
 // ------------------------------------------------------------------
@@ -1029,7 +1007,7 @@ fn the_new_funnel_gates_escalate_in_band() {
     // toward: a norm in the band names no decidable direction.
     assert!(
         matches!(
-            Open.toward(band, 0.0, Tol::witness()),
+            start(Point2::new(0.0, 0.0)).toward(band, 0.0, Tol::witness()),
             Err(PathError::Escalated { .. })
         ),
         "sub-band director norm must escalate"
@@ -1072,9 +1050,10 @@ fn the_new_funnel_gates_decide_outside_the_band() {
     let big = tol.eps * tol.k * 1000.0;
     let tiny = tol.eps / 1000.0;
 
-    assert!(Open.toward(big, 0.0_f64, Tol::witness()).is_ok());
+    let from = start(Point2::new(0.0, 0.0));
+    assert!(from.clone().toward(big, 0.0_f64, Tol::witness()).is_ok());
     assert!(matches!(
-        Open.toward(tiny, 0.0_f64, Tol::witness()),
+        from.toward(tiny, 0.0_f64, Tol::witness()),
         Err(PathError::ZeroDirection { .. })
     ));
 

@@ -1491,9 +1491,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
     list."""
 
     def setUp(self):
-        start = start((0 * m, 0 * m)).toward(1, 0)
-        self.bind = start.step
-        opened = start.fillet(0.5 * m)
+        entry = start((0 * m, 0 * m)).toward(1, 0)
+        self.bind = entry.step
+        opened = entry.fillet(0.5 * m)
         self.fillet = opened.step
         far = opened.toward(0, 1).to((2 * m, 2 * m))
         self.far = far.step

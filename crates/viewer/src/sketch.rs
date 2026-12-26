@@ -117,6 +117,7 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
     let target = fresh_target(TargetKind::Point);
     let arc = fresh_arc(ArcMode::Radius);
     match verb {
+        Verb::Start => Step::Start(Point2::origin()),
         Verb::At => Step::At(Point2::origin()),
         Verb::Angle => Step::Angle(0.0),
         Verb::Toward => Step::Toward { dx: 1.0, dy: 0.0 },
@@ -686,7 +687,7 @@ impl HeldStep {
 
     /// **[`Self::words`] after its verb** — what follows the verb's
     /// phrase, so a row that knows the tip its step is written at says
-    /// the verb by [`Verb::phrase_at`] there. The whole of the words for a
+    /// the verb by [`Verb::phrase`] there. The whole of the words for a
     /// step with no verb ([`Self::verb`]: a run along the trace).
     #[must_use]
     pub fn words_after_verb(
@@ -2410,7 +2411,7 @@ pub fn leg_points(drawn: &PreviewLoop, leg: usize) -> Vec<[f64; 2]> {
 
 /// **Each step's own point on its drawn loop**, the place its number is
 /// drawn: where a step that draws legs ends (the end of its last leg),
-/// the point an `at` binds, and for a step that binds only a heading
+/// the point a `start` or an `at` binds, and for a step that binds only a heading
 /// or a joint (`head at angle`, `continue smoothly`, …) the tip it acts
 /// at — the point of the step before it. A step before any point is
 /// bound has none. Read through the drawing's own leg map
@@ -2427,7 +2428,7 @@ pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64
         let last_leg = legs.iter().rposition(|&owner| owner == place);
         tip = match (last_leg, step) {
             (Some(leg), _) if count > 0 => Some(drawn.points[drawn.vertices[(leg + 1) % count]]),
-            (_, Step::At(point)) => Some([point.x, point.y]),
+            (_, Step::Start(point) | Step::At(point)) => Some([point.x, point.y]),
             _ => tip,
         };
         if let Some(point) = tip {
@@ -3614,7 +3615,7 @@ pub fn verb_hover(verb: Verb, read: ReadAs) -> String {
 pub fn refused_verb_hover(verb: Verb, state: TipState, read: ReadAs) -> String {
     format!(
         "{}\n{}",
-        not_here(verb.phrase_at(Some(state)), state),
+        not_here(verb.phrase(), state),
         verb_hover(verb, read)
     )
 }
@@ -3714,7 +3715,8 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
             fresh(1, spec2);
         }
         // No arc spec to freshen.
-        Step::At(_)
+        Step::Start(_)
+        | Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
         | Step::Tangent
@@ -3752,7 +3754,8 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
-        Verb::At
+        Verb::Start
+        | Verb::At
         | Verb::Angle
         | Verb::Toward
         | Verb::Tangent
@@ -3905,7 +3908,8 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::FilletArc { spec: arc, .. }
         | Step::ArcFillet { spec: arc, .. } => [Some(Leg::Arc(arc)), None],
         Step::ArcFilletArc { spec, spec2, .. } => [Some(Leg::Arc(spec)), Some(Leg::Arc(spec2))],
-        Step::At(_)
+        Step::Start(_)
+        | Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
         | Step::Tangent
@@ -3976,7 +3980,8 @@ impl<'a> Shared<'a> {
                 }
             }
             // No arc to turn.
-            Step::At(_)
+            Step::Start(_)
+            | Step::At(_)
             | Step::Angle(_)
             | Step::Toward { .. }
             | Step::Tangent
@@ -4037,7 +4042,8 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
             arc(1, spec2);
         }
         // No leg to a target.
-        Step::At(_)
+        Step::Start(_)
+        | Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
         | Step::Tangent
@@ -4146,12 +4152,12 @@ pub fn placed_step(
 /// - A point it runs to: off the middle of the leg it splits, bent out
 ///   of the loop by a quarter of that leg, where a step follows it; at
 ///   the open end of a chain, a quarter turn left off the leg it ends
-///   and as long (along `+x` off a lone `at`), so legs picked one after
+///   and as long (along `+x` off a lone `start`), so legs picked one after
 ///   another draw a square — the last of them closing on the start,
 ///   [`Target::Start`], where it lands there. A `line_to`
 ///   after a direction runs on along the heading, the one ray it may
 ///   land on.
-/// - A chain's first `at`, and a complete loop: on the origin, or the
+/// - A chain's `start`, and a complete loop: on the origin, or the
 ///   middle of `within` (the profile's drawn extent).
 /// - A length, a radius, a corner: the leg it sits on, or the loop's or
 ///   the profile's size, by [`SCALED_SHARE`] where it has to fit beside
@@ -4734,7 +4740,7 @@ impl Site {
         // open end, where the placed leg would aim.
         let toward = self.toward(placing);
         match &mut step {
-            Step::At(at) => *at = grid.point(self.centre),
+            Step::Start(at) | Step::At(at) => *at = grid.point(self.centre),
             Step::Angle(theta) => {
                 *theta = grid.angle(pncad::geom::Azimuth::of(toward[1], toward[0]).near(0.0));
             }
@@ -5225,8 +5231,8 @@ mod tests {
     /// **Every leg the preview draws is mapped to a step**
     /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
     /// family, the far end, the seam close and the whole-loop carriers.
-    /// Each loop's owners and where its vertex 0 sits beside its `at`
-    /// point are printed, for a reader checking the numbers by eye.
+    /// Each loop's owners and where its vertex 0 sits beside its
+    /// `start` point are printed, for a reader checking the numbers by eye.
     #[test]
     fn leg_steps_map_every_drawn_leg_of_every_kind() {
         use core::f64::consts::{FRAC_PI_2, PI};
@@ -5236,20 +5242,15 @@ mod tests {
         let fillet = |r: f64| Step::Fillet { radius: r * 0.01 };
         let up = Step::Toward { dx: 0.0, dy: 1.0 };
         let east = Step::Toward { dx: 1.0, dy: 0.0 };
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::Start(Point2::new(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.004 },
-            ]
-        };
-        let mut rounded: Vec<Step<f64>> = [
-            side(0.01, 0.0, 0.0),
-            side(0.02, 0.01, FRAC_PI_2),
-            side(0.01, 0.02, PI),
-            side(0.0, 0.01, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut rounded = crate::test_support::filleted_sides(
+            0.004,
+            &[
+                (0.01, 0.0, 0.0),
+                (0.02, 0.01, FRAC_PI_2),
+                (0.01, 0.02, PI),
+                (0.0, 0.01, -FRAC_PI_2),
+            ],
+        );
         rounded.push(Step::CloseTo);
         let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
             ("rounded square, seam close", rounded),
@@ -5415,7 +5416,7 @@ mod tests {
                         .map(|&s| format!("{s}:{:?}", steps[s].verb()))
                         .collect();
                     let first = steps.first().and_then(|s| match s {
-                        Step::At(at) => Some([at.x, at.y]),
+                        Step::Start(at) => Some([at.x, at.y]),
                         _ => None,
                     });
                     println!(
@@ -5445,20 +5446,15 @@ mod tests {
         let fillet = |r: f64| Step::Fillet { radius: r * 0.01 };
         let up = Step::Toward { dx: 0.0, dy: 1.0 };
         let east = Step::Toward { dx: 1.0, dy: 0.0 };
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::Start(Point2::new(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.004 },
-            ]
-        };
-        let mut rounded: Vec<Step<f64>> = [
-            side(0.01, 0.0, 0.0),
-            side(0.02, 0.01, FRAC_PI_2),
-            side(0.01, 0.02, PI),
-            side(0.0, 0.01, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut rounded = crate::test_support::filleted_sides(
+            0.004,
+            &[
+                (0.01, 0.0, 0.0),
+                (0.02, 0.01, FRAC_PI_2),
+                (0.01, 0.02, PI),
+                (0.0, 0.01, -FRAC_PI_2),
+            ],
+        );
         rounded.push(Step::CloseTo);
         let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
             ("rounded square, seam close", rounded),
@@ -5673,7 +5669,7 @@ mod tests {
                             "{name}: step {step} at {at:?}, its last leg ends at {end:?}"
                         ));
                     }
-                } else if let Step::At(bound) = steps[*step]
+                } else if let Step::Start(bound) | Step::At(bound) = steps[*step]
                     && [bound.x, bound.y] != *at
                 {
                     bad.push(format!("{name}: `at` {step} at {at:?}, binds {bound:?}"));
@@ -5820,7 +5816,7 @@ mod tests {
     fn line_to_rows_picked_at_the_open_end_draw_a_square() {
         let tol = Tol::witness();
         let mut steps = vec![super::placed_step(
-            (Verb::At, None, super::ReadAs::Loops),
+            (Verb::Start, None, super::ReadAs::Loops),
             None,
             (&[], &[]),
             None,
@@ -5928,7 +5924,7 @@ mod tests {
     #[test]
     fn a_line_to_put_in_after_a_direction_stays_on_its_ray() {
         let tol = Tol::witness();
-        let at = Step::At(Point2::new(0.0, 0.0));
+        let at = Step::Start(Point2::new(0.0, 0.0));
         let start = Step::LineTo(Target::Start);
         let smooth = [at, line_to(0.01, 0.0), Step::Tangent];
         let angled = [at, Step::Angle(0.0)];
@@ -6675,7 +6671,7 @@ mod tests {
             step: 1,
             state: TipState::PlainPoint,
             verb,
-            after: Some(Verb::At),
+            after: Some(Verb::Start),
             read: super::ReadAs::Loops,
         };
         for (error, tone) in [
@@ -7024,55 +7020,22 @@ mod tests {
     /// `angle` and a `fillet`, the last closed by `to(Start)`.
     fn rounded_square() -> Vec<Step<f64>> {
         use core::f64::consts::{FRAC_PI_2, PI};
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::Start(Point2::new(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.004 },
-            ]
-        };
-        let mut steps: Vec<Step<f64>> = [
-            side(0.01, 0.0, 0.0),
-            side(0.02, 0.01, FRAC_PI_2),
-            side(0.01, 0.02, PI),
-            side(0.0, 0.01, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut steps = crate::test_support::filleted_sides(
+            0.004,
+            &[
+                (0.01, 0.0, 0.0),
+                (0.02, 0.01, FRAC_PI_2),
+                (0.01, 0.02, PI),
+                (0.0, 0.01, -FRAC_PI_2),
+            ],
+        );
         steps.push(Step::CloseTo);
         steps
     }
 
-    /// **A phrase is true of its step**: on the rounded square only the
-    /// first `at` starts the chain; the three after a fillet anchor the
-    /// side it opened ([`Verb::phrase_at`]), and so does the `at` of
-    /// a fused entry, which binds no start.
-    #[test]
-    fn only_the_entrys_at_says_it_starts() {
-        let tol = Tol::witness();
-        let phrases = |steps: &[Step<f64>]| -> Vec<&'static str> {
-            (0..steps.len())
-                .filter(|&at| matches!(steps[at], Step::At(_)))
-                .map(|at| Verb::At.phrase_at(super::tip_state_at(steps, at, tol)))
-                .collect()
-        };
-        assert_eq!(
-            phrases(&rounded_square()),
-            [
-                "start at",
-                "anchor side at",
-                "anchor side at",
-                "anchor side at"
-            ]
-        );
-        assert_eq!(
-            phrases(&test_support::fused_entry_then(line_to(0.01, 0.003))),
-            ["anchor side at"]
-        );
-    }
-
     /// **Each step's number stands at its own point**
     /// ([`super::step_points`]): on the rounded square every step has
-    /// one, each `at` at the point it binds (not where a seam fillet
+    /// one, each `start` and `at` at the point it binds (not where a seam fillet
     /// trims the start), each `angle` and `fillet` at the point before
     /// them.
     #[test]
@@ -7086,7 +7049,7 @@ mod tests {
             "every step is numbered once, in order"
         );
         for (step, point) in &points {
-            if let Step::At(at) = steps[*step] {
+            if let Step::Start(at) | Step::At(at) = steps[*step] {
                 assert_eq!(*point, [at.x, at.y], "step {step} stands where it binds");
             }
         }
@@ -7229,7 +7192,7 @@ mod tests {
     fn a_loop_that_is_not_closed_names_a_close_its_next_row_offers() {
         use core::f64::consts::FRAC_PI_2;
         let tol = Tol::witness();
-        let start = Step::At(Point2::new(0.0, 0.0));
+        let start = Step::Start(Point2::new(0.0, 0.0));
         let leg = [start, line_to(0.04, 0.0)];
         let via = |target| ArcData::Via {
             q: Point2::new(0.05, 0.01),
@@ -7328,7 +7291,7 @@ mod tests {
                 }
                 let with = after(&steps, &[super::fresh_step_at(verb, Some(state))]);
                 let refused = super::replay(&with, tol).err().map(|e| e.kind);
-                let phrase = format!("{:?}", verb.phrase_at(Some(state)));
+                let phrase = format!("{:?}", verb.phrase());
                 if [heading, with_fillet].contains(&says) && says.contains(&phrase) {
                     assert!(
                         matches!(refused, None | Some(super::ReplayErrorKind::Path(_))),
@@ -7398,12 +7361,12 @@ mod tests {
     }
 
     /// **A fused entry's start is its incoming arc's anchor**, not the
-    /// first `at`, which binds the arrival. After
+    /// `at`, which binds the arrival. After
     /// [`test_support::fused_entry_then`], a last leg back to the `at`'s
     /// point is an ordinary leg, drawn to its end; one onto `(0, 0)` is
     /// the close, drawn closed.
     ///
-    /// Red if the start is read off the first `at` anywhere in the
+    /// Red if the start is read off an `at` anywhere in the
     /// chain: the first then closes on a leg nobody wrote.
     #[test]
     fn a_fused_entrys_start_is_its_arc_anchor() {
@@ -7472,7 +7435,7 @@ mod tests {
         let written = |steps: &[Step<f64>]| -> Vec<[f64; 2]> {
             (steps.iter())
                 .filter_map(|step| match step {
-                    Step::At(p) | Step::LineTo(Target::Point(p)) => Some(p.to_array()),
+                    Step::Start(p) | Step::LineTo(Target::Point(p)) => Some(p.to_array()),
                     _ => None,
                 })
                 .collect()
@@ -7849,7 +7812,7 @@ mod tests {
     #[test]
     fn every_mapped_leg_lies_on_its_own_steps_geometry() {
         let p = Point2::new;
-        let at = Step::At(p(0.0, 0.0));
+        let at = Step::Start(p(0.0, 0.0));
         let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
         let f = Step::Fillet { radius: 0.004 };
         let close = Step::LineTo(Target::Start);
@@ -7858,21 +7821,20 @@ mod tests {
             b: 0.5,
         });
         use core::f64::consts::{FRAC_PI_2, PI};
-        let side = |x: f64, y: f64, theta: f64, r: f64| {
-            [
-                Step::Start(p(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: r },
-            ]
-        };
         let sides = |radii: [f64; 4]| -> Vec<Step<f64>> {
-            [
-                side(0.01, 0.0, 0.0, radii[0]),
-                side(0.02, 0.01, FRAC_PI_2, radii[1]),
-                side(0.01, 0.02, PI, radii[2]),
-                side(0.0, 0.01, -FRAC_PI_2, radii[3]),
-            ]
-            .concat()
+            let mut steps = test_support::filleted_sides(
+                0.0,
+                &[
+                    (0.01, 0.0, 0.0),
+                    (0.02, 0.01, FRAC_PI_2),
+                    (0.01, 0.02, PI),
+                    (0.0, 0.01, -FRAC_PI_2),
+                ],
+            );
+            for (side, radius) in steps.chunks_exact_mut(3).zip(radii) {
+                side[2] = Step::Fillet { radius };
+            }
+            steps
         };
         let with = |mut steps: Vec<Step<f64>>, more: &[Step<f64>]| {
             steps.extend_from_slice(more);
@@ -7967,7 +7929,7 @@ mod tests {
             for step in &steps {
                 let before = corners.last().copied().unwrap_or(p(0.0, 0.0));
                 corners.push(match step {
-                    Step::At(q) => *q,
+                    Step::Start(q) | Step::At(q) => *q,
                     Step::LineTo(Target::Point(q)) => *q,
                     Step::LineTo(Target::Start) => p(0.0, 0.0),
                     Step::ArcTo(ArcData::Bulge {
@@ -7997,7 +7959,7 @@ mod tests {
                 // the `at` and heading last bound at or before the owner.
                 let side_line = |m: [f64; 2]| -> Option<f64> {
                     let anchor = steps[..=owner].iter().rev().find_map(|step| match step {
-                        Step::At(q) => Some(*q),
+                        Step::Start(q) | Step::At(q) => Some(*q),
                         _ => None,
                     })?;
                     let theta = steps[..=owner].iter().rev().find_map(|step| match step {
@@ -8014,7 +7976,7 @@ mod tests {
                     Step::Fillet { .. } | Step::CloseTo if points.len() > 2 => {
                         side_line(points[0]).is_some_and(|off| off < 1e-9)
                     }
-                    Step::At(_) | Step::Angle(_) | Step::Fillet { .. } => {
+                    Step::Start(_) | Step::At(_) | Step::Angle(_) | Step::Fillet { .. } => {
                         points.len() == 2 && side_line(mid).is_some_and(|off| off < 1e-9)
                     }
                     Step::ArcTo(_) => {

@@ -6242,12 +6242,12 @@ mod tests {
     fn the_cross_sits_on_the_step_that_refused() {
         use crate::test_support::{self, ill_typed};
         let mut cases = test_support::tangent_closes();
-        let angle_first = test_support::geometry_refused_closes()
+        let headed = test_support::geometry_refused_closes()
             .into_iter()
             .map(|fixture| fixture.steps)
-            .find(|steps| !matches!(steps[0], pncad::profile::Step::At(_)))
-            .expect("an entry that opens with a direction");
-        cases.push((angle_first, [0.0, 0.0]));
+            .find(|steps| matches!(steps[1], pncad::profile::Step::Angle(_)))
+            .expect("a chain with a heading before its first leg");
+        cases.push((headed, [0.0, 0.0]));
         let fused = test_support::fused_entry_then(test_support::line_to(0.01, 0.003));
         cases.push((fused, [0.01, 0.003]));
         for (mut steps, tip) in cases {

@@ -32,7 +32,7 @@ import math
 import os
 import tempfile
 
-from pncad import Coord, Doc, Formula, MateValue, Node, Open, Placed, Settle, Start, evaluate, import_step, m, mm
+from pncad import Coord, Doc, Formula, MateValue, Node, Placed, Settle, Start, evaluate, import_step, m, mm, start
 
 PLATE = (80, 40)  # mm
 # The plate's corner radius: the natural one for this plate. It was
@@ -63,7 +63,7 @@ def rounded_plate(doc, width, height, radius, thickness):
         (west, (width / 2 * mm, height * mm)),
         (south, (0 * mm, height / 2 * mm)),
     ]
-    tip = Open.toward(*east).at((width / 2 * mm, 0 * mm))
+    tip = start((width / 2 * mm, 0 * mm)).toward(*east)
     for ray, anchor in sides:
         tip = tip.fillet(radius).toward(*ray).at(anchor)
     outline = tip.fillet(radius).to(Start)

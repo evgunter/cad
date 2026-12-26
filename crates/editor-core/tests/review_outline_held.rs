@@ -19,8 +19,8 @@ fn to(x: f64, y: f64) -> Step {
     ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))
 }
 
-fn at(x: f64, y: f64) -> Step {
-    ProgramStep::At(len2([x, y]))
+fn start(x: f64, y: f64) -> Step {
+    ProgramStep::Start(len2([x, y]))
 }
 
 fn home() -> Step {
@@ -28,7 +28,12 @@ fn home() -> Step {
 }
 
 fn three_sides() -> LoopProgram<Formula> {
-    LoopProgram::Chain(vec![at(0.0, 0.0), to(2.0, 0.0), to(2.0, 2.0), to(0.0, 2.0)])
+    LoopProgram::Chain(vec![
+        start(0.0, 0.0),
+        to(2.0, 0.0),
+        to(2.0, 2.0),
+        to(0.0, 2.0),
+    ])
 }
 
 fn of(loops: Vec<LoopProgram<Formula>>) -> editor_core::AuthoredNode {
@@ -63,7 +68,7 @@ fn said(doc: &ProfileDoc, id: RecipeNodeId) -> String {
 #[test]
 fn a_crossed_loop_beside_an_unfinished_one_is_not_quiet() {
     let bowtie = LoopProgram::Chain(vec![
-        at(10.0, 0.0),
+        start(10.0, 0.0),
         to(12.0, 2.0),
         to(12.0, 0.0),
         to(10.0, 2.0),
@@ -101,7 +106,7 @@ fn family(wrong: u32) -> (ProfileDoc, RecipeNodeId) {
     let (doc, id) = insert(
         doc,
         of(vec![LoopProgram::Chain(vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)])),
             to(2.0, 2.0),
         ])]),
@@ -134,7 +139,7 @@ fn a_family_with_a_wrong_member_is_not_quiet() {
 fn a_path_wrong_before_its_last_step_is_not_quiet() {
     for steps in [
         vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(2.0, 0.0),
             ProgramStep::Cusp,
             ProgramStep::Line(len(1.0)),
@@ -142,7 +147,7 @@ fn a_path_wrong_before_its_last_step_is_not_quiet() {
             ProgramStep::Fillet(len(0.1)),
         ],
         vec![
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             to(2.0, 0.0),
             ProgramStep::Cusp,
             ProgramStep::Line(len(1.0)),
@@ -216,7 +221,7 @@ fn an_unread_unfinished_outline_stops_no_monte_carlo() {
 fn beside_an_outline_of_x(doc: ProfileDoc) -> ProfileDoc {
     let x = Formula::named(VarName::from_static("x"), Dimension::Length);
     let third = ProgramStep::LineTo(ProgramTarget::Point([x, len(2.0)]));
-    let steps = vec![at(1.2495, 0.0), to(1.2495, 1.0), third, to(0.0, 2.0)];
+    let steps = vec![start(1.2495, 0.0), to(1.2495, 1.0), third, to(0.0, 2.0)];
     let (doc, id) = insert(doc, of(vec![LoopProgram::Chain(steps)]));
     assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));
     doc
@@ -276,7 +281,7 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
     let (doc, whole) = insert(doc, of(vec![square()]));
     let (doc, path) = insert(
         doc,
-        path_of(vec![at(0.0, 0.0), ProgramStep::Angle(ang(0.0))]),
+        path_of(vec![start(0.0, 0.0), ProgramStep::Angle(ang(0.0))]),
     );
     let (doc, leg) = insert(doc, editor_core::test_support::straight_path(3.0));
     let sweep = |profile: RecipeNodeId, path: RecipeNodeId| Node::Sweep {
@@ -347,8 +352,8 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
 #[test]
 fn a_chain_is_offered_no_complete_loop() {
     for steps in [
-        vec![at(0.0, 0.0), to(1.0, 0.0)],
-        vec![at(0.0, 0.0), ProgramStep::Fillet(len(0.1)), to(1.0, 0.0)],
+        vec![start(0.0, 0.0), to(1.0, 0.0)],
+        vec![start(0.0, 0.0), ProgramStep::Fillet(len(0.1)), to(1.0, 0.0)],
         vec![],
     ] {
         let (doc, id) = insert(empty(), of(vec![LoopProgram::Chain(steps)]));

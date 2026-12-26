@@ -802,10 +802,10 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
         / r.powi(2);
     assert!((s - 0.1).abs() < 0.02, "the fillet turns about 6°: s = {s}");
     let build = |run: f64| {
-        let start = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
+        let from = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
         let w = tol();
         (|| {
-            Ok(start(start)
+            Ok(start(from)
                 .toward(dir.0, dir.1, w)?
                 .fillet_arc(
                     r,

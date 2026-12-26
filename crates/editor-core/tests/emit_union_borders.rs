@@ -4384,7 +4384,7 @@ fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> 
     let mut steps = Vec::new();
     for (i, &(x, y, b)) in corners.iter().enumerate() {
         if i == 0 {
-            steps.push(ProgramStep::At(crate::fixture::len2([x, y])));
+            steps.push(ProgramStep::Start(crate::fixture::len2([x, y])));
         }
         let target = match corners.get(i + 1) {
             Some(&(x, y, _)) => ProgramTarget::Point(crate::fixture::len2([x, y])),

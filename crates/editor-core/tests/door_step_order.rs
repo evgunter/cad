@@ -200,25 +200,6 @@ fn an_arc_closing_on_its_own_entry_refuses_when_evaluated() {
     );
 }
 
-/// **A far-end anchor with no fillet open is held and refused when
-/// evaluated**:
-/// from the entry, a bound direction ends no arrival side. Red if the
-/// door refuses it.
-#[test]
-fn a_far_end_anchor_with_no_fillet_open_refuses_when_evaluated() {
-    let doc = ProfileDoc::empty_derived("door-step-order-far-end", Tol::witness());
-    let loops = vec![LoopProgram::Chain(vec![
-        toward(1.0, 0.0),
-        ProgramStep::FarEndTo(len2([2.0, 0.0])),
-        ProgramStep::LineTo(point(2.0, 2.0)),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])];
-    assert_eq!(
-        held_then_refused(&doc, loops),
-        (1, PathErrorKind::FarEndAnchorWithoutFillet)
-    );
-}
-
 /// **A `circle_split` of one arc refuses at both doors**: its count is
 /// written, and one vertex cannot carry a full turn. The file is a
 /// four-arc split with its count rewritten. Red if either door admits

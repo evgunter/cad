@@ -128,8 +128,7 @@ let tol = Tol::witness();
 # type E = Box<dyn std::error::Error>;
 # fn slab(z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
+#     let rect: ClosedLoop<f64> = start(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #         .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
 #     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
@@ -384,8 +383,7 @@ real problem usually shows several symptoms:
 use pncad::prelude::*;
 let tol = Tol::witness();
 # type E = Box<dyn std::error::Error>;
-# let rect: ClosedLoop<f64> = Open
-#     .at(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
+# let rect: ClosedLoop<f64> = start(p2(0.0, 0.0)).line_to(p2(1.0, 0.0), tol)?
 #     .line_to(p2(1.0, 1.0), tol)?.line_to(p2(0.0, 1.0), tol)?.line_to(Start, tol)?;
 # let body = extrude(&validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol)?, Extrusion::straight(real(1.0), ExtrudeSide::Along), tol)?.body;
 match validate_geometric(&body, tol) {

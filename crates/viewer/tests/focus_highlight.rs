@@ -601,6 +601,9 @@ fn on_wall(index: &PickIndex, id: u32, from: [f64; 2], to: [f64; 2]) -> bool {
         })
 }
 
+fn start(x: f64, y: f64) -> Step<f64> {
+    Step::Start(Point2::new(x, y))
+}
 fn at(x: f64, y: f64) -> Step<f64> {
     Step::At(Point2::new(x, y))
 }
@@ -625,7 +628,7 @@ fn each_rectangle_step_lights_the_wall_it_swept() {
     let (session, profile, _) = extruded(
         "focus-step-rectangle",
         &[&[
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             line_to(w, 0.0),
             line_to(w, h),
             line_to(0.0, h),
@@ -675,7 +678,7 @@ fn each_fillet_step_lights_its_own_arc() {
     let (session, profile, _) = extruded(
         "focus-step-fillet",
         &[&[
-            at(0.0, -half),
+            start(0.0, -half),
             Step::Angle(east),
             fillet,
             at(half, 0.0),
@@ -761,7 +764,7 @@ fn a_circle_split_step_lights_its_whole_carrier() {
         "focus-step-circle-split",
         &[
             &[
-                at(0.0, 0.0),
+                start(0.0, 0.0),
                 line_to(w, 0.0),
                 line_to(w, w),
                 line_to(0.0, w),
@@ -809,7 +812,7 @@ fn a_step_that_swept_nothing_drawn_lights_nothing() {
     let (session, profile, extrude) = extruded(
         "focus-step-empty",
         &[&[
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             line_to(0.02, 0.0),
             line_to(0.0, 0.02),
             Step::LineTo(Target::Start),

@@ -58,10 +58,9 @@ use test_utils::fuzz::Rng;
 
 /// The `PathError` classes the replay's order refusals raise
 /// (`profile::path::order`).
-const ORDER: [PathErrorKind; 6] = [
+const ORDER: [PathErrorKind; 5] = [
     PathErrorKind::ArcLegOnOpenFillet,
     PathErrorKind::ArcLegOnBoundArrival,
-    PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,
     PathErrorKind::ClosesWithNothingDrawn,
@@ -157,6 +156,7 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
     let anyk = |r: &mut Rng| TargetKind::ALL[r.below(3)];
     let specs = arc_specs_at(verb, state);
     match verb {
+        Verb::Start => Step::Start(pt(r)),
         Verb::At => Step::At(pt(r)),
         Verb::Angle => Step::Angle((r.below(8) as f64) * std::f64::consts::FRAC_PI_4),
         Verb::Toward => Step::Toward {
@@ -254,6 +254,7 @@ fn spec_of(r: &mut Rng, form: ArcForm) -> ArcData<f64> {
 /// `step` with its values redrawn and its form kept.
 fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
     match step.form() {
+        StepForm::Start => Step::Start(pt(r)),
         StepForm::At => Step::At(pt(r)),
         StepForm::Angle => Step::Angle((r.below(8) as f64) * std::f64::consts::FRAC_PI_4),
         StepForm::Toward => Step::Toward {
@@ -932,12 +933,14 @@ fn aimed(r: &mut Rng, steps: &[Step<f64>], spec: ArcData<f64>) -> Option<ArcData
 }
 
 /// The next step of a chain grown at `state` after `steps`: a verb
-/// the table admits there, steered toward a continuation half the time
-/// ([`continuing`]), and an arc leg toward its heading ([`aimed`]).
+/// the table admits there, steered half the time (at the entry to
+/// `start`, which goes on where a whole loop does not, and past it to a
+/// continuation, [`continuing`]), and an arc leg toward its heading ([`aimed`]).
 fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
     let verbs: Vec<Verb> = state.verbs().collect();
     let steered = continuing(state, steps.last());
     let next = match r.below(4) {
+        0 | 1 if state == TipState::Entry => step(r, Verb::Start, state),
         0 | 1 if !steered.is_empty() => {
             let verb = steered[r.below(steered.len())];
             step(r, verb, state)
@@ -1273,12 +1276,6 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             PathErrorKind::ClosesWithNothingDrawn,
         ),
         (
-            "a far-end anchor with no fillet open",
-            vec![east, Step::FarEndTo(p(2.0, 0.0))],
-            1,
-            PathErrorKind::FarEndAnchorWithoutFillet,
-        ),
-        (
             "a circle split into one arc",
             vec![Step::CircleSplit {
                 centre: p(0.0, 0.0),
@@ -1464,8 +1461,8 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
         (
             "a straight close arriving along a fillet's straight run in",
             vec![
+                Step::Start(p(1.0, -2.0)),
                 Step::Toward { dx: 0.0, dy: 0.5 },
-                Step::At(p(1.0, -2.0)),
                 Step::FilletArc {
                     radius: 0.721_729_784_022_532_5,
                     spec: ArcData::Via {
@@ -1917,8 +1914,8 @@ fn each_chain_the_search_found_is_compared_alike() {
             "0x7df3af42a0e9010d",
             End::Loop,
             vec![
+                Step::Start(p(1.0, -2.0)),
                 Step::Toward { dx: 0.0, dy: 0.5 },
-                Step::At(p(1.0, -2.0)),
                 Step::FilletArc {
                     radius: 0.721_729_784_022_532_5,
                     spec: ArcData::Via {

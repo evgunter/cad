@@ -162,8 +162,8 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
 /// per-arm convention honest.
 ///
 /// The guide reaches a chain through its core, and only an ENTRY row
-/// mints a core, so exactly the entry rows install it. That is five
-/// hand-written `adopt(guide())` calls today, and a sixth row added
+/// mints a core, so exactly the entry rows install it. That is three
+/// hand-written `adopt(guide())` calls today, and a fourth row added
 /// later that mints a core and forgets one would not fail loudly: it
 /// would elaborate under a fresh RECORDING guide, selecting structure
 /// freely while its caller believed it was guided. The driver checks
@@ -175,46 +175,13 @@ fn guided_validation_at_f64_reproduces_plain_validation() {
 /// Every row here guides against ITS OWN recorded structure, so the
 /// expected outcome is success; a forgotten install turns that into a
 /// `GuideNotInstalled` refusal, which is the failure this census is
-/// for. `Angle` and `Toward` get authored chains because no corpus
-/// program starts with either.
+/// for.
 #[test]
 fn every_entry_verb_installs_the_guide() {
     use profile::{Step, Verb};
-    use std::f64::consts::FRAC_PI_2;
-
-    // The angle slot is written out because `line` is a method of a tip
-    // with a bound angle alone.
-    let tail_from_directed = |chain: profile::PartialPath<f64, _, profile::path::HasAng>| {
-        chain
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .turn(FRAC_PI_2, Tol::witness())
-            .expect("turn")
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .turn(FRAC_PI_2, Tol::witness())
-            .expect("turn")
-            .line(3.0, Tol::witness())
-            .expect("line")
-            .line_to(profile::Start, Tol::witness())
-            .expect("close")
-            .program
-    };
-    let angle_first = tail_from_directed(
-        Open.angle(0.0)
-            .at(Point2::new(0.0, 0.0), Tol::witness())
-            .expect("Angle then At binds"),
-    );
-    let toward_first = tail_from_directed(
-        Open.toward(1.0, 0.0, Tol::witness())
-            .expect("Toward binds at entry")
-            .at(Point2::new(0.0, 0.0), Tol::witness())
-            .expect("then At"),
-    );
 
     let mut seen: Vec<Verb> = Vec::new();
-    let mut rows: Vec<Vec<Step<f64>>> = vec![angle_first, toward_first];
-    rows.extend(coverage_corpus().into_iter().map(|c| c.program));
+    let rows: Vec<Vec<Step<f64>>> = coverage_corpus().into_iter().map(|c| c.program).collect();
     for (i, program) in rows.iter().enumerate() {
         let entry = program
             .first()
@@ -232,9 +199,7 @@ fn every_entry_verb_installs_the_guide() {
     }
     // The census half: every verb an entry row can bind is represented.
     for want in [
-        Verb::At,
-        Verb::Angle,
-        Verb::Toward,
+        Verb::Start,
         Verb::ArcFillet,
         Verb::ArcFilletArc,
         Verb::Circle,

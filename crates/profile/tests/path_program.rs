@@ -68,7 +68,8 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
                 out.push(spec.mode());
                 out.push(spec2.mode());
             }
-            Step::At(_)
+            Step::Start(_)
+            | Step::At(_)
             | Step::Angle(_)
             | Step::Toward { .. }
             | Step::Tangent
@@ -222,7 +223,7 @@ fn the_fused_family_records_and_replays_bit_identically() {
     assert_eq!(
         verbs(&program_of(&walk)),
         vec![
-            Verb::At,
+            Verb::Start,
             Verb::Angle,
             Verb::ArcTo,
             Verb::Tangent,
@@ -420,7 +421,7 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
     assert_eq!(
         verbs(&program_of(&closed)),
         vec![
-            Verb::At,
+            Verb::Start,
             Verb::Angle,
             Verb::ArcTo,
             Verb::Tangent,
@@ -677,7 +678,7 @@ fn the_equator_through_arc_to_end_is_arc_continues_table_bit_for_bit() {
     assert_eq!(
         verbs(&program_of(&closed)),
         vec![
-            Verb::At,
+            Verb::Start,
             Verb::ArcTo,
             Verb::Tangent,
             Verb::ArcTo,
@@ -1065,8 +1066,8 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unwalkable.to_string(),
         "step 0: the Fillet verb is not a legal continuation of tip state Entry. \
-         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit, \
-         Ellipse or Rectangle"
+         Recourse: continue with Start, ArcFillet, ArcFilletArc, Circle, CircleSplit, Ellipse or \
+         Rectangle"
     );
 
     let unclosed = replay(

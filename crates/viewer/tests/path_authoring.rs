@@ -194,7 +194,7 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
                 step: 1,
                 state: TipState::PlainPoint,
                 verb: Some(Verb::Tangent),
-                after: Some(Verb::At),
+                after: Some(Verb::Start),
                 read: ReadAs::Loops,
             }
         ),
@@ -705,7 +705,7 @@ fn a_complete_loop_verb_is_admitted_only_at_the_entry() {
     let entry = sketch::tip_state_at(&[circle], 0, tol);
     assert_eq!(entry, Some(TipState::Entry));
     assert!(admits_at(entry, Verb::Circle).is_ok());
-    let chain = [sketch::fresh_step(Verb::At), circle];
+    let chain = [sketch::fresh_step(Verb::Start), circle];
     let state = sketch::tip_state_at(&chain, 1, tol);
     assert_eq!(
         admits_at(state, Verb::Circle),

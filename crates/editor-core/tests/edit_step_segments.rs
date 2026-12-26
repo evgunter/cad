@@ -1193,7 +1193,7 @@ enum Claim {
 }
 
 /// The claim, read off the step and its position in the program.
-fn claim(j: usize, step: &Step<f64>) -> Claim {
+fn claim(step: &Step<f64>) -> Claim {
     let of_target = |t: &Target<f64>| match t {
         Target::Point(p) => Claim::EndsAt(*p),
         Target::Start | Target::StartArriving => Claim::Closes,
@@ -1203,9 +1203,9 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         None => Claim::Unread,
     };
     match step {
-        // Only the ENTRY `at` seeds; a later one binds an arrival anchor,
-        // and the pieces a corner it resolves fills are the fillet's.
-        Step::At(p) if j == 0 => Claim::Seeds(*p),
+        // `start` seeds; an `at` binds an arrival anchor, and the pieces
+        // a corner it resolves fills are the fillet's.
+        Step::Start(p) => Claim::Seeds(*p),
         Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
@@ -1291,7 +1291,7 @@ fn assert_attribution(
             });
             verts[(seg(e) + 1) % n].0
         };
-        match claim(j, step) {
+        match claim(step) {
             Claim::Seeds(p) => {
                 tally.seeds += 1;
                 assert!(
@@ -1582,7 +1582,7 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
         panic!("the kernel's profile node is a program");
     };
     let r = records(&kdoc, kernel);
-    // Each kernel loop is `at`, its legs and the closing leg, kernel
+    // Each kernel loop is `start`, its legs and the closing leg, kernel
     // step `i ≥ 1` drawing kernel segment `i − 1`.
     for (k, n) in [(0, 6), (1, 5)] {
         let spans: Vec<(usize, usize)> = (r.structure.replay[k].spans())
@@ -1596,7 +1596,7 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
             "kernel loop {k} is the {n}-step polygon the map below is written over"
         );
     }
-    // The written program: one loop of four steps (a triangle's `at`,
+    // The written program: one loop of four steps (a triangle's `start`,
     // two legs and the closing leg).
     let (wdoc, written) = on_frame(
         ProfileDoc::empty_derived("written-map-written", tol()),

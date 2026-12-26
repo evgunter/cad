@@ -510,7 +510,7 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
         .into_iter()
         .enumerate()
         .map(|(k, p)| match k {
-            0 => ProgramStep::At(len2(p)),
+            0 => ProgramStep::Start(len2(p)),
             _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
         })
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])

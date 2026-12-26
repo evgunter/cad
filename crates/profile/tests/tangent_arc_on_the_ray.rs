@@ -66,7 +66,7 @@ fn a_target_on_an_oblique_departure_ray_is_a_line_at_both_scalars() {
         // A right triangle: the leg on the ray, a quarter turn, home.
         let q = Point2::new(p.x - len * dy / n, p.y + len * dx / n);
         let tail = [Step::LineTo(Target::Point(q)), Step::LineTo(Target::Start)];
-        let at = Step::At(Point2::new(0.0, 0.0));
+        let at = Step::Start(Point2::new(0.0, 0.0));
         let toward = Step::Toward { dx, dy };
         for (verb, steps) in [
             (

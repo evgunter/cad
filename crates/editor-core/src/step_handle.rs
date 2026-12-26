@@ -110,6 +110,7 @@ pub fn shape_of_recorded<T: geom_core::Real>(step: &Step<T>) -> StepShape {
 pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
     use profile::StepForm as F;
     match step {
+        ProgramStep::Start(_) => F::Start,
         ProgramStep::At(_) => F::At,
         ProgramStep::Angle(_) => F::Angle,
         ProgramStep::Toward { .. } => F::Toward,

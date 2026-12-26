@@ -3352,7 +3352,7 @@ mod tests {
         let LoopProgram::Chain(steps) = &program.loops[0] else {
             panic!("a straight path is a chain");
         };
-        let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
+        let (ProgramStep::Start(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
             panic!("a straight path is a point, a heading and a line");
         };
         let circle = LoopProgram::Circle {

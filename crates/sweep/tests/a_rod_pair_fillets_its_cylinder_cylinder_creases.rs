@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Tol};
-use profile::{ArcSweep, Center, Open, Profile, ProfileLoop, SketchPlane, Start, start};
+use profile::{ArcSweep, Center, Profile, ProfileLoop, SketchPlane, Start, start};
 use sweep::blend::{BlendArm, BlendRequest, ChainClosure, Convexity, fillet_edges, run_battery};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::query::{self, CurveKind, CurveKindSet, SurfaceKindSet};

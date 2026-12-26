@@ -38,7 +38,7 @@ from pncad import (
     Frame,
     FreeVar,
     Node,
-    Open, start,
+    Open,
     Radius,
     Role,
     Start,
@@ -55,6 +55,7 @@ from pncad import (
     m,
     rad,
     rectangle,
+    start,
 )
 
 from placing import against
@@ -92,18 +93,6 @@ class TestTheLatticeWalks(unittest.TestCase):
         # arc's two tangent points. The virtual corner is never a
         # vertex, because it is never authored.
         self.assertEqual(loop.vertex_count, 5)
-
-    def test_the_angle_first_entry_binds_in_the_other_order(self):
-        loop = (
-            Open.angle(0 * deg)
-            .at(ORIGIN)
-            .line(2 * m)
-            .turn(90 * deg)
-            .line(2 * m)
-            .line_to((0 * m, 2 * m))
-            .line_to(Start)
-        )
-        self.assertEqual(loop.vertex_count, 4)
 
     def test_the_tangent_seam_closes_with_an_arc(self):
         loop = (
@@ -459,20 +448,18 @@ class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):
     def test_a_leading_fillet_is_not_a_method(self):
         self.assertFalse(hasattr(Open, "fillet"))
         self.assertFalse(hasattr(start(ORIGIN), "fillet"))
-        self.assertFalse(hasattr(Open.angle(0 * deg), "fillet"))
 
     def test_no_leg_departs_a_half_bound_tip(self):
         for state, name in [
             (Open, "Open"),
             (start(ORIGIN), "PathPoint"),
-            (Open.angle(0 * deg), "PathAngle"),
+            (start(ORIGIN).angle(0 * deg).fillet(1 * m).angle(90 * deg), "PathAngle"),
         ]:
             with self.subTest(state=name):
                 self.assertFalse(hasattr(state, "line"))
         # A position-only tip can still target: `line_to` needs no
         # bound departure, because the target supplies it.
         self.assertTrue(hasattr(start(ORIGIN), "line_to"))
-        self.assertFalse(hasattr(Open.angle(0 * deg), "line_to"))
 
     def test_a_leg_end_takes_no_bearing_before_tangent(self):
         # A verb that takes a bearing follows the step that writes one.
@@ -526,7 +513,6 @@ class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):
         states = [
             Open,
             start(ORIGIN),
-            Open.angle(0 * deg),
             start(ORIGIN).angle(0 * deg),
             start(ORIGIN).line_to((1 * m, 0 * m)),
         ]
@@ -617,13 +603,13 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 1 * m, -1 * m))
         self.refuses("zero_direction", lambda: ellipse(ORIGIN, (0, 0), 2 * m, 1 * m))
         self.refuses("stretch_near_circle", lambda: ellipse(ORIGIN, x, 1 * m, 1 * m))
-        self.refuses("zero_direction", lambda: Open.toward(0.0, 0.0))
+        self.refuses("zero_direction", lambda: start(ORIGIN).toward(0.0, 0.0))
         # A director past the ~1e154 overflow band is NOT a zero
         # direction and does not get that word: the norm overflows to
         # infinity, which reads maximally definite to the sign gate,
         # and the door used to return a stored ray of (0, 0) through
         # this very call.
-        self.refuses("non_finite_direction", lambda: Open.toward(1e200, 0.0))
+        self.refuses("non_finite_direction", lambda: start(ORIGIN).toward(1e200, 0.0))
         self.refuses(
             "nonpositive_fillet_radius",
             lambda: start(ORIGIN)

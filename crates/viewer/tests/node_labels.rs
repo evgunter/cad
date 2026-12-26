@@ -639,7 +639,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             }),
             traced: vec![pick(wall)],
             chains: vec![
-                pncad::trace::Chain::at(len(0.0), len(-0.005))
+                pncad::trace::Chain::start(len(0.0), len(-0.005))
                     .toward(
                         Formula::scalar(0.0).expect("finite"),
                         Formula::scalar(1.0).expect("finite"),
