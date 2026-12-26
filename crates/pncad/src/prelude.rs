@@ -191,7 +191,7 @@ pub use ::profile::{
     ArcSweep, ConstructedLoop, FilletLegShape, Profile, ProfileError, ProfileLoop, SegmentKind,
     SketchPlane, ValidatedLoop, ValidatedProfile, bulge_from_center, bulge_from_via,
 };
-// The PATHS authoring algebra: `circle` (the one-step closed-carrier
+// The PATHS authoring algebra: `start` (a chain's entry), `circle` (the one-step closed-carrier
 // program form) and the
 // §2c spec modes the one `arc_to(spec)` leg and the fused fillet
 // family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
@@ -208,7 +208,7 @@ pub use ::profile::{
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, CornerReason, CornerRefusal,
     CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle,
+    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle, start,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a

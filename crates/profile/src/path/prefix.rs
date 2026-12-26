@@ -171,17 +171,13 @@ pub struct Prefix {
     pub steps: usize,
 }
 
-/// **Where the loop starts**: the position its entry binds — `at`,
-/// alone or after a direction, or the anchor of a fused entry's
-/// incoming arc (the one form the lattice admits there, `center` at a
-/// point). The kernel seeds its start from the same field and exposes
-/// no seed, so this reads the entry the lattice reads; a later `at`
-/// binds an arrival anchor, never the start.
+/// **Where the loop starts**: the point `start` names, or the anchor of
+/// a fused entry's incoming arc (the one form the lattice admits there,
+/// `center` at a point). The kernel seeds its start from the same field
+/// and exposes no seed, so this reads the entry the lattice reads.
 pub fn loop_start(steps: &[Step<f64>]) -> Option<Point2<f64>> {
     match steps {
-        [Step::At(start), ..] | [Step::Angle(_) | Step::Toward { .. }, Step::At(start), ..] => {
-            Some(*start)
-        }
+        [Step::Start(start), ..] => Some(*start),
         [
             Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. },
             ..,
@@ -354,6 +350,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         // far-end anchor. `arc_onto`'s target is landed by the director
         // after it, so retargeting it alone closes nothing.
         Step::ArcOnto(_)
+        | Step::Start(_)
         | Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
@@ -393,8 +390,8 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 ///   sweeps to: the arc alone ([`Step::ArcTo`]), its fillet still
 ///   pending.
 ///
-/// `None` where the last steps bind no side, or bind the entry's own,
-/// which is anchored where it starts and has no end: its refusal in this
+/// `None` where the last steps bind no side, or are a fused entry, whose
+/// arc is anchored where it starts and has no end: its refusal in this
 /// spelling would be of a step nobody wrote.
 fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
     let (before, bound) = match *prefix {

@@ -69,7 +69,6 @@ pub fn step_misspellings(text: &str) -> Vec<String> {
         let spelled = verb.to_string();
         let name = spelled.split('(').next().unwrap_or(&spelled).to_owned();
         let mut phrases = vec![verb.phrase()];
-        phrases.extend(verb.states().iter().map(|&at| verb.phrase_at(Some(at))));
         if verb == Verb::Cusp {
             phrases.push("cusp");
         }

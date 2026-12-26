@@ -14,15 +14,14 @@
 //! {position, angle} it has bound (PATHS-DESIGN §2):
 //!
 //! - **Open** = `PartialPath<T, NoPos, NoAng>` — every fillet's freshly
-//!   opened arrival side (the *entry* Open is the [`Open`] token, whose
-//!   binders mint the path).
+//!   opened arrival side.
 //! - **Point** = `PartialPath<T, HasPos<F>, NoAng>` — two flavors in
-//!   the position marker: [`Plain`] (no incoming carrier: `Open.at(p)`,
+//!   the position marker: [`Plain`] (no incoming carrier: [`start`]`(p)`,
 //!   a fillet arrival's `.at(p)`) and [`WithIncoming`] (a leg end —
 //!   position plus the leg's incoming end tangent as read-only
 //!   intrinsic data).
 //! - **Angle** = `PartialPath<T, NoPos, HasAng>` — a fillet arrival
-//!   bound angle-first (or the entry after `Open.angle(θ)`).
+//!   bound angle-first.
 //! - **Directed** = `PartialPath<T, HasPos<F>, HasAng>` — the state
 //!   [`fillet`](PartialPath::fillet) and every DIRECTED leg consume.
 //!
@@ -42,7 +41,7 @@
 //! `.angle(θ).fillet(r).to(Start)`. There is deliberately no `close()`
 //! alias. The entry authors the first side; the seam is authored once,
 //! at the back, by the verb that targets `Start` — a leading
-//! `.fillet`/`.tangent()` is ill-typed (they need bits the entry Open
+//! `.fillet`/`.tangent()` is ill-typed (they need a bearing the entry
 //! lacks).
 //!
 //! The seam's own junction is the one declaration that cannot ride a
@@ -202,15 +201,15 @@
 //! authored from the front):
 //!
 //! ```compile_fail,E0599
-//! use profile::Open;
-//! let p = Open.fillet(0.5);
+//! use geom_core::{Point2, Tol};
+//! let p = profile::start(Point2::new(0.0, 0.0)).fillet(0.5, Tol::witness());
 //! ```
 //!
-//! Legs cannot depart a half-bound tip:
+//! A bearing-taking leg cannot depart a tip with no bearing:
 //!
 //! ```compile_fail,E0599
-//! use profile::Open;
-//! let p = Open.angle(0.0_f64).line(1.0);
+//! use geom_core::{Point2, Tol};
+//! let p = profile::start(Point2::new(0.0, 0.0)).line(1.0, Tol::witness());
 //! ```
 //!
 //! The widened director surface is the SAME slot, so `.toward` is a
@@ -462,7 +461,7 @@ pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
 pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
-pub use program::{circle, circle_split, ellipse, rectangle};
+pub use program::{circle, circle_split, ellipse, rectangle, start};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
@@ -534,7 +533,7 @@ pub struct NoPos;
 pub struct HasPos<F>(PhantomData<F>);
 
 /// A plain point: position only, no incoming carrier (the entry
-/// `Open.at(p)`, a fillet arrival's `.at(p)`).
+/// [`start`]`(p)`, a fillet arrival's `.at(p)`).
 #[derive(Clone, Copy, Debug)]
 pub struct Plain;
 
@@ -577,18 +576,10 @@ impl AngMarker for HasAng {}
 // Tokens.
 // ------------------------------------------------------------------
 
-/// The entry token: `Open.at(p)` / `Open.angle(θ)` author the first
-/// side (either binder order). The entry's own junction check happens
-/// at the seam, when a verb targets [`Start`].
-///
-/// A leading `.fillet`/`.tangent()` is ill-typed here — the seam's
-/// content cannot be authored from the front (PATHS-DESIGN §2's entry
-/// rule): this token has no such methods, and the fillet-arrival Open
-/// state ([`PartialPath<T, NoPos, NoAng>`]) has none either.
-///
-/// `.to(dp)` at the entry is omitted in this lowering: its only
-/// arguments are curve-pose values (`c.start()`/`c.end()`), which
-/// arrive with NURBS legs in v2 (see the module docs).
+/// The entry of a chain whose first side is an arc that a fillet
+/// trims: `Open.arc_fillet(…)` and `Open.arc_fillet_arc(…)`, whose arc
+/// names the chain's first point. Every other chain begins with
+/// [`start`].
 #[derive(Clone, Copy, Debug)]
 pub struct Open;
 
@@ -2154,13 +2145,6 @@ pub enum PathError<T: Real> {
         /// one apart from its sweep.
         authored: Option<ArcSweep>,
     },
-    /// The far-end-anchor form (`.angle(θ).to(p)` / `.toward(..).to(p)`)
-    /// was reached with no opened fillet — at the ENTRY, where the
-    /// direction is bound but no side is waiting to be terminated. The
-    /// form ends an ARRIVAL side at its own anchor; the entry authors
-    /// the first side with `.at(p)` and the seam is authored at the
-    /// back (PATHS-DESIGN §2's entry rule).
-    FarEndAnchorWithoutFillet,
     /// A gate could not decide at this scalar (in-band margin or
     /// poisoned input) — typed, never a guess. Its subject and ending
     /// are derived from the gate and the site.
@@ -2359,8 +2343,6 @@ pub enum PathErrorKind {
     ArcMissesAuthoredPoint,
     /// [`PathError::ArcMissBelowSceneResolution`].
     ArcMissBelowSceneResolution,
-    /// [`PathError::FarEndAnchorWithoutFillet`].
-    FarEndAnchorWithoutFillet,
     /// [`PathError::Escalated`].
     Escalated,
     /// [`PathError::Band`].
@@ -2482,7 +2464,6 @@ impl<T: Real> PathError<T> {
             Self::ClosesWithNothingDrawn => PathErrorKind::ClosesWithNothingDrawn,
             Self::ArcMissesAuthoredPoint { .. } => PathErrorKind::ArcMissesAuthoredPoint,
             Self::ArcMissBelowSceneResolution { .. } => PathErrorKind::ArcMissBelowSceneResolution,
-            Self::FarEndAnchorWithoutFillet => PathErrorKind::FarEndAnchorWithoutFillet,
             Self::Escalated { .. } => PathErrorKind::Escalated,
             Self::Band(_) => PathErrorKind::Band,
             Self::Structure(_) => PathErrorKind::Structure,
@@ -3278,12 +3259,6 @@ impl<T: Real> Tell for PathError<T> {
                     resolution = resolution.told_in(notation)
                 )
             }
-            Self::FarEndAnchorWithoutFillet => write!(
-                f,
-                "\"end fillet side at\" (`to`) ends a fillet's arrival side at its own anchor, and no \
-                 fillet is open here. Recourse: say where a chain begins with \"start at\" (`at`), \
-                 and close it by a step that ends at Start"
-            ),
             // The subject and the ending are the gate's, read at the
             // site: at the stored-form re-read the loop is one this door
             // is about to store, so the levers are the stored form's own
@@ -4174,8 +4149,8 @@ impl<T: Real> Core<T> {
     /// **Every row records BEFORE it constructs, the entry rows
     /// included.** An entry verb has no core to record into until its
     /// kernel mints one, so the kernel takes the step and records it
-    /// there ([`Open::at_kernel`], [`Open::director`]) rather than the
-    /// row recording into the path it just built.
+    /// there ([`start_kernel`]) rather than the row recording into the
+    /// path it just built.
     ///
     /// A step recorded over one that left something it was due is a
     /// disagreement ([`Core::agreement`]), which every later door
@@ -6362,48 +6337,27 @@ fn directed_tip<T: Real>(at: Point2<T>, incoming: Incoming<T>) -> Tip<T> {
     }
 }
 
-impl Open {
-    /// The kernel behind the table's `Open → Point` row: records the
-    /// entry verb, then seeds the chain at `p`.
-    ///
-    /// The step is the kernel's argument rather than the row's because
-    /// the core a row would record into does not exist until this
-    /// function makes it, and [`Core::record`] walks the step BEFORE
-    /// any emission fills the pieces its schedule names.
-    fn at_kernel<T: Real>(
-        self,
-        step: Step<T>,
-        p: Point2<T>,
-    ) -> PartialPath<T, HasPos<Plain>, NoAng> {
-        let mut core = Core::empty();
-        core.record(step);
-        core.seed(p);
-        in_state(
-            core,
-            Tip {
-                pos: Some(PosData {
-                    at: p,
-                    incoming: None,
-                }),
-                ang: None,
-            },
-        )
-    }
-
-    /// The kernel behind the table's `Open → Angle` rows: records the
-    /// entry verb, then binds the direction. The step is the kernel's
-    /// argument for the reason [`Open::at_kernel`] states.
-    fn director<T: Real>(self, step: Step<T>, dir: UnitVec2<T>) -> PartialPath<T, NoPos, HasAng> {
-        let mut core = Core::empty();
-        core.record(step);
-        in_state(
-            core,
-            Tip {
-                pos: None,
-                ang: Some(Bound::fresh(dir)),
-            },
-        )
-    }
+/// The kernel behind the table's [`start`] row: records the step, then
+/// seeds the chain at `p`.
+///
+/// The step is the kernel's argument rather than the row's because the
+/// core a row would record into does not exist until this function makes
+/// it, and [`Core::record`] walks the step BEFORE any emission fills the
+/// pieces its schedule names.
+fn start_kernel<T: Real>(step: Step<T>, p: Point2<T>) -> PartialPath<T, HasPos<Plain>, NoAng> {
+    let mut core = Core::empty();
+    core.record(step);
+    core.seed(p);
+    in_state(
+        core,
+        Tip {
+            pos: Some(PosData {
+                at: p,
+                incoming: None,
+            }),
+            ang: None,
+        },
+    )
 }
 
 /// The shared director-from-components construction (G1 constructor 5):
@@ -6885,26 +6839,17 @@ fn arc_reads_back<T: Decide>(
 }
 
 impl<T: Decide, A: AngMarker> PartialPath<T, NoPos, A> {
-    /// The kernel behind the table's position-binding rows: resolves a
-    /// bound-angle fillet arrival, or seeds the chain (recording is the
-    /// row's, not the kernel's).
+    /// The kernel behind the table's position-binding row on a fillet's
+    /// arrival: resolves the fillet where its angle is bound (recording
+    /// is the row's, not the kernel's).
     fn at_kernel(
         mut self,
         p: Point2<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<Plain>, A>, PathError<T>> {
-        match (self.tip.ang.map(|b| b.dir), self.core.pending.is_some()) {
-            (Some(theta), true) => {
-                self.core
-                    .resolve_fillet(p, theta, ArrivalKind::Continues, false, tol)?;
-            }
-            (Some(theta), false) => {
-                self.core.seed(p);
-                if self.core.start_ang.is_none() {
-                    self.core.start_ang = Some(theta);
-                }
-            }
-            (None, _) => {}
+        if let Some(Bound { dir, .. }) = self.tip.ang {
+            self.core
+                .resolve_fillet(p, dir, ArrivalKind::Continues, false, tol)?;
         }
         Ok(in_state(
             self.core,
@@ -7712,7 +7657,6 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
                 site: "far-end anchor on a tip without a bound direction",
             })?
             .dir;
-        order::far_end_ends_an_open_fillet(self.core.pending.is_some())?;
         let (arc, fit_out) =
             self.core
                 .resolve_fillet(anchor, dir, ArrivalKind::EndsAtAnchor, false, tol)?;
