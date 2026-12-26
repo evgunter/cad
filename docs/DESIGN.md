@@ -360,6 +360,29 @@ and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
 
+**Over the region where the answer is used** `[one-way.region]`: a fact
+about two carriers is read over the points that its answer is used for,
+taken from the covers of the cells that use it, and never from where a
+reader stands. What may then be read again depends on what the fact is.
+
+- **A claim is about points.** One about every point (each point of these
+  faces is within ε of that surface) holds over any part of its region,
+  and one about some point (somewhere these faces part) over any region
+  that holds that point. So a claim may be asked of another region, by its
+  one reading. The answers may differ, and each is right for its own
+  region: two faces that part over their whole width can lie on one
+  surface over a strip of it.
+- **A choice is what a result is built from**: which curve stands for a
+  section, how many pieces it has. Two choices do not combine, so it is
+  made once for the pair in an operation, over everywhere that the pair's
+  faces can meet, and is held. A reader that uses less of it takes its
+  part and does not choose again.
+
+So whether one surface holds some faces is read over all of those faces,
+and how two surfaces meet over where their faces can meet. *Not yet*
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
+`work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
+
 **Total**: a reading is one exhaustive match over its kind or kind pair,
 with one method fixed per arm. An unlisted arm refuses typed, naming
 what it lacks; no arm answers a default value, and a total evaluator's
@@ -686,15 +709,21 @@ coordinate at fixed δ.
 an enclosure, never a number alone, and its width is part of the value.
 How narrow it must be depends only on what it is for, so there is one
 door, and every caller states its purpose and its work budget at the
-call; there is no default.
+call; there is no default. A question names the one quantity that it is
+about, and its answer holds that quantity alone: a measurement read on the
+way to another is not an answer, since nobody said how narrow it had to
+be. *Today's means:* the quantity is part of the question's type, and the
+closed-form reading, which has no width to state, stands outside the rule. *Not
+yet:* a volume's answer still carries the area, and no question asks for one
+(`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
   ([verdicts]), and closed data at the public doors. A sign is read off
-  the enclosure alone. The door refines where the enclosure is widest
-  until the predicate is decided, no narrower enclosure could decide it,
-  refinement stops paying, or the budget is spent, and records the
-  decision at every round it asks.
+  the enclosure alone. The door refines whatever the answer still waits
+  on, widest first, until the predicate is decided, no narrower enclosure
+  could decide it, refinement stops paying, or the budget is spent, and
+  records the decision at every round it asks.
 - **A claim on a volume states its own tolerance**, a volume, beside its
   bound. ε says how far a point may be out, and how much volume matters
   is for the claim's author to say, claim by claim. So this tolerance is
@@ -709,14 +738,19 @@ call; there is no default.
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
 - **A consumer that wants the number and nothing else passes a
-  resolution**: the boundary displacement that the enclosure's width may
-  amount to. That is a sizing and decides nothing against ε. The model
-  defines a volume only to ε of boundary displacement, so no finer
-  resolution is offered. Whoever would compare the result against
+  resolution**, which for a volume is the boundary displacement that the
+  enclosure's width may amount to. That is a sizing and decides nothing
+  against ε. The model defines a volume only to ε of boundary
+  displacement, so no finer resolution is offered. Whoever would compare the result against
   anything passes that comparison instead, so no decision is made on a
   bracket sized by a guess; the same holds of any bound a kernel
   decision stands on. A reading that only builds such a bound keeps or
   drops what it reads on certified error, and asks no band of its own.
+- **An area's resolution is an area.** A ripple lower than ε can multiply
+  a surface's area, so no displacement of the boundary answers to a width
+  of its area, and ε sets no least one. The area measured is that of the
+  surface as the body describes it. What a claim on an area would mean is
+  open for the same reason, and the door offers none.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
   budget refuses that. The kernel's own questions each state a constant,
@@ -780,9 +814,8 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-a bend that opens on a flare
-(`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
-and a ball a fraction of ε off the circle it shares with a bend
+and a ball or a sloped flare a fraction of ε off the circle it shares
+with a bend
 (`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
 refuse.
 
@@ -1377,6 +1410,33 @@ edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
 write.
 
+**A read that an edit of something else has left with nothing to read is
+unresolved, and a document may hold it.** `[recipe.unresolved]` What a
+read needs of the variable that it reads (that it is still there, that
+it is one body and not a family, that it takes as many indices as the
+read gives) is a fact about both, so an edit of the variable can make it
+false and never touch the reader. That edit lands and reports each read
+that it left unresolved. Saving and loading accept the document,
+evaluation refuses at the reader for the same reason, and nothing is
+re-pointed (REFERENCES DM6).
+
+- **It is worked out from the document and never stored**, so a read
+  resolves again once what it reads is back. One function says what a
+  read reads, or why it reads nothing, and every door, report and
+  evaluation asks that one.
+- **A read that an edit writes has to resolve.** An edit writes a read
+  where what it stores there differs from what was there, so a list
+  stated again writes only the reads that changed in it.
+- **Loading refuses only what no edit of something else could make
+  false**: today, that ids are minted, that a variable keeps its kind,
+  that names are unique and that nothing reads itself. So every document
+  that edits can reach saves, and loads to itself.
+
+*Not yet*: a changed index, a deleted one and a picked piece that has
+gone leave a document that does not save, and some edits are refused for
+the readers of what they change
+(`work/refs/a-rank-change-leaves-readers-unsaveable.md`).
+
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
@@ -1664,8 +1724,9 @@ A profile's program repeats part of itself with `each k { … }`
 
 **Containment.** A definition that reads `k` may be read only by
 definitions that read `k`, or by its binder's yields. Any other reader
-is refused when written, and on load is unresolved and typed, so no
-reader outside a binder silently becomes plural. A binder with no yield
+is refused when written, and is unresolved where an edit elsewhere makes
+it one ([recipe.unresolved]), so no reader outside a binder silently
+becomes plural. A binder with no yield
 is refused.
 
 **Reading a family.** A read at a full key is one member anywhere:
@@ -1686,10 +1747,22 @@ kind says what is meant:
 - An irregular family is its members written out; there is no list
   literal.
 
+**No edit changes which member a read means.** `[repetition.keys]` A
+read says which member by its key, and the family's indices can be
+nested, dropped or put in another order without the reader being
+touched. So a key holds what each of its counts is a count of. Today it
+stores each count beside the id of its index, as a member's name does,
+and is written and shown by position, `xs[2]`. It resolves where its
+indices are its family's, or, at a list seat, the outermost of them,
+which is a row. *Not yet*: a key stores positions, and can come to mean
+another member with nothing said
+(`work/refs/a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved.md`).
+
 **Where an index enters.** Into a placement, an index enters as a slide
 or a spin that is an expression over it, or through a mate whose target
-is a member of another family (`bolt.axis ≡ holes[k].axis`). No pose is
-constructed from an index. So an `Axis` mate with `spin =
+is a member of another family (`bolt.axis ≡ holes[k].axis`). No 3-D pose
+is constructed from an index; a profile's own points and directions may
+be, since the coordinates that they are written with are expressions. So an `Axis` mate with `spin =
 scalar(k)·turn/N` is a ring and a slide of `scalar(k)·pitch` a row, and
 lockstep is one binder over a family's keys. `Count` arithmetic is exact
 and includes `mod`, so a ring's neighbour relation is one statement
