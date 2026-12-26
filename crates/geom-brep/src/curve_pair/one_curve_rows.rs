@@ -589,7 +589,7 @@ fn a_stretch_is_read_across_the_seam() {
     let c = circle([0.0; 3], [0.0, 0.0, 1.0], r);
     let endless = Span::new(&c, (0.0, core::f64::consts::TAU)).endless();
     let read = |half: f64, x: f64| {
-        let up = geom_core::UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0));
+        let up = geom_core::UnitVec3::along(Vec3::new(0.0, 1.0, 0.0));
         let l = Curve3::line(Point3::new(x, 0.0, 0.0), up);
         let b = Span::new(&l, (-0.4, 0.4));
         let on = |t| super::Hit::On {

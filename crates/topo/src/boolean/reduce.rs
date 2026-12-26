@@ -10164,7 +10164,7 @@ mod edge_span_tests {
         let crossing = |off: f64, delta: f64, (t0, t1): (f64, f64)| {
             let line = geom::Curve3::line(
                 Point3::new(1.0 + off, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(0.0, delta, 1.0)),
+                geom_core::UnitVec3::along(Vec3::new(0.0, delta, 1.0)),
             );
             wall_crossing(
                 &y,
@@ -12308,7 +12308,7 @@ mod spline_face_rows {
         let p = prism::<f64>(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0, tol);
         let pt = |k| p.body.resolve_vertex_point(k, crate::live::Proven);
         let line =
-            |a: Point3<f64>, b: Point3<f64>| Curve3::line(a, geom_core::UnitVec3::squared(b - a));
+            |a: Point3<f64>, b: Point3<f64>| Curve3::line(a, geom_core::UnitVec3::along(b - a));
         let (a, b, c) = (pt(p.bottom[0]), pt(p.bottom[1]), pt(p.bottom[2]));
         let ends = |q, r| [(p.bottom[0], q), (p.bottom[0], r)];
         let edge = line(a, b);
@@ -13929,7 +13929,7 @@ mod end_rule_rows {
         };
         let line = geom::Curve3::line(
             at - d * (along * band.zero()),
-            geom_core::UnitVec3::squared(d),
+            geom_core::UnitVec3::along(d),
         );
         wall_crossing(
             &body,
@@ -14471,7 +14471,7 @@ mod end_rule_rows {
         };
         let d = Vec3::new(toward * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
         let start = Point3::new(from * zero, 0.5, 1.0 + high * zero);
-        let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+        let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
         wall_crossing(
             &body,
             top,
@@ -14630,7 +14630,7 @@ mod end_rule_rows {
             let sin = 0.5 / run.abs();
             let d = Vec3::new(run.signum() * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
             let start = Point3::new(from * zero, 0.5, 1.0 + 0.5 * zero);
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             let knots = geom_core::spline::KnotVector::clamped(
                 vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
                 3,
@@ -14681,7 +14681,7 @@ mod end_rule_rows {
                 |y: f64, z: f64| Point3::new(slope * (y - 100.0) * zero, y * zero, 1.0 + z * zero);
             let start = at(-60.0, 0.5);
             let d = (at(140.0, 0.0) - start).normalize();
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             wall_crossing(
                 &body,
                 top,
@@ -14727,10 +14727,7 @@ mod end_rule_rows {
         let (sin, cos) = 0.3_f64.sin_cos();
         let root = Point3::new(-6.0 * zero, 0.3, 1.0);
         let start = root + Vec3::new(-50.0 * sin, -50.0 * cos, 0.5) * zero;
-        let line = geom::Curve3::line(
-            start,
-            geom_core::UnitVec3::squared((root - start).normalize()),
-        );
+        let line = geom::Curve3::line(start, geom_core::UnitVec3::along(root - start));
         let got = wall_crossing(
             &body,
             top,
@@ -14904,7 +14901,7 @@ mod end_rule_rows {
             let body = crate::test_support_fixtures::prism_z::<f64>(&wedge, 0.0, 1.0, tol).body;
             let start = Point3::new(24.0 * zero, -120.0 * zero, 1.0 + 0.5 * zero);
             let d = Vec3::new(0.0, 1.0, -0.5 / 170.0).normalize();
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             let got = against_the_top(&body, 1.0, (&line, 0.3));
             assert!(
                 matches!(got, Err(BooleanError::Escalated(..))),
@@ -14937,7 +14934,7 @@ mod end_rule_rows {
                 let far = near + Vec3::new(toward, 0.0, -0.5 / 60.0) * 0.3;
                 let (start, stop) = if back { (far, near) } else { (near, far) };
                 let along = stop - start;
-                let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(along));
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::along(along));
                 let named = super::EdgeEnds::of(
                     crate::boolean::Operand::A,
                     (top, super::VertexFaceRead::Plane),
@@ -14991,7 +14988,7 @@ mod end_rule_rows {
         for toward in [1.0, -1.0] {
             let d = Vec3::new(toward, 0.0, -slope).normalize();
             let start = Point3::new(-13.0 * zero * d.x, 0.5, over + 5.0 * slope * zero);
-            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::along(d));
             let got = against_the_top(&brick, over, (&line, 0.3));
             assert!(
                 matches!(got, Err(BooleanError::Escalated(..))),
@@ -15024,7 +15021,7 @@ mod end_rule_rows {
             let near = if toward > 0.0 { 0.0 } else { 60.0 * zero };
             let line = geom::Curve3::line(
                 Point3::new(near - toward * 180.0 * zero, 0.5, 1.0 + 0.5 * zero),
-                geom_core::UnitVec3::squared(d),
+                geom_core::UnitVec3::along(d),
             );
             let got = wall_crossing(
                 &body,
