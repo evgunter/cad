@@ -1,0 +1,280 @@
+diff --git a/crates/step-import/src/geometry.rs b/crates/step-import/src/geometry.rs
+index cfef896ef34..8d1b788647f 100644
+--- a/crates/step-import/src/geometry.rs
++++ b/crates/step-import/src/geometry.rs
+@@ -100,6 +100,8 @@ pub(crate) fn spline_trim(
+         }
+     };
+     let (t0, t1) = (place(p_start, lo)?, place(p_end, hi)?);
++    // review mutants, PR 11562
++    let (t0, t1) = match std::env::var("R62").as_deref() { Ok("whole") => (lo, hi), Ok("lo") => (lo, t1), Ok("hi") => (t0, hi), _ => (t0, t1) };
+     if t0 < t1 {
+         return Ok((t0, t1));
+     }
+@@ -470,3 +472,66 @@ mod tests {
+         }
+     }
+ }
++
++// ---- review probes, PR 11562 ----
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, clippy::print_stdout, dead_code)]
++mod r1562_trim {
++    use super::spline_trim; use crate::interpret::FileBand; use geom_core::{Point3, Vec3}; use std::sync::Arc;
++    type N = Arc<geom::NurbsCurve3<f64>>;
++    fn eps() -> f64 { geom_core::Tol::witness().eps() }
++    fn file(k: f64) -> FileBand { FileBand::new(k * eps(), geom_core::Tol::witness()).unwrap() }
++    /// The C1 cubic through `f` at `n + 1` stations of `[a, b]`, every knot single but the ends' (double inside).
++    fn fit(f: &dyn Fn(f64) -> [f64; 3], a: f64, b: f64, n: usize) -> N {
++        let h = (b - a) / n as f64; let p = |t: f64| { let q = f(t); Vec3::new(q[0], q[1], q[2]) }; let d = |t: f64| (p(t + 1e-5) - p(t - 1e-5)) * (1.0 / 2e-5);
++        let mut net = vec![p(a)]; let mut kn = vec![0.0; 4];
++        for k in 0..n { let (s, e) = (a + h * k as f64, a + h * (k + 1) as f64); net.push(p(s) + d(s) * (h / 3.0)); net.push(p(e) - d(e) * (h / 3.0)); if k + 1 < n { kn.extend([(k + 1) as f64; 2]) } }
++        net.push(p(b)); kn.extend([n as f64; 4]); poly(kn, net, 3)
++    }
++    fn poly(kn: Vec<f64>, net: Vec<Vec3<f64>>, deg: usize) -> N { let w = vec![1.0; net.len()]; Arc::new(geom::NurbsCurve3::new(geom_core::spline::KnotVector::clamped(kn, deg).unwrap(), net.into_iter().map(|v| Point3::origin() + v).collect(), w).unwrap()) }
++    fn say(name: &str, n: &N, want: (f64, f64), off: Vec3<f64>, k: f64) {
++        let t = std::time::Instant::now(); let got = spline_trim(1, n, (n.eval(want.0) + off, n.eval(want.1) + off), file(k));
++        let ms = t.elapsed().as_millis();
++        println!("T {name} | want {want:?} | {} | {ms} ms", match got { Ok((a, b)) => { let e = |x: f64, y: f64| n.eval(x).distance(n.eval(y)) / eps(); let far = (a - want.0).abs().max((b - want.1).abs()); format!("{} ({a:.9}, {b:.9}) points off {:.2e}, {:.2e} eps", if far < 1e-3 { "same" } else { "OTHER" }, e(a, want.0), e(b, want.1)) } Err(e) => format!("REF {}", e.render().replace('\n', " ").chars().take(230).collect::<String>()) });
++    }
++    #[test]
++    fn r1562_dear() {
++        let e = eps();
++        for (n, turns, r) in [(400usize, 50.0f64, 3.0f64), (4000, 500.0, 3.0), (4000, 500.0, 0.9), (4000, 500.0, 30.0), (4000, 500.0, 1e3), (4000, 500.0, 1e6), (20000, 2500.0, 3.0)] { for wob in [0.0, 1e-4, 1e-2] {
++            let c = fit(&|t| [r * e * t.cos() * (1.0 + wob * (0.37 * t).sin()), r * e * t.sin() * (1.0 + wob * (0.37 * t).sin()), 0.0], 0.0, turns * core::f64::consts::TAU, n);
++            let far = c.eval(n as f64); let t = std::time::Instant::now(); let g = spline_trim(1, &c, (Point3::origin(), far), file(1.0));
++            println!("D coil {n} spans {turns} turns r {r} eps wobble {wob} | {} ms | {}", t.elapsed().as_millis(), match g { Ok(x) => format!("ok {x:?}"), Err(e) => e.render().chars().take(260).collect() }); } }
++    }
++    #[test]
++    fn r1562_pieces() {
++        let z = Vec3::new(0.0, 0.0, 0.0); let e = eps();
++        // a loop: x = t^2 - 1, y = t (t^2 - 1), crossing itself at t = -1, 1
++        let lp = fit(&|t| [t * t - 1.0, t * (t * t - 1.0), 0.0], -1.5, 1.5, 24); let p = |t: f64| (t + 1.5) * 8.0;
++        say("loop, ends clear", &lp, (p(-1.3), p(1.3)), z, 1.0);
++        for d in [0.0, 1e-9, 1e-6, 1e-3] { say(&format!("loop, end past the crossing by {d}"), &lp, (p(-1.3), p(1.0 + d)), z, 1.0); say(&format!("loop, start at the crossing + {d}"), &lp, (p(-1.0 + d), p(1.3)), z, 1.0); say(&format!("loop, the loop alone {d}"), &lp, (p(-1.0 + d), p(1.0 - d)), z, 1.0); }
++        // a hairpin of gap g eps
++        for g in [0.5, 1.5, 3.0, 9.0, 30.0, 1e4] { let r = g * e / 2.0; let hp = fit(&|t| [1.0 - t * t, r * t.tanh() * 1.0 / 0.9 , 0.0], -1.0, 1.0, 20);
++            for (o, n) in [(0.0, "on"), (0.4, "0.4 eps toward the other pass"), (0.9, "0.9 eps toward it")] { say(&format!("hairpin gap {g} eps, vertices {n}"), &hp, (6.0, 9.0), Vec3::new(0.0, o * e, 0.0), 1.0); say(&format!("hairpin gap {g} eps, across the bend, {n}"), &hp, (6.0, 15.0), Vec3::new(0.0, o * e, 0.0), 1.0); } }
++        // a cusp x = t^2, y = t^3, on a Bezier
++        let cusp = poly(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], vec![Vec3::new(1.0, -1.0, 0.0), Vec3::new(-1.0 / 3.0, 1.0, 0.0), Vec3::new(-1.0 / 3.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0)], 3);
++        for d in [0.0, 1e-9, 1e-6, 1e-4, 1e-2] { say(&format!("cusp, to its tip + {d}"), &cusp, (0.2, 0.5 + d), z, 1.0); say(&format!("cusp, from its tip - {d}"), &cusp, (0.5 - d, 0.8), z, 1.0); }
++        // a crease: a polyline's cubic, triple knots
++        let v = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [2.0, 1.0]]; let mut net = vec![Vec3::new(0.0, 0.0, 0.0)]; let mut kn = vec![0.0; 4]; for k in 0..3 { let (a, b) = (Vec3::new(v[k][0], v[k][1], 0.0), Vec3::new(v[k + 1][0], v[k + 1][1], 0.0)); for w in [1.0 / 3.0, 2.0 / 3.0, 1.0] { net.push(a + (b - a) * w) } if k < 2 { kn.extend([(k + 1) as f64; 3]) } } kn.extend([3.0; 4]); let cr = poly(kn, net, 3);
++        for (a, b) in [(1.0, 2.0), (0.5, 1.0), (1.0, 2.5), (0.0, 2.0)] { say("creases, ends at them", &cr, (a, b), z, 1.0); say("creases, ends at them, off 0.5 eps", &cr, (a, b), Vec3::new(0.3 * e, 0.4 * e, 0.0), 1.0); }
++        // short edges
++        let q = fit(&|t| [t.cos(), t.sin(), 0.0], 0.0, 1.5, 6);
++        for w in [0.5, 1.5, 3.0, 9.0, 20.0, 100.0] { say(&format!("edge {w} eps long, mid"), &q, (2.0, 2.0 + w * e * 4.0), z, 1.0); say(&format!("edge {w} eps long, mid, off by 0.5 eps"), &q, (2.0, 2.0 + w * e * 4.0), Vec3::new(0.5 * e, 0.0, 0.0), 1.0); say(&format!("edge {w} eps long, at the start"), &q, (0.0, w * e * 4.0), z, 1.0); say(&format!("edge {w} eps long, at the end"), &q, (6.0 - w * e * 4.0, 6.0), z, 1.0); }
++        for w in [0.5, 1.5, 3.0, 9.0, 11.0, 20.0] { say(&format!("start {w} eps in from the domain's"), &q, (w * e * 4.0, 3.0), z, 1.0); }
++        // closed, the vertex by its start
++        let ring = fit(&|t| [t.cos(), t.sin(), 0.1 * (3.0 * t).sin()], 0.0, core::f64::consts::TAU, 24);
++        let s = 24.0 / core::f64::consts::TAU;
++        for w in [-20.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 20.0] { let at = (w * e * s + 24.0) % 24.0; say(&format!("ring, start {w} eps from its start, to a quarter"), &ring, (at, 6.0), z, 1.0); say(&format!("ring, a quarter to {w} eps from its start"), &ring, (6.0, if at == 0.0 { 24.0 } else { at }), z, 1.0); }
++        // dear: vertices at a near circle's centre, off by its radius
++        for (n, r, amp) in [(200usize, 1.0, 0.0), (200, 1e-3, 0.0), (2000, 1.0, 0.0), (400, 10.0, 0.0), (400, 1.0, 1e-7)] {
++            let c = fit(&|t| [r * t.cos() * (1.0 + amp * (40.0 * t).sin()), r * t.sin(), 0.0], 0.0, 6.0, n); for k in [1.0, 1e3] { let t = std::time::Instant::now(); let g = spline_trim(1, &c, (Point3::origin(), c.eval(n as f64)), file(k)); println!("T centre of a round of {n} spans r {r} amp {amp}, file {k} | {:?} ms | {}", t.elapsed().as_millis(), match g { Ok(x) => format!("ok {x:?}"), Err(e) => e.render().chars().take(200).collect() }); }
++            say(&format!("round of {n} spans r {r}, inner"), &c, (n as f64 * 0.3, n as f64 * 0.6), z, 1.0);
++        }
++        // coarse files whose feature is below the file's band: a wiggle and a hairpin inside it
++        for k in [1e2, 1e4, 1e6] { let g = k * e; let hp = fit(&|t| [1.0 - t * t, g * 0.3 * t.tanh(), 0.0], -1.0, 1.0, 20); say(&format!("coarse {k}: hairpin inside the band"), &hp, (6.0, 15.0), z, k); say(&format!("coarse {k}: hairpin, one pass"), &hp, (6.0, 9.0), z, k); say(&format!("coarse {k}: ball of the file band round the end"), &q, (0.0, 0.5 * g * 4.0), z, k); }
++    }
++}
+diff --git a/crates/step-import/src/knot_split.rs b/crates/step-import/src/knot_split.rs
+index 9db7ffb5043..19730036ad0 100644
+--- a/crates/step-import/src/knot_split.rs
++++ b/crates/step-import/src/knot_split.rs
+@@ -102,7 +102,7 @@ fn split_edges(
+             continue;
+         };
+         let mut knots = carrier.knot_values().crease_values();
+-        knots.retain(|&k| spec.t0 < k && k < spec.t1);
++        if std::env::var("R62K").is_err() { knots.retain(|&k| spec.t0 < k && k < spec.t1); }
+         if knots.is_empty() {
+             continue;
+         }
+diff --git a/crates/step-import/src/normalize/surgery.rs b/crates/step-import/src/normalize/surgery.rs
+index d1a38b5b5de..89a94e06332 100644
+--- a/crates/step-import/src/normalize/surgery.rs
++++ b/crates/step-import/src/normalize/surgery.rs
+@@ -176,7 +176,7 @@ pub(crate) fn split_at_point(
+             unreachable!("a piece `split_edge` minted is in `solid.edges`")
+         };
+         // A spline's half keeps its part of the edge's own interval.
+-        if matches!(spec.carrier, Curve3::Nurbs(_)) {
++        if matches!(spec.carrier, Curve3::Nurbs(_)) && std::env::var("R62S").is_err() {
+             continue;
+         }
+         let self_loop = spec.start == spec.end;
+diff --git a/crates/step-import/tests/a_ruled_vase_comes_back.rs b/crates/step-import/tests/a_ruled_vase_comes_back.rs
+index 442e846d853..49a9d8cd4e7 100644
+--- a/crates/step-import/tests/a_ruled_vase_comes_back.rs
++++ b/crates/step-import/tests/a_ruled_vase_comes_back.rs
+@@ -113,3 +113,36 @@ fn a_ruled_vase_whose_ring_turns_comes_back() {
+     }
+     assert_eq!(turning, 2, "two of these turn");
+ }
++
++// ---- review probes, PR 11543 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r1543 {
++    use super::*;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    const A0: f64 = -0.75 * core::f64::consts::PI;
++    fn sq() -> ProfileLoop<f64> { polygon(&[(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0)]) }
++    fn hex(r: f64) -> ProfileLoop<f64> { let p: Vec<_> = (0..6).map(|k| { let a = A0 + core::f64::consts::FRAC_PI_3 * f64::from(k); (r * a.cos(), r * a.sin()) }).collect(); polygon(&p) }
++    fn bul(r: f64, b: f64) -> ProfileLoop<f64> { bulge_loop((0..6).map(|k| { let a = A0 + core::f64::consts::FRAC_PI_3 * f64::from(k); (Point2::new(r * a.cos(), r * a.sin()), b) }).collect()) }
++    fn build(rings: Vec<ProfileLoop<f64>>) -> Result<(usize, topo::AtRestBody<f64>, String), String> {
++        let tol = Tol::witness(); let s: Vec<Section> = rings.into_iter().map(|s| vec![s]).collect(); let h: Vec<f64> = (0..s.len()).map(|k| k as f64).collect();
++        let b = loft_body::<f64>(&s, &stacked_at(&h), &LoftMatch::InOrder, 1, tol).map_err(|e| cut(format!("{e}"), 150))?; let n = turned(&b).len();
++        let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::test_support::finished("x", b.body.into_body(), tol))).map_err(|_| "no finish".to_owned())?;
++        let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol).map_err(|e| cut(format!("export {e:?}"), 150))?; Ok((n, body, text))
++    }
++    fn back(text: &str) -> String { match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(text, &ImportOptions::default(), Tol::witness()))) {
++        Ok(Ok(StepImport::Solid { body, normalizations, coincidences, .. })) => { let v = volume(&body); let mut worst = 0.0f64; let d = format!("{normalizations:?}"); for w in d.split("moved_by: ").skip(1).chain(d.split("residual: ").skip(1)) { if let Ok(x) = w.split([',', ' ', '}']).next().unwrap().parse::<f64>() { worst = worst.max(x) } } format!("ok v {:.9} e {} vx {} ledger {} worst {worst:.2e} coin {} {}", v.0, body.edges().count(), body.vertices().count(), normalizations.len(), coincidences.len(), cut(d, 160)) }
++        Ok(Ok(_)) => "?".into(), Ok(Err(e)) => format!("REF {}", cut(e.render(), 330)), Err(_) => "PANIC".into() } }
++    #[test]
++    fn r1543_dump() { let (n, _, t) = build(vec![circle(6, 1.0, A0), hex(1.0), sq()]).unwrap(); println!("turned {n}"); std::fs::write(format!("{}/vase.step", std::env::var("OUT").unwrap()), t).unwrap(); }
++    /// Middle rings whose sides are arcs, looking for one that turns.
++    #[test]
++    fn r1543_curved() {
++        let mut k = 0; for (n, top, bottom) in [("square over circle", 0, 1), ("square over square", 0, 0), ("hexagon over circle", 2, 1), ("circle over square", 1, 0)] { for r in [0.9, 1.0, 1.1, 1.2] { for b in [0.02, 0.06, 0.13, -0.05] {
++            let end = |i| match i { 0 => sq(), 1 => circle(6, 1.0, A0), _ => hex(1.0) };
++            match build(vec![end(bottom), bul(r, b), end(top)]) { Ok((t, body, text)) => { let v = volume(&body); if t > 0 { k += 1 } if t > 0 || r == 1.0 { println!("P {n} r {r} bulge {b}: turned {t}, out v {:.9} e {} vx {} | {}", v.0, body.edges().count(), body.vertices().count(), back(&text)) } } Err(e) => println!("P {n} r {r} bulge {b}: no build {e}") }
++        } } } println!("P turned bodies {k}");
++    }
++    /// A file read from FILE.
++    #[test]
++    fn r1543_file() { let Ok(f) = std::env::var("FILES") else { return }; for f in f.split(',') { println!("P {} | {}", f.rsplit('/').next().unwrap(), back(&std::fs::read_to_string(f).unwrap())) } }
++}
+diff --git a/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs b/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs
+index 91b4095a2ed..be801ce5202 100644
+--- a/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs
++++ b/crates/step-import/tests/a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs
+@@ -295,3 +295,115 @@ fn a_section_edge_inside_its_printed_spline_imports() {
+         let _ = imported(&what, &wedge(inside, against, 2), volume_mm3(inside));
+     }
+ }
++
++// ---- review probes, PR 11562 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r1562 {
++    use super::*; use core::f64::consts::TAU;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    fn tol() -> Tol { Tol::witness() }
++    fn try_(text: &str, want: f64) -> String {
++        let t = std::time::Instant::now();
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(text, &ImportOptions::default(), tol())));
++        let s = match r { Ok(Ok(StepImport::Solid { body, normalizations, .. })) => { let m = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol())); let v = m.map(|m| (m.enclosure.volume * 1e9, m.enclosure.volume_pad * 1e9)).unwrap_or((f64::NAN, 0.0)); format!("{} v {:.6} (want {want:.6}) f {} e {} vx {} ledger {} t3 {}", if (v.0 - want).abs() <= v.1 + 1e-4 * want { "SOLID" } else { "WRONG" }, v.0, body.faces().count(), body.edges().count(), body.vertices().count(), cut(format!("{normalizations:?}"), 90), topo::validate_geometric(&body, tol()).is_ok()) }
++            Ok(Ok(_)) => "OTHER".into(), Ok(Err(e)) => format!("REF {}", cut(e.render(), 260)), Err(_) => "PANIC".into() };
++        format!("{s} | {} ms", t.elapsed().as_millis())
++    }
++    /// The section from `a` round by `turn`, on `n` spans, creased at `cr`, moved along itself by `slide` (azimuth).
++    fn spl(t: &mut Text, a: f64, turn: f64, n: usize, cr: &[usize]) -> usize {
++        let h = turn / n as f64; let at = |k: usize| section(a + h * k as f64); let st = |(p, d): ([f64; 3], [f64; 3]), s: f64| [0, 1, 2].map(|i| d[i].mul_add(s * h / 3.0, p[i]));
++        let mut net = vec![at(0).0]; for k in 0..n { if k > 0 && cr.contains(&k) { net.push(at(k).0) } net.extend([st(at(k), 1.0), st(at(k + 1), -1.0)]); } net.push(at(n).0);
++        if (turn.abs() - TAU).abs() < 1e-12 { let f = net[0]; *net.last_mut().unwrap() = f; }
++        let net: Vec<usize> = net.into_iter().map(|p| t.point(p)).collect();
++        let m: Vec<String> = (0..=n).map(|k| if k == 0 || k == n { "4" } else if cr.contains(&k) { "3" } else { "2" }.to_owned()).collect(); let k: Vec<String> = (0..=n).map(|k| format!("{k}.")).collect();
++        t.add(format!("B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.F.,({}),({}),.UNSPECIFIED.)", refs(&net), m.join(","), k.join(",")))
++    }
++    /// The wedge with its spline swapped for one that runs `past` spans past the arc, creased at `cr`, slid by `slide` of the file's uncertainty.
++    fn wedge2(inside: bool, against: bool, past: usize, cr: &[usize], slide: f64) -> String {
++        let text = wedge(inside, against, 0); let mut t = Text::default();
++        let h = (TO - FROM) / SPANS as f64 * if against { -1.0 } else { 1.0 }; let (a, _) = if against { (TO, FROM) } else { (FROM, TO) };
++        let speed = { let d = section(a).1; (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() };
++        let _ = spl(&mut t, a - h * past as f64 + slide * 1e-5 / speed, h * (SPANS + 2 * past) as f64, SPANS + 2 * past, cr);
++        // splice: the new spline's records take ids past the file's
++        let base = 5000; let recs: Vec<String> = t.0.iter().enumerate().map(|(i, r)| format!("#{}={};", base + i + 1, shift(r, base))).collect();
++        let line = text.lines().find(|l| l.contains("B_SPLINE_CURVE_WITH_KNOTS")).unwrap(); let id = line.split(|c| c == '=' || c == ' ').next().unwrap().to_owned();
++        let last = format!("#{}", base + t.0.len());
++        let mut out = String::new(); for l in text.lines() { if l.contains("EDGE_CURVE") { out += &l.replace(&format!("{id},"), &format!("{last},")); } else { out += l; } out.push('\n'); if l == line { out += &recs.join("\n"); out.push('\n'); } } out
++    }
++    fn shift(r: &str, base: usize) -> String { let mut o = String::new(); let mut c = r.chars().peekable(); while let Some(x) = c.next() { if x == '#' { let mut d = String::new(); while let Some(y) = c.peek().filter(|y| y.is_ascii_digit()) { d.push(*y); c.next(); } o += &format!("#{}", d.parse::<usize>().unwrap() + base); } else { o.push(x) } } o }
++    #[test]
++    fn r1562_wedges() {
++        for (inside, against) in [(false, false), (true, true), (true, false)] { let want = volume_mm3(inside); let n = format!("inside {inside} against {against}");
++            println!("W {n} control past 0 | {}", try_(&wedge2(inside, against, 0, &[], 0.0), want));
++            for (cr, what) in [(vec![2usize], "crease at the start"), (vec![10], "crease at the end"), (vec![2, 10], "creases at both"), (vec![6], "crease in the middle"), (vec![], "no crease")] {
++                for s in [0.0, 0.5, -0.5, 3.0, -3.0, 20.0, -20.0] { if cr.is_empty() && s != 0.0 { continue } println!("W {n} past 2, {what}, slid {s} | {}", try_(&wedge2(inside, against, 2, &cr, s), want)); } }
++            for s in [0.5, -0.5, 0.9, 1.5, 3.0, -3.0, 9.0, 20.0] { println!("W {n} past 0, slid {s} | {}", try_(&wedge2(inside, against, 0, &[], s), want)); }
++        }
++    }
++    #[test]
++    fn r1562_slide() {
++        for (inside, against) in [(false, false), (true, true), (true, false), (false, true)] { let want = volume_mm3(inside); let n = format!("inside {inside} against {against}");
++            for past in [1usize, 2] { for (cr, what) in [(vec![past], "start"), (vec![past + 8], "end"), (vec![past, past + 8], "both")] { for s in [1e-6, 1e-4, 1e-2, 0.1, 0.3, 1.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 300.0, 1000.0, 5000.0] { for g in [1.0, -1.0] { println!("W {n} past {past}, crease {what}, slid {} | {}", s * g, try_(&wedge2(inside, against, past, &cr, s * g), want)); } } } } }
++    }
++    /// The peg from z = 0 up to the drum, its rim in two arcs from `a` to `b` and back, each on its own spline or both on one closed one.
++    fn peg(a: f64, b: f64, one: Option<(f64, bool)>, cr: &[usize]) -> String {
++        let mut t = Text::default(); let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
++        let f = t.frame([0.0; 3], z, x); let wall = t.add(format!("CYLINDRICAL_SURFACE('',#{f},{PEG:?})")); let f = t.frame([0.0; 3], x, z); let drum = t.add(format!("CYLINDRICAL_SURFACE('',#{f},{DRUM:?})"));
++        let f = t.frame([0.0; 3], [0.0, 0.0, -1.0], x); let floor = t.add(format!("PLANE('',#{f})"));
++        let (hi, lo) = ([a, b].map(|q| section(q).0), [a, b].map(|q| [PEG * q.cos(), PEG * q.sin(), 0.0])); let (vh, vl) = (hi.map(|p| t.vertex(p)), lo.map(|p| t.vertex(p)));
++        let st = [0, 1].map(|i| { let l = t.line(lo[i], z); t.edge(vl[i], vh[i], l) }); let c = t.circle([0.0; 3], z, x, PEG); let base = [t.edge(vl[0], vl[1], c), t.edge(vl[1], vl[0], c)];
++        let (rim, fwd) = match one {
++            None => { let n = |q: f64| (q / 0.05).ceil() as usize; let w = b - a; let s0 = spl(&mut t, a, w, n(w), &[]); let s1 = spl(&mut t, b, TAU - w, n(TAU - w), &[]); ([t.edge(vh[0], vh[1], s0), t.edge(vh[1], vh[0], s1)], true) }
++            Some((c, up)) => { let s = spl(&mut t, c, if up { TAU } else { -TAU }, 126, cr); if up { ([t.edge(vh[0], vh[1], s), t.edge(vh[1], vh[0], s)], true) } else { ([t.edge(vh[1], vh[0], s), t.edge(vh[0], vh[1], s)], false) } }
++        };
++        let f = |k: bool| if fwd { k } else { !k };
++        let faces = [t.face(wall, &[(base[0], true), (st[1], true), (rim[0], f(false)), (st[0], false)]), t.face(wall, &[(base[1], true), (st[0], true), (rim[1], f(false)), (st[1], false)]), t.face(floor, &[(base[1], false), (base[0], false)]), t.face(drum, &[(rim[0], f(true)), (rim[1], f(true))])];
++        t.solid(&faces, "1.E-05")
++    }
++    #[test]
++    fn r1562_pegs() {
++        let n = 4000; let h = TAU / f64::from(n); // volume: ring of azimuth, radially integrated in closed form
++        let want: f64 = (0..n).map(|k| { let s2 = (h * f64::from(k)).sin().powi(2); h * if s2 < 1e-9 { DRUM * PEG * PEG / 2.0 } else { (DRUM.powi(3) - (DRUM * DRUM - PEG * PEG * s2).powf(1.5)) / (3.0 * s2) } }).sum();
++        for (a, b) in [(0.3, 2.0), (1.0, 5.5), (0.1, 0.4)] {
++            println!("G {a}-{b} two splines | {}", try_(&peg(a, b, None, &[]), want));
++            let e = 1e-5 / 5.0;
++            for up in [true, false] { for (c, what) in [(a, "at a"), (b, "at b"), (a + 0.5 * e, "0.5 past a"), (a - 0.5 * e, "0.5 before a"), (a + 3.0 * e, "3 past a"), (a - 3.0 * e, "3 before a"), (a + 30.0 * e, "30 past a"), (a - 30.0 * e, "30 before a"), ((a + b) / 2.0, "mid first"), ((a + b) / 2.0 + 3.0, "mid second")] {
++                println!("G {a}-{b} one closed, up {up}, starts {what} | {}", try_(&peg(a, b, Some((c, up)), &[]), want)); } }
++        }
++    }
++    /// Mutant switch free round trips of cut marched edges.
++    #[test]
++    fn r1562_trips() {
++        use geom_core::{Point2, Vec3}; use sweep::test_support as ts; use crate::common::{arena_census, at_rest};
++        type B = topo::AtRestBody<f64>;
++        let turned = |p: &[(f64, f64)]| -> B { at_rest(&ts::revolved_about_y(p.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect(), sweep::Revolution::Full, tol())) };
++        let mv = |b: B, ax: Vec3<f64>, q: f64, by: Vec3<f64>| -> B { let r = geom_core::Affine3::rotation_about_axis(geom_core::Point3::origin(), ax, q); let s = |b: &B, m: &geom_core::Affine3<f64>| at_rest(&topo::transform_rigid(b, &geom_core::test_support::rigid(m, tol())).unwrap()); s(&s(&b, &r), &geom_core::Affine3::translation(by)) };
++        let rod = |r: f64, l: f64| turned(&[(0.0, -l), (r, -l), (r, l), (0.0, l)]); let zax = Vec3::new(0.0, 0.0, 1.0); let v = Vec3::new;
++        let boxed = |w: f64, d: f64, h: f64, at: Vec3<f64>| mv(at_rest(&ts::block(w, d, h, tol())), zax, 0.0, at);
++        let quarter = core::f64::consts::FRAC_PI_2;
++        let two: Vec<(&str, B, B)> = vec![
++            ("rods .5 .3 at 90 off .1", rod(0.5, 1.5), mv(rod(0.3, 1.5), zax, quarter, v(0.0, 0.0, 0.1))), ("rods .5 .2 at 50", rod(0.5, 1.5), mv(rod(0.2, 1.5), zax, 0.87, v(0.0, 0.1, 0.05))),
++            ("cone rod", turned(&[(0.0, -1.0), (0.6, -1.0), (0.4, 1.0), (0.0, 1.0)]), mv(rod(0.2, 1.5), zax, quarter, v(0.0, 0.1, 0.0))), ("ball rod off", at_rest(&ts::ball_poled_z(1.0, v(0.0, 0.0, 0.0), tol())), mv(rod(0.3, 1.5), v(1.0, 0.0, 0.0), quarter, v(0.2, 0.0, 0.0))),
++            ("chamfer hole .12", turned(&[(0.0, -1.0), (0.5, -1.0), (0.5, 0.85), (0.35, 1.0), (0.0, 1.0)]), mv(rod(0.12, 1.5), zax, quarter, v(0.0, 0.9, 0.0))), ("chamfer hole off .1", turned(&[(0.0, -1.0), (0.5, -1.0), (0.5, 0.9), (0.4, 1.0), (0.0, 1.0)]), mv(rod(0.1, 1.5), zax, quarter, v(0.0, 0.92, 0.07))),
++            ("chamfer hole at 70", turned(&[(0.0, -1.0), (0.5, -1.0), (0.5, 0.9), (0.4, 1.0), (0.0, 1.0)]), mv(rod(0.1, 1.5), zax, 1.22, v(0.0, 0.92, 0.0)))];
++        let knives: Vec<(&str, B)> = vec![("", boxed(1.0, 1.0, 1.0, v(50.0, 0.0, 0.0))), ("half z", boxed(4.0, 4.0, 4.0, v(-2.0, -2.0, 0.03))), ("half x", boxed(4.0, 4.0, 4.0, v(0.4, -2.0, -2.0))), ("half y", boxed(4.0, 4.0, 4.0, v(-2.0, 0.04, -2.0)))];
++        let Ok(only) = std::env::var("PAIR").map(|p| p.split(',').map(|x| x.parse::<usize>().unwrap()).collect::<Vec<_>>()) else { return };
++        for (i, (name, a, b)) in two.iter().enumerate() { if !only.contains(&i) { continue } for (op, on) in [(0, "u"), (1, "-"), (2, "n")] {
++            let made = match op { 0 => topo::union(a, b, tol()), 1 => topo::subtract(a, b, tol()), _ => topo::intersect(a, b, tol()) };
++            let Ok(topo::BooleanResult::Body(m)) = made else { println!("R {name} {on} | no build"); continue }; let m = at_rest(&m.body);
++            for (kn, k) in &knives { let body = if kn.is_empty() { m.clone() } else { match topo::subtract(&m, k, tol()) { Ok(topo::BooleanResult::Body(c)) => match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_rest(&c.body))) { Ok(b) => b, _ => { println!("R {name} {on} {kn} | not finished"); continue } }, Ok(_) => continue, Err(e) => { println!("R {name} {on} {kn} | no build {}", cut(format!("{e:?}"), 60)); continue } } };
++                let Ok(text) = step_export::step_string(&body, &step_export::StepOptions::default(), tol()) else { println!("R {name} {on} {kn} | no export"); continue };
++                let vol = |b: &B| { let q = topo::test_support::pinned_volume("x", b, tol()); (q.volume, q.volume_pad) }; let want = vol(&body);
++                for (dir, text) in [("as written", text.clone()), ("splines run back", back(&text))] { let t = std::time::Instant::now();
++                    let r = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(&text, &ImportOptions::default(), tol()))) { Ok(Ok(StepImport::Solid { body: g, .. })) => { let q = vol(&g); let off = (q.0 - want.0).abs() / tol().eps(); format!("{} {:?} vs {:?} volume off {off:.2e} eps m2", if arena_census(&g) == arena_census(&body) && off < 20.0 + (q.1 + want.1) / tol().eps() { "BACK" } else { "DIFFERS" }, arena_census(&g), arena_census(&body)) } Ok(Ok(_)) => "OTHER".into(), Ok(Err(e)) => format!("REF {}", cut(e.render(), 200)), Err(_) => "PANIC".into() };
++                    println!("R {name} {on} {kn} | {dir} | splines {} | {r} | {} ms", text.matches("B_SPLINE_CURVE_WITH_KNOTS").count(), t.elapsed().as_millis()); } } } }
++    }
++    /// Every spline edge's curve stated the other way round, its EDGE_CURVE's sense with it.
++    fn back(text: &str) -> String {
++        let mut ids = Vec::new(); let mut out = Vec::new();
++        for l in text.lines() { if let Some(p) = l.find("B_SPLINE_CURVE_WITH_KNOTS('") { let id = l[..l.find(|c| c == '=' || c == ' ').unwrap()].to_owned(); let body = &l[p..]; let g: Vec<&str> = { let mut v = Vec::new(); let mut d = 0; let mut s = 0; for (i, c) in body.char_indices() { match c { '(' => { d += 1; if d == 2 { s = i + 1 } } ')' => { if d == 2 { v.push(&body[s..i]) } d -= 1 } _ => {} } } v }; assert_eq!(g.len(), 3, "{l}");
++                let rev = |s: &str| s.split(',').rev().map(|x| x.trim().to_owned()).collect::<Vec<_>>().join(","); let kn: Vec<f64> = g[2].split(',').map(|x| x.trim().parse().unwrap()).collect(); let (a, b) = (kn[0], *kn.last().unwrap()); let k: Vec<String> = kn.iter().rev().map(|k| format!("{:?}", a + b - k).to_uppercase()).map(|s| if s.contains('E') && !s.contains('.') { s.replacen('E', ".E", 1) } else { s }).collect();
++                out.push(l.replacen(&format!("({})", g[0]), &format!("({})", rev(g[0])), 1).replacen(&format!("({}), ({})", g[1], g[2]), &format!("({}), ({})", rev(g[1]), k.join(",")), 1)); assert_ne!(out.last().unwrap(), l); assert!(out.last().unwrap().contains(&k.join(","))); ids.push(id) } else { out.push(l.to_owned()) } }
++        out.into_iter().map(|l| if l.contains("EDGE_CURVE(") && ids.iter().any(|i| l.contains(&format!("{i},")) ) { if l.contains(".T.") { l.replace(".T.", ".F.") } else { l.replace(".F.", ".T.") } } else { l }).collect::<Vec<_>>().join("\n")
++    }
++}
+diff --git a/crates/step-import/tests/common/step_text.rs b/crates/step-import/tests/common/step_text.rs
+index 860edf0a0b6..096518e230f 100644
+--- a/crates/step-import/tests/common/step_text.rs
++++ b/crates/step-import/tests/common/step_text.rs
+@@ -10,7 +10,7 @@ type P = [f64; 3];
+ /// A STEP text under construction: one entity per call, numbered in
+ /// order, each call answering its number.
+ #[derive(Default)]
+-pub struct Text(Vec<String>);
++pub struct Text(pub Vec<String>);
+ 
+ fn flag(b: bool) -> &'static str {
+     if b { ".T." } else { ".F." }
