@@ -76,11 +76,11 @@ fn split_row(row: &str) -> String {
 }
 
 fn escalated_on<T: std::fmt::Debug>(got: &Result<T, SectionError>, row: &str) -> bool {
-    matches!(got, Err(SectionError::Escalated(d)) if d.predicate == Some(row))
+    matches!(got, Err(SectionError::Escalated(d)) if d.predicate.is_some_and(|p| p.name() == row))
 }
 
 fn witness_escalated_on(got: &Result<TangentLocus<f64>, TangentLocusError>, row: &str) -> bool {
-    matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate == Some(row))
+    matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate.is_some_and(|p| p.name() == row))
 }
 
 /// The unit vector `cos θ·from + sin θ·toward` (both unit, ⊥).
@@ -153,17 +153,17 @@ fn plane_cylinder_decides_the_gap_and_the_tilt_as_one_sum() {
     }
 }
 
-/// **A straddle escalates through the floor's gate.** At the run's K a
-/// swing the routing row admits (under one band) cannot carry a datum
-/// from inside the zero band past the escalation edge, so this row
-/// pins its own band, `K = 1.2`, where it can: a datum of `0.7` beside a
-/// swing of `0.6` reads `1.3` far (definite) and `0.1` on the floor
+/// **A straddle escalates through the floor's gate.** The far reading and
+/// the floor stand two swings apart, each swing under one band by the
+/// routing row, so one is definite beside a Zero floor only at `K < 3`.
+/// This row pins its own band, `K = 2.1`: a datum of `1.8` beside a swing
+/// of about `0.9` reads about `2.7` far (definite) and `0.9` on the floor
 /// (Zero), and the pose is neither verdict across the reach.
 #[test]
 fn a_straddling_reach_escalates_on_the_floor() {
     let z = zero();
-    let narrow = Band::new(z, 1.2 * z).expect("a well-ordered band");
-    let got = plane_and_wall(0.6 * z, -0.7 * z, narrow);
+    let narrow = Band::new(z, 2.1 * z).expect("a well-ordered band");
+    let got = plane_and_wall(0.95 * z, -1.8 * z, narrow);
     assert!(
         escalated_on(
             &got,
@@ -335,7 +335,7 @@ fn the_witness_reads_the_internal_gap_and_the_tilt_as_one_sum() {
 fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, SectionError> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: geom::HalfAngle::fixture((R / 0.9).atan()),
+        slope: geom::ConeSlope::fixture(R / 0.9),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(
@@ -596,7 +596,7 @@ fn plane_cone_decides_the_apex_gap_and_the_discriminant_as_one_sum() {
     let alpha: f64 = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let at = |gap: f64, lean: f64| {
         let beta = core::f64::consts::FRAC_PI_2 - alpha + lean;

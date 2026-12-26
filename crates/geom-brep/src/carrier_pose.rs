@@ -17,7 +17,6 @@
 //! parallelism of two directions ([`directions_parallel`]) is also what a
 //! measure of two planes' or two axes' distance reads.
 
-use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::decide;
@@ -108,7 +107,8 @@ impl<T: Decide> PlanePair<T> {
     /// poisoned, or decided zero.
     pub fn facing(&self, band: Band) -> Result<MaterialPairing, Indeterminate> {
         let [a, b] = self.outward;
-        crate::dihedral::normals_alignment(PoseRead::PlanesFacing, a, b, self.arm, band)?
+        crate::dihedral::normals_alignment(PoseRead::PlanesFacing, a, b, self.arm, band)
+            .map_err(|why| why.erased(geom_core::decision::Escalation::erased))?
             .pairing()
             .map_err(geom_core::decision::Escalation::erased)
     }
@@ -194,7 +194,7 @@ pub enum CarrierPoseRefusal {
     Unpaired,
     /// The carriers are decidedly not parallel, as the named decision
     /// read them.
-    NotParallel(&'static str),
+    NotParallel(geom_core::Predicate),
     /// A round carrier's centre or axis lies on the other carrier, or on
     /// the larger of two: no side to read the configuration by.
     OnTheCarrier,
@@ -206,8 +206,8 @@ pub enum CarrierPoseRefusal {
 /// or dash of its own, for a refusal that quotes one; `None` for a name
 /// the pose does not decide.
 #[must_use]
-pub fn decision_words(predicate: &str) -> Option<&'static str> {
-    Some(match geom_core::decision::Decision::of_key(predicate)? {
+pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
+    Some(match geom_core::decision::Decision::of(predicate)? {
         PoseRead::PlanesParallel => "whether the two planes are parallel",
         PoseRead::AxesParallel => "whether the two axes are parallel",
         PoseRead::RoundSide => {
@@ -240,27 +240,23 @@ impl Directions {
 }
 
 /// **Whether two unit directions are parallel over `arm`**: the sine
-/// between them levered at the arm, decided zero, under the K name of
-/// what they are. `arm` is an upper bound on the extent of the two faces
+/// between them levered at the arm, decided zero, under the caller's
+/// `name` ([`Directions::name`] where it asks what they are alone). `arm` is an upper bound on the extent of the two faces
 /// together, so a parallelism is consumed as a separation constant across
 /// them. The one reading of parallelism the pose and the measures of a
 /// distance between planes or axes share.
 ///
 /// # Errors
 ///
-/// The decision's [`Indeterminate`]: in band or poisoned.
-pub fn directions_parallel<T: Decide>(
-    what: Directions,
+/// The decision's escalation: in band or poisoned.
+pub fn directions_parallel<N: geom_core::Names, T: Decide>(
+    name: N,
     a: Vec3<T>,
     b: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
-    Ok(
-        decide(what.name(), Margin::levered(a.cross(b).norm(), arm), band)
-            .map_err(Escalation::erased)?
-            == Sign::Zero,
-    )
+) -> Result<bool, N::Escalation> {
+    Ok(decide(name, Margin::levered(a.cross(b).norm(), arm), band)? == Sign::Zero)
 }
 
 /// **`carrier_pose`** — the pose `first` and `second` stand in: two
@@ -401,10 +397,10 @@ fn parallel<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<(), CarrierPoseRefusal> {
-    match directions_parallel(what, a, b, arm, band) {
+    match directions_parallel(what.name(), a, b, arm, band) {
         Ok(true) => Ok(()),
-        Ok(false) => Err(CarrierPoseRefusal::NotParallel(what.name().key())),
-        Err(source) => Err(CarrierPoseRefusal::Escalated(source)),
+        Ok(false) => Err(CarrierPoseRefusal::NotParallel(what.name().erased())),
+        Err(why) => Err(CarrierPoseRefusal::Escalated(why.erased())),
     }
 }
 
@@ -469,7 +465,7 @@ fn plane_round<T: Decide>(
             Ok(Sign::Zero) => {}
             Ok(_) => {
                 return Err(CarrierPoseRefusal::NotParallel(
-                    PoseRead::AxisAlongPlane.key(),
+                    PoseRead::AxisAlongPlane.erased(),
                 ));
             }
             Err(source) => return Err(CarrierPoseRefusal::Escalated(source.erased())),
@@ -573,7 +569,7 @@ mod tests {
         assert_eq!(
             pose(&floor, &tilted).map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::PlanesParallel.key()
+                PoseRead::PlanesParallel.erased()
             )),
             "tilted past the band"
         );
@@ -687,7 +683,7 @@ mod tests {
             )
             .map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::AxesParallel.key()
+                PoseRead::AxesParallel.erased()
             )),
             "skew rods"
         );
@@ -743,7 +739,7 @@ mod tests {
             )
             .map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::AxisAlongPlane.key()
+                PoseRead::AxisAlongPlane.erased()
             )),
             "a rod tilted off the plate"
         );

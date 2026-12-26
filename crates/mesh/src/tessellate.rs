@@ -529,7 +529,7 @@ fn mesh_faces<'m>(
         // so neither can arise here.
         let (((memo_work, answer), meter), decided) = k_stats::detached(|| {
             budget::record(arming, || {
-                let surface = match face_surface(body, fk) {
+                let surface = match bounds.surface(body, fk) {
                     Ok(surface) => surface,
                     Err(error) => return (None, Answer::Placed(Err(error))),
                 };
@@ -779,6 +779,9 @@ fn read_once(
             _ => None,
         })
         .collect();
+    for (fk, lift) in &lifts {
+        bounds.lay(body, *fk, lift, band)?;
+    }
     let vertices = positions.len();
     // Chord pass: per-edge polylines, computed once (crate docs), with
     // each run's one division of the turn laid into its rims
@@ -987,9 +990,7 @@ fn read_once(
                 let Answer::Placed(Ok(placement)) = &w.answer else {
                     return None;
                 };
-                let mut corners = Vec::new();
-                placement.corners(|t| corners.push(t));
-                Some((w.face, corners))
+                Some((w.face, placement.corners()))
             })
             .collect();
         let mut carried = Vec::new();
@@ -1230,14 +1231,10 @@ const fn short_of_two(n: usize, balance: i64) -> bool {
 }
 
 /// The least side of [`side_uses`]' whose `(uses, balance)` is `bad`.
-fn first_side(
-    uses: &HashMap<(u32, u32), (usize, i64)>,
-    bad: fn(usize, i64) -> bool,
-) -> Option<((u32, u32), (usize, i64))> {
+fn first_side(uses: &[SideUses], bad: fn(usize, i64) -> bool) -> Option<SideUses> {
     uses.iter()
-        .filter(|&(_, &(n, balance))| bad(n, balance))
-        .map(|(&side, &u)| (side, u))
-        .min()
+        .copied()
+        .find(|&(_, (n, balance))| bad(n, balance))
 }
 
 /// **A tie one face holds whose chains are apart**, at a side the census
@@ -1308,9 +1305,12 @@ fn tie_chains_apart(
     None
 }
 
+/// A side with its `(uses, balance)` ([`side_uses`]).
+type SideUses = ((u32, u32), (usize, i64));
+
 /// **The triangle uses of every side between two shared ids**, across
 /// the patches, every chord segment among them used or not: per side,
-/// `(uses, balance)`, as [`EdgeUses::of`] reads them.
+/// ascending, `(uses, balance)`, as [`EdgeUses::of`] reads them.
 ///
 /// `shared_below` is the first id minted after the chord pass. Ids are
 /// minted topology-vertices-then-chords-then-per-face-grid (D9's
@@ -1318,30 +1318,37 @@ fn tie_chains_apart(
 /// above the mark is one face's private grid point: a side with such an
 /// end is one patch's alone and is never counted. Testing that first is
 /// what keeps this scan an integer compare on the overwhelming majority
-/// of triangle sides rather than a map probe.
+/// of triangle sides, and the sort one of the shared sides alone.
 fn side_uses<'a>(
     polylines: &[&[u32]],
     patches: impl IntoIterator<Item = &'a [[u32; 3]]>,
     shared_below: u32,
-) -> HashMap<(u32, u32), (usize, i64)> {
-    let mut uses: HashMap<(u32, u32), (usize, i64)> = HashMap::new();
+) -> Vec<SideUses> {
+    // One entry a use, `±1` by its direction, and one a chord segment, 0.
+    let mut entries: Vec<((u32, u32), i64)> = Vec::new();
     for ids in polylines {
-        for w in ids.windows(2) {
-            uses.entry(crate::boundary::edge_key(w[0], w[1]))
-                .or_default();
-        }
+        entries.extend(
+            ids.windows(2)
+                .map(|w| (crate::boundary::edge_key(w[0], w[1]), 0)),
+        );
     }
     for &t in patches.into_iter().flatten() {
         for (a, b) in crate::boundary::directed_sides(t) {
             // Both ends are shared when the greater is.
             if a.max(b) < shared_below {
-                let u = uses.entry(crate::boundary::edge_key(a, b)).or_default();
-                u.0 += 1;
-                u.1 += if a < b { 1 } else { -1 };
+                let way = if a < b { 1 } else { -1 };
+                entries.push((crate::boundary::edge_key(a, b), way));
             }
         }
     }
-    uses
+    crate::boundary::by_side(entries)
+        .chunk_by(|x, y| x.0 == y.0)
+        .map(|of_side| {
+            let uses = of_side.iter().filter(|&&(_, way)| way != 0).count();
+            let balance = of_side.iter().map(|&(_, way)| way).sum();
+            (of_side[0].0, (uses, balance))
+        })
+        .collect()
 }
 
 /// The faces whose patches hold a triangle with side `side`, in arena

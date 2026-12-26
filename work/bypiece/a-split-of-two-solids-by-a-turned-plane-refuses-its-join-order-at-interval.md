@@ -2,10 +2,13 @@
 id: a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval
 kind: issue
 title: A split of an operand of two solids by a turned plane refuses Split(Join(OrderEscalated)) at Interval, where the one solid alone builds
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
+closed: 2026-12-24
+pr: 10682
+branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
 Filed by `bypiece/split-of-overlapping-assemble` (PR 9739), measured
@@ -51,3 +54,9 @@ rod clear of it.
 Find the two points the order compares, and say whether they are one
 point of two solids (then the order should not compare them, or should
 decide them equal) or a reading the rounded plane makes in band.
+
+## Closed by PR 10682
+
+The order compared points of different faces, and is gone. The row's test,
+`a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own`,
+now holds the answer at `Interval`: two solids to a side, as at `f64`.

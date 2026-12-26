@@ -71,7 +71,8 @@ fn gap_at(a: &Surface<f64>, b: &Surface<f64>, band: geom_core::Band) -> Option<b
         TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
             ..
-        } => None,
+        }
+        | TorusPoseRefusal::Spent(_) => None,
         other => panic!("refused before the gap: {other:?}"),
     };
     match (a, b) {
@@ -1079,10 +1080,12 @@ fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
     assert_eq!(got, None, "the tube row escalates across the offset");
 }
 
-/// **The sphere × torus gap reads no wrong side at the least ε.** A small
-/// torus near one corner of the session box and a sphere centred at the
-/// opposite corner, both centres and the touch point inside the box, at
-/// the least admitted band (`2e-13`, K 10). Exact arithmetic on the stored
+/// **The sphere × torus gap reads no wrong side at a band below the least
+/// ε.** A small torus near one corner of the session box and a sphere
+/// centred at the opposite corner, both centres and the touch point inside
+/// the box, at the band `2e-13`, K 10: a band no run admits (the admission
+/// floor holds the least ε at about 1.37e-12), read here directly so the
+/// chain's rounding exceeds its headroom. Exact arithmetic on the stored
 /// numbers puts the critical gap at 1.2964e-13 m for the first radius
 /// (inside the zero band: tangent) and at 2.1441e-12 m for the second,
 /// five ulps larger (past the escalation: not tangent). The chain from
@@ -1092,7 +1095,7 @@ fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
 /// the wrong side is not. Red against the charge dropped, which reads the
 /// first apart and the second tangent.
 #[test]
-fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
+fn sphere_gap_reads_no_wrong_side_at_a_band_below_the_least_eps() {
     let b = f64::from_bits;
     let band = geom_core::Band::new(2e-13, 2e-12).unwrap();
     // The axis as stated, not re-normalized: the exact gaps are the
@@ -1177,7 +1180,7 @@ fn logged<T: geom_brep::ScalarLanes>(
     pose: usize,
     radius: T,
     by: T,
-) -> Vec<(&'static str, geom_core::Sign)> {
+) -> Vec<(geom_core::Predicate, geom_core::Sign)> {
     let [torus, pipe] = clear_pipe(pose, radius, by);
     let (read, run) = geom_core::k_stats::detached(|| {
         CylinderTorusPose::decide(&pipe, &torus, band()).expect("a cylinder and a torus")
@@ -1362,8 +1365,10 @@ fn tubes_whose_cores_cross_read_the_nearest_of_close_values() {
 /// first's axis, so the spine distance moves by some tens of ε over the
 /// whole turn, and its level is crossed half way between its least and its
 /// greatest value, each `36 ε` off. Only a short cell shows a slope that
-/// small there. At ε 1e-6 the sweep has the budget for the cells that takes,
-/// and at 1e-12 it has not, and escalates naming the budget.
+/// small there. At ε 1e-6 the sweep has the cells that takes, and at 1e-12
+/// it has not: it spends them with no cell at its floor, and refuses on that
+/// cap, which no margin is read by. The section says the same. Mutant: the
+/// spent sweep told as a reading of the gap.
 #[test]
 fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one() {
     let tol = geom_core::Tol::witness();
@@ -1384,13 +1389,15 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
         pose.map(|pose| matches!(pose.gap(), TorusGap::Tangent { .. }))
     };
     assert_eq!(read(1e-6).ok(), Some(false));
+    let refused = read(1e-12).expect_err("the sweep runs out of cells");
+    let TorusPoseRefusal::Spent(cap) = refused.clone() else {
+        panic!("{refused:?}")
+    };
+    assert_eq!(cap.cap().name(), "gap_cells");
+    let section = geom_brep::SectionError::from(refused);
     assert!(
-        matches!(
-            read(1e-12),
-            Err(TorusPoseRefusal::Undecided { diag, .. })
-                if diag.predicate == Some(geom_brep::TorusPairRead::ToriGapBudget.key())
-        ),
-        "{:?}",
-        read(1e-12)
+        matches!(section, geom_brep::SectionError::Spent(got) if got == cap),
+        "{section:?}"
     );
+    assert_eq!(section.refusal(), Ok(geom_core::ladder::Refusal::Unsettled));
 }

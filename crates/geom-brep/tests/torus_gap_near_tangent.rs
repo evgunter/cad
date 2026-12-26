@@ -30,7 +30,6 @@ use geom_brep::{
     ConeTorusPose, ConeTorusRead, ConeTorusRefusal, CylinderTorusPose, KtStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose,
 };
-use geom_core::decision::Decision as _;
 use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz;
 
@@ -150,7 +149,7 @@ fn pose(g: &mut fuzz::Rng, kind: usize, far: f64, off: f64) -> Option<Pose> {
             let out = if g.unit() < 0.5 { offset } else { -offset };
             let partner = Surface::Cone {
                 frame: seat(g, foot - along * slant, along * c - out * s),
-                half_angle: geom::HalfAngle::fixture(half_angle),
+                slope: geom::ConeSlope::fixture_half_angle(half_angle),
             };
             (level, partner)
         }
@@ -175,7 +174,8 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
         TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
             ..
-        } => Some(None),
+        }
+        | TorusPoseRefusal::Spent(_) => Some(None),
         // Refused before the gap is asked.
         _ => None,
     };
@@ -189,10 +189,11 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
             .map_or_else(refused, |x| of(x.gap())),
         _ => ConeTorusPose::decide(p, t, band).unwrap().map_or_else(
             |e| match e {
+                ConeTorusRefusal::Spent(_) => Some(None),
                 ConeTorusRefusal::Undecided { diag, .. }
                     if diag
                         .predicate
-                        .and_then(ConeTorusRead::of_key)
+                        .and_then(<ConeTorusRead as geom_core::Decision>::of)
                         .is_some_and(|read| {
                             matches!(
                                 read,
@@ -201,7 +202,6 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                                     | ConeTorusRead::GapSmooth
                                     | ConeTorusRead::GapFloor
                                     | ConeTorusRead::GapStraddle
-                                    | ConeTorusRead::GapBudget
                             )
                         }) =>
                 {
@@ -284,7 +284,7 @@ fn a_gap_on_the_bands_outer_edge_refuses_with_a_type() {
             axis,
             axis.orthonormal_basis().0,
         ),
-        half_angle: geom::HalfAngle::fixture(0.5933400026550779),
+        slope: geom::ConeSlope::fixture_half_angle(0.5933400026550779),
     };
     let at = |minor: f64| Pose {
         torus: Surface::Torus {
@@ -433,7 +433,7 @@ fn the_reference_finds_a_critical_value_beside_another() {
             axis,
             axis.orthonormal_basis().0,
         ),
-        half_angle: geom::HalfAngle::fixture(0.548326578657956),
+        slope: geom::ConeSlope::fixture_half_angle(0.548326578657956),
     };
     let gap = Truth::of(&torus, &cone).gap();
     assert!(
@@ -716,12 +716,12 @@ fn pose_by_the_axis(g: &mut fuzz::Rng, cone: bool, k: f64, off: f64) -> Option<P
     let ring = |big: f64, r: f64| geom::RingTorus::fixture(big, r, tol);
     let (minor, partner) = if cone {
         let half_angle = g.range(0.15, 1.4);
-        let half_angle_of = geom::HalfAngle::fixture(half_angle);
+        let half_angle_of = geom::ConeSlope::fixture_half_angle(half_angle);
         (
             up.abs() * half_angle.sin() + off,
             Surface::Cone {
                 frame,
-                half_angle: half_angle_of,
+                slope: half_angle_of,
             },
         )
     } else {
@@ -973,9 +973,9 @@ fn at<T: geom_brep::ScalarLanes>(s: &Surface<f64>, lift: &impl Fn(f64) -> T) -> 
             frame: seat(frame),
             radius: geom::Radius::fixture(lift(radius.get()), tol),
         },
-        Surface::Cone { frame, half_angle } => Surface::Cone {
+        Surface::Cone { frame, slope } => Surface::Cone {
             frame: seat(frame),
-            half_angle: geom::HalfAngle::fixture(lift(half_angle.get())),
+            slope: geom::ConeSlope::fixture(lift(slope.get())),
         },
         _ => unreachable!("a torus, a cylinder or a cone"),
     }

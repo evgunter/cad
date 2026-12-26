@@ -22,9 +22,9 @@
 //!
 //! A [`Decide::free_identity`](crate::Decide::free_identity) margin is
 //! left out: its number is a measured bound, not its expression's value,
-//! so a definite sign beside a zero form is the door working. It is
-//! recognised as the tier's enclosure check recognises it (a `SymOp::Free`
-//! in the DAG), with the same two imprecisions.
+//! so a definite sign beside a zero form is the door working. The
+//! decision says which it is
+//! ([`Decision::bounds_another_real`](crate::sym::revalue::Decision::bounds_another_real)).
 //!
 //! **What a report with no contradiction speaks for nothing about**:
 //!
@@ -36,6 +36,8 @@
 //!   is a frozen walk of the first kind;
 //! - a decision a [`aside`](crate::sym::aside) discarded, which the record no longer
 //!   holds;
+//! - a margin that is a bound over a stretch
+//!   ([`Report::hull_bounds`](crate::sym::contradiction::Report::hull_bounds));
 //! - a retry attempt the cap withheld
 //!   ([`Report::withheld`](crate::sym::contradiction::Report::withheld));
 //! - and what no test hands it. The corpus lane (`editor-core`'s
@@ -46,7 +48,7 @@
 //!   (`work/sym/the-contradiction-instrument-asks-no-corpus-drive-and-no-point-lane.md`).
 
 use super::revalue::Decision;
-use super::{Path, Rung, SESSION, SymId, SymOp, ladder, reaches};
+use super::{Path, Rung, SESSION, SymId, ladder};
 use crate::predicate::Sign;
 
 /// **The most forms a retry attempt's memos may hold while the
@@ -58,6 +60,7 @@ use crate::predicate::Sign;
 /// at it is not offered (`ladder`'s growth guard), which costs the
 /// instrument cancellations it would have found on the attempts' later
 /// margins, never a report it should not make.
+// work-bound: cap — the attempt is not offered again, and the instrument reports fewer contradictions
 const INSTRUMENT_RETRY_FORMS: usize = 20_000;
 
 /// **What contradicted what.**
@@ -83,7 +86,7 @@ pub struct Contradiction {
     /// Its place in the decisions handed to [`check`].
     pub index: usize,
     /// The funnel predicate it was taken under.
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// The margin's node.
     pub node: SymId,
     /// The sign the numbers decided.
@@ -107,6 +110,18 @@ pub struct Report {
     /// Definite decisions whose node this session's table does not hold
     /// (taken in another session): nothing can be asked of them here.
     pub absent: usize,
+    /// Definite decisions left unasked because the margin is a bound over
+    /// a stretch ([`Asks::HullBound`](super::Asks::HullBound)). Its normal
+    /// form runs over every coefficient of the form it bounds and costs
+    /// this instrument the most by far, so the instrument does not ask.
+    ///
+    /// **So nothing here speaks for these.** A false identity among the
+    /// values a bound is built from shows on any other margin of those
+    /// values. One in what only the bound computes (its products of
+    /// coefficients, its `min`, `max` and `abs`, the roots of its norms)
+    /// shows only where another margin uses the same rule. A `Zero` of
+    /// one is in no count, as no `Zero` is.
+    pub hull_bounds: usize,
     /// Times a retry attempt was not offered because its memo was at
     /// the cap ([`INSTRUMENT_RETRY_FORMS`]): each is a question the
     /// report does not speak for.
@@ -152,6 +167,10 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
             let Some(sign @ (Sign::Positive | Sign::Negative)) = d.sign else {
                 continue;
             };
+            if d.asks == super::Asks::HullBound {
+                report.hull_bounds += 1;
+                continue;
+            }
             if sess.node_of(d.node).is_none() {
                 report.absent += 1;
                 continue;
@@ -174,7 +193,9 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
                         }
                         None => None,
                     });
-            if let Some((event, (rung, attempt))) = found {
+            if found.is_some() && d.bounds_another_real {
+                report.free += 1;
+            } else if let Some((event, (rung, attempt))) = found {
                 report.contradictions.push(Contradiction {
                     index,
                     predicate: d.predicate,
@@ -193,13 +214,5 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
     });
     #[cfg(feature = "sym-profile-testing")]
     super::profile::set_origin(origin);
-    let mut report = report?;
-    // Read after the session borrow is released: `reaches` takes
-    // its own.
-    let before = report.contradictions.len();
     report
-        .contradictions
-        .retain(|c| !reaches(c.node, |op| op == SymOp::Free));
-    report.free = before - report.contradictions.len();
-    Some(report)
 }

@@ -2,13 +2,14 @@
 id: a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading
 kind: issue
 title: A torus face's corner of a coordinate line and a sphere/torus section spline at a decided angle is read by no corner reading: reading_in's line arm admits a torus's parallel beside a wall image only
-status: review
+status: closed
 opened: 2026-12-22
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 branch: embedgate/torus-line-beside-a-row
 priority: P1
 cost: M
 pr: 9971
+closed: 2026-12-23
 ---
 
 ## Finding

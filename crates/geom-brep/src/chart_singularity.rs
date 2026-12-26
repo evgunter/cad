@@ -40,8 +40,7 @@
 //! carrier by samples refined against its
 //! certified speed bound, whose every span is cleared of the point past
 //! the band or read to the sample nearest it ([`Unread::Carrier`] where
-//! neither settles within the refinement's budget, or no speed bound is
-//! stated).
+//! neither settles, with why: [`CarrierUnread`]).
 //!
 //! **Inside the face.** Off the boundary, the point is in the face where
 //! it lies on the face's side of every loop. A loop's side is read from
@@ -80,6 +79,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_nonzero};
 use geom_core::predicate::Band;
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, SizedPass, Vec3};
 
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
@@ -482,6 +482,21 @@ pub enum CuspKind {
     Tangent,
 }
 
+/// **Why a sampled carrier was not settled against a point**
+/// ([`Unread::Carrier`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CarrierUnread {
+    /// The carrier states no speed bound to refine against.
+    NoSpeedBound,
+    /// A span at the refinement's floor stays unclear, while the interior
+    /// sample nearest the point decides clear of it.
+    Floor,
+    /// The refinement's bisections ran out with a span it could still cut,
+    /// whatever span came to the floor before it: a sample not read can
+    /// stand on the point. The kernel's limit.
+    Spent(RanOut),
+}
+
 /// A reading that does not place the point ([`locate`]).
 #[derive(Clone, Debug)]
 pub enum Unread<T> {
@@ -504,9 +519,8 @@ pub enum Unread<T> {
     },
     /// `loops[r#loop][edge]` rides a carrier read by samples that
     /// neither clear the point past the band nor bring it within reach of
-    /// one of them inside the refinement's budget, or a carrier with no
-    /// stated speed bound to refine against. No other edge places the
-    /// point on the boundary, and none is undecided. UNSETTLED
+    /// one of them, for the reason `why` ([`CarrierUnread`]). No other edge
+    /// places the point on the boundary, and none is undecided. UNSETTLED
     /// ([`Refusal::Unsettled`]): it moves with the band (a coarser one
     /// can settle the edge on the point) and carries no margin to rank
     /// by, so a margin in band, which says how far the point is, is
@@ -516,6 +530,8 @@ pub enum Unread<T> {
         r#loop: usize,
         /// The edge.
         edge: usize,
+        /// Why.
+        why: CarrierUnread,
     },
     /// Every point of `loops[r#loop][edge]`, a circle about whose axis
     /// the point lies (its one distance, [`geom::Nearest::Every`]), is
@@ -721,10 +737,52 @@ pub fn vertex_at_singular_point<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let d = (vertex - point).norm();
+    at_singular_point((vertex - point).norm(), band)
+}
+
+/// [`vertex_at_singular_point`] on the distance `d`.
+fn at_singular_point<T: Decide>(d: T, band: Band) -> Result<bool, Indeterminate> {
     decide(ChartSingularityRead::AtVertex, Margin::of(d), band)
         .map(|s| s == Sign::Zero)
         .map_err(Escalation::erased)
+}
+
+/// **Which of `corners` is at the singular point**, one of them decided to
+/// be: the first whose own distance reads zero. Each is read off the log,
+/// where the least of them has answered.
+///
+/// The name says one thing, that this corner is at the point, and it is
+/// decided so of every member of a box. It need not be the nearest: another
+/// that reads zero too is at the point as well, and naming it would be as
+/// true. Mostly it is the same vertex, which the loops pass twice.
+///
+/// # Errors
+///
+/// [`Unread::Boundary`] where no one corner reads zero, on the log. At a
+/// point or an enclosure one always does, since the upper end of the least
+/// distance is some corner's own: the refusal is for a scalar that proves
+/// the least by another road.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F53): which corner is at the point, where the least of their distances is decided at it; an untold one is read again on the log"
+)]
+fn corner_at<T: Decide>(
+    corners: impl Iterator<Item = (usize, usize, T)>,
+    band: Band,
+) -> Result<Lies<T>, Unread<T>> {
+    let mut untold = None;
+    for (r#loop, edge, distance) in corners {
+        match geom_core::k_stats::unlogged("F53", || at_singular_point(distance, band)) {
+            Ok(true) => return Ok(Lies::AtVertex { r#loop, edge }),
+            Ok(false) => {}
+            Err(_) => untold = untold.or(Some(distance)),
+        }
+    }
+    let read = untold.map(|distance| (at_singular_point(distance, band), distance));
+    let Some((Err(cause), distance)) = read else {
+        unreachable!("every corner reads clear of a point that the nearest is decided at")
+    };
+    Err(Unread::Boundary { cause, distance })
 }
 
 /// **Every singular point of `surface` against the face** whose loops
@@ -737,7 +795,7 @@ pub fn vertex_at_singular_point<T: Decide>(
 /// is the chart normal where `true`), on/off and side decided at `band`
 /// (module docs). Empty for a surface with no singular point.
 ///
-/// Each point is read in turn: at its nearest vertex, else inside an
+/// Each point is read in turn: at a vertex, else inside an
 /// edge (the loops and edges in order, the first that decides on), else
 /// inside the face or outside it. A distance in band, or a sampled edge
 /// that does not settle, is that point's answer only where no other
@@ -800,8 +858,8 @@ fn locate_one<T: Decide>(
 
 /// **Whether `x` lies on the boundary of the face whose loops are
 /// `loops`** ([`locate`]'s first reading, and its only one of the
-/// boundary): at its nearest vertex, else inside an edge (the loops and
-/// edges in order, the first that decides on). `Some` of
+/// boundary): at a vertex, else inside an edge (the loops and
+/// edges in order, the first that decides on, of either). `Some` of
 /// [`Lies::AtVertex`] or [`Lies::InsideEdge`] on it, `None` definitely
 /// off it, where only a side of its loops places it.
 ///
@@ -816,24 +874,21 @@ pub fn place_on_boundary<T: Decide>(
     x: Point3<T>,
     band: Band,
 ) -> Result<Option<Lies<T>>, Unread<T>> {
-    // At a vertex: the nearest stored corner decides, once; a farther
-    // one cannot decide zero where the nearest does not. A vertex in band
-    // answers at once: the edges at it pass within the band too, so
-    // whether the point is at the vertex or inside one of them is what
-    // is undecided.
-    let nearest = loops
-        .iter()
-        .enumerate()
-        .flat_map(|(l, lp)| {
+    // At a vertex: one question of every corner, decided on the least of
+    // their distances. A vertex in band answers at once: the edges at it
+    // pass within the band too, so whether the point is at the vertex or
+    // inside one of them is what is undecided.
+    let corners = || {
+        loops.iter().enumerate().flat_map(|(l, lp)| {
             lp.corners
                 .iter()
                 .enumerate()
                 .map(move |(k, &c)| (l, k, (c - x).norm()))
         })
-        .reduce(|a, b| if below(b.2, a.2) { b } else { a });
-    if let Some((l, k, distance)) = nearest {
-        match vertex_at_singular_point(loops[l].corners[k], x, band) {
-            Ok(true) => return Ok(Some(Lies::AtVertex { r#loop: l, edge: k })),
+    };
+    if let Some(distance) = corners().map(|(_, _, d)| d).reduce(T::min) {
+        match at_singular_point(distance, band) {
+            Ok(true) => return corner_at(corners(), band).map(Some),
             Ok(false) => {}
             Err(cause) => return Err(Unread::Boundary { cause, distance }),
         }
@@ -856,7 +911,12 @@ pub fn place_on_boundary<T: Decide>(
                 t,
             }),
             Near::InBand { cause, distance } => Unread::Boundary { cause, distance }.rung(),
-            Near::Unsettled => Unread::Carrier { r#loop: l, edge: k }.rung(),
+            Near::Unsettled(why) => Unread::Carrier {
+                r#loop: l,
+                edge: k,
+                why,
+            }
+            .rung(),
             Near::EveryPoint => Unread::EveryPoint { r#loop: l, edge: k }.rung(),
         }
     })
@@ -871,8 +931,8 @@ enum Near<T> {
     On { t: T },
     /// The distance to its nearest interior point is in band.
     InBand { cause: Indeterminate, distance: T },
-    /// A sampled carrier whose refinement settles neither.
-    Unsettled,
+    /// A sampled carrier whose refinement settles neither, and why.
+    Unsettled(CarrierUnread),
     /// Every point of a circle edge is within the band's zero of the
     /// point, its vertices among them ([`nearest_on_edge`]).
     EveryPoint,
@@ -919,7 +979,7 @@ fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near
                 },
             };
         }
-        Nearest::Unread => return sampled_near(e, x, band),
+        Nearest::Unread => return sampled_near(e, x, band, Allowed::fixed(SAMPLED_CUTS)),
     };
     let span = Span::new(&e.carrier, (t0, t1));
     let inside = |end| strictly_inside(span.end_gap(t, end, GapMeter::Clear));
@@ -952,19 +1012,17 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 }
 
 /// Whether `a` is definitely below `b`, an exact order on the
-/// enclosure's sign read outside the log (ledger row F53). It only orders
-/// candidates to read (the vertex tested, the sample kept, a span halved
-/// or a step bisected), and each answer is decided and logged on the
-/// candidate's own reading (`ChartSingularityRead::AtVertex`,
-/// `on_boundary`, `ChartSingularityRead::SampledClear`,
-/// `ChartSingularityRead::LoopSide`). So another order can change what is
-/// read, how far a walk refines, and whether the site answers or refuses
-/// (a farther corner refused in band where a nearer one is at the point,
-/// a span settled unclear where halving it again might clear it), never
-/// what a reading decides. A tie is not below.
+/// enclosure's sign read outside the log (ledger row F53). It only steers
+/// (the sample kept, a span halved or a step bisected), and each answer is
+/// decided and logged on its own reading (`on_boundary`,
+/// `ChartSingularityRead::SampledClear`, `ChartSingularityRead::LoopSide`).
+/// So another order can change what is read, how far a walk refines, and
+/// whether the site answers or refuses (a span settled unclear where
+/// halving it again might clear it), never what a reading decides. A tie
+/// is not below.
 fn below<T: Decide>(a: T, b: T) -> bool {
     matches!(
-        geom_core::k_stats::choose_at(
+        geom_core::k_stats::steer_at(
             ChartSingularityRead::Nearer,
             Margin::sign_of(a - b),
             "F53",
@@ -974,12 +1032,21 @@ fn below<T: Decide>(a: T, b: T) -> bool {
     )
 }
 
-/// The spans a sampled carrier starts from, and the refinement's
-/// budget of bisections.
+/// The spans a sampled carrier starts from.
+// work-bound: unspendable — every span is read, and the cuts made from them turn on how many
 const SAMPLED_SPANS: u32 = 64;
-const SAMPLED_BUDGET: usize = 1 << 14;
-/// The depth past which a span is read at its samples: its parameter
-/// step is then below every carrier's resolution.
+/// The bisections one carrier's refinement may make.
+// work-bound: unsettled — import and a sheet's apex refuse, and a pole at rest is passed without a word (work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt)
+const SAMPLED_CUTS: Cap = Cap::new(
+    &Counted {
+        name: "sampled_carrier_cuts",
+        unit: "bisections of a carrier",
+    },
+    1 << 14,
+);
+/// The depth past which a span is read at its samples: its
+/// parameter step is then below every carrier's resolution.
+// work-bound: floor — a span this deep is below the carrier's resolution, and is read at its samples
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
@@ -995,12 +1062,15 @@ const SAMPLED_DEPTH: u32 = 60;
 /// zero is resolved at its samples, which lie within that of its every
 /// point; then the interior sample nearest `x` is decided
 /// ([`on_boundary`]): in band, or — where it decides clear while a span
-/// stays unclear — unsettled, as is a carrier with no finite speed bound
-/// or a refinement past its budget.
-fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T> {
+/// stays unclear — unsettled at the floor, as is a carrier with no finite
+/// speed bound or a refinement that spent the bisections `allowed`
+/// ([`CarrierUnread`]). Where any were wanted past those, the samples are
+/// not all of the walk's, so none is decided, and the cap is said: a later
+/// sample can stand on the point.
+fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: Allowed) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
     let Some(speed) = speed_bound(&e.carrier) else {
-        return Near::Unsettled;
+        return Near::Unsettled(CarrierUnread::NoSpeedBound);
     };
     let n = T::integer(SAMPLED_SPANS);
     // Each sample with whether it is interior to the edge (its ends are
@@ -1018,13 +1088,13 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
     // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
-    let mut budget = SAMPLED_BUDGET;
+    let mut cuts = Counter::new(allowed);
     let mut unclear = false;
     let mut over_budget = false;
     let resolved = band.zero_width().times(geom_core::lit!(0.5)).at::<T>();
     // Past its halvings the walk degrades rather than refusing: each
     // piece it would halve is settled unread, and `over_budget` says so.
-    let mut reads = Budget::implied_by_halvings(SAMPLED_SPANS as usize, SAMPLED_BUDGET);
+    let mut reads = Budget::implied_by_halvings(SAMPLED_SPANS as usize, allowed.limit());
     let walked = bisect_within(
         roots,
         &mut reads,
@@ -1058,11 +1128,11 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
                 unclear = true;
                 return Step::Settled;
             }
-            if budget == 0 {
+            if !cuts.admits(1) {
                 over_budget = true;
                 return Step::Settled;
             }
-            budget -= 1;
+            cuts.spend(1);
             let tm = geom::mid_param(a, b);
             let m = (tm, e.carrier.eval(tm), true);
             Step::Halve([(m, (b, pb, ib), depth + 1), ((a, pa, ia), m, depth + 1)])
@@ -1074,17 +1144,17 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
         Err(Exhausted) => unreachable!("a sampled walk spends its halvings before its reads"),
     }
     if over_budget {
-        return Near::Unsettled;
+        return Near::Unsettled(CarrierUnread::Spent(cuts.ran_out()));
     }
     if !unclear {
         return Near::Off;
     }
     match best {
         Some((t, d)) => match decide_near(t, d, band) {
-            Near::Off => Near::Unsettled,
+            Near::Off => Near::Unsettled(CarrierUnread::Floor),
             near => near,
         },
-        None => Near::Unsettled,
+        None => Near::Unsettled(CarrierUnread::Floor),
     }
 }
 
@@ -1214,8 +1284,11 @@ impl<T: Real> LoopWalk<T> {
 
 /// The samples one edge starts from, the bound on a refined walk's
 /// samples, and the depth past which a step is not bisected.
+// work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_DEPTH: u32 = 50;
 
 /// One sample of a loop's walk: its carrier parameter, its point, its
@@ -1476,7 +1549,7 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { half_angle } => ShapeKind::Cone(half_angle.sin(), half_angle.cos()),
+            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
                 ShapeKind::Other
@@ -1521,7 +1594,7 @@ fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<T> {
     {
         return None;
     }
-    let speed = geom::carrier_speed::speed_range(carrier).1.get();
+    let speed = geom::carrier_speed::speed_sup(carrier).get();
     (!speed.is_poison()
         && matches!(
             decide(
@@ -1709,6 +1782,13 @@ fn sum_walk<T: Decide>(
     for (j, &(i, uv)) in charted.iter().enumerate() {
         (v_lo, v_hi) = (v_lo.min(uv.y), v_hi.max(uv.y));
         let (k, next) = charted[(j + 1) % m];
+        // A step is certified under a sixteenth of a turn, except one across
+        // a skipped sample on a singular point or within reach of one on the
+        // loop, which can be half a turn long ([`step_bound`]). That one
+        // stands for a detour round the point on one side or the other. The
+        // two sum to windings one apart, so the winding is not every
+        // member's; which side of the loop any other point is on is the same
+        // by either, and that is what the walk is read for.
         let step = geom_core::period::Period::angle().near(next.x - uv.x, T::zero());
         total = total + step;
         let term = -(shape.g(uv.y) + shape.g(next.y)) * T::from_f64(0.5) * step;
@@ -1751,10 +1831,9 @@ fn sum_walk<T: Decide>(
     // rounding per addition — Higham's `γ_n·Σ|term|`, `n = m` additions
     // and a term's own four, at `2u` each with room (`u` the unit
     // roundoff, `geom_core::UNIT_ROUNDOFF`).
-    // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound (a rounding
-    //   pad): a summation's rounding factor, from the count of its terms
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let rounding = T::from_f64(2.0 * (m as f64 + 8.0) * geom_core::UNIT_ROUNDOFF) * magnitude;
+    let rounding =
+        T::integer(2 * (m + 8)) * T::lit(geom_core::lit!(geom_core::UNIT_ROUNDOFF)) * magnitude;
     let error = errors.iter().fold(rounding, |a, &e| a + e);
     Some(WalkSum {
         winding,
@@ -1911,14 +1990,14 @@ pub fn spline_collapsed_row<T: Real>(
 mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    use super::{SideUnread, Unread};
+    use super::{CarrierUnread, SideUnread, Unread};
     use geom_core::ladder::{Answering, Climb, Refusal, climb};
 
     fn cause(margin: MarginDiag) -> Indeterminate {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -1965,7 +2044,11 @@ mod refusal_rows {
         );
         assert_eq!(r(Unread::Loop { r#loop: 0 }), Refusal::Limit);
         assert_eq!(
-            r(Unread::Carrier { r#loop: 0, edge: 0 }),
+            r(Unread::Carrier {
+                r#loop: 0,
+                edge: 0,
+                why: CarrierUnread::Floor
+            }),
             Refusal::Unsettled
         );
     }
@@ -1989,7 +2072,11 @@ mod refusal_rows {
             matches!(got, Climb::Undecided(Unread::Side { r#loop: 1, .. })),
             "{got:?}"
         );
-        let carrier = Unread::Carrier { r#loop: 0, edge: 0 };
+        let carrier = Unread::Carrier {
+            r#loop: 0,
+            edge: 0,
+            why: CarrierUnread::Floor,
+        };
         let got = rank(vec![
             carrier.clone(),
             Unread::Boundary {
@@ -2006,6 +2093,161 @@ mod refusal_rows {
             matches!(got, Climb::Undecided(Unread::Carrier { .. })),
             "{got:?}"
         );
+    }
+}
+
+/// **A point is told off a face's corners by all of them** (ledger row
+/// F53), over a box that does not say which is nearest.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod corner_rows {
+    use geom::{Curve3, StoresFoot};
+    use geom_core::k_stats::detached;
+    use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+
+    use super::{ChartSingularityRead, FaceLoop, Lies, LoopEdge, Unread, place_on_boundary};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Where a point lies on the loops, or what is left unread.
+    type Place<T> = Result<Option<Lies<T>>, Unread<T>>;
+
+    /// Where the origin lies on a right-angled triangle whose corner stands
+    /// at `(p, 0)`, its two legs a unit long and leaving it away from the
+    /// origin, the corner itself listed last (`2`); and how often a corner
+    /// is read on the log, and whether anything is left open there.
+    fn placed<T: StoresFoot>(p: T) -> (Place<T>, usize, bool) {
+        let (o, h) = (T::zero(), T::from_f64(core::f64::consts::FRAC_1_SQRT_2));
+        let at = |x: T, y: T| Point3::new(p + x, y, o);
+        let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
+        let edge = |from: Point3<T>, along: Vec3<T>, length: T| {
+            let line = Curve3::line(from, UnitVec3::checked(along));
+            LoopEdge::hand_built(line, o, length, true, 0, 1)
+        };
+        let edges = [
+            edge(c, Vec3::new(o, -T::one(), o), h + h),
+            edge(d, Vec3::new(-h, h, o), T::one()),
+            edge(b, Vec3::new(h, h, o), T::one()),
+        ];
+        let loops = [FaceLoop {
+            edges: &edges,
+            corners: &[c, d, b],
+        }];
+        let (read, record) = detached(|| place_on_boundary(&loops, Point3::new(o, o, o), band()));
+        let record = record.recorded();
+        let row = ChartSingularityRead::AtVertex.erased();
+        let corner = |of: geom_core::Predicate| row == of;
+        (
+            read,
+            record
+                .verdicts
+                .iter()
+                .filter(|v| corner(v.predicate))
+                .count(),
+            record.escalations.iter().any(|e| corner(e.predicate())),
+        )
+    }
+
+    /// Over a box from half a zero to four units off, the far corners'
+    /// distances overlap the near one's, and one of them is clear. A member
+    /// is at the near corner, so the box is left open, on the record. Red
+    /// where one corner that the box could not rank is asked for all: it
+    /// answers that the point is at none.
+    #[test]
+    fn a_corner_not_told_farthest_is_not_passed_over() {
+        let zero = band().zero_width().at::<f64>();
+        let (member, asked, _) = placed(0.5 * zero);
+        assert!(
+            matches!(member, Ok(Some(Lies::AtVertex { r#loop: 0, edge: 2 }))) && asked == 1,
+            "the member: {member:?}, asked {asked} times"
+        );
+        let (boxed, _, open) = placed(Interval::from_bounds(0.5 * zero, 4.0));
+        assert!(
+            matches!(boxed, Err(Unread::Boundary { .. })) && open,
+            "the box: {boxed:?}, open {open}"
+        );
+    }
+
+    /// Where every corner that ties is clear, the box is told off all of
+    /// them by one verdict, as its members are.
+    #[test]
+    fn corners_that_tie_clear_are_clear() {
+        for read in [placed(Interval::from_bounds(0.5, 4.0)).1, placed(2.0_f64).1] {
+            assert_eq!(read, 1, "one verdict of the corners");
+        }
+        let (boxed, _, open) = placed(Interval::from_bounds(0.5, 4.0));
+        assert!(matches!(boxed, Ok(None)) && !open, "{boxed:?}, open {open}");
+    }
+
+    /// A box all within the zero of one corner names it, by one verdict.
+    #[test]
+    fn a_box_at_a_corner_names_it() {
+        let zero = band().zero_width().at::<f64>();
+        let (boxed, asked, open) = placed(Interval::from_bounds(0.25 * zero, 0.5 * zero));
+        assert!(
+            matches!(boxed, Ok(Some(Lies::AtVertex { r#loop: 0, edge: 2 }))) && asked == 1 && !open,
+            "{boxed:?}, asked {asked} times, open {open}"
+        );
+    }
+}
+
+/// **A loop through a singular point says which side the other one is on**,
+/// at either way round the one it passes through.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod detour_rows {
+    use geom::{Curve3, Frame, SpindleSheet, Surface};
+    use geom_core::{Band, Decide, Interval, Point3, Size, Tol, Vec3};
+
+    use super::{Singularity, holds};
+    use crate::FaceSense;
+    use crate::props::LoopEdge;
+
+    /// Half the cap of a spindle sheet: two meridians half a turn apart that
+    /// meet at its upper apex, closed by half a parallel. Whether the lower
+    /// apex is on the face, each way round it.
+    fn half_cap<T: Decide>() -> [Option<bool>; 2] {
+        let (o, one, half) = (T::zero(), T::one(), T::from_f64(0.5));
+        let z = Vec3::unit_z();
+        let sheet = Surface::Spindle {
+            frame: Frame::new(Point3::origin(), z, Vec3::unit_x()),
+            sheet: SpindleSheet::fixture(-half, one, Tol::witness()),
+        };
+        let rise = T::pi() / T::from_f64(3.0);
+        let meridian = |out: Vec3<T>, aligned, ends: (u32, u32)| {
+            let arc = Curve3::circle(
+                Point3::origin() - out * half,
+                out.cross(z),
+                Size::fixture(one),
+                out,
+            );
+            LoopEdge::hand_built(arc, o, rise, aligned, ends.0, ends.1)
+        };
+        let rim = Curve3::circle(Point3::origin(), z, Size::fixture(half), Vec3::unit_x());
+        let edges = [
+            meridian(Vec3::unit_x(), true, (0, 1)),
+            meridian(-Vec3::unit_x(), false, (1, 2)),
+            LoopEdge::hand_built(rim, o, T::pi(), false, 2, 0),
+        ];
+        let band = Band::linear(Tol::witness()).unwrap();
+        [FaceSense::ALONG, FaceSense::AGAINST]
+            .map(|sense| holds(&sheet, &[&edges], sense, Singularity::SheetApexDown, band).ok())
+    }
+
+    /// The step across the apex is half a turn, which a box leaves astride
+    /// the mark; the side it answers is the point's. The winding is not
+    /// pinned: it is one more or less by the way the step is taken. Red where
+    /// the step is held both ways round: the box then reads no side.
+    #[test]
+    fn a_half_turn_through_an_apex_leaves_the_other_ones_side_read() {
+        let point = half_cap::<f64>();
+        assert!(
+            matches!(point, [Some(a), Some(b)] if a != b),
+            "the far apex is on one side: {point:?}"
+        );
+        assert_eq!(half_cap::<Interval>(), point);
     }
 }
 
@@ -2060,11 +2302,86 @@ mod axis_rows {
     use geom_core::predicate::Band;
     use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
 
-    use super::{FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary};
+    use super::{
+        CarrierUnread, FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary, sampled_near,
+    };
     use crate::props::LoopEdge;
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// **A refinement out of its bisections says so, met floor or not.** A
+    /// circle's arc read by samples against a point in the band of it: with
+    /// too few bisections the cap is said, from 24 on with a span at the
+    /// floor already; with enough, the nearest sample is decided, in band.
+    /// Mutant: a floor met said over the cap.
+    #[test]
+    fn a_sampled_carrier_out_of_its_cap_says_so() {
+        let circle = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let edge = LoopEdge::hand_built(circle, -0.5, 0.5, true, 0, 1);
+        let r = 1.0 + 5e-9;
+        let x = Point3::new(r * 0.3_f64.cos(), r * 0.3_f64.sin(), 0.0);
+        let cap = geom_core::work::Cap::new(
+            &geom_core::work::Counted {
+                name: "sampled_carrier_cuts",
+                unit: "bisections of a carrier",
+            },
+            1,
+        );
+        let mut said = Vec::new();
+        for cuts in 1..400 {
+            let allowed = core::num::NonZeroU32::new(cuts).unwrap();
+            let allowed = geom_core::work::WorkAllowance::times(allowed).of(cap);
+            let name = match sampled_near(&edge, x, band(), allowed) {
+                Near::Unsettled(CarrierUnread::Spent(out)) => {
+                    assert_eq!(out.spent(), allowed.limit());
+                    "cap"
+                }
+                Near::Unsettled(CarrierUnread::Floor) => "floor",
+                Near::InBand { .. } => "in band",
+                _ => "settled",
+            };
+            if said.last() != Some(&name) {
+                said.push(name);
+            }
+        }
+        assert_eq!(said, ["cap", "in band"]);
+    }
+
+    /// **A span at its floor does not answer for the cuts not made**: a
+    /// point on the arc is refused at 24 cuts, with one span at its floor,
+    /// and read on the arc by a few more, since the sample beside the point
+    /// was not read yet.
+    #[test]
+    fn a_floor_met_before_the_cap_can_be_answered_by_more_cuts() {
+        let circle = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let edge = LoopEdge::hand_built(circle, -0.5, 0.5, true, 0, 1);
+        let x = Point3::new(0.3_f64.cos(), 0.3_f64.sin(), 0.0);
+        let read = |cuts: u32| {
+            let cap = geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "sampled_carrier_cuts",
+                    unit: "bisections of a carrier",
+                },
+                1,
+            );
+            let times = core::num::NonZeroU32::new(cuts).unwrap();
+            let allowed = geom_core::work::WorkAllowance::times(times).of(cap);
+            sampled_near(&edge, x, band(), allowed)
+        };
+        assert!(matches!(read(24), Near::Unsettled(CarrierUnread::Spent(_))));
+        assert!(matches!(read(400), Near::On { .. }));
     }
 
     fn thin(p: Point3<f64>) -> Point3<Interval> {
@@ -2098,13 +2415,16 @@ mod axis_rows {
     }
 
     /// The reading's name and its record.
-    fn read<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> (&'static str, Vec<(&'static str, Sign)>) {
+    fn read<T: Decide>(
+        e: &LoopEdge<T>,
+        x: Point3<T>,
+    ) -> (&'static str, Vec<(geom_core::Predicate, Sign)>) {
         let (near, rec) = geom_core::k_stats::detached(|| nearest_on_edge(e, x, band()));
         let name = match near {
             Near::Off => "off",
             Near::On { .. } => "on",
             Near::InBand { .. } => "in band",
-            Near::Unsettled => "unsettled",
+            Near::Unsettled(_) => "unsettled",
             Near::EveryPoint => "every point",
         };
         let logged = rec
@@ -2139,7 +2459,7 @@ mod axis_rows {
                     (
                         "off",
                         vec![(
-                            crate::chart_singularity::ChartSingularityRead::OnBoundary.key(),
+                            crate::chart_singularity::ChartSingularityRead::OnBoundary.erased(),
                             Sign::Positive
                         )]
                     ),
@@ -2190,9 +2510,10 @@ mod axis_rows {
         let (answer, record) = read(&e, Point3::new(0.0, 0.0, 0.0) + axis * 4.0);
         assert_eq!(answer, "off", "off by its end gap at f64");
         assert!(
-            !record.iter().any(
-                |(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.key()
-            ),
+            !record
+                .iter()
+                .any(|(p, _)| *p
+                    == crate::chart_singularity::ChartSingularityRead::OnBoundary.erased()),
             "no distance read at f64: {record:?}"
         );
     }

@@ -55,6 +55,7 @@ fn prism(doc: ProfileDoc, x: f64) -> (ProfileDoc, Prism) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let faces = [
@@ -337,6 +338,7 @@ fn placed_prism(doc: ProfileDoc) -> (ProfileDoc, Cut) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = fixture::place(doc, extrude);

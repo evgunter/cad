@@ -68,9 +68,9 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
         .expect("interval props");
     assert_eq!(p0.enclosure.volume_pad, 0.0, "the source is closed-form");
     assert!(
-        p0.enclosure.volume.hi() - p0.enclosure.volume.lo() < 1e-12,
+        p0.enclosure.volume_bracket().hi() - p0.enclosure.volume_bracket().lo() < 1e-12,
         "the source's own enclosure is a claim: width {}",
-        p0.enclosure.volume.hi() - p0.enclosure.volume.lo()
+        p0.enclosure.volume_bracket().hi() - p0.enclosure.volume_bracket().lo()
     );
 
     let bracket = Bracket::open();
@@ -84,7 +84,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.erased())
         .collect();
     assert_eq!(
         caps.len(),
@@ -173,14 +173,14 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
         "closed-form inventory at the certified scalar too"
     );
     let cut = 2.0 * rod_section_cut(ROD_R, ROD_FLAT, r) * ROD_L;
-    let v0 = 0.5 * (p0.enclosure.volume.lo() + p0.enclosure.volume.hi());
+    let v0 = 0.5 * (p0.enclosure.volume_bracket().lo() + p0.enclosure.volume_bracket().hi());
     assert_brackets(
-        p1.enclosure.volume,
+        p1.enclosure.volume_bracket(),
         v0 - cut,
         "the carved body against the prism closed form",
     );
     assert!(
-        p1.enclosure.volume.hi() < p0.enclosure.volume.lo(),
+        p1.enclosure.volume_bracket().hi() < p0.enclosure.volume_bracket().lo(),
         "a convex band removes material, definitely: {:?} below {:?}",
         p1.enclosure.volume,
         p0.enclosure.volume
@@ -200,7 +200,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
     let radius = iv(0.1);
     let circle = cap_transverse(v, v3(0.0, 0.0, -1.0), tau, radius, lever, band)
         .expect("a perpendicular cap is Zero");
-    assert!(matches!(circle, EndSection::Circle), "{circle:?}");
+    assert!(matches!(circle, EndSection::Circle(_)), "{circle:?}");
     // Oblique: a definite departure picks the ellipse, its major axis
     // enclosing `r / cos φ`. The normal is the f64 twin's, derived from
     // the tilt.
@@ -224,7 +224,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CapTransverse.key())
+                Some(sweep::blend::BlendDecision::CapTransverse.erased())
             );
         }
         other => panic!("the in-band row must escalate, got {other:?}"),

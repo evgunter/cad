@@ -46,7 +46,7 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
             )
             .expect("the true locus certifies at Sym")
         });
-        let revalued = |predicate: &str| -> Vec<Option<f64>> {
+        let revalued = |predicate: geom_core::Predicate| -> Vec<Option<f64>> {
             decisions
                 .iter()
                 .filter(|d| d.predicate == predicate)
@@ -54,16 +54,16 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
                 .collect()
         };
         [
-            geom_brep::NurbsTransversality::Plane.key(),
-            geom_brep::SectionLimbRead::HullSup.key(),
-            geom_brep::SectionLimbRead::HullSupChart.key(),
-            geom_brep::SectionLimbRead::TubeTransversality.key(),
+            geom_brep::NurbsTransversality::Plane.erased(),
+            geom_brep::SectionLimbRead::HullSup.erased(),
+            geom_brep::SectionLimbRead::HullSupChart.erased(),
+            geom_brep::SectionLimbRead::TubeTransversality.erased(),
         ]
         .map(|p| (p, revalued(p)))
     });
     // Each predicate's margin reads a site: the wall's jet at the
-    // measured foot (`edge_nurbs`'s `foot.x` and `foot.y` together; the
-    // jet reads both, so `measured_foot`'s own row tells them apart), the analytic
+    // measured foot (`edge_nurbs`'s `foot.x` and `foot.y` together, by
+    // `geom::places`' one step), the analytic
     // operand's hull bound (`hull.sup`), the NURBS operand's composite
     // bound (`sup`) and the tube's clearance (`clearance`).
     for (predicate, values) in by_predicate {

@@ -66,12 +66,12 @@ fn fixed_winding_aliased_arc_interval_refused() {
     });
     let mk = |t1: f64| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(desc),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: t1,
     };
@@ -127,12 +127,12 @@ fn fixed_winding_aliased_full_period_refused() {
                 angle: TAU,
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             center,
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         // WRONG: nine revolutions; the description makes one.
         param_end: 9.0 * TAU,
@@ -185,12 +185,12 @@ fn survives_wrong_carriers_are_rejected() {
     // possible for r != 1 through both endpoints + circular samples;
     // plain wrong radius fails at pinning already).
     let wrong_radius = base(
-        Curve3::circle(
+        geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.5),
             Vec3::unit_x(),
-        ),
+        )),
         0.0,
         FRAC_PI_2,
     );
@@ -211,12 +211,12 @@ fn survives_wrong_carriers_are_rejected() {
     // Interior samples leave the described locus -> rejected.
     let c = Point3::new(-0.5, -0.5, 0.0);
     let wrong_center = base(
-        Curve3::circle(
+        geom_brep::StatedCurve::new(Curve3::circle(
             c,
             Vec3::unit_z(),
             geom_core::Size::fixture(c.distance(p0)),
             (p0 - c) / c.distance(p0),
-        ),
+        )),
         0.0,
         // Angle subtended at the false center.
         2.0 * ((p0.distance(p1) / 2.0) / c.distance(p0)).asin(),
@@ -235,12 +235,12 @@ fn survives_wrong_carriers_are_rejected() {
     );
     // A 1-turn (not 8k) extra winding IS caught by the interior samples.
     let one_turn = base(
-        Curve3::circle(
+        geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         0.0,
         FRAC_PI_2 + TAU,
     );
@@ -260,10 +260,10 @@ fn survives_wrong_carriers_are_rejected() {
     let l0 = Point3::origin();
     let l1 = Point3::new(1.0, 0.0, 0.0);
     let mut line = EdgeCurveSpec::line_between(l0, l1);
-    line.carrier = Curve3::line(
+    line.carrier = geom_brep::StatedCurve::new(Curve3::line(
         Point3::new(0.0, 100.0 * eps(), 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    ));
     assert!(
         EdgeCurve::certify(
             line,
@@ -279,12 +279,12 @@ fn survives_wrong_carriers_are_rejected() {
     // Interval affinely misaligned with s ∈ [0,1]: same correct circle,
     // parameters shifted a quarter turn — endpoint pinning fires.
     let shifted = base(
-        Curve3::circle(
+        geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         FRAC_PI_2,
         PI,
     );
@@ -331,12 +331,12 @@ fn survives_plane_cylinder_partial_rim_certifies() {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, 1.0, 0.0)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: PI,
     };
@@ -385,12 +385,12 @@ fn fixed_intersection_arc_side_and_winding_pinned() {
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, 1.0, 0.0)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: t1,
     };
@@ -505,12 +505,12 @@ fn fixed_full_period_rim_intersection_certifies() {
             // The mid-parameter point of t: 0 → tau is carrier(pi).
             selector: geom_brep::CurveSelector::Witness(Point3::new(-1.0, 0.0, 0.0)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -586,7 +586,7 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
 fn fixed_sub_epsilon_cone_arm_escalates() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
     };
     let tan_a = FRAC_PI_6.tan();
     // A cone point at radial distance rho from the axis (on the locus).
@@ -644,12 +644,12 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
 /// where the arm offers a tolerance to decide both; its own name where
 /// that tolerance, half ε over K, lies at or below `EPS_MIN` and is
 /// withheld (D4 ¶4), as at CI's 1e-12 row.
-fn sub_eps_arm_quotes() -> &'static str {
+fn sub_eps_arm_quotes() -> geom_core::Predicate {
     let b = band();
     if b.offer_deciding(0.5 * eps()).is_some() {
-        geom_brep::WedgeRead::ArmWedge.key()
+        geom_brep::WedgeRead::ArmWedge.erased()
     } else {
-        geom_brep::WedgeRead::Arm.key()
+        geom_brep::WedgeRead::Arm.erased()
     }
 }
 
@@ -699,7 +699,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         (err.rung(), err.diag().predicate),
         (
             geom_brep::WedgeRung::Arm,
-            Some(geom_brep::WedgeRead::Arm.key())
+            Some(geom_brep::WedgeRead::Arm.erased())
         ),
         "zero extent"
     );
@@ -748,7 +748,7 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -880,7 +880,7 @@ fn fixed_reversed_interval_refused() {
             },
         )),
         // Carrier parameterized from p0, walked BACKWARD: t: 1 -> 0.
-        carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
         param_start: 1.0,
         param_end: 0.0,
     };
@@ -921,7 +921,7 @@ fn fixed_zero_length_edge_refused() {
                 vec: Vec3::zero(),
             },
         )),
-        carrier: Curve3::line(p, geom_core::UnitVec3::exact_x()),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(p, geom_core::UnitVec3::exact_x())),
         param_start: 0.0,
         param_end: 0.0,
     };
@@ -957,7 +957,12 @@ fn unit_circle_from<T: geom_core::Decide>(p: Point3<T>) -> EdgeCurveSpec<T> {
         geom_core::Size::one(),
     );
     let turn = circle.period().length();
-    EdgeCurveSpec::arc_of_circle(Curve3::Circle(circle), T::zero(), turn).unwrap()
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(Curve3::Circle(circle)),
+        T::zero(),
+        turn,
+    )
+    .unwrap()
 }
 
 /// SURVIVES: full-period MAPPED edges are total and certify with their
@@ -1175,12 +1180,12 @@ mod interval_lane {
                     angle: Interval::from_f64(core::f64::consts::TAU),
                 },
             )),
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 center,
                 v3(0.0, 0.0, 1.0),
                 geom_core::Size::fixture(Interval::from_f64(1.0)),
                 v3(1.0, 0.0, 0.0),
-            ),
+            )),
             param_start: Interval::from_f64(0.0),
             param_end: Interval::from_f64(9.0 * core::f64::consts::TAU),
         };

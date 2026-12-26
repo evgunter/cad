@@ -18,11 +18,11 @@
 use crate::common;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use pncad::document::{
     CancelToken, Coord, Doc, DocumentId, EvalOptions, Evaluation, Formula, MateFault, MateSide,
     Node, NodeErrorKind, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, VarId,
-    evaluate,
 };
 use pncad::geom_core::Tol;
 use pncad::select::CapEnd;
@@ -38,6 +38,7 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -113,7 +114,7 @@ fn the_mate_row_names_the_direction_and_not_a_dangling_head() {
     assert_eq!(
         error.spoken(&doc, &ev),
         format!(
-            "Place {} failed: the member at k = 0 refused: the expression at slot slide value \
+            "Place {} failed: the member at k = 0 refused: the expression at slot slide along x value \
              failed to evaluate: the evaluated result is not finite — the arithmetic overflowed or hit a pole (1/0, \
              0/0). Recourse: fix the expression or the values feeding it",
             test_utils::refusal::tag(pattern.0.digest()),

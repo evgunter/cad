@@ -7,7 +7,7 @@
 
 use super::super::{ParamSymbol, Sym, SymBudget, SymRules, with_session_rules};
 use super::*;
-use crate::predicate::Sign;
+use crate::predicate::{Band, Sign};
 use crate::spline::SpanLocate;
 use crate::test_support::RawEnds as _;
 use crate::tolerance::Tol;
@@ -518,7 +518,7 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
         fn(S, S) -> S,
         fn(Interval, Interval) -> Interval,
     );
-    let rows: [Row; 5] = [
+    let rows: [Row; 7] = [
         (
             "difference_dot",
             r::difference_dot::<S>,
@@ -544,6 +544,12 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
             r::sin_of_a_twelfth::<S>,
             r::sin_of_a_twelfth::<Interval>,
         ),
+        (
+            "nearest_rotation",
+            r::read_rotation::<S>,
+            r::read_rotation::<Interval>,
+        ),
+        ("nearest_unit", r::read_unit::<S>, r::read_unit::<Interval>),
     ];
     let mut checked = 0;
     for (what, at_sym, at_point) in rows {

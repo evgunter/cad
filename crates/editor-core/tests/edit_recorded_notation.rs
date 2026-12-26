@@ -828,6 +828,7 @@ fn the_derived_index_tracks_every_verb_including_fused_ones() {
         .expect("the fused step's fillet radius is a length");
 
     let path = path
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -837,20 +838,24 @@ fn the_derived_index_tracks_every_verb_including_fused_ones() {
             t,
         )
         .expect("the mid-chain arc extension");
-    assert_eq!(path.recorded().len(), 2, "and so does the fused extension");
+    assert_eq!(
+        path.recorded().len(),
+        3,
+        "`tangent` is a step, and the fused extension is one more"
+    );
     n.set_after(path.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("its fillet radius is a length too");
 
     let path = path
         .at(Point2::new(-2.0, 2.0), t)
         .expect("the arrival anchor");
-    assert_eq!(path.recorded().len(), 3);
+    assert_eq!(path.recorded().len(), 4);
     n.set_after(path.recorded(), StepArg::PointX, quantity::MM.def())
         .expect("a point coordinate is a length");
 
     let path = path.toward(0.0, -1.0, t).expect("the arrival direction");
     let path = path.line(1.0, t).expect("a leg");
-    assert_eq!(path.recorded().len(), 5);
+    assert_eq!(path.recorded().len(), 6);
     n.set_after(path.recorded(), StepArg::Length, quantity::MM.def())
         .expect("a leg length is a length");
 
@@ -863,11 +868,11 @@ fn the_derived_index_tracks_every_verb_including_fused_ones() {
         "mm",
         "the fused entry"
     );
-    assert_eq!(read_back(&doc, 1, StepArg::Radius).1, "mm", "the extension");
-    assert_eq!(read_back(&doc, 2, StepArg::PointX).1, "mm", "the anchor");
-    assert_eq!(read_back(&doc, 4, StepArg::Length).1, "mm", "the leg");
+    assert_eq!(read_back(&doc, 2, StepArg::Radius).1, "mm", "the extension");
+    assert_eq!(read_back(&doc, 3, StepArg::PointX).1, "mm", "the anchor");
+    assert_eq!(read_back(&doc, 5, StepArg::Length).1, "mm", "the leg");
     assert_eq!(
-        read_back(&doc, 3, StepArg::DirX),
+        read_back(&doc, 4, StepArg::DirX),
         (0.0, ""),
         "the direction was written with no notation (a ratio's own row)"
     );
@@ -902,14 +907,18 @@ fn a_fillet_binder_is_the_last_recorded_step() {
             t,
         )
         .expect("an arc leg");
-    let path = path.fillet(0.2, t).expect("a fillet binder");
-    assert_eq!(path.recorded().len(), 4, "at, angle, arc_to, fillet");
+    let path = path.tangent().fillet(0.2, t).expect("a fillet binder");
+    assert_eq!(
+        path.recorded().len(),
+        5,
+        "at, angle, arc_to, tangent, fillet"
+    );
     n.set_after(path.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("a fillet radius is a length");
     assert_eq!(
-        n.get(3, StepArg::Radius).map(|u| u.symbol()),
+        n.get(4, StepArg::Radius).map(|u| u.symbol()),
         Some("mm"),
-        "the binder is step three, and the author counted nothing"
+        "the binder is step four, and the author counted nothing"
     );
     let closed = path
         .at(Point2::new(4.0, 3.0), t)
@@ -922,7 +931,7 @@ fn a_fillet_binder_is_the_last_recorded_step() {
         .expect("the chain closes");
     let program = LoopProgram::from_recorded_with_notation(&closed.program, &n)
         .expect("the filleted chain lifts");
-    assert_eq!(read_back(&doc_of(program), 3, StepArg::Radius).1, "mm");
+    assert_eq!(read_back(&doc_of(program), 4, StepArg::Radius).1, "mm");
 }
 
 /// **An arrival state's author reaches the derived door too.**

@@ -8,13 +8,17 @@
 //! is the lever its flux is metered over, and reading it cell by cell
 //! costs as many cells as the strip is thin; read off its density it
 //! costs next to nothing, and the work goes to the flux.
+//!
+//! The same plate at `100·ε` wound against its faces' senses is refused at
+//! check 6, and inside out, its loops and senses reversed together, at
+//! check 7.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
 use profile::{Profile, test_support::bulge_loop};
 use sweep::test_support::{finished, lofted_cylinder, rigid_places, turn_about};
-use topo::{AtRestBody, BooleanResult, Settle, SettleVerdict, ShellRole, Stop};
+use topo::{AtRestBody, BooleanResult, Settle, SettleVerdict, ShellRole, Stop, ValidationError};
 
 const TILT: f64 = 0.3;
 
@@ -35,10 +39,7 @@ fn plate(h: f64, tol: Tol) -> AtRestBody<f64> {
     )
     .validate(tol)
     .expect("the square validates");
-    let along = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     let slab = sweep::extrude::<f64>(&square, along, tol)
         .expect("the slab extrudes")
         .body;
@@ -75,7 +76,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ 0",
                 Settle::AtLeast {
                     bound: 0.0,
-                    name: "thin_plate_at_least",
+                    tolerance: 0.0,
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -83,7 +85,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 "V ≥ V/2",
                 Settle::AtLeast {
                     bound: 0.5 * truth,
-                    name: "thin_plate_at_least",
+                    tolerance: 0.0,
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -92,7 +95,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
                 Settle::Contains {
                     lo: 0.5 * truth,
                     hi: 1.5 * truth,
-                    name: "thin_plate_contains",
+                    name: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 holds,
             ),
@@ -100,7 +103,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
             let (stop, bracket) = topo::test_support::measure_to(&body, settle, tol).unwrap();
             assert_eq!(stop, answer, "h {h:e}, {what}: {bracket:?}");
             assert!(
-                bracket.volume_lo <= truth && truth <= bracket.volume_hi,
+                bracket.volume.expect("a certified volume").lo() <= truth
+                    && truth <= bracket.volume.expect("a certified volume").hi(),
                 "h {h:e}, {what}: {truth:e} outside {bracket:?}"
             );
         }
@@ -117,7 +121,7 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
         );
         // The width asked for, 1024·ε of mean displacement over the
         // plate's two discs and rim, is a volume pad under 4000·ε. At
-        // 1e-12 the constant ends first, at the 8.3e-8 a plate a hundred
+        // the least ε the constant ends first, at the 8.3e-8 a plate a hundred
         // times as thick reaches too.
         let (width, stop) = if tol.eps() < 1e-9 {
             (1.5e-7, Stop::Wall)
@@ -131,4 +135,102 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
         );
         assert_eq!(read.stop, stop, "h {h:e}: {:?}", read.enclosure);
     }
+}
+
+/// The plate `100·ε` thick, its caps in key order, its walls in key order,
+/// and [`topo::Body::revert`]'s turning of it: every loop reversed and every
+/// face's sense with it.
+fn thin_plate(tol: Tol) -> (AtRestBody<f64>, [Vec<topo::FaceKey>; 2], topo::Body<f64>) {
+    let h = 100.0 * tol.eps();
+    let plate = plate(h, tol);
+    let (mut walls, mut caps): (Vec<_>, Vec<_>) = plate
+        .faces()
+        .map(|(f, _)| f)
+        .partition(|&f| plate.face_surface(f).unwrap().spline_chart().is_some());
+    caps.sort_unstable();
+    walls.sort_unstable();
+    assert_eq!((caps.len(), walls.len()), (2, 4), "h {h:e}: caps and walls");
+    let reverted = plate.revert().unwrap();
+    (plate, [caps, walls], reverted)
+}
+
+/// **A plate wound against its faces' senses is refused at check 6, at
+/// each face whose loops and sense disagree, and at nothing else.** At a
+/// thickness of `100·ε` the plate is turned two ways, every loop reversed by
+/// [`topo::Body::revert`]:
+///
+/// - every face's sense then turned back: both caps (`LoopRoleInverted`)
+///   and all four walls (`CurvedSenseInverted`);
+/// - only the walls' senses turned back, the caps agreeing with their
+///   loops: the four walls alone.
+///
+/// Check 6 comes first because check 7 has no side to read until it
+/// passes: a ray takes a face's side from its sense and the volume takes it
+/// from the loops, so where the two disagree check 7's two readings do as
+/// well. So no volume is asked here, though the second plate's is negative,
+/// and a finding of check 7 beside check 6's is red. A wall's side is read
+/// at a point that its loops wind round, which a strip `100·ε` high has as
+/// a tall one does; read off the strip's area it was left unread, and check
+/// 7 was what refused the second plate.
+#[test]
+fn a_thin_plate_wound_against_its_senses_is_refused() {
+    let tol = Tol::witness();
+    let (_, [caps, walls], reverted) = thin_plate(tol);
+    let refused = |turned_back: &[topo::FaceKey]| {
+        let body = turned_back.iter().fold(reverted.clone(), |b, &f| {
+            b.flipped_face_sense_for_tests(f, tol).unwrap()
+        });
+        let errs = topo::validate_geometric(&body, tol).expect_err("loops against senses");
+        let (mut at_caps, mut at_walls) = (Vec::new(), Vec::new());
+        for e in &errs {
+            match e {
+                ValidationError::LoopRoleInverted { face, .. } => at_caps.push(*face),
+                ValidationError::CurvedSenseInverted { face } => at_walls.push(*face),
+                other => panic!("check 6 alone refuses it: {other:?} in {errs:?}"),
+            }
+        }
+        at_caps.sort_unstable();
+        at_walls.sort_unstable();
+        (at_caps, at_walls)
+    };
+    assert_eq!(
+        refused(&[&caps[..], &walls[..]].concat()),
+        (caps, walls.clone()),
+        "every loop against its face's sense"
+    );
+    assert_eq!(
+        refused(&walls),
+        (Vec::new(), walls),
+        "the walls' loops against their senses"
+    );
+}
+
+/// **The same plate inside out is refused by its orientation**: with the
+/// loops and the senses reversed together check 6 has nothing to refuse, and
+/// check 7 answers `NegativeVolume` alone. The volume says so by itself,
+/// asked with no ray, wherever its walk settles the sign: at every ε but the
+/// least, where the walk ends at its wall and the refusal is a ray's.
+#[test]
+fn a_thin_plate_inside_out_is_refused_by_its_volume() {
+    let tol = Tol::witness();
+    let (plate, _, reverted) = thin_plate(tol);
+    for (what, body, role) in [
+        ("upright", &*plate, ShellRole::Outer),
+        ("inside out", &reverted, ShellRole::Void),
+    ] {
+        let (stop, bracket) =
+            topo::test_support::measure_to(body, topo::test_support::gate_sign(), tol).unwrap();
+        let want = if tol.eps() < 1e-9 {
+            Stop::Wall
+        } else {
+            Stop::Settled(SettleVerdict::Sign(role))
+        };
+        assert_eq!(stop, want, "{what}: {bracket:?}");
+    }
+    let solid = reverted.solids().next().unwrap().0;
+    assert_eq!(
+        topo::validate_geometric(&reverted, tol),
+        Err(vec![ValidationError::NegativeVolume { solid }]),
+        "inside out"
+    );
 }

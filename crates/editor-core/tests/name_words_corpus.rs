@@ -38,7 +38,9 @@ use crate::fixture::{self, len};
 use editor_core::{
     EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError, InterrogateError,
     NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc, RecipeNodeId,
-    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName, resolve::Diagnosis,
+    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName,
+    names::{VerbatimEdge, verbatim_edge},
+    resolve::Diagnosis,
     resolve::RecipeEditRef,
 };
 use topo::BooleanOp;
@@ -105,13 +107,14 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// **A digest of every word the corpus's names say** — each name a
 /// node holds, in full from the document, by tag, and within the
 /// evaluation, in the corpus's order: a wrong word of the same length
-/// moves it where [`NAME_WORDS`] cannot see. It moves with every node
-/// tag (a node's id, minted from its stored bytes), so a change to what
-/// a node stores, an id minted earlier, or a document the corpus gains
-/// re-pins it; the PR that moves it says which words moved, and that
-/// with each tag masked no other did where that is so.
-// Main's, unjudged, as [`NAME_WORDS`].
-const SAID_DIGEST: u64 = 0xe293_d043_f0cf_4bfd;
+/// moves it where [`NAME_WORDS`] cannot see. A tag is read by when the
+/// corpus first says it ([`untagged`]), so a re-minted id moves nothing;
+/// a document the corpus gains does. The PR that moves it says which
+/// words moved.
+// Main's, unjudged, as [`NAME_WORDS`], but for one move since: by tag, a
+// name that a cut, a blend or a shell keeps no longer says ", through read
+// … at node …" for that operation, which it is not named by (N1).
+const SAID_DIGEST: u64 = 0x79d0_b5fc_4e54_e156;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
@@ -161,19 +164,25 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
             .into_iter()
             .map(move |t| (id, t))
     }) {
+        let continues = doc
+            .node(id)
+            .and_then(|node| verbatim_edge(doc, node))
+            .is_some_and(|edge| matches!(edge, VerbatimEdge::Continued { .. }));
         let mut groups: [BTreeMap<String, usize>; 3] = Default::default();
         for (name, _) in table.iter() {
-            let said = editor_core::test_support::text(full.name(name));
+            let said = editor_core::test_support::text(full.at(id).name(name));
             let by_tag = name.to_string();
             *groups[0].entry(said.clone()).or_default() += 1;
             *groups[1].entry(by_tag.clone()).or_default() += 1;
             // A name another node minted is said within that node's
-            // table, which a pass-through repeats row for row: it is
-            // counted there, and checked here against the names this
-            // table mixes it with.
-            let within = editor_core::test_support::text(scoped.name(name));
+            // table, which a copy repeats row for row: it is counted
+            // there, and checked here against the names this table mixes
+            // it with. An operation that continues a body makes a new one
+            // and holds names of its own beside those it passes on, so
+            // every name is counted at it.
+            let within = editor_core::test_support::text(scoped.at(id).name(name));
             *groups[2].entry(within.clone()).or_default() += 1;
-            if name.node != id {
+            if name.node != id && !continues {
                 out.said.push(said);
                 continue;
             }
@@ -197,6 +206,31 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
         }
     }
     out
+}
+
+/// `said` with each tag ([`test_utils::refusal::tag`]'s twelve hex
+/// digits, an id's own) replaced by its place among the tags in the order
+/// they are first said.
+fn untagged(said: &[String]) -> Vec<String> {
+    let mut met: BTreeMap<String, usize> = BTreeMap::new();
+    let tag = |word: &str| {
+        word.len() == 12 && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    said.iter()
+        .map(|text| {
+            text.split_inclusive(|c: char| !c.is_ascii_alphanumeric())
+                .map(|piece| {
+                    let word = piece.trim_end_matches(|c: char| !c.is_ascii_alphanumeric());
+                    if !tag(word) {
+                        return piece.to_owned();
+                    }
+                    let next = met.len();
+                    let place = *met.entry(word.to_owned()).or_insert(next);
+                    format!("@{place}{}", &piece[word.len()..])
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// FNV-1a over `said`, each string ended by a zero byte.
@@ -281,7 +315,7 @@ fn every_corpus_name_reads_apart_and_forwards_within_the_refusal_budget() {
         .cloned()
         .collect();
     let words = [("scoped faces", spread(&faces)), ("full", spread(&full))];
-    let hash = digest(&every);
+    let hash = digest(&untagged(&every));
     println!("the names' words, p50 p99 max total: {words:?}; digest {hash:#018x}");
     let mut moved = Vec::new();
     if words != NAME_WORDS {
@@ -449,7 +483,7 @@ fn refusals(
     let band = || geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(geom_brep::PlaneEqRead::Offset.key()),
+        predicate: Some(geom_brep::PlaneEqRead::Offset.erased()),
         terminal_sliver: false,
     };
     let hit = |name: &StableName| PickHit {
@@ -543,6 +577,7 @@ fn extrude(r: &mut Recorder, profile: RecipeNodeId, distance: f64) -> RecipeNode
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(distance),
+        slide: editor_core::straight(),
     })
 }
 
@@ -693,9 +728,7 @@ fn documents_outside_the_corpus_read_apart_too() {
             .iter()
             .map(|(name, _)| name)
             .filter(|name| {
-                name.kind == EntityKind::Edge
-                    && name.node == third
-                    && editor_core::role_leaf(name).node == second
+                name.kind == EntityKind::Edge && editor_core::role_leaf(name).node == second
             })
             .cloned()
             .collect();
@@ -764,7 +797,7 @@ fn a_run_of_seams_says_each_seam_by_its_faces() {
     for (form, by) in [("in full", full), ("within the evaluation", within)] {
         let said: Vec<String> = runs
             .iter()
-            .map(|n| editor_core::test_support::text(by.name(n)))
+            .map(|n| editor_core::test_support::text(by.at(u).name(n)))
             .collect();
         for s in &said {
             assert_eq!(
@@ -807,6 +840,7 @@ fn respoken_after_a_dropped_step() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let crease = lateral_edge(&doc, rod, CREASE);
@@ -915,7 +949,7 @@ fn each_boolean_join_says_its_operation() {
                     [RoleSeg::From { read, .. }] if *read == pin_read
                 )
             })
-            .map(|name| editor_core::test_support::text(by.name(name)))
+            .map(|name| editor_core::test_support::text(by.at(at).name(name)))
             .collect();
         assert!(
             !through_b.is_empty(),
@@ -946,21 +980,24 @@ fn leaf_role_nodes_name_the_feature_and_each_join() {
             .table_at(at)
             .unwrap_or_else(|| panic!("{op:?} evaluates: {:?}", corpus::failures(&ev)));
         let by = Speaker::of(&r.doc);
-        let through = |read| {
+        let through = |read, made: RecipeNodeId| {
             table
                 .iter()
                 .map(|(name, _)| name)
-                .find(|name| {
-                    matches!(name.path.as_slice(), [RoleSeg::From { read: r, .. }] if *r == read)
+                .find(|name| match name.path.as_slice() {
+                    [RoleSeg::From { read: r, .. }] => *r == read,
+                    // A subtract passes on the names of its `from`.
+                    [_] => name.kind == EntityKind::Face && name.node == made,
+                    _ => false,
                 })
                 .unwrap_or_else(|| panic!("{op:?}: a face comes through {read:?}"))
                 .clone()
         };
         let (a, b) = (
-            through(fixture::out(&r.doc, block)),
-            through(fixture::out(&r.doc, pin)),
+            through(fixture::out(&r.doc, block), block),
+            through(fixture::out(&r.doc, pin), pin),
         );
-        let nodes = |name: &StableName| editor_core::leaf_role(name).nodes(by);
+        let nodes = |name: &StableName| editor_core::leaf_role(name).nodes(by.at(at));
         let feature = |name: &StableName| editor_core::role_leaf(name).node;
         assert_eq!(
             nodes(&b),
@@ -981,7 +1018,7 @@ fn leaf_role_nodes_name_the_feature_and_each_join() {
         path: Vec::new(),
     };
     assert_eq!(
-        editor_core::leaf_role(&bare).nodes(Speaker::TAG),
+        editor_core::leaf_role(&bare).nodes(Speaker::TAG.unread()),
         [RecipeNodeId::new(0, 7)],
         "a name with no path is said as its own node's"
     );
@@ -1018,7 +1055,7 @@ fn two_copies_of_one_body_read_apart_where_a_sentence_names_both() {
         hits: vec![hit(one), hit(two)],
     }
     .spoken(&doc, &ev);
-    let said = editor_core::test_support::text(by.name(&face));
+    let said = editor_core::test_support::text(by.at(one).name(&face));
     assert!(
         tie.to_string().contains(&format!("{said} on {at_one}"))
             && tie.to_string().contains(&format!("{said} on {at_two}")),

@@ -1,29 +1,34 @@
 ---
 id: check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges
 kind: issue
-title: check 9's meeting arms (a ring crossing or touching its outer loop at a point) are silent on a non-planar face and on an Ellipse, Spiric or NURBS edge, so the nesting arm's no-crossing premise is still assumed there
+title: check 9's meeting arms (a ring crossing or touching its outer loop at a point) are silent on a non-planar face and on a Spiric, NURBS or periodic edge, so the nesting arm's no-crossing premise is still assumed there
 status: open
 opened: 2026-09-24
-priority: P3
+priority: P1
 cost: H
 ---
 
 
-The residue ATREST-11 left, filed at the moment it was disclosed.
+The residue ATREST-11 left, filed at the moment it was disclosed. P1,
+since `docs/DESIGN.md` marks it *Not yet* (`[topology.tiers]`, "Its
+cycles do not meet") and nothing has measured its effect. The kinds left
+on a plane have a P0 of their own:
+`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
 
-Check 9's contact half (`validate::ring_outer_contact`) gained two
-arms that see a ring crossing or touching its outer loop at a point no
-vertex carries: arm 4 (`validate::circle_pair`, both loops whole
-circles) and arm 5 (`validate::segments_meet`, every other pair of
+Check 9's contact half (`validate::ring_outer_contact`) has an
+arm that sees a ring crossing or touching its outer loop at a point no
+vertex carries: arm 4 (`validate::segments_meet`, every pair of
 `Line` and `Circle` edges, trims tested by the line span and by
-`contain::point_on_arc`). Both run in the plane of the outer
+the arc's window). It runs in the plane of the outer
 loop's face (`validate::ring_outer_meeting`). Silent, and named at
 check 9's banner and in `validate_geometric`'s not-yet-checked list:
 
 - **A face on a non-planar surface** — a ring drilled through a
   cylinder or sphere wall. There is no plane to intersect in; the
   meeting question is a curve-on-surface one (the two loops' chart
-  images, or the SSI rungs), and arms 1–3 still run there.
+  images, or the SSI rungs), and arms 1–3 still run there. On a spline
+  chart the region arm reads it (`spline_trim::loops::loops_bound_a_region`), but
+  where a loop winds the chart.
 - **An `Ellipse`, `Spiric` or NURBS edge** on a planar face — a tilted
   section's elliptical cap, a spline profile. `meet_segment` returns
   `None` for them and the pair is skipped, the same kinds `locus_gap`
@@ -67,7 +72,7 @@ it there too. (TANG implementer)
 
 ## A second reading of two spans' meetings (stage (c) of the curve-pair reader)
 
-`validate.rs` `segments_meet` (check 9's arm 5) and `lines_meet` decide where two edges meet with their own closed forms. `geom_brep::curve_pair::meet` reads the same question through one `(CurveKind, CurveKind)` table (C5), and `carrier_cross` and the census read it there since `the-curve-pair-reader` (closed, PRs 5154, 5162 and 5227) stage (c). The arms this row finds silent are pairs `meet` reads: an ellipse by its closed forms, and a spiric or spline by its walk. Making check 9 a caller of `meet` would close both. Found by the review of PR 5154.
+`validate.rs` `segments_meet` (check 9's arm 4) and `lines_meet` decide where two edges meet with their own closed forms. `geom_brep::curve_pair::meet` reads the same question through one `(CurveKind, CurveKind)` table (C5), and `carrier_cross` and the census read it there since `the-curve-pair-reader` (closed, PRs 5154, 5162 and 5227) stage (c). The arms this row finds silent are pairs `meet` reads: an ellipse by its closed forms, and a spiric or spline by its walk. Making check 9 a caller of `meet` would close both. Found by the review of PR 5154.
 
 ## Widened to torus walls (FLUX unit E, PR 5567, 2026-10-21)
 
@@ -90,7 +95,7 @@ Seen from SPLICE's sweep for doors that read a spline by its kind.
 `validate::meet_segment` reads a `Line` or a `Circle` and answers `None`
 for an `Ellipse`, `Spiric` or `Nurbs` edge (`_ => return None`), and
 `locus_gap` likewise; `ring_outer_contact_about`'s arms then `continue`
-past such a pair (arm 3, arm 5) or read it "not on the edge" (arm 2's
+past such a pair (arm 3, arm 4) or read it "not on the edge" (arm 2's
 `vertex_on_edge_interior`), and the walk ends `RingOuterVerdict::Disjoint`.
 That verdict is read as a real one beyond check 9: `shell.rs`'s rim-glue
 precondition takes `Disjoint => {}` as passed (its two calls), and the
@@ -115,7 +120,16 @@ loop through `geom_brep::curve_pair::meet`, whose closed forms cover
 every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
 spiric and spline pairs). The same reader would read a ring's edge
 against its outer loop's on an `Ellipse` carrier, the half of this row
-arms 2, 3 and 5 skip, without a new closed form here.
+arms 2, 3 and 4 skip, without a new closed form here.
+
+## A closed solid passes with the planar half (2026-12-23)
+
+SECTARMS found a solid that finishes with a ring crossing its outer loop
+on an ellipse side of a planar face, so that half is a P0 and is theirs:
+`a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3`.
+It is PR 10215, on main by itself.
+This row keeps the faces off a plane, and is re-banded when that PR says
+which carriers it reads. (RESTFRONT orchestrator)
 
 ## Note from BOXFINISH (2026-12-23)
 
@@ -125,3 +139,39 @@ loop's lift places every other, a loop whose own reading does not settle
 is recorded as not the outline, since two loops that do not cross cannot
 hold each other. The outline chosen does not rest on the premise; only
 that recorded no does.
+
+## 2026-12-23 (from SECTARMS): ellipses are read on a plane
+
+Closed solids passed on this gap: a wall re-charted
+(`set_face_surfaces_describing`) so that the hole's rim, an ellipse on a
+tilted cap or a spline on a flat one, runs out through the outer loop
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+
+Check 9 now reads every pair of edges of two loops on a planar face with
+an `Ellipse` in it through `geom_brep::curve_pair::meet`
+(`validate::spans_meet`, arm 5), and `shell.rs`'s two calls and the
+split's `outlines_disjoint` read the same answer. What is left:
+
+- a face on a non-planar surface, this row's;
+- `Spiric`, NURBS and periodic edges on a planar face. They join when
+  `validate::reads_carrier` names them, which is
+  `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
+
+## Note from SHELL (2026-12-24): a verb made this shape on a cylinder
+
+`shell/marched-moved-edge`'s review found the first body a verb produced on
+purpose with it. A rod of radius 10 mm less a through hole of radius 6 mm, the
+rod's seam at 40° from the hole's axis, shelled by 1 mm: the cavity's seam ran
+straight across the cavity's hole, two edges of one cylinder wall crossing with no
+vertex. `validate_geometric` answered `Ok`, its measured volume was the two
+operands' own difference, and `mesh::tessellate` refused `Triangulation { face }`.
+
+The offset door now refuses it (`replace_face::moved_edges_apart`), so no verb is
+known to make it again. The reading that door asks,
+`census::meet_off_joints`, takes two edges of one body whatever face they
+bound, and is what the non-planar half of this row could ask.
+
+The smallest body that shows the gap in the validator is that one, built without
+the door's reading. On a wall it needs no marched edge: a square hole's four
+lines and arcs on a round wall, and a seam moved across them, are two closed
+forms.

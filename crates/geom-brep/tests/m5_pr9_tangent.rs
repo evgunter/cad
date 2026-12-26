@@ -57,7 +57,7 @@ fn ruling_spec(k1: SurfaceKey, k2: SurfaceKey) -> EdgeCurveSpec<f64> {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -130,17 +130,17 @@ fn the_tangent_predicates_reach_the_k_funnel() {
     .unwrap();
     let v = bracket.finish().verdicts;
     for name in [
-        geom_brep::CertifyRead::TangentOnSurface1.key(),
-        geom_brep::CertifyRead::TangentOnSurface2.key(),
-        geom_brep::WedgeRead::SecondOrder.key(),
-        geom_brep::CertifyRead::TangentNormalParallel.key(),
+        geom_brep::CertifyRead::TangentOnSurface1.erased(),
+        geom_brep::CertifyRead::TangentOnSurface2.erased(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
+        geom_brep::CertifyRead::TangentNormalParallel.erased(),
         // The witness between samples is the within-band reader (C2's
         // limb 2 is its last stage), which logs its answer by its name.
-        geom_brep::WithinBandRead::Within.key(),
-        geom_brep::WedgeRead::TubeMargin.key(),
-        geom_brep::CertifyRead::TangentGap.key(),
-        geom_brep::CertifyRead::TangentGapOrientation.key(),
-        geom_brep::CertifyRead::TangentGapHullSup.key(),
+        geom_brep::WithinBandRead::Within.erased(),
+        geom_brep::WedgeRead::TubeMargin.erased(),
+        geom_brep::CertifyRead::TangentGap.erased(),
+        geom_brep::CertifyRead::TangentGapOrientation.erased(),
+        geom_brep::CertifyRead::TangentGapHullSup.erased(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
@@ -183,7 +183,7 @@ fn a_g2_flat_pair_refuses_second_order_definitely() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -255,7 +255,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -276,7 +276,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
     assert_eq!(
         cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.key())
+        Some(geom_brep::WedgeRead::SecondOrder.erased())
     );
 }
 
@@ -298,7 +298,7 @@ fn a_skewed_carrier_fails_normal_parallelism() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -340,7 +340,7 @@ fn an_off_surface_carrier_fails_the_residual_schedule_at_band_scale() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -388,7 +388,7 @@ fn the_certificate_reads_the_pairs_gap_beside_the_carriers_residuals() {
                 pair: SurfacePair::new(k1, k2),
                 witness: carrier.eval(0.5),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -470,7 +470,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.75),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.5,
     };
@@ -502,7 +502,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(
@@ -527,7 +527,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.75),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.5,
     };
@@ -559,7 +559,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         },
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
@@ -581,7 +581,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(1.0),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.5,
         param_end: 1.5,
     };
@@ -687,7 +687,7 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         },
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
@@ -783,7 +783,7 @@ fn certify_line_at(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -889,7 +889,7 @@ fn certify_line_at_interval(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(lift(0.5)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -928,7 +928,7 @@ fn sliver_radius() -> f64 {
 }
 
 /// The predicate names a frame recorded as escalations.
-fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
     recorded
         .escalations
         .iter()
@@ -988,12 +988,12 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     );
     assert_eq!(
         escalated(&recorded),
-        Vec::<&str>::new(),
+        Vec::<geom_core::Predicate>::new(),
         "a refusal renamed to TangentParallel left an escalation on the log"
     );
     assert!(
         recorded.verdicts.iter().any(|v| v.predicate
-            == geom_brep::CertifyRead::TangentNormalParallel.key()
+            == geom_brep::CertifyRead::TangentNormalParallel.erased()
             && v.sign == geom_core::Sign::Positive),
         "the naming reading's definite verdict left the verdict channel: {:?}",
         recorded.verdicts
@@ -1026,15 +1026,14 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
     );
     assert_eq!(
         escalated(&recorded),
-        Vec::<&str>::new(),
+        Vec::<geom_core::Predicate>::new(),
         "the naming reading's in-band escalation reached the log"
     );
     assert!(
-        recorded
-            .verdicts
-            .iter()
-            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.key()
-                && v.sign == geom_core::Sign::Zero),
+        recorded.verdicts.iter().any(
+            |v| v.predicate == geom_brep::WedgeRead::SecondOrder.erased()
+                && v.sign == geom_core::Sign::Zero
+        ),
         "the definite second-order verdict left the verdict channel: {:?}",
         recorded.verdicts
     );

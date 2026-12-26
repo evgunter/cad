@@ -191,9 +191,9 @@ fn exact_off(case: &Shallow, (a, b): (f64, f64)) -> f64 {
 }
 
 /// The steep claim's allowance: the pose's rounding lever `L ÷ s` in
-/// units of the admission floor's own chain constant (`SHORT_CHAIN_ULPS`
-/// units of `UNIT_ROUNDOFF`, as `ADMISSION_FLOOR` is built). A test
-/// oracle, not the run's ε (listed in `scripts/gates/bare-rounding-sites.tsv`).
+/// a short chain's units (`SHORT_CHAIN_ULPS` units of `UNIT_ROUNDOFF`,
+/// half the posed reading's rounding budget). A test
+/// oracle, not the run's ε.
 fn steep_allowance(lever: f64) -> f64 {
     geom_core::running::SHORT_CHAIN_ULPS * geom_core::running::UNIT_ROUNDOFF * lever
 }
@@ -464,7 +464,7 @@ fn the_speed_bound_is_never_below_a_sampled_speed() {
 /// of semi-axes 800 m and 400 m about the origin, its own points read at
 /// five parameters. Its lever (up to 1600 m) passes the session box, so
 /// a caller holding only a band poses it shallow; read through the run's
-/// `R` ([`geom_core::Tol::rounding_reach`], about 5e6 m at the witness
+/// `R` ([`geom_core::Tol::rounding_reach`], about 2.5e6 m at the witness
 /// tolerance) it is steep, and its reach is the adjacent floats', well
 /// inside the 1e-12 zero.
 #[test]
@@ -477,13 +477,14 @@ fn a_point_of_an_in_box_ellipse_is_admitted_at_a_picometre_band() {
         geom_core::Vec3::unit_x(),
     )
     .unwrap();
-    let reach = geom_core::Tol::witness().rounding_reach();
+    let reach = geom_core::Tol::witness().rounding_reach().get();
     for zero in [1e-9, 1e-12] {
         let band = Band::new(zero, 10.0 * zero).unwrap();
         for t in [0.3, 1.2, 2.9, 5.0, 6.1] {
             let q = ellipse.eval_at(t);
             match ellipse.settle_foot(q, t + 1e-3, None, band, reach) {
-                geom::one_foot::Settled::Admitted { t: at, along } => {
+                Ok(geom::one_foot::Settled::Admitted { t: at, along }) => {
+                    let along = geom_core::test_support::metres_of(along);
                     let gap = (ellipse.eval_at(at) - q).norm();
                     assert!(
                         gap + along < zero,

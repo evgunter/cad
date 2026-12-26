@@ -29,6 +29,9 @@
 //! door names no method: [`read`] asks each method behind it in turn and
 //! intersects what each returns.
 //!
+//! A bound over a stretch is read on its interval and by the first method
+//! alone ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
+//!
 //! # Where it is open
 //!
 //! Only for a node whose expression reaches a parameter of
@@ -69,21 +72,25 @@
 //!   enclosure of the node's real and the door meets it as any value
 //!   (`review_probe`'s `a_met_reading_is_read_on_its_first_readings_expression`);
 //!   [`crate::Decide::free_identity`]'s margin, whose number is a
-//!   measured bound, carries a [`SymOp::Free`] variable, which has no
-//!   enclosure, so the door declines on it; a hull's number is the hull
+//!   measured bound and its node another real, is never handed to the
+//!   door, as its caller reads off the value; a hull's number is the hull
 //!   of its operands' enclosures and the door reads that and nothing
 //!   more; a lifted number (`Sym::tangentless`) is its lift's reading of
 //!   the same real, an enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
-//!   declines on it. A place ([`SymOp::Place`]) is a number the build
+//!   declines on it. A place ([`Numbered::Place`](super::Numbered::Place)) is a number the build
 //!   chose and computed with at every member, so both methods read it
 //!   at that number, taken from its node; what the door then certifies
 //!   is the margin at that place. That stands for each member's own
 //!   build only where the margin's sign does not depend on which place
 //!   was chosen (a quantity of the set the place represents, as a turn
 //!   about an axis is the same from any point of it): the condition a
-//!   place step's callers answer for (DL5.2's place row).
+//!   place step's callers answer for (DL5.2's place row). A margin's
+//!   bound ([`Numbered::Bound`](super::Numbered::Bound)) is one number for the box too, which the
+//!   interval beside it already takes at that number, so both methods
+//!   read it there; that it holds at every member is its caller's debt
+//!   ([`crate::Allowance`]).
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -95,7 +102,7 @@
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
@@ -232,6 +239,24 @@ enum Domain {
     Checked,
 }
 
+/// **What a value brings to the door's reads**: its enclosure where it is
+/// valid, and the rule its expression is then read under; an invalid one
+/// encloses nothing, and its expression answers alone, where every
+/// operation is shown inside its domain ([`Domain`]).
+fn asked_of(value: Interval) -> (Option<Interval>, Domain) {
+    if value.is_certified() {
+        (Some(value), Domain::Held)
+    } else {
+        (None, Domain::Checked)
+    }
+}
+
+/// A method's enclosure `e` met with what is held already ([`meet`]): `e`
+/// itself where nothing is ([`asked_of`]), `None` where the two miss.
+fn met(at: Option<Interval>, e: Interval) -> Option<Interval> {
+    at.map_or(Some(e), |v| meet(v, e))
+}
+
 /// **The read door**: the sign of the margin `node`, whose value reads
 /// `value` over the box and no definite sign, read on the intersection
 /// of `value` (where it is valid) and each method's enclosure.
@@ -243,12 +268,41 @@ enum Domain {
 pub(super) fn read(
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        read_in(sess, node, value, band)
+        read_in(sess, node, value, against)
+    })
+}
+
+/// **The door's first method alone** ([`first_order`]), which is all a
+/// bound over a stretch is read by past its number
+/// ([`Asks::HullBound`](super::Asks::HullBound)): the sign of `node` on the
+/// meet of `value` and its first-order enclosure, settled or not. `None`
+/// where the door is shut or declines, and the value's answer stands.
+pub(super) fn read_first_order(
+    node: SymId,
+    value: Interval,
+    against: Against,
+) -> Option<Result<Decided, Indeterminate>> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        if !opens(sess, node) {
+            return None;
+        }
+        sess.reads.counts.asks += 1;
+        let View::Met { x, e } = first_view(sess, node, value) else {
+            sess.reads.counts.declined += 1;
+            return None;
+        };
+        if let Some(decided) = settled(sess, x, e, against) {
+            sess.reads.counts.decided += 1;
+            return Some(Ok(decided));
+        }
+        unsettled(sess, x, against)
     })
 }
 
@@ -305,19 +359,17 @@ enum View {
 /// **The door's one view of a moving value**: `value` (where it is
 /// valid) met with the first-order enclosure of its expression over the
 /// leaf's brackets. The ends ([`ends`]) and the first read of a sign
-/// ([`read_in`]) are both this, over one enclosure of the node: that is
+/// ([`read_in`], [`read_first_order`]) are both this, over one enclosure of the node: that is
 /// remembered per node for the leaf and is a function of the node and
 /// the brackets alone, so the answer does not depend on what was read
 /// before. The meet is taken per ask, since one node can stand under
 /// more than one number ([`Sym::meeting`](super::Sym)).
 fn first_view(sess: &mut Session, node: SymId, value: Interval) -> View {
-    let held = value.is_certified();
-    let domain = if held { Domain::Held } else { Domain::Checked };
+    let (at, domain) = asked_of(value);
     let Some(e) = first_order(sess, node, domain) else {
         return View::Unread;
     };
-    let x = if held { meet(value, e) } else { Some(e) };
-    x.map_or(View::Missed, |x| View::Met { x, e })
+    met(at, e).map_or(View::Missed, |x| View::Met { x, e })
 }
 
 /// **Whether the door is open for `node`**: the one place its condition
@@ -371,18 +423,18 @@ fn read_in(
     sess: &mut Session,
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     if !opens(sess, node) {
         return None;
     }
     sess.reads.counts.asks += 1;
-    let held = value.is_certified();
-    let mut at = held.then_some(value);
+    let (mut at, domain) = asked_of(value);
+    let held = domain == Domain::Held;
     // 1. The first-order enclosure: the value's ends ([`ends`]).
     match first_view(sess, node, value) {
         View::Met { x, e } => {
-            if let Some(decided) = settled(sess, x, e, band) {
+            if let Some(decided) = settled(sess, x, e, against) {
                 sess.reads.counts.decided += 1;
                 return Some(Ok(decided));
             }
@@ -398,11 +450,11 @@ fn read_in(
     // is an exact rewrite where the expression is defined, so it says
     // nothing about an invalid value's domain).
     if held && let Some(e) = form_enclosure(sess, node) {
-        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+        let Some(x) = met(at, e) else {
             sess.reads.counts.declined += 1;
             return None;
         };
-        if let Some(decided) = settled(sess, x, e, band) {
+        if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
             sess.reads.counts.by_form += 1;
             return Some(Ok(decided));
@@ -410,21 +462,31 @@ fn read_in(
         at = Some(x);
     }
     // Neither method narrowed an invalid value: no read.
-    if !held && at.is_none() {
+    let Some(x) = at else {
         sess.reads.counts.declined += 1;
         return None;
-    }
+    };
+    unsettled(sess, x, against)
+}
+
+/// **The door's answer where no method settled `x`**, the intersection it
+/// read: `x`'s own escalation.
+fn unsettled(
+    sess: &mut Session,
+    x: Interval,
+    against: Against,
+) -> Option<Result<Decided, Indeterminate>> {
     // read-door: door — the intersection's own reading, unsettled
-    match at.map(|x| x.sign_within(band)) {
+    match x.sign_within(against) {
         // Only a zero `settled` refused reads as settled here: the door
         // declines it, and the value's answer stands.
-        Some(Ok(_)) => {
+        Ok(_) => {
             sess.reads.counts.declined += 1;
             None
         }
-        unsettled => {
+        escalation => {
             sess.reads.counts.unsettled += 1;
-            unsettled
+            Some(escalation)
         }
     }
 }
@@ -437,12 +499,14 @@ fn read_in(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it.
-fn settled(sess: &Session, x: Interval, e: Interval, band: Band) -> Option<Decided> {
+/// alone reads it. That covers the `Zero` of a reading that asks for no
+/// sign ([`Against`]): the value did not answer it, so an end that does is
+/// a method's.
+fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
     // read-door: door — the intersection with a method's enclosure
-    let decided = x.sign_within(band).ok()?;
+    let decided = x.sign_within(against).ok()?;
     // read-door: door — a zero across a moved bracket, on the method alone
-    let alone = || matches!(e.sign_within(band), Ok(d) if d.sign == Sign::Zero);
+    let alone = || matches!(e.sign_within(against), Ok(d) if d.sign == Sign::Zero);
     (decided.sign != Sign::Zero || !sess.reads.moved || alone()).then_some(decided)
 }
 
@@ -825,16 +889,15 @@ fn node(
         }
         // A literal is its number; a place is one number at every member
         // of the box whose build chose it, so its point is its enclosure
-        // there.
-        SymOp::Lit | SymOp::Place => fresh(iv(n.held_number()?), np),
+        // there; a margin's bound is one number for the box.
+        SymOp::Lit | SymOp::Numbered(_) => fresh(iv(n.held_number()?), np),
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
         // An opaque value has no expression: a proposal a check admitted
         // (within the band of its point, not enclosed by it), a value
         // found by iteration, a bracket another engine handed back. Its
         // number is no enclosure of its real at every member, so the
         // read declines. The free variable of a limb identity is no value
-        // over the box either, and the margin that holds it reads a
-        // measured bound, not its expression.
+        // over the box either.
         SymOp::Opaque | SymOp::Free => None,
         SymOp::Add | SymOp::Sub => {
             let (a, b) = (kid(0)?, kid(1)?);
@@ -1030,13 +1093,22 @@ mod review_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
+    use super::super::{
+        ParamSymbol, Sym, SymBudget, SymCounts, SymRules, session_counts, with_session_rules,
+    };
     use super::*;
-    use crate::predicate::Sign;
+    use crate::predicate::{Band, Sign};
     use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
 
     type S = Sym<Interval>;
+
+    crate::decisions! {
+        /// What this module's rows pick.
+        enum PickAsked {
+            PickRow,
+        }
+    }
 
     fn budget() -> SymBudget {
         SymBudget {
@@ -1182,9 +1254,8 @@ mod tests {
         assert!(e.margin.is_invalid(), "the value's answer stands: {e:?}");
     }
 
-    /// **A value that is not its expression's declines**: a
-    /// `free_identity` margin's number is a measured bound, and the free
-    /// variable it holds has no enclosure. `(f + x) − x + 1.5`, `f` free at
+    /// **A free variable has no enclosure**, so a value over one
+    /// declines. `(f + x) − x + 1.5`, `f` free at
     /// `[-1, 1]` and `x` over `[0, 1]`: the value straddles (`[-0.5, 3.5]`)
     /// and the door, which reads no enclosure for `f`, leaves it so. Red
     /// where the door reads the free variable's number as an enclosure
@@ -1438,6 +1509,81 @@ mod tests {
         assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
     }
 
+    /// **A pick of a margin that is zero at every member asks the identity
+    /// test nothing, and is a tie.** `x·y − y·x` over a box is undecided on
+    /// its number, and at a point it reads `Zero`; a decision proves both,
+    /// and a pick neither. Red where a pick is asked as a decision is.
+    #[test]
+    fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        fn row<T: crate::Decide>(
+            x: Sym<T>,
+            y: Sym<T>,
+        ) -> (Result<Sign, Indeterminate>, Pick, [u64; 2]) {
+            let m = x * y - y * x;
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            let picked = session_counts().expect("a session").symbolic;
+            let decided = m.sign_within(band()).map(|d| d.sign);
+            let asked = session_counts().expect("a session").symbolic;
+            (decided, pick, [picked, asked])
+        }
+        let (over_a_box, _) = shipped(|| row(param("x", 1.0, 2.0), param("y", 3.0, 5.0)));
+        let at = |name, v| Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id(name)), v);
+        let (at_a_point, _) = shipped(|| row(at("x", 1.5), at("y", 4.0)));
+        for (lane, read) in [("box", over_a_box), ("point", at_a_point)] {
+            assert_eq!(read, (Ok(Sign::Zero), Pick::Tie, [0, 1]), "{lane}");
+        }
+    }
+
+    /// **A pick's zero is no entry of a deferring session's list**, where a
+    /// decision's is one. Red where a pick's margin is listed.
+    #[test]
+    fn a_pick_leaves_a_deferring_session_nothing_to_discharge() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let listed = || {
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let list = s.as_ref().and_then(|s| s.deferred.as_ref());
+                list.expect("a deferring session").len()
+            })
+        };
+        let (out, _) = super::super::deferred::with_deferred_session(
+            budget(),
+            SymRules::shipped(),
+            super::super::SymRetry::none(),
+            || {
+                let x = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.5);
+                let m = x - x;
+                let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+                let after_the_pick = listed();
+                let decided = m.sign_within(band()).map(|d| d.sign);
+                (pick, after_the_pick, decided, listed())
+            },
+        );
+        assert_eq!(out, (Pick::Tie, 0, Ok(Sign::Zero), 1));
+    }
+
+    /// **A pick is read by its normal form where nothing cheaper decides
+    /// it**, as a decision is: the margin of
+    /// [`a_margin_the_first_order_read_leaves_unsettled_is_read_on_its_normal_form`]
+    /// picks the positive side. Red where a pick is read as a bound over a
+    /// stretch is.
+    #[test]
+    fn a_pick_reads_its_normal_form() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let ((pick, counts), _) = shipped(|| {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
+            let m = x * y - x * y + x - lit(0.5);
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            (pick, read_counts().expect("a session"))
+        });
+        assert_eq!(pick, Pick::Positive);
+        assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
+
     /// **A zero across a moved bracket is the new enclosure's alone**:
     /// with `t` a thousandth of `ε`, `x` made over `[-t, 1]` holds the
     /// value `[-t, 1]`; moved to `[-1, t]`, its expression reads `[-1, t]`,
@@ -1494,6 +1640,74 @@ mod tests {
         }
     }
 
+    /// **An invalid value has its expression's bracket where every member
+    /// is inside every operation's domain, and none elsewhere**: over `x`
+    /// in `[1, 3]`, `x − x/2` holds the value `[−½, 5/2]`, so
+    /// `1/(x − x/2)` and `√(x − x/2)` read no valid value, while every
+    /// member has its number, `2/x` and `√(x/2)`. Over `[−1, 1]`, `√x` is
+    /// undefined at half its members and `x/x` at zero. Red where an
+    /// invalid value declines; where its expression is read as a valid
+    /// value's ([`Domain::Held`], `√x`); where its normal form answers for
+    /// it (`x/x`); and, across a moved bracket, without the moved guard.
+    #[test]
+    fn an_invalid_values_bracket_is_its_expressions_where_that_is_defined() {
+        use crate::real::Bounds as _;
+        type Expr = fn(S) -> S;
+        type Row = (&'static str, Expr, fn(f64) -> f64);
+        let rows: [Row; 2] = [
+            (
+                "1/(x − x/2)",
+                |x| lit(1.0) / (x - x * lit(0.5)),
+                |x| 2.0 / x,
+            ),
+            (
+                "√(x − x/2)",
+                |x| (x - x * lit(0.5)).sqrt(),
+                |x| (x / 2.0).sqrt(),
+            ),
+        ];
+        for (what, f, exact) in rows {
+            let ((valid, got), _) = shipped(|| {
+                let y = f(param("x", 1.0, 3.0));
+                (
+                    y.own_number().is_certified(),
+                    y.ends().map(crate::Ends::pair),
+                )
+            });
+            assert!(!valid, "{what}: the value is invalid");
+            let (lo, hi) = got.unwrap_or_else(|| panic!("{what}: defined at every member"));
+            for i in 0..=16 {
+                let at = exact(1.0 + f64::from(i) / 8.0);
+                assert!(
+                    lo - 1e-12 <= at && at <= hi + 1e-12,
+                    "{what}: ({lo}, {hi}) misses {at}"
+                );
+            }
+            let (moved, _) = shipped(|| {
+                let y = f(param("x", 1.0, 3.0));
+                let _moved = param("x", 2.0, 3.0);
+                y.ends().map(crate::Ends::pair)
+            });
+            assert_eq!(moved, None, "{what}: across a moved bracket");
+        }
+        // Undefined at some member: `√x`'s range inside its domain is
+        // `[0, 1]`, and `x/x`'s normal form is 1, a bracket each that some
+        // member does not have.
+        let undefined: [(&str, Expr); 2] = [("√x", |x| x.sqrt()), ("x/x", |x| x / x)];
+        for (what, f) in undefined {
+            let ((form, got), _) = shipped(|| {
+                let y = f(param("x", -1.0, 1.0));
+                let form = SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    form_enclosure(slot.as_mut().expect("a session"), y.node())
+                });
+                (form, y.ends().map(crate::Ends::pair))
+            });
+            assert!(what != "x/x" || form.is_some(), "{what}: the form encloses");
+            assert_eq!(got, None, "{what}: some member has none");
+        }
+    }
+
     /// **A first bracket over a parameter minted bare is a move**: `x`
     /// minted by `Sym::param` with the value `[-t, 1]` (`t` a thousandth
     /// of `ε`) and no bracket encloses its real at that value; bracketed
@@ -1536,11 +1750,11 @@ mod tests {
             }
             let wide = Interval::from_bounds(-1e300, 1e300);
             for m in &margins {
-                let _ = read(m.node(), wide, band());
+                let _ = read(m.node(), wide, band().into());
             }
             let once = read_counts().expect("a session");
             for m in &margins {
-                let _ = read(m.node(), wide, band());
+                let _ = read(m.node(), wide, band().into());
             }
             (once, read_counts().expect("a session"))
         });

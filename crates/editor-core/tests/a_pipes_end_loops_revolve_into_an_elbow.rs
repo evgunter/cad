@@ -6,10 +6,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, LoopProgram, Node, OnFace,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, evaluate,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
 };
 use geom_core::Tol;
 
@@ -54,6 +55,7 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
         Node::Extrude {
             profile: ring.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -80,8 +82,12 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
             doc,
             Node::Revolve {
                 profile: drawn.profile.into(),
-                axis_through: [len(x), len(0.0)],
-                axis_heading: ang(heading),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::X,
+                    [len(x), len(0.0)],
+                    ang(heading),
+                )
+                .into(),
                 angle: ang(q),
             },
         );

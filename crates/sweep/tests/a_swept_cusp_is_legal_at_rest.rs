@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{Body, ContactMark, EdgeKey};
@@ -32,10 +32,15 @@ fn lune() -> ProfileLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -51,7 +56,12 @@ fn sphere_cone_crescent() -> ProfileLoop<f64> {
     Open.at(Point2::new(1.0, 0.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(h, h), tol)
+        .arc_to(
+            End {
+                p: Point2::new(h, h),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
         .line(1.0, tol)
@@ -76,7 +86,7 @@ fn sphere_cone_on_axis() -> ProfileLoop<f64> {
         .line(1.0, tol)
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -160,10 +170,7 @@ fn a_hole_cusp_extrudes_to_a_legal_slit() {
     let profile = validated(vec![plate, lune()]);
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -220,10 +227,16 @@ fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let built =
-        loft_body::<f64>(&[vec![lune()], vec![lune()]], &places, 1, tol).expect("the lune lofts");
+    let built = loft_body::<f64>(
+        &[vec![lune()], vec![lune()]],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the lune lofts");
     assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
-    let seam = built.seam_edges[0][2][0].unwrap();
+    let seam = built.seam_edges[0][2][0].own().unwrap().first();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
     assert_eq!(marks.get(seam), Some(&ContactMark::SmoothUnderdetermined));
     let band = geom_core::Band::linear(tol).expect("a band");
@@ -348,10 +361,10 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         ([vec![a.clone()], vec![b.clone()]], 0.0),
         ([vec![b.clone()], vec![a.clone()]], 1.0),
     ] {
-        let built = loft_body::<f64>(&sections, &places, 1, tol)
+        let built = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
             .expect("mixed sections loft (same arc, different far vertex)");
         assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
-        let seam = built.seam_edges[0][j][0].unwrap();
+        let seam = built.seam_edges[0][j][0].own().unwrap().first();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
         assert_eq!(marks.get(seam), Some(&ContactMark::Transverse));
         let band = geom_core::Band::linear(tol).expect("a band");
@@ -387,4 +400,44 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
             "the cusp section's cap corner is the tie: {tied:?}"
         );
     }
+}
+
+/// **A crease between two spline walls that closes to a cusp is embedded**:
+/// the loft of [`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`],
+/// closing at its first section and at its last. The arc's wall is the unit
+/// cylinder. The other's point a fraction `t` out from the seam at height
+/// `z` stands at `|p|² = 1 + 2t·c·z + t²·d²` off the axis, `c > 0` and `d`
+/// the ruling's length, so past the cylinder wherever `t > 0`. The first
+/// closing in the program's poses, the other as built. Without the quadric
+/// at the closing vertex the pair spends its budget beside it.
+#[test]
+fn a_crease_closing_to_a_cusp_between_two_lofted_walls_is_embedded() {
+    let tol = Tol::witness();
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let cusp = crescent_raw(Point2::new(2.0 * h, 0.0));
+    let corner = crescent_raw(Point2::new(1.5, 0.2));
+    let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    let loft = |from: &ProfileLoop<f64>, to: &ProfileLoop<f64>| {
+        loft_body::<f64>(
+            &[vec![from.clone()], vec![to.clone()]],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("mixed sections loft")
+        .body
+    };
+    crate::band_open_mixed_chain::embedded_in_every_pose(
+        "closing at the first section",
+        loft(&cusp, &corner),
+    );
+    let (what, report) =
+        crate::band_open_mixed_chain::door_in_every_pose(loft(&corner, &cusp)).swap_remove(0);
+    assert!(
+        matches!(report.verdict, topo::clearance::Embedding::Embedded),
+        "closing at the last section, {what}: {:?} {:?}",
+        report.verdict,
+        report.receipt
+    );
 }

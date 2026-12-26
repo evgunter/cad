@@ -55,10 +55,11 @@ use crate::fixture;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, VerdictVector, certifying_vector, drive};
 use editor_core::report::{MassBasis, MassBudget};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution,
     DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
+    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 
@@ -98,9 +99,9 @@ const ACCOUNTING_GOLDENS: &[(&str, &str, &str)] = &[
         "tests/golden/m10_6_accounting_1e-9.txt",
     ),
     (
-        "1e-12",
-        include_str!("golden/m10_6_accounting_1e-12.txt"),
-        "tests/golden/m10_6_accounting_1e-12.txt",
+        "least",
+        include_str!("golden/m10_6_accounting_least.txt"),
+        "tests/golden/m10_6_accounting_least.txt",
     ),
 ];
 
@@ -262,6 +263,7 @@ fn distributed_plate() -> ProfileDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hs = Formula::named(name("half_spacing"), Dimension::Length);
     let hole_a_p = r.insert(Node::Profile(ProfileProgram {
@@ -278,6 +280,7 @@ fn distributed_plate() -> ProfileDoc {
     let hole_a = r.insert(Node::Extrude {
         profile: hole_a_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hole_b_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -290,6 +293,7 @@ fn distributed_plate() -> ProfileDoc {
     let hole_b = r.insert(Node::Extrude {
         profile: hole_b_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     // Each hole joins the plate's space where it is drawn.
     let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
@@ -424,6 +428,7 @@ fn neck_with(distribution: Distribution) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     let placed = crate::m10_5_clearance_interval::slid_by(
         &mut r,
@@ -623,7 +628,7 @@ fn every_assertion_carrying_corpus_document_has_a_budget() {
 /// PR body rather than absorbed in passing.
 #[test]
 fn the_margin_thin_accounting_is_goldened_bit_exact() {
-    let eps = format!("{:e}", Tol::witness().eps());
+    let eps = test_utils::eps_row(Tol::witness().eps());
     let Some(&(_, golden, path)) = ACCOUNTING_GOLDENS.iter().find(|(row, _, _)| *row == eps) else {
         // **An unblessed ε FAILS** (M10-6's fix pass; R2's MINOR-11).
         //
@@ -886,13 +891,35 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// name each row was decided under, and no verdict moves with it. PR
 /// 9538 renamed geom-core's rows, so the neck's keys moved, its
 /// placement being checked rigid; `plain_distance` decides none of them.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both),
+/// when searches came to name the candidates that stand and to leave
+/// nothing of a clear one (`geom_core::k_stats::read_candidate`), a
+/// Boolean's with them: the key hashes the names, and a clear pair's rows
+/// left the vector.
+///
+/// All four keys hold the asks of each stored carrier's extent against
+/// the rounding reach (`geom_brep::SessionBoxRead::StoredReach`), 122
+/// rows on the neck and 24 on `plain_distance`, every one of them kept by
+/// the filter: the vectors less those rows alone key as they did before
+/// the ask was made.
+///
+/// All four keys moved, and neither the filter nor a verdict (`dropped=1`
+/// held), when a node's row came to hold the candidates its searches name
+/// (`VerdictRow::named`, PR 10267): the key hashes how many there are, and no
+/// node of either document names one. Without that count the keys are the ones
+/// they were.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when a
+/// profile's record came to hold each pair of segments' answer
+/// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
     let plain = plain_distance_doc();
     let mut text = String::new();
     for (label, d) in [("min_clearance_neck", &doc), ("plain_distance", &plain)] {
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             d,
             None,
             &CancelToken::new(),
@@ -954,6 +981,7 @@ fn plain_distance_doc() -> ProfileDoc {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let measured = r.measure(
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],

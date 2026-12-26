@@ -37,9 +37,8 @@
 //!   `Interval`). An arm the reading does not take is not read;
 //! - a value whose expression the graph does not hold declines the whole
 //!   reading: an opaque value, a hull (a function of enclosures, not of
-//!   the reals they stand for), a `SymOp::Free` variable (the
-//!   mark of [`crate::Decide::free_identity`], whose number is a measured
-//!   bound and not its expression's value), a node this session's table
+//!   the reals they stand for), a `SymOp::Free` variable (a
+//!   point left free, [`crate::Decide::free_identity`]), a node this session's table
 //!   does not hold, and a parameter with no finite bracket;
 //! - and a reading that lost its domain at the point (decoration below
 //!   `Def`: an empty or ill-formed enclosure among them) declines rather
@@ -219,7 +218,7 @@ pub(super) fn evaluate<T: Real>(
         // none (memoised) rather than returning from the walk.
         let v = (|| match n.op {
             SymOp::Param => param(n.payload),
-            SymOp::Place => n.held_number().and_then(place),
+            SymOp::Numbered(_) => n.held_number().and_then(place),
             SymOp::Select => kid(&n.kids[0]).and_then(|d| match *arms(Some(d)) {
                 [k] => number(n.op, 0, &[d, kid(&n.kids[k])?, kid(&n.kids[k])?]),
                 [a, b] => number(n.op, 0, &[d, kid(&n.kids[a])?, kid(&n.kids[b])?]),
@@ -265,7 +264,7 @@ pub struct Refuted {
     /// point of the box that the tier calls an identity is a kernel
     /// defect (an algebra, enclosure or registrant one), and each entry
     /// is `(predicate, node)`.
-    pub zeros: Vec<(&'static str, SymId)>,
+    pub zeros: Vec<(crate::decision::Predicate, SymId)>,
 }
 
 /// **The test instrument for the refuter** (DESIGN `[simple.checks]`: no
@@ -319,6 +318,15 @@ mod tests {
     use crate::predicate::{Band, Margin, Sign};
     use crate::spline::SpanLocate;
     use crate::tolerance::Tol;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum PointAsked {
+            PointTest,
+            ProbeId,
+            ProbeM1,
+        }
+    }
 
     type S = Sym<Interval>;
 
@@ -381,7 +389,7 @@ mod tests {
     fn asked(m: S) -> (Option<Sign>, usize) {
         let before = forms_built();
         let band = Band::linear(Tol::witness()).expect("a linear band");
-        let sign = crate::k_stats::decide("point_test", Margin::of(m), band).ok();
+        let sign = crate::k_stats::decide(PointAsked::PointTest, Margin::of(m), band).ok();
         (sign, forms_built() - before)
     }
 
@@ -528,10 +536,8 @@ mod tests {
         assert_eq!(forms, 0, "the hull excludes 0: refuted");
     }
 
-    /// **Values with no expression decline**: a `free_identity` margin,
-    /// read by the `SymOp::Free` it mints (its number is a measured bound,
-    /// not its expression's value; the variable is minted here as the
-    /// door's one minting site mints it), an
+    /// **Values with no expression decline**: a free variable
+    /// (minted here as `free_identity`'s one minting site mints it), an
     /// opaque value, a hull and a parameter with no bracket each read
     /// nothing, and the tier is asked as before. The row asserts the
     /// reading DECLINED (the memo holds no value for the margin), so it
@@ -541,7 +547,7 @@ mod tests {
     fn values_with_no_expression_decline() {
         type Row = (&'static str, fn() -> S);
         let rows: [Row; 4] = [
-            ("free identity", || {
+            ("free variable", || {
                 S::free(Interval::from_bounds(-1.0, 1.0)) + lit(0.5)
             }),
             ("opaque", || {
@@ -686,13 +692,15 @@ mod tests {
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 30] = [
+        let rows: [Row; 32] = [
             ("tau", r::tau, r::tau),
             ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
             ("difference_dot", r::difference_dot, r::difference_dot),
             ("harmonic_belly", r::harmonic_belly, r::harmonic_belly),
             ("quartic_disc", r::quartic_disc, r::quartic_disc),
             ("quartic_depth", r::quartic_depth, r::quartic_depth),
+            ("nearest_rotation", r::read_rotation, r::read_rotation),
+            ("nearest_unit", r::read_unit, r::read_unit),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),
@@ -975,7 +983,7 @@ mod tests {
             let m = x * x - Sym::<Dual<Interval>>::from_f64(0.01);
             let before = forms_built();
             let band = Band::linear(Tol::witness()).expect("a linear band");
-            let sign = crate::k_stats::decide("point_test", Margin::of(m), band).ok();
+            let sign = crate::k_stats::decide(PointAsked::PointTest, Margin::of(m), band).ok();
             (sign, forms_built() - before)
         });
         assert_eq!(forms, 0, "refuted at the dual's witness");
@@ -1010,9 +1018,9 @@ mod tests {
                 if climb_first {
                     let _ = discharge_in(m1.node(), Path::Decision);
                 } else {
-                    let _ = crate::k_stats::decide("probe_m1", Margin::of(m1), band());
+                    let _ = crate::k_stats::decide(PointAsked::ProbeM1, Margin::of(m1), band());
                 }
-                crate::k_stats::decide("probe_id", Margin::of(identity()), band())
+                crate::k_stats::decide(PointAsked::ProbeId, Margin::of(identity()), band())
             })
         };
         let (head, hc) = run(false);

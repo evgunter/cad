@@ -340,7 +340,7 @@ mod closed_form_and_walk {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         }
     }
 
@@ -1068,7 +1068,7 @@ mod sampled_and_fuzzed {
                             Err(Unread::Side {
                                 why: SideUnread::InBand(InBand::Loop, cause),
                                 ..
-                            }) if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
+                            }) if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                         );
                         let ok = if owed {
                             refused_owed

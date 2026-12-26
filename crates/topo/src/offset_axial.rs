@@ -60,8 +60,7 @@
 //! through the axis or beside it, at any stand-off. That roster is what
 //! "axial" means here: expressible in one axial frame. It is closed
 //! under the door's own output (an offset moves each kind within
-//! itself), so a body the door built passes its gate again — `shell`'s
-//! rim lift is exactly that. Passing the gate is not building: a second
+//! itself), so a body the door built passes its gate again. Passing the gate is not building: a second
 //! run meets the same corner and edge solves as the first, and an
 //! offset large enough to change the body's topology is not seen by
 //! them — [`meeting_lines_hold`] reads the one such change this door
@@ -111,8 +110,9 @@
 //!    seam's is;
 //! 2. **the azimuth** — carried from the old vertex when no plane
 //!    parallel to the axis meets this corner (the seam's own
-//!    conventional datum), solved as circle∩plane when exactly one
-//!    does, or read off the moved caps' meeting line when a
+//!    conventional datum) or when the one that does touches the wall
+//!    along an edge of it (a fillet's trimline), solved as circle∩plane
+//!    when exactly one cuts it, or read off the moved caps' meeting line when a
 //!    circle-profile corner stands on two.
 //!
 //! **The offsets themselves are [`geom_brep::offset_surface`]'s** — the
@@ -139,8 +139,8 @@
 //! certifies, and an arc whose tube cannot certify it refuses as
 //! [`ReplaceFaceError::TogetherConicArc`]. The kind is the
 //! section's, whatever the old carrier's was: a cavity's cap offset off
-//! the axis turns a meridian circle into a spiric, and the lift that
-//! puts it back turns the spiric into a circle. The old carrier
+//! the axis turns a meridian circle into a spiric, and a run that puts
+//! it back turns the spiric into a circle. The old carrier
 //! supplies only which of the two torus curves the rim is (its
 //! midpoint's side of the cap's trace of the axis) and the sense (its
 //! plane normal against the section's).
@@ -168,7 +168,7 @@
 //!
 //! **A door builds the operand, and `shell` reaches the refusal:** the
 //! two-root tie of [`ReplaceFaceError::TogetherAxialCorner`] ([`tie`];
-//! the opened tangent dome's lift, `shell_curved_mouth`); the
+//! the opened tangent dome, `shell_curved_mouth`); the
 //! meridian-pair arm's parallel-caps refusal (the half-turn lune) and
 //! its tangent-or-miss refusal (the narrow 20° lune, whose moved caps'
 //! meeting line stands `t/sin 10° ≈ 0.288` from the axis, past the
@@ -253,11 +253,11 @@
 //! stretch stands clear of the moved apex's height, and its corners are
 //! on its branch).
 //!
-//! **The lift's rows**, the door run on a cavity it built: the klein
-//! elbow opened at both caps and at one (`verbs_shell`), the lune
-//! opened at one cap and, past the lifts, at both (`torax_axial`) —
-//! the second of those moves a rim corner onto the axis, the pole arm
-//! answering the cap pair that meets there. The extruded-point
+//! **A chart that holds still beside ones that move**: `shell`'s opened
+//! face. The klein elbow opened at both caps and at one (`verbs_shell`),
+//! the lune opened at one cap and at both (`torax_axial`) — in the second
+//! the corner stays on the axis, the pole arm answering the cap pair that
+//! meets there. The extruded-point
 //! re-author's moved stations are door-built by the bored hex prism
 //! (`verbs_shell`).
 //!
@@ -308,25 +308,28 @@
 //! solve's two roots
 //! are separated by a LENGTH that is metered as one. A corner asked to
 //! move nothing is answered before any meter runs. This is also what
-//! refuses a TANGENT junction: a wall meeting a sphere with no angle
+//! refuses a TANGENT profile: a wall meeting a sphere with no angle
 //! between them has no transversal corner to solve, and the meter says
-//! so in the geometry's own terms rather than by a special case.
+//! so in the geometry's own terms rather than by a special case. A plane
+//! parallel to the axis that touches a wall is no such refusal: its corner
+//! keeps its azimuth (step 2 above), and no meter reads it.
 
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{EdgeCurveSpec, EdgeDescription, SurfacePair};
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{decide, decide_reported};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
+use geom_core::scalar_map::resting_on;
 use geom_core::{
-    Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, SpanLocate,
-    SupSpeed, Tol, Vec3,
+    Arc2, Band, Decide, Indeterminate, InfSpeed, Lever, Margin, MarginDiag, Point3, Real, Sign,
+    SpanLocate, SupSpeed, Tol, Vec3,
 };
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
@@ -383,6 +386,8 @@ geom_core::decisions! {
         Branch,
         /// The azimuth chosen is on its plane.
         AzimuthResidual,
+        /// A touching plane still holds the corner's old azimuth.
+        AzimuthCarried,
         /// Two caps meet at an angle.
         CapPair,
         /// That angle's two readings disagree.
@@ -662,13 +667,15 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(
+        source,
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+    ))
 }
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
 /// result is construction state a later step must join: the shell's
-/// cavity and lift offsets, which key their naming rows by the moved
-/// body's cells.
+/// cavity, whose naming rows are keyed by the moved body's cells.
 pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -829,6 +836,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let solve = |group: &[VertexKey]| {
         let mut at: Vec<&MovedChart<T>> = Vec::new();
         let mut arms: Vec<LeverBounds<T>> = Vec::new();
+        let mut touching: Vec<SurfacePair> = Vec::new();
         let mut here = None;
         // The group's corners in vertex-arena order, as `at_vertex` holds them.
         let mut rows: Vec<usize> = group
@@ -844,12 +852,13 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 }
             }
             arms.extend(corner_arms(body, *vertex)?);
+            touching.extend(tangent_pairs(body, *vertex));
             here.get_or_insert(*at_here);
         }
         let here = here.unwrap_or_else(|| {
             unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
         });
-        solve_corner(group[0], here, &at, &arms, &frame, band)
+        solve_corner(group[0], here, &at, (&arms, &touching), &frame, band)
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
     let mut work = crate::replace_face::group_by_point(body, asked.clone());
@@ -889,7 +898,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let asked_at: SecondaryMap<VertexKey, ()> = asked.iter().map(|&v| (v, ())).collect();
 
     // ---- Decide: every edge's carrier and description. ----
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     let mut conic_arcs: Vec<(EdgeKey, geom_brep::OpenConic)> = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
@@ -915,7 +924,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier().clone();
+        let old_carrier = curve.carrier_as_read();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -928,7 +937,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let carrier = if held {
             old_carrier.clone()
         } else {
-            mint_carrier(
+            geom_brep::StatedCurve::new(mint_carrier(
                 edge,
                 &old_carrier,
                 (t0_old, t1_old),
@@ -937,7 +946,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 cone_sections.get(&edge),
                 &frame,
                 band,
-            )?
+            )?)
         };
 
         // Both endpoints are READ onto the new carrier and metered. Two
@@ -947,13 +956,14 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // A hyperbola's arc was minted between the moved corners, so its
         // own domain's ends are the ends, each metered against its
         // moved corner.
-        let arc_ends = match (&carrier, cone_and_cap(ca, cb)) {
+        let arc_ends = match (carrier.curve(), cone_and_cap(ca, cb)) {
             (Curve3::Nurbs(net), Some(_)) if !held => Some(net.knot_values().domain()),
             _ => None,
         };
+        // Nothing moved under this end: its parameter stands.
+        let end_stands = |v: VertexKey| held && !asked_at.contains_key(v);
         let read = |t_old: T, v: VertexKey, q: Point3<T>, p: Point3<T>| {
-            if held && !asked_at.contains_key(v) {
-                // Nothing moved under this end: its parameter stands.
+            if end_stands(v) {
                 Ok(t_old)
             } else {
                 param_on(&carrier, t_old, q, p, edge, band)
@@ -993,71 +1003,76 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         }
 
-        specs.push((
-            edge,
-            EdgeCurveSpec {
-                // Every image this door does not restate on a held
-                // neighbour SLIDES within its own chart: the door
-                // re-solves both endpoints against every surface meeting
-                // them, so an edge shortens and moves along its chart,
-                // and a constant shift of the old image describes none of
-                // that (measured: it refuses `ChartResidual` on the cone
-                // frustum's anti-seam). A declaration is RE-AUTHORED in
-                // its own sketch plane ([`reauthor`]): the offset moves
-                // the profile within the meridian plane and leaves the
-                // placement alone, which covers a translated chart and a
-                // reshaped one alike.
-                description: crate::offset_restate::restate(
-                    description,
-                    authority,
-                    [
-                        (ca.old_key, chart_moves(ca.distance, band)?),
-                        (cb.old_key, chart_moves(cb.distance, band)?),
-                    ],
-                    true,
-                    (&carrier, t0, t1),
-                    |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
-                    |declared| {
-                        crate::offset_restate::re_ask_on_pair(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            declared,
-                            band,
-                        )
-                    },
-                    || {
-                        crate::offset_restate::re_ask_chart(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            band,
-                        )
-                    },
-                )?,
+        // Every image this door does not restate on a held
+        // neighbour SLIDES within its own chart: the door
+        // re-solves both endpoints against every surface meeting
+        // them, so an edge shortens and moves along its chart,
+        // and a constant shift of the old image describes none of
+        // that (measured: it refuses `ChartResidual` on the cone
+        // frustum's anti-seam). A declaration is RE-AUTHORED in
+        // its own sketch plane ([`reauthor`]): the offset moves
+        // the profile within the meridian plane and leaves the
+        // placement alone, which covers a translated chart and a
+        // reshaped one alike.
+        let description = crate::offset_restate::restate(
+            description,
+            authority,
+            [
+                (ca.old_key, chart_moves(ca.distance, band)?),
+                (cb.old_key, chart_moves(cb.distance, band)?),
+            ],
+            true,
+            (&carrier, t0, t1),
+            |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
+            |declared| {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    declared,
+                    band,
+                )
+            },
+            || {
+                crate::offset_restate::re_ask_chart(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    band,
+                )
+            },
+        )?;
+        // Both ends standing, the edge is where it was, on the
+        // parameters it had.
+        let listed = if end_stands(start) && end_stands(end) {
+            Redescription::KeepsCurve(description)
+        } else {
+            Redescription::TakesCurve(EdgeCurveSpec {
+                description,
                 carrier,
                 param_start: t0,
                 param_end: t1,
-            },
-        ));
+            })
+        };
+        specs.push((edge, listed));
     }
 
     // ---- Mutation, on a clone (every decision is done). ----
@@ -1076,8 +1091,8 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // **A chart asked to move nothing keeps its chart.** Re-minting
         // it would put a fresh key in the arena describing the same
         // surface — which is not a no-op to anything reading keys, and
-        // this door is called with a mixed set (the rim LIFT moves ONE
-        // chart of a body whose others must hold still).
+        // this door is called with a mixed set (`shell` holds a face it
+        // opens still while the others move).
         if !chart_moves(c.distance, band)? {
             continue;
         }
@@ -1234,7 +1249,7 @@ type Cap<'c, T> = (
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+    reason = "reader door, whole: a cutter's support, read once per cap and held for every pair that asks; the caller splices each run, superseded where no outcome rests on it"
 )]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1263,8 +1278,8 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             let pair = CapPair::of(old_a.0, old_b.0, frame);
             match crate::validate::decide_levered(
                 (
-                    OffsetAxialRead::MeetingLine.key(),
-                    OffsetAxialRead::MeetingLineStraddle.key(),
+                    OffsetAxialRead::MeetingLine,
+                    OffsetAxialRead::MeetingLineStraddle,
                 ),
                 pair.sine.abs(),
                 frame.region.reach_from(frame.axis.origin),
@@ -1272,7 +1287,11 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => continue,
-                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             let foot_old = pair.foot((old_a.1, old_b.1), frame);
             let foot_new = pair.foot((new_a.1, new_b.1), frame);
@@ -1428,8 +1447,7 @@ impl<T: Decide> Reach<T> {
 /// share one axis LINE, and every plane is normal to it or parallel to
 /// it, through it or beside it — "axial" is "expressible in one axial
 /// frame", not "a body of revolution". A box with a coaxial bore, a
-/// flatted shaft and a hollow the door itself built are all axial, so
-/// a lift reads the same verdict the cavity did.
+/// flatted shaft and a hollow the door itself built are all axial.
 ///
 /// `shell` reads this per SOLID to pick that solid's branch, so a solid
 /// outside it keeps exactly the posture it had.
@@ -1539,7 +1557,8 @@ fn supports_scope<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — each scope face's support along a third plane's outward normal, from its boundary's edge covers and its carrier's critical points not placed Out, is an upper bound the plane's offset must meet at Zero or Negative to prove it supports the scope: a looser bound proves fewer planes, so the meeting line is read and the door refuses typed, never cuts away a line it should read
     let read: Option<Vec<T>> = faces
         .into_iter()
-        .map(|face| crate::cover::face_support_along(body, face, n, band))
+        // From the world's origin, which `c` is stated from.
+        .map(|face| crate::cover::face_support_along(body, face, Point3::origin(), n, band))
         .collect();
     let Some(greatest) = read.and_then(|supports| supports.into_iter().reduce(T::max)) else {
         return false;
@@ -1671,9 +1690,8 @@ const AXIS_PARALLEL: (OffsetAxialRead, OffsetAxialRead) = (
 /// either way: an offset keeps a coaxial surface coaxial, a plane
 /// normal to the axis normal to it, and a plane parallel to the axis
 /// parallel to it — at whatever stand-off the offset leaves it. So the
-/// roster is closed under the door's own output, and a lift (the door
-/// run on a cavity it built) is classified by the same predicates as
-/// the cavity's operand.
+/// roster is closed under the door's own output, and a body the door
+/// built is classified by the same predicates as its operand.
 fn classify<T: Decide>(
     face: FaceKey,
     surface: &Surface<T>,
@@ -1696,7 +1714,9 @@ fn classify<T: Decide>(
      -> Result<bool, ReplaceFaceError<T>> {
         crate::validate::decide_levered(names, x, frame.region.reach_from(at), band)
             .map(|sign| sign == Sign::Zero)
-            .map_err(|source| ReplaceFaceError::Escalated { source })
+            .map_err(|source| ReplaceFaceError::Escalated {
+                source: source.erased(),
+            })
     };
     let on_axis = |p: Point3<T>| {
         centre_on_axis(frame, p, band).map_err(|source| ReplaceFaceError::Escalated { source })
@@ -1737,14 +1757,14 @@ fn classify<T: Decide>(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), apex, ALIGNMENT)? || !on_axis(apex)? {
                 return Err(not_axial("a cone that is not coaxial with the body"));
             }
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             Constraint::Generator {
                 h_apex: frame.station(apex),
                 sin_a,
@@ -1824,6 +1844,22 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
+/// The surface pairs an edge ending at `vertex` states as tangent along
+/// it ([`EdgeDescription::TangentIntersection`]).
+fn tangent_pairs<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Vec<SurfacePair> {
+    body.vertex_orbit_linked(vertex)
+        .into_iter()
+        .filter_map(|he| {
+            let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+            let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
+            match edge.certified()?.description() {
+                EdgeDescription::TangentIntersection { pair, .. } => Some(*pair),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
 /// The chart's rigid displacement when its offset IS a translation.
 ///
 /// A plane's is `n̂·d`. A cone's is the apex slide — the offset cone is
@@ -1870,7 +1906,7 @@ fn solve_corner<T: Decide>(
     vertex: VertexKey,
     here: Point3<T>,
     at: &[&MovedChart<T>],
-    arms: &[LeverBounds<T>],
+    (arms, touching): (&[LeverBounds<T>], &[SurfacePair]),
     frame: &Frame<T>,
     band: Band,
 ) -> Result<Point3<T>, ReplaceFaceError<T>> {
@@ -1889,7 +1925,8 @@ fn solve_corner<T: Decide>(
         // The planar solve claims a corner only on a definite
         // transversality and refuses where none is: each reach from below.
         let arms: Vec<Lever<T>> = arms.iter().map(|arm| arm.below()).collect();
-        return crate::offset_together::solve_planar_corner(vertex, here, &planes, &arms, band);
+        return crate::offset_together::solve_planar_corner(here, &planes, &arms, band)
+            .map_err(|miss| miss.at_an_offset(vertex, planes.len()));
     }
 
     let h_old = frame.station(here);
@@ -1897,9 +1934,15 @@ fn solve_corner<T: Decide>(
     let (e_old, rho_old) = radial_old.direction_and_length();
     let mut profiles: Vec<Profile<T>> = Vec::new();
     let mut meridians: Vec<(Vec3<T>, T)> = Vec::new();
+    // Whether a plane parallel to the axis touches one of the walls here
+    // along an edge of the corner.
+    let mut touches = false;
     for c in at {
         match c.constraint {
-            Constraint::AxisParallel { m, c: k } => meridians.push((m, k)),
+            Constraint::AxisParallel { m, c: k } => {
+                meridians.push((m, k));
+                touches |= touching.iter().any(|pair| pair.contains(c.old_key));
+            }
             Constraint::Station(h) => profiles.push(Profile::Line {
                 n: (T::zero(), T::one()),
                 c: h,
@@ -1972,9 +2015,9 @@ fn solve_corner<T: Decide>(
     // LINE profile as for a circle, with the azimuth carried too. ----
     let mut carried: Option<(T, T)> = None;
     if profiles.len() < 2 {
-        let mut pole = match decide(OffsetAxialRead::Pole, Margin::of(rho_old), band) {
-            Ok(Sign::Zero) => true,
-            Ok(_) => false,
+        // The Zero that puts the corner on the axis, where one does.
+        let mut pole = match decide_reported(OffsetAxialRead::Pole, Margin::of(rho_old), band) {
+            Ok(on) => on.at_zero(),
             Err(source) => {
                 return Err(ReplaceFaceError::Escalated {
                     source: source.erased(),
@@ -1990,8 +2033,8 @@ fn solve_corner<T: Decide>(
         if let (Profile::Circle { .. }, &[cap0, cap1]) = (&only, &meridians[..]) {
             // The meridian-pair arm. `None` says the moved caps meet ON
             // the axis, so the corner is its pole — the one it already
-            // was, or the one a lift putting both caps back through the
-            // axis moves it onto — and the pole arm below answers it.
+            // was, or the one a move putting both caps back through the
+            // axis brings it to — and the pole arm below answers it.
             match cap_pair_corner(
                 vertex,
                 at.len(),
@@ -2002,11 +2045,11 @@ fn solve_corner<T: Decide>(
                 frame,
                 band,
             )? {
-                Some(point) => return Ok(point),
-                None => pole = true,
+                CapsMeet::Off(point) => return Ok(point),
+                CapsMeet::OnAxis(zero) => pole = Some(zero),
             }
         }
-        if !pole {
+        if pole.is_none() {
             // The carried arm: the corner's `(ρ, h)` is the OLD corner's
             // profile point under the one profile's OWN offset —
             // concentric with its circle, centre fixed and radius the
@@ -2095,7 +2138,11 @@ fn solve_corner<T: Decide>(
                     )? * r
                 }
             };
-            return Ok(frame.axis.at(h));
+            let at = frame.axis.at(h);
+            return Ok(match pole {
+                Some(on_axis) => resting_on(&at, on_axis),
+                None => at,
+            });
         }
     }
 
@@ -2184,6 +2231,33 @@ fn solve_corner<T: Decide>(
         // to a line's `t = 0` anchor.
         [] => Ok(frame.place(rho, h, e_old)),
         [(m, c)] => {
+            // The plane touches a wall here along the ruling the corner
+            // stands on, so the corner's azimuth is the plane normal's own,
+            // which no offset turns: it is carried, and the plane read
+            // there. A plane that has left that ruling (the wall moved by
+            // another distance) misses the corner's circle or cuts it twice,
+            // the same way off, and the solve below refuses either.
+            // The plane's two azimuths are never metered at a touch: they
+            // part as the root of its distance from tangency, whose rounding
+            // stands far past the band. Only a stated touch is carried: a
+            // plane that cuts the wall at a shallow angle may read on the old
+            // azimuth while its own ruling stands off it.
+            if touches {
+                let p = frame.place(rho, h, e_old);
+                match decide(
+                    OffsetAxialRead::AzimuthCarried,
+                    Margin::of(m.dot(vec_of(p)) - c),
+                    band,
+                ) {
+                    Ok(Sign::Zero) => return Ok(p),
+                    Ok(_) => {}
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
+                }
+            }
             let w = frame.axis.dir.get().cross(e_old);
             let a_co = rho * m.dot(e_old);
             let b_co = rho * m.dot(w);
@@ -2279,6 +2353,15 @@ fn solve_corner<T: Decide>(
     }
 }
 
+/// Where two moved meridian caps meet a wall ([`cap_pair_corner`]).
+#[derive(Debug)]
+enum CapsMeet<T: Real> {
+    /// Off the axis: the corner.
+    Off(Point3<T>),
+    /// On the axis, as this Zero read it.
+    OnAxis(MarginDiag),
+}
+
 /// **The rim corner a circle-profile wall shares with BOTH moved
 /// meridian caps** — the sphere lune's pole corner once its caps are
 /// offset.
@@ -2301,9 +2384,9 @@ fn solve_corner<T: Decide>(
 /// plane equations, so the projection is a solving convenience and not
 /// a trusted convention.
 ///
-/// Answers `None` when the moved caps meet on the axis (`ρ_L = 0`):
+/// Answers [`CapsMeet::OnAxis`] when they meet there (`ρ_L = 0`):
 /// the corner is then an axis pole — one it already stood on, or one a
-/// lift that puts both caps back through the axis moves it onto — and
+/// move that puts both caps back through the axis brings it to — and
 /// the pole arm answers it.
 #[allow(clippy::too_many_arguments)]
 fn cap_pair_corner<T: Decide>(
@@ -2315,7 +2398,7 @@ fn cap_pair_corner<T: Decide>(
     arms: &[LeverBounds<T>],
     frame: &Frame<T>,
     band: Band,
-) -> Result<Option<Point3<T>>, ReplaceFaceError<T>> {
+) -> Result<CapsMeet<T>, ReplaceFaceError<T>> {
     let refuse = |what: &'static str| ReplaceFaceError::TogetherAxialCorner {
         vertex,
         surfaces,
@@ -2334,10 +2417,7 @@ fn cap_pair_corner<T: Decide>(
     // at both bounds and a disagreement is in band and escalates.
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::CapPair.key(),
-                OffsetAxialRead::CapPairStraddle.key(),
-            ),
+            (OffsetAxialRead::CapPair, OffsetAxialRead::CapPairStraddle),
             sine.abs(),
             arm,
             band,
@@ -2349,19 +2429,25 @@ fn cap_pair_corner<T: Decide>(
                      resolve — their planes are parallel or nearly so",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     let (alpha, beta) = pair.foot((c0, c1), frame);
     let (e1, e2) = (pair.e1, pair.e2);
     let rho_line = Vec3::new(alpha, beta, T::zero()).norm();
-    match decide(OffsetAxialRead::CapLine, Margin::of(rho_line), band) {
-        // The caps still hold the axis: the pole arm's territory.
-        Ok(Sign::Zero) => return Ok(None),
-        Ok(Sign::Positive) => {}
-        Ok(Sign::Negative) => {
-            unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
-        }
+    match decide_reported(OffsetAxialRead::CapLine, Margin::of(rho_line), band) {
+        Ok(off) => match off.sign {
+            // The caps still hold the axis: the pole arm's territory.
+            Sign::Zero => return Ok(CapsMeet::OnAxis(off.margin)),
+            Sign::Positive => {}
+            Sign::Negative => {
+                unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
+            }
+        },
         Err(source) => {
             return Err(ReplaceFaceError::Escalated {
                 source: source.erased(),
@@ -2381,10 +2467,7 @@ fn cap_pair_corner<T: Decide>(
     let mut resolvable = true;
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::Corner.key(),
-                OffsetAxialRead::CornerStraddle.key(),
-            ),
+            (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
             det.abs(),
             arm,
             band,
@@ -2394,7 +2477,11 @@ fn cap_pair_corner<T: Decide>(
                 resolvable = false;
                 break;
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     let nearest_root = if resolvable {
@@ -2465,7 +2552,7 @@ fn cap_pair_corner<T: Decide>(
             }
         }
     }
-    Ok(Some(p))
+    Ok(CapsMeet::Off(p))
 }
 
 /// Two planes parallel to the axis, `m̂·x = c`, read in the axis's
@@ -2586,8 +2673,11 @@ fn tangent_foot<T: Decide>(
     let Some((r, d, foot)) = line_circle(a, b) else {
         return Ok(None);
     };
-    match decide(OffsetAxialRead::Tangency, Margin::of(r - d.abs()), band) {
-        Ok(Sign::Zero) => Ok(Some(foot)),
+    match decide_reported(OffsetAxialRead::Tangency, Margin::of(r - d.abs()), band) {
+        Ok(tangent) if tangent.sign == Sign::Zero => Ok(Some((
+            foot.0.resting_on(tangent.margin),
+            foot.1.resting_on(tangent.margin),
+        ))),
         Ok(_) => Ok(None),
         Err(source) => Err(ReplaceFaceError::Escalated {
             source: source.erased(),
@@ -2633,10 +2723,7 @@ fn solve_pairs<T: Decide>(
         let mut resolvable = true;
         for &arm in arms {
             match crate::validate::decide_levered(
-                (
-                    OffsetAxialRead::Corner.key(),
-                    OffsetAxialRead::CornerStraddle.key(),
-                ),
+                (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
                 det.abs(),
                 arm,
                 band,
@@ -2646,7 +2733,7 @@ fn solve_pairs<T: Decide>(
                     resolvable = false;
                     break;
                 }
-                Err(source) => return Rung::kept(source),
+                Err(source) => return Rung::kept(source.erased()),
             }
         }
         if resolvable {
@@ -2812,9 +2899,26 @@ fn rim_section_refused<T: Decide>(
             "a rim whose moved cap the kernel reads both off the torus wall's axis and \
              through it",
         ),
-        _ => refuse(
+        geom_brep::SectionError::Escalated(_)
+        | geom_brep::SectionError::ApexStandOff(_)
+        | geom_brep::SectionError::WrongLane { .. }
+        | geom_brep::SectionError::DegenerateOperand { .. }
+        | geom_brep::SectionError::ConeAtTheBand { .. }
+        | geom_brep::SectionError::NoRegion { .. }
+        | geom_brep::SectionError::CoincidentSurfaces
+        | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
+        | geom_brep::SectionError::Spiric(_)
+        | geom_brep::SectionError::Pinched { .. }
+        | geom_brep::SectionError::Unordered { .. }
+        | geom_brep::SectionError::NoMarch { .. }
+        | geom_brep::SectionError::Unaccounted { .. } => refuse(
             "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
              against",
+        ),
+        geom_brep::SectionError::Spent(cap) => unreachable!(
+            "{edge:?}: a cap's section with a sphere or a torus is a closed form, which spends \
+             no counted work, and {cap}"
         ),
     }
 }
@@ -2966,8 +3070,7 @@ fn mint_carrier<T: Decide>(
     // to the axis: the moved pair's own SECTION. ----
     //
     // The cap's stand-off is whatever the offset left it — zero on a
-    // partial revolve's meridian cap at rest, or on a cavity cap
-    // lifted back onto it, nonzero once a cap is offset off the axis
+    // partial revolve's meridian cap that holds still, nonzero once a cap is offset off the axis
     // — and the section names the kind: a plane cuts a sphere in a
     // circle, great or small, and a torus in its two meridian circles
     // through the axis or its two spiric ovals beside it. The old
@@ -3194,9 +3297,7 @@ fn mint_carrier<T: Decide>(
             band,
         ) {
             Ok(Sign::Positive) => Ok(chosen),
-            Ok(Sign::Negative) => Ok(chosen
-                .reversed()
-                .unwrap_or_else(|| unreachable!("{edge:?}: a closed-form carrier reverses"))),
+            Ok(Sign::Negative) => Ok(chosen.reversed()),
             Ok(Sign::Zero) => Err(refuse(
                 "a rim whose old curve's plane is not parallel to its cap's, so its direction \
                  does not carry over",
@@ -3355,8 +3456,27 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source) => ReplaceFaceError::Escalated { source },
-            _ => ReplaceFaceError::TogetherAxialEdge {
+            geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                source: margin.reading(),
+            },
+            geom_brep::SectionError::Spent(cap) => unreachable!(
+                "{edge:?}: a plane's section with a cone is a closed form, which spends no \
+                 counted work, and {cap}"
+            ),
+            geom_brep::SectionError::ApexStandOff(_)
+            | geom_brep::SectionError::WrongLane { .. }
+            | geom_brep::SectionError::DegenerateOperand { .. }
+            | geom_brep::SectionError::ConeAtTheBand { .. }
+            | geom_brep::SectionError::RoutesToGeneralRung { .. }
+            | geom_brep::SectionError::NoRegion { .. }
+            | geom_brep::SectionError::CoincidentSurfaces
+            | geom_brep::SectionError::Carrier(_)
+            | geom_brep::SectionError::Size { .. }
+            | geom_brep::SectionError::Spiric(_)
+            | geom_brep::SectionError::Pinched { .. }
+            | geom_brep::SectionError::Unordered { .. }
+            | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::Unaccounted { .. } => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \
                            cone the section refuses as an operand",
@@ -3463,8 +3583,8 @@ fn latitude_posture<T: Decide>(
     let tilt = axis.get().normalize().cross(frame.axis.dir.get()).norm();
     match crate::validate::decide_levered(
         (
-            OffsetAxialRead::LatitudeTilt.key(),
-            OffsetAxialRead::LatitudeTiltStraddle.key(),
+            OffsetAxialRead::LatitudeTilt,
+            OffsetAxialRead::LatitudeTiltStraddle,
         ),
         tilt,
         frame.region.reach_from(center),
@@ -3474,7 +3594,7 @@ fn latitude_posture<T: Decide>(
         Ok(_) => Ok(Some(
             "a circle centred on the axis whose plane is not normal to it",
         )),
-        Err(source) => Err(escalated(source)),
+        Err(source) => Err(escalated(source.erased())),
     }
 }
 
@@ -3819,7 +3939,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // double-cone reading is symmetric in it).
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let apex = carrier_frame.origin();
@@ -3828,7 +3948,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                half_angle.get(),
+                *slope,
                 None,
                 p,
             )
@@ -3882,7 +4002,8 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// the angle, the placement staying as built. A start turned onto its
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
-/// whose moved carrier is no circle to subtend at.
+/// whose moved carrier is no circle to subtend at, and an ellipse arc,
+/// whose offset is no ellipse.
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3907,6 +4028,11 @@ fn reauthor<T: Decide>(
                         geom_brep::SketchLine::through(a, b)
                             .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                     ),
+                    // The curve a fixed distance from an ellipse is no
+                    // ellipse, so no moved carrier can be one.
+                    geom_brep::SketchSegment::Ellipse { .. } => {
+                        return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
+                    }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(
@@ -4186,7 +4312,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.key()),
+            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.erased()),
             terminal_sliver: false,
         };
         let straddle = Refused::Negative {
@@ -4261,7 +4387,7 @@ mod tests {
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
                         predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.key(),
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
                         ),
                         ..undecided
                     },
@@ -4275,7 +4401,7 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
                         ),
                         ..undecided
                     },
@@ -4288,7 +4414,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.key()),
+                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.erased()),
                         ..undecided
                     },
                 },
@@ -4559,7 +4685,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CornerStraddle.key())),
+                if source.predicate == Some(OffsetAxialRead::CornerStraddle.erased())),
             "the two bounds straddle the band: {got:?}"
         );
     }
@@ -4604,7 +4730,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.key())),
+                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.erased())),
             "the cap pair's sine straddles the band: {got:?}"
         );
     }
@@ -4656,7 +4782,7 @@ mod tests {
             VertexKey::default(),
             Point3::origin(),
             &at,
-            &[between(1.0, 100.0)],
+            (&[between(1.0, 100.0)], &[]),
             &frame,
             band,
         );
@@ -4664,6 +4790,63 @@ mod tests {
             matches!(&got, Err(ReplaceFaceError::TogetherCorner { .. })),
             "no triple resolves the corner at the arm from below: {got:?}"
         );
+    }
+
+    /// **Only a stated touch keeps its azimuth.** A plane that cuts a unit
+    /// cylinder at a shallow angle stands half an `ε` off the old corner,
+    /// so it reads zero at the old azimuth while its ruling on the wall
+    /// stands five `ε` round. The corner belongs on that ruling. Red where
+    /// the azimuth is carried wherever it reads zero.
+    #[test]
+    fn a_shallow_cut_is_not_carried_at_its_old_azimuth() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (angle, off): (f64, f64) = (0.1, 0.5e-9);
+        let here = Point3::new(1.0, 0.0, 0.0);
+        let m = Vec3::new(angle.cos(), angle.sin(), 0.0);
+        let chart = |surface: Surface<f64>, constraint| MovedChart {
+            old_key: SurfaceKey::default(),
+            old: surface.clone(),
+            new: surface,
+            distance: 0.0,
+            constraint,
+            rigid: None,
+        };
+        let plane = |n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(here, n, u),
+        };
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let charts = [
+            chart(wall, Constraint::Wall(1.0)),
+            chart(
+                plane(Vec3::unit_z(), Vec3::unit_x()),
+                Constraint::Station(0.0),
+            ),
+            chart(
+                plane(m, Vec3::unit_z()),
+                Constraint::AxisParallel {
+                    m,
+                    c: angle.cos() - off,
+                },
+            ),
+        ];
+        let at: Vec<&MovedChart<f64>> = charts.iter().collect();
+        let frame = Frame {
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            region: ScopeRegion {
+                cover: geom::cover::Cover::segment(Point3::origin(), here),
+                vertices: vec![Point3::origin(), here],
+            },
+        };
+        let arms = [between(1.0, 1.0)];
+        let p = solve_corner(VertexKey::default(), here, &at, (&arms, &[]), &frame, band).unwrap();
+        // The plane falls `sin(angle)` per unit of azimuth there.
+        assert!((p.y + off / angle.sin()).abs() < 1e-14, "{:e}", p.y);
     }
 
     /// **The pair ladders' order** (the ladder's rule over the fan):
@@ -5330,7 +5513,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("keep_turn_row", Margin::of(kept - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(kept - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -5373,7 +5560,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("forward_window_row", Margin::of(t1 - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(t1 - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -5913,8 +6104,9 @@ mod latitude_radius_rows {
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates =
-            |predicate: Option<&str>| predicate == Some(ReplaceFaceRead::MovedRadius.key());
+        let escalates = |predicate: Option<geom_core::Predicate>| {
+            predicate == Some(ReplaceFaceRead::MovedRadius.erased())
+        };
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
@@ -5980,7 +6172,7 @@ mod frame_route_rows {
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
                 ReplaceFaceError::Escalated { source } => {
-                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.key()));
+                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.erased()));
                 }
                 other => panic!("a frame escalation escalates: {other:?}"),
             }

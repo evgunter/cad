@@ -10,6 +10,13 @@ use geom_core::sym::report::{
 use geom_core::sym::with_session;
 use geom_core::{ParamSymbol, Real, Sym, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        ReportBudget,
+    }
+}
+
 /// One text's share of the budget.
 const SHARE: usize = RENDER_BUDGET / 3;
 
@@ -77,7 +84,7 @@ fn decided(levels: usize, build: impl FnOnce() -> Sym<f64>) -> DecisionShape {
         let t = build();
         let m = t - Sym::from_f64(t.value());
         let band = Band::linear(Tol::witness()).expect("a linear band");
-        let _ = geom_core::k_stats::decide("report_budget", Margin::of(m), band);
+        let _ = geom_core::k_stats::decide(Asked::ReportBudget, Margin::of(m), band);
         explain_depth(0);
         take_shape_report()
     });

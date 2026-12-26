@@ -2,8 +2,9 @@
 id: a-role-read-keeps-a-two-ended-bracket-that-nothing-hands-it
 kind: issue
 title: A role read keeps a two-ended bracket arm that nothing hands it, and a straddle refusal nothing raises
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-25
 priority: P3
 cost: E
 ---
@@ -19,7 +20,7 @@ enclosing scalar's own sum with a quadrature bracket read as its hull
 - `read_sign`'s `SignReading::Bracket` arm is reached only by
   `role_unread_rows`;
 - `RoleUnread`'s `lo` and `hi` are always one decision;
-- `ShellClassifyError::Straddles` (Python's `straddles` tag) is built only
+- `ShellClassifyError::Straddles` (its Python tag went with PR 10517) is built only
   where the two ends decide opposite signs (`shell_role_refusal`), so no
   door raises it;
 - nothing reads `SignReading`'s `lever`, nor the lever `SignReading::ends`
@@ -38,3 +39,11 @@ it. `SignReading`'s `lever` goes with them, and `ends` where nothing
 else calls it; so does the half of `role_unread_rows` that drives
 `read_sign` with a bracket (`Off::Sum` of a `bracket(..)`). The variant is public, so check the façade and `pncad-py` for a reader
 first.
+
+## Closed
+
+Done with `scalar/a-volume-is-a-sum-beside-an-enclosure`. `read_sign`
+makes one decision, over both ends of a quadrature where there is one,
+`RoleUnread` holds it, and `ShellClassifyError::Straddles` is gone with
+its words and its samples. `BracketEnd` and `ShellRole::decided_at` went
+with them.

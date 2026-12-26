@@ -8,7 +8,8 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 use geom::{Curve3, Surface};
 use geom_brep::chart_singularity::{
-    FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate, traversal_corners,
+    CarrierUnread, FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate,
+    traversal_corners,
 };
 use geom_brep::props::LoopEdge;
 use geom_core::{Band, Point3, Vec3};
@@ -306,7 +307,7 @@ fn a_cone_rim_holds_its_apex_on_one_side() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -423,7 +424,7 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.key())
+                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
                 ),
                 "forward {forward}: {:?} {:?}",
                 l.singularity,
@@ -441,7 +442,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
     }
 }
 
@@ -583,8 +584,8 @@ fn a_sampled_sliver_beside_a_pole_reads_outside_or_undecided() {
 /// list): a loop that winds twice states no single winding
 /// ([`Unread::Loop`]), and a sampled carrier passing the pole in band
 /// where its speed is far below its bound, which needs more bisections
-/// than the refinement's budget to settle on or off
-/// ([`Unread::Carrier`]).
+/// than the refinement may make to settle on or off
+/// ([`Unread::Carrier`], on the cap: no span of it comes to the floor).
 #[test]
 fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
     // A parallel traversed twice.
@@ -620,7 +621,14 @@ fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
     let edge = vec![LoopEdge::hand_built(grazing, -0.5, 0.5, true, 0, 1)];
     let read = lies(&unit_sphere(), &[edge], true);
     assert!(
-        matches!(read[0].lies, Err(Unread::Carrier { r#loop: 0, edge: 0 })),
+        matches!(
+            read[0].lies,
+            Err(Unread::Carrier {
+                r#loop: 0,
+                edge: 0,
+                why: CarrierUnread::Spent(_)
+            })
+        ),
         "{:?}",
         read[0].lies
     );

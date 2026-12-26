@@ -166,20 +166,20 @@ fn crossings((a, sa): (&Curve3<f64>, Run), (b, sb): (&Curve3<f64>, Run)) -> Vec<
 
 /// The readings a pair of these spans may refuse on, each a point or an end
 /// the band cannot place. A refusal on any other is a new one.
-const IN_BAND: [&str; 13] = [
-    geom::CarrierRead::Gap.key(),
-    geom::CarrierRead::PieceClear.key(),
-    MeetRead::Stretch.key(),
-    MeetRead::Window.key(),
-    EdgePairPose::Closest.key(),
-    SpanRead::EndChord.key(),
-    SpanRead::EndSide.key(),
-    SpanRead::EndStraddle.key(),
-    PairWalkRead::FootClear.key(),
-    PairWalkRead::OneSpline.key(),
-    PairWalkRead::PairGap.key(),
-    PairWalkRead::Part.key(),
-    PairWalkRead::Return.key(),
+const IN_BAND: [geom_core::Predicate; 13] = [
+    geom::CarrierRead::Gap.erased(),
+    geom::CarrierRead::PieceClear.erased(),
+    MeetRead::Stretch.erased(),
+    MeetRead::Window.erased(),
+    EdgePairPose::Closest.erased(),
+    SpanRead::EndChord.erased(),
+    SpanRead::EndSide.erased(),
+    SpanRead::EndStraddle.erased(),
+    PairWalkRead::FootClear.erased(),
+    PairWalkRead::OneSpline.erased(),
+    MeetRead::PairGap.erased(),
+    PairWalkRead::Part.erased(),
+    PairWalkRead::Return.erased(),
 ];
 
 /// Two copies of one net over two spans, and what the grid finds of them.
@@ -352,7 +352,7 @@ impl Pair {
                 predicate.is_none() || self.class() != Class::Clear,
                 "{label}: spans clear of each other refused on {predicate:?}"
             );
-            let by_net = predicate == Some(PairWalkRead::OneSpline.key());
+            let by_net = predicate == Some(PairWalkRead::OneSpline.erased());
             assert!(by_net || !between, "{label}: refused on {predicate:?}");
             let gap = hi > lo && self.lift == 5e-9;
             assert!(!by_net || gap, "{label}: refused by the nets");
@@ -459,9 +459,7 @@ fn count(tally: &mut Tally, pair: &Pair, said: &Said) {
 ///   where nothing else answers;
 /// - each class refuses no more than its share ([`Class`]), so a listed
 ///   refusal that spreads to pairs it should settle shows;
-/// - two spans clear of each other refuse on the budget alone, one pair of a
-///   run at most: a short span against a long one can spend it
-///   (`work/cpair/the-curve-pair-walk-halves-its-two-pieces-in-turn-whichever-reach-holds-the-slack.md`).
+/// - two spans clear of each other never refuse.
 ///
 /// Red where the parts beside a run go unread, where a part that comes back
 /// to its cut's point is read there as the cut alone, and where the nets are
@@ -490,7 +488,7 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
     println!("{beside} meetings beside a run; read, refused: {tally:?}");
     let (read, refused) = tally[&Class::Clear];
     assert!(
-        refused <= 2.max(read / 50),
+        refused == 0,
         "{refused} of {read} clear pairs refused ({})",
         fuzz::replay()
     );

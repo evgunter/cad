@@ -40,6 +40,7 @@ fn boxed(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -171,6 +172,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -193,10 +195,6 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
             .find(|name| {
                 face_carrier_kind(ev, chamfer, name).is_ok_and(|kind| kind == SurfaceKind::Plane)
                     && attribute(name).minted_by() == Some(cube)
-                    && name
-                        .path
-                        .iter()
-                        .any(|seg| matches!(seg, RoleSeg::From { .. }))
             })
             .expect("a flat of the box, shrunk by the chamfer")
     };
@@ -206,8 +204,8 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
         body: 0,
     };
     assert_eq!(
-        picked.feature(),
-        cube,
+        picked.feature(session.committed_doc()),
+        Some(cube),
         "the flat is still the extrude's face"
     );
     assert_ne!(
@@ -542,8 +540,11 @@ fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(-std::f64::consts::FRAC_PI_2),
         },
     );
@@ -594,6 +595,7 @@ fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -638,7 +640,7 @@ fn chart_of(
     profile: RecipeNodeId,
     tol: Tol,
 ) -> Result<pncad::geom_core::RigidMotion<f64>, Box<editor_core::NodeErrorKind>> {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

@@ -31,7 +31,7 @@ use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Su
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use crate::cell_region::margin_rows::set_side;
-use crate::cell_region::{CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary};
+use crate::cell_region::{CellRegion, NearPiece, cell_region, lift_boundary};
 use crate::clearance::{
     Within, head_least, head_level, head_on, head_pieces_of, piece_farthest_from_carrier,
     piece_off_plane,
@@ -197,7 +197,7 @@ impl Patch {
             },
             Kind::Cone(a) => Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(f(a)),
+                slope: geom::ConeSlope::fixture_half_angle(f(a)),
             },
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
@@ -378,7 +378,12 @@ impl Side {
         let (n, t0, t1) = if t0 < t1 { (n, t0, t1) } else { (-n, -t0, -t1) };
         EdgeCurveSpec {
             description,
-            carrier: Curve3::circle(c.map(f), n.map(f), geom_core::Size::fixture(f(r)), u.map(f)),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                c.map(f),
+                n.map(f),
+                geom_core::Size::fixture(f(r)),
+                u.map(f),
+            )),
             param_start: f(t0),
             param_end: f(t1),
         }
@@ -619,7 +624,7 @@ fn a_head_reaches_its_leave_on_each_carrier_at_interval() {
 /// is past the band of the sides when their own strata let the edge go, and
 /// past the corner's reach at a half, where it is not. A sheet's stations
 /// are placed at the band whatever its trim certifies
-/// (`cell_region::placed_at_the_band`), so there a head may stop short, by
+/// (`cell_region::placement_band`), so there a head may stop short, by
 /// where the halving falls. Red where a sheet's chart is not read (the head
 /// of the sine 0.1 stops where the corner's sides leave the level).
 #[test]
@@ -679,10 +684,7 @@ fn placed<
         body,
         face,
         (stored, &surface, &lift_boundary(body, face, band())),
-        &Near {
-            piece,
-            reach: Reach::of(within),
-        },
+        (&piece, within),
         uv,
         band(),
     )
@@ -998,6 +1000,29 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
             "{what}: {low:e} from below, {least:e} sampled"
         );
     }
+}
+
+/// **A cell within tens of bands of a cone's apex, short of a face that
+/// begins farther up, is outside it.** Its door runs a ruling from a slant
+/// of `2e-8`, of which a point's rounding is a part in `1e9`: red, a debug
+/// assertion, where the ruling's direction is that point less the apex. At
+/// a coarser `ε` than `1e-9` every slant is as many bands, so the ruling
+/// starts farther off and the row holds the side alone.
+#[test]
+fn a_cell_near_a_cones_apex_and_short_of_the_face_is_outside() {
+    let wide = (band().zero() / 1e-9).max(1.0);
+    let patch = Patch {
+        kind: Kind::Cone(0.5),
+        pose: Pose::turned(),
+        u: (0.25, 1.25),
+        v: (1e-6 * wide, 1e-3 * wide),
+    };
+    let (body, [face, _]) = patch.body::<f64>();
+    let (u, s) = (1.114_126_844_880_259_3, 2.158_911_485_294_619_6e-8 * wide);
+    assert_eq!(
+        cell_region(&body, face, (u, u), (s, s), band()),
+        CellRegion::Outside
+    );
 }
 
 /// **A cell far from a flat cone's apex and near its apex plane is placed

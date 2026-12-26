@@ -58,6 +58,7 @@ fn three_parameter_plate(half: f64) -> ProfileDoc {
         Node::Extrude {
             profile: prof.into(),
             distance: p("depth"),
+            slide: editor_core::straight(),
         },
     )
     .0
@@ -161,6 +162,7 @@ fn many_parameter_plate(holes: usize, half: f64, chained: bool) -> ProfileDoc {
         Node::Extrude {
             profile: prof.into(),
             distance: p("depth", 0),
+            slide: editor_core::straight(),
         },
     )
     .0
@@ -201,7 +203,7 @@ fn read_door_many_parameters() {
         };
         let counts = geom_core::sym::with_session(budget, || {
             let _: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
-                editor_core::evaluate(
+                editor_core::test_support::evaluate(
                     &doc,
                     None,
                     &editor_core::CancelToken::new(),

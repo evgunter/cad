@@ -49,6 +49,7 @@ fn circle() -> SphereFaceRegion<f64> {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }],
     )
 }
@@ -99,6 +100,7 @@ fn halves() -> SphereFaceRegion<f64> {
             turn: None,
             forward: true,
             slit: false,
+            covered: Default::default(),
         })
         .collect();
     SphereFaceRegion::on(sphere(), geom_brep::FaceSense::ALONG, edges)
@@ -180,6 +182,12 @@ fn a_crossing_beside_a_spline_arcs_end_is_never_lost() {
 /// escalation and aims at the arc's second target: the spline face reads
 /// each as the circle face does. Read where the end's meeting was
 /// decided again off the plane, a third of them read the other side.
+/// The circle face reads 36 of the 82 heights, those from
+/// `Kε·(1 + 3·10⁻¹⁰)` up, either side. At `Kε` and under, its vertex
+/// stands in the band's gap of the plane and the circle refuses (C5: an
+/// end the band reads in its gap owns no meeting); the heights `10⁻¹⁰`
+/// and `2·10⁻¹⁰` of `Kε` over it refuse too, within the rounding of the
+/// vertex's height.
 #[test]
 fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
     let net = rim_spline();
@@ -214,7 +222,7 @@ fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
             );
         }
     }
-    assert!(tried >= 40, "{tried} points read");
+    assert_eq!(tried, 36, "the heights read");
 }
 
 /// **A crossing joined to the rim's vertex by a shallow run is the
@@ -286,6 +294,7 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
                 turn: None,
                 forward: e.forward,
                 slit: false,
+                covered: Default::default(),
             })
             .collect(),
     );

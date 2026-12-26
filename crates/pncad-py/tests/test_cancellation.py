@@ -38,8 +38,7 @@ They are readings of an opt-level-0 extension, which the nightly still
 builds. The PR gate builds it at opt-level 1, where the same run is
 several times shorter: the cancelling row then stops a run under way less
 often, and the GIL row's counting window is narrower
-(`work/bind/the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel`,
-`work/bind/the-gil-release-rows-window-narrows-with-the-wheels-speed`).
+(`work/bind/the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel`).
 """
 
 import threading
@@ -187,9 +186,8 @@ class TestCanceledEvaluation(unittest.TestCase):
 
     def test_a_run_with_no_token_is_never_canceled(self):
         """The default is a fresh token nobody holds — so the outcome
-        of an ordinary Python evaluation is a constant, which is
-        exactly why `EvalOutcome` needed no Python shape until this
-        keyword existed."""
+        of an ordinary Python evaluation is a constant, so
+        only this keyword can make a run answer `canceled`."""
         self.assertFalse(evaluate(self.doc).canceled)
 
     def test_a_token_that_was_never_set_leaves_the_run_complete(self):

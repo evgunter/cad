@@ -29,7 +29,7 @@ use fixture::{insert, len, on_frame, square};
 use geom_core::Tol;
 
 fn run(doc: &ProfileDoc) -> Evaluation<f64> {
-    editor_core::evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
@@ -53,6 +53,7 @@ fn slab(doc: ProfileDoc, cx: f64, h: f64, dz: f64) -> (ProfileDoc, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -355,6 +356,38 @@ fn cut_row(saws: &[f64]) -> (ProfileDoc, RecipeNodeId) {
     (doc, cut)
 }
 
+/// **A member that a list leaves out is none of its arrivals**: of a row
+/// whose member 1 is cut in two, the list less that member has no finding,
+/// and the list less another has the one. Red if the count reads the
+/// family whole.
+#[test]
+fn a_member_left_out_is_not_counted() {
+    let (doc, cut) = cut_row(&[3.0]);
+    let found = |doc: &ProfileDoc| {
+        let findings = checks(doc, &ChecksConfig::default()).findings;
+        let of_pieces = |found: &&CheckFinding| found.check == CheckId::Connectedness;
+        findings.iter().filter(of_pieces).count()
+    };
+    assert_eq!(found(&doc), 1, "the premise");
+    let each = doc
+        .placements()
+        .into_iter()
+        .find(|&at| {
+            fixture::on_world(&doc, at)
+                && matches!(doc.node(at), Some(Node::Place { source, .. })
+                    if doc.operation_of(source.read) == Some(cut))
+        })
+        .expect("the row placed");
+    for (key, findings) in [(1, 0), (0, 1), (2, 1)] {
+        let key = vec![vec![editor_core::Formula::count(key)]];
+        let members = editor_core::Bodies::Spelled(vec![editor_core::Spell::less(each, key)]);
+        let (doc, list) = insert(doc.clone(), Node::Assemble { members });
+        let product = Some(editor_core::Operand::Node(list));
+        let (doc, _) = fixture::step(doc, editor_core::DocEdit::SetProduct { product });
+        assert_eq!(found(&doc), findings, "{:?}", doc.node(list));
+    }
+}
+
 /// **One member of a family no binder yields carries no assertion**: no
 /// read names it, and the one claim over the family would fail at the
 /// others, so the finding refuses nothing at `Error` and says no
@@ -420,6 +453,7 @@ fn saw_on(doc: ProfileDoc, root: RecipeNodeId, x: f64) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: across.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::slid(doc, root, saw, [x, 0.0, -1.0])
@@ -456,11 +490,53 @@ fn a_part_cut_in_two_is_found_at_the_cut() {
 fn interior_void_is_not_a_component() {
     let (doc, _root) = voided();
     let report = checks(&doc, &ChecksConfig::default());
-    // One Outer shell + one Void shell = ONE piece, at this and every ε
-    // row (the count is
-    // exact; only the per-shell orientation read is decided, and both
-    // shells here are decisively signed).
+    // One Outer shell + one Void shell = ONE piece, at every ε row.
     assert_eq!(report.findings, vec![]);
+}
+
+/// **Counting a finished body decides nothing**: its finish read every
+/// shell's role, and the check counts its solids. Red if the check reads a
+/// role, or finishes the body, again.
+#[test]
+fn a_count_of_a_finished_body_decides_nothing() {
+    let (doc, _root) = voided();
+    let ev = run(&doc);
+    let cfg = ChecksConfig {
+        connectedness: Advisory::Warn,
+        unproven_coincidence: Advisory::Off,
+        at_rest: Severity::Off,
+        unused: Advisory::Off,
+    };
+    let (stop, tol) = (editor_core::Stop::default(), Tol::witness());
+    let bracket = geom_core::k_stats::Bracket::open();
+    let report = editor_core::run_checks(&doc, &ev, &cfg, &stop, tol).expect("the check runs");
+    assert_eq!(bracket.finish().verdicts.len(), 0);
+    assert_eq!(report.findings, vec![]);
+}
+
+/// **A finished body has one outer shell to each solid**, which is what
+/// lets the check count solids as pieces: over a solid with a cavity, and
+/// over two solids in one body. The roles are read here by the kernel's
+/// own walk, which the check does not run.
+#[test]
+fn a_finished_body_has_one_outer_shell_to_each_solid() {
+    let mut read = Vec::new();
+    for (doc, node) in [voided(), disjoint_union()] {
+        let ev = run(&doc);
+        let framed = body_of(&doc, &ev, node);
+        let body = framed
+            .holding()
+            .finished(Tol::witness())
+            .expect("a finished body");
+        let roles = topo::classify_shells(&*body, Tol::witness()).expect("every role reads");
+        let outer = roles
+            .iter()
+            .filter(|row| row.role == topo::ShellRole::Outer)
+            .count();
+        assert_eq!(outer, body.solids().count());
+        read.push((outer, roles.len()));
+    }
+    assert_eq!(read, [(1, 2), (2, 2)], "outer shells, and shells");
 }
 
 #[test]
@@ -864,6 +940,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (part_ref, body) = store.insert_part((part, body), Tol::witness());

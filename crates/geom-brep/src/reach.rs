@@ -146,6 +146,17 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         Self { cap, ..self }
     }
 
+    /// The greater of two folds of one reach, as [`Self::least`] is the
+    /// lesser: no longer capped where either is not. It is the side a Zero
+    /// over both is decided at: a reading that is a Zero at the greater
+    /// lever is one at each, where the lesser would let a fold with the
+    /// longer lever stand off zero unread.
+    #[must_use]
+    pub(crate) fn greatest(self, other: Self) -> Self {
+        let cap = self.cap.zip(other.cap).map(|(a, b)| a.max(b));
+        Self { cap, ..self }
+    }
+
     /// The bound from below: the points' reach, folded. The length a
     /// gate that passes only a definite sign is levered at
     /// ([`gate_at_reach`]), and the one a refusal quotes.
@@ -206,6 +217,10 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// read. Where the arm is short of the points' reach
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
+    ///
+    /// Only a definite `FoldBinds` is used, and any other reading reads the
+    /// cover, so at `Sym` no proof of a zero is asked
+    /// ([`Margin::zero_as_read`]).
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
@@ -223,16 +238,16 @@ impl<T: Decide> ReachBounds<'_, T> {
         // An undecided reading reads the cover, and the nearer of the two
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
+        let binds = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()),
+                Margin::of(self.points.length() - cap.length()).zero_as_read(),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         if matches!(
             binds,
             Ok(Decided {
@@ -270,6 +285,9 @@ pub enum Order {
 pub struct Levered<T> {
     coefficient: T,
     order: Order,
+    /// Whether the coefficient is a bound over a stretch, so that the
+    /// margin at each lever is decided as one ([`Margin::hull_bound`]).
+    over_a_stretch: bool,
 }
 
 impl<T: Real> Levered<T> {
@@ -279,6 +297,7 @@ impl<T: Real> Levered<T> {
         Self {
             coefficient,
             order: Order::First,
+            over_a_stretch: false,
         }
     }
 
@@ -288,15 +307,54 @@ impl<T: Real> Levered<T> {
         Self {
             coefficient,
             order: Order::Second,
+            over_a_stretch: false,
         }
     }
 
-    /// The margin at `lever`.
+    /// `x · l`, `x` a bound over a stretch ([`Margin::hull_bound`], whose
+    /// terms its caller owes).
     #[must_use]
-    pub fn at(self, lever: Lever<T>) -> Margin<T> {
+    pub fn first_hull_bound(coefficient: T) -> Self {
+        Self {
+            coefficient,
+            order: Order::First,
+            over_a_stretch: true,
+        }
+    }
+
+    /// The margin at `lever`, not yet marked a bound where it is one
+    /// ([`Levered::decide`] marks it).
+    pub(crate) fn at(self, lever: Lever<T>) -> Margin<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
+        }
+    }
+
+    /// The reading decided at the one length `lever`, under `name`. It is
+    /// the whole answer where the lever is known exactly. Where the lever
+    /// is one end of an enclosure it answers for that end alone, and its
+    /// caller decides at both ends and serves only their agreement, as
+    /// `topo`'s contact table does over the faces' run. A reach is
+    /// neither, and is decided through [`decide_at_reach`].
+    ///
+    /// # Errors
+    ///
+    /// The reading's escalation.
+    pub fn decide<N: Names>(
+        self,
+        name: N,
+        lever: Lever<T>,
+        band: Band,
+    ) -> Result<Decided, N::Escalation>
+    where
+        T: Decide,
+    {
+        let margin = self.at(lever);
+        if self.over_a_stretch {
+            geom_core::k_stats::decide_reported(name, margin.hull_bound(), band)
+        } else {
+            geom_core::k_stats::decide_reported(name, margin, band)
         }
     }
 }
@@ -385,7 +443,7 @@ pub fn decide_at_reach<N: Names, T: Decide, A: Acts>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<A::Answer, N::Escalation> {
-    let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
+    let lower = reading.decide(rows.name, reach.below(), band)?;
     if lower.sign != Sign::Zero {
         return Ok(A::answer(lower));
     }
@@ -416,7 +474,7 @@ pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
         lower.sign,
         Sign::Zero,
         "{}: a Zero to decide further",
-        rows.name.predicate().name()
+        rows.name.predicate()
     );
     if reach.is_exact() {
         return Ok(A::answer(lower));
@@ -429,7 +487,7 @@ pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
             SizedPass::NonZero,
         ));
     };
-    let upper = geom_core::k_stats::decide_reported(rows.name, reading.at(above), band)?;
+    let upper = reading.decide(rows.name, above, band)?;
     match upper.sign {
         Sign::Zero => Ok(A::answer(lower)),
         sign if A::alike(sign) => Ok(A::answer(lower)),
@@ -511,6 +569,70 @@ mod reach_rows {
             "a definite sign at the bound from below"
         );
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
+    }
+
+    /// **A fold's arm is weighed with no proof of a zero**: short of the points' reach it
+    /// is the reach, and at it the cover is read, with no proof asked that
+    /// the two are one. Red where the arm is weighed as a value.
+    #[test]
+    fn a_folds_arm_is_weighed_with_no_proof_of_a_zero() {
+        use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let (above, decisions) = with_session(budget, || {
+            let arm = |id, x: f64| {
+                let x = Sym::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+                fixture_lever(x)
+            };
+            let (reach, short) = (arm(1, 2.0), arm(2, 1.0));
+            revalue::record(|| {
+                [short, reach].map(|arm| {
+                    let of = ReachBounds::below_only(reach).folded(arm);
+                    of.above(band()).is_some()
+                })
+            })
+        })
+        .0;
+        assert_eq!(above, [true; 2]);
+        let row = super::ReachRead::FoldBinds.erased();
+        let of = decisions.iter().filter(|d| d.predicate == row);
+        let read: Vec<_> = of
+            .map(|d| (d.sign == Some(Sign::Positive), d.asks))
+            .collect();
+        assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
+    }
+
+    /// **The greater of two folds holds each of them**: two caps give the
+    /// greater, and a fold with none gives none, whichever comes first. A
+    /// reading that is a Zero at the shorter cap alone is refused there.
+    /// Red where the lesser is taken, which serves it.
+    #[test]
+    fn the_greater_of_two_folds_is_no_shorter_than_either() {
+        let (reach, short, long) = (
+            ReachBounds::exact(fixture_lever(1e3)),
+            fixture_lever(1.0),
+            fixture_lever(1e2),
+        );
+        let (a, b) = (reach.folded(short), reach.folded(long));
+        for (x, y, held) in [(a, b, 1e2), (b, a, 1e2), (a, reach, 1e3), (reach, a, 1e3)] {
+            let both = x.greatest(y);
+            assert_eq!(both.below().length(), held, "from below");
+            let above = both.above(band()).expect("the reach is exact");
+            assert_eq!(above.length(), held, "from above");
+        }
+        let read =
+            |reach| decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band());
+        assert!(
+            read(a).is_ok_and(|d| d.sign == Sign::Zero),
+            "at the shorter"
+        );
+        assert!(
+            !read(a.greatest(reach)).is_ok_and(|d| d.sign == Sign::Zero),
+            "at both"
+        );
     }
 
     #[test]
@@ -669,7 +791,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle.key()),
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle.erased()),
             "refused on the straddle row"
         );
     }

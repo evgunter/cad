@@ -22,11 +22,14 @@
 //! result holds. A pair on one surface key is structure, or the trace
 //! of a verdict that two records were one carrier, whose row is
 //! recorded by the act that left them one record; an ON verdict that only places topology is not a
-//! coincidence (D1): a boolean records every vertex identity it decides
-//! with a margin, as a row of the relation it decided where its inputs'
-//! cells state it and as a [`Relation::Meet`] of those cells where they
-//! would state another, and a face-pair decision only where the two
-//! faces meet, at a point, an edge or an area.
+//! coincidence (D1). The point where an edge passes through a face is one
+//! of those: the crossing puts its vertex on the face, and what a later
+//! reading of that vertex there measures is rounding. A boolean records
+//! every other vertex identity it decides with a margin, as a row of the
+//! relation it decided where its inputs' cells state it and as a
+//! [`Relation::Meet`] of those cells where they would state another, and a
+//! face-pair decision only where the two faces meet, at a point, an edge or
+//! an area.
 
 use geom_core::MarginDiag;
 
@@ -238,8 +241,9 @@ pub enum DecisionSite {
     /// the most the one edge misses the other's carrier by.
     CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at
-    /// rest (two copies, two imported instances) decided one, or two
-    /// placed faces decided one carrier, opposed.
+    /// rest (two copies, two imported instances, two solids of what a
+    /// split or a shell made) decided one, or two placed faces decided one
+    /// carrier, opposed.
     CensusAtRest,
     /// A boolean's parting of an arc lying in a face it does not bound:
     /// the arc's carrier read on the face's surface over its span, in its

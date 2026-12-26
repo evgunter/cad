@@ -1068,25 +1068,17 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 /// gains points off its boundary), or one with a single singular row
 /// does (the half lemon's band does).
 ///
-/// Pinned red at ε 1e-12: the lune's spindle edge refuses limb 2 of its
-/// rung-3 certificate
-/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`).
+/// At 1e-12 the lune's spindle edge refused limb 2 of its rung-3
+/// certificate, its bound `1.350767731087229e-12` m past that ε
+/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`);
+/// no admitted run is that tight, and at the least ε (1.37e-12) the
+/// bound is within it, so the row runs at every ε.
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "a thin lemon's lune and half",
-        &[
-            "the lune, R -0.99999, r 1: an Euler operation refused: edge 3v1's description does not certify",
-            "limb 2 (control-hull sup-norm bound) bounds the carrier's distance from \
-             the spindle by 1.350767731087229e-12 m",
-        ],
-        thin_lemons_lune_and_half_take_no_row,
-    );
+    thin_lemons_lune_and_half_take_no_row();
 }
 
-/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs, under its pin.
+/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs.
 fn thin_lemons_lune_and_half_take_no_row() {
     let tol = Tol::witness();
     let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);
@@ -1263,7 +1255,12 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
             geom_core::Size::fixture(1.0),
             d * -1.0,
         );
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap()
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap()
     };
     let strut = body
         .mev_null(
@@ -1321,15 +1318,23 @@ fn finishes_at<T: Scalar>(
     what: &str,
     (big, r): (f64, f64),
     by: Revolution<T>,
+    expected: (f64, f64),
+) {
+    loop_finishes_at(what, &football(big, r), by, expected);
+}
+
+/// [`finishes_at`] of any profile about the sketch `y` axis.
+fn loop_finishes_at<T: Scalar>(
+    what: &str,
+    lp: &profile::ProfileLoop<f64>,
+    by: Revolution<T>,
     (volume, area): (f64, f64),
 ) {
     let tol = Tol::witness();
-    let profile = profile::Profile::new(
-        profile::SketchPlane::xy(),
-        vec![football(big, r).fixture_at(T::from_f64)],
-    )
-    .validate(tol)
-    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let profile =
+        profile::Profile::new(profile::SketchPlane::xy(), vec![lp.fixture_at(T::from_f64)])
+            .validate(tol)
+            .unwrap_or_else(|e| panic!("{what}: {e:?}"));
     let axis = RevolveAxis {
         origin: Point2::new(0.0, 0.0).map(T::from_f64),
         dir: Vec2::new(0.0, 1.0).map(T::from_f64),
@@ -1340,16 +1345,16 @@ fn finishes_at<T: Scalar>(
     let got = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
         .enclosure;
-    for (name, want, mid, pad) in [
-        ("volume", volume, got.volume, got.volume_pad),
-        ("area", area, got.surface_area, got.area_pad),
+    for (name, want, held) in [
+        ("volume", volume, got.volume_bracket()),
+        ("area", area, got.area_bracket()),
     ] {
-        let slack = 1e-10 * want + pad;
+        let slack = 1e-10 * want;
         assert!(
-            mid.lo() - slack <= want && want <= mid.hi() + slack,
-            "{what}: {name} [{}, {}] against {want} (pad {pad})",
-            mid.lo(),
-            mid.hi(),
+            held.lo() - slack <= want && want <= held.hi() + slack,
+            "{what}: {name} [{}, {}] against {want}",
+            held.lo(),
+            held.hi(),
         );
     }
 }
@@ -1401,6 +1406,36 @@ fn a_football_revolved_half_a_turn_finishes_at_both_scalars() {
                     (volume / 2.0, area / 2.0 + 2.0 * cap),
                 );
             }
+        }
+    }
+    rows::<f64>("f64");
+    rows::<geom_core::Interval>("Interval");
+}
+
+/// **Half a lemon, cut across its axis and revolved half a turn, finishes at
+/// both scalars**: the sheet's one apex on its wall is where two meridians
+/// half a turn apart meet, and the wall is asked on which side of it the
+/// other apex lies. Red where the walk's step across the apex is held both
+/// ways round at `Interval`: the other apex's side is then unread.
+#[test]
+fn half_a_lemon_revolved_half_a_turn_finishes_at_both_scalars() {
+    fn rows<T: Scalar>(scalar: &str) {
+        let (what, big, r) = FOOTBALLS[0];
+        let (h, waist) = (half_length(big, r), big + r);
+        let lp = bulge_loop(vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(waist, 0.0), ((-big / r).acos() / 4.0).tan()),
+            (Point2::new(0.0, h), 0.0),
+        ]);
+        let (volume, area) = pappus(big, r);
+        let caps = cap(big, r) + PI * waist * waist / 2.0;
+        for turn in [T::pi(), -T::pi()] {
+            loop_finishes_at::<T>(
+                &format!("half {what} revolved by {:?} at {scalar}", turn.lo()),
+                &lp,
+                Revolution::Partial(turn),
+                (volume / 4.0, area / 4.0 + caps),
+            );
         }
     }
     rows::<f64>("f64");

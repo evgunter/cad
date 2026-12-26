@@ -576,7 +576,7 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
             got,
             Err(SectionError::Pinched {
                 predicate
-            }) if predicate == BoundaryRead::Strip.key()),
+            }) if predicate == BoundaryRead::Strip.erased()),
         "a wall leaving the cylinder at {theta:e} reads {got:?}"
     );
 }
@@ -730,7 +730,7 @@ fn a_dome_touching_a_sphere_is_one_touch() {
     );
     assert!(
         s.tangency()
-            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
+            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.erased()),
         "the touch is a tangency decided Zero: {:?}",
         s.tangency()
     );
@@ -959,7 +959,7 @@ fn a_loop_round_a_ridges_top_declines() {
         matches!(
             &got,
             Err(SectionError::Escalated(cause))
-                if cause.predicate == Some(MarchRead::StepProgress.key())
+                if cause.predicate == Some(MarchRead::StepProgress.erased())
         ),
         "the sphere cutting the ridge's top reads {got:?}"
     );
@@ -1030,11 +1030,8 @@ fn a_ridges_top_and_an_apex_within_the_zero_band_are_no_certified_empty() {
 /// the sphere's equator crosses the plate as a near-straight arc from
 /// its `v = 0` side to its `v = 1` side, and the sweep reads it
 /// loop-free, so the section is `Reaching` those two sides, with no
-/// march. The march's tolerance, read about the sphere's centre a
-/// million metres off, settles no finer than `2·10⁻¹⁰` m, too coarse for
-/// ε = 1e-12, and is minted only where a march runs. Red against the
-/// tolerance minted with the section, before the classification's pass
-/// (it refuses `SettlingUnresolvable` at ε = 1e-12, unaccounted).
+/// march: a pose the sweep decides is answered whatever a march about
+/// the sphere's centre a million metres off would settle to.
 #[test]
 fn a_pose_the_sweep_decides_needs_no_march_tolerance() {
     let r = 1.0e6;
@@ -1170,4 +1167,127 @@ fn a_nearly_osculating_node_is_listed() {
             && (c.at.0 - 0.5).abs() <= 1e-6 && (c.at.1 - 0.5).abs() <= 1e-6),
         "one node at the chart's middle: {decided:?}"
     );
+}
+
+/// What a read of `a` against `b` leaves open of the sweep's cells, and
+/// their shown sides, beside its answer.
+fn cells_on_the_record(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+) -> (
+    Result<Components<f64>, SectionError>,
+    usize,
+    Vec<geom_core::Sign>,
+) {
+    let cells = [
+        super::super::sweep::CellRead::Excluded.erased(),
+        super::super::sweep::CellRead::Regular.erased(),
+    ];
+    let bracket = geom_core::k_stats::Bracket::open();
+    let got = read(a, b);
+    let record = bracket.finish();
+    let open = record
+        .escalations
+        .iter()
+        .filter(|e| e.source.predicate.is_some_and(|p| cells.contains(&p)))
+        .count();
+    let sides = record
+        .verdicts
+        .iter()
+        .filter(|v| v.predicate == cells[0])
+        .map(|v| v.sign)
+        .collect();
+    (got, open, sides)
+}
+
+fn level(z: f64) -> Surface<f64> {
+    Surface::Plane {
+        frame: geom::Frame::new(pt(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+/// **A pose the sweep decides leaves no cell open**: each it could not
+/// settle was halved, or read regular. A plate leaning through a plane, and
+/// one bent through it. Red with a cell's undecided side kept.
+#[test]
+fn a_pose_the_sweep_decides_leaves_no_cell_open() {
+    let lean = flat([
+        [pt(0.0, 0.0, -0.3), pt(0.0, 1.0, -0.3)],
+        [pt(1.0, 0.0, 0.5), pt(1.0, 1.0, 0.5)],
+    ]);
+    let heights = [-0.3, 0.1, 0.9];
+    #[allow(clippy::cast_precision_loss)]
+    let bent = patch(2, 1, &|i, j| {
+        (pt(0.5 * i as f64, j as f64, heights[i]), 1.0)
+    });
+    for (what, a) in [("a leaning plate", &lean), ("a bent plate", &bent)] {
+        let (got, open, _) = cells_on_the_record(a, &level(0.0));
+        assert!(got.is_ok(), "{what} crosses the plane: {got:?}");
+        assert_eq!(open, 0, "{what} leaves cells open");
+    }
+}
+
+/// **The side of an excluded cell is on the record**: a trough dipping
+/// through a plane and its mirror image, arching through it, meet the plane
+/// in the same two lines, and the sides of the cells about the bottom and
+/// the crest part them. Red with a shown side left off the record.
+#[test]
+fn an_excluded_cell_leaves_its_side_on_the_record() {
+    let [trough, arch] = [1.0, -1.0].map(|way| {
+        let heights = [0.5, -1.0, 0.5];
+        #[allow(clippy::cast_precision_loss)]
+        let bent = patch(2, 1, &|i, j| {
+            (pt(0.5 * i as f64, j as f64, way * heights[i]), 1.0)
+        });
+        let (got, open, sides) = cells_on_the_record(&bent, &level(0.0));
+        assert!(got.is_ok(), "it crosses the plane twice: {got:?}");
+        assert_eq!(open, 0, "a pose the sweep decides leaves no cell open");
+        sides
+    });
+    assert_ne!(
+        trough, arch,
+        "the trough and its mirror image leave one record"
+    );
+}
+
+/// **A floor cell in band is open where the empty is refused for it, and
+/// not where the section is found.** The tent of
+/// [`a_ridges_top_and_an_apex_within_the_zero_band_are_no_certified_empty`],
+/// its ridge's top within the zero band under a plane, first falling away
+/// either side and then climbing through the plane on one. Red with the
+/// floor's reading on the record as it is taken, and with it forgotten
+/// where the empty is refused.
+#[test]
+fn a_floor_cell_in_band_is_open_where_the_empty_rests_on_it() {
+    let one = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let ridge = [0.2, 0.4, 0.2];
+    let tent = |far: f64| {
+        let (control, weights) = (0..3)
+            .flat_map(|i| (0..3).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                #[allow(clippy::cast_precision_loss)]
+                let (x, y) = (0.5 * i as f64, 0.5 * j as f64);
+                (pt(x, y, [0.0, ridge[j], far][i]), 1.0)
+            })
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        wall(NurbsSurface::new(one.clone(), span(2), control, weights).unwrap())
+    };
+    let under = level(0.3 + 0.5 * band().zero());
+    let (got, open, _) = cells_on_the_record(&tent(0.0), &under);
+    assert!(
+        escalated(&got),
+        "the ridge alone comes within the band: {got:?}"
+    );
+    assert!(open > 0, "the refusal's reading is on the record");
+    let (got, open, _) = cells_on_the_record(&tent(1.0), &under);
+    let swept = super::swept(&tent(1.0), &under, band());
+    assert!(
+        matches!(
+            swept,
+            super::Sweep::Declined(super::Declined::Floor(_, Some(_)))
+        ),
+        "the sweep still declines at the ridge: {swept:?}"
+    );
+    assert!(got.is_ok(), "the far slope crosses the plane: {got:?}");
+    assert_eq!(open, 0, "the section found rests on no floor cell");
 }

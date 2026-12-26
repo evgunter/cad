@@ -51,6 +51,8 @@ So the urgency question above is answered for these populations: nothing is refu
 
 Signed: (BOXFINISH orchestrator)
 
+**`line_plane_ends` is gone.** The within-band reader asks a line's two ends against a plane and nothing else (`within_band.rs`, `line_on_plane`), each end's height read at the pair with its expression at an enclosure scalar, so no lifted pair is read there. The counts above predate this.
+
 ## Decided (2026-12-06, Ev on `[ev]` PR 8421)
 
 Ev approved the three clauses ("the concept is good"), so the design question here is closed: the incidence certificate's residual is a quantity inside a lane that is zero at every member, and it is read at the pair, through the door. Until the lanes are generic its lift reads the door's bracket, which the bracket unit this row is parked on provides.

@@ -25,7 +25,7 @@
 //!   more than the last piece cut. A piece whose midpoint is not strictly
 //!   inside it in `f64` is a leaf.
 //! - **The total is capped elsewhere**: `sizing::MAX_COUNT`, read by
-//!   `chords::Schedule::of`, which refuses `ResolutionOverflow` past it.
+//!   `chords::Schedule::searched`, which refuses `ResolutionOverflow` past it.
 
 /// What one piece `[a, b]` of an edge asks.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +47,10 @@ pub(crate) struct PieceAsk {
 /// derived number. The cuts go to the pieces of greatest count first, so
 /// what the bound leaves uncut asks no more than the last piece cut
 /// ([module docs](self), "What stops it").
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the pieces it leaves uncut are chorded at the count they had, and the
+/// edge's chords are laid from them.
 pub(crate) const MAX_PIECE_ASKS: usize = 1 << 12;
 
 /// A search's answer ([`partition`]).

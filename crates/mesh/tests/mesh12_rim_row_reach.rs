@@ -97,7 +97,12 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
             r#loop: seed.r#loop,
         },
         b,
-        EdgeCurveSpec::arc_of_circle(rim(V1), 0.0, core::f64::consts::PI).unwrap(),
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(rim(V1)),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap(),
         tol,
     )?;
     body.mef(
@@ -105,8 +110,12 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
             he1: e1.he_minus,
             he2: e1.he_plus,
         },
-        EdgeCurveSpec::arc_of_circle(rim(V1 + dv), core::f64::consts::PI, core::f64::consts::TAU)
-            .unwrap(),
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(rim(V1 + dv)),
+            core::f64::consts::PI,
+            core::f64::consts::TAU,
+        )
+        .unwrap(),
         FaceSurface::Inherit,
         tol,
     )?;
@@ -288,7 +297,7 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
                     matches!(
                         &door,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some(geom_brep::RimRead::Side.key())
+                            if cause.predicate == Some(geom_brep::RimRead::Side.erased())
                     ),
                     "the gap is undecidable at the door too: {door:?}"
                 );
@@ -296,7 +305,7 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
                     matches!(
                         &flux,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopClosed.key())
+                            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopClosed.erased())
                     ),
                     "{flux:?}"
                 );

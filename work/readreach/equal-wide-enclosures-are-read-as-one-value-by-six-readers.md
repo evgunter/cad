@@ -9,12 +9,12 @@ cost: M
 ---
 
 
-Found by the sweep PR 9980 makes of readers that take equal ends for one
+Found by the sweeps PR 9980 makes of readers that take equal ends for one
 number.
 
-`SpanLocate::same_structure` states the rule: two enclosures with the
-same ends are not proven to hold one real, so equal wide ones are never
-read as one. At `Interval` these readers answer "the same" on equal
+Two enclosures with the same ends are not proven to hold one real, each
+having been computed on its own, so equal wide ones are not to be read as
+one. At `Interval` these readers answer "the same" on equal
 certified ends that may be wider than a point:
 
 - the four that ask `Real::same_number` (`crates/geom-core/src/real.rs`):
@@ -32,6 +32,9 @@ certified ends that may be wider than a point:
   `crates/topo/src/props/quad_lane.rs` `spiric_wall_edge` and
   `crates/geom-brep/src/props/quad/projected_edge.rs` `of_image`: a "yes"
   takes an image's radius for its chart's.
+- one in a repeated band's net, brought by main after the sweep:
+  `crates/geom-brep/src/props/quad/cover.rs` `same`: a "yes" takes the
+  seam row's weights at its two ends for one weight.
 
 **At `Sym` the first four are closed**: `Sym::same_number` answers by the
 expression, one node or a difference the structural question proves zero,

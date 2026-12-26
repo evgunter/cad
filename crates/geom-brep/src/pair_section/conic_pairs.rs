@@ -14,7 +14,9 @@
 //! ([`super::cylinders`]), each a line over the span the region holds.
 //! A tangency is classification data: the touch point, or the tangent
 //! ruling cut by the region, with no carrier ([`NoCarrier::Tangent`]),
-//! and the row that decided it `Zero` among the section's verdicts.
+//! and the row that decided it `Zero` among the section's verdicts, the
+//! tangent ruling's only where the region reaches it
+//! (`where_reached`).
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
@@ -32,9 +34,9 @@ use crate::intersect::{
 };
 
 /// **The tangency a pose's row decided**, where it read `Zero`.
-fn tangency<N: geom_core::decision::Names>(row: N, margin: MarginDiag) -> ZeroVerdict {
+fn tangency(row: geom_core::Predicate, margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(row.predicate().name()),
+        decision: SectionDecision::Tangency(row),
         margin,
     }
 }
@@ -77,7 +79,7 @@ pub struct PlaneSpherePose<T: Real> {
     sphere: Surface<T>,
     plane_first: bool,
     section: PlaneSphereSection<T>,
-    row: (&'static str, Decided),
+    row: (geom_core::Predicate, Decided),
 }
 
 impl<T: Decide> PlaneSpherePose<T> {
@@ -132,7 +134,7 @@ pub struct SphereSpherePose<T: Real> {
     first: Surface<T>,
     second: Surface<T>,
     section: SphereSphereSection<T>,
-    row: (&'static str, Decided),
+    row: (geom_core::Predicate, Decided),
 }
 
 impl<T: Decide> SphereSpherePose<T> {
@@ -187,7 +189,7 @@ pub struct PlaneCylinderPose<T: Real> {
     plane_first: bool,
     region: ExtentBall<T>,
     section: PlaneCylinderSection<T>,
-    tangent: Option<(&'static str, MarginDiag)>,
+    tangent: Option<(geom_core::Predicate, MarginDiag)>,
 }
 
 impl<T: Decide> PlaneCylinderPose<T> {
@@ -284,7 +286,9 @@ pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection
 
 /// **The plane × cylinder arm over its decided pose**, listed over the
 /// region: a loop clear of it is not listed, and each ruling is the
-/// span of its line the region holds, where it reaches it. A loop winds
+/// span of its line the region holds, where it reaches it. The tangent
+/// ruling's tangency is among the verdicts only where the region reaches
+/// the ruling ([`PairSection::decided`]). A loop winds
 /// about the wall and names no witness: it is cleared on the wall's
 /// face by its winding (W2), never by a point read in a face's trim
 /// (`work/inside/a-seamless-bands-trim-reads-a-point-inside-it-out.md`).
@@ -327,7 +331,12 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         PlaneCylinderSection::TangentLine(l) => ruling(l, &tangent).into_iter().collect(),
         PlaneCylinderSection::Empty => Vec::new(),
     };
-    let decided = pose.tangent.map(|(row, margin)| tangency(row, margin));
+    // The row decides `Zero` on the tangent ruling alone, its one
+    // component where the region reaches it.
+    let decided = super::where_reached(
+        pose.tangent.map(|(row, margin)| tangency(row, margin)),
+        !components.is_empty(),
+    );
     PairSection {
         lever: crate::uniform_curvature_arm(&pose.cylinder),
         pose: PairPose::PlaneCylinder(pose),
@@ -392,7 +401,7 @@ mod rows {
     }
 
     /// The tangency the section decided, by its row.
-    fn tangent_row(s: &PairSection<f64>) -> Option<&'static str> {
+    fn tangent_row(s: &PairSection<f64>) -> Option<geom_core::Predicate> {
         s.tangency().map(|z| z.decision.name())
     }
 
@@ -412,7 +421,7 @@ mod rows {
                 "plane touching",
                 plane(c + k, k),
                 Some(Some(
-                    crate::intersect::SectionPoseRead::PlaneSphereGap.key(),
+                    crate::intersect::SectionPoseRead::PlaneSphereGap.erased(),
                 )),
             ),
             ("plane clear", plane(c + k * 1.5, k), None),
@@ -421,14 +430,14 @@ mod rows {
                 "sphere touching outside",
                 sphere(c + k * 1.5, 0.5),
                 Some(Some(
-                    crate::intersect::SectionPoseRead::SpheresExternal.key(),
+                    crate::intersect::SectionPoseRead::SpheresExternal.erased(),
                 )),
             ),
             (
                 "sphere touching inside",
                 sphere(c + k * 0.5, 0.5),
                 Some(Some(
-                    crate::intersect::SectionPoseRead::SpheresInternal.key(),
+                    crate::intersect::SectionPoseRead::SpheresInternal.erased(),
                 )),
             ),
             ("sphere clear", sphere(c + k * 3.0, 0.5), None),
@@ -539,7 +548,7 @@ mod rows {
         assert!(matches!(line.carrier, ClassCarrier::Unminted(_)));
         assert_eq!(
             tangent_row(&s),
-            Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.key())
+            Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.erased())
         );
         assert!(matches!(
             read(&tilted, &wall(), None),
@@ -600,7 +609,7 @@ mod rows {
             Err(SectionError::Escalated(diag)) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.key())
+                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.erased())
                 );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),

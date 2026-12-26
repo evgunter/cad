@@ -189,16 +189,9 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let b = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let b = extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     spin(&b, Vec3::new(0.0, 0.0, 1.0), PHI)
 }
 
@@ -490,10 +483,10 @@ impl Answer {
         match r {
             Ok(_) => Self::Built,
             Err(_) if arc_tangent(r).is_some() => Self::ArcTangent,
-            Err(topo::BooleanError::Escalated { decision, .. }) => {
-                Self::Escalated(core::mem::discriminant(decision))
-            }
-            Err(other) => Self::Refused(other.kind()),
+            Err(other) => other.escalated().map_or_else(
+                || Self::Refused(other.kind()),
+                |(decision, _)| Self::Escalated(core::mem::discriminant(&decision)),
+            ),
         }
     }
 }
@@ -762,11 +755,8 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             if what.starts_with("one cap") && (0.8..=4.0).contains(&k) {
                 assert!(
                     cells.iter().all(|(_, r, _)| matches!(
-                        r,
-                        Err(topo::BooleanError::Escalated {
-                            decision: topo::BooleanDecision::VertexOnVertex,
-                            ..
-                        })
+                        r.as_ref().err().and_then(topo::BooleanError::escalated),
+                        Some((topo::BooleanDecision::VertexOnVertex, _))
                     )),
                     "{cut}: crossings in band of each other escalate as one vertex pair: \
                      {answers:?}"
@@ -1065,15 +1055,15 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                             }
                             Want::Escalates => assert!(
                                 matches!(
-                                    r,
-                                    Err(topo::BooleanError::Escalated {
-                                        decision: topo::BooleanDecision::VertexOnVertex
+                                    r.as_ref().err().and_then(topo::BooleanError::escalated),
+                                    Some((
+                                        topo::BooleanDecision::VertexOnVertex
                                             | topo::BooleanDecision::Coincidence(
                                                 topo::Coincide::VertexOnCurvedFace,
                                                 _
                                             ),
-                                        ..
-                                    })
+                                        _
+                                    ))
                                 ),
                                 "{cut}: the crossings' distance in band, got {r:?}"
                             ),
@@ -1167,22 +1157,38 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
     op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
 }
 
-/// Whether `r` refuses at the result's gate with every finding a tie
-/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
-/// in band.
+/// Whether `r` refuses at the result's gate with a tie read narrow
+/// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
+/// with nothing else but the same two edges standing in band of each
+/// other between their two ends on one face
+/// (`LoopSelfMeetingUndecided`).
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    use topo::{TieGap, TieRefused, ValidationError};
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
-    !findings.as_slice().is_empty()
+    let pair = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let tied: Vec<_> = findings
+        .as_slice()
+        .iter()
+        .filter_map(|f| match f {
+            ValidationError::TiedVertexUnread {
+                cause: TieRefused::Narrow(gap),
+                edges: [a, b],
+                ..
+            } if matches!(gap, TieGap::Zero) == zero => Some(pair(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    !tied.is_empty()
         && findings.as_slice().iter().all(|f| match f {
-            topo::ValidationError::TiedVertexUnread { cause, .. } => {
-                if zero {
-                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
-                } else {
-                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
-                }
+            ValidationError::TiedVertexUnread { cause, .. } => {
+                matches!(cause, TieRefused::Narrow(gap) if matches!(gap, TieGap::Zero) == zero)
             }
+            ValidationError::LoopSelfMeetingUndecided {
+                parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
+                ..
+            } => tied.contains(&pair(*a, *b)),
             _ => false,
         })
 }
@@ -1230,7 +1236,7 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
                 ..
             },
             ..
-        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.key())
+        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.erased())
     )
 }
 
@@ -1371,12 +1377,11 @@ fn the_near_node_poses_at_the_witness_band_row() {
                         let seam = what.ends_with("seam");
                         if d == 1e-8 {
                             // The witness band's escalation edge.
-                            let decision = match &r {
-                                Err(topo::BooleanError::Escalated { decision, .. }) => {
-                                    Some(*decision)
-                                }
-                                _ => None,
-                            };
+                            let decision = r
+                                .as_ref()
+                                .err()
+                                .and_then(topo::BooleanError::escalated)
+                                .map(|(decision, _)| decision);
                             if seam {
                                 // The node stands `δ` off the seam: its
                                 // placement in the seam's face.
@@ -2152,14 +2157,13 @@ fn slanted_bores_build_every_operation_one_difference_pinched_to_itself() {
 /// bore's and never meeting it. The node pass reads every wall pair whose
 /// boxes overlap, so a reading that refuses for such a pair (here the
 /// parallelism, in band) must pre-empt nothing: at every `α` and every
-/// operation the boolean answers what its own route does — the body, or
-/// at the witness band and `α = 3e-9` the fallback extent's refusal, the
-/// tilt read across the operation's region (`7e-9` there) in band — and
-/// never the node reading's escalation.
+/// operation the boolean answers what its own route does, the body, and
+/// never the node reading's escalation. At the witness band and `α = 3e-9`
+/// the tilt across the operation's region (`7e-9`) is in band, so the two
+/// walls' section is not read, and the two faces clear the pair.
 #[test]
 fn a_tilted_pin_in_a_bore_keeps_its_own_route() {
     let tol = Tol::witness();
-    let witness = geom_core::Band::linear(tol).unwrap().zero() == 1e-9;
     let hole = bored(
         [(-2.0, 2.0), (-2.0, 2.0), (-2.0, 2.0)],
         spin(&cyl(1.0, 3.0), Vec3::new(0.0, 0.0, 1.0), PHI),
@@ -2181,14 +2185,7 @@ fn a_tilted_pin_in_a_bore_keeps_its_own_route() {
             ("pin ∖ bore", topo::subtract(&b, &a, tol)),
         ] {
             let what = format!("α = {alpha:e}, {op}");
-            if witness && alpha == 3e-9 {
-                assert!(
-                    matches!(r, Err(topo::BooleanError::FallbackExtentUnsupported { .. })),
-                    "{what}: the fallback extent's refusal, got {r:?}"
-                );
-            } else {
-                assert!(r.is_ok(), "{what}: builds, got {r:?}");
-            }
+            assert!(r.is_ok(), "{what}: builds, got {r:?}");
         }
     }
 }
@@ -2229,7 +2226,7 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order() {
     // (`work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the glued rod",
         &[
             "Coincidence(Section, Moot)",
@@ -2269,15 +2266,15 @@ fn a_rod_glued_in_its_bore_answers_alike_in_either_order_row() {
             Outcome::Built(m.enclosure.volume, m.enclosure.volume_pad)
         }
         Ok(_) => Outcome::Built(0.0, 0.0),
-        Err(topo::BooleanError::Escalated { decision, diag }) => {
-            let margin = diag
-                .margin
-                .diagnostic_f64_for_error_text()
-                .value()
-                .unwrap_or_else(|| panic!("an f64 margin: {decision:?} {diag:?}"));
-            Outcome::Escalated(format!("{decision:?}"), margin)
-        }
         Err(e) => {
+            if let Some((decision, diag)) = e.escalated() {
+                let margin = diag
+                    .margin
+                    .diagnostic_f64_for_error_text()
+                    .value()
+                    .unwrap_or_else(|| panic!("an f64 margin: {decision:?} {diag:?}"));
+                return Outcome::Escalated(format!("{decision:?}"), margin);
+            }
             let text = format!("{e:?}");
             Outcome::Refused(
                 text.split([' ', '{', '(']).next().unwrap().to_string(),
@@ -2431,7 +2428,7 @@ fn a_seam_builds_from_twice_root_band_off_a_node() {
 #[test]
 fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
     let tol = Tol::witness();
-    if tol.eps() != 1e-12 {
+    if tol.eps() != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "ε 1e-12 only",
             "what stands behind the glued rod's 1e-12 pin; the row holds every other ε",
@@ -2661,15 +2658,15 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     // What a refusal is, to the row: the decision an escalation names, or
     // the arm that refused.
-    let kind = |e: &topo::BooleanError| match e {
-        topo::BooleanError::Escalated { decision, .. } => {
+    let kind = |e: &topo::BooleanError| match e.escalated() {
+        Some((decision, _)) => {
             let s = format!("{decision:?}");
             s.split(|c: char| !c.is_alphanumeric())
                 .next()
                 .unwrap()
                 .to_owned()
         }
-        other => format!("{:?}", other.kind()),
+        None => format!("{:?}", e.kind()),
     };
     let mut built = 0;
     let mut refused = std::collections::BTreeMap::<String, usize>::new();
@@ -2967,21 +2964,20 @@ fn an_edge_along_a_branch_through_a_node_refuses_typed() {
     }
 }
 
-/// **A rod in a bore, both as extruded, builds, and its union's two
-/// self-touches are not read at rest.** The bore is the brick `[−2, 2]³`
-/// less a unit rod about `z`, the rod a unit one about `y` over
-/// `[−3, 3]`, every seam through the nodes `±x̂`. Every operation builds
-/// at its closed form (the rod's piece in the brick holds the bicylinder
-/// whole: `∩ = 4π − 16/3`). The union is one shell touching itself at
-/// both nodes, each cone there holding a seam beside its two arcs, and
-/// tier 3′ answers `BoundaryCrossesItselfUndecided` at each, which the
-/// self-touch reader gives for the seam through the touch
-/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`);
-/// with the seams turned off the nodes the same union passes
-/// ([`a_rod_against_a_bore_builds_every_operation`]). The intersection is
-/// two solids, the census lane's frontier alone; the differences pass.
+/// **A rod in a bore, both as extruded, builds, and its union passes tier
+/// 3′.** The bore is the brick `[−2, 2]³` less a unit rod about `z`, the
+/// rod a unit one about `y` over `[−3, 3]`, every seam through the nodes
+/// `±x̂`. Every operation builds at its closed form (the rod's piece in the
+/// brick holds the bicylinder whole: `∩ = 4π − 16/3`). The union is one
+/// shell touching itself at both nodes, each cone there holding the bore's
+/// seam beside its two arcs: the seam cuts the bore's side of a lens that
+/// the rod's side holds whole, and tier 3′ reads the two sides as the one
+/// sheet they are. With the seams turned off the nodes the same union
+/// passes too ([`a_rod_against_a_bore_builds_every_operation`]). The
+/// intersection is two solids, the census lane's frontier alone; the
+/// differences pass.
 #[test]
-fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
+fn a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime() {
     let tol = Tol::witness();
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
     let bore = finished(
@@ -3008,20 +3004,9 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
     for (order, x, y) in [("bore, rod", &bore, &pin), ("rod, bore", &pin, &bore)] {
         let u = built(topo::union(x, y, tol), nodes, &format!("∪ ({order})"));
         measured(&u, v_bore + v_pin - shared, &format!("∪ ({order})"));
-        let touches = u.three_prime.as_ref().err().map(|errs| {
-            errs.iter()
-                .map(|e| match e {
-                    topo::ValidationError::BoundaryCrossesItselfUndecided { witness, .. } => {
-                        witness.clone()
-                    }
-                    other => panic!("∪ ({order}): tier 3′ finds {other:?}"),
-                })
-                .collect::<Vec<_>>()
-        });
-        assert_eq!(
-            touches.map(|t| t.len()),
-            Some(2),
-            "∪ ({order}): one unread self-touch at each node: {:?}",
+        assert!(
+            u.three_prime.is_ok(),
+            "∪ ({order}): tier 3′: {:?}",
             u.three_prime
         );
         let i = built(topo::intersect(x, y, tol), nodes, &format!("∩ ({order})"));

@@ -119,6 +119,7 @@ pub(super) fn door_shape<T: Decide>(
     walked: &super::cross::Walked<T>,
     band: Band,
 ) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
+    use super::cross::WindowOf;
     use crate::curve_pair::MeetFault;
     match walked.on_span(span, band).first() {
         None => Roots::of(&walked.roots)
@@ -126,19 +127,26 @@ pub(super) fn door_shape<T: Decide>(
             .ok_or(DoorRefusal::Invariant(
                 "a method read more roots than its degree allows",
             )),
-        Some(&(_, fault)) => match fault {
-            MeetFault::Escalated(diag) | MeetFault::Touch(diag) => {
-                Err(DoorRefusal::Escalated(diag))
+        Some(&(_, of, left)) => {
+            // The door refuses on it.
+            left.rests();
+            match of {
+                WindowOf::End(_, diag) => Err(DoorRefusal::Escalated(diag)),
+                WindowOf::Stretch(fault) | WindowOf::Root(_, fault) => match fault {
+                    MeetFault::Escalated(diag) | MeetFault::Touch(diag) => {
+                        Err(DoorRefusal::Escalated(diag))
+                    }
+                    MeetFault::Unsettled(why) => Ok(Err(why)),
+                    MeetFault::Contradiction { readings } => Err(DoorRefusal::Invariant(readings)),
+                    MeetFault::Desync
+                    | MeetFault::Unwalked(_)
+                    | MeetFault::Unsupported { .. }
+                    | MeetFault::SurfaceUnread { .. } => Err(DoorRefusal::Invariant(
+                        "a root door's method answered a window of no root door",
+                    )),
+                },
             }
-            MeetFault::Unsettled(why) => Ok(Err(why)),
-            MeetFault::Contradiction { readings } => Err(DoorRefusal::Invariant(readings)),
-            MeetFault::Desync
-            | MeetFault::Unwalked(_)
-            | MeetFault::Unsupported { .. }
-            | MeetFault::SurfaceUnread { .. } => Err(DoorRefusal::Invariant(
-                "a root door's method answered a window of no root door",
-            )),
-        },
+        }
     }
 }
 
@@ -265,7 +273,7 @@ pub fn harmonic_roots_as<N: geom_core::decision::Names, T: Decide>(
         Ok(Roots::all(roots))
     } else {
         Err(SlackRefused {
-            row: root_slack.predicate().name(),
+            row: root_slack.predicate(),
             roots,
             slack: angle,
         })
@@ -278,7 +286,7 @@ pub fn harmonic_roots_as<N: geom_core::decision::Names, T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub struct SlackRefused<T> {
     /// The meter's row.
-    pub row: &'static str,
+    pub row: geom_core::Predicate,
     /// The two roots, as placed.
     pub roots: [T; 2],
     /// The slack about each.

@@ -544,14 +544,14 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
             Err(Unadmitted::Off {
                 row,
                 ..
-            }) if row == CompositeRead::RootOn.key()),
+            }) if row == CompositeRead::RootOn.erased()),
         "a candidate whose point reads definitely off the plane refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.key())),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.erased())),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);
@@ -592,9 +592,10 @@ fn a_composite_crossings_reach_is_the_carriers_arc_over_its_bracket() {
         panic!("a searched crossing is stored with its reach");
     };
     assert!(
-        arc * (1.0 - 1e-12) <= reach.along() && reach.along() <= 1.01 * arc,
+        arc * (1.0 - 1e-12) <= geom_core::test_support::metres_of(reach.along())
+            && geom_core::test_support::metres_of(reach.along()) <= 1.01 * arc,
         "the reach {:e} is the carrier's length {arc:e} over [{lo}, {hi}]",
-        reach.along()
+        geom_core::test_support::metres_of(reach.along())
     );
 }
 
@@ -633,7 +634,7 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
         matches!(bracket, super::Bracket::Crossing(_, super::Closing::Proved))
             && (hi == lo || hi == lo.next_up())
             && (lo - root).abs() < 1e-15
-            && along.metres() < 1e-6 * ZERO,
+            && along.metres().unwrap_or(0.0) < 1e-6 * ZERO,
         "the walk closes on two adjacent scalars at the root, or one: {bracket:?}"
     );
     let apart = |_| super::super::carrier_distance::RunReading::Off;
@@ -681,10 +682,11 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
     };
     let along = Held::Composite(bracket).along();
     assert!(
-        reach.along().to_bits() == along.metres().to_bits(),
+        geom_core::test_support::metres_of(reach.along()).to_bits()
+            == along.metres().unwrap_or(0.0).to_bits(),
         "the reach is the bracket's length: {} against {}",
-        reach.along(),
-        along.metres()
+        geom_core::test_support::metres_of(reach.along()),
+        along.metres().unwrap_or(0.0)
     );
     let beside = [lo.next_down(), hi.next_up()];
     for candidate in candidates[1..].iter().chain(&beside) {
@@ -782,9 +784,9 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
         panic!("a searched crossing states its reach");
     };
     assert!(
-        reach.along() >= 0.5 * (hi - lo),
+        geom_core::test_support::metres_of(reach.along()) >= 0.5 * (hi - lo),
         "the joined bracket's reach covers it: {:e} for ({lo:e}, {hi:e})",
-        reach.along()
+        geom_core::test_support::metres_of(reach.along())
     );
     // Past the band from the end: a band bracket inside.
     let root = 1.0 - 1e-2;
@@ -861,10 +863,20 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
     );
     let every = place(&span, &[a, b], &[along(a), along(b)], &apart, band());
     assert!(
-        every.meetings.is_empty() && matches!(every.refused[..], [(_, PlaceWhy::Reach)]),
+        every.meetings.is_empty() && matches!(every.refused[..], [(_, PlaceWhy::Reach, _)]),
         "within each other's reach: {:?} {:?}",
         every.meetings,
         every.refused
+    );
+    // One and a half reaches apart: within the two together, and past
+    // either alone. Red where one of the two is dropped.
+    let (a, b) = (0.4, 0.4 + 1.5e-6);
+    let both = place(&span, &[a, b], &[along(a), along(b)], &apart, band());
+    assert!(
+        both.meetings.is_empty() && matches!(both.refused[..], [(_, PlaceWhy::Reach, _)]),
+        "within both reaches together: {:?} {:?}",
+        both.meetings,
+        both.refused
     );
     let far = place(
         &span,

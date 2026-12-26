@@ -78,8 +78,9 @@ All four are certified.
     so it is `Advisory` though an assertion quiets it. The viewer reads
     it as a caution.
   - **A shell whose role does not read leaves its body uncounted**, since
-    a count over the rest is a guess. A cavity is boundary and not a
-    piece.
+    a count over the rest is a guess. Such a body is one that does not
+    finish (`src/checks/pieces.rs` says why). A cavity is boundary and
+    not a piece.
   - *Not yet:* pieces are counted and not followed, so a piece that a cut
     removes hides one it breaks off
     (`work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`).
@@ -93,6 +94,8 @@ All four are certified.
   deleting the thing.
 - **`UnprovenCoincidence`** reports each row the coincidence door leaves
   unproven (DESIGN `[coincidence.door]`), an operation's or a census's.
+  What the door proved is kept while everything the proof read stands
+  (`crates/viewer/README.md`, *A coincidence is proved once*).
 - **`AtRest`** reports what the census at each `⊔` found between its
   arrivals (`crates/editor-core/ASSEMBLY.md` A5): an overlap, and a pair
   it could not look at. It reports rather than refuses by default, so a

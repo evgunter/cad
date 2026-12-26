@@ -2,8 +2,9 @@
 id: implicit-surfaces-cone-and-torus-arms-have-no-production-caller
 kind: issue
 title: geom_core's ImplicitSurface keeps its Cone and Torus arms with no production caller
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P4
 cost: C
 ---
@@ -20,7 +21,7 @@ only. Its `Cone` arm (`tan_half_angle: f64`, a transcendental of the
 stored angle taken in `f64`) and its `Torus` arm now have callers only
 in `compose.rs`'s own tests and in `crates/geom/tests/curves/`
 (`review_m5_pr4_adversarial.rs`). The canonical form
-(`compose::CanonicalSurface`, enclosure-valued coefficients) is the one
+(`canonical_form::CanonicalSurface`, enclosure-valued coefficients) is the one
 every certificate reads. Retire the two arms, or say what they are
 kept for.
 
@@ -37,3 +38,9 @@ metres; that is a third home of the factorization
 `((ρ − R)² + h² − r²)((ρ + R)² + h² − r²)` beside `CanonicalSurface`'s
 doc, not a caller of either type. Nothing here bears on retiring the
 `f64` `ImplicitSurface::Torus` arm.
+
+## Closed, 2026-12-24 (ONECOPY)
+
+Both arms are deleted. The tests that composed a cone and a torus read the
+canonical form instead (`canonical_composite`), and the cylinder's and
+sphere's arms read `geom_core::canonical_form::round`.

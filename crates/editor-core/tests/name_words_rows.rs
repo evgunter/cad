@@ -542,7 +542,7 @@ fn a_tables_words_say_no_two_of_its_names_alike() {
             }
         }
         let tables = table(&names);
-        let by = Speaker::TAG.within(&tables);
+        let by = Speaker::TAG.within(&tables).unread();
         let said: Vec<String> = names
             .iter()
             .map(|n| editor_core::test_support::text(by.name(n)))
@@ -576,7 +576,7 @@ fn a_large_table_of_names_alike_at_no_citation_is_said_in_bounded_time() {
         }
     }
     let tables = table(&names);
-    let by = Speaker::TAG.within(&tables);
+    let by = Speaker::TAG.within(&tables).unread();
     let start = Instant::now();
     let first = editor_core::test_support::text(by.name(&names[0]));
     let first_took = start.elapsed();
@@ -618,6 +618,7 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let q = r.profile(
         [0.0; 3],
@@ -628,6 +629,7 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let pin = r.insert(Node::Extrude {
         profile: q.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pin = r.against(
         block,
@@ -653,6 +655,7 @@ fn block_and_split(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on(&r.doc, block, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let split = r.insert(Node::Split {
@@ -696,16 +699,15 @@ fn a_resolve_row_names_the_slot_that_failed() {
 }
 
 /// **A strand row names the node the edit deleted**: a face painted at
-/// a Subtract's output, carried through its A — so its words say the
-/// block's end cap — and then the Subtract deleted. The row says the
-/// Subtract, which minted the name, not only the block its words say.
+/// a Subtract's output that its tool left, so its words say the tool's
+/// own face, and then the Subtract deleted. The row says the Subtract,
+/// which minted the name, not only the tool its words say.
 #[test]
 fn a_strand_row_names_the_node_the_delete_took() {
     use editor_core::{DocEdit, appearance::Attr, appearance::Rgba8, apply};
     let mut r = Recorder::new();
-    let (block, cut) = block_and_cut(&mut r);
+    let (_, cut) = block_and_cut(&mut r);
     let doc = r.doc;
-    let from_read = fixture::out(&doc, block);
     let ev = fixture::run(&doc, &EvalOptions::default());
     let painted = ev
         .table_at(cut)
@@ -714,12 +716,10 @@ fn a_strand_row_names_the_node_the_delete_took() {
         .map(|(n, _)| n.clone())
         .find(|n| {
             n.kind == EntityKind::Face
-                && matches!(
-                    n.path.as_slice(),
-                    [RoleSeg::From { read, .. }] if *read == from_read
-                )
+                && n.node == cut
+                && matches!(n.path.as_slice(), [RoleSeg::From { .. }])
         })
-        .expect("a face carried through A");
+        .expect("a face the tool left");
     let tol = fixture::tol();
     let doc = apply(
         &doc,
@@ -835,6 +835,7 @@ fn a_strand_row_names_a_deleted_union() {
     let boss = r.insert(Node::Extrude {
         profile: q.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let boss = r.against(
         block,

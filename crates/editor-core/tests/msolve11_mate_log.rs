@@ -20,10 +20,11 @@ use editor_core::Dimension;
 use editor_core::{NodeStanding, Stand};
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Mate,
     MateRef, Node, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SitedFace, SitedRef,
-    StableName, TargetAxis, VarId, evaluate,
+    StableName, TargetAxis, VarId,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{in_copy, insert, len, on_frame};
@@ -51,6 +52,7 @@ fn slab(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -265,20 +267,23 @@ fn each_decision_is_on_the_log_of_the_node_that_made_it() {
     s.seat_cap();
     s.seat_other(6.0, 6.0);
     let ev = fixture::run(&s.doc, &s.opts);
-    let names =
-        |node| -> Vec<&'static str> { log(&ev, node).iter().map(|v| v.predicate).collect() };
+    let names = |node| -> Vec<geom_core::Predicate> {
+        log(&ev, node).iter().map(|v| v.predicate).collect()
+    };
     let (cap_log, other_log) = (names(s.cap), names(s.other));
-    let on = |got: &[&str], p: &str| got.contains(&p);
+    let on = |got: &[geom_core::Predicate], p: geom_core::Predicate| got.contains(&p);
     for (what, got) in [("cap", &cap_log), ("other block", &other_log)] {
         assert!(
-            on(got, topo::PoseQueryRead::UnitNorm.key())
-                && on(got, editor_core::mate::MateRead::ChartPole.key()),
+            on(got, topo::PoseQueryRead::UnitNorm.erased())
+                && on(got, editor_core::mate::MateRead::ChartPole.erased()),
             "the {what} charts its values on its own log, its turn's pole verdict with them: {got:?}"
         );
     }
     assert!(
-        !on(&other_log, editor_core::mate::MateRead::AxesParallel.key())
-            && !on(&cap_log, editor_core::mate::MateRead::AxesParallel.key()),
+        !on(
+            &other_log,
+            editor_core::mate::MateRead::AxesParallel.erased()
+        ) && !on(&cap_log, editor_core::mate::MateRead::AxesParallel.erased()),
         "no slide mints a line: {other_log:?}, cap {cap_log:?}"
     );
 }
@@ -321,7 +326,7 @@ fn a_reused_placement_carries_the_log_a_fresh_one_does() {
     assert!(
         fresh_log
             .iter()
-            .any(|v| v.predicate == topo::PoseQueryRead::UnitNorm.key()),
+            .any(|v| v.predicate == topo::PoseQueryRead::UnitNorm.erased()),
         "the fold charts the cap's values: {fresh_log:?}"
     );
     assert_eq!(

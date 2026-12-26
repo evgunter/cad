@@ -20,12 +20,12 @@ fn band() -> Band {
 /// The quarter arc of the unit circle about `z` in `z = 0`.
 fn arc() -> EdgeCurveSpec<f64> {
     EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(
+        geom_brep::StatedCurve::new(geom::Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         0.0,
         core::f64::consts::FRAC_PI_2,
     )
@@ -43,11 +43,11 @@ fn arc_ends() -> (Point3<f64>, Point3<f64>) {
 /// cylinder's axis, `x` about `r/θ`.
 fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
-        carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(x),
             geom_core::Size::fixture(1.0),
-        )),
+        ))),
         param_start: -1e-3,
         param_end: 1e-3,
         ..arc()
@@ -60,14 +60,16 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
 fn far_held(x: f64, at: Point3<f64>) -> EdgeCurveSpec<f64> {
     let (s0, c0) = 0.45_f64.sin_cos();
     EdgeCurveSpec {
-        carrier: geom::Curve3::ellipse_anchored_at(
-            at,
-            Vec3::unit_z(),
-            Vec3::unit_x(),
-            (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
-            (c0, s0),
-        )
-        .unwrap(),
+        carrier: geom_brep::StatedCurve::new(
+            geom::Curve3::ellipse_anchored_at(
+                at,
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
+                (c0, s0),
+            )
+            .unwrap(),
+        ),
         ..far_centre(x)
     }
 }
@@ -84,7 +86,7 @@ fn cause() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(1.2 * EPS),
         band: band(),
-        predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
+        predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
         terminal_sliver: false,
     }
 }
@@ -377,11 +379,11 @@ fn what_no_reading_explains_stays_the_gates() {
     let got = read(SectionEndReading::OnPlane, &arc(), arc_ends(), straddle);
     assert!(gates(&got), "a straddling enclosure: {got:?}");
     let spiric = EdgeCurveSpec {
-        carrier: geom::Curve3::Spiric {
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Spiric {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
-        },
+        }),
         ..arc()
     };
     let got = read(
@@ -405,7 +407,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::unit_x(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+        slope: geom::ConeSlope::fixture(0.5_f64),
     };
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [

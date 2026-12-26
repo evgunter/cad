@@ -126,7 +126,7 @@ fn tilted<T: CertifiedPolicy + CertifiedBounds>(body: &Body<T>, tol: Tol) -> Bod
     let c = T::from_f64;
     let axis = UnitVec3::new(
         Vec3::new(c(1.0), c(2.0), c(3.0)),
-        "review_probe_axis",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Band::linear(tol).unwrap(),
     )
     .unwrap();
@@ -186,10 +186,8 @@ fn compare<T: CertifiedPolicy + CertifiedBounds>(
 }
 
 /// **Bit-equality on door-built bodies and on moved copies of them.**
-/// A moved `Sym<Interval>` copy anchors its faces where the `Interval`
-/// lift does (the slide reads `Sym`'s place off its value channel,
-/// [`geom_brep::surface_anchored_at`]): before,
-/// three of its faces walked a wider box than they lifted.
+/// A moved `Sym<Interval>` copy reads its faces against their records as
+/// stored, as the `Interval` lift does.
 #[test]
 fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies() {
     let tol = Tol::witness();
@@ -252,7 +250,7 @@ fn outcome(read: Result<(Option<topo::ShellRole>, (f64, f64)), topo::MassPropsEr
                 .unwrap_or("other");
             let name = text
                 .split('"')
-                .find(|s| geom_brep::props::decided_by_props(s))
+                .find(|s| s.starts_with("geom_brep::"))
                 .unwrap_or("?")
                 .to_owned();
             format!("refused {kind} {name}")
@@ -466,7 +464,7 @@ where
     let band = geom_core::Band::linear(tol).unwrap();
     let axis = UnitVec3::new(
         Vec3::new(c(1.0), c(-2.0), c(0.5)),
-        "review_probe_turn",
+        geom_core::test_support::StandIn::Reading,
         band,
     )
     .unwrap();
@@ -500,7 +498,7 @@ where
         let claim = |lo: f64, hi: f64| topo::Settle::Contains {
             lo: c(lo),
             hi: c(hi),
-            name: "review_probe_contains",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         };
         let holds = moved.measure(
             claim(v * (1.0 - 1e-4), v * (1.0 + 1e-4)).within(topo::test_support::pinned_budget()),

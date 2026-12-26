@@ -13,12 +13,13 @@
 use crate::fixture;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AttrKind, CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node,
     ProfileDoc, RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx,
     SlotId, StableName, appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8,
-    evaluate, resolve::Diagnosis, resolve::appearance_rebind_suggestions,
-    resolve::enrich_appearance_loss, resolve::enrich_appearance_loss_with_prior,
+    resolve::Diagnosis, resolve::appearance_rebind_suggestions, resolve::enrich_appearance_loss,
+    resolve::enrich_appearance_loss_with_prior,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -79,6 +80,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -123,6 +125,7 @@ fn tie_fixture() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = crate::fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -439,41 +442,6 @@ fn indeterminate_losses_enrich_to_the_matching_indeterminate_arm() {
             loss
         ),
         Resolution::Indeterminate(ResolveIndeterminate { standing: poisoned })
-    );
-
-    // Canceled: the not-evaluated arm, with the node made explicit.
-    let (doc2, ext) = block(
-        ProfileDoc::empty_derived("m4_pr4_appearance_hook", Tol::witness()),
-        (0.0, 1.0),
-        (0.0, 1.0),
-        1.0,
-    );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
-    let doc2 = set(doc2, cap, red());
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let ev2 = evaluate::<f64>(
-        &doc2,
-        None,
-        &cancel,
-        &EvalOptions::default(),
-        Tol::witness(),
-    );
-    assert_eq!(ev2.appearance.losses.len(), 1);
-    let loss2 = &ev2.appearance.losses[0];
-    let unevaluated = NodeStanding::NotEvaluated { node: ext };
-    assert_eq!(loss2.cause, AppearanceLossCause::Indeterminate(unevaluated));
-    assert_eq!(
-        enrich_appearance_loss(
-            RunCtx {
-                doc: &doc2,
-                eval: &ev2
-            },
-            loss2
-        ),
-        Resolution::Indeterminate(ResolveIndeterminate {
-            standing: unevaluated
-        })
     );
 }
 

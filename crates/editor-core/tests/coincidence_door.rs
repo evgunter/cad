@@ -20,7 +20,7 @@ use geom_core::{MarginDiag, Point3, Tol};
 use topo::{DecisionSite, Relation};
 
 /// The `unproven-coincidence` check alone, over `ev`.
-fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
+pub(crate) fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
     let cfg = ChecksConfig {
         connectedness: Advisory::Off,
         at_rest: Severity::Off,
@@ -55,7 +55,11 @@ fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 
 /// The door's proof of each of `node`'s `rows`, given in its decision
 /// order.
-fn proofs(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> Vec<Proof> {
+pub(crate) fn proofs(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    rows: &[NamedCoincidence],
+) -> Vec<Proof> {
     coincide::prove(
         doc,
         &[(node, rows)],
@@ -91,7 +95,7 @@ fn recourses(proofs: &[Proof]) -> Vec<Option<coincide::Recourse>> {
 }
 
 /// The door's proof of `row`, as the first of `node`'s rows at its site.
-fn proof(doc: &ProfileDoc, node: RecipeNodeId, row: &NamedCoincidence) -> Proof {
+pub(crate) fn proof(doc: &ProfileDoc, node: RecipeNodeId, row: &NamedCoincidence) -> Proof {
     proofs(doc, node, core::slice::from_ref(row)).remove(0)
 }
 
@@ -393,9 +397,10 @@ fn a_unions_rows_follow_its_member_order() {
 }
 
 /// **A family's members are placed apart.** The walk reads each
-/// member's placement off its `Member` segment, so member 1's top and
-/// member 2's are two constructions even though one extrude minted
-/// both, while one member's top read twice is one.
+/// member's placement off its `Member` segment, so member 1's side
+/// and member 2's are two constructions even though one extrude minted
+/// both, while one member's top read twice is one. Their tops are two as
+/// well, and the replay shows them one plane.
 #[test]
 fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let doc = ProfileDoc::empty_derived("coincide-pattern", Tol::witness());
@@ -426,9 +431,19 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
         Proof::Structural(Rung::SameConstruction),
         "one member read twice"
     );
-    let two = row([
+    let tops = row([
         entity(out(&doc, first), &top_at(first, 3.5)),
         entity(out(&doc, second), &top_at(second, 6.5)),
+    ]);
+    assert_eq!(
+        proof(&doc, second, &tops),
+        Proof::Structural(Rung::CarrierVerdict),
+        "one plane at any spacing along it, though no node decided the row"
+    );
+    let side_at = |node, x: f64| face_on(&ev, node, [x, 0.5, 0.5], [1.0, 0.0, 0.0]);
+    let two = row([
+        entity(out(&doc, first), &side_at(first, 4.0)),
+        entity(out(&doc, second), &side_at(second, 7.0)),
     ]);
     let Proof::Unproven { residual, .. } = proof(&doc, second, &two) else {
         panic!("two members are two placements")
@@ -436,7 +451,7 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let [Ok(a), Ok(b)] = residual.constructions.as_slice() else {
         panic!("both cells walk to the box: {residual:?}")
     };
-    assert_eq!(a.origin, b.origin, "one extrude minted both tops");
+    assert_eq!(a.origin, b.origin, "one extrude minted both sides");
     assert_ne!(a.maps, b.maps, "placed by two members");
     assert_eq!(
         residual.to_string(),
@@ -571,6 +586,7 @@ fn a_supplementary_chamfer_turn_is_recorded_unproven() {
     let extrude = |profile: RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
+        slide: editor_core::straight(),
     };
     let (doc, y) = insert(doc, extrude(along_y));
     let (doc, x) = insert(doc, extrude(along_x));
@@ -630,6 +646,7 @@ fn split_prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = crate::fixture::plane_on_frame(&doc, prism, [0.0, at, 0.0], [0.0, 1.0, 0.0]);
@@ -750,6 +767,7 @@ fn a_pinch_rows_tool_cell_is_the_tool_read_for_every_pose_tool() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let tool = if shape == "frame" {
@@ -1180,6 +1198,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, wall) = block_on(doc, disc, (-1.0, 1.0), (-1.0, 0.2), 0.0, 1.0);
@@ -1451,7 +1470,7 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
         )
         .expect("the door reads no value");
     let id = applied.record.minted.expect("the insert mints the profile");
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &applied.doc,
         None,
         &editor_core::CancelToken::new(),
@@ -1529,6 +1548,7 @@ fn a_filleted_disc_records_its_coaxial_supports_and_tangent_joints() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1658,7 +1678,7 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
     // dial asks for another: `TERMS=<n>` a budget, `NORETRY` no ladder.
     let dialled = std::env::var_os("TERMS").is_some() || std::env::var_os("NORETRY").is_some();
     let body = |opts: &editor_core::EvalOptions| {
-        let ev: Evaluation<Sym<f64>> = editor_core::evaluate(
+        let ev: Evaluation<Sym<f64>> = editor_core::test_support::evaluate(
             doc,
             None,
             &editor_core::CancelToken::new(),
@@ -1752,6 +1772,7 @@ fn measure_the_filleted_disc_at_sym() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1794,8 +1815,8 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
     let metres = [heights[0], floors[0]];
     let band = Band::linear(Tol::witness()).expect("a band");
     let difference = |env: &editor_core::VarEnv<Sym<f64>>| {
-        let value = |id| match env.bindings.get(id) {
-            Some(ParamValue::Continuous { value, .. }) => *value,
+        let value = |&id: &VarId| match env.binding(id) {
+            Ok(ParamValue::Continuous { value, .. }) => *value,
             other => panic!("{id:?} binds {other:?}"),
         };
         let decided = (value(&metres[0]) + value(&metres[1]))
@@ -2067,7 +2088,7 @@ pub(crate) fn proof_words(proof: &Proof) -> String {
 
 /// **Every evaluated node's rows, each with the door's proof**, in
 /// evaluation then decision order, asked of the door at once.
-fn proved_rows(
+pub(crate) fn proved_rows(
     doc: &ProfileDoc,
     ev: &Evaluation<f64>,
 ) -> Vec<(RecipeNodeId, Vec<NamedCoincidence>, Vec<Proof>)> {
@@ -2094,7 +2115,10 @@ fn proved_rows(
 
 /// **The at-rest rows of `doc`'s `⊔`s**: the world product's, then each
 /// other `⊔`'s that gathered, each under its first copy's node.
-fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, NamedCoincidence)> {
+pub(crate) fn at_rest_rows(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+) -> Vec<(RecipeNodeId, NamedCoincidence)> {
     let Ok(product) = editor_core::product_recorded(doc, ev, Tol::witness()) else {
         return Vec::new();
     };
@@ -2214,62 +2238,29 @@ fn an_unproven_row_says_why_the_replay_left_it() {
     );
 }
 
-/// **What the door proves on the tour's composed dies**: nothing, as
-/// theorems. Each pip's wall is one band (a full revolve), so its rim is
-/// one closed edge and its fillet one chain with no joint: no blend
-/// joint publishes a `sweep::blend::BlendDecision::ChainG1` margin for the door to cancel
-/// (where a rim of two seam-split arcs had two joints, which proved). The
-/// dies' booleans decide vertex identities, each a point minted on an
-/// edge (a pip's meridian seam edge against a face of the die),
-/// published as a `Meet` of the cells it lies in and left unproven, a
-/// coincidence of values as far as the door can tell: one per pip.
+/// **The composed dies state no coincidence**, so the door has nothing
+/// to prove and nothing to report. Each pip's wall is one band (a full
+/// revolve), so its rim is one closed edge and its fillet one chain with
+/// no joint: no blend joint publishes a
+/// `sweep::blend::BlendDecision::ChainG1` margin (where a rim of two
+/// seam-split arcs had two joints, which proved).
+///
+/// The dies' booleans state none either. A pip's ball stands partly in
+/// the die, and its seam meridian passes out through the die's face at one
+/// point: one crossing for `die_composed`'s one pip, and 21 for the tour's
+/// (1, 2, 3, 4, 5 and 6 on the six faces). The cut makes each of those
+/// points, and none is a coincidence of the two bodies. Red if a cut
+/// states its own crossing: a `Meet` of the die's face and the pip's
+/// meridian for each pip, 1 row and 21.
 #[test]
-fn the_door_proves_no_composed_die_joint_since_each_pip_rim_is_one_chain() {
-    // `met`: the vertex identities the dies' booleans decide at a point
-    // minted on an edge, each a `Meet` of the cells it lies in (measured:
-    // a pip's meridian seam edge against a face of the die).
-    for (name, proved, rows, met) in [("die_composed", 0, 1, 1), ("die_composed_tour", 0, 21, 21)] {
+fn the_composed_dies_state_no_coincidence_of_a_pips_own_crossing() {
+    for name in ["die_composed", "die_composed_tour"] {
         let cd = crate::corpus::documents()
             .into_iter()
             .find(|cd| cd.name == name)
             .unwrap_or_else(|| panic!("{name} is a corpus document"));
-        let ev = run(&cd.doc);
-        let nodes: Vec<(RecipeNodeId, &[NamedCoincidence])> = ev
-            .order
-            .iter()
-            .filter_map(|&node| ev.value(node).map(|v| (node, &*v.coincidences)))
-            .filter(|(_, rows)| !rows.is_empty())
-            .collect();
-        let all: Vec<Proof> = coincide::prove(
-            &cd.doc,
-            &nodes,
-            None,
-            Tol::witness(),
-            &editor_core::Stop::default(),
-        )
-        .expect("an uncanceled door")
-        .into_iter()
-        .flatten()
-        .collect();
-        let theorems = all
-            .iter()
-            .filter(|p| matches!(p, Proof::Structural(Rung::MarginIdentity)))
-            .count();
-        let replayed = replays(&all);
-        let meetings = nodes
-            .iter()
-            .flat_map(|(_, rows)| rows.iter())
-            .filter(|r| r.relation == Relation::Meet)
-            .count();
-        assert_eq!(meetings, met, "{name}: the booleans' meetings");
-        assert_eq!((theorems, replayed.len()), (proved, rows), "{name}");
-        assert!(
-            replayed
-                .iter()
-                .flatten()
-                .all(|u| *u == coincide::Unreplayed::Numeric),
-            "{name}: the rest are unproven: {replayed:?}"
-        );
+        let (rows, _) = door_lines(&cd);
+        assert_eq!(rows, Vec::<NamedCoincidence>::new(), "{name}");
     }
 }
 
@@ -2287,7 +2278,7 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
         ))),
         ..editor_core::EvalOptions::default()
     };
-    let ev: Evaluation<geom_core::Sym<f64>> = editor_core::evaluate(
+    let ev: Evaluation<geom_core::Sym<f64>> = editor_core::test_support::evaluate(
         &doc,
         None,
         &editor_core::CancelToken::new(),
@@ -2347,8 +2338,8 @@ fn two_documents_variables_are_two_symbols() {
             var_env_symbolic::<Sym<f64>, _>(&a).expect("every variable binds"),
             var_env_symbolic::<Sym<f64>, _>(&b).expect("every variable binds"),
         );
-        let value = |env: &editor_core::VarEnv<Sym<f64>>, id| match env.bindings.get(id) {
-            Some(ParamValue::Continuous { value, .. }) => *value,
+        let value = |env: &editor_core::VarEnv<Sym<f64>>, &id: &VarId| match env.binding(id) {
+            Ok(ParamValue::Continuous { value, .. }) => *value,
             other => panic!("{id:?} binds {other:?}"),
         };
         let proven = |x: Sym<f64>| {
@@ -2475,7 +2466,9 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
     assert_eq!(reported, 3, "and the check reports the three unproven");
 }
 
-/// **The door enters a report one way.** On a filleted corpus document,
+/// **The door enters a report one way.** On a document whose union leaves
+/// four rows unproven
+/// (`a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency`),
 /// the registry split at rest reads the door pending and holds none of
 /// its findings; its job, run and settled, gives back the synchronous
 /// report exactly, findings in the same places. A body in more pieces
@@ -2484,10 +2477,7 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
 /// if the door's findings go anywhere but after the residents before it.
 #[test]
 fn a_report_settled_at_rest_is_the_synchronous_report() {
-    let cd = crate::corpus::documents()
-        .into_iter()
-        .find(|cd| cd.name == "die_composed")
-        .expect("a corpus document");
+    let cd = crate::corpus::boss_tangent_by_value::document();
     let tol = Tol::witness();
     let (doc, a) = block(cd.doc, (50.0, 51.0), (50.0, 51.0), 1.0);
     let (doc, b) = block_on(doc, a, (60.0, 61.0), (50.0, 51.0), 0.0, 1.0);
@@ -2514,10 +2504,12 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
         sync.pending.is_empty(),
         "a synchronous report pends on nothing"
     );
+    let mut want = vec![CheckId::Connectedness];
+    want.extend([CheckId::UnprovenCoincidence; 4]);
     assert_eq!(
-        sync.findings.iter().map(|f| f.check).collect::<Vec<_>>()[..2],
-        [CheckId::Connectedness, CheckId::UnprovenCoincidence],
-        "the two blocks apart, then the composed die's unproven row: {sync}"
+        sync.findings.iter().map(|f| f.check).collect::<Vec<_>>(),
+        want,
+        "the two blocks apart, then the boss's unproven rows: {sync}"
     );
     let (mut at_rest, job) = editor_core::run_checks_at_rest_on(
         &doc,
@@ -2537,8 +2529,12 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&doc, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &doc,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);
 }
@@ -2580,7 +2576,7 @@ fn fusions(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 /// **Two pierces one ring serves are an unproven vertex fusion.** The
 /// blocks' touching edges pierce the plate's top at (1.5, 1, 1), the
 /// second block's [`pierce_gap`] off the first's along x: two vertices of the
-/// blocks' union on two point keys, one point by `topo::ContainRead::Vertex`
+/// blocks' union on two point keys, one point by `topo::BooleanOpsRead::OneVertex`
 /// and not bit for bit. The plate's top mints one ring for both
 /// (`topo` `vtxfac::mint_ring`), and the intersection keeps both pierces
 /// as two vertices. It records the decision: one `VertexFusion`
@@ -2622,6 +2618,7 @@ fn a_ring_serving_two_pierces_records_their_fusion_unproven() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(6.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, slab) = crate::fixture::against(
@@ -2870,7 +2867,7 @@ fn door_lines(cd: &crate::corpus::CorpusDoc) -> (Vec<NamedCoincidence>, Vec<Stri
 }
 
 /// **`cd`'s union certifies at `Interval`** at the default ε: the ruled
-/// region's span (`bool_ruled_region_span`) read the arc's parameter
+/// region's span (`RuledRegionRead::ArcSpan`) read the arc's parameter
 /// about its middle through a floor a whole turn wide at the middle's
 /// antipode, and reads it through `Period::near` now
 /// (`work/charttail/the-ruled-region-span-holds-two-stage6-scenes-off-the-registry.md`,
@@ -2930,15 +2927,11 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     let want = topo::test_support::pinned_volume(cd.name, &f, tol).volume;
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
-    let (lo, hi) = (
-        m.enclosure.volume.lo() - m.enclosure.volume_pad,
-        m.enclosure.volume.hi() + m.enclosure.volume_pad,
-    );
+    let bracket = m.enclosure.volume_bracket();
+    let (lo, hi) = (bracket.lo(), bracket.hi());
     assert!(
-        lo <= want
-            && want <= hi
-            && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
-        "{}: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it",
+        lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+        "{}: Interval volume [{lo}, {hi}] against f64 {want}, no wider than 1e-9 of it",
         cd.name
     );
 }
@@ -3190,14 +3183,18 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 
 /// **Two copies of one bushing, stacked, glue their walls** (INTENT
 /// stage 6, `axis_projection`). The revolve and its copy along its own
-/// axis meet face to face: the two through bores, one piece of the one
-/// revolve, are proven by the carrier verdict; the socket's wall and the
-/// copy's spigot wall, two pieces of it, and the spigot's foot and the
-/// shoulder on the socket's floor and the body's top, are unproven, as
-/// is every rim the fusion decides. The socket and the spigot are one
-/// axis (two bands of the revolve, about its `axis` output, which the
-/// copy's mate reads twice); their radii are two literal coordinates,
-/// so the wall row is unproven at its radius.
+/// axis meet face to face, and every row is unproven: the two through
+/// bores, and the two bodies' outer walls, each pair one piece of the
+/// one revolve, whose wall is a cylinder only while its two ends, two
+/// literals, agree
+/// (`a_bore_glued_to_its_slid_copy_parts_when_one_end_moves` moves one),
+/// so each names the edit that reads one for both; the socket's wall
+/// and the copy's spigot wall, two pieces of it; the spigot's foot and
+/// the shoulder on the socket's floor and the body's top; and every rim
+/// the fusion decides. The socket and the spigot are one axis (two
+/// bands of the revolve, about its `axis` output, which the copy's mate
+/// reads twice); their radii are two literal coordinates, so the wall
+/// row is unproven at its radius.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the wall
 /// row's axes stop reading as one.
@@ -3205,11 +3202,11 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
     let cd = crate::corpus::axis_projection::document();
     let (rows, lines) = door_lines(&cd);
-    let bores = "SameOriented CarrierLadder CarrierVerdict";
+    let slid = "SameOriented CarrierLadder unproven/Numeric/OneVariable";
     let rest = "SameOpposite PlaneLadder unproven/Numeric/OneConstruction";
     let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
-    let mut want = vec![bores, rest, walls, rest, bores];
+    let mut want = vec![slid, rest, walls, rest, slid];
     want.extend([on; 8]);
     assert_eq!(lines, want);
     let [(a, na), (b, nb)] = two_cells(&rows[2]);
@@ -3241,14 +3238,76 @@ fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
     );
 }
 
+/// **A bore against its own copy slid up its axis is one cylinder only
+/// where the bore is one at both ends.** The two bores of
+/// `axis_projection` are one wall read twice, and the slide moves one
+/// against the other. With the upper end moved (`0.3` for `0.25`) each
+/// is a cone, and the two cones' apexes stand the slide apart: two
+/// surfaces. With both ends reading one variable the wall is a cylinder
+/// at every value, and the pair is proven, the slide notwithstanding;
+/// the scene's outer walls, each typed by two literals, stay unproven.
+///
+/// Red if the bores of the moved scene are still one carrier, or a wall
+/// that reads one variable at both ends stops proving against its copy.
+#[test]
+fn a_bore_glued_to_its_slid_copy_parts_when_one_end_moves() {
+    use crate::corpus::axis_projection;
+    let moved = axis_projection::with_the_bore_open_to(0.3);
+    let ev = run(&moved.doc);
+    let Some(Node::Union { members }) = moved.result.and_then(|u| moved.doc.node(u)) else {
+        panic!("the scene is a union");
+    };
+    let apexes: Vec<_> = members
+        .reads()
+        .map(|read| {
+            let node = moved.doc.operation_of(read.read).expect("a node's body");
+            let body = crate::corpus::body_of(&ev, node);
+            let mut cones = body.described_surfaces().filter_map(|(_, s)| match s {
+                geom::Surface::Cone { frame, .. } => Some(frame.origin()),
+                _ => None,
+            });
+            let apex = cones.next().expect("the opened bore is a cone");
+            assert!(cones.next().is_none(), "the bore is the one cone");
+            apex
+        })
+        .collect();
+    assert!(
+        ((apexes[1] - apexes[0]).norm() - axis_projection::SLIDE).abs() < 1e-9,
+        "the two bores' apexes, one slide apart: {apexes:?}"
+    );
+    let (rows, lines) = door_lines(&axis_projection::one_bore());
+    let slid: Vec<_> = lines
+        .iter()
+        .filter(|l| l.starts_with("SameOriented CarrierLadder"))
+        .collect();
+    assert_eq!(
+        slid,
+        [
+            "SameOriented CarrierLadder CarrierVerdict",
+            "SameOriented CarrierLadder unproven/Numeric/OneVariable",
+        ],
+        "a bore that reads one variable is a cylinder, and slides on itself; the outer walls, \
+         still typed by two literals, do not: {rows:?}"
+    );
+}
+
 /// **A boss typed tangent to a cylinder glues one unproven tangency**
 /// (INTENT stage 6, `boss_tangent_by_value`). The union records one
 /// `SurfaceTangent` row at `TangentWitness` over the cylinder's wall and
 /// the boss's wall typed onto it, unproven: the witness lane's margin is
 /// sampled, and the two walls are two constructions. The flush bases and
 /// the corners on them prove as one construction; the corners on the
-/// wall do not. At `Interval` the union certifies
-/// ([`certifies_at_interval`]).
+/// wall do not.
+///
+/// The boss's back wall `y = -1/4` passes out through the cylinder's
+/// wall, and its two long edges state different things there. The bottom
+/// one runs in the plane of both bases, so it meets the cylinder's base
+/// rim, an edge: two edges meet only because the bases are flush, and
+/// that is the one `Meet`. The top one (`z = 1/2`) passes through the
+/// inside of the cylinder's wall, at `(√3/4, -1/4, 1/2)`, as any edge
+/// passes through a face, and has no row.
+///
+/// At `Interval` the union certifies ([`certifies_at_interval`]).
 ///
 /// Red if the scene's rows change in kind, site or proof, or if its
 /// union stops certifying at `Interval`; INTENT stage 6 PR D proves a
@@ -3270,8 +3329,15 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
             meet,
             on,
             off,
-            meet,
         ]
+    );
+    let [(_, rim), (_, back)] = two_cells(&rows[4]);
+    assert!(
+        [rim, back]
+            .iter()
+            .all(|n| matches!(n.path.as_slice(), [RoleSeg::RimEdge(CapEnd::Start, _)])),
+        "the two bases' edges, meeting in the plane of both: {:?}",
+        rows[4]
     );
     let [(a, na), (b, nb)] = two_cells(&rows[1]);
     assert!(
@@ -3316,16 +3382,22 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
         }
     };
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
-        matches!(e, B::CurvedPierceUnsupported { .. })
-            || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-            if diag.decided::<R>().is_some_and(|read| !matches!(
-                read,
-                R::ConeRootSlack
-                    | R::ConeApex
-                    | R::ConeDeflatedDepth
-                    | R::ConeDeflatedSide
-                    | R::ConeDeflatedClear
-            )))
+        let diag = match e {
+            B::CurvedPierceUnsupported { .. } => return true,
+            B::CurvedPierceEscalated { diag, .. } => Some(*diag),
+            _ => e.escalated().map(|(_, diag)| diag),
+        };
+        diag.and_then(|diag| diag.decided::<R>())
+            .is_some_and(|read| {
+                !matches!(
+                    read,
+                    R::ConeRootSlack
+                        | R::ConeApex
+                        | R::ConeDeflatedDepth
+                        | R::ConeDeflatedSide
+                        | R::ConeDeflatedClear
+                )
+            })
     });
 }
 
@@ -3468,11 +3540,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
     );
     let m = topo::mass_properties(&i, tol, topo::test_support::pinned_resolution(tol))
         .expect("interval props");
-    let (lo, hi, pad) = (
-        m.enclosure.volume.lo(),
-        m.enclosure.volume.hi(),
-        m.enclosure.volume_pad,
-    );
+    let held = m.enclosure.volume_bracket();
+    let (lo, hi, pad) = (held.lo(), held.hi(), m.enclosure.volume_pad);
     println!(
         "ε {:e}: closed form {want}, Interval volume [{lo}, {hi}] (width {:e}), pad {pad:e}, \
          f/e/v {:?}",
@@ -3481,8 +3550,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
         (i.faces().count(), i.edges().count(), i.vertices().count()),
     );
     assert!(
-        lo - pad <= want && want <= hi + pad,
-        "the closed form {want} inside [{lo}, {hi}] ± {pad:e}"
+        lo <= want && want <= hi,
+        "the closed form {want} inside [{lo}, {hi}]"
     );
     assert!(pad <= 1e-6 * want, "the pad {pad:e} against 1e-6 of {want}");
 }
@@ -3585,7 +3654,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 
 /// **Two revolves reading one pair of axis variables glue unproven, one
 /// axis and two radii** (INTENT stage 6, `revolves_on_one_axis`). Both
-/// rings' `axis_through` slots read `ax` and `ay`; the second stands on
+/// rings' axis lines slide by `ax` and `ay`; the second stands on
 /// the first in its space. The union reads the two bores and the two
 /// walls on one carrier each and glues the second's base to the first's
 /// top, every row unproven. The two axes are one line in the symbols,
@@ -3632,6 +3701,113 @@ fn two_revolves_reading_one_axis_glue_unproven() {
     );
 }
 
+/// **Two annuli are one plane only where all four of their ends are one
+/// height** (`revolves_on_one_axis_seat`). The first ring's top and the
+/// second's base are each drawn between two points, a plane while the
+/// two heights agree and a cone once either moves; the glued pair's
+/// margin reads one end of each. With any three of the four ends or
+/// fewer reading one variable the row is unproven, the two the margin
+/// reads among them, and with all four it is proven.
+///
+/// Red if a pair proves while an end is free.
+#[test]
+fn two_annuli_are_one_plane_only_where_every_end_is_one_height() {
+    use crate::corpus::revolves_on_one_axis::with_the_seat_reading_one;
+    let seat = |reads| -> String {
+        let (_, lines) = door_lines(&with_the_seat_reading_one(reads));
+        let mut planes = lines.into_iter().filter(|l| l.contains("PlaneLadder"));
+        let row = planes.next().expect("the seat's row");
+        assert_eq!(planes.next(), None, "the seat is the one plane pair");
+        row
+    };
+    for reads in [
+        [[true, false], [true, false]],
+        [[true, false], [false, true]],
+        [[false, true], [true, false]],
+        [[false, true], [false, true]],
+        [[true, true], [true, false]],
+        [[false, true], [true, true]],
+    ] {
+        let row = seat(reads);
+        assert!(row.contains("unproven"), "{reads:?}: {row}");
+    }
+    let row = seat([[true; 2]; 2]);
+    assert!(!row.contains("unproven"), "all four: {row}");
+}
+
+/// **Two octants of a ball are one sphere only where the arc's centre
+/// is on the axis** (`octant_turned_about_its_corner`). The copy turns a
+/// quarter about the corner both spheres are read to be centred at, and
+/// both radii are the one arc's, so nothing the two walls state tells
+/// them apart. With the arc's radius moved off the disc's reach (`0.45`
+/// for `0.5`) the arc's centre leaves the axis and the walls are two
+/// sheets, one axis across the other: two surfaces. So the pair is
+/// unproven while the reach and the radius are two variables, and
+/// proven where they are one.
+///
+/// Red if the pair proves while the centre is free of the axis, or
+/// stops proving where it is not.
+#[test]
+fn two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis() {
+    use crate::corpus::octant_turned_about_its_corner::{REACH, swept_at};
+    let (moved, octants) = swept_at("ball", 0.45);
+    let ev = run(&moved.doc);
+    let axes = octants.map(|octant| {
+        let body = crate::corpus::body_of(&ev, octant);
+        let axis = body.described_surfaces().find_map(|(_, s)| match s {
+            geom::Surface::Spindle { frame, .. } => Some(frame.axis()),
+            _ => None,
+        });
+        axis.expect("off the axis the arc sweeps a spindle's sheet")
+    });
+    assert!(
+        axes[0].dot(axes[1]).abs() < 1e-9,
+        "one sheet's axis lies across the other's: {axes:?}"
+    );
+    let spheres = |ball| -> Vec<String> {
+        let (_, lines) = door_lines(&swept_at(ball, REACH).0);
+        lines
+            .into_iter()
+            .filter(|l| l.contains("CarrierLadder"))
+            .collect()
+    };
+    let free = spheres("ball");
+    assert!(
+        free.len() == 1 && free[0].contains("unproven"),
+        "the centre on the axis by its value alone: {free:?}"
+    );
+    assert_eq!(
+        spheres("reach"),
+        ["SameOriented CarrierLadder CarrierVerdict"],
+        "one variable for the reach and the radius"
+    );
+}
+
+/// **A revolve that meets nothing reports nothing.** A ring typed by
+/// literals reads each of its legs as a cylinder or a plane on a Zero of
+/// two of them, and claims no coincidence until something meets it.
+///
+/// Red if the reading of a leg becomes a finding of its own.
+#[test]
+fn a_lone_revolve_reports_nothing() {
+    let mut r = crate::corpus::Recorder::new();
+    let to = |x, y| ProgramTarget::Point(len2([x, y]));
+    let ring = crate::corpus::revolved(
+        &mut r,
+        vec![
+            ProgramStep::At(len2([0.5, 0.0])),
+            ProgramStep::LineTo(to(1.0, 0.0)),
+            ProgramStep::LineTo(to(1.0, 1.0)),
+            ProgramStep::LineTo(to(0.5, 1.0)),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ],
+    );
+    crate::corpus::PlacePart::place_part(&mut r, ring.body());
+    let ev = run(&r.doc);
+    assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
+    assert_eq!(unproven(&r.doc, &ev), Vec::new());
+}
+
 /// **The in-space axis identities of INTENT stage 6's scenes, at
 /// `Sym`**, under the door's own replay session: for every mate whose
 /// two sides are axes, the copy's axis carried into the target space
@@ -3670,7 +3846,7 @@ fn measure_the_stage6_axis_identities() {
             ..editor_core::EvalOptions::default()
         };
         coincide::with_replay_session(opts, |opts| {
-            let ev: Evaluation<S> = editor_core::evaluate(
+            let ev: Evaluation<S> = editor_core::test_support::evaluate(
                 doc,
                 None,
                 &editor_core::CancelToken::new(),
@@ -3853,7 +4029,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
             editor_core::BodyRead::plain(Operand::output(instance, 0)),
         ]),
     });
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &r.doc,
         None,
         &editor_core::CancelToken::new(),
@@ -4120,21 +4296,16 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
     );
 }
 
-/// **A wall whose two ends are two variables is not one radius by B's
-/// reading** (`shaft_and_bearing_split_bore`). The housing's bore wall
-/// reads `bore` at one end and `bore2`, of equal value, at the other;
-/// the revolve reads the leg as a cylinder from the two ends' values,
-/// its radius one end's. The door's own reading of two cylinders asks
-/// each wall's rims to be its radius, so it leaves the bore against the
-/// shaft at the radius whichever end reads `bore2`. With `bore2` at
-/// the top the kernel's carrier-pair verdict, reading the cylinder's
-/// radius off the bottom end alone, proves the row anyway: a wall
-/// decided from values that no door row records
-/// (`work/coincide/a-revolves-wall-classification-is-no-door-row.md`).
+/// **A wall whose two ends are two variables is not one radius**
+/// (`shaft_and_bearing_split_bore`). The housing's bore wall reads
+/// `bore` at one end and `bore2`, of equal value, at the other; the
+/// revolve reads the leg as a cylinder on that Zero, its radius one
+/// end's. Against the shaft of radius `bore` the wall is left at the
+/// radius whichever end reads `bore2`: where the cylinder's radius is
+/// the end that reads `bore` the two radii are one symbol, and the row
+/// still rests on the Zero that made the wall a cylinder.
 ///
-/// Red if the door's cylinder reading proves a wall whose ends are two
-/// variables, or once the kernel's wall classification is a door row
-/// (then both orders are unproven).
+/// Red if a proof is taken in either order.
 #[test]
 fn a_wall_whose_two_ends_are_two_variables_is_not_one_radius() {
     for bore2_at_top in [true, false] {
@@ -4167,14 +4338,12 @@ fn a_wall_whose_two_ends_are_two_variables_is_not_one_radius() {
             "bore2 at top {bore2_at_top}: the bore's one row"
         );
         for p in &bore {
-            match (bore2_at_top, p) {
-                (true, Proof::Structural(Rung::CarrierVerdict)) => {}
-                (false, Proof::Unproven { residual, .. })
-                    if residual
-                        .axes
-                        .is_some_and(|a| a.left == coincide::Component::Radius) => {}
-                _ => panic!("bore2 at top {bore2_at_top}: {p:?}"),
-            }
+            assert!(
+                matches!(p, Proof::Unproven { residual, .. } if residual
+                    .axes
+                    .is_some_and(|a| a.left == coincide::Component::Radius)),
+                "bore2 at top {bore2_at_top}: {p:?}"
+            );
         }
     }
 }
@@ -4364,7 +4533,7 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
             ..EvalOptions::default()
         };
         coincide::with_replay_session(opts, |opts| {
-            let ev: Evaluation<S> = editor_core::evaluate(
+            let ev: Evaluation<S> = editor_core::test_support::evaluate(
                 doc,
                 None,
                 &editor_core::CancelToken::new(),
@@ -4635,6 +4804,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let Some(Node::Profile(program)) = doc.node(profile) else {
@@ -4706,6 +4876,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, instance) = insert(
@@ -4747,5 +4918,371 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
         half(0, through.clone()),
         half(1, through),
         "read through the instance, the halves are the part's, and two"
+    );
+}
+
+/// **Two arcs that sweep one wall are one cylinder only where their radii
+/// are one** (`side_cylinders_cosurface`). A pin's wall is two tangent
+/// quarter arcs, of radii `a` and `other`; at equal values the extrude
+/// builds one cylinder, on the first arc's carrier. A pad of radius `a`
+/// stands against the second quarter alone. With both arcs reading `a`
+/// nothing is found; with the second reading `b` the wall is left, and at
+/// `b = 0.49` the pad comes off the pin.
+#[test]
+fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
+    use crate::corpus::{PlacePart, Recorder, placed_in};
+    use editor_core::{Coord, Dimension, DocEdit, FreeVar, Operand, TargetAxis, VarDecl, VarName};
+    let scene = |other: &'static str, value: f64| {
+        let mut r = Recorder::new();
+        for (name, v) in [("a", 0.5), ("b", value)] {
+            r.push(DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, v)),
+            });
+        }
+        let var = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+        let zero = || Formula::zero(Dimension::Length);
+        let turn = |n| Formula::turn_over(n).unwrap();
+        let arc = |r, n| {
+            ProgramStep::ArcTo(ProgramArcData::Sweep {
+                r,
+                side: profile::ArcSide::Left,
+                angle: turn(n),
+            })
+        };
+        let to = |p| ProgramStep::LineTo(ProgramTarget::Point(len2(p)));
+        let mut swept = |mut steps: Vec<_>, h| {
+            steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+            let p = r.insert(Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: vec![],
+                on: None,
+            }));
+            r.insert(Node::Extrude {
+                profile: p.into(),
+                distance: len(h),
+                slide: editor_core::straight(),
+            })
+        };
+        let pin = swept(
+            vec![
+                ProgramStep::At([var("a"), zero()]),
+                ProgramStep::Angle(turn(4)),
+                arc(var("a"), 4),
+                ProgramStep::Tangent,
+                arc(var(other), 4),
+                to([0.0, -0.2]),
+            ],
+            2.0,
+        );
+        let pad = swept(
+            vec![
+                ProgramStep::At([zero(), var("a")]),
+                ProgramStep::Angle(turn(2)),
+                arc(var("a"), 8),
+                to([-1.5, 1.5]),
+                to([0.0, 1.5]),
+            ],
+            1.0,
+        );
+        let axes = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z];
+        let up = editor_core::Placed {
+            mates: vec![],
+            values: (axes.iter())
+                .zip([zero(), zero(), len(0.5)])
+                .map(|(&a, by)| (Coord::slide(a), by))
+                .chain(axes.map(|a| (Coord::Spin(Some(a)), Formula::zero(Dimension::Angle))))
+                .collect(),
+        };
+        let pin = Operand::output(pin, 0);
+        let pad = placed_in(&mut r, &pin, Operand::output(pad, 0), up);
+        let union = r.insert(Node::Union {
+            members: editor_core::Bodies::spelled(vec![
+                editor_core::BodyRead::plain(pin),
+                pad.into(),
+            ]),
+        });
+        r.place_part(union);
+        let ev = run(&r.doc);
+        let solids = crate::corpus::body_of(&ev, union).solids().count();
+        (unproven(&r.doc, &ev).len(), solids)
+    };
+    assert_eq!(scene("b", 0.49).1, 2, "moved, the pad comes off the pin");
+    assert_eq!(scene("a", 0.5), (0, 1), "one radius, at every value");
+    let (found, solids) = scene("b", 0.5);
+    assert_eq!(solids, 1);
+    assert!(found > 0, "the wall rests on a == b, and nothing says so");
+}
+
+/// The rows of a scene that evaluates, each with the door's proof.
+fn scene_lines(doc: &ProfileDoc) -> Vec<String> {
+    let ev = run(doc);
+    assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
+    proved_rows(doc, &ev)
+        .into_iter()
+        .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+        .map(|(row, proof)| format!("{:?} {:?} {}", row.relation, row.site, proof_words(&proof)))
+        .collect()
+}
+
+/// The [`scene_lines`] on two planes.
+fn plane_lines(doc: &ProfileDoc) -> Vec<String> {
+    let mut lines = scene_lines(doc);
+    lines.retain(|line| line.contains(" PlaneLadder "));
+    lines
+}
+
+/// **A half turn's two caps are one plane only while it is a half turn**
+/// (`Body::rest_plane_on`). A half disc that touches the axis is revolved
+/// by an angle, and a copy of it is spun an eighth of a turn in the plane
+/// its caps share. With the angle typed the two are one plane at its value
+/// alone; written `turn/2` they are at every value.
+///
+/// Red if the kept plane states nothing of the joint that kept it: the
+/// typed angle then proves too.
+#[test]
+fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
+    use crate::corpus::{PlacePart, Recorder, placed_in};
+    use editor_core::{Coord, Dimension, Operand, Placed, TargetAxis};
+    for (angle, want) in [
+        (crate::fixture::ang(std::f64::consts::PI), "unproven"),
+        (Formula::turn_over(2).unwrap(), "CarrierVerdict"),
+    ] {
+        let mut r = Recorder::new();
+        let to = |p| ProgramStep::LineTo(ProgramTarget::Point(len2(p)));
+        let half = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At(len2([0.0, 0.0])),
+                to([0.5, 0.0]),
+                to([0.5, 1.0]),
+                to([0.0, 1.0]),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: vec![],
+            on: None,
+        }));
+        let drum = r.insert(crate::fixture::revolve_about(
+            half,
+            (0.0, 0.0),
+            crate::fixture::along_y(),
+            angle,
+        ));
+        let body = Operand::output(drum, 0);
+        let axes = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z];
+        let still = || Formula::zero(Dimension::Angle);
+        let spun = Placed {
+            mates: vec![],
+            values: axes
+                .map(|a| (Coord::slide(a), Formula::zero(Dimension::Length)))
+                .into_iter()
+                .chain(
+                    (axes.iter())
+                        .zip([still(), still(), Formula::turn_over(8).unwrap()])
+                        .map(|(&a, by)| (Coord::Spin(Some(a)), by)),
+                )
+                .collect(),
+        };
+        let copy = placed_in(&mut r, &body, body.clone(), spun);
+        let union = r.insert(Node::Union {
+            members: editor_core::Bodies::spelled(vec![
+                editor_core::BodyRead::plain(body),
+                copy.into(),
+            ]),
+        });
+        r.place_part(union);
+        let lines = plane_lines(&r.doc);
+        assert_eq!(lines.len(), 1, "{want}: {lines:?}");
+        assert!(lines[0].contains(want), "{want}: {lines:?}");
+    }
+}
+
+/// **A mate onto a face states the face, whatever made it one.** A ring
+/// rests by a mate on an annulus drawn between two heights, and the pair
+/// is one plane by the mate: the first rung, which rests on no Zero of
+/// the annulus. Nothing false follows once the heights part, because the
+/// annulus is then a cone and the mate, which reads a plane, refuses.
+///
+/// Red if the mate's statement stops proving the pair, or a mate takes a
+/// face that is no plane.
+#[test]
+fn a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone() {
+    use crate::corpus::{PlacePart, Recorder, Revolved, revolved};
+    use crate::fixture::{body_read, opposed, plane, stood};
+    use editor_core::{
+        BodyRead, Coord, Dimension, DocEdit, FreeVar, Operand, TargetAxis, VarDecl, VarName,
+    };
+    let scene = |inner: f64| -> (Recorder, Revolved, Revolved, RecipeNodeId) {
+        let mut r = Recorder::new();
+        for (name, v) in [("inner", inner), ("outer", 1.0)] {
+            r.push(DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, v)),
+            });
+        }
+        let var = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+        let mut ring = |inner, outer| {
+            let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), y]));
+            revolved(
+                &mut r,
+                vec![
+                    ProgramStep::At(len2([0.25, 0.0])),
+                    to(0.5, len(0.0)),
+                    to(0.5, outer),
+                    to(0.25, inner),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ],
+            )
+        };
+        let base = ring(var("inner"), var("outer"));
+        let rested = ring(len(0.5), len(0.5));
+        let placed = r.insert(stood(BodyRead::plain(body_read(&r.doc, rested.body()))));
+        (r, base, rested, placed)
+    };
+    let mate = |r: &Recorder, base: Revolved, rested: Revolved| {
+        let face = |on: Revolved, k| plane(Operand::select(on.body(), vec![on.wall(r, k)]));
+        opposed(face(rested, 1), face(base, 3))
+    };
+    let free = || {
+        vec![
+            (
+                Coord::slide(TargetAxis::X),
+                Formula::zero(Dimension::Length),
+            ),
+            (
+                Coord::slide(TargetAxis::Z),
+                Formula::zero(Dimension::Length),
+            ),
+            (Coord::SPIN, Formula::zero(Dimension::Angle)),
+        ]
+    };
+    for (inner, holds) in [(1.0, true), (1.1, false)] {
+        let (mut r, base, rested, placed) = scene(inner);
+        let onto = mate(&r, base, rested);
+        r.constrain(placed, onto, free());
+        if holds {
+            let union = r.insert(Node::Union {
+                members: editor_core::Bodies::spelled(vec![
+                    BodyRead::plain(base.body()),
+                    placed.into(),
+                ]),
+            });
+            r.place_part(union);
+            assert_eq!(
+                plane_lines(&r.doc),
+                ["SameOpposite PlaneLadder SameConstruction"]
+            );
+        } else {
+            let failed = crate::corpus::failures(&run(&r.doc));
+            assert!(
+                failed.len() == 1 && failed[0].contains("NotPlanar"),
+                "the annulus is a cone: {failed:?}"
+            );
+        }
+    }
+}
+
+/// **A trace states its face, whatever made it one.** A boss leaves the
+/// trace of a wall swept by two tangent arcs, and is tangent to it by the
+/// trace: the first rung, which rests on no Zero of the wall. Nothing
+/// false follows once the radii part, because the wall is then two and
+/// the name the profile traces is neither's.
+///
+/// Red if the statement stops proving the pair, or the name of a wall
+/// swept by a run is read on a wall swept by part of it.
+#[test]
+fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
+    use crate::corpus::{PlacePart, Recorder};
+    use editor_core::pose::{PoseDef, RoleRead};
+    use editor_core::{
+        Dimension, DocEdit, DrawnOn, FreeValue, FreeVar, Operand, VarDecl, VarName, all_vertices,
+        vertex_position,
+    };
+    let mut r = Recorder::new();
+    for name in ["a", "b"] {
+        r.push(DocEdit::DeclareVar {
+            name: VarName::from_static(name),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.5)),
+        });
+    }
+    let var = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+    let arc = |n, over| {
+        ProgramStep::ArcTo(ProgramArcData::Sweep {
+            r: var(n),
+            side: profile::ArcSide::Left,
+            angle: Formula::turn_over(over).unwrap(),
+        })
+    };
+    let pin = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![
+            ProgramStep::At([
+                Formula::zero(Dimension::Length),
+                Formula::neg(var("a")).unwrap(),
+            ]),
+            ProgramStep::Angle(Formula::zero(Dimension::Angle)),
+            arc("a", 4),
+            ProgramStep::Tangent,
+            arc("b", 2),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([-0.75, -0.75]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
+        ids: vec![],
+        on: None,
+    }));
+    let pin = r.insert(Node::Extrude {
+        profile: pin.into(),
+        distance: len(1.0),
+        slide: editor_core::straight(),
+    });
+    let body = Operand::output(pin, 0);
+    let ev = run(&r.doc);
+    let wall = crate::intent_s6_c_trace::face(&ev, pin, geom::SurfaceKind::Cylinder);
+    let traced = Operand::select(body.clone(), vec![wall]);
+    let seam = all_vertices(&ev, pin)
+        .into_iter()
+        .find(|v| {
+            let p = vertex_position(&ev, pin, v).expect("a vertex");
+            p.x.abs() < 1e-12 && (p.y + 0.5).abs() < 1e-12 && p.z.abs() < 1e-12
+        })
+        .expect("the vertex both arcs' wall starts at");
+    let pose = |def| RoleRead::plain(Operand::Pose(Box::new(def)));
+    let frame = Operand::Pose(Box::new(PoseDef::Through {
+        axis: pose(PoseDef::Axis { of: traced.clone() }),
+        point: pose(PoseDef::Point {
+            of: Operand::select(body.clone(), vec![seam]),
+        }),
+    }));
+    let foot = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        ids: vec![],
+        on: Some(DrawnOn {
+            frame,
+            faces: vec![traced],
+        }),
+    }));
+    let boss = r.insert(Node::Extrude {
+        profile: foot.into(),
+        distance: len(0.5),
+        slide: editor_core::straight(),
+    });
+    let union = r.insert(Node::Union {
+        members: editor_core::Bodies::spelled(vec![
+            editor_core::BodyRead::plain(body),
+            editor_core::BodyRead::plain(Operand::output(boss, 0)),
+        ]),
+    });
+    r.place_part(union);
+    let lines = scene_lines(&r.doc);
+    let tangent = "SurfaceTangent TangentWitness SameConstruction";
+    assert!(lines.iter().any(|line| line == tangent), "{lines:?}");
+
+    let (b, _) = r.doc.free_vars().nth(1).expect("`b`");
+    r.push(DocEdit::SetVarValue {
+        var: b.into(),
+        value: FreeValue::Continuous(0.49),
+    });
+    let failed = crate::corpus::failures(&run(&r.doc));
+    assert!(
+        failed.iter().any(|f| f.contains("Vanished")),
+        "the traced wall is two: {failed:?}"
     );
 }

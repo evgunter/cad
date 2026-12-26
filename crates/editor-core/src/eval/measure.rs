@@ -321,7 +321,8 @@ pub(crate) enum Pose<T: geom_core::Real> {
 impl<T: geom_core::Real> Pose<T> {
     /// The pose of `value`: a point, an axis or a plane, and a frame as
     /// the plane it lies in, its xy (a split's tool read through `Xy`);
-    /// `None` for a direction.
+    /// `None` for a direction, and for a pivot or a flag, which a
+    /// measure reads through its axis, point, plane or line.
     pub(crate) fn of(value: &crate::pose::PoseValue<T>) -> Option<Self> {
         use crate::pose::PoseValue as V;
         match value {
@@ -335,7 +336,7 @@ impl<T: geom_core::Real> Pose<T> {
                 through: f.origin(),
                 normal: f.w(),
             }),
-            V::Direction { .. } => None,
+            V::Direction { .. } | V::Pivot { .. } | V::Flag(_) => None,
         }
     }
 
@@ -585,7 +586,7 @@ pub(crate) enum PrimitiveRefusal {
         /// The second operand's class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// A parallelism or coaxiality trilean landed in the band: the
     /// measurement's MEANING depends on a fact the run cannot decide,
@@ -623,7 +624,7 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
 /// [`PrimitiveRefusal::NotParallel`]).
 fn not_parallel<T: geom_core::Real, X>(
     verb: &'static str,
-    predicate: &'static str,
+    predicate: geom_core::Predicate,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
 ) -> Result<X, PrimitiveRefusal> {
@@ -676,13 +677,13 @@ fn parallel<T: Decide>(
     // points' separation; the union's read needs each `Carrier` to hold its region
     // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(
-        what,
+        what.name(),
         u.get(),
         v.get(),
         geom_core::Lever::unsourced(arm),
         band,
     )
-    .map_err(PrimitiveRefusal::Escalated)
+    .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))
 }
 
 /// **The lever arm a parallelism verdict is consumed over: an UPPER
@@ -794,7 +795,7 @@ pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
 /// **The farthest a region's cover stands from `origin`**: the one
 /// reading of a reach, a face's ([`reach_of`]) or a profile's loop's.
 pub(crate) fn far_from<T: geom_core::Real>(cover: &geom::cover::Cover<T>, origin: Point3<T>) -> T {
-    cover.distance_range(&geom::cover::Site::Point(origin)).1
+    cover.farthest_from(&geom::cover::Site::Point(origin))
 }
 
 /// `distance(a, b)` -> Length. Unsigned throughout: a distance is a
@@ -843,7 +844,7 @@ fn distance<T: Decide>(
         ) => {
             let planes = geom_brep::Directions::PlaneNormals;
             if !parallel(planes, *na, *nb, arm(a, b), band)? {
-                return not_parallel("distance", planes.name().key(), a, b);
+                return not_parallel("distance", planes.name().erased(), a, b);
             }
             Ok(magnitude((*ob - *oa).dot(na.get())))
         }
@@ -856,7 +857,7 @@ fn distance<T: Decide>(
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
             if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
-                return not_parallel("distance", axes.name().key(), a, b);
+                return not_parallel("distance", axes.name().erased(), a, b);
             }
             Ok(la.distance(lb.origin))
         }
@@ -913,7 +914,7 @@ fn line_off_plane<T: Decide>(
         band,
     ) {
         Ok(geom_core::Sign::Zero) => Ok(()),
-        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.key(), a, b),
+        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.erased(), a, b),
         Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
     }
 }
@@ -1681,7 +1682,7 @@ fn measured<T: topo::AtRestPolicy + Decide, P>(
         ));
     };
     let value = super::usable_in(results.get(&node), node, || {
-        super::NodeStanding::NotEvaluated { node }
+        super::NodeStanding::NotInDocument { node }
     })
     .map_err(ObservedRefusal::Measure)?;
     match &value.payload {

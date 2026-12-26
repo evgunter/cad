@@ -17,8 +17,7 @@ use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 
 geom_core::decisions! {
-    /// How the corner of a cone's apex, or a corner's partner, stands to
-    /// a plane.
+    /// How the corner of a cone's apex stands to a plane.
     pub enum ApexSectorRead {
         /// A plane's side varies round the apex.
         ///
@@ -40,12 +39,22 @@ geom_core::decisions! {
         Window,
         /// That window's two readings disagree.
         WindowStraddle,
-        /// The partner's plane tilts off the corner's.
+    }
+}
+
+geom_core::decisions! {
+    /// Whether a direction lies within a corner, by which side of each
+    /// bound it is on; and, of a partner cone's extremal directions,
+    /// whether it has any in the corner's plane.
+    pub enum WithinSectorRead {
+        /// The partner's axis tilts off the corner's normal.
         PartnerTilt,
         /// That tilt's two readings disagree.
         PartnerTiltStraddle,
         /// A direction is within the corner.
         Within,
+        /// A ray lies within every one of the corners it is read against.
+        RayWithin,
         /// That reading's two readings disagree.
         WithinStraddle,
     }
@@ -178,13 +187,10 @@ fn ruling_chord<T: Decide>(
     angle: T,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Decided, geom_core::Indeterminate> {
-    let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
+) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
+    let x = (angle * T::from_f64(0.5)).sin() * apex.slope.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
-        (
-            ApexSectorRead::Window.key(),
-            ApexSectorRead::WindowStraddle.key(),
-        ),
+        (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
         x,
         band,
     )
@@ -225,8 +231,7 @@ fn apex_shape<T: Decide>(
                     width,
                     band,
                     SizedPass::Positive,
-                )
-                .erased(),
+                ),
             ));
         }
         w
@@ -237,10 +242,10 @@ fn apex_shape<T: Decide>(
     })
 }
 
-fn straight(full_circle: bool, diag: geom_core::Indeterminate) -> SectorFault {
+fn straight(full_circle: bool, raised: geom_core::Escalation<ApexSectorRead>) -> SectorFault {
     SectorFault::Rung {
         rung: SectorRung::Straight { full_circle },
-        diag,
+        diag: raised.erased(),
     }
 }
 
@@ -316,11 +321,8 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     let n_r = across - axis * across.dot(axis);
     if arm
         .decide_levered(
-            (
-                ApexSectorRead::Tilt.key(),
-                ApexSectorRead::TiltStraddle.key(),
-            ),
-            n_r.norm() * apex.half_angle.sin(),
+            (ApexSectorRead::Tilt, ApexSectorRead::TiltStraddle),
+            n_r.norm() * apex.slope.sin(),
             band,
         )
         .map_err(rung)?
@@ -369,31 +371,31 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
 ///   (`ApexSectorRead::Window`).
 /// - **In a tangent plane** the sector's bounds are two directions in the
 ///   plane of unit normal `n`, and "inside" is the sign of `(start × d)·n`
-///   and of `(d × end)·n` (`ApexSectorRead::Within`).
+///   and of `(d × end)·n` (`WithinSectorRead::Within`).
 ///
 /// Both are displacements at the sector's arm, levered at the same
 /// length, so neither reading is the other's in another spelling. The
 /// partner's extrema are the directions along the plane's trace on its
 /// cone ([`geom_brep::cone_plane_apex_extrema`]), and a partner whose axis
 /// lies within the band of square to the plane has none
-/// (`ApexSectorRead::PartnerTilt`, `‖axis − n(axis·n)‖` at `arm`). The
+/// (`WithinSectorRead::PartnerTilt`, `‖axis − n(axis·n)‖` at `arm`). The
 /// first extremum inside is returned.
 ///
 /// # Errors
 ///
-/// A reading in the band, its diagnostics as read.
+/// A reading in the band, as read.
 pub(crate) fn tangent_extrema_inside<T: Decide>(
     n: Vec3<T>,
     (start, end): (Vec3<T>, Vec3<T>),
     partner: &crate::sector_face::ConeApex<T>,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Option<Vec3<T>>, geom_core::Indeterminate> {
+) -> Result<Option<Vec3<T>>, geom_core::Escalation<WithinSectorRead>> {
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
-            ApexSectorRead::PartnerTilt.key(),
-            ApexSectorRead::PartnerTiltStraddle.key(),
+            WithinSectorRead::PartnerTilt,
+            WithinSectorRead::PartnerTiltStraddle,
         ),
         tilt.norm(),
         band,
@@ -407,10 +409,7 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
         let d = d.normalize();
         let inside = |a: Vec3<T>, b: Vec3<T>| {
             arm.decide_levered(
-                (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key(),
-                ),
+                (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
                 a.cross(b).dot(n),
                 band,
             )
@@ -558,7 +557,7 @@ mod tests {
         )
         .expect_err("a straddle is no whole turn");
         assert!(
-            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.key())),
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.erased())),
             "refused as the window's straddle: {straddle:?}"
         );
         let turn = apex_corner_shape(
@@ -583,7 +582,7 @@ mod tests {
         )
         .expect_err("the tilt straddles");
         assert!(
-            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.key())),
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.erased())),
             "{refused:?}"
         );
     }
@@ -602,6 +601,12 @@ mod tests {
     /// this row while the ending table still reads `Negative`.
     #[test]
     fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
+        // At the least ε the straight corner's offer is withheld (its
+        // ending says no tolerance decides it); the rung rows still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        );
         // Arm just past the escalation band, so `sin θ` and `cos θ` at
         // 45° off either axis both land in band.
         let arm = 1.2 * band().escalate();
@@ -622,7 +627,7 @@ mod tests {
                 .to_string();
             assert_eq!(
                 text.contains("tighten the tolerance"),
-                offers,
+                offers && tightens,
                 "{theta_deg}°: {text}"
             );
         }

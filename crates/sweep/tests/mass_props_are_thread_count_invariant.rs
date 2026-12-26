@@ -63,6 +63,7 @@ fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -83,6 +84,7 @@ fn strip_loft(s: f64, delta: f64) -> Body<f64> {
             strip_section(s, delta, false),
         ],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -230,6 +232,7 @@ fn sym_arc_loft() -> Body<Sym<f64>> {
             &stacked(&[0.0, 1.0, 2.0], s),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -250,6 +253,7 @@ fn sym_thin_strip() -> Body<Sym<f64>> {
             &stacked(&[0.0, 1.0], 1.0e12 * unit),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -458,11 +462,11 @@ fn the_roster_records_the_props_lanes_own_verdicts() {
         "the described-spline body carries no quadrature pad — the roster no longer reaches \
          the quadrature lane: {measured:?}"
     );
-    let props: Vec<&str> = log
+    let props: Vec<geom_core::Predicate> = log
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom_brep::props::decided_by_props(p))
+        .filter(|&p| geom_brep::props::decided_by_props(p))
         .collect();
     assert!(
         !props.is_empty(),

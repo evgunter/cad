@@ -160,9 +160,8 @@ fn seams(body: &Body<f64>, wall: FaceKey) -> Vec<HalfEdgeKey> {
 /// flat wall re-charted onto its plane stretched `in_band()` past each
 /// seam: the stated column at each chart boundary sits inside the band
 /// at the probe, and the column the start's foot names holds exactly.
-/// Each seam takes that interior column. (Its certification, a band's
-/// width from the chart boundary, is the seam class's own question and
-/// escalates there; this row is the pick's.)
+/// Each seam takes that interior column, which certifies: a band's width
+/// from the chart boundary the seam class reads it by the collapse.
 #[test]
 fn a_seam_inside_a_chart_a_hair_wider_takes_its_interior_column() {
     let body = semicircle_prism::<f64>();
@@ -210,6 +209,15 @@ fn a_seam_inside_a_chart_a_hair_wider_takes_its_interior_column() {
             "{h:?}: the column the foot names, {inset:e} inside the boundary: {}",
             line.value
         );
+        let edge = wider.get_half_edge(h).unwrap().edge;
+        let curve = wider
+            .get_curve_geom(wider.get_edge(edge).unwrap().curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap();
+        let (t0, t1) = curve.params();
+        let surface = wider.face_surface(flat).unwrap();
+        geom_brep::PcurveCache::certify(image, t0, t1, curve.carrier(), surface, band())
+            .unwrap_or_else(|e| panic!("{h:?}: the interior column certifies: {e:?}"));
     }
 }
 
@@ -239,11 +247,11 @@ fn a_circle_stated_as_an_iso_line_on_a_spline_chart_is_refused_at_the_door() {
     let mut spec = geom.restated_spec();
     spec.description = EdgeDescriptionSpec::Chart {
         surface: wall_key,
-        image: Some(Pcurve::IsoLine {
+        image: Some(Box::new(Pcurve::IsoLine {
             line: geom_brep::ChartLine::row(0.0),
             at0: -slope * t0,
             rate: slope,
-        }),
+        })),
         wrap: false,
         declared: None,
     };
@@ -286,6 +294,7 @@ fn at_a_dual_a_split_seam_takes_its_stated_column() {
             &stacked_at(&[0.0, 1.0]),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

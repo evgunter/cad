@@ -168,11 +168,12 @@ fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
             );
         }
         assert!(
-            !rule.admits(PickedKind::Profile),
+            !rule.admits(PickedKind::Outline),
             "{kind:?}: no mate reads a profile, so the rule {rule:?} offers none"
         );
         assert!(
-            kind == VarKind::Direction || rule.admits(PickedKind::Datum),
+            [VarKind::Direction, VarKind::Flag, VarKind::Pivot].contains(&kind)
+                || rule.admits(PickedKind::Datum),
             "{kind:?}: a datum is a far side through its role, so the rule {rule:?} offers it"
         );
     }
@@ -857,7 +858,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     // post_a. (Two unlabelled copies are said alike in plain text, the
     // pick line's words as well, so the copies are told apart here by
     // what each seat holds.)
-    use viewer::placement::{MateSideDraft, SeatHold, SeatReads, WrittenReads};
+    use viewer::placement::{MateSideDraft, SeatHold, SeatOn, SeatReads, WrittenReads};
     let bodies = |side: MateSide| match tool.rows()[0].side(side).given() {
         MateSideDraft::Written {
             reads: WrittenReads::Seats(seats),
@@ -865,7 +866,10 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
         } => seats
             .iter()
             .map(|seat| match seat {
-                SeatHold::Written(_, SeatReads::Entities(_, on, _), _) => on.map(|on| on.node()),
+                SeatHold::Written(_, SeatReads::Entities(_, SeatOn::Body(on), _), _) => {
+                    Some(on.node())
+                }
+                SeatHold::Written(_, SeatReads::Entities(..), _) => None,
                 other => panic!("{side:?}: a seat reads an entity: {other:?}"),
             })
             .collect::<Vec<_>>(),
@@ -890,7 +894,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     assert!(tool.pick(session.committed_doc(), edge).is_none());
     let to = tool.rows()[0].side(MateSide::To);
     assert!(
-        matches!(to.seat(MateSeat::Axis), Some(SeatHold::Picked(_)))
+        matches!(to.seat(MateSeat::Axis), Some(SeatHold::Picked(..)))
             && matches!(to.seat(MateSeat::Point), Some(SeatHold::Written(..))),
         "the axis seat re-seated, the point seat kept as written: {to:?}"
     );
@@ -1094,7 +1098,7 @@ fn a_turned_offset_frame_reseated_on_its_own_entities_proposes_itself() {
         pick(&mut tool, session.committed_doc(), at);
         let drafted = tool.rows()[0].side(side);
         assert!(
-            matches!(drafted.seat(seat), Some(SeatHold::Picked(_))),
+            matches!(drafted.seat(seat), Some(SeatHold::Picked(..))),
             "{side:?} {seat:?} re-seated: {drafted:?}"
         );
         let other = MateSeat::of(VarKind::Frame)

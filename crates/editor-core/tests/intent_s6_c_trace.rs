@@ -12,12 +12,12 @@
 )]
 
 use crate::fixture::{self, len, len2, scl};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula,
-    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
-    TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, evaluate,
-    face_carrier_kind,
+    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
+    TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::Tol;
@@ -85,6 +85,7 @@ pub(crate) fn cylinder(radius: f64, width: Option<f64>) -> (ProfileDoc, RecipeNo
         Node::Extrude {
             profile: disc.into(),
             distance: len(HEIGHT),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -174,6 +175,7 @@ pub(crate) fn boss_on(
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     );
     Scene {
@@ -225,30 +227,6 @@ fn trace_refusal(ev: &Evaluation<f64>, node: RecipeNodeId) -> editor_core::Trace
     match ev.node_error(node).map(|e| &e.kind) {
         Some(NodeErrorKind::Trace(refusal)) => refusal.clone(),
         other => panic!("expected a trace refusal at {node:?}, got {other:?}"),
-    }
-}
-
-/// The door's refusal of a boss drawn on the cylinder's base with
-/// `steps`: a pen step whose order is wrong at every value refuses
-/// there, before any evaluation, as the same typed trace refusal.
-fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRefusal {
-    let (doc, cylinder) = cylinder(RADIUS, None);
-    let frame = frame_at_origin(&doc, cylinder);
-    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
-    let node = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
-        ids: Vec::new(),
-        on: Some(DrawnOn {
-            frame,
-            faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
-        }),
-    });
-    match fixture::insert_refused(&doc, node) {
-        editor_core::EditError::ProfileProgramRefused { refusal, .. } => match *refusal {
-            editor_core::ProgramRefusal::Trace(t) => t,
-            other => panic!("expected a trace refusal at the door, got {other:?}"),
-        },
-        other => panic!("expected the profile door to refuse, got {other:?}"),
     }
 }
 
@@ -523,6 +501,7 @@ fn a_lofts_first_section_stands_in_its_frame_and_a_later_one_refuses() {
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     };
@@ -864,12 +843,11 @@ fn a_step_reading_a_trace_refuses_typed() {
     }
 }
 
-/// **A pen step whose order is wrong at every value refuses at the
-/// door**, as the trace refusal evaluation would have named, at its
-/// step: no value of the chain could bind the heading, the run or the
-/// piece it reads.
+/// **A pen step out of order is held, and refuses when evaluated**, as a
+/// trace refusal at its step: what it reads is a heading, a run or a piece
+/// that an earlier step may yet be written to bind.
 #[test]
-fn a_pen_step_out_of_order_refuses_at_the_door() {
+fn a_pen_step_out_of_order_refuses_when_evaluated() {
     use TraceStepFault as F;
     let toward = |dx, dy| ProgramStep::Toward {
         dx: scl(dx),
@@ -917,9 +895,11 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             closing(vec![
                 at(),
                 toward(0.0, 1.0),
-                ProgramStep::TangentArcTo(ProgramTarget::OnTrace {
-                    face: 0,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
+                ProgramStep::ArcTo(ProgramArcData::End {
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
                 }),
             ]),
             2,
@@ -927,18 +907,20 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             F::NotARun,
         ),
         (
-            "a face the profile does not trace",
+            "a trace target on an arc known by its end",
             closing(vec![
                 at(),
                 toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::OnTrace {
-                    face: 1,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
+                ProgramStep::ArcTo(editor_core::ProgramArcData::End {
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
                 }),
             ]),
             2,
-            Some(1),
-            F::NoSuchFace { traced: 1 },
+            None,
+            F::NotARun,
         ),
         (
             "a direction bound before any pen",
@@ -954,14 +936,67 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             F::NoPen,
         ),
     ];
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
     for (what, steps, step, face_at, fault) in rows {
-        let refusal = door_trace_refusal(steps);
+        let (doc, profile) = drawn_on(
+            doc.clone(),
+            cylinder,
+            &editor_core::Frame::IDENTITY,
+            wall.clone(),
+            steps,
+        );
+        let refusal = trace_refusal(&eval(&doc), profile);
         assert_eq!(
             (refusal.loop_, refusal.step, refusal.face, &refusal.fault),
             (0, step, face_at, &fault),
             "{what}: {refusal}"
         );
     }
+}
+
+/// The door's refusal of a boss drawn on the cylinder's base with `steps`.
+fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRefusal {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let frame = frame_at_origin(&doc, cylinder);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let node = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(steps)],
+        ids: Vec::new(),
+        on: Some(DrawnOn {
+            frame,
+            faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
+        }),
+    });
+    match fixture::insert_refused(&doc, node) {
+        editor_core::EditError::ProfileProgramRefused { refusal, .. } => match *refusal {
+            editor_core::ProgramRefusal::Trace(t) => t,
+            other => panic!("expected a trace refusal at the door, got {other:?}"),
+        },
+        other => panic!("expected the profile door to refuse, got {other:?}"),
+    }
+}
+
+/// **A trace of a face the profile does not trace refuses at the door**:
+/// the step names a place in the profile's list that holds nothing, and
+/// writing more steps gives it none.
+#[test]
+fn a_trace_of_a_face_not_traced_refuses_at_the_door() {
+    let refusal = door_trace_refusal(vec![
+        ProgramStep::At(len2([0.0, BACK])),
+        ProgramStep::Toward {
+            dx: scl(0.0),
+            dy: scl(1.0),
+        },
+        ProgramStep::LineTo(ProgramTarget::OnTrace {
+            face: 1,
+            crossing: TraceCrossing::first(TracePassage::Leave),
+        }),
+    ]);
+    assert_eq!(
+        (refusal.loop_, refusal.step, refusal.face, &refusal.fault),
+        (0, 2, Some(1), &TraceStepFault::NoSuchFace { traced: 1 })
+    );
 }
 
 /// **The refusals a document reaches beyond the table's**, each at its
@@ -1073,6 +1108,7 @@ fn the_carrier_and_the_band_refuse_typed() {
                     },
                 ],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -1106,6 +1142,143 @@ fn the_carrier_and_the_band_refuse_typed() {
         ),
         "{refusal}"
     );
+}
+
+/// A line from `pen` along the sketch's `x` onto the first crossing of
+/// the traced face, closed back through a point off it.
+fn line_onto(pen: [f64; 2], passage: TracePassage) -> Vec<ProgramStep<Formula>> {
+    vec![
+        ProgramStep::At(len2(pen)),
+        ProgramStep::Toward {
+            dx: scl(1.0),
+            dy: scl(0.0),
+        },
+        ProgramStep::LineTo(ProgramTarget::OnTrace {
+            face: 0,
+            crossing: TraceCrossing::first(passage),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([pen[0], pen[1] + 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]
+}
+
+/// `body`'s planar face at the least height along the world's `z`.
+fn base_of(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
+    let ev = eval(doc);
+    all_faces(&ev, body)
+        .into_iter()
+        .filter(|n| face_carrier_kind(&ev, body, n) == Ok(SurfaceKind::Plane))
+        .find(|cap| {
+            let (doc, profile) = drawn_on(
+                doc.clone(),
+                body,
+                &editor_core::Frame::IDENTITY,
+                cap.clone(),
+                boss_steps(),
+            );
+            trace_refusal(&eval(&doc), profile).fault
+                == TraceStepFault::Carrier(TraceFault::OnCarrier)
+        })
+        .expect("the base, on the plane it is drawn on")
+}
+
+/// **A plane barely leant is traced from any origin**, by a line and by
+/// an arc. A frame leant `√(2.5ε)` stands `0.2` of that lean above the
+/// cylinder's base and cuts it in a line `0.2` along; the same plane,
+/// stated from an origin slid along that line, cuts it in the same line,
+/// and a sketch on either runs onto it.
+///
+/// *Breaks if* the lean is levered at the distance to the base's stored
+/// origin, where it is half of ε and the plane is read as parallel.
+#[test]
+fn a_plane_barely_leant_is_traced_from_any_origin() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let base = base_of(&doc, cylinder);
+    let lean = (2.5 * Tol::witness().eps()).sqrt();
+    let (sin, cos) = lean.sin_cos();
+    for slid in [0.0, 1.0, -300.0] {
+        let at = editor_core::test_support::axes_at(
+            [0.0, slid, 0.2 * lean],
+            [cos, 0.0, -sin],
+            [0.0, 1.0, 0.0],
+        );
+        for (piece, steps) in [
+            ("line", line_onto([-0.25, -slid], TracePassage::Leave)),
+            ("arc", arc_from([-0.25, -slid], [0.0, -slid])),
+        ] {
+            let (doc, profile) = drawn_on(doc.clone(), cylinder, &at, base.clone(), steps);
+            let ev = eval(&doc);
+            assert!(
+                ev.node_error(profile).is_none(),
+                "{piece}, slid {slid}: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            );
+            // The sweep runs along the leant normal, so its far end stands
+            // the sweep's depth times `sin` past the profile's own.
+            let x = swept_max(doc, profile, 0);
+            assert!((x - 0.2).abs() < lean, "{piece}, slid {slid}: x = {x}");
+        }
+    }
+}
+
+/// **A sketch above a wall traces it**: the trace is the carrier's, past
+/// the face's edges, so a frame a metre over the cylinder's top runs onto
+/// its wall as one in its base does.
+#[test]
+fn a_sketch_above_a_wall_traces_it() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let above = editor_core::test_support::axes_at(
+        [0.0, 0.0, HEIGHT + 1.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+    );
+    let (doc, profile) = drawn_on(doc, cylinder, &above, wall, boss_steps());
+    let ev = eval(&doc);
+    assert!(
+        ev.node_error(profile).is_none(),
+        "{:?}",
+        ev.node_error(profile).map(|e| e.kind.to_string())
+    );
+    near(swept_max(doc, profile, 1), RADIUS, "the wall it runs onto");
+}
+
+/// **What a sketch beside a parallel face reads, by how far it stands
+/// off**: a line and an arc on a plane `k·ε` over the cylinder's base.
+/// Within ε both lie on it, in the band the piece's own reading escalates,
+/// and past it the face has no trace.
+#[test]
+fn a_piece_beside_a_parallel_face_reads_its_distance_and_not_a_trace() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let base = base_of(&doc, cylinder);
+    let eps = Tol::witness().eps();
+    for k in [0.0, 0.5, 5.0, 20.0, 1e4] {
+        let at = editor_core::test_support::axes_at(
+            [0.0, 0.0, -k * eps],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        );
+        for (piece, steps) in [
+            ("line", line_onto([-0.25, 0.0], TracePassage::Enter)),
+            ("arc", arc_from([2.0, 0.0], [1.0, 0.0])),
+        ] {
+            let (doc, profile) = drawn_on(doc.clone(), cylinder, &at, base.clone(), steps);
+            let refusal = trace_refusal(&eval(&doc), profile);
+            println!("{k}ε off, {piece}: {refusal}");
+            let read = match &refusal.fault {
+                TraceStepFault::Carrier(TraceFault::OnCarrier) => "on",
+                TraceStepFault::Carrier(TraceFault::Escalated(_)) => "in band",
+                TraceStepFault::NoTrace => "no trace",
+                _ => "another",
+            };
+            let want = match k {
+                k if k <= 1.0 => "on",
+                k if k <= 10.0 => "in band",
+                _ => "no trace",
+            };
+            assert_eq!(read, want, "{k}ε off, {piece}: {refusal}");
+        }
+    }
 }
 
 /// **A frame whose plane misses the face has no trace**, and a profile
@@ -1253,6 +1426,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
         Node::Extrude {
             profile: above.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1312,6 +1486,7 @@ fn a_boss_typed_by_value_stays_when_the_radius_moves() {
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _) = fixture::step(
@@ -1334,6 +1509,7 @@ fn swept_max(doc: ProfileDoc, profile: RecipeNodeId, axis: usize) -> f64 {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1377,6 +1553,7 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1524,6 +1701,61 @@ fn a_line_runs_onto_a_planes_trace() {
     near(tops[0], HEIGHT, "the line leaves the top cap at its height");
 }
 
+/// **A `tangent` binds the heading a line runs onto the trace along**,
+/// and a line to a written point, or to the start, is a leg of its own
+/// after any director: the wall traced is the one the side drawn in one
+/// piece reaches.
+#[test]
+fn a_line_after_a_tangent_runs_along_it() {
+    let leave = || {
+        ProgramStep::LineTo(ProgramTarget::OnTrace {
+            face: 0,
+            crossing: TraceCrossing::first(TracePassage::Leave),
+        })
+    };
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+    let toward = |dx, dy| ProgramStep::Toward {
+        dx: scl(dx),
+        dy: scl(dy),
+    };
+    // Up from the entry in one side, then in three; and home by a leg
+    // whose heading is written.
+    let sides = [
+        vec![leave()],
+        vec![
+            ProgramStep::Line(len(0.1)),
+            ProgramStep::Tangent,
+            to(0.0, 0.0),
+            ProgramStep::Tangent,
+            leave(),
+        ],
+    ];
+    let mut heights = Vec::new();
+    for side in sides {
+        let mut steps = vec![ProgramStep::At(len2([0.0, BACK])), toward(0.0, 1.0)];
+        steps.extend(side);
+        steps.extend([
+            ProgramStep::AlongTrace {
+                sense: TraceSense::Against,
+            },
+            ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
+            to(REACH, BACK),
+            toward(-1.0, 0.0),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let scene = traced_boss(RADIUS, None, steps);
+        let ev = eval(&scene.doc);
+        assert!(
+            ev.node_error(scene.boss).is_none(),
+            "{:?}",
+            ev.node_error(scene.boss)
+        );
+        heights.push(max_at(&ev, scene.boss, 1));
+    }
+    near(heights[1], heights[0], "the wall both sides reach");
+    near(heights[0], RADIUS, "the traced wall");
+}
+
 /// **A line across a torus finds each crossing by its passage and its
 /// place**, in the torus's midplane (its trace two circles about the
 /// axis, of radii 3/2 and 5/2) and in a plane through its axis (Ev's:
@@ -1534,15 +1766,7 @@ fn a_line_runs_onto_a_planes_trace() {
 /// largest `x`.
 #[test]
 fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
-    let doc = ProfileDoc::empty_derived("s6c_torus", Tol::witness());
-    let (doc, ring) = fixture::insert(
-        doc,
-        Node::Tube {
-            major_radius: len(2.0),
-            window: editor_core::TubeWindow::Full,
-            minor_radius: len(0.5),
-        },
-    );
+    let (doc, ring) = torus();
     let ev = eval(&doc);
     let tube = face(&ev, ring, SurfaceKind::Torus);
     let axial =
@@ -1665,14 +1889,13 @@ fn a_traced_boss_rewritten_with_a_named_step_kept_is_admitted() {
     );
 }
 
-/// **A traced boss that never closes refuses at the door**: its loop
-/// runs from the pen, and its step order is the door's to judge as any
-/// loop's is (`[recipe.doors]`), the pen steps as the verbs their trace
-/// lowering gives them. The `SetProgram` drops the closing
-/// `line_to(Start)`. Red if the door admits it, which evaluation would
-/// then refuse as a lattice violation no authoring surface records.
+/// **A traced boss that never closes is held, and unfinished when
+/// evaluated**: its loop runs from the pen, and the walk takes the pen
+/// steps as the verbs their trace lowering gives them. The `SetProgram`
+/// drops the closing `line_to(Start)`. Red if the door refuses it, or
+/// evaluation says another step.
 #[test]
-fn a_traced_boss_that_never_closes_refuses_at_the_door() {
+fn a_traced_boss_that_never_closes_is_held_as_unfinished() {
     let scene = traced_boss(RADIUS, None, boss_steps());
     let Some(Node::Profile(program)) = scene.doc.node(scene.footprint) else {
         panic!("the footprint is a profile")
@@ -1681,29 +1904,28 @@ fn a_traced_boss_that_never_closes_refuses_at_the_door() {
     steps.pop();
     let mut keep = program.kept_in_place();
     keep[0].pop();
-    match scene.doc.apply(
-        &DocEdit::SetProgram {
-            node: scene.footprint,
-            loops: vec![LoopProgram::Chain(steps)],
-            ids: keep,
-            fresh: Vec::new(),
-        },
-        Tol::witness(),
-    ) {
-        Err(editor_core::EditError::ProfileProgramRefused { refusal, .. }) => assert!(
-            matches!(
-                *refusal,
-                editor_core::ProgramRefusal::Transition {
-                    loop_: 0,
-                    step: 6,
-                    verb: None,
-                    ..
-                }
-            ),
-            "the chain ends unclosed after its six steps: {refusal:?}"
+    let applied = scene
+        .doc
+        .apply(
+            &DocEdit::SetProgram {
+                node: scene.footprint,
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: keep,
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the door holds an outline that has not closed");
+    let ev = eval(&applied.doc);
+    let kind = fixture::own_failure(&ev, scene.footprint).map(|e| &e.kind);
+    assert!(
+        matches!(
+            kind,
+            Some(NodeErrorKind::ProfileReplay { loop_: 0, error, .. })
+                if error.is_unfinished() && error.raised_at() == 6
         ),
-        other => panic!("the door refuses the unclosed traced loop, got {other:?}"),
-    }
+        "the chain ends unclosed after its six steps: {kind:?}"
+    );
 }
 
 /// **(f) A traced loop past the failing one is re-resolved aside.** Two
@@ -1795,4 +2017,223 @@ fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
         (twin_err.verdicts.len(), twin_err.escalations.len()),
         "the traced loop's re-resolve logged into the node's frame"
     );
+}
+
+/// **A traced piece builds wherever the same piece typed by value does**,
+/// on a body its map has moved: the body stands `900` along the world's
+/// `x`, its axis that way, and a sketch leant `1/met` over its wall meets
+/// it `met` back, at the world's `900 − met`. The traced profile is drawn
+/// however far that is: past the box, where the plane is shown to miss the
+/// carrier, too. What refuses is the sweep, past the box from its sketch's
+/// origin, and in the words the typed piece's is refused in.
+///
+/// *Breaks if* the miss is asked before the piece's crossings are read.
+#[test]
+fn a_trace_far_across_the_box_from_a_moved_body() {
+    let (doc, seat) = cylinder(RADIUS, None);
+    let across = editor_core::test_support::frame_on(
+        &doc,
+        &Operand::output(seat, 0),
+        &editor_core::test_support::axes_at([900.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        Tol::witness(),
+    );
+    let (doc, disc) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(RADIUS),
+            }],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame: across,
+                faces: Vec::new(),
+            }),
+        }),
+    );
+    let (doc, pin) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: disc.into(),
+            distance: len(HEIGHT),
+            slide: editor_core::straight(),
+        },
+    );
+    let wall = face(&eval(&doc), pin, SurfaceKind::Cylinder);
+    for met in [100.0, 900.0, 990.0, 1500.0, 1700.0, 1750.0, 1850.0] {
+        for back in [0.0, 950.0] {
+            // The plane falls 1 over `met`, from its point `back` along it.
+            let (s, c) = (1.0_f64 / met).atan().sin_cos();
+            let up = 1.0 - back / met;
+            let at = editor_core::test_support::axes_at(
+                [0.0, RADIUS + up, -back],
+                [0.0, -s, -c],
+                [1.0, 0.0, 0.0],
+            );
+            let pen = (met - back) - 10.0;
+            let traced = line_onto([pen, 0.0], TracePassage::Enter);
+            let mut typed = traced.clone();
+            typed[1] = ProgramStep::LineTo(ProgramTarget::Point(len2([(met - back) / c, 0.0])));
+            typed.remove(2);
+            let refused = [traced, typed].map(|steps| {
+                let (doc, profile) = drawn_on(doc.clone(), pin, &at, wall.clone(), steps);
+                let (doc, swept) = fixture::insert(
+                    doc,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: len(0.125),
+                        slide: editor_core::straight(),
+                    },
+                );
+                let ev = eval(&doc);
+                assert!(
+                    ev.node_error(profile).is_none(),
+                    "met {met} from {back}: {:?}",
+                    ev.node_error(profile).map(|e| e.kind.to_string())
+                );
+                ev.node_error(swept).map(|e| e.kind.to_string())
+            });
+            assert_eq!(
+                refused[0].is_none(),
+                met - back < 1e3,
+                "met {met} from {back}: {refused:?}"
+            );
+            let past = |r: &Option<String>| r.as_ref().map(|r| r.contains("session box"));
+            assert_eq!(past(&refused[0]), past(&refused[1]), "{refused:?}");
+            assert_ne!(past(&refused[0]), Some(false), "{refused:?}");
+        }
+    }
+}
+
+/// **A trace that is read asks no miss**: a profile that runs onto a
+/// plane, a cylinder and a sphere has no `PlaneMisses` in its record, no
+/// reading and no escalation, the plane barely leant among them, where the
+/// miss's own reading is in the band. A piece that makes no crossing asks
+/// it off the record, so its refusal keeps none either.
+///
+/// *Breaks if* the miss is decided on the log.
+#[test]
+fn a_trace_that_is_read_asks_no_miss() {
+    let misses = topo::boolean::trace::TraceRead::PlaneMisses.erased();
+    let lean = (2.5 * Tol::witness().eps()).sqrt();
+    let (sin, cos) = lean.sin_cos();
+    let (doc, pin) = cylinder(RADIUS, None);
+    let wall = face(&eval(&doc), pin, SurfaceKind::Cylinder);
+    let base = base_of(&doc, pin);
+    let leant = editor_core::test_support::axes_at(
+        [0.0, 0.0, 0.2 * lean],
+        [cos, 0.0, -sin],
+        [0.0, 1.0, 0.0],
+    );
+    let level = editor_core::Frame::IDENTITY;
+    let across = line_onto([-0.25, 0.0], TracePassage::Leave);
+    let (ball_doc, ball) = sphere();
+    let round = face(&eval(&ball_doc), ball, SurfaceKind::Sphere);
+    let onto_ball = line_onto([-3.0, 0.0], TracePassage::Enter);
+    for (what, doc, body, at, face, steps) in [
+        ("plane", &doc, pin, &leant, base, across.clone()),
+        ("cylinder", &doc, pin, &level, wall, across),
+        ("sphere", &ball_doc, ball, &level, round, onto_ball),
+    ] {
+        let (doc, profile) = drawn_on(doc.clone(), body, at, face, steps);
+        let ev = eval(&doc);
+        assert!(
+            ev.node_error(profile).is_none(),
+            "{what}: {:?}",
+            ev.node_error(profile).map(|e| e.kind.to_string())
+        );
+        let log = &ev.value(profile).expect("built").verdicts;
+        assert!(!log.is_empty(), "{what}: the trace decides its crossing");
+        assert!(
+            log.iter().all(|v| v.predicate != misses),
+            "{what}: the miss is on the record"
+        );
+    }
+}
+
+/// A torus of ring 2 and tube 1/2 about the world's `z`.
+fn torus() -> (ProfileDoc, RecipeNodeId) {
+    fixture::insert(
+        ProfileDoc::empty_derived("s6c_torus", Tol::witness()),
+        Node::Tube {
+            major_radius: len(2.0),
+            window: editor_core::TubeWindow::Full,
+            minor_radius: len(0.5),
+        },
+    )
+}
+
+/// **A piece in a plane past a carrier says that the plane misses it**,
+/// whatever the piece's own reading makes of the gap: a line over the
+/// carrier's highest point, one beside it, and an arc about that point, in
+/// a plane from `20ε` past the carrier to a length past it. A line past a
+/// torus reads a graze, or a sign in the band, thousands of ε past it (its
+/// root count is read off a discriminant, which is no distance:
+/// `work/germ/the-line-torus-ladders-band-is-scaled-to-the-ring-not-the-tube.md`),
+/// and is told of the miss all the same. The marks of a display say it too.
+///
+/// *Breaks if* a graze or a reading in the band is given as the reason
+/// before the miss is asked.
+#[test]
+fn a_piece_in_a_plane_past_a_carrier_says_the_plane_misses_it() {
+    let eps = Tol::witness().eps();
+    let (pin_doc, pin) = cylinder(RADIUS, None);
+    let (ball_doc, ball) = sphere();
+    let (ring_doc, ring) = torus();
+    let base = base_of(&pin_doc, pin);
+    let kind = |doc: &ProfileDoc, body, kind| face(&eval(doc), body, kind);
+    // Each carrier's highest point along the frame's normal, and the frame.
+    let level = |h: f64| {
+        editor_core::test_support::axes_at([0.0, 0.0, h], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+    };
+    let under = |h: f64| {
+        editor_core::test_support::axes_at([0.0, 0.0, -h], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0])
+    };
+    let beside = |h: f64| {
+        editor_core::test_support::axes_at([RADIUS + h, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+    };
+    type At<'a> = &'a dyn Fn(f64) -> editor_core::Frame;
+    let over_ball = |h: f64| level(SPHERE_R + h);
+    let over_ring = |h: f64| level(0.5 + h);
+    let faces: [(&str, &ProfileDoc, RecipeNodeId, StableName, At<'_>); 4] = [
+        ("plane", &pin_doc, pin, base, &under),
+        (
+            "cylinder",
+            &pin_doc,
+            pin,
+            kind(&pin_doc, pin, SurfaceKind::Cylinder),
+            &beside,
+        ),
+        (
+            "sphere",
+            &ball_doc,
+            ball,
+            kind(&ball_doc, ball, SurfaceKind::Sphere),
+            &over_ball,
+        ),
+        (
+            "torus",
+            &ring_doc,
+            ring,
+            kind(&ring_doc, ring, SurfaceKind::Torus),
+            &over_ring,
+        ),
+    ];
+    let mut told = Vec::new();
+    for (name, doc, body, face, at) in &faces {
+        for gap in [20.0 * eps, 1e2 * eps, 1e4 * eps, 1.0] {
+            for (piece, steps) in [
+                ("line over", line_onto([-3.0, 0.0], TracePassage::Enter)),
+                ("line beside", line_onto([-3.0, 0.25], TracePassage::Enter)),
+                ("arc", arc_from([2.0, 0.0], [0.0, 0.0])),
+            ] {
+                let (doc, profile) = drawn_on((*doc).clone(), *body, &at(gap), face.clone(), steps);
+                let refusal = trace_refusal(&eval(&doc), profile);
+                if refusal.fault != TraceStepFault::NoTrace {
+                    told.push(format!("{name}, {gap:e} past, {piece}: {refusal}"));
+                }
+            }
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
 }

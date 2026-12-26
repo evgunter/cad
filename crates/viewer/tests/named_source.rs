@@ -384,8 +384,11 @@ fn revolved(tol: Tol) -> (DocSession, RecipeNodeId) {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [common::len(0.0), common::len(0.0)],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [common::len(0.0), common::len(0.0)],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     );
@@ -432,10 +435,10 @@ fn a_revolve_is_placed_and_patterned_through_a_source() {
 }
 
 /// **The combine places a revolve off its space through a source**
-/// (`session::write_relations`): a union of a box and a revolve in a space of
-/// its own places the revolve into the box's space, its body read as the
-/// revolve's body variable (`as_body`), which the placement reads through
-/// a source it mints. The union lands and evaluates.
+/// (`session::write_relations`): a box cut by a revolve in a space of its own
+/// places the revolve into the box's space, its body read as the revolve's
+/// body variable (`as_body`), which the placement reads through a source it
+/// mints. The cut lands and evaluates.
 #[test]
 fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     let tol = Tol::witness();
@@ -444,9 +447,12 @@ fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     session.pump();
     let combine = common::named(
         &session,
-        viewer::session::BooleanSpec::Union(vec![boxed.into(), revolve.into()]),
+        viewer::session::BooleanSpec::Subtract {
+            from: boxed.into(),
+            tool: vec![revolve.into()],
+        },
     );
-    let union = landed(&mut session, combine);
+    let cut = landed(&mut session, combine);
     let doc = session.committed_doc();
     let body = doc.output(revolve, 0).expect("the revolve's body");
     let placed: Vec<_> = doc
@@ -463,8 +469,8 @@ fn the_combine_places_a_revolve_off_its_space_through_a_source() {
     assert!(
         session
             .evaluation()
-            .is_some_and(|ev| ev.node_error(union).is_none()),
-        "the union evaluates"
+            .is_some_and(|ev| ev.node_error(cut).is_none()),
+        "the cut evaluates"
     );
 }
 
@@ -685,11 +691,8 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
 
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), f)
         .into_iter()
-        .find(|name| {
-            matches!(name.path.as_slice(),
-                [RoleSeg::From { of, .. }] if *of.name() == edges[1])
-        })
-        .expect("F carries a second lateral edge of B");
+        .find(|name| *name == edges[1])
+        .expect("F passes on a second lateral edge of B");
     let g = landed(
         &mut session,
         SessionOp::AddChamfer {
@@ -1069,11 +1072,8 @@ fn a_body_reached_first_as_a_plane_then_as_a_body_offers() {
     );
     let carried = pncad::select::all_edges(session.evaluation().expect("landed"), x)
         .into_iter()
-        .find(|name| {
-            matches!(name.path.as_slice(),
-                [RoleSeg::From { of, .. }] if *of.name() == edges[1])
-        })
-        .expect("X carries a second lateral edge of B");
+        .find(|name| *name == edges[1])
+        .expect("X passes on a second lateral edge of B");
     let a = landed(
         &mut session,
         SessionOp::AddChamfer {

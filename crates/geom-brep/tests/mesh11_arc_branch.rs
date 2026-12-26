@@ -216,7 +216,7 @@ fn an_equatorial_rim_is_not_a_meridian_and_is_admitted() {
 fn cone<T: Real>() -> Surface<T> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(T::from_f64(core::f64::consts::FRAC_PI_4)),
+        slope: geom::ConeSlope::fixture_half_angle(T::from_f64(core::f64::consts::FRAC_PI_4)),
     }
 }
 
@@ -334,7 +334,7 @@ fn an_apex_the_band_cannot_place_escalates_at_the_branch_door() {
         matches!(
             &undecided,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::ConeFaceRead::Apex.key())
+                if cause.predicate == Some(geom_brep::ConeFaceRead::Apex.erased())
         ),
         "{undecided:?}"
     );

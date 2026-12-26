@@ -540,7 +540,104 @@ pub(crate) fn nurbs_cell_bounds(
 ///
 /// So the map needs no lock and no per-face split of this type: the
 /// only mutation is the chord pass's, and it has finished.
-pub(crate) type FaceBounds = std::collections::HashMap<FaceKey, NurbsCellGrid>;
+///
+/// Beside the tables it holds the nets of the faces past a seam
+/// ([`Self::surface`]), written before the chord pass.
+#[derive(Default)]
+pub(crate) struct FaceBounds {
+    grids: std::collections::HashMap<FaceKey, NurbsCellGrid>,
+    covers: std::collections::HashMap<FaceKey, Laid>,
+    lifted: std::collections::HashMap<topo::HalfEdgeKey, geom_brep::LiftedImage<f64>>,
+}
+
+/// A face laid on its chart's net repeated past a seam.
+struct Laid {
+    chart: NurbsSurface<f64>,
+    over: geom_brep::ChartOver,
+    surface: geom::Surface<f64>,
+}
+
+impl FaceBounds {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// **Lays chart face `fk`, over its domain `lift`, on one net**: where
+    /// its boundary runs past a seam of its closed spline chart, the
+    /// chart's net repeated over the laps it touches
+    /// ([`geom_brep::chart_over`]), and any other face on the chart itself.
+    ///
+    /// # Errors
+    ///
+    /// [`TessellateError::UnsupportedNurbsFace`] where the net does not
+    /// repeat.
+    pub(crate) fn lay(
+        &mut self,
+        body: &topo::Body<f64>,
+        fk: FaceKey,
+        lift: &topo::pcurves::FaceLift<f64>,
+        band: geom_core::Band,
+    ) -> Result<(), TessellateError> {
+        let Some(chart) = crate::tessellate::face_surface(body, fk)?.spline_chart() else {
+            return Ok(());
+        };
+        let rows = || {
+            let rings = lift.rings().iter().map(topo::pcurves::PlacedRing::lift);
+            rings.chain([lift.outer()]).flat_map(|l| l.iter())
+        };
+        let mut window = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+        for row in rows() {
+            let Some(cache) = body.pcurve(row.half_edge) else {
+                continue;
+            };
+            let (t0, t1) = cache.params();
+            let b = row.image.chart_box(t0, t1);
+            for (w, (lo, hi)) in window
+                .iter_mut()
+                .zip([(b.u_min, b.u_max), (b.v_min, b.v_max)])
+            {
+                *w = (w.0.min(lo), w.1.max(hi));
+            }
+        }
+        let over = geom_brep::chart_over(chart, window, band)
+            .map_err(|note| TessellateError::UnsupportedNurbsFace { face: fk, note })?;
+        if let Some(net) = over {
+            let laid = Laid {
+                chart: chart.clone(),
+                surface: geom::Surface::Nurbs(std::sync::Arc::new(net.net().clone())),
+                over: net,
+            };
+            self.covers.insert(fk, laid);
+            self.lifted
+                .extend(rows().map(|row| (row.half_edge, row.image.clone())));
+        }
+        Ok(())
+    }
+
+    /// The surface face `fk` is meshed on: the net it was laid on
+    /// ([`Self::lay`]), or its own.
+    pub(crate) fn surface<'a>(
+        &'a self,
+        body: &'a topo::Body<f64>,
+        fk: FaceKey,
+    ) -> Result<&'a geom::Surface<f64>, TessellateError> {
+        match self.covers.get(&fk) {
+            Some(laid) => Ok(&laid.surface),
+            None => crate::tessellate::face_surface(body, fk),
+        }
+    }
+
+    /// The image of half-edge `he` on its face's sheet, where the face is
+    /// laid on a net past its chart's seam.
+    pub(crate) fn lifted(&self, he: topo::HalfEdgeKey) -> Option<&geom_brep::LiftedImage<f64>> {
+        self.lifted.get(&he)
+    }
+
+    /// Face `fk`'s cell table, where the chord pass has assembled it.
+    pub(crate) fn grid(&self, fk: FaceKey) -> Option<&NurbsCellGrid> {
+        self.grids.get(&fk)
+    }
+}
 
 /// The certified cell table of a described NURBS face, **as the chord
 /// pass left it** — the lane's door onto [`FaceBounds`], and a plain
@@ -570,7 +667,7 @@ pub(crate) fn face_cells(
     bounds: &FaceBounds,
     fk: FaceKey,
 ) -> Result<&NurbsCellGrid, TessellateError> {
-    bounds.get(&fk).ok_or(TessellateError::MissingEntity {
+    bounds.grid(fk).ok_or(TessellateError::MissingEntity {
         what: "face NURBS cell table",
     })
 }
@@ -615,9 +712,14 @@ pub(crate) fn face_bound(
     // untouched and refuses identically on every later ask — the
     // "refuses on the first ask and (from the memo's absence) on every
     // later one" contract above, made structural.
-    let grid = match memo.entry(fk) {
+    let grid = match memo.grids.entry(fk) {
         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-        std::collections::hash_map::Entry::Vacant(e) => e.insert(nurbs_cell_grid(payload, fk)?),
+        std::collections::hash_map::Entry::Vacant(e) => {
+            // A face past a seam is bounded lap by lap by its chart's own
+            // cells: no bound reads a net across the crease at the seam.
+            let laid = memo.covers.get(&fk).map(|l| (&l.chart, &l.over));
+            e.insert(nurbs_cell_grid(payload, laid, fk)?)
+        }
     };
     Ok(grid.patch())
 }
@@ -637,14 +739,27 @@ pub(crate) struct BandCounts {
     /// ([`NurbsFaceBound::split_steps`]) — the budget meter's
     /// constraint-activity indicator, A-cap kind.
     pub cap: bool,
+    /// A strip that the trim leaves past a cut ([`is_trim_strip`]).
+    pub strip: bool,
 }
 
 impl BandCounts {
     /// The band's realized parameter aspect `s_u/s_v` over a trim box
     /// `du` wide: post-`ceil` spacings, the lattice that exists.
-    #[allow(clippy::cast_precision_loss)]
     pub(crate) fn aspect(&self, du: f64) -> f64 {
-        (du / self.nuc as f64) / ((self.vb - self.va) / self.nvc as f64)
+        self.column(du) / self.row()
+    }
+
+    /// The band's realized column step `s_u` over a trim box `du` wide.
+    #[allow(clippy::cast_precision_loss)]
+    fn column(&self, du: f64) -> f64 {
+        du / self.nuc as f64
+    }
+
+    /// The band's realized row step `s_v`.
+    #[allow(clippy::cast_precision_loss)]
+    fn row(&self) -> f64 {
+        (self.vb - self.va) / self.nvc as f64
     }
 }
 
@@ -715,12 +830,77 @@ pub(crate) struct BandSchedule {
     /// The face's lattice metric: a power of two `k`, and the trimmed
     /// lane's CDT runs on `(u/k, v)` ([`lattice_metric`]).
     pub metric: f64,
+    /// At most the nodes the bands lay, held to the cap on a lattice's
+    /// points ([`crate::sizing::capped_product`]).
+    pub nodes: usize,
+}
+
+impl BandSchedule {
+    /// **The steps `(h_u, h_v)` that band `i`'s nodes keep clear of the
+    /// boundary in** (`trimmed::lay`), over a trim box `du` wide: the
+    /// band's own, and for a strip that the trim leaves past a cut
+    /// ([`is_trim_strip`]) no less than those of the band beside it.
+    ///
+    /// The strip's one row is the height that the trim left, and the only
+    /// nodes it lays are on the cut. In its own row step a node would clear
+    /// a rim any distance past the cut, however small, and with two of the
+    /// rim's chord points it makes a triangle that lies in the plane of the
+    /// rim and not along the wall. Its columns are its own bound's, so the
+    /// neighbour need not lay that location, and the neighbour's reading of
+    /// its own nodes there does not hold the strip's.
+    pub(crate) fn clearing_step(&self, i: usize, du: f64) -> (f64, f64) {
+        let own = |b: &BandCounts| (b.column(du), b.row());
+        let (hu, hv) = own(&self.bands[i]);
+        match band_beside(&self.bands, i) {
+            Some(n) if self.bands[i].strip => {
+                let (nu, nv) = own(n);
+                (hu.max(nu), hv.max(nv))
+            }
+            _ => (hu, hv),
+        }
+    }
+}
+
+/// The one band beside band `i` where it is the first or the last of
+/// `bands`, and none where it is between two or alone.
+fn band_beside(bands: &[BandCounts], i: usize) -> Option<&BandCounts> {
+    if i == 0 {
+        bands.get(1)
+    } else if i + 1 == bands.len() {
+        bands.get(i - 1)
+    } else {
+        None
+    }
+}
+
+/// **Whether band `i` is a strip that the trim leaves past a cut**: the
+/// first or the last of `bands`, one row high, that row under
+/// [`BOUNDARY_CLEARANCE`](crate::trimmed::BOUNDARY_CLEARANCE) of the row
+/// step of the band beside it. The share is the clearance's because the
+/// lattice reads such a strip as no row of its own: the trim ends within
+/// the neighbour's clearance of the cut, and the strip's nodes are held to
+/// that clearance too ([`BandSchedule::clearing_step`]), so where the
+/// neighbour's rows are not raised none is laid on the cut.
+///
+/// A strip just over that share counts, sixteen times shorter than its
+/// neighbour's rows, and the count jumps there. Measured on two-band charts
+/// over budgets from 5e-3 to 1e-6, the neighbour takes at most 1.5 times
+/// its rows where the strip's columns are like its own or narrower, and 2.8
+/// times where they are twice as wide: the strip's aspect grows with them.
+/// A strip of several rows has them from its own bound, and counts. So
+/// does a thin band between two others, whose height is the net's own
+/// spacing.
+fn is_trim_strip(bands: &[BandCounts], i: usize) -> bool {
+    let b = bands[i];
+    b.nvc == 1
+        && band_beside(bands, i)
+            .is_some_and(|n| b.row() < crate::trimmed::BOUNDARY_CLEARANCE * n.row())
 }
 
 /// **The lattice metric** a face's trimmed CDT runs in: the power of
 /// two nearest (in `log₂`) the geometric mean of the extreme band
-/// aspects, `√(min a_b · max a_b)`, `a_b = s_u/s_v` realized by each
-/// band's own schedule.
+/// aspects, `√(min a_b · max a_b)`, `a_b = s_u/s_v` realized by the own
+/// schedule of each band that counts ([`is_trim_strip`]).
 ///
 /// Delaunay is not stretch-invariant. In raw UV, a band whose columns
 /// are far narrower than its rows (a ruled wall's strip: `a_b ≈ 0.03`
@@ -828,7 +1008,8 @@ impl NurbsCellGrid {
 /// The shipped lane's entry to per-cell sizing: [`nurbs_cell_bounds`]
 /// finite-checked cell by cell (the whole-patch refusal,
 /// applied where the shipped consumer now reads) and assembled into a
-/// [`NurbsCellGrid`].
+/// [`NurbsCellGrid`]. A face `laid` past its chart's seam is on `n`, the
+/// chart's net repeated, whose cells are the chart's own in each lap.
 ///
 /// # Errors
 ///
@@ -836,10 +1017,21 @@ impl NurbsCellGrid {
 /// any single cell's bound fails the finite check.
 pub(crate) fn nurbs_cell_grid(
     n: &NurbsSurface<f64>,
+    laid: Option<(&NurbsSurface<f64>, &geom_brep::ChartOver)>,
     fk: FaceKey,
 ) -> Result<NurbsCellGrid, TessellateError> {
     crate::budget::note_assembly();
-    let cells = nurbs_cell_bounds(n, fk)?;
+    let cells = match laid {
+        None => nurbs_cell_bounds(n, fk)?,
+        Some((chart, over)) => nurbs_cell_bounds(chart, fk)?
+            .iter()
+            .flat_map(|c| {
+                over.copies([c.u, c.v])
+                    .into_iter()
+                    .map(|[u, v]| CellBound { u, v, ..*c })
+            })
+            .collect(),
+    };
     for c in &cells {
         let b = c.bound;
         if !(b.muu.is_finite()
@@ -1041,7 +1233,7 @@ impl NurbsCellGrid {
     /// keeps no measured face sound
     /// (`work/tesslane/the-lower-malign-arm-is-unwitnessed` carries the
     /// measurement); on uneven-station lofts it saves triangles
-    /// (`work/instr/uneven-station-lofts-cost-triangles-without-the-column-snap`).
+    /// (`work/instr/row-raised-bands-cost-grows-with-the-band-spread`).
     ///
     /// **Rows for narrow-column bands.** One face-wide metric cannot
     /// square bands whose aspects spread far apart (an uneven-station
@@ -1055,6 +1247,15 @@ impl NurbsCellGrid {
     /// measured, `mvv ≈ 0`, so a wide band's `v` extent costs nothing. A
     /// doubly curved wide-column band is unwitnessed.
     ///
+    /// **A strip the trim leaves past a cut is no part of the metric**
+    /// ([`is_trim_strip`]). Its height is where the face was cut, and not
+    /// what any bound asks, so counted it would set the whole wall's
+    /// rows by how near a cut the trim happens to end: an ulp past one,
+    /// to ten million times their count. It stays a band, with its own
+    /// columns and rows, its triangles are certified as any other's, and
+    /// its nodes keep the neighbour's clearance
+    /// ([`BandSchedule::clearing_step`]).
+    ///
     /// A sliver the rows do not cure still fails the face's certificate,
     /// and the face then refuses typed
     /// ([`TessellateError::CertificateExceeded`]): loud, never a wrong
@@ -1065,8 +1266,9 @@ impl NurbsCellGrid {
     ///
     /// # Errors
     ///
-    /// [`TessellateError::ResolutionOverflow`] via
-    /// [`crate::sizing::ceil_count`], as the uniform schedule.
+    /// [`TessellateError::ResolutionOverflow`] for a count of one axis
+    /// ([`crate::sizing::ceil_count`]) or for the nodes of the whole
+    /// lattice ([`crate::sizing::capped_product`]).
     pub(crate) fn band_schedule(
         &self,
         u: (f64, f64),
@@ -1092,9 +1294,13 @@ impl NurbsCellGrid {
                 nuc,
                 nvc,
                 cap: steps.cap,
+                strip: false,
             });
         }
-        let metric = lattice_metric(bands.iter().map(|b| b.aspect(du)));
+        for i in 0..bands.len() {
+            bands[i].strip = is_trim_strip(&bands, i);
+        }
+        let metric = lattice_metric(bands.iter().filter(|b| !b.strip).map(|b| b.aspect(du)));
         // Rows for a band whose columns are too narrow for its rows over
         // the metric (doc: **Rows for narrow-column bands**). The metric
         // stays the one taken from the bands' own counts.
@@ -1107,15 +1313,21 @@ impl NurbsCellGrid {
             if residual.is_finite() && residual > 0.0 && residual.powi(2) * MAX_RESIDUAL_SQ < 1.0 {
                 // `ceil(nvc / (residual·√MAX_RESIDUAL_SQ))`, through the
                 // crate's one count door: a row count past `MAX_COUNT`
-                // refuses typed (`ResolutionOverflow`). The cap is per
-                // count; the band's `nuc·nvc` is not capped here.
+                // refuses typed (`ResolutionOverflow`).
                 #[allow(clippy::cast_precision_loss)]
                 let want =
                     crate::sizing::ceil_count(b.nvc as f64, residual * MAX_RESIDUAL_SQ.sqrt())?;
                 b.nvc = b.nvc.max(want);
             }
         }
-        Ok(BandSchedule { bands, metric })
+        let nodes = crate::sizing::capped_product(
+            bands.iter().map(|b| (b.nuc.saturating_sub(1), b.nvc + 1)),
+        )?;
+        Ok(BandSchedule {
+            bands,
+            metric,
+            nodes,
+        })
     }
 
     /// The index of the half-open cell `[cut_i, cut_{i+1})` containing
@@ -1179,7 +1391,13 @@ impl NurbsCellGrid {
     ///
     /// For a box inside ONE cell this is exactly that cell's own
     /// certificate.
+    ///
+    /// NaN, which certifies at no δ, where a corner is not finite: the
+    /// box's `min` and `max` would drop a NaN corner.
     pub(crate) fn cert(&self, uv: [[f64; 2]; 3]) -> f64 {
+        if !uv.iter().flatten().all(|x| x.is_finite()) {
+            return f64::NAN;
+        }
         let u_lo = min3(uv[0][0], uv[1][0], uv[2][0]);
         let u_hi = max3(uv[0][0], uv[1][0], uv[2][0]);
         let v_lo = min3(uv[0][1], uv[1][1], uv[2][1]);
@@ -1208,6 +1426,63 @@ impl NurbsCellGrid {
             }
         }
         m.cert(uv)
+    }
+
+    /// **The certificate of a triangle on a cone over a curve**: a patch
+    /// affine in `v` whose row `v = apex` is one point `P`, so that
+    /// `S(u, v) = P + r·(C(u) − P)` with `r` the share of the way from
+    /// `apex` to the chart's other end.
+    ///
+    /// The flat triangle's point of barycentric weights `λ` is
+    /// `P + R·(Σ βᵢ·C(uᵢ) − P)`, `R = Σ λᵢrᵢ` and `βᵢ = λᵢrᵢ/R`: at the
+    /// share `R` of the flat combination of `C`'s points. The surface's
+    /// point at `(ū, R)`, `ū = Σ βᵢuᵢ`, is on the triangle's own chart
+    /// span, and the two are `R·|Σ βᵢC(uᵢ) − C(ū)|` apart, at most
+    /// `R·M·a²/8`: Taylor about `ū`, `M = sup‖C″‖`, and a spread of
+    /// weights over a span `a` has a second moment of at most `a²/4`. So
+    /// it reads how far round the triangle reaches and how far out, and
+    /// charges nothing for its reach along the rulings, which
+    /// [`Self::cert`]'s chart box does.
+    ///
+    /// A corner at the apex has `β = 0`, so its `u` is not read. `M` is a
+    /// cell's own bound on `‖S_uu‖ = r·‖C″‖` over the greatest `r` the
+    /// cell holds.
+    pub(crate) fn cert_about(&self, uv: [[f64; 2]; 3], apex: f64) -> f64 {
+        let (Some(&first), Some(&last)) = (self.v_cuts.first(), self.v_cuts.last()) else {
+            return f64::NAN;
+        };
+        let whole = (first - apex).abs().max((last - apex).abs());
+        let (mut lo, mut hi, mut reach) = (f64::INFINITY, f64::NEG_INFINITY, 0.0f64);
+        for [u, v] in uv {
+            if !(u.is_finite() && v.is_finite()) {
+                return f64::NAN;
+            }
+            let r = (v - apex).abs() / whole;
+            if r > 0.0 {
+                (lo, hi, reach) = (lo.min(u), hi.max(u), reach.max(r));
+            }
+        }
+        if reach == 0.0 {
+            return 0.0;
+        }
+        if self.creases_u.iter().any(|&c| lo < c && c < hi) {
+            return f64::INFINITY;
+        }
+        let ci0 = Self::cell_lo(&self.u_cuts, lo);
+        let ci1 = Self::cell_hi(&self.u_cuts, hi).max(ci0);
+        let curvature = (ci0..=ci1)
+            .map(|ci| {
+                self.v_cuts
+                    .windows(2)
+                    .enumerate()
+                    .map(|(ri, v)| {
+                        let r = (v[0] - apex).abs().max((v[1] - apex).abs()) / whole;
+                        self.bound(ci, ri).muu / r
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max);
+        0.125 * reach * curvature * (hi - lo).powi(2)
     }
 }
 
@@ -1247,7 +1522,7 @@ pub(crate) mod tests {
         n: &NurbsSurface<f64>,
         fk: FaceKey,
     ) -> Result<NurbsFaceBound, TessellateError> {
-        Ok(nurbs_cell_grid(n, fk)?.patch())
+        Ok(nurbs_cell_grid(n, None, fk)?.patch())
     }
 
     use geom_core::Point3;
@@ -1455,6 +1730,82 @@ pub(crate) mod tests {
                 side(|c| c.1),
                 side(|c| c.2)
             )
+        }
+    }
+
+    /// **A chart laid over two laps is bounded in each by its own cells**: a
+    /// loop bending more on one side than the other has, a lap on, the same
+    /// certificate at every triangle. *Breaks if* a lap has no cells of its
+    /// own, or another part's.
+    #[test]
+    fn a_net_past_its_seam_is_bounded_lap_by_lap() {
+        let ring = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-4.0, 3.0),
+            (-2.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2);
+        let chart = NurbsSurface::new(
+            knots.unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            (ring.iter())
+                .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 12],
+        )
+        .unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let window = [(0.5, 1.75), (0.0, 1.0)];
+        let over = geom_brep::chart_over(&chart, window, band)
+            .unwrap()
+            .unwrap();
+        let fk = FaceKey::default();
+        let own = nurbs_cell_grid(&chart, None, fk).unwrap();
+        let laid = nurbs_cell_grid(over.net(), Some((&chart, &over)), fk).unwrap();
+        let mut bounds = Vec::new();
+        for k in 0..8 {
+            let u = f64::from(k) / 8.0;
+            let at = |u: f64| [[u, 0.0], [u + 0.125, 0.0], [u, 0.5]];
+            let want = own.cert(at(u));
+            assert_eq!(
+                [laid.cert(at(u)), laid.cert(at(u + 1.0))],
+                [want; 2],
+                "at {u}"
+            );
+            bounds.push(want);
+        }
+        assert!(bounds.iter().any(|b| b != &bounds[0]), "{bounds:?}");
+        let across = [[0.9, 0.0], [1.1, 0.0], [1.0, 0.5]];
+        assert!(laid.cert(across).is_infinite(), "the seam is a crease");
+    }
+
+    /// A triangle with a corner that is not finite has no bound: the
+    /// certificate is NaN, whichever corner and coordinate it is.
+    #[test]
+    fn a_corner_that_is_not_finite_has_no_certificate() {
+        let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let chart = NurbsSurface::new(
+            knots(),
+            knots(),
+            net.map(|(x, y)| Point3::new(x, y, x * y)).to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let grid = nurbs_cell_grid(&chart, None, FaceKey::default()).unwrap();
+        let finite = [[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]];
+        assert!(grid.cert(finite).is_finite());
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for corner in 0..3 {
+                for axis in 0..2 {
+                    let mut uv = finite;
+                    uv[corner][axis] = bad;
+                    assert!(grid.cert(uv).is_nan(), "{uv:?}");
+                }
+            }
         }
     }
 
@@ -2219,7 +2570,7 @@ pub(crate) mod tests {
         let mut walls = 0;
         for wall in &sweep::test_support::lofted_cylinder_walls(1.0, Tol::witness()) {
             walls += 1;
-            let grid = nurbs_cell_grid(wall, fk).expect("the creased wall is covered");
+            let grid = nurbs_cell_grid(wall, None, fk).expect("the creased wall is covered");
             assert_eq!(grid.creases(), (&[0.5][..], &[][..]));
             let uncreased = NurbsCellGrid::from_cells(
                 &nurbs_cell_bounds(wall, fk).unwrap(),
@@ -2588,6 +2939,209 @@ pub(crate) mod tests {
         );
     }
 
+    /// A chart of two cells, cut at `v = ½`, bent alike in both.
+    fn two_cells() -> NurbsCellGrid {
+        let cell = |v| CellBound {
+            u: (0.0, 1.0),
+            v,
+            bound: NurbsFaceBound {
+                muu: 1.0,
+                muv: 0.0,
+                mvv: 1.0,
+                mu1: 1.0,
+                mv1: 1.0,
+            },
+        };
+        let cells = [cell((0.0, 0.5)), cell((0.5, 1.0))];
+        NurbsCellGrid::from_cells(&cells, (Vec::new(), Vec::new()))
+    }
+
+    /// **How far past a cut the trim ends does not set the wall's rows**
+    /// ([`is_trim_strip`]). A trim that ends past the cut at `½`, by a
+    /// rounding or by a height of its own, schedules the rest of the face
+    /// as one that ends on it does while the strip is under the clearance
+    /// of a row, and past that within twice its rows, at every deviation.
+    /// The other end of the chart is read alike: a trim past the domain by
+    /// a rounding leaves a strip there. A face of the strip alone is
+    /// scheduled by it.
+    ///
+    /// *Breaks if* a strip counts in the metric whatever its height (an
+    /// ulp's asks 10⁷ times the rows, or refuses), or only while its
+    /// height is under δ (one just over it asks more rows the finer δ is),
+    /// or if one over the share has no say, whether read against a whole
+    /// row, or against the height of the band beside it.
+    #[test]
+    fn a_strip_past_a_cut_leaves_the_rows_of_the_wall_alone() {
+        let grid = two_cells();
+        for budget in [5e-3, 1e-4, 1e-6] {
+            let schedule = |v| {
+                grid.band_schedule((0.0, 1.0), v, budget)
+                    .unwrap_or_else(|e| panic!("{v:?} at {budget:e}: {e:?}"))
+            };
+            let at = schedule((0.5, 1.0));
+            let [whole] = at.bands[..] else {
+                panic!("one band above the cut: {at:?}")
+            };
+            let row = 0.5 / whole.nvc as f64;
+            for past in [0.5 - 0.5_f64.next_down(), 1e-12, 1e-9, 0.06 * row] {
+                let got = schedule((0.5 - past, 1.0));
+                let [strip, rest] = got.bands[..] else {
+                    panic!("{past:e} past the cut: {got:?}")
+                };
+                assert_eq!(got.metric, at.metric, "{past:e} at {budget:e}");
+                assert_eq!(
+                    (strip.nvc, rest.nuc, rest.nvc),
+                    (1, whole.nuc, whole.nvc),
+                    "{past:e} at {budget:e}"
+                );
+            }
+            for share in [0.07, 0.1, 0.3, 1.0, 2.0, 10.0] {
+                let got = schedule((0.5 - share * row, 1.0));
+                let rest = got.bands[1];
+                assert_eq!(
+                    got.metric,
+                    lattice_metric(got.bands.iter().map(|b| b.aspect(1.0))),
+                    "{share} of a row counts at {budget:e}: {got:?}"
+                );
+                if share <= 0.3 {
+                    assert_ne!(got.metric, at.metric, "{share} of a row at {budget:e}");
+                }
+                assert!(
+                    rest.nvc <= 2 * whole.nvc + 1,
+                    "{share} of a row past the cut at {budget:e}: {got:?}"
+                );
+            }
+            let past_the_end = schedule((0.5, 1.0_f64.next_up()));
+            assert_eq!(past_the_end.metric, at.metric, "{past_the_end:?}");
+            let alone = schedule((0.25, 0.25 + 1e-9));
+            assert_eq!(alone.bands.len(), 1);
+            assert_eq!(
+                alone.metric,
+                lattice_metric(alone.bands.iter().map(|b| b.aspect(1.0)))
+            );
+        }
+    }
+
+    /// Bands over the unit chart, each `(top, muu, mvv)` from the last
+    /// one's top.
+    fn banded(bands: &[(f64, f64, f64)]) -> NurbsCellGrid {
+        let mut from = 0.0;
+        let cells: Vec<CellBound> = bands
+            .iter()
+            .map(|&(top, muu, mvv)| {
+                let v = (from, top);
+                from = top;
+                CellBound {
+                    u: (0.0, 1.0),
+                    v,
+                    bound: NurbsFaceBound {
+                        muu,
+                        muv: 0.0,
+                        mvv,
+                        mu1: 1.0,
+                        mv1: 1.0,
+                    },
+                }
+            })
+            .collect();
+        NurbsCellGrid::from_cells(&cells, (Vec::new(), Vec::new()))
+    }
+
+    /// **A strip whose own bound asks it several rows counts**, however
+    /// short they are beside its neighbour's ([`is_trim_strip`]).
+    ///
+    /// *Breaks if* a strip is named by its row step alone.
+    #[test]
+    fn a_strip_of_several_rows_counts() {
+        let grid = banded(&[(0.5, 1.0, 1e5), (1.0, 1.0, 1.0)]);
+        let got = grid
+            .band_schedule((0.0, 1.0), (0.495, 1.0), 1e-3)
+            .expect("schedules");
+        let [strip, rest] = got.bands[..] else {
+            panic!("two bands: {got:?}")
+        };
+        let share = crate::trimmed::BOUNDARY_CLEARANCE;
+        assert!(strip.nvc > 1 && strip.row() < share * rest.row(), "{got:?}");
+        assert!(!strip.strip, "{got:?}");
+    }
+
+    /// **The cap reads the rows that are laid**, a thin interior band's
+    /// raise among them: by the bands' own counts this lattice is under it.
+    ///
+    /// *Breaks if* the points are counted before the rows are raised.
+    #[test]
+    fn a_lattice_that_the_raised_rows_take_past_the_cap_refuses() {
+        let grid = banded(&[(0.5, 1.0, 1.0), (0.5 + 1e-9, 1.0, 1.0), (1.0, 1.0, 1.0)]);
+        let cap = 16_777_216.0;
+        let budget = 1e-5;
+        let steps = grid.row_bound(0).split_steps(budget);
+        #[allow(clippy::cast_precision_loss)]
+        let own = [0.5, 1e-9, 0.5].map(|h| {
+            let rows = crate::sizing::ceil_count(h, steps.hv).unwrap();
+            let columns = crate::sizing::ceil_count(1.0, steps.hu).unwrap();
+            (rows + 1) as f64 * columns as f64
+        });
+        assert!(own.iter().sum::<f64>() < cap, "{own:?}");
+        match grid.band_schedule((0.0, 1.0), (0.0, 1.0), budget) {
+            Err(TessellateError::ResolutionOverflow { count }) => assert!(count > cap, "{count}"),
+            other => panic!("expected ResolutionOverflow, got {other:?}"),
+        }
+    }
+
+    /// **A strip's nodes keep the clearance of the band beside it**
+    /// ([`BandSchedule::clearing_step`]), the strip first and last, its
+    /// columns more than the neighbour's and fewer; a band that is no strip
+    /// keeps its own.
+    ///
+    /// *Breaks if* a strip reads its own row, the height that the trim left.
+    #[test]
+    fn a_strip_clears_the_boundary_in_the_steps_beside_it() {
+        for muu in [0.8, 1.2] {
+            for first in [true, false] {
+                let (grid, v, i) = if first {
+                    (
+                        banded(&[(0.5, muu, 1.0), (1.0, 1.0, 1.0)]),
+                        (0.5 - 1e-9, 1.0),
+                        0,
+                    )
+                } else {
+                    (
+                        banded(&[(0.5, 1.0, 1.0), (1.0, muu, 1.0)]),
+                        (0.0, 0.5 + 1e-9),
+                        1,
+                    )
+                };
+                let got = grid.band_schedule((0.0, 1.0), v, 1e-4).expect("schedules");
+                let (strip, rest) = (got.bands[i], got.bands[1 - i]);
+                assert!(strip.strip && !rest.strip, "{got:?}");
+                assert_eq!(strip.nuc > rest.nuc, muu > 1.0, "{got:?}");
+                let (hu, hv) = got.clearing_step(i, 1.0);
+                assert_eq!(hv, rest.row(), "{got:?}");
+                assert_eq!(hu, strip.column(1.0).max(rest.column(1.0)), "{got:?}");
+                let own = (rest.column(1.0), rest.row());
+                assert_eq!(got.clearing_step(1 - i, 1.0), own, "{got:?}");
+            }
+        }
+    }
+
+    /// **A lattice is held to the cap by its points, before any is made**:
+    /// each axis of the two cells' lattice counts under the cap at this
+    /// budget, and the two multiply past it.
+    ///
+    /// *Breaks if* only each axis is capped.
+    #[test]
+    fn a_lattice_past_the_cap_refuses_by_its_points() {
+        let budget = 1e-8;
+        let whole = two_cells().band_schedule((0.0, 1.0), (0.0, 1e-3), budget);
+        assert!(whole.is_ok(), "a slab of it is under the cap: {whole:?}");
+        match two_cells().band_schedule((0.0, 1.0), (0.0, 1.0), budget) {
+            Err(TessellateError::ResolutionOverflow { count }) => {
+                assert!(count > 1e8, "the points of the whole lattice: {count}");
+            }
+            other => panic!("expected ResolutionOverflow, got {other:?}"),
+        }
+    }
+
     /// **The lattice metric** is the power of two nearest the geometric
     /// mean of the extreme band aspects: a lofted wall's strip (`≈ 0.03`)
     /// takes 2⁻⁵, where it is near square, and a face with no finite
@@ -2740,7 +3294,7 @@ pub(crate) mod tests {
     #[test]
     fn cell_grid_cert_is_the_covered_cells_componentwise_sup() {
         for (name, s) in [("wavy", wavy()), ("wavy_rational", wavy_rational())] {
-            let grid = nurbs_cell_grid(&s, FaceKey::default()).expect("covered");
+            let grid = nurbs_cell_grid(&s, None, FaceKey::default()).expect("covered");
             let cells = nurbs_cell_bounds(&s, FaceKey::default()).expect("covered");
             let whole = nurbs_face_bound(&s, FaceKey::default()).expect("covered");
             assert!(
@@ -2857,9 +3411,15 @@ pub(crate) mod tests {
             .iter()
             .map(|z| profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
             .collect();
-        let body = sweep::loft_body::<f64>(&sections, &places, 1, Tol::witness())
-            .expect("the rational pie lofts")
-            .body;
+        let body = sweep::loft_body::<f64>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("the rational pie lofts")
+        .body;
         for (fk, _) in body.faces() {
             if let Ok(geom::Surface::Nurbs(p)) = body.face_surface(fk)
                 && p.constant_weight().is_none()

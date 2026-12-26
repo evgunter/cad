@@ -90,16 +90,9 @@ fn extruded(
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .unwrap();
-    let body = extrude(
-        &p,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let body = extrude(&p, Extrusion::straight(depth, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     finished("the cylinder", body, tol())
 }
 
@@ -683,6 +676,27 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
     }
 }
 
+/// **The wall that holds the point stands in the search for such faces**,
+/// since the operation mints a ring vertex and a strut in it; a plate that
+/// the ruling does not reach leaves the search nothing. Red where a face
+/// read holding a pierce is answered clear.
+#[test]
+fn the_wall_that_holds_the_pierce_is_named_in_its_search() {
+    use geom_core::k_stats::{Bracket, CandidateRead, Mark};
+    let pair = joined("the pair", &rod(), &prism(&square_foot(TURNS[0]), SQ_Z));
+    let held = |z| {
+        let plate = finished("a plate", brick::<f64>(PLATE[0], PLATE[1], z, tol()), tol());
+        let bracket = Bracket::open();
+        topo::union(&pair, &plate, tol()).expect("they unite");
+        let marks = bracket.finish().marks;
+        let faces = marks.iter().filter(|m| m.site.name == "bool_held_pierces");
+        let named = faces.filter_map(Mark::candidate);
+        named.map(|(read, _)| read).collect::<Vec<_>>()
+    };
+    assert_eq!(held(PLATE[2]), [CandidateRead::Stands]);
+    assert_eq!(held((-1.0, 0.0)), []);
+}
+
 /// **A plane face holds the point over a curved pierced face**: two
 /// prisms touching along the rod's axis line, one's side face holding
 /// the other's edge, joined, and the lying cylinder, whose top that
@@ -973,8 +987,9 @@ enum Grazed {
     PierceEscalated,
     /// Refuses where the edge's pierce of the wall has no lane.
     PierceUnsupported,
-    /// Refuses where a face's volume escalates at the result gate
-    /// (`measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12`).
+    /// Refuses where a face's volume escalates at the result gate. No
+    /// pinned pose does: the class is
+    /// `nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude`.
     VolumeUncomputable,
     /// Refuses where the join cannot certify a minted edge's
     /// description
@@ -1016,11 +1031,11 @@ fn refuses_as(want: Grazed, got: &topo::BooleanError) -> bool {
             matches!(got, E::Join(_)) && format!("{got:?}").contains("DescriptionUncertified")
         }
         Grazed::SectionEscalated => matches!(
-            got,
-            E::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
-                ..
-            }
+            got.escalated(),
+            Some((
+                topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
+                _
+            ))
         ),
         Grazed::Decided(_) | Grazed::Built(_) => false,
     }
@@ -1030,7 +1045,7 @@ fn refuses_as(want: Grazed, got: &topo::BooleanError) -> bool {
 type Outcomes = [[[Grazed; 2]; 3]; 4];
 
 /// What each pose does at `eps`, one of the rows CI draws
-/// (`test_utils::pinned_red::EVERY_ROW`); `None` at any other.
+/// (`test_utils::pinned_red::every_row`); `None` at any other.
 fn grazed_at(eps: f64) -> Option<Outcomes> {
     use Grazed::{
         Built, Decided, DescriptionUncertified, PierceEscalated, PierceUnsupported,
@@ -1059,7 +1074,7 @@ fn grazed_at(eps: f64) -> Option<Outcomes> {
             ],
             all(PierceEscalated),
         ])
-    } else if eps == 1e-12 {
+    } else if eps == test_utils::least_eps() {
         // The 0.14° pose builds every op; its census reads the wall's
         // pose against the grazed face in band where the result keeps
         // both (`geom_brep::EdgePairPose::OneCurve`).

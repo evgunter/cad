@@ -49,8 +49,8 @@
 use super::hull::CoeffWindow;
 use super::knots::Span;
 use super::locate::LevelRatios;
-use crate::interval::Interval;
 use crate::interval::certification::Certification;
+use crate::interval::{Interval, certified_lo};
 use crate::readable::Readable;
 use crate::real::{Bounds, CertifiedBounds};
 
@@ -381,6 +381,54 @@ pub(crate) fn split_restrict(
         }
     }
     d
+}
+
+/// **The Bernstein row on `[a, b]` of the polynomial whose row on
+/// `[s0, s1]` is `row`, wherever `[a, b]` lies**: coefficient `k` is the
+/// polynomial's blossom at `(a^(p−k), b^k)`, a blossom being affine in
+/// each argument on all of ℝ. Past the segment the steps extrapolate, so
+/// the ratios are not clamped as [`restrict_segment`]'s are, and an
+/// enclosure widens as the ratio leaves `[0, 1]`; inside it
+/// [`restrict_segment`] is the tighter door. An empty segment, a reversed
+/// `[a, b]` or an end that is not finite refuses every coefficient.
+// The negated guard refuses a NaN end, where `b < a` would pass it.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+pub(crate) fn carry_segment(
+    row: &[Interval],
+    (s0, s1): (f64, f64),
+    (a, b): (f64, f64),
+) -> Vec<Interval> {
+    if row.is_empty() || !(s0 < s1 && a <= b && [s0, s1, a, b].iter().all(|x| x.is_finite())) {
+        return vec![Interval::refused(); row.len()];
+    }
+    let ratio = |u: f64| {
+        (Interval::point(u) - Interval::point(s0)) / (Interval::point(s1) - Interval::point(s0))
+    };
+    // One level at `t`, from the nearer of the two values: a constant's
+    // run of equal points stays exactly that.
+    let level = |d: &mut Vec<Interval>, t: Interval| {
+        let near = certified_lo(t) <= 0.5;
+        for k in 0..d.len() - 1 {
+            let (x, y) = (d[k], d[k + 1]);
+            d[k] = if near {
+                x + (y - x) * t
+            } else {
+                y + (x - y) * (Interval::point(1.0) - t)
+            };
+        }
+        d.pop();
+    };
+    let p = row.len() - 1;
+    let (ta, tb) = (ratio(a), ratio(b));
+    (0..=p)
+        .map(|k| {
+            let mut d = row.to_vec();
+            for r in 0..p {
+                level(&mut d, if r < p - k { ta } else { tb });
+            }
+            d[0]
+        })
+        .collect()
 }
 
 /// `u` met with the closure `[lo, hi]` (module docs' argument contract):
@@ -991,6 +1039,69 @@ mod tests {
             i.iter().all(|c| !c.is_certified()),
             "Interval short held: {i:?}"
         );
+    }
+
+    /// **A row carried past its segment is the same polynomial's there.**
+    /// The cubic `t³ − 2t² + t/2 + 3` on `[0, 1]`, carried to intervals past
+    /// either end, across one, inside and of no width: coefficient `k` is
+    /// the cubic's blossom at `(a^(3−k), b^k)`, exact at these dyadic ends,
+    /// and each enclosure holds it, no wider than `2⁻⁴⁰`. Red with the
+    /// ratios clamped to `[0, 1]`, as inside the segment they may be. An
+    /// empty segment, a reversed interval and an end that is not finite
+    /// refuse.
+    #[test]
+    fn a_row_carried_past_its_segment_is_the_polynomials_there() {
+        // `Σ cᵢtⁱ`'s blossom at `(x, y, z)`.
+        let blossom = |x: f64, y: f64, z: f64| {
+            x * y * z - 2.0 * (x * y + y * z + z * x) / 3.0 + 0.5 * (x + y + z) / 3.0 + 3.0
+        };
+        // Held to the segment's own row, so the thirds round once each.
+        let row: Vec<Interval> = [
+            (0.0, 0.0, 0.0),
+            (0.0, 0.0, 1.0),
+            (0.0, 1.0, 1.0),
+            (1.0, 1.0, 1.0),
+        ]
+        .map(|(x, y, z)| {
+            let c = blossom(x, y, z);
+            Interval::from_bounds(c - 1e-15, c + 1e-15)
+        })
+        .to_vec();
+        for (a, b) in [
+            (-0.25, 0.0),
+            (-0.5, 0.25),
+            (0.75, 1.5),
+            (1.0, 1.125),
+            (0.25, 0.5),
+            (-0.125, -0.125),
+        ] {
+            let got = carry_segment(&row, (0.0, 1.0), (a, b));
+            let want =
+                [(a, a, a), (a, a, b), (a, b, b), (b, b, b)].map(|(x, y, z)| blossom(x, y, z));
+            assert_eq!(got.len(), 4);
+            for (k, (g, w)) in got.iter().zip(want).enumerate() {
+                assert!(
+                    g.is_certified()
+                        && g.lo() <= w + 1e-14
+                        && w - 1e-14 <= g.hi()
+                        && g.hi() - g.lo() <= 2f64.powi(-40),
+                    "on [{a}, {b}], coefficient {k}: {g:?}, not {w}"
+                );
+            }
+        }
+        for (seg, ends) in [
+            ((1.0, 1.0), (0.0, 1.0)),
+            ((0.0, 1.0), (0.5, 0.25)),
+            ((0.0, 1.0), (f64::NAN, 1.0)),
+            ((0.0, 1.0), (0.0, f64::INFINITY)),
+        ] {
+            assert!(
+                carry_segment(&row, seg, ends)
+                    .iter()
+                    .all(|c| !c.is_certified()),
+                "{seg:?} to {ends:?}"
+            );
+        }
     }
 
     /// **A split restriction encloses the exact restriction, `2p` steps

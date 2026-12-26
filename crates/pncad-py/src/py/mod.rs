@@ -87,7 +87,10 @@ pyo3::create_exception!(
      caller splitting words by prefix.\n\n\
      `inner_kind` is `None` where the refusal has no arms, and where \
      `kind` is already the payload's own word (a mate, part or \
-     placement-rule fault reads its discriminant straight through)."
+     placement-rule fault reads its discriminant straight through).\n\n\
+     `capped` is a `ReachedCap` where the node ran out of the work its \
+     run allowed, and `None` where more work is not what it lacks: what \
+     a retry at a larger `work_factor=` reads."
 );
 pyo3::create_exception!(
     pncad,
@@ -102,7 +105,12 @@ pyo3::create_exception!(
      `mass_properties` shape when the gate passed and the \
      measurement could not be made. That second refusal carries \
      `measure_refusal` beside `reason`: which arm of the measurement \
-     refused."
+     refused. A claim on the volume that the model does not determine \
+     (`\"undetermined\"`) carries the `volume` it read, the most that a \
+     move of the boundary's points by less than ε would `change` it by, the least \
+     `tolerance` it would hold with (for `Settle.contains` the `range` \
+     it would hold with), and `eps`, a smaller ε that decides it as \
+     stated, where one is known."
 );
 pyo3::create_exception!(
     pncad,
@@ -403,10 +411,12 @@ pyo3::create_exception!(
      Two refusals share this class because they refuse the same \
      CALL — \"where is the entity this name denotes\". The name \
      half resolves the name against the evaluation \
-     (`no_such_name`, `ambiguous`, `wrong_kind`, `whole_body`, the \
-     node ladder); the GEOMETRY half reads the carrier and arrives \
+     (`no_such_name`, `ambiguous`, `wrong_kind`, `whole_body`, \
+     `no_bodies`, `no_such_body`, `several_outputs`, the node \
+     ladder); the GEOMETRY half reads the carrier and arrives \
      under its own tags, not a wrapper tag (`dangling_entity`, \
-     `no_canonical_frame`, `no_carrier`). `dangling_entity` is a \
+     `no_canonical_frame`, `no_carrier`, `pending_surface`). \
+     `dangling_entity` is a \
      stale or foreign handle.\n\n\
      `ambiguous` is the one to read twice: a tie is a naming success \
      and a referencing failure, and the door refuses rather than \
@@ -439,6 +449,8 @@ pyo3::create_exception!(
      is the list of `PickHit`, one per tied face, each of them TRUE \
      and complete. Several triangles of ONE face are not this: they \
      are one answer, at the least `t` among them.\n\n\
+     `across_spaces` is a pick whose targets live in different \
+     spaces: no ray meets both, so nothing orders their hits.\n\n\
      `NodePick.patch_names` answers with instances of this class IN A \
      SLOT rather than raising: one naming-emission bug must not cost a \
      consumer the names of every other patch it is drawing. It and \
@@ -479,8 +491,9 @@ pyo3::create_exception!(
     ChecksError,
     PncadError,
     "The advisory-check registry could not RUN. Carries `variant`, the \
-     stable tag of the refusing arm (`placement_without_value`, `band`, \
-     `product_unavailable`), and `node` — the placement without a value, \
+     stable tag of the refusing arm (`placement_without_value`, \
+     `evaluation_of_another_document`, `product_unavailable`, \
+     `canceled`), and `node` — the placement without a value, \
      `None` on the other arms. Its message names each node as the \
      evaluation's own document holds it, the gather's included.\n\n\
      NOT a finding. A check that ran and disagreed is a value in the \
@@ -549,6 +562,16 @@ pyo3::create_exception!(
 );
 pyo3::create_exception!(
     pncad,
+    NoFinerMate,
+    PncadError,
+    "No one mate says what two say together (`Doc.finer_mate`). Carries \
+     `variant` (the stable tag), `which` of the two is at fault (`held` or \
+     `by`), the `side` that did not read or evaluate, and `error`, the tag \
+     an `EvaluationError` gives that side's own refusal: each `None` where \
+     the reason has none."
+);
+pyo3::create_exception!(
+    pncad,
     McRefusal,
     PncadError,
     "A Monte-Carlo run produced nothing (ERROR-DESIGN E11.1). Carries \
@@ -579,7 +602,9 @@ pyo3::create_exception!(
      Decided before any geometry runs: the seed does not bracket the \
      field's current value (`seed_not_a_bracket`, the offsets asked for \
      as `lo` and `hi`); the document declares no such continuous \
-     parameter (`not_a_continuous_param`, `param`); it has no such node \
+     parameter (`not_a_continuous_param`, `param`) or defines it by a \
+     formula, so it has no interval of its own (`param_is_defined`, \
+     `param`); it has no such node \
      (`unknown_node`, `node`) or the node carries no such slot \
      (`unknown_slot`, `node` and `slot`); the slot holds a count, \
      which has no interval (`count_slot`); or \
@@ -749,6 +774,7 @@ fn raise_typed(
         ErrorClass::Identity => IdentityError::new_err(message),
         ErrorClass::Workspace => WorkspaceError::new_err(message),
         ErrorClass::Mate => MateError::new_err(message),
+        ErrorClass::FinerMate => NoFinerMate::new_err(message),
         ErrorClass::Product => ProductError::new_err(message),
         ErrorClass::Split => SplitError::new_err(message),
         ErrorClass::Inline => InlineError::new_err(message),
@@ -856,6 +882,7 @@ fn class_discriminant(class: ErrorClass) -> Option<ClassDiscriminant> {
         | ErrorClass::Identity
         | ErrorClass::Workspace
         | ErrorClass::Mate
+        | ErrorClass::FinerMate
         | ErrorClass::Product
         | ErrorClass::Split
         | ErrorClass::Inline
@@ -922,6 +949,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("IdentityError", py.get_type::<IdentityError>())?;
     m.add("WorkspaceError", py.get_type::<WorkspaceError>())?;
     m.add("MateError", py.get_type::<MateError>())?;
+    m.add("NoFinerMate", py.get_type::<NoFinerMate>())?;
     m.add("ProductError", py.get_type::<ProductError>())?;
     m.add("SplitError", py.get_type::<SplitError>())?;
     m.add("InlineError", py.get_type::<InlineError>())?;

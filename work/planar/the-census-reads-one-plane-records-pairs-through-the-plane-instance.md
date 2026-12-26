@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms]
+blocked_on: [the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band]
 ---
 
 
@@ -92,3 +92,5 @@ may move.
 **Single FULL**, difficulty **H**: the routing is mechanical once the
 record is in hand, but the census's verdicts move and each move must be
 judged.
+
+- 2026-12-24 — From OVOID's plane instance (PR 10462): its door takes a plane face's edges as lying in the plane, and does not measure whether they do. An edge that stands definitely off its face is refused by tier 3 (`ValidationError::PlanarBoundaryResidual`), and by nothing in the door. Read in the code, not run: the census runs only behind a clean battery (`pseudomanifold_certificate_via`), so it never sees such a body. A spline or a spiric edge has no arm there and is refused by name.

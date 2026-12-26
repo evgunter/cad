@@ -183,8 +183,6 @@ fn one_value_is_one_expression_or_one_point() {
         both(lit(0.0), lit(-0.0), true, "zero");
         both(lit(f64::NAN), -lit(f64::NAN), true, "two refusals");
         both(lit(f64::NAN), lit(1.0), false, "a refusal and a number");
-        // Asked of a structure, a moving value is not even itself.
-        assert!(!x.same_structure(x));
     });
     both(0.0, -0.0, true, "zero at f64");
     both(f64::NAN, -f64::NAN, true, "NaN at f64");
@@ -245,7 +243,6 @@ fn the_number_a_value_is_is_its_own() {
         let half = (x + lit(0.5)) - x;
         assert_eq!(half.ends().and_then(crate::Ends::point), Some(0.5));
         assert_eq!(half.point_value(), None);
-        assert!(!half.same_structure(lit(0.5)));
         assert!(half.value_channel().is_nan());
     });
 }

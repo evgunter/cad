@@ -1,7 +1,7 @@
 ---
 id: probe-lane-content-and-naming-keys-split-from-f64-on-every-corpus-document
 kind: issue
-title: The Probe lane's content and naming keys split from f64's on every corpus document (m4_pr8_k_probe's differential, which aborts scripts/k_probe_sweep.sh); pinned 2026-10-28
+title: The Probe lane decides axis_projection's node 44 differently from f64 (122 pcurve verdicts it never makes), and its content and naming keys split from f64's; pinned red
 status: open
 opened: 2026-10-28
 priority: P3
@@ -91,3 +91,5 @@ GREEN pinned the row red at every row on that message
 (`test_utils::pinned_red::row`), so `scripts/k_probe_sweep.sh` runs
 past it; the pin goes red the day the node's logs agree or the row
 stops elsewhere.
+
+**The stop moved again (2026-12-24, `onecopy/easy-rows`).** On main `70fadc9009` at 1e-9 the row gets past `axis_projection`'s node 44 and stops on the key rule: "the content keys differ between the lanes on other nodes than those reading a profile's second pass". It no longer matches its pin, so it is red. That nightly 51517239357 (main `b5f71c32d3`) does not report it dates the move to after that commit. Unbisected.

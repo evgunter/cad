@@ -2,8 +2,9 @@
 id: a-filleted-box-does-not-finish-over-a-box-of-width
 kind: issue
 title: A box filleted on its four vertical edges does not finish at Sym<Interval> over a box of width - a blend face's chart junction escalates its volume
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [a-faces-loop-reads-each-joint-off-the-body, a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door]
@@ -82,3 +83,12 @@ into that read.
   `a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box`.
   Not measured: the hosted nightly, so what separated its reading is
   still open.
+## Closed (2026-12-24)
+
+The filleted box finishes at `Sym<Interval>` over its box, and its top reads
+eight stored tangents there. FACELOOP's row reads it:
+`a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box`.
+Measured on main `a57470f2951`, at opt-levels 0 and 2, each at ε 1e-9, 1e-6 and
+1.37e-12. What closed the blend face's junction was not traced; GREEN's
+`a-filleted-boxs-verdict-over-its-box-depends-on-the-machine` has the readings
+over time.

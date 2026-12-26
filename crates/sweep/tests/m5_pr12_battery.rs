@@ -49,10 +49,7 @@ fn notched() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -195,7 +192,7 @@ fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
             margin,
             radius,
         }) => {
-            assert_eq!(margin.predicate, BlendDecision::RadiusHeadroom.key());
+            assert_eq!(margin.predicate, BlendDecision::RadiusHeadroom.erased());
             assert_eq!(
                 query::face_surface_kind(&body, face),
                 Some(SurfaceKind::Cylinder),
@@ -254,7 +251,7 @@ fn p2_face_clearance_refuses_when_two_blends_meet_across_a_face() {
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
-            assert_eq!(margin.predicate, BlendDecision::FaceClearance.key());
+            assert_eq!(margin.predicate, BlendDecision::FaceClearance.erased());
             assert!(
                 margin
                     .reading
@@ -315,7 +312,7 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { margin, radius }) => {
-            assert_eq!(margin.predicate, BlendDecision::SpineRegularity.key());
+            assert_eq!(margin.predicate, BlendDecision::SpineRegularity.erased());
             assert!(
                 margin
                     .reading
@@ -371,7 +368,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
         let bracket = geom_core::k_stats::Bracket::open();
         let got = run_battery(&req, band());
         let trail = bracket.finish();
-        let decided = |name: &str| {
+        let decided = |name: geom_core::Predicate| {
             trail
                 .verdicts
                 .iter()
@@ -384,16 +381,16 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
                     .count()
         };
         assert!(
-            decided(BlendDecision::SpineRegularity.key()) >= 1,
+            decided(BlendDecision::SpineRegularity.erased()) >= 1,
             "r = {r}: predicate 3 decided the spine"
         );
         assert_eq!(
-            decided(geom::RadiusMint::TorusTube.key()),
+            decided(geom::RadiusMint::TorusTube.erased()),
             0,
             "r = {r}: the tube is not decided again"
         );
         assert_eq!(
-            decided(geom::RingConvention::Ring.key()) > 0,
+            decided(geom::RingConvention::Ring.erased()) > 0,
             regular,
             "r = {r}: the ring half is decided at the token, after predicate 3 passes"
         );
@@ -462,17 +459,10 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
         let profile = Profile::new(SketchPlane::xy(), vec![lp])
             .validate(t)
             .expect("a disc");
-        let body = extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: 4.0,
-                side: ExtrudeSide::Along,
-            },
-            t,
-        )
-        .expect("the rod extrudes")
-        .body
-        .into_body();
+        let body = extrude(&profile, Extrusion::straight(4.0, ExtrudeSide::Along), t)
+            .expect("the rod extrudes")
+            .body
+            .into_body();
         sweep::test_support::finished("the rod", body, t)
     };
     let top = |body: &Body<f64>| -> Vec<EdgeKey> {
@@ -496,7 +486,7 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
                 decision: BlendDecision::SpineRegularity,
                 source,
                 ..
-            } if source.predicate == Some(geom::RingConvention::Ring.key())
+            } if source.predicate == Some(geom::RingConvention::Ring.erased())
         ),
         "the link escalates on the ring half: {:?}",
         refusal.error
@@ -621,8 +611,9 @@ fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
 /// their shared vertex, so the walk makes it a JUNCTION — and a box
 /// corner is not G1, so predicate 4 reads a definite turn. Between two
 /// plane–plane links that breaks the chain into two, and predicate 6
-/// reads the vertex as the turn, isosceles on a box. Where a CURVED link meets another at a kink —
-/// a prism's top edge and the half-round arc it runs into — predicate 4
+/// reads the vertex as the turn, isosceles on a box. Where a CURVED link
+/// meets one that rounds the other way — a boss's base arc and the
+/// boss's side under it — no plan builds the turn, and predicate 4
 /// itself refuses, with its definite margin. (Request all twelve and
 /// the shared vertex has three links and becomes a corner instead: the
 /// junction/termination rule is structural.)
@@ -660,37 +651,17 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
         }
         other => panic!("expected the turn, got {other:?}"),
     }
-    let (round, front) = crate::common::operands::half_round_end();
-    let arc = topo::query::all_edges(&round)
-        .into_iter()
-        .find(|&e| {
-            let ed = round.get_edge(e).unwrap();
-            let (s, t) = round.edge_vertices(e).unwrap();
-            let z = |v| {
-                round
-                    .get_point(round.get_vertex(v).unwrap().point)
-                    .unwrap()
-                    .z
-            };
-            matches!(
-                round
-                    .get_curve_geom(ed.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.carrier()),
-                Some(geom::Curve3::Circle(..))
-            ) && z(s) > 0.5
-                && z(t) > 0.5
-        })
-        .expect("the half-round's top arc");
+    let round = crate::band_mixed_corner::disc_corner();
+    let corner = crate::band_mixed_corner::at(&round, (0.0, -1.0, 0.0));
     let req = BlendRequest {
         body: &round,
         records: &topo::ContactRecords::default(),
-        meets: sweep::blend::Meet::edges(vec![front, arc]),
+        meets: sweep::blend::Meet::edges(corner[..2].to_vec()),
         size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {
         Err(BlendError::ChainNotG1 { margin, arm, .. }) => {
-            assert_eq!(margin.predicate, BlendDecision::ChainG1.key());
+            assert_eq!(margin.predicate, BlendDecision::ChainG1.erased());
             assert!(
                 margin
                     .reading

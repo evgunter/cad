@@ -6,10 +6,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{ang, len};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SiteEntry,
-    SiteName, SiteOn, SiteOperand, apply, evaluate, names::EntityKey, names::EntityRef,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, SiteEntry, SiteName, SiteOn, SiteOperand, apply, names::EntityKey,
+    names::EntityRef,
 };
 use geom_core::Tol;
 
@@ -47,9 +49,13 @@ fn cusp_lune() -> LoopProgram<editor_core::Formula> {
         ProgramStep::Angle(ang(-std::f64::consts::FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(std::f64::consts::FRAC_PI_2)),
-        ProgramStep::TangentArcTo(ProgramTarget::Point([len(0.0), len(0.0)])),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+        }),
         ProgramStep::Cusp,
-        ProgramStep::TangentArcTo(ProgramTarget::Start),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
     ])
 }
 
@@ -75,6 +81,7 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev0 = eval(&doc);

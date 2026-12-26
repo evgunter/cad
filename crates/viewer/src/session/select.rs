@@ -60,9 +60,14 @@ impl FaceSelection {
     /// ([`crate::nodes::PickedName::feature`]), so the graph highlights
     /// the node the property header names and deletes. A name the walk
     /// cannot classify is said as made by its own node, which is the
-    /// answer here too.
-    pub fn feature(&self) -> RecipeNodeId {
-        crate::nodes::PickedName::face(self).feature()
+    /// answer here too. `None` where nothing in `doc` says whose the face
+    /// is, as when the copy it was picked on is gone: it is then no
+    /// feature of the document's.
+    pub fn feature(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
+        crate::nodes::feature_of(&self.name, self.node, doc)
     }
 }
 
@@ -220,8 +225,11 @@ impl EdgeSelection {
     /// the entity the name denotes — [`FaceSelection::feature`]'s
     /// argument, unchanged. An edge carried through a later boolean is
     /// still the edge the earlier feature made.
-    pub fn feature(&self) -> RecipeNodeId {
-        crate::nodes::PickedName::edge(self).feature()
+    pub fn feature(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
+        crate::nodes::feature_of(&self.name, self.node, doc)
     }
 }
 
@@ -242,8 +250,11 @@ pub struct VertexSelection {
 impl VertexSelection {
     /// **The feature this vertex is**: [`FaceSelection::feature`]'s
     /// argument, unchanged.
-    pub fn feature(&self) -> RecipeNodeId {
-        crate::nodes::feature_of(&self.name)
+    pub fn feature(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
+        crate::nodes::feature_of(&self.name, self.node, doc)
     }
 }
 
@@ -267,11 +278,11 @@ pub enum Hovered {
     /// that won it, where the cursor's rule admits vertices
     /// ([`crate::pickindex::PickKinds::WithVertices`]).
     Vertex(VertexSelection),
-    /// A committed profile's drawn outline under the cursor — within
+    /// A committed profile's or path's drawn outline under the cursor — within
     /// [`crate::pickindex::EDGE_PICK_RADIUS_PX`] of it, by the edge's
-    /// rule. A profile has no body, so it is named by its node alone,
+    /// rule. Neither has a body, so it is named by its node alone,
     /// and a click on it selects that node.
-    Profile(RecipeNodeId),
+    Outline(RecipeNodeId),
     /// A datum's drawn square under the cursor (D10
     /// `[placement.datums]`), by the outline's rule: a node, as a
     /// profile is, and a click on it selects that node.
@@ -286,7 +297,7 @@ impl Hovered {
             Self::Face(face) => Some(&face.name),
             Self::Edge(edge) => Some(&edge.name),
             Self::Vertex(vertex) => Some(&vertex.name),
-            Self::Profile(_) | Self::Datum(_) => None,
+            Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -297,7 +308,7 @@ impl Hovered {
             Self::Face(face) => face.node,
             Self::Edge(edge) => edge.node,
             Self::Vertex(vertex) => vertex.node,
-            Self::Profile(node) | Self::Datum(node) => *node,
+            Self::Outline(node) | Self::Datum(node) => *node,
         }
     }
 
@@ -308,17 +319,20 @@ impl Hovered {
             Self::Face(face) => Some(face.body),
             Self::Edge(edge) => Some(edge.body),
             Self::Vertex(vertex) => Some(vertex.body),
-            Self::Profile(_) | Self::Datum(_) => None,
+            Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
-    /// The feature the hovered entity belongs to.
-    pub fn feature(&self) -> RecipeNodeId {
+    /// The feature the hovered entity belongs to ([`FaceSelection::feature`]).
+    pub fn feature(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
         match self {
-            Self::Face(face) => face.feature(),
-            Self::Edge(edge) => edge.feature(),
-            Self::Vertex(vertex) => vertex.feature(),
-            Self::Profile(node) | Self::Datum(node) => *node,
+            Self::Face(face) => face.feature(doc),
+            Self::Edge(edge) => edge.feature(doc),
+            Self::Vertex(vertex) => vertex.feature(doc),
+            Self::Outline(node) | Self::Datum(node) => Some(*node),
         }
     }
 
@@ -326,7 +340,7 @@ impl Hovered {
     pub fn face(&self) -> Option<&FaceSelection> {
         match self {
             Self::Face(face) => Some(face),
-            Self::Edge(_) | Self::Vertex(_) | Self::Profile(_) | Self::Datum(_) => None,
+            Self::Edge(_) | Self::Vertex(_) | Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -334,7 +348,7 @@ impl Hovered {
     pub fn edge(&self) -> Option<&EdgeSelection> {
         match self {
             Self::Edge(edge) => Some(edge),
-            Self::Face(_) | Self::Vertex(_) | Self::Profile(_) | Self::Datum(_) => None,
+            Self::Face(_) | Self::Vertex(_) | Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -342,14 +356,14 @@ impl Hovered {
     pub fn vertex(&self) -> Option<&VertexSelection> {
         match self {
             Self::Vertex(vertex) => Some(vertex),
-            Self::Face(_) | Self::Edge(_) | Self::Profile(_) | Self::Datum(_) => None,
+            Self::Face(_) | Self::Edge(_) | Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
     /// The hovered profile, when the cursor is over one's outline.
     pub fn profile(&self) -> Option<RecipeNodeId> {
         match self {
-            Self::Profile(node) => Some(*node),
+            Self::Outline(node) => Some(*node),
             Self::Face(_) | Self::Edge(_) | Self::Vertex(_) | Self::Datum(_) => None,
         }
     }
@@ -358,7 +372,7 @@ impl Hovered {
     pub fn datum(&self) -> Option<RecipeNodeId> {
         match self {
             Self::Datum(node) => Some(*node),
-            Self::Face(_) | Self::Edge(_) | Self::Vertex(_) | Self::Profile(_) => None,
+            Self::Face(_) | Self::Edge(_) | Self::Vertex(_) | Self::Outline(_) => None,
         }
     }
 
@@ -368,7 +382,7 @@ impl Hovered {
             Self::Face(face) => Selection::Face(face.clone()),
             Self::Edge(edge) => Selection::Edge(edge.clone()),
             Self::Vertex(vertex) => Selection::Vertex(vertex.clone()),
-            Self::Profile(node) | Self::Datum(node) => Selection::Node(*node),
+            Self::Outline(node) | Self::Datum(node) => Selection::Node(*node),
         }
     }
 }
@@ -420,14 +434,18 @@ impl Selection {
     /// **The one home for the viewport→graph inversion.** The recipe
     /// graph's mark and the property panel's slot rows both read
     /// it, so a face pick reaches them without either of them knowing
-    /// what a face is.
-    pub fn node(&self) -> Option<RecipeNodeId> {
+    /// what a face is. `None` for a pick nothing in `doc` places: it
+    /// marks, lights and offers no feature.
+    pub fn node(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
         match self {
             Self::Node(id) => Some(*id),
             Self::Body(body) => Some(body.node()),
-            Self::Face(face) => Some(face.feature()),
-            Self::Edge(edge) => Some(edge.feature()),
-            Self::Vertex(vertex) => Some(vertex.feature()),
+            Self::Face(face) => face.feature(doc),
+            Self::Edge(edge) => edge.feature(doc),
+            Self::Vertex(vertex) => vertex.feature(doc),
             Self::None | Self::Variable(_) => None,
         }
     }
@@ -519,24 +537,37 @@ impl Selection {
     /// The session keeps them spoken as the selection is made
     /// (`DocSession::selection_said`), so a sentence about a selection
     /// whose node was deleted since says the last label it had.
-    pub fn nodes(&self) -> Vec<RecipeNodeId> {
+    pub fn nodes(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Vec<RecipeNodeId> {
+        // The node that spelled the name, where it is this document's.
+        let picked = |name: &StableName, feature: Option<RecipeNodeId>, on| {
+            let spelled = match doc.read_at(on).whose(name) {
+                pncad::select::Whose::Here => Some(name.node),
+                pncad::select::Whose::Part(_) | pncad::select::Whose::Unknown => None,
+            };
+            spelled.into_iter().chain(feature).chain([on]).collect()
+        };
         match self {
             Self::Node(id) => vec![*id],
             Self::Body(body) => vec![body.node()],
-            Self::Face(face) => vec![face.name.node, face.feature(), face.node],
-            Self::Edge(edge) => vec![edge.name.node, edge.feature(), edge.node],
-            Self::Vertex(vertex) => vec![vertex.name.node, vertex.feature(), vertex.node],
+            Self::Face(face) => picked(&face.name, face.feature(doc), face.node),
+            Self::Edge(edge) => picked(&edge.name, edge.feature(doc), edge.node),
+            Self::Vertex(vertex) => picked(&vertex.name, vertex.feature(doc), vertex.node),
             Self::None | Self::Variable(_) => Vec::new(),
         }
     }
 
     /// Whether `doc` holds everything the selection names: its nodes
-    /// ([`Self::nodes`]), or its variable. Not whether a picked entity
+    /// ([`Self::nodes`]), the feature a picked entity is of among them, or
+    /// its variable. Not whether a picked entity
     /// still resolves on them, which a run says.
     pub fn held_by(&self, doc: &pncad::document::Doc<pncad::document::ProfileProgram>) -> bool {
         match self {
             Self::Variable(var) => doc.var(*var).is_some(),
-            _ => self.nodes().into_iter().all(|id| doc.node(id).is_some()),
+            Self::Face(_) | Self::Edge(_) | Self::Vertex(_) if self.node(doc).is_none() => false,
+            _ => self.nodes(doc).into_iter().all(|id| doc.node(id).is_some()),
         }
     }
 
@@ -750,14 +781,6 @@ impl Standing {
                 NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
                     sentence!(this, " waits on ", by.node(node), ", which failed")
                 }
-                NodeStanding::NotEvaluated { node } => {
-                    sentence!(
-                        this,
-                        " waits on ",
-                        by.node(node),
-                        ", which has not evaluated yet"
-                    )
-                }
                 // The run did not hold the node: said against the
                 // landed document, never as the run's pairing.
                 NodeStanding::NotInDocument { node } => match landed {
@@ -779,7 +802,7 @@ impl Standing {
                         ", which is not in this document"
                     ),
                 },
-                NodeStanding::Members { .. } => {
+                NodeStanding::NotAsked { .. } | NodeStanding::Members { .. } => {
                     sentence!(this, " cannot be resolved right now: ", Said(cause, by))
                 }
             },

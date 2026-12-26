@@ -387,29 +387,20 @@ fn nurbs_chord_count(
 /// point, so the bound's upper end is certified. `C″ = M/W³` on each
 /// dyadic piece of each span (halved from `M` and `W³` formed once over
 /// the span), and the bound is the largest
-/// `‖m_k‖/b_k` over them. A refusal (a degree above the statement's
-/// ceiling, a poisoned piece) refuses typed.
+/// `‖m_k‖/b_k` over them. A poisoned piece refuses typed.
 ///
 /// # Errors
 ///
-/// [`TessellateError::UnsupportedCurve`] — a degree above 18 (`C″`'s
-/// quotient sits at `3p`, past [`geom_core::spline::QUOTIENT_MAX_DEGREE`]),
-/// or a bound that does not certify: a weight spread wide enough at a
-/// high enough degree lets the weight power's coefficient enclosures
-/// reach zero (`geom_core::spline::derivative`'s module docs, "The
-/// practical ceiling").
+/// [`TessellateError::UnsupportedCurve`] — a bound that does not certify:
+/// a degree whose products pass the greatest `f64`, or
+/// a weight spread wide enough at a high enough degree lets the weight
+/// power's coefficient enclosures reach zero
+/// (`geom_core::spline::derivative`'s module docs, "Binomials, and what
+/// refuses").
 fn rational_carrier_m_bound(
     n: &geom::NurbsCurve3<f64>,
     ek: EdgeKey,
 ) -> Result<f64, TessellateError> {
-    if 3 * n.knots_f64_interim().degree() > geom_core::spline::QUOTIENT_MAX_DEGREE {
-        return Err(TessellateError::UnsupportedCurve {
-            edge: ek,
-            note: "rational B-spline carrier of degree above 18, past the degree its \
-                   second-derivative bound reaches (three times the degree, at most 56); \
-                   describe the edge at degree 18 or below",
-        });
-    }
     let bound =
         geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
     bound
@@ -419,8 +410,9 @@ fn rational_carrier_m_bound(
         .ok_or(TessellateError::UnsupportedCurve {
             edge: ek,
             note: "rational B-spline carrier whose second-derivative bound does not certify: \
-                   at high degree a wide weight spread lets the weight power reach zero \
-                   within its rounding — outside the certified chord inventory",
+                   its degree takes the bound's terms past the range of the numbers, or at \
+                   high degree a wide weight spread lets the weight power reach zero within \
+                   its rounding — outside the certified chord inventory",
         })
 }
 
@@ -435,7 +427,7 @@ fn rational_carrier_m_bound(
 /// carrier's own share of `n`, `⌈(b−a)·n/Δt⌉`. A chord's chart step is at
 /// most its speed bound times its parameter step, so no boundary chord
 /// spans more than one of those lattice steps on either axis. The pieces
-/// are [`Schedule::of`]'s.
+/// are [`Schedule::searched`]'s.
 /// **The chords an edge's carrier asks of its own span at `delta`**: its
 /// sagitta's or curvature bound's count, before any face's lattice is
 /// read (`tighten` raises it).
@@ -503,12 +495,49 @@ fn tighten(
     lattices: &mut HashMap<topo::FaceKey, Option<FaceLattice>>,
     n: usize,
 ) -> Result<Schedule, TessellateError> {
-    let (sides, joints) = rule_sides(body, routes, curve, ek, delta, bounds, lattices)?;
-    Schedule::of(curve.params(), n, joints, &sides)
+    let (sides, joints, cuts) = rule_sides(body, routes, curve, ek, delta, bounds, lattices)?;
+    let budget = crate::schedule::MAX_PIECE_ASKS;
+    Schedule::searched(curve.params(), n, (joints, &cuts), &sides, budget).map(|(s, _)| s)
+}
+
+/// Where the image of side `s` crosses a crease of its face's chart, inside
+/// the edge's span: the schedule cuts there, so the chart lane has a boundary
+/// point on the crease ([`crate::trimmed::Creases`]). An arc rim's joints are
+/// its own ([`spline_image`]).
+fn crease_crossings(
+    body: &Body<f64>,
+    bounds: &FaceBounds,
+    s: topo::EdgeSide,
+    span: (f64, f64),
+) -> Result<Vec<f64>, TessellateError> {
+    let surface = bounds.surface(body, s.face)?;
+    let (Some(chart), Some(grid)) = (surface.spline_chart(), bounds.grid(s.face)) else {
+        return Ok(Vec::new());
+    };
+    // Creases in both directions are the lane's to refuse.
+    let Ok(Some(creases)) = crate::trimmed::Creases::of(grid, chart, s.face) else {
+        return Ok(Vec::new());
+    };
+    let Some(cache) = body.pcurve(s.half_edge) else {
+        return Ok(Vec::new());
+    };
+    let stored = cache.pcurve();
+    if matches!(stored, Pcurve::IsoArc { .. }) {
+        return Ok(Vec::new());
+    }
+    let knots = stored
+        .net()
+        .map(|net| net.knot_values().breakpoints().collect())
+        .unwrap_or_default();
+    Ok(match bounds.lifted(s.half_edge) {
+        Some(image) => creases.crossings(knots, span, |t| image.eval(t)),
+        None => creases.crossings(knots, span, |t| stored.eval(t)),
+    })
 }
 
 /// The sides of edge `ek` whose face's lattice the rule reads, `he_plus`'s
-/// first, and the least common multiple of their sub-arc counts.
+/// first, the least common multiple of their sub-arc counts, and where their
+/// images cross their charts' creases ([`crease_crossings`]).
 fn rule_sides<'a>(
     body: &'a Body<f64>,
     routes: &crate::tessellate::Routes,
@@ -517,10 +546,11 @@ fn rule_sides<'a>(
     delta: f64,
     bounds: &mut FaceBounds,
     lattices: &mut HashMap<topo::FaceKey, Option<FaceLattice>>,
-) -> Result<(Vec<Side<'a>>, usize), TessellateError> {
+) -> Result<(Vec<Side<'a>>, usize, Vec<f64>), TessellateError> {
     let (t0, t1) = curve.params();
     let mut sides = Vec::with_capacity(2);
     let mut joints = 1;
+    let mut cuts = Vec::new();
     let edge_sides = sides_of(body, ek)?;
     for s in [edge_sides.plus, edge_sides.minus] {
         // A face whose route refused is reported at its own turn in arena
@@ -532,14 +562,15 @@ fn rule_sides<'a>(
         let lattice = match lattices.entry(s.face) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
-                let surface = crate::tessellate::face_surface(body, s.face)?;
-                e.insert(FaceLattice::of(body, s.face, surface, delta, bounds)?)
+                let surface = bounds.surface(body, s.face)?.clone();
+                e.insert(FaceLattice::of(body, s.face, &surface, delta, bounds)?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
             continue;
         };
         let ask = lattice.speeds(body, s.half_edge, s.face, curve, ek)?;
+        cuts.extend(crease_crossings(body, bounds, s, (t0, t1))?);
         joints = lcm(joints, ask.joints);
         sides.push(Side {
             steps: lattice.widths,
@@ -548,7 +579,7 @@ fn rule_sides<'a>(
             image: ask.image,
         });
     }
-    Ok((sides, joints))
+    Ok((sides, joints, cuts))
 }
 
 /// What a side asks of a piece ([`Side::asked`]): its chords and its
@@ -557,14 +588,14 @@ type SideAsk = Result<(f64, f64), TessellateError>;
 
 /// One side of an edge as the rule reads it: its face's lattice steps,
 /// the edge's span and its image's per-axis speed over all of it, and the
-/// image with its speed reader where the bound reads a piece of it
+/// image where its bound reads a piece of it
 /// ([`reads_the_span`]; `None` for an image whose bound is the same over
 /// every piece).
 struct Side<'a> {
     steps: (f64, f64),
     span: (f64, f64),
     speeds: (f64, f64),
-    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+    image: Option<&'a Pcurve<f64>>,
 }
 
 impl Side<'_> {
@@ -579,8 +610,8 @@ impl Side<'_> {
     /// image's speed bound over that piece: `(∞, 0)` where the bound does
     /// not read it.
     fn over(&self, a: f64, b: f64) -> SideAsk {
-        let speeds = match &self.image {
-            Some((_, reader)) => match reader.bound(a, b) {
+        let speeds = match self.image {
+            Some(image) => match image.speed_bound(a, b) {
                 Ok(speeds) => speeds,
                 Err(_) => return Ok((f64::INFINITY, 0.0)),
             },
@@ -611,9 +642,9 @@ impl Side<'_> {
         // its own `s·Δ/h` of any partition; one whose bound reads the
         // piece is floored by its chart displacement across it, which no
         // chord sequence covers in fewer steps.
-        let floor = match &self.image {
+        let floor = match self.image {
             None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
-            Some((image, _)) => {
+            Some(image) => {
                 let (p, q) = (image.eval(a), image.eval(b));
                 share((q.x - p.x).abs(), hu).max(share((q.y - p.y).abs(), hv))
             }
@@ -658,7 +689,8 @@ fn reads_the_span(image: &Pcurve<f64>) -> bool {
 /// The pieces are [`crate::schedule`]'s dyadic partition of the span's
 /// sub-arcs, searched as one, the sub-arcs cut at the crease joints
 /// `t₀ + Δt·geom_brep::sub_arc_joint(k, m).get()` for the least common multiple
-/// `m` of the sides' sub-arc counts. An edge with no joint is one root,
+/// `m` of the sides' sub-arc counts, and where a side's image crosses a
+/// crease of its chart ([`crease_crossings`]). An edge with no joint is one root,
 /// the whole span, which asks the carrier's `n` itself and each side's
 /// ask at its speed over the whole span; where no cut asks fewer it is one
 /// piece, `t₀ + Δt·i/n`. The schedule is a function of the sides as a
@@ -669,21 +701,31 @@ pub(crate) struct Schedule {
 }
 
 impl Schedule {
+    /// [`Schedule::searched`] at the pass's budget, with no crease crossed.
+    #[cfg(test)]
     fn of(
         span: (f64, f64),
         n: usize,
         joints: usize,
         sides: &[Side<'_>],
     ) -> Result<Self, TessellateError> {
-        Self::searched(span, n, joints, sides, crate::schedule::MAX_PIECE_ASKS).map(|(s, _)| s)
+        Self::searched(
+            span,
+            n,
+            (joints, &[]),
+            sides,
+            crate::schedule::MAX_PIECE_ASKS,
+        )
+        .map(|(s, _)| s)
     }
 
-    /// [`Schedule::of`], the search held to `budget` asks, and the asks
-    /// it made.
+    /// The schedule over `span` for a carrier that asks `n` chords and
+    /// `sides`, cut at the `joints` sub-arc joints and at `cuts`, its search
+    /// held to `budget` asks; beside it the asks it made.
     fn searched(
         (t0, t1): (f64, f64),
         n: usize,
-        joints: usize,
+        (joints, cuts): (usize, &[f64]),
         sides: &[Side<'_>],
         budget: usize,
     ) -> Result<(Self, usize), TessellateError> {
@@ -712,7 +754,20 @@ impl Schedule {
         // of it, or each sub-arc between the crease joints, equal shares of
         // the span whose share is `n/m` (`(b − a)·n/Δt` may round above it,
         // and its ceiling a whole chord above `⌈n/m⌉`).
-        let roots = if joints <= 1 {
+        // A crease crossing is a root's end like a joint; the pieces between
+        // the two kinds are no equal shares.
+        let roots = if !cuts.is_empty() {
+            let mut at: Vec<f64> = (1..joints)
+                .map(|k| t0 + span * geom_brep::sub_arc_joint(k, joints).get())
+                .chain(cuts.iter().copied())
+                .chain([t0, t1])
+                .collect();
+            at.sort_unstable_by(f64::total_cmp);
+            at.dedup();
+            at.windows(2)
+                .map(|w| Ok((w[0], w[1], piece(w[0], w[1])?)))
+                .collect::<Result<Vec<_>, TessellateError>>()?
+        } else if joints <= 1 {
             vec![(t0, t1, asked(own, &|s| s.whole())?)]
         } else {
             let at = |k: usize| match k {
@@ -765,9 +820,9 @@ impl Schedule {
 struct Ask<'a> {
     speeds: (f64, f64),
     joints: usize,
-    /// The stored image and its speed reader, where the image's bound
-    /// reads the span it is asked over ([`reads_the_span`]).
-    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+    /// The stored image, where its bound reads the span it is asked over
+    /// ([`reads_the_span`]).
+    image: Option<&'a Pcurve<f64>>,
 }
 
 /// A face's lattice as the chord rule reads it: the widths its steps
@@ -895,15 +950,8 @@ impl FaceLattice {
             (e, _) => refuse(no_speed_note(e)),
         };
         let image = cache.pcurve();
-        let (speeds, image) = if reads_the_span(image) {
-            let reader = image.speed_reader().map_err(unbounded)?;
-            (
-                reader.bound(t0, t1).map_err(unbounded)?,
-                Some((image, reader)),
-            )
-        } else {
-            (image.speed_bound(t0, t1).map_err(unbounded)?, None)
-        };
+        let speeds = image.speed_bound(t0, t1).map_err(unbounded)?;
+        let image = reads_the_span(image).then_some(image);
         Ok(Ask {
             speeds,
             joints,
@@ -1506,11 +1554,11 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone { half_angle, .. }) => (
+                    (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
                         turn_step(cone_grid_step(
                             delta,
-                            half_angle.get(),
-                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
+                            *slope,
+                            cone_face_rho_max(body, s.face, *slope).unwrap(),
                         )),
                         f64::INFINITY,
                     ),
@@ -1557,7 +1605,8 @@ pub(crate) mod tests {
             // and every crease joint a chord point.
             if let Some(own) = own {
                 let (sides, _, _) = sides_on(body, ek, delta);
-                let (uncut, _) = Schedule::searched((t0, t1), own, joints, &sides, 0).unwrap();
+                let (uncut, _) =
+                    Schedule::searched((t0, t1), own, (joints, &[]), &sides, 0).unwrap();
                 assert!(
                     n <= uncut.count(),
                     "{ek:?}: {n} chords against {}",
@@ -1652,12 +1701,12 @@ pub(crate) mod tests {
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
     /// vertex `1.4·10⁻⁶` from the first's face, inside the band
-    /// (`topo::ReduceRead::VertexFaceSide`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
+    /// (`topo::VertexFaceRead::Curved`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
-    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
+    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
-    /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
+    /// of its partner over its whole span (`topo::SectorPairRead::FaceDeparture`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
@@ -1681,11 +1730,11 @@ pub(crate) mod tests {
         let eps = tol.get().eps;
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
-            Some(topo::ReduceRead::VertexFaceSide.key())
-        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
-            Some(geom_brep::ProjectedRead::AzimuthPeriod.key())
+            Some(topo::VertexFaceRead::Curved.erased())
+        } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
+            Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some(geom_brep::WallRead::Departure.key())
+            Some(topo::SectorPairRead::FaceDeparture.erased())
         } else {
             None
         };
@@ -1694,7 +1743,7 @@ pub(crate) mod tests {
             (Ok(out), None) => Some(out.body().expect("a body").body.clone().into_body()),
             (Err(e), Some(predicate)) => {
                 assert!(
-                    format!("{e:?}").contains(predicate),
+                    format!("{e:?}").contains(predicate.name()),
                     "d {d:e}, spin {spin}: pinned to escalate at {predicate}, got {e:?}"
                 );
                 test_utils::vacuity::stood_down(
@@ -1717,11 +1766,11 @@ pub(crate) mod tests {
 
     /// The sides of edge `ek` of `body` the rule reads at `delta`, its
     /// sub-arc count, and the chords its carrier asks of itself
-    /// ([`carrier_count`]): what `tighten` hands `Schedule::of`.
+    /// ([`carrier_count`]): what `tighten` hands the schedule.
     fn sides_on(body: &Body<f64>, ek: EdgeKey, delta: f64) -> (Vec<Side<'_>>, usize, usize) {
         let routes = crate::tessellate::Routes::witness(body);
         let curve = crate::boundary::edge_curve(body, ek).unwrap();
-        let (sides, joints) = rule_sides(
+        let (sides, joints, _) = rule_sides(
             body,
             &routes,
             curve,
@@ -1759,7 +1808,15 @@ pub(crate) mod tests {
     /// search keeps state from the side it read first.
     #[test]
     fn the_schedule_is_the_same_whichever_side_asks_first() {
-        let body = tilted_pair(1e-5).expect("the pair at d 1e-5 builds at every ε row");
+        // At the least ε the pair at d 1e-5 escalates on the azimuth
+        // period (pinned in `tilted_pair`); the circle at d 1e-4 reads the
+        // approach there instead.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
+        let body = tilted_pair(d).expect("the pair builds at this ε row");
         let (ek, _, n_sides) = busiest(&body, 1e-2);
         assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
         let curve = crate::boundary::edge_curve(&body, ek).unwrap();
@@ -1854,7 +1911,8 @@ pub(crate) mod tests {
 
     /// **Where the circle's parameter starts moves its count by little,
     /// and a vertex on its closest approach halves it.** The tilted pair
-    /// at `d = 10⁻⁵`, the second ball spun about the line of centres
+    /// at `d = 10⁻⁵` (`10⁻⁴` at the least ε, where the pair at `10⁻⁵`
+    /// escalates), the second ball spun about the line of centres
     /// through sixteen steps of a turn: the circle is the same, and where
     /// its closest approach to the pole falls against the schedule's
     /// dyadic cuts moves with the spin, as does where that ball's seam
@@ -1875,16 +1933,25 @@ pub(crate) mod tests {
     /// one coarser than the rule cannot pass.
     #[test]
     fn the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it() {
+        // At the least ε the pair at d 1e-5 escalates on the azimuth period
+        // (pinned in `tilted_pair`); the row reads the pair at d 1e-4 there.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
         let circle_chords = |k: u32| {
-            let body = spun_pair(1e-5, core::f64::consts::TAU * f64::from(k) / 16.0)
-                .expect("the pair at d 1e-5 builds at every ε row");
+            let body = spun_pair(d, core::f64::consts::TAU * f64::from(k) / 16.0)
+                .expect("the pair builds at this ε row");
             let pass = chords_of(&body, 1e-2);
             assert!(
                 premise_holds(&body, 1e-2) > 0,
                 "spin {k}: the premise is read"
             );
             let pole = geom_core::Point3::new(0.0, 1.0, 0.0);
-            let on_the_approach = body.vertex_points().any(|(_, p)| (p - pole).norm() < 2e-5);
+            let on_the_approach = body
+                .vertex_points()
+                .any(|(_, p)| (p - pole).norm() < 2.0 * d);
             let count = body
                 .edges()
                 .filter(|&(ek, _)| {
@@ -1925,10 +1992,12 @@ pub(crate) mod tests {
     /// chords keep the rule's premise, sampled densely ([`premise_holds`]).
     ///
     /// At ε `10⁻⁶` the far pose meshes and keeps the premise, and the
-    /// comparison stands down, saying so: the near pose's union refuses
-    /// `VertexNearConeAxis` (a vertex of its section inside the band about
-    /// the cone's axis), and it is pinned to that refusal, so the
-    /// stand-down goes red once it builds.
+    /// comparison stands down, saying so: the near pose's union refuses a
+    /// curved pierce escalated on `EndRunRead::Off`, an end of a run read in
+    /// the band's gap, which owns no meeting since PR 9793 (C5's end rule;
+    /// before it, the union refused `VertexNearConeAxis`). It is pinned to
+    /// that refusal by its type and predicate, so the stand-down goes red
+    /// once it builds.
     #[test]
     fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
         use geom_core::Point2;
@@ -1976,7 +2045,11 @@ pub(crate) mod tests {
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
             let refused = union(1e-5);
             assert!(
-                matches!(&refused, Err(e) if format!("{e:?}").contains("VertexNearConeAxis")),
+                matches!(
+                    &refused,
+                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { diag, .. })
+                        if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
             );
@@ -2022,13 +2095,13 @@ pub(crate) mod tests {
             let (capped, asks) = Schedule::searched(
                 curve.params(),
                 own,
-                joints,
+                (joints, &[]),
                 &sides,
                 crate::schedule::MAX_PIECE_ASKS,
             )
             .unwrap();
             let (finished, _) =
-                Schedule::searched(curve.params(), own, joints, &sides, 1 << 20).unwrap();
+                Schedule::searched(curve.params(), own, (joints, &[]), &sides, 1 << 20).unwrap();
             #[allow(clippy::float_cmp)]
             if d == 1e-5 {
                 assert!(
@@ -2106,15 +2179,12 @@ pub(crate) mod tests {
         let image =
             geom_brep::chart_pcurve(&Curve3::Nurbs(std::sync::Arc::new(quarter)), &sphere, band)
                 .expect("a spline arc of the equator has a projected image");
-        let reader = image
-            .speed_reader()
-            .expect("a projected image has a reader");
-        let speeds = reader.bound(0.0, 1.0).expect("its own span reads");
+        let speeds = image.speed_bound(0.0, 1.0).expect("its own span reads");
         let side = Side {
             steps: (0.05, 0.05),
             span: (0.0, 1.0),
             speeds,
-            image: Some((&image, reader)),
+            image: Some(&image),
         };
         let past = side.over(0.5, 1.5).unwrap();
         assert!(
@@ -2670,29 +2740,43 @@ pub(crate) mod tests {
         NurbsCurve3::new(kv, pts, w).expect("legal rational cubic")
     }
 
-    /// **A rational carrier past the second-order ceiling refuses
-    /// typed.** A rational Bézier of degree 19 reads `C″` at
-    /// `3 · 19 = 57`, past the statement's `56`: the chord pass names the
-    /// ceiling rather than sizing a count from a `NaN` bound.
+    /// **A rational carrier's second-order bound is read past the
+    /// binomials an `f64` holds.** A rational Bézier of degree 19 reads
+    /// `C″` at `3 · 19 = 57`. It is a circle's quarter times a positive
+    /// factor of degree 17, which moves no point, so the count the
+    /// quarter asks for is the count in closed form of its parameter's
+    /// speed: at least the unit circle's own `θ/√(8δ)`, and within a
+    /// small multiple of the degree-2 carrier's.
     #[test]
-    fn a_rational_carrier_past_the_ceiling_refuses_typed() {
-        let kv = KnotVector::clamped([vec![0.0; 20], vec![1.0; 20]].concat(), 19).unwrap();
-        let pts = (0..20)
-            .map(|i| {
-                let t = f64::from(i) / 19.0;
-                Point3::new(t, t * t, 0.0)
-            })
-            .collect();
-        let mut w = vec![1.0; 20];
-        w[3] = 2.0;
-        let n = NurbsCurve3::new(kv, pts, w).unwrap();
-        match nurbs_chord_count(&n, 1.0, 1e-3, EdgeKey::default()) {
-            Err(TessellateError::UnsupportedCurve { note, .. }) => assert!(
-                note.contains("degree above 18") && note.contains("56"),
-                "{note}"
-            ),
-            other => panic!("a degree-19 rational carrier was not refused typed: {other:?}"),
-        }
+    fn a_rational_carrier_of_high_degree_is_counted() {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let raised = |extra: usize| {
+            let mut rows = [vec![1.0, w, 0.0], vec![0.0, w, 1.0], vec![1.0, w, 1.0]];
+            for _ in 0..extra {
+                rows = rows
+                    .map(|r| geom_core::spline::derivative::row_product(&r, &[1.0, 1.02]).unwrap());
+            }
+            let [x, y, w] = rows;
+            let p = w.len() - 1;
+            let kv = KnotVector::bezier(p, (0.0, 1.0)).unwrap();
+            let pts = (0..=p)
+                .map(|i| Point3::new(x[i] / w[i], y[i] / w[i], 0.0))
+                .collect();
+            NurbsCurve3::new(kv, pts, w).unwrap()
+        };
+        let count = |n: &NurbsCurve3<f64>| {
+            nurbs_chord_count(n, 1.0, 1e-3, EdgeKey::default()).expect("a certified bound")
+        };
+        let (low, high) = (count(&raised(0)), count(&raised(17)));
+        #[allow(clippy::cast_precision_loss)]
+        let least = core::f64::consts::FRAC_PI_2 / (8.0f64 * 1e-3).sqrt();
+        #[allow(clippy::cast_precision_loss)]
+        let high_f = high as f64;
+        assert!(
+            high_f >= least.floor(),
+            "{high} chords, {least} at the least"
+        );
+        assert!(high <= 4 * low, "{high} chords at degree 19, {low} at 2");
     }
 
     /// **A rational carrier with an empty span is bounded.** The

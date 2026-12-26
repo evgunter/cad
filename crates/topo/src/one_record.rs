@@ -15,7 +15,7 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Band, Decide, Indeterminate, MarginDiag, Real, Sign, Tol};
+use geom_core::{Band, Decide, Held, Indeterminate, Margin, MarginDiag, Real, Sign, Tol};
 
 use crate::SurfaceKey;
 use crate::body::Body;
@@ -194,14 +194,18 @@ pub(crate) struct Wearer {
 /// Python word per arm, both the façade crate's to write.
 ///
 /// **The falsifier is a Python caller who must tell a class in band from
-/// one definitely off, or from a curved one unread,** without reading the
-/// sentence. When the façade carries the reading, delete this paragraph
+/// one definitely off, from one that only a bound was read of, or from
+/// one unread,** without reading the sentence. When the façade carries the reading, delete this paragraph
 /// and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClassReading {
-    /// The cell stands in the band of the record: neither on it nor
-    /// definitely off.
+    /// How far the cell stands off the record was measured, and is neither
+    /// within the band nor past it.
     InBand(Indeterminate),
+    /// **The cell's only reading is a bound from above, and it is past ε.**
+    /// The cell is not shown to stand on the record, and nothing shows it
+    /// off: it may lie on it. The margin runs from zero to the bound.
+    Bounded(Indeterminate),
     /// The cell stands definitely off the record, though every link of
     /// the class read Zero.
     Definite(MarginDiag),
@@ -221,9 +225,9 @@ pub enum ClassUnread {
         /// The kept record's kind.
         kept: geom::SurfaceKind,
     },
-    /// Two descriptions of this one kind that no closed form bounds: a
-    /// spline or a fitted surface, or two cones whose axes do not stand
-    /// within a right angle.
+    /// Two descriptions of this one kind that nothing bounds: two splines
+    /// whose nets do not compare ([`geom_brep::one_net`]), a fitted
+    /// surface, or two cones whose axes do not stand within a right angle.
     NoBound(geom::SurfaceKind),
     /// The region the bound is read over, the moved face's cover ball,
     /// does not read.
@@ -267,8 +271,8 @@ pub(crate) const CLASS_LEVER: &str = "tighten ε below the gap between the faces
 /// The lever a class refusal with nothing read offers: no tolerance
 /// reads what has no bound.
 pub(crate) const CLASS_UNREAD_LEVER: &str = "describe the faces the act would leave on one \
-     record by one kind the reading bounds (planes, spheres, cylinders, cones or tori), with \
-     edges it bounds, or move the geometry apart so the faces are not proposed as one";
+     record by one kind the reading bounds (planes, spheres, cylinders, cones, tori, or \
+     splines on one net), with edges it bounds, or move the geometry apart so the faces are not proposed as one";
 
 impl core::fmt::Display for ClassUnheld {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -281,6 +285,9 @@ impl core::fmt::Display for ClassUnheld {
             ClassReading::InBand(diag) => {
                 format!("stands in band of it (margin {:e})", diag.margin)
             }
+            ClassReading::Bounded(diag) => {
+                format!("is not shown to stand on it (margin {:e})", diag.margin)
+            }
             ClassReading::Definite(margin) => {
                 format!("stands definitely off it (margin {margin:e})")
             }
@@ -291,7 +298,7 @@ impl core::fmt::Display for ClassUnheld {
                 kept.name()
             ),
             ClassReading::Unread(ClassUnread::NoBound(kind)) => format!(
-                "cannot be bounded against it: no closed form bounds two {} descriptions \
+                "cannot be bounded against it: nothing bounds these two {} descriptions \
                  over a region",
                 kind.name()
             ),
@@ -312,14 +319,22 @@ impl core::fmt::Display for ClassUnheld {
                 "the record it would keep cannot be read against every cell the act moves",
                 CLASS_UNREAD_LEVER,
             ),
-            _ => (
+            ClassReading::Bounded(_) => (
+                "the record it would keep cannot be read against every cell the act moves",
+                CLASS_LEVER,
+            ),
+            ClassReading::InBand(_) | ClassReading::Definite(_) => (
                 "no record they wear holds every cell the act moves within ε",
                 CLASS_LEVER,
             ),
         };
         let blame = match reading {
-            ClassReading::Unread(_) => "the reading's reach, not the input's geometry",
-            _ => "the input's geometry is to blame",
+            ClassReading::Unread(_) | ClassReading::Bounded(_) => {
+                "the reading's reach, not the input's geometry"
+            }
+            ClassReading::InBand(_) | ClassReading::Definite(_) => {
+                "the input's geometry is to blame"
+            }
         };
         write!(
             f,
@@ -332,12 +347,15 @@ impl core::fmt::Display for ClassUnheld {
 
 impl ClassUnheld {
     /// Its standing to a ladder ([`geom_core::ladder::Refusal`]): the
-    /// worst cell's margin in band; in band with no margin where it is
-    /// definite, since a tighter tolerance parts a link; a limit where
-    /// nothing bounds it.
+    /// worst cell's margin where it is measured in band or only bounded,
+    /// since a tolerance the bound fits decides it; in band with no margin
+    /// where it is definite, since a tighter tolerance parts a link; a
+    /// limit where nothing bounds it.
     pub(crate) fn refusal(&self) -> geom_core::ladder::Refusal {
         match self.reading {
-            ClassReading::InBand(diag) => geom_core::ladder::Refusal::Margin(diag),
+            ClassReading::InBand(diag) | ClassReading::Bounded(diag) => {
+                geom_core::ladder::Refusal::Margin(diag)
+            }
             ClassReading::Definite(_) => geom_core::ladder::Refusal::InBand,
             ClassReading::Unread(_) => geom_core::ladder::Refusal::Limit,
         }
@@ -349,24 +367,23 @@ impl ClassUnheld {
 type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
-/// in band; within a standing, the one whose size is larger, a
-/// heuristic's choice of which cell to name (ledger row F50), the
-/// earlier kept at a tie.
+/// in band, then only bounded, so that a refusal names a cell that was
+/// measured where there is one; within a standing, the one whose size is larger, off the log
+/// (ledger row F50): the class refuses whichever is named, and each reads
+/// as it is said to. The earlier is kept at a tie.
 fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     let rank = |r: &ClassReading| match *r {
         ClassReading::Unread(_) => 3,
         ClassReading::Definite(_) => 2,
         ClassReading::InBand(_) => 1,
+        ClassReading::Bounded(_) => 0,
     };
     let (ra, rb) = (rank(&a.1), rank(&b.1));
     ra > rb
         || (ra == rb
             && ra < 3
-            && geom_core::k_stats::choose(
-                OneRecordRead::WorstCell,
-                geom_core::Margin::of(a.2 - b.2),
-                "F50",
-            ) == geom_core::k_stats::Pick::Positive)
+            && geom_core::k_stats::steer(OneRecordRead::WorstCell, Margin::of(a.2 - b.2), "F50")
+                == geom_core::k_stats::Pick::Positive)
 }
 
 /// **The worst cell of `faces`, all wearing one record, against the
@@ -390,7 +407,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   certificate reads it against the kept record;
 /// - each certified edge whole by the within-band reader as the edge
 ///   certificate reads one operand ([`geom_brep::edge_operand`], through
-///   [`geom_brep::ScalarLanes::within_band`]): within the band, definitely
+///   [`geom_brep::ValueLanes::within_band`]): within the band, definitely
 ///   off it, in its gap (in band), or no verdict
 ///   ([`ClassUnread::EdgeUnread`]).
 ///
@@ -409,7 +426,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   end); any other kind at the ends of the function's range over the
 ///   edge's cover ([`crate::cover::edge_cover`],
 ///   [`geom::cover::Cover::range_along`]), a sound bound on the whole edge
-///   whatever its kind. An affine function's largest magnitude over a
+///   whatever its kind, which past the band shows no point of it off. An affine function's largest magnitude over a
 ///   planar region is reached on its boundary, so that bounds it on the
 ///   face's whole region ([`boundary_pieces`], the reader the
 ///   face-pair door reads two planes' gap by). An edge with no cover
@@ -419,6 +436,12 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   the ball holding the face
 ///   ([`geom_brep::carrier_eq::displacement_over`]; ledger row F51), named
 ///   by the face.
+/// - **Two splines.** How far the two nets put the surfaces apart at most,
+///   under a map that faces the charts as `agree` says
+///   ([`geom_brep::one_net::surfaces_part`]), named by the face. No
+///   residual reads a cell against a spline, so **where it is** is bounded
+///   by the certificates, once the kept record is chosen
+///   ([`spline_cells_hold`]).
 ///
 /// A pair of two kinds, a kind with no bound, or a face whose ball does
 /// not read, reads nothing and the class does not act
@@ -475,12 +498,21 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     relation,
                 ))
             }
+            (None, None) if let Some(gap) = spline_gap(own, kept, agree) => {
+                let cell = EntityId::Face(f);
+                match gap {
+                    Some(gap) => worst.read_bound(OneRecordRead::OverRegion, cell, gap),
+                    None => return unread(cell, ClassUnread::NoBound(own.kind())),
+                }
+                seen.extend(face.boundary().map(|member| member.vertex()));
+                continue;
+            }
             (None, None) if own.kind() == kept.kind() => {
                 let bound = match region_bound(body, f, own, kept, band) {
                     Ok(bound) => bound,
                     Err(why) => return unread(EntityId::Face(f), why),
                 };
-                worst.read_as(OneRecordRead::OverRegion, EntityId::Face(f), bound);
+                worst.read_bound(OneRecordRead::OverRegion, EntityId::Face(f), bound);
                 None
             }
             _ => {
@@ -558,13 +590,187 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
         // face first read and over every boundary edge.
         if let Some(gap) = description
             && let Err(edge) = boundary_pieces(body, f, &mut before, |cell, piece| {
-                worst.read_as(OneRecordRead::OnRecord, cell, gap.at(&piece));
+                let off = gap.at(&piece);
+                if piece.is_point() {
+                    worst.read_as(OneRecordRead::OnRecord, cell, off);
+                } else {
+                    worst.read_bound(OneRecordRead::OnRecord, cell, off);
+                }
             })
         {
             return unread(EntityId::Edge(edge), ClassUnread::EdgeUnbounded);
         }
     }
     worst.worst
+}
+
+/// How far two spline records stand apart at most, their charts facing one
+/// way where `agree`: `None` where either is no spline, and `Some(None)`
+/// where nothing bounds the two.
+#[allow(clippy::option_option)]
+fn spline_gap<T: Decide>(
+    own: &geom::Surface<T>,
+    kept: &geom::Surface<T>,
+    agree: bool,
+) -> Option<Option<T>> {
+    match (own, kept) {
+        (geom::Surface::Nurbs(own), geom::Surface::Nurbs(kept)) => {
+            Some(geom_brep::one_net::surfaces_part(own, kept, agree))
+        }
+        _ => None,
+    }
+}
+
+/// **Every cell of `faces` against the spline record `kept`**, by what the
+/// body's certificates hold (the rule of [`worst_cell`]'s two splines).
+///
+/// - A certified edge whose description names the kept record, by `key`
+///   where the faces' body holds it, stands from it within what its own
+///   certificate measured and bounded ([`geom_brep::Certificate`]). Any
+///   other stands no farther than the two surfaces stand apart plus what it
+///   was from its face's: within its certificate's where its description
+///   names the face's record, and within its row's on this face
+///   ([`crate::PcurveCache`]) otherwise. An edge with none of these reads
+///   nothing.
+/// - A vertex was within that of one of the face's edges at it and how far
+///   it stands from the edge's end there.
+///
+/// A key names one surface for as long as the body holds it: nothing
+/// restates a live key's surface as another. A certificate is over its
+/// edge's whole stored interval, since every door that writes an interval
+/// certifies the edge on it. So what a certificate says of the kept key
+/// holds of `kept`, over the edge as it stands. A key of another body names
+/// nothing here, so [`mint_across`] gives none.
+///
+/// The certificates are a certifying scalar's alone, so this is a certify
+/// half (`geom-core` README, DL5.3): the kept record is chosen before it
+/// runs, and nothing is chosen on what it finds.
+///
+/// # Errors
+///
+/// The worst cell, where one does not read Zero.
+fn spline_cells_hold<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: &BTreeSet<FaceKey>,
+    (key, kept): (Option<SurfaceKey>, &geom::Surface<T>),
+    agree: bool,
+    band: Band,
+) -> Result<(), Read<T>> {
+    debug_assert!(
+        key.is_none_or(|key| body
+            .get_surface(key)
+            .is_ok_and(|own| core::ptr::eq(own, kept))),
+        "the kept record's key names its surface in the faces' body"
+    );
+    T::certified(SplineCells {
+        body,
+        faces,
+        key,
+        kept,
+        agree,
+        band,
+    })?;
+    Ok(())
+}
+
+/// [`spline_cells_hold`]'s half.
+struct SplineCells<'a, T: Real> {
+    body: &'a Body<T>,
+    faces: &'a BTreeSet<FaceKey>,
+    /// The kept record's key, where `body` holds it.
+    key: Option<SurfaceKey>,
+    kept: &'a geom::Surface<T>,
+    agree: bool,
+    band: Band,
+}
+
+impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T> {
+    type Record = ();
+    type Finding = Read<T>;
+
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+    // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+    fn run(self) -> Result<(), Read<T>>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let Self {
+            body,
+            faces,
+            key,
+            kept,
+            agree,
+            band,
+        } = self;
+        let mut worst = Worst { band, worst: None };
+        for &f in faces {
+            let face = body.proven_face(f);
+            let record = face.record().surface;
+            let Some(gap) = body
+                .get_surface(record)
+                .ok()
+                .and_then(|own| spline_gap(own, kept, agree))
+            else {
+                continue;
+            };
+            let unread = |cell, why| Err((cell, ClassReading::Unread(why), T::zero()));
+            let Some(gap) = gap else {
+                return unread(EntityId::Face(f), ClassUnread::NoBound(kept.kind()));
+            };
+            let mut unread_yet: BTreeSet<crate::entity::VertexKey> =
+                face.boundary().map(|member| member.vertex()).collect();
+            for he in face.half_edges() {
+                let edge = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+                let data = body.proven_edge(edge);
+                // A null scaffold edge is zero long, and its ends are read.
+                let Some(curve) = data.certified() else {
+                    continue;
+                };
+                let certificate = T::held(curve.certificate());
+                let named = crate::attach::Named::of_description(curve.description());
+                let certified = (certificate.max_residual, certificate.limb_sup);
+                // How far the surface it was read against stands from the
+                // kept one, and the two numbers its certificate holds,
+                // each decided: the greater is within where both are.
+                let (gap, (was, limb)) = if named.keys().any(|k| Some(k) == key) {
+                    (T::zero(), certified)
+                } else if named.keys().any(|k| k == record) {
+                    (gap, certified)
+                } else if let Some(row) = body.pcurve(he) {
+                    (gap, row.certificate().limbs())
+                } else {
+                    return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
+                };
+                // A sum of distances, by the triangle inequality, and a
+                // certificate's largest residual is over all that it reads
+                // and not over this surface alone. So both are bounds from
+                // above, which show a cell on the record and never off it.
+                let mut within = |cell, more: T| {
+                    let far = gap + more;
+                    worst.read_bound(OneRecordRead::CellOnRecord, cell, far + was);
+                    let stored = Held::bound_read(far) + Held::bound(limb);
+                    worst.read_held(OneRecordRead::CellOnRecord, cell, stored, far);
+                };
+                within(EntityId::Edge(edge), T::zero());
+                let (ends, (t0, t1)) = (crate::query::edge_ends(body, edge), curve.params());
+                for (v, t) in [(ends.0, t0), (ends.1, t1)] {
+                    if unread_yet.remove(&v) {
+                        let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
+                            unreachable!("{f:?}'s loop holds {v:?}, which reads {miss:?}")
+                        });
+                        within(
+                            EntityId::Vertex(v),
+                            (point - curve.carrier().eval(t)).norm(),
+                        );
+                    }
+                }
+            }
+            if let Some(&v) = unread_yet.first() {
+                return unread(EntityId::Vertex(v), ClassUnread::EdgeUnread);
+            }
+        }
+        worst.worst.map_or(Ok(()), Err)
+    }
 }
 
 /// The worst reading so far of [`worst_cell`], at its band.
@@ -583,16 +789,47 @@ impl<T: Decide> Worst<T> {
 
     /// Decides `margin` as `name` at the band, keeping it unless Zero.
     fn read_as<N: geom_core::decision::Names>(&mut self, name: N, cell: EntityId, margin: T) {
-        let reading = match geom_core::k_stats::decide_reported(
-            name,
-            geom_core::Margin::of(margin),
-            self.band,
-        ) {
+        self.read(name, cell, Margin::of(margin), margin, ClassReading::InBand);
+    }
+
+    /// [`Self::read_as`] where `most` bounds the cell's distance from above:
+    /// past ε it shows nothing ([`ClassReading::Bounded`]).
+    fn read_bound<N: geom_core::decision::Names>(&mut self, name: N, cell: EntityId, most: T) {
+        self.read_held(name, cell, Held::bound_read(most), most);
+    }
+
+    /// [`Self::read_bound`] of a bound that an `f64` went into, `size` its
+    /// part at the scalar, for choosing which cell to name.
+    fn read_held<N: geom_core::decision::Names>(
+        &mut self,
+        name: N,
+        cell: EntityId,
+        most: Held<T>,
+        size: T,
+    ) {
+        let margin = Margin::held(most).upper_bound();
+        self.read(name, cell, margin, size, ClassReading::Bounded);
+    }
+
+    /// Decides `margin`, `open` the reading it is where it is undecided.
+    fn read<N, V, A>(
+        &mut self,
+        name: N,
+        cell: EntityId,
+        margin: Margin<V, A>,
+        size: T,
+        open: impl FnOnce(Indeterminate) -> ClassReading,
+    ) where
+        N: geom_core::decision::Names,
+        V: Decide,
+        A: geom_core::predicate::MarginTerms,
+    {
+        let reading = match geom_core::k_stats::decide_reported(name, margin, self.band) {
             Ok(decided) if decided.sign == Sign::Zero => return,
             Ok(decided) => ClassReading::Definite(decided.margin),
-            Err(diag) => ClassReading::InBand(N::erase(diag)),
+            Err(diag) => open(N::erase(diag)),
         };
-        self.note((cell, reading, margin.abs()));
+        self.note((cell, reading, size.abs()));
     }
 }
 
@@ -656,9 +893,10 @@ pub(crate) fn boundary_pieces<T: geom_brep::ScalarLanes>(
 /// **How far the face `f`'s own description `own` stands from `kept`
 /// anywhere over its region**: the displacement's closed-form upper
 /// bound between the two descriptions over the ball holding the face
-/// ([`geom_brep::carrier_eq::displacement_over`]), the ball its
-/// cover's ([`crate::cover::face_cover`]), as a face-pair verdict reads
-/// it.
+/// ([`geom_brep::carrier_eq::displacement_over`]), the ball a
+/// face-pair verdict reads ([`crate::face_balls::face_ball`]). A bigger
+/// ball raises the bound, so it refuses more classes and never holds one
+/// wrongly.
 ///
 /// # Errors
 ///
@@ -673,11 +911,7 @@ fn region_bound<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<T, ClassUnread> {
     let record = body.proven_face(f).record();
-    // cover-reader: refuses — a moved face's cover ball is the region the class reading bounds the distance between its own description and the kept record over (carrier_eq::displacement_over): a bigger cover levers the tilt over a longer reach and raises the bound, so it refuses more classes and never holds one wrongly
-    let ball = crate::cover::face_cover(body, f, band)
-        .ok()
-        .and_then(|cover| geom_brep::ExtentBall::of_cover(&cover).readable())
-        .ok_or(ClassUnread::RegionUnread)?;
+    let ball = crate::face_balls::face_ball(body, f, band).ok_or(ClassUnread::RegionUnread)?;
     let no_bound = ClassUnread::NoBound(own.kind());
     let a = crate::face_normal::carrier_desc_on(record, own).ok_or(no_bound)?;
     let b = crate::face_normal::carrier_desc_on(record, kept).ok_or(no_bound)?;
@@ -694,7 +928,10 @@ fn region_bound<T: geom_brep::ScalarLanes>(
 /// against `r` at `band` ([`worst_cell`]). The kept record is the first
 /// listed that holds (DESIGN `[operations.operators]`), each other
 /// record retired with its moved faces; a face that wears a retired
-/// record and is not moved keeps it.
+/// record and is not moved keeps it. A kept spline is then read against
+/// every cell the act moves ([`spline_cells_hold`]), whose refusal is the
+/// class's: no later record is tried on it
+/// (`work/sectarms/a-class-refused-by-a-certificate-does-not-try-its-next-record.md`).
 ///
 /// Returns none where the class wears one record: nothing moves.
 ///
@@ -721,20 +958,55 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
     let kept = &class[first_that_holds(0, 1..class.len(), |i| {
         read_as_kept(body, class, i, band).map_or(Ok(i), Err)
     })?];
+    for w in class.iter().filter(|w| w.record != kept.record) {
+        spline_cells_hold(
+            body,
+            &wearing(body, w),
+            (Some(kept.record), described(body, kept)),
+            agree(w, kept),
+            band,
+        )
+        .map_err(|(cell, reading, _)| ClassUnheld {
+            kept: kept.face,
+            cell,
+            reading,
+        })?;
+    }
     let retired = class
         .iter()
         .filter(|w| w.record != kept.record)
-        .map(|w| {
-            let wearing: BTreeSet<FaceKey> = w
-                .moves
-                .iter()
-                .copied()
-                .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
-                .collect();
-            Retired::new(w.record, w.facing == kept.facing, wearing)
-        })
+        .map(|w| Retired::new(w.record, agree(w, kept), wearing(body, w)))
         .collect();
     Ok(Some(OneRecord::retiring(kept.record, retired)))
+}
+
+/// The faces of `w`'s [`Wearer::moves`] that still wear its record.
+fn wearing<T: Real>(body: &Body<T>, w: &Wearer) -> BTreeSet<FaceKey> {
+    w.moves
+        .iter()
+        .copied()
+        .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
+        .collect()
+}
+
+/// Whether the charts of the two records face one way.
+fn agree(w: &Wearer, kept: &Wearer) -> bool {
+    w.facing == kept.facing
+}
+
+/// `w`'s record's surface.
+///
+/// # Panics
+///
+/// Where it does not resolve to a described surface: a face of the class
+/// wears it.
+fn described<'b, T: Real>(body: &'b Body<T>, w: &Wearer) -> &'b geom::Surface<T> {
+    body.get_surface(w.record).unwrap_or_else(|miss| {
+        unreachable!(
+            "the class reading: face {:?} wears record {:?}, which reads {miss:?}",
+            w.face, w.record
+        )
+    })
 }
 
 /// **The class read against its `i`th record**: the worst cell of the
@@ -754,24 +1026,11 @@ pub(crate) fn read_as_kept<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<ClassUnheld> {
     let kept = &class[i];
-    let surface = body.get_surface(kept.record).unwrap_or_else(|miss| {
-        unreachable!(
-            "the class reading: face {:?} wears record {:?}, which reads {miss:?}",
-            kept.face, kept.record
-        )
-    });
+    let surface = described(body, kept);
     class
         .iter()
         .filter(|w| w.record != kept.record)
-        .filter_map(|w| {
-            let moved: BTreeSet<FaceKey> = w
-                .moves
-                .iter()
-                .copied()
-                .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
-                .collect();
-            worst_cell(body, &moved, surface, w.facing == kept.facing, band)
-        })
+        .filter_map(|w| worst_cell(body, &wearing(body, w), surface, agree(w, kept), band))
         .reduce(|a, b| if worse(&b, &a) { b } else { a })
         .map(|(cell, reading, _)| ClassUnheld {
             kept: kept.face,
@@ -862,29 +1121,15 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
     if class.iter().all(|(b, w)| b == b0 && w.record == w0.record) {
         return Ok(None);
     }
-    let described = |(b, w): &Seated| {
-        bodies[*b].get_surface(w.record).unwrap_or_else(|miss| {
-            unreachable!(
-                "the class reading: member {b}'s face {:?} wears record {:?}, which reads {miss:?}",
-                w.face, w.record
-            )
-        })
-    };
     let unheld = |i: usize| -> Option<ClassUnheldAcross> {
         let (kb, kept) = &class[i];
-        let surface = described(&class[i]);
+        let surface = described(bodies[*kb], kept);
         class
             .iter()
             .filter(|(b, w)| (b, w.record) != (kb, kept.record))
             .filter_map(|(b, w)| {
                 let body = bodies[*b];
-                let moved: BTreeSet<FaceKey> = w
-                    .moves
-                    .iter()
-                    .copied()
-                    .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
-                    .collect();
-                worst_cell(body, &moved, surface, w.facing == kept.facing, band)
+                worst_cell(body, &wearing(body, w), surface, agree(w, kept), band)
                     .map(|read| (*b, read))
             })
             .reduce(|a, b| if worse(&b.1, &a.1) { b } else { a })
@@ -900,6 +1145,25 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
     };
     let k = first_that_holds(0, 1..class.len(), |i| unheld(i).map_or(Ok(i), Err))?;
     let (kb, kept) = &class[k];
+    for (b, w) in (class.iter()).filter(|(b, w)| (b, w.record) != (kb, kept.record)) {
+        let (body, surface) = (bodies[*b], described(bodies[*kb], kept));
+        spline_cells_hold(
+            body,
+            &wearing(body, w),
+            (None, surface),
+            agree(w, kept),
+            band,
+        )
+        .map_err(|(cell, reading, _)| ClassUnheldAcross {
+            kept: *kb,
+            member: *b,
+            refusal: ClassUnheld {
+                kept: kept.face,
+                cell,
+                reading,
+            },
+        })?;
+    }
     Ok(Some(Across {
         kept: (*kb, kept.record),
         slot: bodies[*kb]
@@ -947,15 +1211,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Across<T> {
             .retired
             .iter()
             .filter(|(b, _)| *b == member)
-            .map(|(_, w)| {
-                let wearing: BTreeSet<FaceKey> = w
-                    .moves
-                    .iter()
-                    .copied()
-                    .filter(|&f| body.get_face(f).is_some_and(|g| g.surface == w.record))
-                    .collect();
-                Retired::new(w.record, w.facing == self.facing, wearing)
-            })
+            .map(|(_, w)| Retired::new(w.record, w.facing == self.facing, wearing(body, w)))
             .collect();
         if retired.is_empty() {
             return Ok(());
@@ -1108,8 +1364,12 @@ impl<T: Decide> Body<T> {
             read => Ok(read.ok()),
         };
         let (s1, s2) = (surface(surfaces[0])?, surface(surfaces[1])?);
-        let (verdict, description) =
-            crate::edge_wedge::edge_wedge_read(self, edge, band).ok_or_else(stale)?;
+        let (verdict, description) = crate::edge_wedge::edge_wedge_read(
+            &crate::wedge_reach::FacePoints::of(self),
+            edge,
+            band,
+        )
+        .ok_or_else(stale)?;
         let description = match description {
             Ok(description) => description,
             Err(refusal) => return Ok(Err(refusal)),
@@ -1225,12 +1485,27 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             return Ok(None);
         };
         self.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)?;
+        self.rest_plane_on(token.kept, margin);
         Ok(Some(crate::OwnRow::of_faces(
             [first, second],
             crate::Relation::SameOriented,
             crate::DecisionSite::SmoothJoin,
             margin,
         )))
+    }
+
+    /// **The plane at `kept` as the record both faces wear while `join`
+    /// is zero** ([`Decide::resting_on`]): it is the moved face's own only
+    /// then. The recorded row's site is one the coincidence lint does not
+    /// read ([`crate::DecisionSite::SmoothJoin`]), so the record itself
+    /// carries the Zero to whatever reads the plane.
+    fn rest_plane_on(&mut self, kept: SurfaceKey, join: MarginDiag) {
+        let Some(slot) = self.surfaces.get_mut(kept) else {
+            return;
+        };
+        if let Ok(plane @ geom::Surface::Plane { .. }) = slot.described() {
+            *slot = crate::euler::plain_resolved(geom_core::scalar_map::resting_on(plane, join));
+        }
     }
 }
 

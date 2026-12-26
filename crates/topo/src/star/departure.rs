@@ -55,9 +55,10 @@ pub(crate) enum Behind<T: Real> {
 
 impl<T: Decide> Departure<T> {
     /// **The one door**: how orbit half-edge `he` leaves `vertex`, its
-    /// start. A line by its chord to its far vertex; a curved edge by its
-    /// walk tangent there, its bend and its arc; either's reach read off
-    /// its cover from the vertex ([`crate::cover::departure_reach`]).
+    /// start. A line by its course ([`crate::straight_edge`]); a curved
+    /// edge by its walk tangent there, its bend and its arc; either's reach
+    /// read off its cover from the vertex
+    /// ([`crate::cover::departure_reach`]).
     ///
     /// # Errors
     ///
@@ -78,7 +79,8 @@ impl<T: Decide> Departure<T> {
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
         let (dir, behind) = if curve.carrier().as_line().is_some() {
             (
-                UnitVec3::chord(p_far - base).0,
+                crate::straight_edge::heading(body, he)
+                    .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified and straight")),
                 Behind::LineEdge { base, far: p_far },
             )
         } else {
@@ -151,7 +153,7 @@ impl<T: Real> Departure<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::sector_shape::ApexSectorRead;
+    use crate::sector_shape::WithinSectorRead;
     use geom_brep::sector_shape::CornerArm;
     use geom_core::{Band, Margin, Sign};
 
@@ -212,7 +214,7 @@ mod tests {
         let t = 7.6e-11;
         let at = |l: f64| {
             geom_core::k_stats::decide(
-                ApexSectorRead::Within,
+                WithinSectorRead::Within,
                 Margin::levered(t, geom_core::test_support::fixture_lever(l)),
                 band,
             )
@@ -220,10 +222,7 @@ mod tests {
         assert_eq!(at(20.0), Ok(Sign::Positive), "definite at the diameter");
         assert_eq!(
             arm.decide_levered(
-                (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key()
-                ),
+                (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
                 t,
                 band
             ),
@@ -233,17 +232,14 @@ mod tests {
         let tight = Band::new(1e-9, 1.02e-9).unwrap();
         let straddle = arm
             .decide_levered(
-                (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key(),
-                ),
+                (WithinSectorRead::Within, WithinSectorRead::WithinStraddle),
                 9.5e-11,
                 tight,
             )
             .expect_err("Zero at √101, Positive at 11");
         assert_eq!(
-            straddle.predicate,
-            Some(ApexSectorRead::WithinStraddle.key()),
+            straddle.decision(),
+            WithinSectorRead::WithinStraddle,
             "{straddle:?}"
         );
     }

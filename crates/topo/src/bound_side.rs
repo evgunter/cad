@@ -51,7 +51,8 @@
 
 use geom_brep::recourse::{Classified, Refused};
 use geom_brep::{ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, ReferenceNormal};
-use geom_core::{Band, Decide, Decided, Indeterminate, Mat3, Point3, Sign, Vec3};
+use geom_core::decision::{Escalation, Names};
+use geom_core::{Band, Decide, Decided, Held, Indeterminate, Mat3, Point3, Sign, Vec3};
 
 use crate::link::metric::{self, Departure, Distance, Reading, Refusal};
 
@@ -64,6 +65,13 @@ geom_core::decisions! {
         SectorSideCurved,
         /// Which side a tied bound's witness is on.
         WitnessSide,
+    }
+}
+
+geom_core::decisions! {
+    /// What a corner's bound could not be read on, which is a defect of
+    /// the caller's bound and asks nothing.
+    pub enum BoundSideUnraisedRead {
         /// A tied bound has no witness.
         Unwitnessed,
     }
@@ -502,13 +510,55 @@ pub(crate) struct FaceDatum<T: geom_core::Real> {
     /// The face's smallest radius of curvature within the bound's reach
     /// (`boolean::sectors::PierceLever`), where a definite first-order
     /// verdict is charged for it.
-    pub lever: Option<T>,
+    pub lever: Option<ChargeLever<T>>,
+}
+
+/// **The length a face's curvature is charged at**: its least radius of
+/// curvature, as it is known.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ChargeLever<T: geom_core::Real> {
+    /// Read at `T` off an analytic carrier.
+    Read(T),
+    /// A bound from below formed at `T`, off a carrier's curvature bound
+    /// over a run.
+    Formed(T),
+    /// A spline chart's certified arm.
+    Bound(f64),
+}
+
+impl<T: geom_core::Real> geom_core::scalar_map::MapScalar<T> for ChargeLever<T> {
+    type At<U: geom_core::Real> = ChargeLever<U>;
+
+    /// The certified arm crosses as it is: the value channel is the same
+    /// chart over the same box, whose every member it bounds.
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> ChargeLever<W::To> {
+        match self {
+            Self::Read(lever) => ChargeLever::Read(lever.walked(walk)),
+            Self::Formed(lever) => ChargeLever::Formed(lever.walked(walk)),
+            Self::Bound(arm) => ChargeLever::Bound(*arm),
+        }
+    }
+}
+
+impl<T: geom_core::Real> ChargeLever<T> {
+    /// The lever as a charge computes with it.
+    pub(crate) fn held(self) -> geom_core::Held<T> {
+        match self {
+            Self::Read(lever) => geom_core::Held::read(lever),
+            Self::Formed(lever) => geom_core::Held::bound_read(lever),
+            Self::Bound(arm) => geom_core::Held::bound(arm),
+        }
+    }
 }
 
 impl<T: geom_core::Real> FaceDatum<T> {
     /// A face's datum: its outward normal at the vertex, its bend, and
     /// its curvature lever.
-    pub(crate) fn of_face(normal: OutwardNormal<T>, bend: FaceBend<T>, lever: T) -> Self {
+    pub(crate) fn of_face(
+        normal: OutwardNormal<T>,
+        bend: FaceBend<T>,
+        lever: ChargeLever<T>,
+    ) -> Self {
         Self {
             reference: ReferenceNormal::of_face_outward(normal),
             bend,
@@ -620,7 +670,7 @@ pub(crate) struct Tie<T: geom_core::Real> {
     /// What made the tie.
     pub by: TiedBy,
     /// The predicate that decided the tie.
-    pub predicate: &'static str,
+    pub predicate: geom_core::Predicate,
     /// The Zero, with the margin it was decided on (the charge's, for a
     /// tie the charge made); or, for a tie the slack made, the sign the
     /// band decided.
@@ -636,7 +686,8 @@ pub(crate) enum Hidden {
     Moved(Indeterminate),
     /// Moved toward zero by the slack, the reading decided another sign:
     /// the distance moved down by the slack and moved up by it, two
-    /// decided bounds on it that straddle the band.
+    /// decided bounds on it that straddle the band. It is a length that was
+    /// read: a slack makes no tie of a charge at a lever that is a bound.
     Across {
         /// The distance less the slack, read.
         lower: Decided,
@@ -650,10 +701,10 @@ pub(crate) enum Hidden {
 pub(crate) enum TiedBy {
     /// The band read the first order Zero.
     Band,
-    /// The band decided a side whose curvature charge it read Zero
-    /// ([`read`]): the bound leaves the face so near tangent that the
-    /// face's bend could bring it back within the band, so its side is
-    /// second order. The tie's Zero is the charge's.
+    /// The band decided a side whose curvature charge, at a lever that is
+    /// read, it read Zero ([`read`]): the bound leaves the face so near
+    /// tangent that the face's bend could bring it back within the band, so
+    /// its side is second order. The tie's Zero is the charge's.
     Charge,
     /// The band decided a side and the reading's slack refused it: the
     /// first order is the band's side, hidden in the slack, which hid
@@ -698,7 +749,7 @@ enum SlackRefusal {
 pub(crate) enum ReadFault<T: geom_core::Real> {
     /// A line edge's far vertex lies in the band of the plane
     /// (`BoundSideRead::ChordSide`).
-    Chord(Indeterminate),
+    Chord(Escalation<BoundSideRead>),
     /// The direction's arm or its first-order departure lies in the
     /// band, with the arm and the departure it read.
     Departure {
@@ -711,7 +762,7 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     },
     /// A conic's lift off a plane lies in the band of its first-order
     /// residue, or is not certified (a spiric or a spline).
-    Bend(Indeterminate),
+    Bend(Escalation<geom_brep::ConicBendRead>),
     /// The bound's parting from the face it is tied with is not read:
     /// its arm in the band, or the parting poisoned or straddling the
     /// zero band (no gap of [`Unresolved::Gap`]'s).
@@ -720,12 +771,12 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     /// ([`Tie::witnessed`]): the edge's point at the arm decided against
     /// the parting's side (the edge comes back across the face within
     /// its reach), poisoned, or straddling the zero band.
-    Witness(Indeterminate),
+    Witness(Escalation<BoundSideRead>),
     /// A tied edge against a sphere or a cylinder with no point to
     /// witness its side: a conic with no arc, or a point on the
     /// carrier's axis. An edge bound always has one; this is a defect of
     /// the caller's bound, quoted as a poisoned reading under
-    /// `BoundSideRead::Unwitnessed`.
+    /// `BoundSideUnraisedRead::Unwitnessed`.
     Unwitnessed(Indeterminate),
     /// A tie the charge made ([`TiedBy::Charge`]) whose descent reads no
     /// side: its bend not certified, its jet in the gap or within the
@@ -742,15 +793,14 @@ impl<T: geom_core::Real> ReadFault<T> {
     /// The indeterminate the fault was read on.
     pub(crate) fn diag(self) -> Indeterminate {
         match self {
-            Self::Chord(diag)
-            | Self::Bend(diag)
-            | Self::Witness(diag)
-            | Self::Unwitnessed(diag) => diag,
+            Self::Chord(escalation) | Self::Witness(escalation) => escalation.erased(),
+            Self::Bend(escalation) => escalation.erased(),
+            Self::Unwitnessed(diag) => diag,
             Self::Departure { escalation, .. } | Self::Parting(escalation) => escalation.diag(),
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
                 band,
-                predicate: Some(BoundSideRead::SectorSideCurved.key()),
+                predicate: Some(BoundSideRead::SectorSideCurved.erased()),
                 terminal_sliver: false,
             },
         }
@@ -769,14 +819,46 @@ pub(crate) enum BoundSideFault<T: geom_core::Real> {
     /// bound, [`TiedBy::Charge`], and the tie's descent refuses what it
     /// leaves unresolved, [`ReadFault::Charge`].)
     Charge(Refused),
-    /// The curvature charge lies in the band.
-    ChargeEscalated(Indeterminate),
+    /// The curvature charge lies in the band, or is not past it at a lever
+    /// that is a bound, which shows nothing else.
+    ChargeEscalated(Escalation<BoundSideRead>),
+}
+
+/// **A first-order distance's reading, with what tied it**: the band's
+/// Zero, or a side the band decided and the slack hid; none for a side
+/// that stands.
+///
+/// # Errors
+///
+/// The reading's escalation, in band.
+fn or_tied<N: Names>(
+    read: Result<Decided, Refusal<N::Escalation>>,
+) -> Result<(Decided, Option<TiedBy>), N::Escalation> {
+    match read {
+        Ok(decided) => Ok((
+            decided,
+            (decided.sign == Sign::Zero).then_some(TiedBy::Band),
+        )),
+        Err(Refusal::Slack {
+            decided,
+            lower,
+            upper,
+        }) => Ok((
+            decided,
+            Some(TiedBy::slack(SlackRefusal::Across { lower, upper })),
+        )),
+        Err(Refusal::Moved { decided, why }) => Ok((
+            decided,
+            Some(TiedBy::slack(SlackRefusal::Moved(N::erase(why)))),
+        )),
+        Err(Refusal::InBand(why)) => Err(why),
+    }
 }
 
 /// [`first_order_as`]'s reading: a side with the bound's displacement off
 /// the face's tangent plane, in metres, and the predicate and decision
 /// it was read on; or a tie.
-type Settled<T> = Result<(Side, T, &'static str, Decided), Tie<T>>;
+type Settled<T> = Result<(Side, T, geom_core::Predicate, Decided), Tie<T>>;
 
 /// The first order of [`read`] before its charge: a side with the
 /// bound's displacement off the face's tangent plane in metres, or a tie.
@@ -790,29 +872,36 @@ fn first_order_as<T: Decide>(
 ) -> Result<Settled<T>, ReadFault<T>> {
     let n = face.reference.vec();
     let lever = reach.lever();
-    // The two rows the support picks between, spelled where the census
-    // reads them.
-    const BOOL_ENTERS_MATERIAL: &str = geom_brep::EntersRead::Enters.key();
-    let (predicate, d) = match reach {
-        BoundSupport::Chord { base, far } => {
-            (BoundSideRead::ChordSide.key(), Distance::of(far, base, n))
-        }
+    let (predicate, (decided, tied)) = match reach {
+        BoundSupport::Chord { base, far } => (
+            BoundSideRead::ChordSide.erased(),
+            or_tied::<BoundSideRead>(metric::settle_reported(
+                BoundSideRead::ChordSide,
+                Distance::of(far, base, n),
+                rd,
+            ))
+            .map_err(ReadFault::Chord)?,
+        ),
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
-            geom_brep::departure_arm(lever, rd.band).map_err(|escalation| {
-                ReadFault::Departure {
-                    escalation,
-                    arm: lever.length(),
-                    departure: rise(dir, n, lever),
-                }
-            })?;
+            let unread = |escalation| ReadFault::Departure {
+                escalation,
+                arm: lever.length(),
+                departure: rise(dir, n, lever),
+            };
+            geom_brep::departure_arm(lever, rd.band).map_err(unread)?;
             (
-                BOOL_ENTERS_MATERIAL,
-                Distance::departure(Departure::Rise(dir), n, lever),
+                geom_brep::EntersRead::Enters.erased(),
+                or_tied::<geom_brep::EntersRead>(metric::settle_reported(
+                    geom_brep::EntersRead::Enters,
+                    Distance::departure(Departure::Rise(dir), n, lever),
+                    rd,
+                ))
+                .map_err(|e| unread(LeverEscalation::reading(e.erased())))?,
             )
         }
     };
-    let tie = |by, decided| {
-        Ok(Err(Tie {
+    Ok(match tied {
+        Some(by) => Err(Tie {
             dir,
             reach,
             face,
@@ -820,20 +909,8 @@ fn first_order_as<T: Decide>(
             by,
             predicate,
             decided,
-        }))
-    };
-    match metric::settle_reported(predicate, d, rd) {
-        Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) => tie(
-            TiedBy::Band,
-            Decided {
-                sign: Sign::Zero,
-                margin,
-            },
-        ),
-        Ok(decided) => Ok(Ok((
+        }),
+        None => Ok((
             if decided.sign == Sign::Negative {
                 Side::Below
             } else {
@@ -842,27 +919,8 @@ fn first_order_as<T: Decide>(
             reach.departure(dir, n).abs(),
             predicate,
             decided,
-        ))),
-        Err(Refusal::Slack {
-            decided,
-            lower,
-            upper,
-        }) => tie(
-            TiedBy::slack(SlackRefusal::Across { lower, upper }),
-            decided,
-        ),
-        Err(Refusal::Moved { decided, why }) => {
-            tie(TiedBy::slack(SlackRefusal::Moved(why)), decided)
-        }
-        Err(Refusal::InBand(diag)) => Err(match reach {
-            BoundSupport::Chord { .. } => ReadFault::Chord(diag),
-            _ => ReadFault::Departure {
-                escalation: geom_brep::LeverEscalation::reading(diag),
-                arm: lever.length(),
-                departure: rise(dir, n, lever),
-            },
-        }),
-    }
+        )),
+    })
 }
 
 /// **A bound's side of a face at first order**, read as its [`BoundSupport`]
@@ -917,7 +975,15 @@ fn first_order_as<T: Decide>(
 /// radians of tangent (or with a reach too short to witness its slope)
 /// has a side that is second order: a charge decided Zero ties it
 /// ([`TiedBy::Charge`]), and its descent reads the side by the jet, and
-/// a charge in the band escalates.
+/// a charge in the band escalates. A lever that is read is the face's least
+/// radius of curvature over every direction, so the Zero is a state of the
+/// face where it bends so along the bound, as a ball does, and elsewhere
+/// charges more than it bends: the descent, which reads the bend along the
+/// bound, tells. One that is a bound ([`ChargeLever::Formed`],
+/// [`ChargeLever::Bound`]) may stand below that radius too, so a charge not
+/// past the band shows nothing of the face, and escalates without a tie. So
+/// does one that the reading's slack takes back from past the band: a better
+/// bound might clear the slack, so the slack hid no side.
 ///
 /// The charge is direction-agnostic on purpose, which is sound for
 /// either bend. A plane's lever is infinite, the sagitta underflows to
@@ -958,14 +1024,11 @@ pub(crate) fn read<T: Decide>(
     // the ½ gives `l²/R`, an upper bound unconditionally (`l* ≤ R/2`
     // here, inside the circle's reach).
     // Over a slack the separation clears it too ([`metric::settle_as`]), or
-    // the side is the slack's tie, read one order down.
+    // the side is the slack's tie, read one order down; at a lever that is a
+    // bound it escalates as a charge in band.
     let slope = displacement / length;
-    let charge = Distance::departure(
-        Departure::Charge { slope, lever },
-        face.reference.vec(),
-        arm,
-    );
-    match metric::settle_reported(BoundSideRead::SectorSideCurved, charge, rd) {
+    let charge = metric::Charge::of(slope, lever, arm);
+    match metric::settle_charge(BoundSideRead::SectorSideCurved, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
             None => Ok(FirstOrder::Off(side)),
             Some(Refused::Zero(_)) => Ok(FirstOrder::Tied(Tie {
@@ -974,7 +1037,7 @@ pub(crate) fn read<T: Decide>(
                 face,
                 rd,
                 by: TiedBy::Charge,
-                predicate: BoundSideRead::SectorSideCurved.key(),
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: cleared,
             })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
@@ -994,7 +1057,7 @@ pub(crate) fn read<T: Decide>(
             reach,
             face,
             rd,
-            by: TiedBy::slack(SlackRefusal::Moved(why)),
+            by: TiedBy::slack(SlackRefusal::Moved(why.erased())),
             predicate,
             decided,
         })),
@@ -1045,9 +1108,13 @@ pub(crate) fn read_plane_side<T: Decide>(
 /// reach)`, where it peaks within the reach. [`read`] carries the
 /// argument and the witness; `vtxfac::faces_holding_pierce` charges a
 /// held pierce's run with it.
-pub(crate) fn sagitta_charge<T: Decide>(slope: T, lever: T, reach: T) -> T {
-    let l = (slope * T::from_f64(0.5) * lever).min(reach);
-    slope * l - l.powi(2) / lever
+///
+/// `lever` may be a bound, and the charge is then one.
+pub(crate) fn sagitta_charge<T: Decide>(slope: T, lever: ChargeLever<T>, reach: T) -> Held<T> {
+    let [slope, half, reach] = [slope, T::from_f64(0.5), reach].map(Held::read);
+    let lever = lever.held();
+    let l = geom_core::Arithmetic::min(slope * half * lever, reach);
+    slope * l - geom_core::Arithmetic::powi(l, 2) / lever
 }
 
 impl<T: Decide> Tie<T> {
@@ -1075,7 +1142,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: geom_brep::EntersRead::EntersArm.key(),
+                    predicate: geom_brep::EntersRead::EntersArm.erased(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1204,7 +1271,7 @@ impl<T: Decide> Tie<T> {
                         Some(_) if over_slack => slack,
                         Some(side) => Descent::Leaves(side),
                     }),
-                    Err(diag) => Err(ReadFault::Bend(diag)),
+                    Err(escalation) => Err(ReadFault::Bend(escalation)),
                 };
             }
             (FaceBend::Plane, BoundSupport::Chord { .. } | BoundSupport::Extent(_)) => {
@@ -1228,7 +1295,13 @@ impl<T: Decide> Tie<T> {
         let Some(section) = face.bend.section(self.dir.normalize(), n) else {
             return uncertified;
         };
-        let arm = [face.lever, face.bend.radius()]
+        let lever = match face.lever {
+            None => None,
+            Some(ChargeLever::Read(lever) | ChargeLever::Formed(lever)) => Some(lever),
+            // A chart's bend is fitted, which this order does not read.
+            Some(ChargeLever::Bound(_)) => return uncertified,
+        };
+        let arm = [lever, face.bend.radius()]
             .into_iter()
             .flatten()
             .map(geom_core::Lever::curvature_radius)
@@ -1264,7 +1337,7 @@ impl<T: Decide> Tie<T> {
             Ok(Sign::Negative) => Some(Side::Below),
             Ok(Sign::Positive) => Some(Side::Above),
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => return Ok(slack),
-            Err(Refusal::InBand(diag)) if in_one_gap(diag) => None,
+            Err(Refusal::InBand(diag)) if diag.in_band() => None,
             Err(Refusal::InBand(diag)) => {
                 return Err(ReadFault::Parting(geom_brep::LeverEscalation::reading(
                     diag,
@@ -1316,7 +1389,7 @@ impl<T: Decide> Tie<T> {
             return Err(ReadFault::Unwitnessed(Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: rd.band,
-                predicate: Some(BoundSideRead::Unwitnessed.key()),
+                predicate: Some(BoundSideUnraisedRead::Unwitnessed.erased()),
                 terminal_sliver: false,
             }));
         };
@@ -1325,10 +1398,10 @@ impl<T: Decide> Tie<T> {
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => {
                 return Ok(Descent::Unresolved(Unresolved::Slack));
             }
-            Err(Refusal::InBand(diag)) if in_one_gap(diag) => {
+            Err(Refusal::InBand(why)) if why.erased().in_band() => {
                 return Ok(Descent::Unresolved(Unresolved::Gap));
             }
-            Err(Refusal::InBand(diag)) => return Err(ReadFault::Witness(diag)),
+            Err(Refusal::InBand(why)) => return Err(ReadFault::Witness(why)),
         };
         let side = match decided.sign {
             Sign::Zero => return Ok(Descent::Unresolved(Unresolved::Returned)),
@@ -1336,8 +1409,8 @@ impl<T: Decide> Tie<T> {
             Sign::Negative => Side::Below,
         };
         match leading {
-            Some(lead) if lead != side => Err(ReadFault::Witness(
-                geom_core::k_stats::gate_rejection(
+            Some(lead) if lead != side => {
+                Err(ReadFault::Witness(geom_core::k_stats::gate_rejection(
                     BoundSideRead::WitnessSide,
                     decided,
                     rd.band,
@@ -1345,30 +1418,15 @@ impl<T: Decide> Tie<T> {
                         Side::Above => geom_core::SizedPass::Positive,
                         Side::Below => geom_core::SizedPass::Negative,
                     },
-                )
-                .erased(),
-            )),
+                )))
+            }
             _ => Ok(Descent::Leaves(side)),
         }
     }
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = geom_brep::EntersRead::SectorOrder2.key();
-
-/// Whether the classifier's escalation is the gap: a point margin it
-/// read between the zero band and the escalation band, or an enclosure
-/// it found wholly inside one of those slivers
-/// ([`Indeterminate::terminal_sliver`]), which no smaller reading of the
-/// same term decides either. A poisoned margin, and an enclosure that
-/// straddles the zero band, are not the gap.
-fn in_one_gap(diag: Indeterminate) -> bool {
-    match diag.margin.kind() {
-        geom_core::MarginKind::Value => true,
-        geom_core::MarginKind::Enclosure => diag.terminal_sliver,
-        geom_core::MarginKind::Invalid => false,
-    }
-}
+const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::SectorOrder2;
 
 /// **A sector's bounds' curves and its face's carrier**
 /// (`boolean::sectors::BoolSector::carried`).
@@ -1376,16 +1434,18 @@ fn in_one_gap(diag: Indeterminate) -> bool {
 pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// The start bound's curve out of the base vertex: its edge, or a
     /// divider's section of its face; `None` where it has neither.
-    pub start: Option<BoundCurve<T>>,
+    pub start: Option<BoundCurve<T, W>>,
     /// The end bound's curve.
-    pub end: Option<BoundCurve<T>>,
+    pub end: Option<BoundCurve<T, W>>,
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
     /// A spline carrier's certified arm, which a bound's side of it is
-    /// charged at; `None` for any other carrier. `W` names the face to a
-    /// refusal.
+    /// charged at; `None` for any other carrier.
     pub arm: Option<ChartLever<T, W>>,
+    /// The face, by the name `W` that its arm refuses under and the
+    /// partner's edges hold it by ([`BoundCurve::recorded`]).
+    pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
 }
@@ -1393,7 +1453,7 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
 /// **A spline face's charge lever at a vertex, read when a charge first
 /// asks**: its chart's certified arm at the vertex over the farthest
 /// reach of the vertex's own bounds, on the value channel
-/// ([`geom_brep::ScalarLanes::chart_arm`], as a pierce of a spline face
+/// ([`geom_brep::ValueLanes::chart_arm`], as a pierce of a spline face
 /// reads it), or why none is read. A
 /// spline's least radius of curvature is poison, so this is the only
 /// lever it has. `who` names the face to a refusal.
@@ -1411,17 +1471,17 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     chart: SplineChart<T>,
     at: Point3<T>,
     reach: Option<T>,
-    /// The scalar's reader of the arm ([`geom_brep::ScalarLanes::chart_arm`]).
+    /// The scalar's reader of the arm ([`geom_brep::ValueLanes::chart_arm`]).
     arm_of: ChartArm<T>,
-    read: std::sync::OnceLock<Result<T::Value, geom_brep::ChartArmRefusal>>,
+    read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
 }
 
-/// [`geom_brep::ScalarLanes::chart_arm`] at `T`.
+/// [`geom_brep::ValueLanes::chart_arm`] at `T`.
 type ChartArm<T> = fn(
     &geom::NurbsSurface<<T as geom_core::Real>::Value>,
     Point3<<T as geom_core::Real>::Value>,
     <T as geom_core::Real>::Value,
-) -> Result<<T as geom_core::Real>::Value, geom_brep::ChartArmRefusal>;
+) -> Result<f64, geom_brep::ChartArmRefusal>;
 
 /// A spline carrier's chart ([`geom::Surface::spline_chart`]), held.
 #[derive(Clone, Debug)]
@@ -1470,12 +1530,12 @@ impl<T: geom_brep::ScalarLanes, W> ChartLever<T, W> {
 
 impl<T: geom_core::Real, W> ChartLever<T, W> {
     /// The chart's certified arm at the vertex, a bound read on the
-    /// chart's value view and held at the value scalar.
+    /// chart's value view.
     ///
     /// # Errors
     ///
     /// Why no arm is read: the chart's own refusal there.
-    pub(crate) fn arm(&self) -> Result<T::Value, geom_brep::ChartArmRefusal> {
+    pub(crate) fn arm(&self) -> Result<f64, geom_brep::ChartArmRefusal> {
         *self.read.get_or_init(|| {
             let v = geom_core::Real::without_tangent;
             (self.arm_of)(
@@ -1488,9 +1548,9 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
 }
 
 /// **A curve out of a vertex, as its departure is read**: its carrier,
-/// its parameters, and the end at the vertex.
+/// its parameters, and the end at the vertex. `W` names a face.
 #[derive(Clone, Debug)]
-pub(crate) struct BoundCurve<T: geom_core::Real> {
+pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// The carrier.
     pub carrier: geom::Curve3<T>,
     /// Its parameters.
@@ -1498,6 +1558,36 @@ pub(crate) struct BoundCurve<T: geom_core::Real> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
+    /// The partner vertex's faces it is on by the glue's record: those the
+    /// glue door decided one carrier with a face the edge bounds. Empty
+    /// where nothing is glued, where the sectors were built against no
+    /// partner vertex, and on a divider, which is no edge.
+    pub recorded: Vec<W>,
+    /// The rims it stands beside: one for each junction of a face it lies on
+    /// with a face of the partner vertex. An edge lies on two faces, and either
+    /// may hold one; a divider lies on its sector's own. Empty where nothing is
+    /// glued, and where the sectors were built against no partner vertex.
+    pub rims: Vec<BesideRim<T, W>>,
+}
+
+/// **A junction of a face a curve lies on**, as the curve's departure reads
+/// it: the partner's `face`, the `rim`, and the `side` of `face`'s carrier
+/// the curve's own face is on, everywhere but at the rim.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BesideRim<T: geom_core::Real, W> {
+    /// The partner's face.
+    pub face: W,
+    /// The rim both faces end on.
+    pub rim: crate::rim_wedge::Rim<T>,
+    /// The sign of `face`'s residual on the curve's own face.
+    pub side: geom_core::Sign,
+}
+
+impl<T: geom_core::Real, W: PartialEq> BoundCurve<T, W> {
+    /// Whether the glue's record puts the edge on `face`.
+    pub(crate) fn recorded_on(&self, face: &W) -> bool {
+        self.recorded.contains(face)
+    }
 }
 
 #[cfg(test)]
@@ -1544,6 +1634,75 @@ mod tests {
         )
     }
 
+    /// **A charge in band is final only where its lever is read**, over
+    /// enclosures: a carrier's least radius is the face's own, so a tangent
+    /// ray whose charge lies in the band there is in it on every smaller box.
+    /// A chart's arm is a bound, which a smaller box may lengthen, and so is
+    /// one formed over a run, and the same charge stays open, running up
+    /// without end. Red where the
+    /// charge forgets which it was.
+    #[test]
+    fn a_charge_in_band_is_final_only_where_its_lever_is_read() {
+        let i = <geom_core::Interval as geom_core::Real>::from_f64;
+        let b = band();
+        // `s²·lever/4`, peaking at `s·lever/2`, well inside the reach.
+        let slope = (2.0 * (b.zero() + b.escalate())).sqrt();
+        let refused = |lever: ChargeLever<geom_core::Interval>| {
+            let charge =
+                geom_core::Margin::held(sagitta_charge(i(slope), lever, i(1.0))).lower_bound();
+            let e = geom_core::k_stats::decide_reported(BoundSideRead::SectorSideCurved, charge, b)
+                .expect_err("the charge lies in the band");
+            let e = e.erased();
+            (e.in_band(), e.terminal_sliver)
+        };
+        assert_eq!(refused(ChargeLever::Read(i(1.0))), (true, true), "read");
+        assert_eq!(
+            refused(ChargeLever::Formed(i(1.0))),
+            (false, false),
+            "formed"
+        );
+        assert_eq!(refused(ChargeLever::Bound(1.0)), (false, false), "a bound");
+    }
+
+    /// **A charge within the zero ties only at a lever that is read**: at
+    /// one that is a bound the face may bend less, so the side is undecided
+    /// there and nothing is read one order down. Red where a bound's Zero
+    /// is taken for the threshold.
+    #[test]
+    fn a_charge_within_the_zero_ties_only_where_its_lever_is_read() {
+        let b = band();
+        let slope = (2.0 * b.zero()).sqrt();
+        let up = Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope);
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let bound = BoundSupport::Chord {
+            base: Point3::origin(),
+            far: Point3::origin() + up,
+        };
+        let at = |lever| {
+            let normal = OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG);
+            let face = FaceDatum::of_face(normal, FaceBend::ball(z, 1.0), lever);
+            read(up, bound, face, Reading::plain(b))
+        };
+        assert!(
+            matches!(
+                at(ChargeLever::Read(1.0)),
+                Ok(FirstOrder::Tied(Tie {
+                    by: TiedBy::Charge,
+                    ..
+                }))
+            ),
+            "read"
+        );
+        for lever in [ChargeLever::Formed(1.0), ChargeLever::Bound(1.0)] {
+            let Err(BoundSideFault::ChargeEscalated(why)) = at(lever) else {
+                unreachable!("{lever:?}: a bound's charge within the zero is undecided")
+            };
+            let why = why.erased();
+            assert!(!why.terminal_sliver, "{why:?}");
+            assert_eq!(why.margin.rejected_sign(), None, "{why:?}");
+        }
+    }
+
     /// **A tie is kept whole at first order and descended on asking**: a
     /// line in a plane rides it, and against a curved face a bound reads
     /// its bend past the face's normal section along it: a line leaves a
@@ -1563,7 +1722,7 @@ mod tests {
             FaceDatum::of_face(
                 OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 bend,
-                2.0,
+                ChargeLever::Read(2.0),
             )
         };
         for (bend, want) in [
@@ -1581,7 +1740,7 @@ mod tests {
             };
             assert_eq!(
                 tie.predicate,
-                BoundSideRead::ChordSide.key(),
+                BoundSideRead::ChordSide.erased(),
                 "the chord's tie"
             );
             assert_eq!(tie.descend().unwrap(), want, "{bend:?}");
@@ -1631,7 +1790,7 @@ mod tests {
             let face = FaceDatum::of_face(
                 OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::ball(z, radius),
-                radius,
+                ChargeLever::Read(radius),
             );
             descent(x, face)
         };
@@ -1665,7 +1824,7 @@ mod tests {
         let face = FaceDatum::of_face(
             OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             poisoned,
-            f64::MAX,
+            ChargeLever::Read(f64::MAX),
         );
         assert!(
             matches!(descent(x, face), Err(ReadFault::Parting(_))),
@@ -1673,7 +1832,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(
@@ -1681,7 +1840,7 @@ mod tests {
                 geom_brep::FaceSense::ALONG,
             ),
             FaceBend::at(&cone, geom_brep::FaceSense::ALONG, o),
-            f64::MAX,
+            ChargeLever::Read(f64::MAX),
         );
         assert!(
             matches!(
@@ -1730,7 +1889,7 @@ mod tests {
             let face = FaceDatum::of_face(
                 OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::ball(z, radius),
-                radius,
+                ChargeLever::Read(radius),
             );
             match read_side(x, line, face, rd).unwrap() {
                 BoundSide::Tied(descent) => descent,
@@ -1787,7 +1946,7 @@ mod tests {
         let face = FaceDatum::of_face(
             OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(z, radius),
-            radius,
+            ChargeLever::Read(radius),
         );
         let rd = tied_reading(1.8 * zero, k14);
         let FirstOrder::Tied(tie) = read(dir, line, face, rd).unwrap() else {
@@ -1824,7 +1983,7 @@ mod tests {
         let hollow = FaceDatum::of_face(
             OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(-z, radius),
-            radius,
+            ChargeLever::Read(radius),
         );
         assert!(
             matches!(
@@ -1913,7 +2072,7 @@ mod tests {
         let hollow = FaceDatum::of_face(
             OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(-z, 50.0),
-            50.0,
+            ChargeLever::Read(50.0),
         );
         assert_eq!(
             read_side(dir, reach, hollow, Reading::plain(band)).unwrap(),
@@ -1954,7 +2113,7 @@ mod tests {
                 "cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(o, a, u),
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
             ),
             (
@@ -2030,7 +2189,7 @@ mod tests {
                 let datum = FaceDatum::of_face(
                     n_out,
                     FaceBend::at(&s, geom_brep::FaceSense::of_same_sense(trial % 2 == 0), p),
-                    f64::MAX,
+                    ChargeLever::Read(f64::MAX),
                 );
                 let kind = trial % 3;
                 let (reach, dir, at): (BoundSupport<f64>, Vec3<f64>, PointAt) = match kind {
@@ -2193,7 +2352,7 @@ mod tests {
             let face = FaceDatum::of_face(
                 OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
                 FaceBend::at(s, geom_brep::FaceSense::of_same_sense(sense), p),
-                f64::MAX,
+                ChargeLever::Read(f64::MAX),
             );
             match read_side(d, r, face, Reading::plain(band())).unwrap() {
                 BoundSide::Tied(descent) => descent,
@@ -2210,7 +2369,7 @@ mod tests {
             let face = FaceDatum::of_face(
                 OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
-                f64::MAX,
+                ChargeLever::Read(f64::MAX),
             );
             read_side(d, r, face, Reading::plain(band())).unwrap()
         };
@@ -2269,7 +2428,7 @@ mod tests {
         );
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(o, z, x),
-            half_angle: geom::HalfAngle::fixture(q),
+            slope: geom::ConeSlope::fixture_half_angle(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
@@ -2358,7 +2517,11 @@ mod tests {
         b: Band,
     ) -> Result<Descent, ReadFault<f64>> {
         let normal = geom_brep::implicit_outward_normal(surface, sense, p);
-        let face = FaceDatum::of_face(normal, FaceBend::at(surface, sense, p), f64::MAX);
+        let face = FaceDatum::of_face(
+            normal,
+            FaceBend::at(surface, sense, p),
+            ChargeLever::Read(f64::MAX),
+        );
         let FirstOrder::Tied(tie) = read(d, reach, face, Reading::plain(b)).unwrap() else {
             panic!("a tangent bound ties at first order");
         };
@@ -2490,10 +2653,8 @@ mod tests {
                 assert!(
                     matches!(
                         descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b),
-                        Err(ReadFault::Witness(Indeterminate {
-                            predicate: Some(read),
-                            ..
-                        })) if read == BoundSideRead::WitnessSide.key()),
+                        Err(ReadFault::Witness(why))
+                            if why.decision() == BoundSideRead::WitnessSide),
                     "{what}: a witness against its parting refuses"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);
@@ -2629,7 +2790,7 @@ mod tests {
                 let datum = FaceDatum::of_face(
                     n_out,
                     FaceBend::at(&s, geom_brep::FaceSense::of_same_sense(sense), p),
-                    f64::MAX,
+                    ChargeLever::Read(f64::MAX),
                 );
                 let kn = datum.bend.section(d, n).unwrap();
                 let th = rng(&mut st) * core::f64::consts::TAU;

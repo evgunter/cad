@@ -8,11 +8,11 @@
 use crate::fixture;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AttrKind, CancelToken, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions,
     Evaluation, Formula, FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName, VarName,
-    appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8, evaluate,
-    names::EntityKey,
+    appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8, names::EntityKey,
 };
 use fixture::{DEPTH, desc, die, insert, len, minted, on_frame, square, step};
 use geom_core::Tol;
@@ -73,6 +73,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -259,6 +260,7 @@ fn appearance_edits_replay_bit_identically_and_diff_reports_them() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
@@ -306,10 +308,12 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
     let face = final_table
         .iter()
         .find_map(|(n, e)| {
-            (n.kind == EntityKind::Face && matches!(e, editor_core::names::Entry::Unique(_)))
-                .then(|| n.clone())
+            (n.kind == EntityKind::Face
+                && n.node == d.final_node
+                && matches!(e, editor_core::names::Entry::Unique(_)))
+            .then(|| n.clone())
         })
-        .expect("final die table has a unique face");
+        .expect("the final node mints a face");
     let doc = set(
         d.doc,
         body.clone(),
@@ -610,6 +614,7 @@ fn tie_fixture() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -721,26 +726,5 @@ fn operand_paint_does_not_follow_the_face_through_a_boolean() {
     assert!(
         ev.appearance.for_node(uni).is_none(),
         "the final body carries no paint and no loss row (ruled A1)"
-    );
-}
-
-#[test]
-fn canceled_run_reports_not_evaluated_not_vanished() {
-    let (doc, ext) = block(
-        ProfileDoc::empty_derived("m4_pr7_appearance", Tol::witness()),
-        (0.0, 1.0),
-        (0.0, 1.0),
-        1.0,
-    );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
-    let doc = set(doc, cap, red());
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let ev = evaluate::<f64>(&doc, None, &cancel, &EvalOptions::default(), Tol::witness());
-    assert_eq!(ev.outcome, editor_core::EvalOutcome::Canceled);
-    assert_eq!(ev.appearance.losses.len(), 1);
-    assert_eq!(
-        ev.appearance.losses[0].cause,
-        AppearanceLossCause::Indeterminate(NodeStanding::NotEvaluated { node: ext })
     );
 }

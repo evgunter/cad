@@ -1,0 +1,38 @@
+---
+id: two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record
+kind: issue
+title: A pierced face and a vertex on a plane read an edge glued to the face by measurement, not from the glue's record
+status: open
+opened: 2026-12-24
+priority: P1
+cost: M
+---
+
+Found by the review of PR 10351.
+
+## What
+
+An edge that bounds a face glued one carrier with another solid's face is
+on that face's surface, by the glue's decision
+(`crates/topo/README.md`, "An edge that lies in the surface is on it").
+Where a vertex of each solid meets, `boolean::sectors::side_read` reads it
+so from the record (`BoundCurve::recorded` in `bound_side.rs`). Two other readers of a corner
+against a face measure the edge again:
+
+- the vertex-on-face pass, whose star is built against no partner vertex
+  (`crates/topo/src/boolean/vtxfac.rs`, its `build_sectors` call), so its
+  bounds hold no record;
+- the reduction's section at a vertex on a plane
+  (`crates/topo/src/boolean/reduce.rs`, `decide_vertex_on_plane`'s
+  caller).
+
+A fitted edge can leave a face it is glued on by an angle its reach
+carries past the band, so both can refuse, or read a side, where the
+record says `On`. The review saw a torus cut by the plane `x = 1.5`
+refuse the union of its halves on one of them.
+
+## Done when
+
+Both readers take `On` from the record as the vertex pair does, with a
+row each that is red without it, and the torus's halves unite or refuse at
+another reading.

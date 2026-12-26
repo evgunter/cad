@@ -308,7 +308,8 @@ fn refused_direction(e: UnitVec3Error, input: FrameInput) -> FrameError {
 /// Evaluation order (fixed, D9): `aim = target − eye`; the aim length
 /// is decided; `ẑ = aim / |aim|`; `perp = roll_reference × ẑ`; then
 /// `RigidMotion::from_aim`'s order, which decides `perp`'s length,
-/// divides by it, and crosses.
+/// squares it against the aim and crosses, so the frame is a rotation to
+/// rounding at every roll, however near the aim.
 ///
 /// # Errors
 ///
@@ -462,6 +463,13 @@ pub fn mirror_across_unit_plane<T: Real>(point: Point3<T>, normal: UnitVec3<T>) 
 mod tests {
     use super::*;
     use crate::tolerance::Tol;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum FrameAsked {
+            FrameTestAim,
+        }
+    }
 
     /// The placement map a test reads, from either kind of door.
     trait Placed {
@@ -975,11 +983,12 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let render = |margin: f64| {
             let i = crate::k_stats::decide(
-                "frame_test_aim",
+                FrameAsked::FrameTestAim,
                 crate::predicate::Margin::of(margin),
                 band,
             )
-            .unwrap_err();
+            .unwrap_err()
+            .erased();
             FrameError::Degenerate {
                 input: FrameInput::Aim,
                 indeterminate: Some(i),

@@ -121,6 +121,7 @@ fn both_sided_pinch_scenario<
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
+        .closed
         .volume;
         let r = split(&operand, &plane_y::<T>(1.0, 1.0), Tol::witness())
             .unwrap_or_else(|e| panic!("{profile:?}: refused: {e:?}"));
@@ -146,6 +147,7 @@ fn both_sided_pinch_scenario<
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
+            .closed
             .volume,
             mass_properties(
                 &topo::test_support::finished(
@@ -159,6 +161,7 @@ fn both_sided_pinch_scenario<
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
+            .closed
             .volume,
         );
         let d = (va + vb - v0).abs();
@@ -221,6 +224,7 @@ fn mirror_identity_scenario<
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
+            .closed
             .volume
                 - mass_properties(
                     &topo::test_support::finished("the measured body", (y).clone(), Tol::witness()),
@@ -230,6 +234,7 @@ fn mirror_identity_scenario<
                 .unwrap()
                 .met()
                 .expect("the pinned resolution is met")
+                .closed
                 .volume)
                 .abs();
             assert!(d.hi() <= 1e-9, "{side}: volume mismatch {d:?}");
@@ -632,6 +637,10 @@ fn straddle_scenario<
                     | ValidationError::CensusEscalated { .. }
                     | ValidationError::BoundaryCrossesItselfUndecided {
                         why: topo::TouchUnread::InBand | topo::TouchUnread::PieceInBand,
+                        ..
+                    }
+                    | ValidationError::LoopSelfMeetingUndecided {
+                        why: topo::SelfMeetingUnread::Escalated(_),
                         ..
                     }
             ),

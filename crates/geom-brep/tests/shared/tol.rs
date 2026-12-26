@@ -16,7 +16,9 @@
 //! `axis_rows_read_as_one_sum.rs` (`narrow`, `z .. 1.2·z`),
 //! `m5_pr7_ssi.rs` (a named ε with the run's
 //! K), `pcurve_conic.rs` (twice — a fixed 1e-9 .. 1e-8) and
-//! `pcurve_spiric.rs` (`wide_band`, `100·ε` through `Band::linear_at`).
+//! `pcurve_spiric.rs` (`wide_band`, `100·ε` through `Band::linear_at`)
+//! and `a_cylinder_face_reads_no_datum_at_a_lever.rs` (the default
+//! `1e-9` through `Band::linear_at`, so a strip 200 km out still parses).
 //! Each says at its own site why
 //! it is pinned to the row's scale rather than to ε, and a shared home
 //! must not make them follow ε by accident. `pcurve_p1b_r2_probes.rs`
@@ -55,3 +57,25 @@ pub(crate) fn band() -> Band {
 pub(crate) fn eps() -> f64 {
     Tol::witness().get().eps
 }
+
+/// **The admitted ε of the far rows**: the least ε a run admits
+/// ([`geom_core::tolerance::EPS_MIN`]) and `2e-12`, an ε above it, each
+/// with the run's K. The suites here that read a far pair about its own
+/// point at a fixed ε take it from here.
+pub(crate) const ADMITTED_EPS: [f64; 2] = [geom_core::tolerance::EPS_MIN, 2.0e-12];
+
+/// **The far rows**: an ε of [`ADMITTED_EPS`] and the distance `d` a far
+/// pair is moved by along `y` and `z`: the least ε at 300, 520, 700 and
+/// 900 m, and `2e-12` at 520, 700 and 900 m. The suites here that read a
+/// far pair about its own point share them (`m5_pr7_ssi.rs`,
+/// `nurbs_nurbs_section.rs`); topo's offset door, in another crate, holds
+/// its own copy.
+pub(crate) const FAR_ROWS: [(f64, f64); 7] = [
+    (ADMITTED_EPS[0], 300.0),
+    (ADMITTED_EPS[0], 520.0),
+    (ADMITTED_EPS[0], 700.0),
+    (ADMITTED_EPS[0], 900.0),
+    (ADMITTED_EPS[1], 520.0),
+    (ADMITTED_EPS[1], 700.0),
+    (ADMITTED_EPS[1], 900.0),
+];

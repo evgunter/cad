@@ -18,7 +18,7 @@ use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
-use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
+use crate::{ConeSlope, Frame, Radius, RingTorus, SpindleSheet, Surface};
 
 type P = [f64; 3];
 
@@ -48,7 +48,7 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
             "cone",
             Surface::Cone {
                 frame,
-                half_angle: HalfAngle::fixture(0.5),
+                slope: ConeSlope::fixture_half_angle(0.5),
             },
         ),
         (
@@ -97,7 +97,7 @@ fn support(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64), n: Vec3<Interval
     let (lo, hi) = s
         .cover_over(window(u), window(v))
         .expect("an analytic rectangle is covered")
-        .range_along(n);
+        .range_along(Point3::origin(), n);
     Interval::from_bounds(lo.lo(), hi.hi())
 }
 
@@ -335,7 +335,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
 /// parameters (a plane's `[-1, 1]²`, a cylinder's and a cone's
 /// `[0, 1] × [1, 11]`, a revolved kind's `[0.4, 1.4] × [0.2, 1.2]`): from
 /// each point of a 5 × 5 grid of it, the cover's nearest distance
-/// ([`Cover::distance_range`](crate::cover::Cover::distance_range)) is
+/// ([`Cover::nearest_from`](crate::cover::Cover::nearest_from)) is
 /// at most [`rounding`]. Red if a cover holds only the rectangle's
 /// corners or its two iso-`v` arcs, not the region between them: its
 /// support is the same, but the plane's reads about `1.4` from the
@@ -367,7 +367,7 @@ fn a_rectangles_cover_reads_no_distance_from_its_own_points() {
                 let p = enclosed.point_eval(pu, pv);
                 let mid = |x: Interval| f64::midpoint(x.lo(), x.hi());
                 let q = Point3::new(mid(p.x), mid(p.y), mid(p.z));
-                let (near, _) = cover.distance_range(&Site::Point(q));
+                let near = cover.nearest_from(&Site::Point(q));
                 assert!(
                     near <= rounding,
                     "{what} {u:?} × {v:?}: the cover reads {near:e} from its own point \

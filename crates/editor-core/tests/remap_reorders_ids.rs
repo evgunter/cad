@@ -179,7 +179,16 @@ fn union_seam_swapped(
 ) -> bool {
     match (n.path.first(), n2.path.first()) {
         (Some(RoleSeg::Seam { a, b }), Some(RoleSeg::Seam { a: a2, .. })) if a.node == n.node => {
-            remap_name(b, map, steps, &Default::default(), reads).expect("covered") == **a2
+            remap_name(
+                b,
+                map,
+                steps,
+                &Default::default(),
+                &Default::default(),
+                reads,
+            )
+            .expect("covered")
+                == **a2
                 && a != b
         }
         _ => false,
@@ -197,10 +206,39 @@ fn pair_seam_swapped(
 ) -> bool {
     match (n.path.first(), n2.path.first()) {
         (Some(RoleSeg::Seam { a, .. }), Some(RoleSeg::Seam { a: a2, .. })) if a.node != n.node => {
-            remap_name(a, map, steps, &Default::default(), reads).expect("covered") != **a2
+            remap_name(
+                a,
+                map,
+                steps,
+                &Default::default(),
+                &Default::default(),
+                reads,
+            )
+            .expect("covered")
+                != **a2
         }
         _ => false,
     }
+}
+
+/// The edge that `name`, a piece told by its ends, is of: as its own
+/// body names it, whether the operation that cut it wraps its names or
+/// passes them on.
+fn cut_whole(name: &StableName) -> Option<StableName> {
+    let [
+        head,
+        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_)),
+    ] = name.path.as_slice()
+    else {
+        return None;
+    };
+    Some(match head {
+        RoleSeg::From { of, .. } => StableName::clone(of),
+        _ => StableName {
+            path: vec![head.clone()],
+            ..name.clone()
+        },
+    })
 }
 
 /// Re-maps every name of every op of `blocks`/`ops` from the document
@@ -248,8 +286,15 @@ fn remap_every_order(blocks: &[B], ops: &[Op]) -> (Vec<String>, Vec<String>, boo
             assert!(failure(&ev1, t1).is_none() && failure(&ev2, t2).is_none());
             let (tab1, tab2) = (table(&ev1, t1), table(&ev2, t2));
             for (n, e) in tab1.iter() {
-                let n2 = remap_name(n, &map, &steps, &Default::default(), &reads)
-                    .expect("the map covers every node");
+                let n2 = remap_name(
+                    n,
+                    &map,
+                    &steps,
+                    &Default::default(),
+                    &Default::default(),
+                    &reads,
+                )
+                .expect("the map covers every node");
                 union_swapped |= union_seam_swapped(n, &n2, &map, &steps, &reads);
                 assert!(
                     !pair_seam_swapped(n, &n2, &map, &steps, &reads),
@@ -257,15 +302,8 @@ fn remap_every_order(blocks: &[B], ops: &[Op]) -> (Vec<String>, Vec<String>, boo
                 );
                 // A piece, named by its ends, of a union seam whose
                 // sides the re-map swapped inside it.
-                if let (
-                    [
-                        RoleSeg::From { of: x, .. },
-                        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_)),
-                    ],
-                    [RoleSeg::From { of: x2, .. }, _],
-                ) = (n.path.as_slice(), n2.path.as_slice())
-                {
-                    ends_moved |= union_seam_swapped(x, x2, &map, &steps, &reads);
+                if let (Some(x), Some(x2)) = (cut_whole(n), cut_whole(&n2)) {
+                    ends_moved |= union_seam_swapped(&x, &x2, &map, &steps, &reads);
                 }
                 match tab2.lookup(&n2) {
                     None => dangle.push(format!("{order:?}: {n:?} -> {n2:?}")),

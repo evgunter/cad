@@ -1,5 +1,5 @@
 //! Rows for the booleans' [`Holdings`](super::Holdings) and the
-//! [`overlap`] door.
+//! [`region_meeting`] door.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -9,10 +9,12 @@ use std::collections::BTreeSet;
 use geom_core::{Band, Tol};
 
 use super::holdings::Held;
-use super::overlap::{OverlapRefusal, overlap};
+use super::overlap::{
+    CarrierRegion, HeldPart, OverlapRefusal, RegionCell, RegionMeeting, RegionMeets, region_meeting,
+};
 use super::{BooleanResult, MemberFace};
 use crate::body::Body;
-use crate::entity::FaceKey;
+use crate::entity::{EdgeKey, FaceKey};
 use crate::test_support::holdings::{rejoin_oracle, union_in};
 use crate::test_support::meeting::orders;
 use crate::test_support::{brick, finished, prism_z};
@@ -53,37 +55,104 @@ fn regular(n: usize, step: usize) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// `overlap` of the tops over `x` and `y`, read both ways round, which
-/// must agree.
-fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> {
-    let (bx, fx) = at_one(x, true);
-    let (by, fy) = at_one(y, true);
-    let there = overlap((&bx, fx), (&by, fy), band());
-    let back = overlap((&by, fy), (&bx, fx), band());
-    match (&there, &back) {
-        (Ok(a), Ok(b)) => assert_eq!(a, b, "overlap reads alike in either order"),
-        _ => assert_eq!(
-            there.is_ok(),
-            back.is_ok(),
-            "overlap answers or refuses alike in either order: {there:?} / {back:?}"
-        ),
-    }
+/// Whether two faces meet in area, by the door.
+fn overlap(
+    (bx, fx): (&Body<f64>, FaceKey),
+    (by, fy): (&Body<f64>, FaceKey),
+    band: Band,
+) -> Result<bool, OverlapRefusal> {
+    region_meeting(
+        CarrierRegion::face(bx, fx),
+        CarrierRegion::face(by, fy),
+        band,
+    )?
+    .at_least(RegionMeets::Area)
+}
+
+/// How `x` and `y` meet, read both ways round, which must agree.
+fn meets(x: CarrierRegion<'_, f64>, y: CarrierRegion<'_, f64>) -> RegionMeeting {
+    let there = region_meeting(x, y, band()).unwrap();
+    let back = region_meeting(y, x, band()).unwrap();
+    assert_eq!(there.least, back.least, "read alike in either order");
+    assert_eq!(
+        there.undecided.is_some(),
+        back.undecided.is_some(),
+        "open alike in either order: {there:?} / {back:?}"
+    );
     there
 }
 
-/// **`overlap` finds each kind of witness, and none where the regions
-/// share no area.**
+/// [`overlap`] of the tops over `x` and `y`, read both ways round.
+fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> {
+    let (bx, fx) = at_one(x, true);
+    let (by, fy) = at_one(y, true);
+    meets(CarrierRegion::face(&bx, fx), CarrierRegion::face(&by, fy)).at_least(RegionMeets::Area)
+}
+
+/// **The part of a region that a face holds is outlined where either's area
+/// lies along the other's boundary**, and two parts touch where their outlines
+/// do. The region is `[0,6] × [0,2]`, over a face that runs on past it on both
+/// sides of `x = 0` and stops at `x = 2`, one over the rest of it, and one that
+/// starts at `x = 3`.
 #[test]
-fn overlap_reads_each_witness_kind_and_no_area_as_false() {
-    let yes = |what: &str, x: Vec<(f64, f64)>, y: Vec<(f64, f64)>| {
-        assert!(overlaps(&x, &y).unwrap(), "{what}: the faces meet in area");
+fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() {
+    let (body, region) = at_one(&rect((0.0, 6.0), (0.0, 2.0)), true);
+    let region = CarrierRegion::face(&body, region);
+    let of = |x, y| {
+        let (body, face) = at_one(&rect(x, y), true);
+        HeldPart::of(region, CarrierRegion::face(&body, face), band()).unwrap()
     };
-    let no = |what: &str, x: Vec<(f64, f64)>, y: Vec<(f64, f64)>| {
+    let (left, rest, clear) = (
+        of((-1.0, 2.0), (0.0, 3.0)),
+        of((2.0, 7.0), (0.0, 3.0)),
+        of((3.0, 5.0), (-1.0, 3.0)),
+    );
+    let covered = |part: &HeldPart<f64>| {
+        let own = body.edges().map(|(e, _)| part.along(e));
+        let length = |s: &super::HeldStretch<f64>| {
+            let [p0, _, p1] = s.points();
+            (p1 - p0).norm()
+        };
+        own.flatten().map(length).sum::<f64>()
+    };
+    // Both long sides under it, and the short one.
+    for (part, along) in [(&left, 6.0), (&rest, 10.0), (&clear, 4.0)] {
+        let got = covered(part);
         assert!(
-            !overlaps(&x, &y).unwrap(),
-            "{what}: the faces share no area"
+            (got - along).abs() < 1e-9,
+            "{got} of the region's own edges, not {along}"
         );
+    }
+    let whole = HeldPart::whole(region).unwrap();
+    assert!((covered(&whole) - 16.0).abs() < 1e-9);
+    let touch = |a: &HeldPart<f64>, b: &HeldPart<f64>| {
+        let there = a.touches(b, band()).unwrap();
+        assert_eq!(
+            there,
+            b.touches(a, band()).unwrap(),
+            "alike in either order"
+        );
+        there
     };
+    assert!(touch(&left, &rest), "along x = 2");
+    assert!(!touch(&left, &clear), "a unit apart");
+    assert!(
+        touch(&[left, rest].into_iter().collect(), &clear),
+        "one of the two"
+    );
+}
+
+/// **The door says how two faces meet**: in area by each kind of witness,
+/// along an edge, at a point, or not at all.
+#[test]
+fn a_meeting_is_in_area_along_an_edge_at_a_point_or_none() {
+    let is = |how: Option<RegionMeets>, what: &str, x: Vec<(f64, f64)>, y: Vec<(f64, f64)>| {
+        let ((bx, fx), (by, fy)) = (at_one(&x, true), at_one(&y, true));
+        let met = meets(CarrierRegion::face(&bx, fx), CarrierRegion::face(&by, fy));
+        assert_eq!(met.least, how, "{what}");
+        assert!(met.undecided.is_none(), "{what}: {met:?}");
+    };
+    let yes = |what: &str, x, y| is(Some(RegionMeets::Area), what, x, y);
     yes(
         "a vertex strictly inside",
         rect((0.0, 2.0), (0.0, 2.0)),
@@ -114,26 +183,152 @@ fn overlap_reads_each_witness_kind_and_no_area_as_false() {
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((0.0, 1.0), (0.0, 1.0)),
     );
-    no(
+    is(
+        None,
         "apart",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((2.0, 3.0), (0.0, 1.0)),
     );
-    no(
+    is(
+        Some(RegionMeets::Points),
         "touching at a corner",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((1.0, 2.0), (1.0, 2.0)),
     );
-    no(
+    is(
+        Some(RegionMeets::Edges),
         "sharing an edge from either side",
         rect((0.0, 1.0), (0.0, 1.0)),
         rect((1.0, 2.0), (0.0, 1.0)),
     );
-    no(
+    is(
+        Some(RegionMeets::Points),
         "a vertex on the other's edge, from outside",
         rect((0.0, 1.0), (0.0, 1.0)),
         vec![(1.0, 0.5), (2.0, 0.0), (2.0, 1.0)],
     );
+    is(
+        Some(RegionMeets::Edges),
+        "sharing part of an edge",
+        rect((0.0, 1.0), (0.0, 1.0)),
+        rect((1.0, 2.0), (0.5, 3.0)),
+    );
+}
+
+/// The edge of `body` between two points of the plane z = 1.
+fn edge_at_one(body: &Body<f64>, ends: [(f64, f64); 2]) -> EdgeKey {
+    let near = |v, (x, y): (f64, f64)| {
+        let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        (*p - geom_core::Point3::new(x, y, 1.0)).norm() < 1e-9
+    };
+    let runs = |e| {
+        let (u, w) = body.edge_vertices(e).unwrap();
+        (near(u, ends[0]) && near(w, ends[1])) || (near(u, ends[1]) && near(w, ends[0]))
+    };
+    body.edges().map(|(e, _)| e).find(|&e| runs(e)).unwrap()
+}
+
+/// **A line is a region of no area**: it meets a face along itself, at a
+/// point, or not at all, and another line likewise.
+#[test]
+fn a_line_meets_a_region_along_itself_or_at_a_point() {
+    let (square, top) = at_one(&rect((0.0, 1.0), (0.0, 1.0)), true);
+    let square = CarrierRegion::face(&square, top);
+    // A triangle's edge stands for each line.
+    let line = |p: (f64, f64), q: (f64, f64)| {
+        let off = (p.0 + (p.1 - q.1), p.1 + (q.0 - p.0));
+        let (body, _) = at_one(&[p, q, off], true);
+        let edge = edge_at_one(&body, [p, q]);
+        (body, edge)
+    };
+    for (how, p, q) in [
+        (Some(RegionMeets::Edges), (0.2, 0.5), (0.8, 0.5)),
+        (Some(RegionMeets::Edges), (0.5, 0.5), (2.0, 0.5)),
+        (Some(RegionMeets::Edges), (0.0, 0.0), (1.0, 0.0)),
+        (Some(RegionMeets::Points), (1.0, 0.5), (2.0, 0.5)),
+        (Some(RegionMeets::Points), (0.0, 2.0), (2.0, 0.0)),
+        (None, (1.5, 0.5), (2.0, 0.5)),
+    ] {
+        let (body, edge) = line(p, q);
+        let met = meets(
+            CarrierRegion::new(&body, RegionCell::Line(edge), false),
+            square,
+        );
+        assert_eq!(met.least, how, "the line from {p:?} to {q:?}");
+        assert!(met.undecided.is_none(), "{p:?} to {q:?}: {met:?}");
+    }
+    for (how, p, q) in [
+        // On one line: one line twice, end to end at either end, one
+        // running past an end of the other or within it, and clear.
+        (Some(RegionMeets::Edges), (0.2, 0.5), (0.8, 0.5)),
+        (Some(RegionMeets::Edges), (0.8, 0.5), (0.2, 0.5)),
+        (Some(RegionMeets::Points), (0.8, 0.5), (1.4, 0.5)),
+        (Some(RegionMeets::Points), (1.4, 0.5), (0.8, 0.5)),
+        (Some(RegionMeets::Points), (-0.4, 0.5), (0.2, 0.5)),
+        (Some(RegionMeets::Points), (0.2, 0.5), (-0.4, 0.5)),
+        (Some(RegionMeets::Edges), (0.5, 0.5), (1.1, 0.5)),
+        (Some(RegionMeets::Edges), (1.1, 0.5), (0.5, 0.5)),
+        (Some(RegionMeets::Edges), (0.3, 0.5), (0.5, 0.5)),
+        (Some(RegionMeets::Edges), (0.2, 0.5), (0.5, 0.5)),
+        (None, (0.9, 0.5), (1.5, 0.5)),
+        (None, (1.5, 0.5), (0.9, 0.5)),
+        // Across it, and with an end on it, either end.
+        (Some(RegionMeets::Points), (0.5, 0.0), (0.5, 1.0)),
+        (Some(RegionMeets::Points), (0.5, 0.5), (0.5, 1.0)),
+        (Some(RegionMeets::Points), (0.5, 1.0), (0.5, 0.5)),
+        (Some(RegionMeets::Points), (0.8, 0.5), (0.8, 1.0)),
+        (None, (0.9, 0.0), (0.9, 1.0)),
+    ] {
+        let ((bx, ex), (by, ey)) = (line((0.2, 0.5), (0.8, 0.5)), line(p, q));
+        let [x, y] =
+            [(&bx, ex), (&by, ey)].map(|(b, e)| CarrierRegion::new(b, RegionCell::Line(e), false));
+        let met = meets(x, y);
+        assert_eq!(met.least, how, "two lines, the second {p:?} to {q:?}");
+        assert!(met.undecided.is_none(), "{p:?} to {q:?}: {met:?}");
+    }
+}
+
+/// **A face read turned meets as its other sense does**: a top and a
+/// bottom on one plane are one sense where one of them is turned.
+#[test]
+fn a_turned_face_is_read_in_its_other_sense() {
+    let (bx, fx) = at_one(&rect((0.0, 1.0), (0.0, 1.0)), true);
+    for (how, y) in [
+        (RegionMeets::Area, rect((0.5, 2.0), (0.0, 1.0))),
+        (RegionMeets::Edges, rect((1.0, 2.0), (0.0, 1.0))),
+        (RegionMeets::Points, rect((1.0, 2.0), (1.0, 2.0))),
+    ] {
+        let (by, fy) = at_one(&y, false);
+        let met = meets(
+            CarrierRegion::face(&bx, fx),
+            CarrierRegion::new(&by, RegionCell::Face(fy), true),
+        );
+        assert_eq!(met.least, Some(how), "{y:?}");
+    }
+}
+
+/// **A touch that is decided stands beside a reading in band**, which
+/// leaves only the more open: a square and a second one with a corner on
+/// the first's edge, and another corner in band of it.
+#[test]
+fn a_decided_touch_stands_beside_a_reading_in_band() {
+    let t = tol();
+    let gap = t.eps() * (1.0 + t.k()) / 2.0;
+    let (bx, fx) = at_one(&rect((0.0, 1.0), (0.0, 4.0)), true);
+    let teeth = [
+        (1.0, 1.0),
+        (2.0, 0.5),
+        (3.0, 0.5),
+        (3.0, 3.5),
+        (2.0, 3.5),
+        (1.0 + gap, 3.0),
+        (2.0, 2.0),
+    ];
+    let (by, fy) = at_one(&teeth, true);
+    let met = meets(CarrierRegion::face(&bx, fx), CarrierRegion::face(&by, fy));
+    assert_eq!(met.least, Some(RegionMeets::Points), "{met:?}");
+    assert!(met.clone().at_least(RegionMeets::Points).unwrap());
+    assert!(met.at_least(RegionMeets::Area).is_err());
 }
 
 /// **Two faces of opposite sense refuse**: the door reads both faces'
@@ -666,7 +861,7 @@ fn a_faces_senses_are_levered_at_its_reach() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.key())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
         "the senses read in band at the face's reach: {got:?}"
     );
 }
@@ -684,7 +879,171 @@ fn a_faces_senses_are_levered_from_where_they_are_read() {
     let wide = Band::new(1.1, 11.0).unwrap();
     let got = overlap((&bx, fx), (&by, fy), wide);
     assert!(
-        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.key())),
+        matches!(&got, Err(OverlapRefusal::Senses(diag)) if diag.predicate == Some(OverlapRead::Senses.erased())),
         "the senses read in band at the face's reach from its edge: {got:?}"
     );
+}
+
+/// The straight edge of `body` between the points `ends`, carried by the
+/// cubic whose place along it is `s³ + creep·s`, `s` over `(-1, 1)`: it
+/// slows to `creep` of its half length at its middle parameter, and runs
+/// three times it at its ends.
+pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2], creep: f64) {
+    use geom_brep::{CurveSelector, EdgeDescription, EdgeDescriptionSpec};
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let near = |v, p: geom_core::Point3<f64>| (at(v) - p).norm() < 1e-3;
+    let (edge, from, to) = body
+        .edges()
+        .find_map(|(e, _)| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let [p, q] = ends;
+            ((near(a, p) && near(b, q)) || (near(a, q) && near(b, p))).then(|| (e, at(a), at(b)))
+        })
+        .expect("an edge between the two points");
+    let mid = from + (to - from) * 0.5;
+    // On the net, `s³` is (-1, 1, -1, 1) and `s` (-1, -1/3, 1/3, 1).
+    let inner = (1.0 - creep / 3.0) / (1.0 + creep);
+    let net = [-1.0, inner, -inner, 1.0]
+        .map(|x| mid + (to - from) * (0.5 * x))
+        .to_vec();
+    let knots =
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap();
+    let slow = geom::NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+    let slow = geom::Curve3::Nurbs(std::sync::Arc::new(slow));
+    let curve = body.get_edge(edge).unwrap().curve;
+    let EdgeDescription::Intersection { pair, .. } = *body
+        .get_curve_geom(curve)
+        .unwrap()
+        .certified()
+        .unwrap()
+        .description()
+    else {
+        panic!("a prism's edge is its faces' intersection")
+    };
+    let spec = crate::EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(slow.eval(0.5)),
+        },
+        carrier: geom_brep::StatedCurve::new(slow),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol()).unwrap();
+}
+
+/// A tile's corners, the first standing past `y = 0`.
+const TILE: [(f64, f64); 4] = [
+    (0.125, 0.025),
+    (-0.625, -0.725),
+    (0.125, -1.475),
+    (0.875, -0.725),
+];
+
+/// **Two faces meeting in a corner that only slow edges bound meet in
+/// area**: a tile's corner stands a twentieth of a metre wide past a bar's
+/// far edge, and that edge and the tile's two all but stop at their
+/// middles. The corner lies in the face past the bar, whose near edge is
+/// the bar's far one. Red where an edge's cuts are metred at its middle's
+/// speed: each edge's cuts read as one, no piece in the corner is read,
+/// and the door answers that the faces share no area.
+#[test]
+fn a_corner_bounded_by_slow_edges_is_an_overlap() {
+    let creep = 10.0 * tol().eps();
+    let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
+    let (mut x, fx) = at_one(&TILE, true);
+    slow_edge(&mut x, [at(TILE[0]), at(TILE[1])], creep);
+    slow_edge(&mut x, [at(TILE[3]), at(TILE[0])], creep);
+    let (mut y, fy) = at_one(&rect((-1.0, 1.0), (0.0, 1.0)), true);
+    slow_edge(&mut y, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
+    let got = overlap((&x, fx), (&y, fy), band());
+    assert!(matches!(got, Ok(true)), "{got:?}");
+}
+
+/// **A union past a corner that slow spline edges bound refuses**: a tile
+/// lies flush in a block's top, its two top edges to one corner splines,
+/// and a bar set on the block covers it but for that corner, its foot a
+/// spline there. The judgement of the block with the bar stops at the
+/// bar's foot, since no join is read along a spline edge of one solid
+/// alone (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
+/// bare top holds the block's and the tile's
+/// ([`a_corner_bounded_by_slow_edges_is_an_overlap`]), and this row pins
+/// that and the solid's volume, 19.2.
+#[test]
+fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
+    use crate::boolean::nary::{NaryEnd, NaryMember, NaryOp, NaryRefusal, nary_boolean};
+    let t = tol();
+    let creep = 10.0 * t.eps();
+    let at = |(x, y): (f64, f64)| geom_core::Point3::new(x, y, 1.0);
+    let mut tile = prism_z::<f64>(&TILE, 0.5, 1.0, t).body;
+    slow_edge(&mut tile, [at(TILE[0]), at(TILE[1])], creep);
+    slow_edge(&mut tile, [at(TILE[3]), at(TILE[0])], creep);
+    let mut bar = brick::<f64>((-1.0, 1.0), (-1.6, 0.0), (1.0, 2.0), t);
+    slow_edge(&mut bar, [at((-1.0, 0.0)), at((1.0, 0.0))], creep);
+    let bodies = [
+        finished(
+            "block",
+            brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), t),
+            t,
+        ),
+        finished("tile", tile, t),
+        finished("bar", bar, t),
+    ];
+    let members: Vec<NaryMember<'_, f64>> = (0..)
+        .zip(&bodies)
+        .map(|(rank, body)| NaryMember { body, rank })
+        .collect();
+    let run = nary_boolean(
+        NaryOp::Union,
+        &members,
+        crate::boolean::SweepStrategy::Realized,
+        t,
+    );
+    let NaryEnd::Refused(NaryRefusal::Judgement { a: 0, b: 2, error }) = &run.end else {
+        panic!("{:?}", run.end)
+    };
+    assert!(
+        matches!(
+            **error,
+            crate::boolean::BooleanError::EdgeCarrierUnsupported {
+                site: crate::boolean::EdgeCarrierSite::GermFrame,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+/// **Two faces that share a run whose end is in band share area as their
+/// sides say**: the unit square, and one longer by `3ε` at both ends. No
+/// piece of either is strictly inside the other, and the two short sides are
+/// in band, so the middle of a long side is the only witness.
+/// Red where an end left undecided beside a run leaves the middle unread.
+#[test]
+fn a_run_with_an_end_in_band_is_read_by_its_middle() {
+    let past = 3.0 * tol().eps();
+    let (short, long) = (
+        rect((0.0, 1.0), (0.0, 1.0)),
+        rect((-past, 1.0 + past), (0.0, 1.0)),
+    );
+    let read = overlaps(&short, &long);
+    assert!(matches!(read, Ok(true)), "{read:?}");
+    // The premise: a side of the one shares a run with one of the other, and
+    // their meetings are not all read.
+    let ((x, fx), (y, fy)) = (at_one(&short, true), at_one(&long, true));
+    let sides = crate::face_boundary::face_boundary(&x, fx)
+        .unwrap()
+        .unwrap();
+    let other = crate::face_boundary::face_boundary(&y, fy)
+        .unwrap()
+        .unwrap();
+    let open = sides.courses().iter().any(|(_, side)| {
+        let located = other.located(side, band());
+        (0..4).any(|i| {
+            let met = located.with_edge(i);
+            met.one_curve && !met.settled
+        })
+    });
+    assert!(open, "an end left undecided beside a run");
 }

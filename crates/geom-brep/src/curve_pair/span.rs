@@ -5,36 +5,41 @@
 //! topology attached: the part of the carrier an edge covers.
 //!
 //! **Two readings, one composition.** Whether a point is on a span is two
-//! questions, each read at the point's foot over the span
-//! ([`Span::foot`], [`geom::Curve3::foot_within`], found from the point
-//! and a seed as a step of the question, so a foot is never another
-//! point's). Whether the point lies on the carrier is the carrier's own
-//! reading ([`geom::Foot::on_carrier`]): on by the
-//! foot's gap, off only by a lower bound on the distance from the whole
-//! carrier. Where the foot sits against the span's ends is this module's
-//! reading, [`Span::place`], which asks nothing of the whole carrier.
-//! [`Span::read`] composes the two, once, and decides nothing of its
+//! questions, each read at the point's foot over the span ([`Span::foot`],
+//! [`geom::Curve3::foot_within`], found from the point and a seed as a step
+//! of the question, so a foot is never another point's). Whether the point
+//! lies on the carrier is the carrier's own reading
+//! ([`geom::Foot::on_carrier`]): on by the foot's gap, or on a line and a
+//! circle by the exact distance, off only by a lower bound on the distance
+//! from the whole carrier. Where the foot sits against the span's ends is
+//! this module's reading, [`Span::place`], which asks nothing of the whole
+//! carrier. [`Span::read`] composes the two, once, and decides nothing of its
 //! own; [`Span::contact`] is its answer as a side of a meeting (C5,
 //! `crates/geom-brep/README.md`).
 //!
 //! **Two namings.** On a closed carrier (a circle, an ellipse, a spiric
 //! oval) a parameter is named one of two ways, by what its reader forms
 //! off it:
-//! - a point's or a foot's parameter read against the ends
-//!   ([`Span::place_param`], [`Span::place`], [`Span::witness_params`])
-//!   is named within half a turn of the span's middle ([`Span::branch`]),
-//!   its one copy inside the span, its only tie a parameter at the
-//!   middle's antipode: past the span on either copy, except on a span of
-//!   a whole turn, where the antipode is the seam and so the ends;
-//! - a root the end rule reads runs from ([`Span::place_root`]) is named
-//!   on the turn from the start ([`Span::on_turn`]), a window cut at an
-//!   end, where that end's chord and side decide, so no run passes the
-//!   other end ("The root's run").
+//! - a parameter read against the ends ([`Span::place_param`],
+//!   [`Span::place_root`], and a foot's in [`Span::read`] and
+//!   [`place_nearest`]) is named on the turn from the start
+//!   ([`Span::on_turn`]), so no choice between two copies says which end a
+//!   point is past, and no run passes the other end ("The root's run").
+//!   That window's one tie is at the start, and no answer rests on it. A
+//!   parameter or a root there is a point of the carrier, and the start's
+//!   chord answers or refuses before a side is read. A foot's point can lie
+//!   off the carrier, its chord past the band: there a side refuses, in
+//!   every lane, whichever copy it is read on;
+//! - a parameter that is read against no end is named within half a turn of
+//!   the span's middle ([`Span::branch`]), the copy nearest the span: one
+//!   already decided inside it ([`Hit::On`], [`Span::witness_params`]), and
+//!   one a polish starts from (`curve_pair::pose`). That window ties at the
+//!   middle's antipode, past the span.
 //!
-//! **The place.** The foot's parameter is first named about the middle.
-//! Each end is read by the point's raw chord
-//! to the end's own point (`SpanRead::EndChord`): zero puts the
-//! point at that end ([`Place::End`]), whatever the foot. Past the band,
+//! **The place.** The foot's parameter is first named on the turn from the
+//! start. Each end is read by the point's raw chord to the end's own point
+//! (`SpanRead::EndChord`): zero puts the point at that end
+//! ([`Place::End`]), whatever the foot. Past the band,
 //! the side of each end is the sign of the foot's parameter distance `m`
 //! from it, inside the span positive, metered by the carrier's greatest
 //! speed (`SpanRead::EndSide`). A side that reads zero beside a
@@ -61,7 +66,9 @@
 //!
 //! The run is the reader's to certify against its own object, since the
 //! span holds none: the curve × face lane reads the surface's distance
-//! over it ([`crate::curve_face::carrier_distance::run_on`]). A reader
+//! over it ([`crate::curve_face::carrier_distance::run_reading`]), on, off
+//! or neither ([`RunReading`]); a root whose place turns on a run read
+//! neither way escalates over it ([`Span::place_root`]). A reader
 //! with no object ([`Span::place_param`]: a bare parameter) or whose
 //! object is the point itself ([`Span::place`]) has no run longer than
 //! the chord, and reads the chords alone. Without the run's premise an
@@ -93,17 +100,16 @@
 //! a reader takes a joined root's extent from, so no extent rests on
 //! which copy names the root.
 //!
-//! **A parameter a turn away.** At an enclosure scalar the parameter's
-//! copy about the middle ([`Period::near`](geom_core::period::Period::near)) is one name for the
-//! whole box, so a box astride the middle's antipode is renamed whole
-//! onto one copy, and where the span leaves a gap narrower than the box,
-//! part of the box is inside the span on the copy a turn away. So on a
-//! closed carrier each end's side is the greater of the parameter's own
-//! and its copy's a turn away against the other end: the side of a
-//! parameter past the stop end is also its copy a turn back against the
-//! start. At `f64` a parameter within half a turn of the middle is no
-//! nearer the other end a turn away, so the side is its own to rounding;
-//! on a span of a whole turn the two read alike, the nearer end's.
+//! **A parameter a turn away.** At an enclosure scalar a parameter's copy
+//! on the turn from the start is one name for the whole box, so part of a
+//! box astride the start is named before it, and where the span leaves a
+//! gap narrower than the box, some of that part is inside the span on the
+//! copy a turn on. So on a closed carrier each end's side is the greater
+//! of the parameter's own and its copy's a turn away against the other
+//! end: the side of a parameter past the stop is also its copy a turn back
+//! against the start. In the gap a closed span leaves, the stop's side is
+//! then the distance to the nearer end, and it alone reads past, wherever
+//! in the gap the parameter is.
 //!
 //! **Whether a point is on the span** ([`Span::place`]) is asked of its
 //! distance from the span, and of no parameter: a searched foot's says
@@ -136,7 +142,7 @@
 //! ([`Span::read`]). A joined end ([`Span::joined`])
 //! is a vertex within the band's zero `ε` of the carrier's end, so a chord
 //! to it past the band (`Kε`) puts the point past `(K − 1)ε` from the
-//! carrier's end too: still past the zero, since `K > 2`.
+//! carrier's end too: still past the zero, at every admitted `K`.
 //!
 //! A span whose ends are no vertex — a closed edge whose start is not a
 //! vertex of its own, [`Span::endless`] — has no end to be near: every
@@ -154,9 +160,9 @@
 //! distance to the carrier, less the end's own distance off it, which is
 //! zero for the carrier's own end and at most the band's zero `ε` for a
 //! joined one ([`Span::joined`]). A point more than `Kε` off the carrier
-//! is then more than `(K − 1)ε` from any end, past the zero since `K > 2`.
-//! That holds exactly, and certified at an
-//! enclosing scalar; at a point scalar it holds where rounding stays
+//! is then more than `(K − 1)ε` from any end, past the zero at every
+//! admitted `K`. That holds exactly, and certified at an enclosing
+//! scalar; at a point scalar it holds where rounding stays
 //! inside the band's gap, which is the session's admissible box (D4 ¶4)
 //! and not beyond it (a circle of radius 1e8 read at ε = 1e-9 can read
 //! an end point off). And a foot need not be defined to say so: on a
@@ -191,12 +197,13 @@
 
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
-use crate::curve_face::carrier_distance::Run;
+use crate::curve_face::carrier_distance::{Run, RunReading};
 
 geom_core::decisions! {
     /// Where a point of an edge's carrier stands on the edge's span.
@@ -217,8 +224,6 @@ geom_core::decisions! {
         At,
         /// The parameter a point is read on at is a restart's.
         Restarted,
-        /// The question ended where a walk could not run.
-        Unwalked,
         /// The span is proved near a point.
         Near,
         /// The whole span stands off a point.
@@ -253,11 +258,11 @@ geom_core::decisions! {
 
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
-/// and the escalation. A heuristic's choice ([`k_stats::choose`], ledger
-/// row F37), not a `<`: either answer is sound, since a kept piece only
-/// widens the window. **At a tie the piece is kept**.
+/// and the escalation. Off the log ([`k_stats::steer`], ledger row F37),
+/// and not a `<`: a kept piece only widens the window, which holds every
+/// member's either way. **At a tie the piece is kept**.
 pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
-    match k_stats::choose(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
+    match k_stats::steer(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
         k_stats::Pick::Positive => true,
         k_stats::Pick::Negative | k_stats::Pick::Tie => false,
     }
@@ -273,7 +278,7 @@ pub struct Span<'a, T: Real> {
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
     ended: bool,
-    lo: InfSpeed<T>,
+    /// The carrier's greatest speed.
     hi: SupSpeed<T>,
 }
 
@@ -431,13 +436,13 @@ const SPAN_WITHIN: SpanRead = SpanRead::Within;
 
 /// Where on a span a point stands (`SpanRead::At`): `Negative` at
 /// its start, `Zero` inside it (`None`), `Positive` at its stop.
-const fn at_verdict(end: Option<SpanEnd>) -> Option<(&'static str, Sign)> {
+const fn at_verdict(end: Option<SpanEnd>) -> Option<(geom_core::Predicate, Sign)> {
     let at = match end {
         Some(SpanEnd::Start) => Sign::Negative,
         None => Sign::Zero,
         Some(SpanEnd::Stop) => Sign::Positive,
     };
-    Some((SpanRead::At.key(), at))
+    Some((SpanRead::At.erased(), at))
 }
 
 impl Answer for Place {
@@ -466,7 +471,7 @@ impl Answer for Spot {
         } = self.place.says();
         let restarted = self
             .restarted
-            .then_some((SpanRead::Restarted.key(), Sign::Positive));
+            .then_some((SpanRead::Restarted.erased(), Sign::Positive));
         Says {
             sign,
             beside: [at, restarted],
@@ -649,6 +654,74 @@ pub enum RootPlace<T> {
     Past,
 }
 
+/// **Why [`Span::place_root`] could not place a root.**
+#[derive(Clone, Copy, Debug)]
+pub enum RootUnplaced<T> {
+    /// An end's chord, or a side, in the band's gap, or the turn rule
+    /// undecided (the chords' and sides' reading).
+    Band(RootGap),
+    /// The place turns on a run read neither on nor off
+    /// ([`RunReading::Uncertified`], [`RunReading::EndInGap`]): that
+    /// reading's diagnosis, or `None` where its certificate ran out, and
+    /// the hull of every such run, ascending (its parameters on the copy
+    /// each was read on).
+    Run(Option<RootGap>, (T, T)),
+}
+
+/// **The reading in the band's gap a root's place is refused on**, and
+/// whose it is.
+#[derive(Clone, Copy, Debug)]
+pub enum RootGap {
+    /// The root's: its chord to an end, its side, its turn, or a run's
+    /// point that is not the run's end.
+    Root(Indeterminate),
+    /// The span's end's own point, in the gap of what the runs are read
+    /// against ([`RunReading::EndInGap`]): no run joins a root to that end
+    /// until the end is decided, wherever the root is moved to.
+    End(SpanEnd, Indeterminate),
+}
+
+impl RootGap {
+    /// The reading.
+    #[must_use]
+    pub const fn diag(self) -> Indeterminate {
+        match self {
+            Self::Root(diag) | Self::End(_, diag) => diag,
+        }
+    }
+}
+
+/// **What a root's place says**, compared between readings of its runs
+/// ([`Span::place_root`]): joined to which ends, inside, past, or at an
+/// end by its chord; `None` where the place is undecided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RootShape {
+    Joined { start: bool, stop: bool },
+    Inside,
+    Past,
+    End(SpanEnd),
+}
+
+impl RootShape {
+    /// What `place` says.
+    fn of_place<T: Copy>(place: &RootPlace<T>) -> Self {
+        match place {
+            RootPlace::Joined(joins) => Self::Joined {
+                start: joins.start.is_some(),
+                stop: joins.stop.is_some(),
+            },
+            RootPlace::Inside => Self::Inside,
+            RootPlace::Past => Self::Past,
+            RootPlace::End(end) => Self::End(*end),
+        }
+    }
+
+    /// What a reading says, or `None` where it is undecided.
+    fn of<T: Copy>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+        place.as_ref().ok().map(Self::of_place)
+    }
+}
+
 /// **A root's certified run to one end** ([`RootPlace::Joined`]): the
 /// root's parameter on the copy the run is read from, and the run, the
 /// parameters from it to the end's, ascending. The one door every reader
@@ -687,8 +760,13 @@ impl<T: Copy> Joins<T> {
     }
 }
 
-/// The runs [`Span::place_root`] has read, by end and copy turn.
-type RunsRead<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
+/// A run [`Span::place_root`] read three ways: by its end and its copy's
+/// turn, its parameters, and what it read.
+type ThreeWayRun<T> = ((SpanEnd, i32), Run<T>, RunReading);
+
+/// The runs `Span::place_root_by` has asked joined or not, by end and
+/// copy turn, each its certified run where joined.
+type RunsJoined<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
 
 /// **The copies a region reads a root's runs from**: the turns from the
 /// root's naming on the turn from the start (`Span::on_turn`) its run to
@@ -730,6 +808,12 @@ enum Region {
     Gap,
 }
 
+/// **A parameter named on its span's turn from the start**
+/// ([`Span::on_turn`]), as [`Span::past_side`] reads one against the ends.
+/// Named once: on the turn's upper half the naming moves it by a rounding.
+#[derive(Clone, Copy)]
+struct OnTurn<T>(T);
+
 /// The side of one end a foot lies on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -740,19 +824,32 @@ enum Side {
 }
 
 impl<'a, T: Decide> Span<'a, T> {
-    /// The span of `carrier` over `(t0, t1)`, its rate bounds
-    /// ([`geom::carrier_speed::speed_range`]) and its end points read
+    /// The span of `carrier` over `(t0, t1)`, its greatest speed
+    /// ([`geom::carrier_speed::speed_sup`]) and its end points read
     /// once.
     pub fn new(carrier: &'a Curve3<T>, (t0, t1): (T, T)) -> Self {
-        let (lo, hi) = geom::carrier_speed::speed_range(carrier);
         Self {
             carrier,
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
             ended: true,
-            lo,
-            hi,
+            hi: geom::carrier_speed::speed_sup(carrier),
+        }
+    }
+
+    /// **The same span on its carrier run back**: `back` is a carrier whose
+    /// point at `t` is this one's at `−t`. A span's parameters rise, so its
+    /// start there is this span's stop, and its stop this span's start; the
+    /// greatest speed is this span's own.
+    pub(super) fn run_back<'c>(&self, back: &'c Curve3<T>) -> Span<'c, T> {
+        Span {
+            carrier: back,
+            t0: T::zero() - self.t1,
+            t1: T::zero() - self.t0,
+            ends: (self.ends.1, self.ends.0),
+            ended: self.ended,
+            hi: self.hi,
         }
     }
 
@@ -864,7 +961,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// The gap is `t − t0` from the start and `t1 − t` from the stop, so it
     /// is positive inside the span and negative past that end. It is
     /// metered at a bound on the carrier's speed over the gap itself
-    /// ([`geom::carrier_speed::speed_between`]), never at the speed at `t`
+    /// ([`geom::carrier_speed::speed_inf_between`] and its twin above), never at the speed at `t`
     /// alone, which bounds no arc over the gap. Which bound is the reader's
     /// to name:
     /// - [`GapMeter::Clear`] meters at the inf: it under-reads the arc, so
@@ -909,16 +1006,23 @@ impl<'a, T: Decide> Span<'a, T> {
                 (at, at - t)
             }
         };
-        let (inf, sup) = geom::carrier_speed::speed_between(self.carrier, t, at);
+        use geom::carrier_speed::{speed_inf_between, speed_sup_between};
         match meter {
-            GapMeter::Clear => Margin::metered(gap, inf),
-            GapMeter::Within => Margin::metered_sup(gap, sup),
+            GapMeter::Clear => Margin::metered(gap, speed_inf_between(self.carrier, t, at)),
+            GapMeter::Within => Margin::metered_sup(gap, speed_sup_between(self.carrier, t, at)),
         }
     }
 
-    /// The carrier's least and greatest speed.
-    pub fn speeds(&self) -> (InfSpeed<T>, SupSpeed<T>) {
-        (self.lo, self.hi)
+    /// The carrier's least speed, read when asked: few readers of a span
+    /// ask it. On a spline it is read off the cuts that [`Self::speed_sup`]
+    /// took ([`geom::carrier_speed::speed_range`]).
+    pub fn speed_inf(&self) -> InfSpeed<T> {
+        geom::carrier_speed::speed_inf(self.carrier)
+    }
+
+    /// The carrier's greatest speed.
+    pub fn speed_sup(&self) -> SupSpeed<T> {
+        self.hi
     }
 
     /// **Where on the span a meeting with a member can lie**: an
@@ -937,13 +1041,12 @@ impl<'a, T: Decide> Span<'a, T> {
         let Curve3::Line(geom::Line { origin, dir }) = self.carrier else {
             return self.pieces_near(cover, self.rising(), band);
         };
-        let (near, far) = cover.range_along(dir.get());
-        let base = (*origin - Point3::origin()).dot(dir.get());
+        let (near, far) = cover.range_along(*origin, dir.get());
         let reach = band.escalate_width().at::<T>() * dir.get().norm();
         let per = dir.get().norm_squared();
         (
-            self.hold((near - base - reach) / per),
-            self.hold((far - base + reach) / per),
+            self.hold((near - reach) / per),
+            self.hold((far + reach) / per),
         )
     }
 
@@ -952,7 +1055,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// cleared where its floor on that distance, less the ball's radius,
     /// is proved past the escalation (a proof's inequality); halved while its
     /// reach is chosen past the ball's radius and the escalation (a
-    /// resolution, sound either way, ledger row F37); and kept once
+    /// resolution: a piece kept wider only widens the window, ledger row
+    /// F37); and kept once
     /// its reach is within them, so the window's ends are resolved to the
     /// member's own size, or the escalation for a point. The whole span
     /// where the carrier has no finite speed bound or the walk runs past
@@ -985,9 +1089,10 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// `t` within half a turn of the span's middle on a closed carrier,
     /// `t` itself on an open one ([`Curve3::branch_near`]): the naming of
-    /// a point's or a foot's parameter read against the ends (module docs,
-    /// "Two namings"). The end rule's roots are named by
-    /// [`Self::on_turn`].
+    /// a parameter decided inside the span, or a polish's start (module docs,
+    /// "Two namings"). One read against the ends is named by
+    /// [`Self::on_turn`]: at the middle's antipode this one is a choice of
+    /// rounding's, and the choice says which end is past.
     pub fn branch(&self, t: T) -> T {
         self.carrier
             .branch_near(t, geom::mid_param(self.t0, self.t1))
@@ -1027,11 +1132,41 @@ impl<'a, T: Decide> Span<'a, T> {
             .map_err(Escalation::erased)
     }
 
+    /// **The run a search for a place on this span is held to**, `None` where
+    /// nothing holds it: the span's ends, but of an endless span, and of one
+    /// that is a whole turn ([`Self::whole_turn`]). Past either end such a span
+    /// goes on at its other, so an end stops no search: a place found past one
+    /// is a place of the span, named by [`Self::branch`] ([`Self::found_at`]).
+    ///
+    /// It says where to look and decides nothing, so it is off the record. A
+    /// turn left undecided holds the search as an end does.
+    pub(super) fn search_run(&self, band: Band) -> Option<(T, T)> {
+        let whole = self.carrier.period().is_some_and(|period| {
+            k_stats::step(
+                "a place is read wherever the search ends, and no answer rests on what held it",
+                || self.whole_turn(period, band) == Ok(true),
+                |_| true,
+            )
+        });
+        (self.ended && !whole).then_some((self.t0, self.t1))
+    }
+
+    /// **The name of `t`, where a search held to `run` ended**
+    /// ([`Self::search_run`]): `t` itself where the span's ends held it, and
+    /// on a whole turn the copy on the span ([`Self::branch`]).
+    pub(super) fn found_at(&self, t: T, run: Option<(T, T)>) -> T {
+        if self.ended && run.is_none() {
+            self.branch(t)
+        } else {
+            t
+        }
+    }
+
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
-    /// carrier, `t` itself on an open one: the one naming the end rule
-    /// reads a root on (module docs, "The root's run"). Its window is cut
-    /// at the start, where the start's chord and side decide, never at a
-    /// point the model has no feature at.
+    /// carrier, `t` itself on an open one: the one naming a parameter is
+    /// read against the ends on (module docs, "Two namings"). Its window is
+    /// cut at the start, where the start's chord and side decide, never at
+    /// a point the model has no feature at.
     pub fn on_turn(&self, t: T) -> T {
         self.carrier
             .period()
@@ -1052,34 +1187,30 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, and halfway between each of its ends and
-    /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]) and held to the span.
-    /// A positive-length overlap of two spans of one curve holds one of
-    /// either span's: it ends at ends of this span and at feet inside it,
-    /// which holding does not move. A foot past the span ends no overlap,
-    /// and halfway to it lies on this span only by accident.
+    /// at**: this span's middle, and halfway from each of its ends to each
+    /// of `feet`, the feet on this carrier of the other span's ends, that
+    /// lies inside it ([`Self::place_param`]). A foot at an end or past one
+    /// gives none: the pair has read both spans' ends already.
     ///
-    /// They find a run and no more: one at an end is a point, and an
-    /// overlap too short to be read inside is read by its ends
-    /// (`Found::finish`). An endless span has its middle alone, since an
-    /// ended one's overlap with it is that span.
-    ///
-    /// The naming's one tie is a foot at the middle's antipode. On a span
-    /// short of a turn that is past the span on either copy; a foot at an
-    /// end, where a shared vertex's feet land, is named alike in every
-    /// lane, which a naming cut at the ends (the end rule's) would not be.
-    /// On a span of a whole turn the antipode is the seam, so a foot at an
-    /// end can be named a turn apart by lane, as on main
-    /// (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
-    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>) -> Vec<T> {
+    /// **A foot's place is a choice of which points to read**, so its
+    /// verdicts are off the record. The list rests on it: one left
+    /// undecided, or poisoned, gives none, and hands its escalation on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F67): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
+    )]
+    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
-        if !self.ended {
-            return ts;
-        }
         for t in feet {
-            let t = self.hold(self.branch(t));
-            ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            let place = k_stats::unlogged_but_escalations(
+                "F67",
+                || self.place_param(t, band),
+                Result::is_err,
+            );
+            if place == Ok(Place::Inside) {
+                let t = self.branch(t);
+                ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            }
         }
         ts
     }
@@ -1120,12 +1251,19 @@ impl<'a, T: Decide> Span<'a, T> {
             }
         }
         let ends = (self.t0, self.t1);
+        // A member within the band is cleared by no lower bound of the box's, so
+        // each road past this ends inside as well, or refuses.
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::proved(SpanRead::Near, Margin::of(spare), why)
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why)
+                .prunes(SizedPass::Positive)
+                .is_some()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
-            if within(distance, "a span not proved near is read past the band") {
+            if within(
+                distance,
+                "a proof: the distance is then decided, and holds the member's",
+            ) {
                 return Ok(Place::Inside);
             }
             let clear = decide_reported(SpanRead::Clear, Margin::of(distance), band)
@@ -1141,7 +1279,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let foot = self.carrier.foot_within(q, ends, near, band);
         if within(
             foot.gap(),
-            "a foot not proved near leaves the walk to answer",
+            "a proof: the walk clears no box with a member that near",
         ) {
             return Ok(Place::Inside);
         }
@@ -1149,7 +1287,7 @@ impl<'a, T: Decide> Span<'a, T> {
             let foot = self.carrier.foot_within(q, ends, mid, band);
             within(
                 foot.gap(),
-                "a foot not proved near leaves the place undecided",
+                "a proof: a foot not proved near leaves the place refused",
             )
         })?;
         match (walked, kept) {
@@ -1173,8 +1311,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// so a box that proves it by another reading than its witness records
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
-    /// says that a walk could not run (`SpanRead::Unwalked`).
-    fn asked<A: Answer, V: k_stats::Value, E>(
+    /// says that a walk could not run ([`k_stats::unanswered`]).
+    pub(super) fn asked<A: Answer, V: k_stats::Value, E>(
         name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
@@ -1183,12 +1321,6 @@ impl<'a, T: Decide> Span<'a, T> {
             refused(refusal)
                 .escalation()
                 .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-        })
-        .map_err(|k_stats::Refused { refusal, escalated }| {
-            if !escalated {
-                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
-            }
-            refusal
         })
     }
 
@@ -1209,11 +1341,13 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **A parameter of this span where it comes close to `other`, and
     /// `other`'s there**, searched from `near`: the closest pair's polish
-    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// ([`super::polish`]), held to the two spans ([`Self::search_run`]). It is a place to read,
     /// never a decision: a reader that finds the span's point there on
     /// `other` holds a point of both, and one that does not has learnt
-    /// nothing.
-    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> (T, T)
+    /// nothing. So it is a selection, on the value channel, and a reader that
+    /// stores one gives it the tangent of what it solves there
+    /// ([`crate::curve_face::stored_beside`]).
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> [T::Value; 2]
     where
         T: geom::StoresFoot,
     {
@@ -1224,14 +1358,17 @@ impl<'a, T: Decide> Span<'a, T> {
                 band,
             )
             .seed();
-        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-        super::polish::pair_held(
-            |s| self.carrier.ders1(s),
-            |t| other.carrier.ders1(t),
-            (near, from),
-            |_| true,
-            (hold(self), hold(other)),
-        )
+        let runs = (self.search_run(band), other.search_run(band));
+        let [s, t] = super::tangent::closest_pair((self, other), (near, from), |_| true, runs);
+        // Named on the value channel, where the search is.
+        let named = |span: &Span<'_, T>, t: T::Value, run: Option<(T, T)>| {
+            let middle = geom::mid_param(span.t0, span.t1).without_tangent();
+            match run {
+                None if span.ended => span.carrier.value_view().branch_near(t, middle),
+                _ => t,
+            }
+        };
+        [named(self, s, runs.0), named(other, t, runs.1)]
     }
 
     /// **The place of a point at no end by the parameter `t` of its
@@ -1243,10 +1380,12 @@ impl<'a, T: Decide> Span<'a, T> {
         chords: [Result<Decided, Indeterminate>; 2],
         band: Band,
     ) -> Result<ApartPlace, Indeterminate> {
-        Ok(match self.past_side(self.branch(t), chords, band)? {
-            None => ApartPlace::Inside,
-            Some(_) => ApartPlace::Past,
-        })
+        Ok(
+            match self.past_side(OnTurn(self.on_turn(t)), chords, band)? {
+                None => ApartPlace::Inside,
+                Some(_) => ApartPlace::Past,
+            },
+        )
     }
 
     /// **The place of a point at no end that the carrier reads on at `t`**
@@ -1277,10 +1416,12 @@ impl<'a, T: Decide> Span<'a, T> {
         walk: &mut Walk,
     ) -> Result<ApartPlace, CarrierRefusal> {
         match (t, foot.nearest()) {
-            (FootParam::Restarted(t), _) => match self.past_side(self.branch(t), chords, band)? {
-                None => Ok(ApartPlace::Inside),
-                Some((chord, _)) => self.past_by_walk(foot.point(), chord, band, walk),
-            },
+            (FootParam::Restarted(t), _) => {
+                match self.past_side(OnTurn(self.on_turn(t)), chords, band)? {
+                    None => Ok(ApartPlace::Inside),
+                    Some((chord, _)) => self.past_by_walk(foot.point(), chord, band, walk),
+                }
+            }
             (FootParam::Own(_), Some(t)) => Ok(self.param_place(t, chords, band)?),
             (FootParam::Own(_), None) => Ok(clear_of_ends(chords)?),
         }
@@ -1310,29 +1451,137 @@ impl<'a, T: Decide> Span<'a, T> {
     /// on its parameter on the turn from the start (a turn back in a
     /// closed span's gap), which put it inside, past one end, or in the
     /// gap; and then its runs, the arcs from it to each end that pass no
-    /// other end. `joined(end, run)` answers whether the carrier over
-    /// `run`, from the root to `end`'s parameter, is everywhere decided on
-    /// the object the root is a root against. A run joining the root to an
-    /// end makes it that end's meeting ([`RootPlace::Joined`]), and in the
-    /// gap both ends' where both join it. Inside the span a root joined to
-    /// both is neither end's and reads by its chords. Where a side is
-    /// undecided, the root is read in each region the side allows, and
-    /// answered only where they agree.
+    /// other end. `read(end, run)` reads the carrier over `run`, from the
+    /// root to `end`'s parameter, against the object the root is a root
+    /// against ([`RunReading`]), each run once. A run on the object joins
+    /// the root to its end and makes it that end's meeting
+    /// ([`RootPlace::Joined`]), and in the gap both ends' where both join
+    /// it. Inside the span a root joined to both is neither end's and
+    /// reads by its chords. Where a side is undecided, the root is read in
+    /// each region the side allows, and answered only where they agree.
+    ///
+    /// A run read neither on nor off ([`RunReading::Uncertified`],
+    /// [`RunReading::EndInGap`]) is read both ways: not joined, and joined, each such end alone and all
+    /// together. Where every reading puts the root in one place, that is
+    /// its place; where they differ, the place turns on a run the band
+    /// does not read, and the root escalates over it
+    /// ([`RootUnplaced::Run`]); where its chord is in the gap too, it
+    /// escalates on the chord as it would alone ([`RootUnplaced::Band`]).
+    /// Either quotes, of the readings it turns on (the uncertain runs',
+    /// and the chord's where that is in the gap), the one that binds first
+    /// (`MarginDiag::binds_before`), and says whose it is ([`RootGap`]): a
+    /// tolerance that decides that one decides them all, so a refusal
+    /// that offers one offers one for all, and what the refusal names is
+    /// what the last of them to be decided asks. A run [`RunReading::Unread`] joins
+    /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
     ///
-    /// The undecided side's straddle where the regions disagree; the turn
-    /// rule's undecided reading (`SpanRead::WholeTurn`) where an
-    /// undecided side asks whether a closed span leaves a gap; an end's
-    /// chord in the band's gap where the root is not that end's.
+    /// [`RootUnplaced::Band`]: the undecided side's straddle where the
+    /// regions disagree; the turn rule's undecided reading
+    /// (`SpanRead::WholeTurn`) where an undecided side asks whether
+    /// a closed span leaves a gap; an end's chord in the band's gap where
+    /// the root is not that end's. [`RootUnplaced::Run`] as above.
+    pub fn place_root(
+        &self,
+        t: T,
+        mut read: impl FnMut(SpanEnd, Run<T>) -> RunReading,
+        band: Band,
+    ) -> Result<RootPlace<T>, RootUnplaced<T>> {
+        // Each run read once, by its end and its copy's turn: the rule
+        // reads the same runs whatever they answer, so every reading
+        // below asks for the runs the first one read.
+        let mut runs: Vec<ThreeWayRun<T>> = Vec::new();
+        let first = self.place_root_by(
+            t,
+            |key, run| {
+                let reading = read(key.0, run);
+                runs.push((key, run, reading));
+                reading == RunReading::On
+            },
+            band,
+        );
+        let uncertain: Vec<(SpanEnd, Run<T>, Option<RootGap>)> = runs
+            .iter()
+            .filter_map(|&((end, _), run, reading)| match reading {
+                RunReading::EndInGap(diag) => Some((end, run, Some(RootGap::End(end, diag)))),
+                RunReading::Uncertified(diag) => Some((end, run, diag.map(RootGap::Root))),
+                RunReading::On | RunReading::Off | RunReading::Unread => None,
+            })
+            .collect();
+        if uncertain.is_empty() {
+            return first.map_err(|chord| RootUnplaced::Band(RootGap::Root(chord)));
+        }
+        let joining = |joins: &[SpanEnd]| {
+            self.place_root_by(
+                t,
+                |key, _| match runs.iter().find(|(k, ..)| *k == key).map(|r| r.2) {
+                    Some(RunReading::On) => true,
+                    Some(RunReading::Uncertified(_) | RunReading::EndInGap(_)) => {
+                        joins.contains(&key.0)
+                    }
+                    Some(RunReading::Off | RunReading::Unread) | None => false,
+                },
+                band,
+            )
+        };
+        let ends: Vec<SpanEnd> = [SpanEnd::Start, SpanEnd::Stop]
+            .into_iter()
+            .filter(|end| uncertain.iter().any(|&(e, ..)| e == *end))
+            .collect();
+        let mut readings = vec![joining(&ends)];
+        if ends.len() > 1 {
+            readings.extend(ends.iter().map(|&end| joining(&[end])));
+        }
+        let shape = RootShape::of(&first);
+        if readings.iter().all(|place| RootShape::of(place) == shape) {
+            return first.map_err(|chord| RootUnplaced::Band(RootGap::Root(chord)));
+        }
+        // The uncertain runs' reading that binds first.
+        let gap = uncertain
+            .iter()
+            .filter_map(|&(.., gap)| gap)
+            .reduce(|a, b| {
+                if a.diag().margin.binds_before(b.diag().margin) {
+                    a
+                } else {
+                    b
+                }
+            });
+        let run = uncertain
+            .iter()
+            .map(|&(_, Run { root, end }, _)| (root.min(end), root.max(end)))
+            .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
+            .unwrap_or_else(|| unreachable!("an uncertain run was read"));
+        match (first, gap) {
+            // The place turns on a chord in the gap and on a run too: the
+            // root escalates on its chord, as it would alone, and the
+            // refusal quotes the reading that binds: no tolerance decides
+            // it and leaves the other open.
+            (Err(chord), Some(gap)) if gap.diag().margin.binds_before(chord.margin) => {
+                Err(RootUnplaced::Band(gap))
+            }
+            (Err(chord), _) => Err(RootUnplaced::Band(RootGap::Root(chord))),
+            (Ok(_), gap) => Err(RootUnplaced::Run(gap, run)),
+        }
+    }
+
+    /// [`Self::place_root`] with each run read as joined or not:
+    /// `joined((end, turn), run)` for the run to `end` read on the copy
+    /// `turn` turns from the root's naming. It reads the same runs, in the
+    /// same order, whatever they answer.
+    ///
+    /// # Errors
+    ///
+    /// [`RootUnplaced::Band`]'s.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each midpoint's side read in turn against its chord: a side the chord answers past leaves its run superseded"
     )]
-    pub fn place_root(
+    fn place_root_by(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, Run<T>) -> bool,
+        mut joined: impl FnMut((SpanEnd, i32), Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1454,7 +1703,7 @@ impl<'a, T: Decide> Span<'a, T> {
             };
         }
         // Each run read once, by its end and its copy's turn.
-        let mut runs: RunsRead<T> = Vec::new();
+        let mut runs: RunsJoined<T> = Vec::new();
         let mut run = |end: SpanEnd, k: i32| -> Option<EndRun<T>> {
             if let Some((_, got)) = runs.iter().find(|(key, _)| *key == (end, k)) {
                 return *got;
@@ -1464,7 +1713,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, Run { root: at, end: to }).then(|| EndRun {
+            let got = joined((end, k), Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });
@@ -1494,16 +1743,10 @@ impl<'a, T: Decide> Span<'a, T> {
                 },
             });
         }
-        // What an answer says, for agreement: its place and the ends it
-        // joins, or the escalation itself, in full (the same chord read at
-        // the same margin). A region reads no chord at an end, which
-        // returns before any region is read.
-        let says = |place: &Result<RootPlace<T>, Indeterminate>| match place {
-            Ok(RootPlace::Joined(joins)) => Ok((1_u8, joins.start.is_some(), joins.stop.is_some())),
-            Ok(RootPlace::Inside) => Ok((2, false, false)),
-            Ok(RootPlace::Past) => Ok((3, false, false)),
-            Ok(RootPlace::End(_)) => unreachable!("an end's chord answers before the regions"),
-            Err(why) => Err(*why),
+        // What an answer says, for agreement: its shape, or the escalation
+        // itself, in full (the same chord read at the same margin).
+        let says = |place: &Result<RootPlace<T>, Indeterminate>| {
+            place.as_ref().map(RootShape::of_place).map_err(|why| *why)
         };
         let agree = answers.windows(2).all(|w| says(&w[0]) == says(&w[1]));
         // Agreeing readings join the same ends, perhaps by different
@@ -1544,8 +1787,8 @@ impl<'a, T: Decide> Span<'a, T> {
         t: T,
         band: Band,
     ) -> Result<(Place, Option<Decided>), Indeterminate> {
-        let t = self.branch(t);
-        Ok(match self.ends_place(self.carrier.eval(t), t, band)? {
+        let t = OnTurn(self.on_turn(t));
+        Ok(match self.ends_place(self.carrier.eval(t.0), t, band)? {
             EndsPlace::Inside => (Place::Inside, None),
             EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
             EndsPlace::Past(side) => (Place::Past, Some(side)),
@@ -1558,7 +1801,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// parameter's side, with the chord of the end it lies past. Each
     /// end's chord and then its side are read start first, and the first
     /// in the band's gap escalates.
-    fn ends_place(&self, q: Point3<T>, t: T, band: Band) -> Result<EndsPlace, Indeterminate> {
+    fn ends_place(
+        &self,
+        q: Point3<T>,
+        t: OnTurn<T>,
+        band: Band,
+    ) -> Result<EndsPlace, Indeterminate> {
         // An end at the point first, by the end rule: no side matters
         // beside it.
         match self.ends_read(q, band) {
@@ -1575,35 +1823,41 @@ impl<'a, T: Decide> Span<'a, T> {
         self.ended.then(|| self.end_rule(q, band))
     }
 
-    /// **The end a point at no end lies past**, by its parameter's side,
-    /// with that end's chord: `chords` as the end rule read them, `None`
-    /// inside both ends.
+    /// **Whether a point at no end lies past the span**, by the sides of
+    /// its parameter `t`: the first side decided past, with the chord to
+    /// the end that side was read against; `None` inside both ends.
+    /// `chords` are as the end rule read them.
     fn past_side(
         &self,
-        t: T,
+        OnTurn(t): OnTurn<T>,
         chords: [Result<Decided, Indeterminate>; 2],
         band: Band,
     ) -> Result<Option<(Decided, Decided)>, Indeterminate> {
+        let ends = (self.t0, self.t1);
+        let period = self.carrier.period();
         // On a closed carrier each end's side is also read on the copy a
         // period away, against the other end (`Period::span_margins`;
-        // module docs, "A parameter a turn away"), so a box named about
-        // the middle (`Self::branch`) and astride its antipode reads no
-        // end decided past. Each side is metered at the carrier's sup
-        // speed ([`Self::side`]).
-        let (start, stop) = self
-            .carrier
-            .period()
-            .map_or((t - self.t0, self.t1 - t), |p| {
-                p.span_margins(t, (self.t0, self.t1))
-            });
-        let mut past = None;
-        for (m, read) in [start, stop].into_iter().zip(chords) {
-            let chord = read?;
-            if let (Side::Past, side) = self.side(m, chord, band)? {
-                past = past.or(Some((chord, side)));
-            }
-        }
-        Ok(past)
+        // module docs, "A parameter a turn away"). Each side is metered at
+        // the carrier's sup speed ([`Self::side`]).
+        let (start, stop) = period.map_or((t - self.t0, self.t1 - t), |p| p.span_margins(t, ends));
+        let [start_chord, stop_chord] = chords;
+        let start_chord = start_chord?;
+        let past_start = self.side(start, || start_chord, band)?;
+        let stop_chord = stop_chord?;
+        // Just before the start the stop's side is the distance to the
+        // start, and a straddle bounds one quantity, so its chord is the
+        // start's too. Where a box can't say which end is nearer the stop's
+        // stands: a side reads zero there only where the two ends are as
+        // near each other as the band, and either chord bounds it.
+        let past_stop = self.side(
+            stop,
+            || match period {
+                Some(p) if p.start_is_nearer(t, ends) => start_chord,
+                _ => stop_chord,
+            },
+            band,
+        )?;
+        Ok(past_start.or(past_stop))
     }
 
     /// **The end rule's chords** (module docs), of a point `q` against the
@@ -1612,6 +1866,21 @@ impl<'a, T: Decide> Span<'a, T> {
     /// decides zero is the end `q` is at. Otherwise the chords as they
     /// read: which gap chord escalates is the reader's, by the end its
     /// answer stands on. A root's runs are [`Self::place_root`]'s.
+    ///
+    /// **A point within the zero of both ends reads the start**, at a point
+    /// scalar. Over a box the start's chord can be undecided where the
+    /// stop's decides zero, and the box then reads the stop, where a member
+    /// reads the start. No answer turns on which:
+    /// - the start's undecided chord stays on the log beside the box's
+    ///   answer, so no leaf certifies on that end, but where a reader drops
+    ///   it because either end answers it alike (`topo`'s check 9, `window`:
+    ///   both read inside). Where the start's chord is decided, every member
+    ///   decides it alike;
+    /// - a reader that holds a decided meeting's record off the log
+    ///   (`topo`'s `meet_unlogged`, ledger row F54) reads the end as a cut
+    ///   or as its vertex. A whole turn's two ends are one vertex, and two
+    ///   vertices within the zero of each other are a contact the census's
+    ///   vertex pass reads for itself.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
         const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];
@@ -1669,40 +1938,42 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// The side of one end the foot lies on, `m` its parameter's distance
     /// inside the span from the end and `chord` the point's chord to the
-    /// end's point, decided past the band (module docs).
-    fn side(&self, m: T, chord: Decided, band: Band) -> Result<(Side, Decided), Indeterminate> {
+    /// end `m` was read against, decided past the band (module docs):
+    /// `None` clear of the end, and past it the chord and the side.
+    fn side(
+        &self,
+        m: T,
+        chord: impl FnOnce() -> Decided,
+        band: Band,
+    ) -> Result<Option<(Decided, Decided)>, Indeterminate> {
         let side = decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
             .map_err(Escalation::erased)?;
         match side.sign {
-            Sign::Positive => Ok((Side::Clear, side)),
-            Sign::Negative => Ok((Side::Past, side)),
-            Sign::Zero => Err(straddle(SpanRead::EndStraddle, side, chord, band).erased()),
+            Sign::Positive => Ok(None),
+            Sign::Negative => Ok(Some((chord(), side))),
+            Sign::Zero => Err(straddle(SpanRead::EndStraddle, side, chord(), band).erased()),
         }
     }
 
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// span**, in metres: the span's own piece walk
-    /// ([`Curve3::clear_by`]), its record spliced where it clears and
-    /// superseded where it does not, since no answer then rests on it. An
+    /// ([`Curve3::clear_by`]), its record kept where it clears, and nothing
+    /// of it where it does not: `false` is "not shown", and what the caller
+    /// reads then holds of a ball that is clear too. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
-    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
         }
-        let (got, record) =
-            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
-        let clear = matches!(got, Ok(Clearance::Clear));
-        if clear {
-            k_stats::splice(record);
-        } else {
-            k_stats::supersede(record, "a ball not cleared is no answer");
-        }
-        clear
+        k_stats::step(
+            "a ball not shown clear is read as one that is not, which holds either way",
+            || {
+                let read = self.carrier.clear_by(q, (self.t0, self.t1), radius, band);
+                matches!(read, Ok(Clearance::Clear))
+            },
+            |clear| !clear,
+        )
     }
 
     /// **Whether the window's run lies past the span**

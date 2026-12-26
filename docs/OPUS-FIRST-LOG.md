@@ -1,0 +1,79 @@
+# Opus-first dual review — experiment log
+
+**This is process data (an experiment log), not a design
+reference** — nothing here binds kernel design; it moves out of
+`docs/` when the experiment concludes.
+
+Standing experiment (Ev, in-chat, 2026-12-24). **The protocol in
+force lives in `docs/OPUS-FIRST-PROTOCOL.md`.** Each row is one file,
+`docs/opus-first-log/rows/PR-<n>.md`, naming the protocol its unit was
+drawn under by commit hash, so `git show
+<hash>:docs/OPUS-FIRST-PROTOCOL.md` reads that version. This file
+holds the dated entries: opening, instrument notes, protocol changes,
+readouts' rulings and the close.
+
+## Entries
+
+- **Opened (Ev, in-chat, 2026-12-24).** A dual-tier unit's first
+  reviewer is Opus, and a draw makes the second a Fable (OF) or another
+  Opus (OO). It is a new experiment, not a continuation of the reviewer
+  comparison: its question and its draw differ, and no row there is
+  pooled with these. The opening era is Opus 5.6 and Fable 5.2.
+
+## Later escapes, single reviews
+
+Rule 10's lines for single-reviewed units.
+
+- **2026-12-25, PR 10933** (SCALAR, M). It left two readers of what it
+  changed behind, and both were red on main within the day: a slow row
+  that counts the margins one decision keeps
+  (`a_dropped_first_reading_leaves_no_decision_at_sym`, mended by PR
+  11004), and `tools/k-lint`'s roster, which looked for a wrapper that it
+  took out (mended by PR 11015). The review raised neither. It had listed
+  the slow rows as not run, and did not name the tools outside the
+  workspace.
+- **2026-12-25, PR 10920** (SCALAR, M). It added `topo::Mass` and two sums
+  of `MassProperties` to the façade and left `pncad-py`'s binding census
+  (`crates/pncad-py/tests/test_binding_census.py`) red, two tests of
+  fourteen, until PR 11033. The review did not raise it; it listed the
+  Python suite as not run. Another program saw it within the hour. Its fix
+  pass after the review also asked two slow rows' whole volume bracket within
+  1e-9, tighter than the reading's own resolution, and both were red until
+  PR 11036.
+- **2026-12-25, PR 10892** (SCALAR, M). Three `sweep` rows were red on main
+  from its merge until PR 11028: a seam in the band inside its chart's side
+  lost its line. The fix pass after the review did it (`7280c72ed75`, which
+  made a measured line enter by its row's certificate), and no `sweep` run
+  was asked for at the final commit. The review had asked for that change,
+  and had noted by reading that the mint "refuses there and does not fall
+  through to the general lane"; it named no row that would show it.
+- **2026-12-25, PRs 10934 and 10940** (SCALAR, M each). The first added two
+  rows and the second one that were red off the default ε, at 1e-6, at the
+  least ε or at both, until PR 11082: a length written once stood beside ε,
+  and the kernel was right in all three. The first review listed every ε but
+  1e-9 as not run. The second did not say which it had run.
+- **2026-12-25, PR 10970** (SCALAR, M). Check 6 began to say that it had
+  not read a spline face's side (`SplineSideUnread`), and one `sweep` row
+  that compares a body's whole list of findings, `offc_r1_probes`' stranded
+  spline cap, was red on main from its merge until PR 11058. The review did
+  not raise it; it listed the changed `sweep` rows as not run.
+- **2026-12-25, PR 11042** (CENSUSREAD, no letter logged). It left two lint gates red on
+  main from its merge until PR 11145: a new search with no escalation marker,
+  and a marker whose site had gone. The review did not raise it, and the
+  orchestrator merged on a compile check, with `scripts/run-gates.sh` not
+  run.
+- **2026-12-26, PR 11129** (SCALAR, M). Its gate refused sound unions of plain
+  solids whose joined faces share a rim and no area, where one of them passes a
+  point of that rim twice: 30 of 11,520 random orders, until PR 11305. Three
+  slow rows were red on main from its merge: two of `sweep`'s notch, for the
+  same reason, and a seat's row in `topo` whose own expectation was wrong. The
+  review asked whether anything sound newly refuses, and found another class
+  that did; its grid had no face that meets a point twice. Nobody ran the slow
+  rows. Four lint gates were red as well, until PR 11269.
+- **2026-12-26, PR 11219** (SCALAR, M). It refused sound bodies that rest on a
+  plate at one point beside a corner on record, with nothing left to record: a
+  disc on its rim, a ball, a leaning ring, until PR 11319. No row went red,
+  because the rows' helper dropped every undecided pair. The first review
+  found one sound body newly refused, a ring on its lowest circle, and none of
+  these. The count that found them had been promised in the PR's body, and was
+  taken after the merge.

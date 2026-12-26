@@ -312,7 +312,7 @@ fn published_in(
     let mut names: BTreeMap<(u32, EntityKey), Vec<String>> = BTreeMap::new();
     let mut entries = Vec::new();
     for (n, e) in table.iter() {
-        let spelled = match remap_name(n, &nodes, &steps, &sections, &reads) {
+        let spelled = match remap_name(n, &nodes, &steps, &sections, &Default::default(), &reads) {
             Ok(c) => spelled_canonical(&format!("{c:?}")),
             Err(err) => format!(
                 "unremappable ({}): {}",
@@ -620,6 +620,7 @@ fn framed_prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     );
     match on {
@@ -1065,12 +1066,17 @@ fn target(doc: ProfileDoc, t: Target) -> (ProfileDoc, (Option<RecipeNodeId>, Rec
                 Node::Extrude {
                     profile: p.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 }
             } else {
                 Node::Revolve {
                     profile: p.into(),
-                    axis_through: [len(0.0), len(0.0)],
-                    axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                    axis: editor_core::Pose2Def::moved(
+                        editor_core::SketchAxis::X,
+                        [len(0.0), len(0.0)],
+                        Formula::turn_over(4).expect("a quarter turn"),
+                    )
+                    .into(),
                     angle: ang(std::f64::consts::TAU),
                 }
             };
@@ -1553,6 +1559,7 @@ impl Part {
                     Node::Extrude {
                         profile: p.into(),
                         distance: len(dz),
+                        slide: editor_core::straight(),
                     },
                 );
                 let half = Formula::turn_over(2).expect("a half turn");

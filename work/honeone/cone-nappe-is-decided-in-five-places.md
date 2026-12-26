@@ -2,11 +2,13 @@
 id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
-status: open
+status: parked
 opened: 2026-09-08
 priority: P1
 cost: H
 design: true
+pr: 10985
+blocked_on: [10985, 10890]
 ---
 
 
@@ -62,12 +64,12 @@ Re-swept for the string shape `"…nappe…"` passed to `decide`/`classify`
 outside tests. The plane × cone split added two and its fix pass took
 one back out (`props_cone_face_nappe`, folded into `props_cone_nappe`
 when the cone face's flux and area got one home,
-`geom_brep::props::cone_face_closed_form`):
+`geom_brep::props::cone_face_contribution`):
 
 - `geom-brep/src/pcurve_cache.rs` — `pcurve_cone_chart_nappe` (three
   sites, per point);
 - `geom-brep/src/props/curved.rs` — `props_cone_nappe` (per edge
-  endpoint, in `cone_face_closed_form`);
+  endpoint, in `cone_face_contribution`);
 - `topo/src/solid_contain.rs` — `bool_cone_trim_nappe`,
   `bool_ray_cone_nappe` (and `bool_cone_trim_side`);
 - `topo/src/chord_join.rs` — `split_cone_chord_nappe` (per point, the
@@ -163,3 +165,14 @@ stands: one home for the sites that escalate and the sites that fold.
 
 The trace door adds one per-point read: `trace_cone_nappe` (`crates/topo/src/boolean/trace.rs`, `on_nappe`), a meeting's station along the axis from the apex, placed against the face's nappe. The face's own nappe it reads through the face-level home, `offset_nappe::face_nappe_reading` (`trace::face_held`), so it adds no face-level spelling.
 
+
+## Re-census (2026-12-25)
+
+Report, with every site: `cone-nappe.md` on `analysis/honeone/re-read-1225`, by reading only. It replaces the tables above.
+
+- A face stores its surface, its sense and its loops, and not its nappe. Seven face-level sites derive the nappe again, from corners, a slant, an edge cover, one loop's walk or mesh points, and nine point-level and eight edge-level sites read a height with their own lever.
+- `offset_nappe::face_nappe_reading` is the nearest to a home. Its five consumers treat an undecided corner in four ways: refuse, read the double cone, call the sheet unread, or skip the corner.
+- **The question that this row carried is narrower than it said.** `split_ring_path_nappe` escalates in band and does not fold. `chart_point_cone_nappe` does fold, and hands out `singular` beside it.
+- Wrong answers that trace to a reader not being told, or not using, the face's nappe: `a-cone-faces-normal-takes-the-raw-sign-of-the-height-where-its-check-reads-the-faces-nappe` (new, not reproduced), and pcert's `a-cone-faces-nappe-is-the-edge-middles-so-an-edge-on-the-other-one-certifies`. Embed's `a-cone-face-whose-whole-height-is-within-the-band-of-its-apex-reads-a-far-point-inside` is close to them.
+
+**A second type for the same fact:** `pcurve_cache.rs` has a private `Nappe { Pos, Neg }`, whose `value` is the sign that `geom_brep::Nappe::turn` gives. It names the side of the apex that a ruling or a rim lies on, where `geom_brep::Nappe { Opening, Mirror }` names it already.

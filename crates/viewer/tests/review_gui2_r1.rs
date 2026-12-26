@@ -72,6 +72,7 @@ fn two_blocks(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: pa.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -81,6 +82,7 @@ fn two_blocks(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: pb.into(),
             distance: len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -498,6 +500,7 @@ fn undo_across_the_birth_of_a_wall_pick_unresolves_and_redo_revives() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.015),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -654,7 +657,10 @@ fn e2e_a_gallery_ring_is_picked_edited_killed_and_revived() {
 
     // Unity: the graph highlights the owner, the panel answers for it,
     // and both read the ONE value.
-    let owner = session.selection().node().expect("a face has an owner");
+    let owner = session
+        .selection()
+        .node(session.doc())
+        .expect("a face has an owner");
     assert!(
         session.node_rows().iter().any(|row| row.id == owner),
         "the owning feature is a node row"

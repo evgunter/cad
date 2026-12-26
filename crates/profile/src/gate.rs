@@ -14,22 +14,39 @@ use crate::fillet_recourse::{
     FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
-use crate::validate::{ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE};
+use crate::validate::{
+    ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE,
+    ELLIPSE_SCENE_RESOLUTION_RECOURSE,
+};
 
 /// What the fillet construction's gates say they were deciding: the
 /// corner the caller asked to round.
 const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 
-/// The lever of an undecided declared straight continuation.
-const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
+/// The lever of a directed straight leg whose target is undecided.
+pub(crate) const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
 
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
+
+/// The lever of a stretch factor that is not decided positive.
+pub(crate) const STRETCH_SIGN_LEVER: &str = "give the ellipse's size along the stretch \
+     direction over its size across it, a positive number (below 1 squeezes)";
+
+/// The lever of an ellipse that its stretch leaves too thin to tell from
+/// its own axis.
+pub(crate) const STRETCH_FACTOR_LEVER: &str = "give a factor nearer 1, the size of the ellipse \
+     along the stretch direction over its size across it";
 
 /// The lever of an undecided declared seam arrival: the declaration
 /// rides the target, so the geometry is what moves.
 const SEAM_ARRIVAL_LEVER: &str =
     geom_core::move_lever!("so the two directions agree (the declaration is the target)");
+
+/// The way out of a leg whose own departure is not the direction bound
+/// before it.
+pub(crate) const DEPARTURE_RECOURSE: &str =
+    "change the leg so that it leaves along that direction, or leave the direction out";
 
 /// Declares [`Gate`] from one table, so each gate's ending and subject
 /// are written once, beside it.
@@ -103,7 +120,7 @@ gates! {
     /// A segment end's distance from a circle's centre less its radius, charged.
     CircleEndClear => Sized(COINCIDENCE_RECOURSE), "whether a segment's end lies definitely off a circle";
     /// How far a computed extreme of an arc's circle lies off its span, charged.
-    CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether an arc's point nearest or farthest from another circle's centre lies off it";
+    CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether the point of an arc's circle nearest or farthest from another carrier lies off the arc";
     /// How far a circle centre's computed foot lies off a segment's span, charged.
     CircleFootPastSegment => Sized(COINCIDENCE_RECOURSE), "whether a circle's centre's foot on a line lies off the line's segment";
     /// Which side of an arc's carrier circle a point lies on, as its distance from the centre less the radius.
@@ -112,6 +129,24 @@ gates! {
     CollinearOverlap => Sized(COINCIDENCE_RECOURSE), "whether two segments on one line overlap";
     /// A contact point told apart from a loop vertex by their separation.
     ContactAtSharedVertex => Sized(COINCIDENCE_RECOURSE), "whether a contact point is a loop vertex";
+    /// The magnitude an ellipse arc's consistency difference was read at, against the one where its f64 rounding reaches the band.
+    EllipseCarrierResolution => Lever(ELLIPSE_SCENE_RESOLUTION_RECOURSE), "whether the scene can read an ellipse arc's difference from its vertices at its magnitude";
+    /// How far a table ellipse arc's vertices lie off its carrier ellipse, the farther of the two.
+    EllipseEndsOnCarrier => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
+    /// That distance, nothing read from below and something from above.
+    EllipseEndsStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
+    /// How far a table ellipse arc's vertex, carried through its sweep, lands from the other.
+    EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries one vertex onto the other";
+    /// A table ellipse arc's two semi-axes told apart by their difference.
+    EllipseSemiAxesApart => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse arc's two semi-axes differ";
+    /// A table ellipse arc's stored semi-axis, against zero.
+    EllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether a table ellipse arc's semi-axis is positive";
+    /// A table ellipse arc's sweep at its lesser semi-axis, against zero.
+    EllipseSweepLength => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc sweeps any length";
+    /// A table ellipse arc's gap to a full turn, at its least speed or its greatest.
+    EllipseSweepRange => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep stops short of a full turn, or makes one";
+    /// That gap, zero at the least speed and not at the greatest.
+    EllipseSweepStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep stops short of a full turn, or makes one";
     /// A fillet leg's extent, metered against zero.
     FilletCornerArm => Sized(FILLET_LEG_EXTENT_RECOURSE), FILLET_CORNER_SUBJECT;
     /// The turn between a fillet corner's two legs, levered by the shorter leg's extent.
@@ -146,8 +181,8 @@ gates! {
     PathArcBranch => Lever(ARC_READ_BACK_UNDECIDED_RECOURSE), "whether an arc the path built turns the way it was authored to";
     /// The lesser of the authored data's headroom below the magnitude whose rounding reaches the band and the miss's clearance of the read's own rounding: a read-back miss's defect gate.
     PathArcBranchResolution => Lever(ARC_SCENE_RESOLUTION_RECOURSE), "whether an arc's wrong branch is a defect the scene resolves";
-    /// An authored bulge told apart from zero.
-    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "whether an authored bulge is zero";
+    /// An authored bulge told apart from zero, and the way it turns.
+    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "which way an authored bulge turns, or whether it is zero";
     /// An authored centre's two radii told apart.
     PathArcCenterEquidistant => Sized(COINCIDENCE_RECOURSE), "whether an authored centre is as far from one end of its arc as from the other";
     /// An authored radius metered against zero.
@@ -178,8 +213,8 @@ gates! {
     PathCircleRadius => Sized(COINCIDENCE_RECOURSE), "whether a circle's radius is zero";
     /// A declared target's lateral miss from the tip's direction.
     PathCollinearTarget => Sized(COINCIDENCE_RECOURSE), "whether a declared target lies on the tip's line";
-    /// A declared continuation target's lateral miss from its run's line.
-    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a declared straight continuation's target lies on its run's line";
+    /// A directed straight leg's target's lateral miss from its run's line.
+    PathContinuationTargetOffset => Sized(CONTINUATION_TARGET_LEVER), "whether a straight leg's target lies on its run's line";
     /// Where the corner sits along a STRAIGHT side's carrier — forward of the incoming anchor, or back from the arrival's.
     PathCornerAdvance => Sized(COINCIDENCE_RECOURSE), "whether the corner lies ahead of its anchor on a straight side";
     /// The same window on a CIRCULAR carrier: the swept extent from the anchor forward to the corner, levered to metres.
@@ -188,10 +223,14 @@ gates! {
     PathCornerReachArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies short of an arc arrival's anchor";
     /// The turn BETWEEN the two carriers at the corner, levered by the anchor separation.
     PathCornerTurn => Sized(FILLET_ANCHOR_TURN_RECOURSE), "whether the two carriers turn at the corner";
+    /// The sine of the angle from the direction bound at a tip to the start tangent of a leg whose own data fix it, levered by that leg's arm. Decided at the path door alone.
+    PathDepartureTurn => Lever(DEPARTURE_RECOURSE), "whether a leg leaves along the direction bound before it";
     /// A director's length metered against zero.
     PathDirectorNorm => Sized(COINCIDENCE_RECOURSE), geom_core::DIRECTION_LENGTH_SUBJECT;
     /// The same turn read off a fillet's STORED joints by the door's stored-form re-read (`seg::joint_tangency` under this name): its levers are the stored form's, not `.tangent()`.
     PathFilletJointTurn => Lever(FILLET_STORED_FORM_INBAND_RECOURSE), "whether a fillet's stored joint turns";
+    /// A whole ellipse's authored semi-axis metered against zero.
+    PathEllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether an ellipse's semi-axis is zero or negative";
     /// An authored fillet radius metered against zero.
     PathFilletRadius => Sized(COINCIDENCE_RECOURSE), "whether an authored fillet radius is zero";
     /// The cosine of a junction's turn, levered by the arriving arm; one question at both doors (`seg::junction_reverses`), asked of a junction already tangent, so neither outcome is something `.tangent()` would change, and a raw-authored loop has no path verbs.
@@ -202,6 +241,8 @@ gates! {
     PathLegLength => Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
     /// A stored line's miss of its own segment's end, `‖a + length·director − b‖`, read back outside the log by the door that built it (`seg::read_back_line`).
     PathLineReach => Sized(COINCIDENCE_RECOURSE), "whether a stored line's stride reaches its segment's end";
+    /// How far short of a full turn a fillet's trimmed run is on an arc side with a point of its own, in metres of arc.
+    PathFilletRunFull => Sized(COINCIDENCE_RECOURSE), "whether an arc side's trimmed run is short of a full turn";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
     /// The lever arm the seam arrival's own turn and side gates are metered through.
@@ -211,16 +252,30 @@ gates! {
     PathSeamArrivalSide => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival carries straight on or doubles back into a cusp";
     /// The sine of the seam arrival's turn, levered by its arm.
     PathSeamArrivalTurn => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival turns";
+    /// How far an ellipse leg's authored end lies off the ellipse through its tip.
+    PathStretchEnd => Sized(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
+    /// That distance, nothing read from below and something from above.
+    PathStretchEndStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
+    /// A stretch factor's sign, a ratio read exactly.
+    PathStretchFactor => Lever(STRETCH_SIGN_LEVER), "whether a stretch factor is positive";
+    /// An authored ellipse's two semi-axes told apart by their difference.
+    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse's two semi-axes differ";
+    /// Each semi-axis an ellipse leg's stretch gives it, against zero.
+    PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis is positive";
+    /// Whether a point lies inside a loop: the question the containment rays are tried in turn for ([`geom_core::k_stats::read_in_turn_with`]), a yes `Positive`; it has no margin of its own, and an escalation under it carries the first undecided ray's.
+    PointInLoop => Lever(COINCIDENCE_RECOURSE), "whether a point lies inside a loop";
     /// How far along a containment ray a crossing falls.
     RayAdvance => Sized(COINCIDENCE_RECOURSE), "whether a crossing lies ahead on a containment ray";
     /// Which side of a containment ray a point falls on.
     RaySide => Sized(COINCIDENCE_RECOURSE), "which side of a containment ray a point lies on";
     /// The sign of the component a minted direction's axis points along, read at the least band and outside the log (audit row F43) where the other component's expression is proved zero: a sign signs the axis, Zero leaves the quotient, and an escalation is the refusal of the verb or validation that minted it.
     SegmentDirectionAxis => Lever(COINCIDENCE_RECOURSE), "which way a direction along an axis points";
-    /// The sign of a bulge, which signs its lowering's radials, read exactly and outside the log (audit row F43).
-    SegmentDirectionSign => Lever(COINCIDENCE_RECOURSE), "whether the quantity that signs a direction is positive or negative";
     /// How far apart two straight segments' projections lie along the first one's line.
     SegmentGap => Sized(COINCIDENCE_RECOURSE), "whether two straight segments lie apart along one of them";
+    /// The question a pair of segments is asked: Negative clear of each other but at a corner they share, Positive meeting at a point, Zero along a length. An answer over a box rests only on readings that are shown over the whole box. One that is not shown, and that no answer rests on, is not kept.
+    SegmentsMeet => Lever(COINCIDENCE_RECOURSE), "whether two segments meet anywhere but at a corner they share";
+    /// How two segments that meet at a point meet there: Positive crossing, Zero tangent, Negative at an end of one.
+    SegmentsMeetHow => Lever(COINCIDENCE_RECOURSE), "whether two segments cross, touch along a tangent, or meet at an end";
     /// A segment's bow: its quarter-angle tangent, levered by its length.
     SegmentStraightness => Lever(COINCIDENCE_RECOURSE), "whether a segment is straight or an arc";
     /// A segment's length.
@@ -240,8 +295,8 @@ impl Gate {
 /// of this crate reads it; each derives its subject from the [`Gate`]
 /// its escalation carries.
 #[must_use]
-pub fn decision_subject(predicate: &str) -> Option<&'static str> {
-    Gate::of_key(predicate).map(Gate::subject)
+pub fn decision_subject(predicate: geom_core::Predicate) -> Option<&'static str> {
+    Gate::of(predicate).map(Gate::subject)
 }
 
 /// An escalation, with the gate that raised it.

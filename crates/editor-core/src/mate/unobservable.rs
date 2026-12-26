@@ -138,7 +138,7 @@ fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, 
 }
 
 /// Whether a spin value on `mate` turns `placement`'s placed copy onto
-/// itself: the line an axis mate's spin turns about is its target axis;
+/// itself: the line an axis or a pivot mate's spin turns about is its target's;
 /// a plane's or a direction's, the line through the copy's origin along
 /// the mated direction.
 fn spin_moves_nothing(
@@ -158,6 +158,7 @@ fn spin_moves_nothing(
     });
     let (point, dir) = match to {
         Ok(PoseValue::Axis(line)) => (line.foot(), line.dir()),
+        Ok(PoseValue::Pivot { point, dir }) => (point, dir),
         Ok(PoseValue::Plane { normal: dir, .. } | PoseValue::Direction { dir }) => {
             (copy_origin, dir)
         }
@@ -217,7 +218,7 @@ fn round_about(
         ) else {
             return false;
         };
-        let axis = UnitVec3::new(at.axis, topo::PoseQueryRead::UnitNorm.key(), band);
+        let axis = UnitVec3::new(at.axis, topo::PoseQueryRead::UnitNorm, band);
         let along = |a: UnitVec3<f64>| directions_parallel(a, dir, band, arm).unwrap_or(false);
         let on = |p: Point3<f64>| spun_in_place(p, point, dir, band).unwrap_or(false);
         match kind {

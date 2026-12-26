@@ -106,7 +106,15 @@ fn a_declared_planar_pair_with_no_structural_chart_certifies_on_the_world_carrie
         other => panic!("the structural rung must still refuse: {other:?}"),
     }
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::PositiveArea,
     );
 }
@@ -123,25 +131,25 @@ fn the_verdict_does_not_depend_on_which_frame_is_representative() {
             "coincident",
             slab(1.0),
             plate(1.0, 0.0),
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
         ),
         (
             "a peg-extent tilt the pair absorbs",
             slab(1.0),
             plate(1.0, eps / 2.0),
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
         ),
         (
             "a table-extent tilt the pair does not",
             slab(100.0),
             plate(100.0, eps / 2.0),
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
         ),
         (
             "an in-band premise, whose witness rung declines",
             slab(1.0),
             plate(1.0, 0.0),
-            topo::CarrierPremise::InBand,
+            topo::CarrierPremise::InBand(topo::Facing::Opposite),
         ),
     ];
     for (what, a, b, verdict) in cases {
@@ -173,7 +181,15 @@ fn one_tilt_two_extents_two_answers() {
     let (a, b) = (slab(1.0), plate(1.0, slope));
     let (fa, fb) = pair(&a, &b);
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::PositiveArea,
         "at a peg's extent the tilt is below the band and the carrier is a chart",
     );
@@ -182,7 +198,14 @@ fn one_tilt_two_extents_two_answers() {
     // the contact is definitely off the representative carrier.
     let (a, b) = (slab(100.0), plate(100.0, slope));
     let (fa, fb) = pair(&a, &b);
-    match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()) {
+    match glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
+        band(),
+    ) {
         Err(ChartRegionError::CarrierTilt) => {}
         other => panic!("at the table's own extent the same tilt must refuse typed, got {other:?}"),
     }
@@ -204,11 +227,18 @@ fn an_in_band_carrier_disagreement_escalates_naming_the_row() {
     // Extent 1 m, so the far end's separation IS the slope: 3ε.
     let (a, b) = (slab(1.0), plate(1.0, 3.0 * eps));
     let (fa, fb) = pair(&a, &b);
-    match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()) {
+    match glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
+        band(),
+    ) {
         Err(ChartRegionError::Escalated(diag)) => {
             assert_eq!(
                 diag.predicate,
-                Some(topo::ChartRegionRead::CarrierTilt.key()),
+                Some(topo::ChartRegionRead::CarrierTilt.erased()),
                 "the escalation names the row that could not decide: {diag:?}"
             );
         }
@@ -225,7 +255,14 @@ fn the_tilt_refusal_is_never_an_empty() {
     let slope = Tol::witness().eps() / 2.0;
     let (a, b) = (slab(100.0), plate(100.0, slope));
     let (fa, fb) = pair(&a, &b);
-    let v = glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band());
+    let v = glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
+        band(),
+    );
     assert!(
         !matches!(v, Ok(ChartOverlap::Empty)),
         "a carrier the door cannot read is not evidence of disjointness: {v:?}"
@@ -249,11 +286,26 @@ fn a_bridged_door_one_declines_the_interior_witness_rung() {
     let (a, b) = (slab(1.0), plate(1.0, 0.0));
     let (fa, fb) = pair(&a, &b);
     assert_eq!(
-        glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()).unwrap(),
+        glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band()
+        )
+        .unwrap(),
         ChartOverlap::PositiveArea,
         "on the geometry's own evidence the rung proves the disc",
     );
-    match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::InBand, band()) {
+    match glued_pair_overlap(
+        &a,
+        fa,
+        &b,
+        fb,
+        topo::CarrierPremise::InBand(topo::Facing::Opposite),
+        band(),
+    ) {
         Err(ChartRegionError::TouchingBoundary) => {}
         other => panic!("a bridged pair must keep the region walk's refusal, got {other:?}"),
     }
@@ -337,7 +389,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
         fa,
         &b_body,
         fb,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     ) {
         Err(ChartRegionError::MissingCache { .. }) => {}
@@ -367,7 +419,7 @@ fn a_declared_curved_cross_instance_pair_is_still_refused() {
         fa,
         &b_body,
         fb,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     ) {
         Err(ChartRegionError::ChartDivergence { .. }) => {}
@@ -433,7 +485,10 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
     match r {
         Ok(o) => format!("Ok({o:?})"),
         Err(ChartRegionError::Escalated(diag)) => {
-            format!("Escalated({})", diag.predicate.unwrap_or("unnamed"))
+            format!(
+                "Escalated({})",
+                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            )
         }
         // By VARIANT only: a refusal that names a face names A's in one
         // order and B's in the other, which is the two descriptions
@@ -446,11 +501,14 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::TrimOffFace { .. } => "TrimOffFace",
                 ChartRegionError::MissingCache { .. } => "MissingCache",
                 ChartRegionError::ArmUnbounded { .. } => "ArmUnbounded",
-                ChartRegionError::SeamBranch => "SeamBranch",
+                ChartRegionError::SeamBranch { .. } => "SeamBranch",
+                ChartRegionError::LoopWinds { .. } => "LoopWinds",
+                ChartRegionError::RestOfSurface { .. } => "RestOfSurface",
                 ChartRegionError::PeriodFold => "PeriodFold",
                 ChartRegionError::CarrierTilt => "CarrierTilt",
                 ChartRegionError::TouchingBoundary => "TouchingBoundary",
                 ChartRegionError::DegenerateLoop { .. } => "DegenerateLoop",
+                ChartRegionError::SenseInverted { .. } => "SenseInverted",
                 ChartRegionError::ShortLoop { .. } => "ShortLoop",
                 ChartRegionError::NoOutline(_) => "NoOutline",
                 ChartRegionError::RayExhausted => "RayExhausted",
@@ -475,7 +533,7 @@ fn both_orders(a: &Body<f64>, b: &Body<f64>) -> (String, String) {
             fa,
             b,
             fb,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         )),
         verdict_class(glued_pair_overlap(
@@ -483,7 +541,7 @@ fn both_orders(a: &Body<f64>, b: &Body<f64>) -> (String, String) {
             fb,
             a,
             fa,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         )),
     )
@@ -590,10 +648,22 @@ fn near_parallel_pairs_never_contradict_and_agree_on_their_margins() {
             for &(tx, ty) in &[(0.0, 0.0), (0.3, 0.2), (0.5, 0.5), (0.95, 0.0)] {
                 let b = turned_plate(w, d, deg, tx, ty);
                 let (fa, fb) = pair(&base, &b);
-                let ab =
-                    glued_pair_overlap(&base, fa, &b, fb, topo::CarrierPremise::Decided, band());
-                let ba =
-                    glued_pair_overlap(&b, fb, &base, fa, topo::CarrierPremise::Decided, band());
+                let ab = glued_pair_overlap(
+                    &base,
+                    fa,
+                    &b,
+                    fb,
+                    topo::CarrierPremise::Decided(topo::Facing::Opposite),
+                    band(),
+                );
+                let ba = glued_pair_overlap(
+                    &b,
+                    fb,
+                    &base,
+                    fa,
+                    topo::CarrierPremise::Decided(topo::Facing::Opposite),
+                    band(),
+                );
                 match (&ab, &ba) {
                     (Ok(x), Ok(y)) if x != y => contradictions += 1,
                     (Ok(_), Err(_)) | (Err(_), Ok(_)) => split += 1,
@@ -742,8 +812,22 @@ fn the_band_edge_is_where_the_lemma_stops_and_the_margins_still_agree() {
         // certified interior point would answer an in-band walk
         // `PositiveArea` in both orders, which is no measurement of
         // where the walk's frames part.
-        let ab = glued_pair_overlap(&base, fa, &b, fb, topo::CarrierPremise::InBand, band());
-        let ba = glued_pair_overlap(&b, fb, &base, fa, topo::CarrierPremise::InBand, band());
+        let ab = glued_pair_overlap(
+            &base,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::InBand(topo::Facing::Opposite),
+            band(),
+        );
+        let ba = glued_pair_overlap(
+            &b,
+            fb,
+            &base,
+            fa,
+            topo::CarrierPremise::InBand(topo::Facing::Opposite),
+            band(),
+        );
 
         // (1) never two different certified answers.
         if let (Ok(x), Ok(y)) = (&ab, &ba) {

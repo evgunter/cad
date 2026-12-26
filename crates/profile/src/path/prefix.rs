@@ -1,27 +1,28 @@
 //! **What a loop that does not close still draws**: the longest prefix
 //! of its steps the author's own steps fix, and nothing they do not,
-//! with what stops it where it stops short ([`drawable_prefix`]); and
+//! with what stops it where it stops short ([`drawable_prefix`]); the
+//! one judgement of a chain as wrong or only unfinished ([`Short`]); and
 //! the place a loop refused before any leg starts at ([`loop_anchor`]).
 //!
-//! One home for both readers: the viewer's edit preview, and the
-//! evaluation's record of what a failed profile wrote
-//! (`editor_core::eval::WrittenLoops`), so the two draw the same
-//! prefix of the same steps.
+//! One home for every reader: the viewer's edit preview, and the
+//! evaluation of a profile and of a path with its record of what a
+//! failed profile wrote (`editor_core::eval::WrittenLoops`), so they say
+//! the same of the same steps and draw the same prefix of them.
 
-use geom_core::{Arc2, Point2, Tol};
+use geom_core::{Arc2, Ellipse2, Point2, Tol};
 
 use super::PathErrorKind;
 use super::open::PlanarChain;
 use super::program::{
-    ConstructedLoop, ReplayError, ReplayErrorKind, Step, Target, replay_open_recording,
-    replay_recording,
+    ConstructedLoop, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
+    replay_open_recording, replay_recording, replay_recording_emitting,
 };
 use crate::ConstructedSegment;
 use crate::structure::ReplayStructure;
 
 /// **Where a loop that drew no leg is**: the position its entry binds
 /// ([`loop_start`]), or the centre of a whole-loop step (a circle, a
-/// split circle, a rectangle). `None` where its first step binds no
+/// split circle, an ellipse, a rectangle). `None` where its first step binds no
 /// place.
 #[must_use]
 pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
@@ -29,6 +30,7 @@ pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
         [
             Step::Circle { centre, .. }
             | Step::CircleSplit { centre, .. }
+            | Step::Ellipse { centre, .. }
             | Step::Rectangle { centre, .. },
             ..,
         ] => Some(*centre),
@@ -67,10 +69,10 @@ impl Drawn {
         }
     }
 
-    /// Per vertex, the arc that leaves it: `None` where a line does, and
-    /// at an open path's tip, which nothing leaves.
+    /// Per vertex, the arc or ellipse arc that leaves it: `None` where a
+    /// line does, and at an open path's tip, which nothing leaves.
     #[must_use]
-    pub fn arcs(&self) -> Vec<Option<Arc2<f64>>> {
+    pub fn arcs(&self) -> Vec<Option<Curved>> {
         match self {
             Self::Loop(lp) => leaving_arcs(lp),
             Self::Path(path) => (path.legs().map(|leg| arc_of(&leg.segment)))
@@ -80,17 +82,68 @@ impl Drawn {
     }
 }
 
-/// The arc a segment is, `None` for a line.
-fn arc_of(segment: &ConstructedSegment<f64>) -> Option<Arc2<f64>> {
-    match *segment {
-        ConstructedSegment::Line { .. } => None,
-        ConstructedSegment::Arc { arc, .. } => Some(arc),
+/// **A segment that is no line**, as what draws it reads it.
+#[derive(Clone, Copy, Debug)]
+pub enum Curved {
+    /// A circular arc.
+    Arc(Arc2<f64>),
+    /// An ellipse arc.
+    Ellipse(Ellipse2<f64>),
+}
+
+impl Curved {
+    /// The carrier's centre.
+    #[must_use]
+    pub fn centre(self) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.centre,
+            Self::Ellipse(ellipse) => ellipse.centre,
+        }
+    }
+
+    /// The farthest the carrier reaches from its centre: the radius, or
+    /// the greater semi-axis.
+    #[must_use]
+    pub fn reach(self) -> f64 {
+        match self {
+            Self::Arc(arc) => arc.radius,
+            Self::Ellipse(ellipse) => ellipse.semi_max(),
+        }
+    }
+
+    /// The signed sweep about the centre, radians: an ellipse arc's in
+    /// its eccentric anomaly.
+    #[must_use]
+    pub fn sweep(self) -> f64 {
+        match self {
+            Self::Arc(arc) => arc.sweep,
+            Self::Ellipse(ellipse) => ellipse.sweep,
+        }
+    }
+
+    /// The point at fraction `s` of it from its start `from`.
+    #[must_use]
+    pub fn point_from(self, from: Point2<f64>, s: f64) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.point_from(from, s),
+            Self::Ellipse(ellipse) => ellipse.point_from(from, s),
+        }
     }
 }
 
-/// Per vertex of `lp`, the arc that leaves it, `None` where a line does.
+/// The curve a segment is, `None` for a line.
+fn arc_of(segment: &ConstructedSegment<f64>) -> Option<Curved> {
+    match *segment {
+        ConstructedSegment::Line { .. } => None,
+        ConstructedSegment::Arc { arc, .. } => Some(Curved::Arc(arc)),
+        ConstructedSegment::Ellipse { ellipse } => Some(Curved::Ellipse(ellipse)),
+    }
+}
+
+/// Per vertex of `lp`, the arc or ellipse arc that leaves it, `None`
+/// where a line does.
 #[must_use]
-pub fn leaving_arcs(lp: &ConstructedLoop<f64>) -> Vec<Option<Arc2<f64>>> {
+pub fn leaving_arcs(lp: &ConstructedLoop<f64>) -> Vec<Option<Curved>> {
     lp.segments().iter().map(arc_of).collect()
 }
 
@@ -204,6 +257,77 @@ pub fn drawable_prefix(steps: &[Step<f64>], stop: usize, tol: Tol) -> Drawable {
     Drawable { prefix, stopped }
 }
 
+/// **A chain that is not the loop, or the path, it was read as**: what
+/// is said of it, and how far it draws.
+#[derive(Clone, Debug)]
+pub struct Short {
+    /// Why. Where the geometry of the steps already stops the drawing
+    /// ([`Drawable::stopped`]), that, since it stands whatever is
+    /// written next; else the replay's own refusal.
+    pub refused: ReplayError<f64>,
+    /// What it draws, `None` where nothing does.
+    pub prefix: Option<Prefix>,
+}
+
+impl Short {
+    /// `steps`, whose replay refused with `refused`. How far they draw
+    /// is read aside: it decides nothing for the replay's caller.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: how far a refused chain draws is read aside; the replay's own decisions are its caller's"
+    )]
+    #[must_use]
+    pub fn of(refused: ReplayError<f64>, steps: &[Step<f64>], tol: Tol) -> Self {
+        let drawable =
+            geom_core::k_stats::sealed(|| drawable_prefix(steps, refused.raised_at(), tol))
+                .dropped_under("F83");
+        // Each prefix is drawn as whichever it is, and what stops it is
+        // said of what the chain was read as.
+        let read = refused.vocabulary();
+        Self {
+            refused: (drawable.stopped).map_or(refused, |stopped| stopped.read_as(read, steps)),
+            prefix: drawable.prefix,
+        }
+    }
+
+    /// **Whether the chain is only unfinished**: every step follows the
+    /// one before it and can be drawn, or waits for the next one to be.
+    /// One that is not is wrong. Whether its sides cross is not asked
+    /// here: validation asks it of the closed loop.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        self.refused.is_unfinished()
+    }
+}
+
+/// A loop as [`read_loop`] reads it: the loop, its structure record, and
+/// where each of its pieces starts and how it runs.
+pub type LoopRead = (ConstructedLoop<f64>, ReplayStructure, PrefixEmission<f64>);
+
+/// [`replay_recording_emitting`], a chain that is no loop judged
+/// ([`Short`]).
+///
+/// # Errors
+///
+/// [`Short`], as [`replay_recording_emitting`] refuses.
+pub fn read_loop(steps: &[Step<f64>], tol: Tol) -> Result<LoopRead, Box<Short>> {
+    replay_recording_emitting(steps, tol)
+        .map_err(|refused| Box::new(Short::of(refused, steps, tol)))
+}
+
+/// [`replay_open_recording`], a chain that is no path judged
+/// ([`Short`]).
+///
+/// # Errors
+///
+/// [`Short`], as [`replay_open_recording`] refuses.
+pub fn read_path(
+    steps: &[Step<f64>],
+    tol: Tol,
+) -> Result<(PlanarChain<f64>, ReplayStructure), Box<Short>> {
+    replay_open_recording(steps, tol).map_err(|refused| Box::new(Short::of(refused, steps, tol)))
+}
+
 /// Which geometric refusal `refused` is, `None` for a step order the
 /// lattice refuses or an end it does not allow.
 fn geometry(refused: &ReplayError<f64>) -> Option<PathErrorKind> {
@@ -220,7 +344,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
     let target = match &mut last {
-        Step::LineTo(target) | Step::ContinueTo(target) | Step::TangentArcTo(target) => target,
+        Step::LineTo(target) | Step::EllipseTo { target, .. } => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,
@@ -243,6 +367,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => return None,
     };
     let Target::Point(at) = *target else {

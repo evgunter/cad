@@ -1144,19 +1144,19 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
             off,
             Err(SplineFaceRefusal::Unsettled(Unsettled::Meter {
                 row
-            })) if row == SplineFaceRead::RootOn.key()),
+            })) if row == SplineFaceRead::RootOn.erased()),
         "a candidate whose point reads definitely off the chart refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled_at(&flat_family(3.0 * band().zero()), 1.0);
     assert!(
-        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.key())),
+        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.erased())),
         "a family spread 3·zero about the meeting refuses at the door, named: {spread:?}"
     );
     let wide = settled_at(&flat_family(100.0 * band().escalate()), 1.0);
     assert!(
-        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.key())),
+        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.erased())),
         "a family whose meeting spreads past the band refuses at the door, named: {wide:?}"
     );
 }
@@ -1194,7 +1194,8 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
         Some({
             let (t, point) = admitted.unwrap();
             let reach = t.into_parts().1.along();
-            assert!(reach <= 4e-15, "the box's length: {reach}");
+            let metres = geom_core::test_support::metres_of(reach);
+            assert!(metres <= 4e-15, "the box's length: {metres}");
             decide_reaching(
                 SplineFaceRead::RootAtEnd,
                 Margin::of((point - end).norm()),

@@ -51,8 +51,7 @@ fn every_pcurve_mint_error_arm_names_a_recourse() {
     let cause = Indeterminate {
         margin: MarginDiag::value(5e-9),
         band: Band::new(1e-9, 1e-8).unwrap(),
-        // UNDECIDED-NAME: the cause every PcurveMintError arm's recourse is read for
-        predicate: Some("pcurve_recourse_probe"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     };
     let band_error = BandError::Empty {
@@ -100,6 +99,7 @@ fn every_pcurve_mint_error_arm_names_a_recourse() {
         PcurveMintError::Escalated {
             half_edge: HalfEdgeKey::default(),
             cause,
+            asks: super::UndecidedPcurve::Side,
         },
         PcurveMintError::Band(band_error),
         PcurveMintError::PendingChart {
@@ -151,7 +151,7 @@ fn a_fitted_hull_escalation_renders_its_own_recourse_through_the_mint() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::SectionLimbRead::HullSupChart.key()),
+                predicate: Some(geom_brep::SectionLimbRead::HullSupChart.erased()),
                 terminal_sliver: false,
             },
         },
@@ -164,4 +164,40 @@ fn a_fitted_hull_escalation_renders_its_own_recourse_through_the_mint() {
              margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8). Recourse: loosen the tolerance, as a last resort; this refusal may indicate a \
              kernel bug worth reporting"
     );
+}
+
+/// **An undecided pcurve offers what its decision passes on.** A smaller
+/// tolerance tells a point from the pole it stands beside; it closes no gap,
+/// and moves no edge's end onto its vertex.
+#[test]
+fn an_undecided_pcurve_offers_the_tolerance_only_where_it_decides() {
+    use super::UndecidedPcurve as Asks;
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let cause = geom_core::k_stats::decide(
+        super::PcurveJointRead::Continuity,
+        geom_core::Margin::of(5e-9),
+        band,
+    )
+    .unwrap_err()
+    .erased();
+    for asks in [Asks::Gap, Asks::Side, Asks::Interval] {
+        let said = PcurveMintError::Escalated {
+            half_edge: HalfEdgeKey::default(),
+            cause,
+            asks,
+        }
+        .to_string();
+        let (tighter, vertices) = match asks {
+            Asks::Gap => (false, false),
+            Asks::Side => (true, false),
+            Asks::Interval => (false, true),
+        };
+        assert_eq!(said.contains("tighten the tolerance"), tighter, "{said}");
+        assert_eq!(
+            said.contains("move the edge's vertices"),
+            vertices,
+            "{said}"
+        );
+        assert!(said.contains("Recourse: move the "), "{said}");
+    }
 }

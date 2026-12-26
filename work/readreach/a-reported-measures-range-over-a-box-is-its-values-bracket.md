@@ -59,6 +59,15 @@ number (how far a reported range is from its members' spread).
     These are decisions, and that PR moved them by the same policy: the
     walk's own settlement stands at an enclosing scalar.
   The reported ranges are still the value's bracket. (boxfinish/plate-past-the-junction lane)
+- 2026-12-24 — **`outward_volume`'s range can be no range** (BOXFINISH,
+  `boxfinish/a-boxed-plates-volume-gives-its-bracket`). Over a plate with a
+  hole, `r ∈ [0.09, 0.41]`, `d ∈ [0.34, 0.66]`, the walk's own sum is
+  invalid, `(-∞, ∞)`: a cylinder wall's flux divides by its anchor's
+  distance from the axis, whose interval holds zero. The door reads
+  `[0.952, 2.821]` of the same sum. That plate's role is read, so nothing is
+  printed; a body whose sign stays unread would print the infinite ends. Read
+  off the code, with no document in hand. The door gives a bracket there
+  (`CertifiedEnclosure::door_bracket`), so the cure is to ask it.
 
 ## Closed (2026-12-23): the report is the door's (`readreach/one-view-of-ends`)
 

@@ -121,7 +121,7 @@
 //! cross-check the mesh against the exact measure, export. That
 //! ladder is what the guide teaches.
 //!
-//! # A sixteen-line example
+//! # A seventeen-line example
 //!
 //! ```
 //! use geom_core::Tol;
@@ -135,9 +135,10 @@
 //!     .line_to(p2(0.0, 1.0), tol)?
 //!     .line_to(Start, tol)?;
 //! let profile = validated(SketchPlane::<f64>::xy(), vec![square.into()], tol)?;
-//! let body = extrude(&profile, Extrusion::Distance { depth: real(1.0), side: ExtrudeSide::Along }, tol)?.body;
+//! let body = extrude(&profile, Extrusion::straight(real(1.0), ExtrudeSide::Along), tol)?.body;
 //! // The door finishes its result: `body` is tier-3 valid, at rest.
-//! let unit = Settle::Contains { lo: 1.0 - 1e-6, hi: 1.0 + 1e-6, name: "example_unit_cube" };
+//! decisions! { enum Asked { UnitCube } }
+//! let unit = Settle::Contains { lo: 1.0 - 1e-6, hi: 1.0 + 1e-6, name: Asked::UnitCube.erased() };
 //! let asked = unit.within(Budget::readings(64.0));
 //! assert_eq!(mass_properties(&body, tol, asked)?.stop, Stop::Settled(SettleVerdict::Holds(true)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())

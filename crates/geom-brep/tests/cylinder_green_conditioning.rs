@@ -195,9 +195,10 @@ fn framed(
 
 /// **A tilted axis off the world origin keeps the conditioning.** The
 /// axis `(1, 2, 2)/3` through `(3, −2, 5)`; a 4 mm face 40 m along it.
-/// The rim levels are recovered from the carriers' centres
-/// (`(c − o)·â`), which costs the rounding of that dot product — the
-/// row's 1e-12 holds it; the props form adds no cancellation of its own.
+/// The rim levels are recovered from the carriers' centres against the
+/// face's anchor (`(c − a)·â`), 4 mm apart, so the axis origin 40 m
+/// away levers no rounding into the height: the area is the one its
+/// rims' stored centres bound, to `1e-14` of itself.
 #[test]
 fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
     let s = 1.0 / 3.0;
@@ -208,17 +209,16 @@ fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
         [2.0 * s, s, -2.0 * s],
     );
     let (u, v) = ((0.2, 1.1), (40.0, 40.004));
-    let fc = curved_face(
-        &surface,
-        &build(u, v, true, 0),
-        geom_brep::FaceSense::ALONG,
-        band(),
-    )
-    .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
-    let area = 0.7 * (u.1 - u.0) * (v.1 - v.0);
+    let edges = build(u, v, true, 0);
+    let fc = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band())
+        .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
+    // `(hi − lo)·â` over the two rims' stored centres, `o + â·v` as `f64`
+    // rounds it, in exact rationals (Python's `fractions`) and rounded once.
+    let height = 0.003999999999998967;
+    let area = 0.7 * (u.1 - u.0) * height;
     assert!(
-        ((fc.area - area) / area).abs() <= 1e-12,
-        "area {} against the product form {area}",
+        ((fc.area - area) / area).abs() <= 1e-14,
+        "area {} against its rims' {area}",
         fc.area
     );
 }
@@ -301,6 +301,14 @@ fn a_band_reads_its_holes_by_winding_in_any_loop_order() {
             ((fc.area - area) / area).abs() <= 1e-12,
             "the hole at {h}: area {} against {area}",
             fc.area
+        );
+        // Its axis runs through the origin, so every point of its wall
+        // stands `x·n = 1` off it: its flux is its area. The rims' whole
+        // turns and the hole's span carry no chord residue into it.
+        assert!(
+            ((fc.flux - area) / area).abs() <= 4.0 * f64::EPSILON,
+            "the hole at {h}: flux {} against {area}",
+            fc.flux
         );
         let got = order(&with);
         assert!(

@@ -2,10 +2,11 @@
 id: a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12
 kind: issue
 title: Main red at ε 1e-12: props_cylinder_circle_off_axis (since PR 6505) and props_chart_junction_closed (since PR 6466) read a few e-12 in band, so two far-origin rods and every boolean of the 3° slanted bores refuse VolumeUncomputable
-status: open
+status: closed
 opened: 2026-11-14
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -161,3 +162,35 @@ pinned red at 1e-12 in `parallel_cylinder_join`
   above) and for the chart-junction half. The oblique cure needs the closed
   form handed the stored axis origin (`topo/src/props.rs` `closed_form_of`
   slides it first).
+
+## The oblique axis closes (NEARPOINT, `nearpoint/cylinder-axis`, 2026-12-24)
+
+A cylinder face is read against its axis origin **as stored**. Topo no
+longer slides it, and carries only the face's loops, not the record, to
+the point that a shell is read about. Every point of the boundary is
+read by its own foot on the axis (`CylinderRecord::foot`, over
+`Real::axis_foot`), and every level as a difference of two points of the
+face.
+
+At the interval scalar `axis_foot` read its exact path only at stated
+points, and a lifted frame's axis is never one. It now reads the exact
+foot at the inputs' middles and adds each input's width once, so the
+axis origin's distance is charged to the axis's direction alone. The
+rim's centre off the axis, as an upper bound, for a rod of radius 0.2 m
+tipped 30° or along `(1, 2, 3)`, at home, turned 1.3 rad, and turned and
+moved 600 m:
+
+| axis origin off | slid to the face (before) | stored (now) |
+|---|---|---|
+| 1 km | 1.2e-12 to 2.0e-12 | 1.0e-13 to 2.7e-13 |
+| 2 km | 2.4e-12 to 3.9e-12 | 2.3e-13 to 5.4e-13 |
+| 10 km | 1.4e-11 to 2.1e-11 | 1.1e-12 to 2.6e-12 |
+| 200 km | 3.0e-10 to 4.1e-10 | 2.1e-11 to 6.4e-11 |
+
+What is left is half an ulp of the axis's direction times the distance.
+It passes 1e-12 at about 4 km, past the 1 km box. At `f64` nothing of
+the distance is charged: 10 km and 200 km read the record's own miss.
+
+`parallel_cylinder_join::a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`
+passes at every ε, with the rod along `(1, 2, 3)` and both rods turned
+and moved added, and its pin is out.

@@ -36,10 +36,15 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// A rod of radius 1 about `z` over `z ∈ [z0, z1]`, spun `spin` about
 /// `z`.
-fn rod(spin: f64, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
+fn rod(spin: f64, z: (f64, f64)) -> AtRestBody<f64> {
+    rod_of(1.0, spin, z)
+}
+
+/// [`rod`] of radius `r`.
+fn rod_of(r: f64, spin: f64, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let rod = sweep::test_support::prism_at(
-        vec![(Point2::new(-1.0, 0.0), 1.0), (Point2::new(1.0, 0.0), 1.0)],
+        vec![(Point2::new(-r, 0.0), 1.0), (Point2::new(r, 0.0), 1.0)],
         z0,
         z1 - z0,
         tol,
@@ -246,16 +251,15 @@ fn a_rod_cut_obliquely_and_glued_back_is_the_rod() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// **Offsetting the mitred wall refuses typed**: `A ∪ B` at spins
-/// `(0, 0)` holds the ellipse edge between the two walls; moving `A`'s
-/// wall out by 0.05 asks the section of a radius-1.05 and a radius-1
-/// cylinder on meeting axes, which the C5 pose question serves (every
-/// cylinder pose is on the section value). Past that gate the offset
-/// door refuses at the moved vertex
-/// (`shelf/an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement`);
-/// the row moves when that is built.
+/// **Offsetting the mitred wall alone refuses: its corner parts.** `A ∪ B`
+/// at spins `(0, 0)` has a corner at `(½, √¾, ½)` on four surfaces: both
+/// walls, the plane `z = x` that cut `A`, and `B`'s end cap `x = ½`. With
+/// `A`'s wall alone at radius 1.05 no point is on all four: on the cap,
+/// the moved wall meets `B`'s at `z = √(1 − (1.05² − ¼))` and the plane at
+/// `z = ½`. The edge between the walls follows their marched section, the
+/// corner is read by both roots, and the refusal is their distance.
 #[test]
-fn offsetting_the_mitred_wall_refuses_typed() {
+fn offsetting_the_mitred_wall_alone_parts_its_corner() {
     let tol = Tol::witness();
     let (a, b) = (mitred(0.0), crossing(0.0, 0.5));
     let Ok(BooleanResult::Body(u)) = topo::union(&a, &b, tol) else {
@@ -274,10 +278,16 @@ fn offsetting_the_mitred_wall_refuses_typed() {
         .map(|(k, _)| k)
         .collect();
     assert!(!walls.is_empty(), "A's wall");
-    let got = topo::replace_faces_offset(&mut body, &walls, 0.05, tol);
+    let got =
+        topo::replace_faces_offset(&mut body, &walls, 0.05, tol, geom_core::WorkAllowance::ONE);
+    let apart = 0.5 - (1.0_f64 - (1.05 * 1.05 - 0.25)).sqrt();
     assert!(
-        matches!(got, Err(topo::ReplaceFaceError::VertexDisagreement { .. })),
-        "{got:?}"
+        matches!(
+            got,
+            Err(topo::ReplaceFaceError::VertexDisagreement { gap, .. })
+                if (gap - apart).abs() < 10.0 * tol.eps()
+        ),
+        "{got:?}, the corner parting by {apart}"
     );
 }
 
@@ -297,9 +307,10 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
         matches!(r, Ok(BooleanResult::Body(_))),
         "A ∪ B builds: {r:?}"
     );
-    let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
+    let decided =
+        |name: geom_core::Predicate| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided(geom_brep::EdgeFacePose::PlaneOffset.key()),
+        decided(geom_brep::EdgeFacePose::PlaneOffset.erased()),
         "the bisector plane's offset is decided"
     );
 }
@@ -326,14 +337,14 @@ fn a_rim_in_the_gap_off_the_bisector_plane_escalates() {
     let r = topo::union(&a, &b, tol);
     assert!(
         matches!(
-            r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            r.as_ref().err().and_then(BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::EdgeOnCurvedFace | topo::Coincide::VertexOnCurvedFace,
                     _
                 ),
-                ..
-            })
+                _
+            ))
         ),
         "A ∪ B: the rim's coincidence with the partner's face escalates, got {r:?}"
     );
@@ -392,14 +403,94 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
     let r = topo::union(&a, &b, tol);
     assert!(
         matches!(
-            r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
+            r.as_ref().err().and_then(BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
                 diag,
-            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.key())
+            )) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
+}
+
+/// The rod `B` over `x ∈ [x0, 3]`, its radius `0.9ζ` over `A`'s and its
+/// axis `0.9ζ` beside `A`'s, each in the zero band.
+fn wider_beside(spin: f64, x0: f64) -> AtRestBody<f64> {
+    let (tol, z) = (Tol::witness(), zero());
+    let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+    let beside = Affine3::from_parts(onto_x.linear, Vec3::new(0.0, 0.9 * z, 0.0));
+    finished(
+        "the wider rod beside",
+        topo::transform_rigid(
+            &rod_of(1.0 + 0.9 * z, spin, (x0, 3.0)),
+            &geom_core::test_support::rigid(&beside, tol),
+        )
+        .unwrap(),
+        tol,
+    )
+}
+
+/// [`rod`] at spin 1.4, its top cut by a plane turned 0.3 about `y`, and
+/// then kept over `z = x`. The second cut mints the rim's edges in slots
+/// that the first freed, ahead of the rulings that end on the rim, so an
+/// operation reads the rim first.
+fn mitred_rim_first() -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let over = |tilt: f64, z: f64| {
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), tilt);
+        let map = Affine3::from_parts(turn.linear, Vec3::new(0.0, 0.0, z));
+        let slab = brick((-50.0, 50.0), (-50.0, 50.0), (0.0, 100.0), tol);
+        let slab = topo::transform_rigid(&slab, &geom_core::test_support::rigid(&map, tol));
+        finished("the half-space", slab.unwrap(), tol)
+    };
+    let kept = |r: Result<BooleanResult<f64>, BooleanError>| match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the cut builds: {other:?}"),
+    };
+    let topped = kept(topo::subtract(&rod(1.4, (-3.0, 3.0)), &over(0.3, 2.0), tol));
+    kept(topo::intersect(&topped, &over(-PI / 4.0, 0.0), tol))
+}
+
+/// **A pair equal only to within the band refuses where its bisector
+/// planes put a point between ζ and `Kζ` off the partner wall**: the walls
+/// of `A` and [`wider_beside`] read as one radius with meeting axes. A
+/// point on a bisector plane is then up to `1.8ζ` off the partner wall. The
+/// wall's chart reads that in band, and the containment escalates.
+///
+/// The bodies: `A`'s rim lying in the plane, a ruling's end on it read
+/// first; the rods uncut, their seams crossing the planes; `A`'s rim
+/// tilted off the plane, crossing it; and the rim lying in the plane, read
+/// first ([`mitred_rim_first`]).
+///
+/// Red (a panic in `topo`'s `Held::check`) where a crossing or an end on a
+/// bisector plane, or an end of the rim lying in one, is held on the
+/// partner wall as constructed there.
+#[test]
+fn a_pair_equal_to_within_the_band_escalates_on_the_partner_wall() {
+    let tol = Tol::witness();
+    let b = wider_beside(0.3, 0.5);
+    for (what, a, b) in [
+        ("a rim in the plane, a ruling first", mitred(1.0), &b),
+        ("seams across the planes", rod(1.0, (-3.0, 3.0)), &b),
+        ("a rim across the plane", mitred_off(0.0, 1e-3, 0.0), &b),
+        (
+            "a rim in the plane, read first",
+            mitred_rim_first(),
+            &wider_beside(0.05, -0.5),
+        ),
+    ] {
+        let r = topo::union(&a, b, tol);
+        assert!(
+            matches!(
+                r,
+                Err(BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Containment { .. },
+                    ..
+                })
+            ),
+            "{what}: {r:?}"
+        );
+    }
 }
 
 /// **A rim lying on the partner wall that ends at a node refuses at the
@@ -470,11 +561,11 @@ fn pair_tilted(theta: f64, eta: f64, shift: f64) -> (AtRestBody<f64>, AtRestBody
 /// the partner's face, decided by `topo::FactoredCrossingRead::InBisector`.
 fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
     matches!(
-        r,
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
+        r.as_ref().err().and_then(BooleanError::escalated),
+        Some((
+            topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
             diag,
-        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.key())
+        )) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
     )
 }
 
@@ -567,14 +658,14 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
         let r = topo::union(&a, &b, tol);
         assert!(
             matches!(
-                &r,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Coincidence(
+                r.as_ref().err().and_then(BooleanError::escalated),
+                Some((
+                    topo::BooleanDecision::Coincidence(
                         topo::Coincide::VertexOnCurvedFace,
                         _
                     ),
                     diag,
-                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.key())
+                )) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );

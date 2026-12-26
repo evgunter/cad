@@ -97,7 +97,7 @@ fn a_third_corner_on_the_arc_opposite_is_a_touch_from_any_start() {
                     assert_eq!(site, EscalationSite::SegmentPair(a, b), "from {first}");
                     assert_eq!(
                         source.predicate,
-                        Some(profile::Gate::CircleSide.key()),
+                        Some(profile::Gate::CircleSide.erased()),
                         "from {first}"
                     );
                 }

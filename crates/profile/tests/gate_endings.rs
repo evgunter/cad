@@ -17,7 +17,7 @@ fn at(gate: Gate, margin: MarginDiag) -> Indeterminate {
     Indeterminate {
         margin,
         band: Band::new(1e-9, 1e-8).expect("the band forms"),
-        predicate: Some(gate.key()),
+        predicate: Some(gate.erased()),
         terminal_sliver: false,
     }
 }
@@ -101,8 +101,8 @@ fn the_undecided_endings_follow_the_gates_kind() {
         segment_index: 1,
     };
     let junction = "if the angle is real, lengthen the shorter leg (or grow an arc's radius); \
-                    if smooth, declare it: .tangent() (.tangent().tangent_arc_to(p) for an \
-                    arc), or, to continue straight, .continue_to(p) or line(len); otherwise move the geometry";
+                    if smooth, continue smoothly (`tangent`) instead of a direction, \
+                    into a line of length (`line`) or arc by its end (`End`); otherwise move the geometry";
     let cases = [
         (
             "a junction's turn, value",

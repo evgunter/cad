@@ -98,7 +98,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
     }
 }
 
@@ -146,8 +146,7 @@ fn twin_net(
     Surface<f64>,
     CanonicalSurface,
 ) {
-    let twin = orthonormal_chart(surface);
-    let (o, e) = projected::chart_frame(&twin).unwrap();
+    let (o, e) = projected::chart_frame(surface).unwrap();
     let Curve3::Nurbs(n) = carrier else {
         panic!("the rows' carriers are nets")
     };
@@ -167,9 +166,9 @@ fn twin_net(
             radius: at(radius.get()),
         },
         Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cone { half_angle, .. } => CanonicalSurface::Cone {
-            cos2: at(half_angle.cos()).powi(2),
-            sin2: at(half_angle.sin()).powi(2),
+        Surface::Cone { slope, .. } => CanonicalSurface::Cone {
+            cos2: at(slope.cos()).powi(2),
+            sin2: at(slope.sin()).powi(2),
         },
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
@@ -181,7 +180,7 @@ fn twin_net(
         }
         _ => panic!("the rows' charts are analytic"),
     };
-    (net.curve().unwrap(), twin, form)
+    (net.curve().unwrap(), surface.clone(), form)
 }
 
 /// Per knot span of `carrier`'s twin on `surface`, the parts
@@ -208,13 +207,13 @@ fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
 /// The widest part's metres, `carrier`'s twin on `surface` read in
 /// `parts`.
 fn widest(carrier: &Curve3<f64>, surface: &Surface<f64>, parts: Parts) -> f64 {
-    let (net, twin, _) = twin_net(carrier, surface);
+    let (net, chart, _) = twin_net(carrier, surface);
     let locus = if matches!(surface, Surface::Cone { .. }) {
         projected::Locus::Nappe(crate::offset::Nappe::Opening)
     } else {
         projected::Locus::Carrier
     };
-    twin_span_hulls(&net, &twin, locus, parts, &[])
+    twin_span_hulls(&net, &chart, locus, parts, &[])
         .unwrap()
         .iter()
         .map(|s| s.meters)
@@ -372,9 +371,9 @@ fn a_short_span_on_a_cone_or_a_torus_decides_at_the_first_reading() {
 #[test]
 fn a_chord_of_short_spans_reads_one_part_a_span() {
     let (c, s) = (chord(40), cylinder());
-    let (net, twin, _) = twin_net(&c, &s);
+    let (net, chart, _) = twin_net(&c, &s);
     let parts =
-        twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
+        twin_span_hulls(&net, &chart, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
     assert_eq!(parts.len(), 40, "one part a span");
     let one = widest(&c, &s, Parts::ByTurn);
     let band = Band::new(4.0 * one, 40.0 * one).unwrap();
@@ -609,7 +608,6 @@ fn check_4(
     ProjectedImage<geom_core::Interval>,
     u64,
 ) {
-    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -627,7 +625,7 @@ fn check_4(
         band,
         Some(crate::FittedLane::certified()),
     )
-    .map(|cert| cert.limbs().1.hi());
+    .map(|found| found.envelope.envelope.hi());
     (read, image, span_memo::counts().1 - before)
 }
 
@@ -647,7 +645,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     assert!(envelope <= 1e-4, "the envelope {envelope:e} clears");
     assert_eq!(composed, 1, "check 4 composes once");
     let at = Interval::from_f64;
-    let twin = orthonormal_chart(&s.fixture_at(geom_core::lift::Stated(&at)));
+    let twin = s.fixture_at(geom_core::lift::Stated(&at));
     let (o, e) = projected::chart_frame(&twin).unwrap();
     let Curve3::Nurbs(n) = c.fixture_at(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
@@ -667,7 +665,6 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
 /// its whole domain at `Interval`, its spans read in `parts`
 /// ([`projected::check_4_terms`]): its upper end.
 fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts: Parts) -> f64 {
-    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -754,8 +751,8 @@ fn trail(
     band: Band,
 ) -> (
     bool,
-    Vec<(&'static str, geom_core::predicate::Sign)>,
-    Vec<&'static str>,
+    Vec<(geom_core::Predicate, geom_core::predicate::Sign)>,
+    Vec<geom_core::Predicate>,
 ) {
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
@@ -810,7 +807,7 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
         passed
             .1
             .iter()
-            .filter(|v| v.0 == EnvelopeRead::Envelope.key())
+            .filter(|v| v.0 == EnvelopeRead::Envelope.erased())
             .count(),
         1,
         "the passing first reading's verdict is on the trail: {:?}",
@@ -828,13 +825,13 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
 }
 
 /// Check 4 on `carrier`'s projected row at `Sym<f64>`, under the
-/// re-valuation recorder: whether it certified, and the predicates of
-/// every decision it recorded.
+/// re-valuation recorder: whether it certified, and the sign of every
+/// margin compared under `EnvelopeRead::Envelope`, in order.
 fn sym_decisions(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     band: Band,
-) -> (bool, Vec<&'static str>) {
+) -> (bool, Vec<Option<geom_core::Sign>>) {
     use geom_core::sym::revalue::record;
     use geom_core::sym::with_session;
     use geom_core::{Sym, SymBudget};
@@ -862,16 +859,23 @@ fn sym_decisions(
             .is_ok()
         })
     });
-    (read, decisions.iter().map(|d| d.predicate).collect())
+    let envelopes = decisions
+        .iter()
+        .filter(|d| d.predicate == EnvelopeRead::Envelope.erased());
+    (read, envelopes.map(|d| d.sign).collect())
 }
 
 /// **At `Sym<f64>` a dropped first reading leaves no decision on the
 /// re-valuation recorder.** The bulging span against a band whose zero
 /// lies over its sampled distance (so check 3 passes) and under its
 /// envelope at eight parts a span (so neither of check 4's readings
-/// passes): the record holds one `EnvelopeRead::Envelope` decision, the eight
-/// parts'. Red where the first reading's `Sym` decisions are kept
-/// (`sym::aside` not discarded).
+/// passes): the record holds the eight parts' `EnvelopeRead::Envelope`
+/// decision alone, as the two margins it compared
+/// ([`geom_core::k_stats::decide_measured`]): the envelope, which is a bound
+/// past the zero and has no sign, and then the sampled distance, which
+/// reads zero and so shows no miss. Red where the first reading's `Sym`
+/// decisions are kept (`sym::aside` not discarded): its own two stand
+/// before these.
 #[test]
 fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     let (c, s) = (bulge(1e-4), cylinder());
@@ -887,19 +891,16 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     let (certified, decisions) = sym_decisions(&c, &s, Band::new(zero, 10.0 * zero).unwrap());
     assert!(!certified, "check 4 does not pass under its envelope");
     assert_eq!(
-        decisions
-            .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.key())
-            .count(),
-        1,
-        "one envelope decision, the eight parts': {decisions:?}"
+        decisions,
+        [None, Some(geom_core::Sign::Zero)],
+        "the eight parts' envelope and then their sampled distance, and nothing before them"
     );
 }
 
 /// **At `Sym<f64>` a first reading that passes keeps its decisions on
 /// the re-valuation recorder.** The bulging span against a band whose
 /// zero lies over both readings' envelopes: check 4 passes at its first
-/// reading, and the record holds its one `EnvelopeRead::Envelope` decision. Red
+/// reading, on its envelope alone, and the record holds that one margin. Red
 /// where a passing first reading's `Sym` decisions are discarded (mutant
 /// `first-reading-sym-discarded-on-pass`).
 #[test]
@@ -908,12 +909,9 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
     let (certified, decisions) = sym_decisions(&c, &s, Band::new(1e-3, 1e-2).unwrap());
     assert!(certified, "passes at the first reading");
     assert_eq!(
-        decisions
-            .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.key())
-            .count(),
-        1,
-        "the passing first reading's envelope decision: {decisions:?}"
+        decisions,
+        [Some(geom_core::Sign::Zero)],
+        "the passing first reading's envelope, and no distance measured beside it"
     );
 }
 
@@ -980,4 +978,550 @@ fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
         "the bound {:e} holds the distance {far:e} and passes",
         read.upper()
     );
+}
+
+/// Check 4's terms at `Interval` of `carrier` on `surface`, its image that
+/// of `stored` on `on`, with the `|v|` that the image's box reaches.
+fn terms_of(
+    (stored, on): (&Curve3<f64>, &Surface<f64>),
+    (carrier, surface): (&Curve3<f64>, &Surface<f64>),
+    band: Band,
+) -> (crate::pcurve_cache::EnvelopeTerms<geom_core::Interval>, f64) {
+    use geom_core::Bounds as _;
+    let at = geom_core::Interval::from_f64;
+    let c = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(at));
+    let s = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Stated(&at));
+    let image = projected::project(&c(stored), None, &s(on), band).unwrap();
+    let (t0, t1) = (at(0.0), at(1.0));
+    let boxed = image.chart_box(t0, t1);
+    let (terms, _) = projected::projected_envelope(
+        &image,
+        t0,
+        t1,
+        &boxed,
+        &c(carrier),
+        &s(surface),
+        band,
+        Some(crate::FittedLane::certified()),
+        Parts::ByTurn,
+    )
+    .unwrap();
+    (terms, boxed.v_reach().ends().unwrap().hi())
+}
+
+/// **Each term that reads the carrier's distance from its chart reads
+/// it**: the Lipschitz floors `r − incidence − d` of the cylinder, the
+/// sphere and the torus, the torus's core that a stored major radius is
+/// divided by, and the reach that a cone's drift is levered at. The
+/// carrier stands a tenth of its size off its chart, so a term that left
+/// the incidence out would read short by more than a hundredth of itself.
+#[test]
+fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
+    use crate::pcurve_cache::EnvelopeTerm::{Fidelity, FidelityV, Incidence};
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    let reads = |what: &str, got: f64, want: &dyn Fn(f64) -> f64, incidence: f64| {
+        let want_at = want(incidence);
+        assert!(
+            (got - want_at).abs() <= 1e-9 * want_at,
+            "{what} reads {got:e}, and {want_at:e} is its formula"
+        );
+        assert!(
+            want(0.0) < 0.99 * want_at,
+            "{what}: the incidence {incidence:e} shows in it"
+        );
+    };
+    let equator = |radius: f64, by: f64| {
+        let at = |k: f64| {
+            let a = 0.1 * k;
+            Point3::new(radius * a.cos(), radius * a.sin(), by)
+        };
+        spline(&[at(0.0), at(1.0), at(2.0), at(3.0)])
+    };
+    let d = 0.05;
+    for (what, surface, radius) in [
+        ("the cylinder's floor", cylinder(), 1.1),
+        ("the sphere's floor", sphere(), 1.1),
+        ("the torus's floors", torus(), 2.6),
+    ] {
+        let (carrier, stored) = (equator(radius, 0.0), equator(radius, d));
+        let (terms, _) = terms_of((&stored, &surface), (&carrier, &surface), band);
+        let lipschitz = |inc: f64| match surface {
+            Surface::Torus { .. } => 2.5 / (1.5 - inc - d) + 0.5 / (0.5 - inc - d),
+            _ => 1.0 / (1.0 - inc - d),
+        };
+        reads(
+            what,
+            terms.0[Fidelity.slot()].hi(),
+            &|inc| d * lipschitz(inc),
+            terms.0[Incidence.slot()].hi(),
+        );
+    }
+    let wide = Surface::Torus {
+        frame: torus().frame().unwrap(),
+        ring: geom::RingTorus::fixture(2.01, 0.5, geom_core::Tol::witness()),
+    };
+    let carrier = equator(2.6, 0.0);
+    let (terms, _) = terms_of((&carrier, &wide), (&carrier, &torus()), band);
+    reads(
+        "the torus's core",
+        terms.0[FidelityV.slot()].hi(),
+        &|inc| 0.5 * 0.01 / (0.5 - inc),
+        terms.0[Incidence.slot()].hi(),
+    );
+    let half = core::f64::consts::FRAC_PI_6;
+    let open = Surface::Cone {
+        frame: cone().frame().unwrap(),
+        slope: geom::ConeSlope::fixture_half_angle(half + 0.05),
+    };
+    let carrier = on_cone(1.0);
+    let (terms, v_reach) = terms_of((&carrier, &cone()), (&carrier, &open), band);
+    let drift = 2.0 * (0.025_f64).sin();
+    reads(
+        "the cone's drift",
+        terms.0[FidelityV.slot()].hi(),
+        &|inc| drift * (v_reach + inc),
+        terms.0[Incidence.slot()].hi(),
+    );
+}
+
+/// **A Lipschitz floor below zero refuses no image as wrong**, whatever the
+/// carrier: the floor `r − incidence − d` takes away two upper bounds, a
+/// hull's on a net and a closed form's on a circle and a line, so it shows
+/// no miss. The stored carrier stands two radii along the axis from the
+/// edge's, and the floor is `−1`. Red where a closed form's bounds enter it
+/// as readings: the envelope is then `ResidualExceeded` before a point of
+/// the pair is measured.
+#[test]
+fn a_floor_below_zero_is_open_for_every_carrier_kind() {
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
+    // projected_envelope with the fitted lane in hand; it reads no bracket
+    fn rows<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
+        at: fn(f64) -> T,
+        lane: crate::FittedLane<T>,
+    ) {
+        let band = Band::new(1e-3, 1e-2).unwrap();
+        let tilt = 0.4_f64;
+        let circle = |up: f64| {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, up),
+                Vec3::new(tilt.sin(), 0.0, tilt.cos()),
+                geom_core::Size::fixture(1.0),
+                Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+            )
+        };
+        let line = |up: f64| {
+            Curve3::line(
+                Point3::new(1.0, 0.0, up),
+                geom_core::UnitVec3::squared(Vec3::unit_z()),
+            )
+        };
+        let net = |up: f64| {
+            let on = |k: f64| {
+                let a = 0.1 * k;
+                Point3::new(a.cos(), a.sin(), up)
+            };
+            spline(&[on(0.0), on(1.0), on(2.0), on(3.0)])
+        };
+        for (what, surface, carrier, stored) in [
+            ("a circle on a sphere", sphere(), circle(0.0), circle(2.0)),
+            ("a line on a cylinder", cylinder(), line(0.0), line(2.0)),
+            ("a net on a cylinder", cylinder(), net(0.0), net(2.0)),
+        ] {
+            let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(at));
+            let s = surface.fixture_at(geom_core::lift::Stated(&at));
+            let (t0, t1) = (at(0.2), at(0.9));
+            let image = projected::project(&lift(&stored), Some((t0, t1)), &s, band)
+                .unwrap_or_else(|e| panic!("{what} is imaged: {e:?}"));
+            let boxed = image.chart_box(t0, t1);
+            let read = projected::projected_envelope(
+                &image,
+                t0,
+                t1,
+                &boxed,
+                &lift(&carrier),
+                &s,
+                band,
+                Some(lane),
+                Parts::ByTurn,
+            )
+            .map(|_| ());
+            assert!(
+                matches!(
+                    read,
+                    Err(PcurveCertifyError::Escalated { cause, .. })
+                        if cause.predicate == Some(projected::ProjectedRead::Reach.erased())
+                            && !cause.terminal_sliver
+                ),
+                "{what}: {read:?}"
+            );
+        }
+    }
+    rows::<f64>(|x| x, crate::FittedLane::certified());
+    rows(
+        geom_core::Interval::from_f64,
+        crate::FittedLane::certified(),
+    );
+}
+
+/// How a pair is moved by a parameter over its box ([`moved_pair`]).
+#[derive(Clone, Copy, Debug)]
+enum Moved {
+    /// The carrier and the cylinder's frame along `x`, the image stored
+    /// before the move.
+    Together,
+    /// The carrier alone along the cylinder's axis, the image stored after
+    /// the move: the chart's implicit form does not see it.
+    AlongTheAxis,
+}
+
+/// Check 4 at `Sym<Interval>` on `carrier`'s projected row on the unit
+/// cylinder, moved by a parameter over `[lo, hi]` as `moved` says: the
+/// check's answer (the envelope that its record holds, where it passes),
+/// its envelope decisions (sign) and its escalations.
+#[allow(clippy::type_complexity)]
+fn moved_pair(
+    moved: Moved,
+    carrier: &Curve3<f64>,
+    (lo, hi): (f64, f64),
+    band: Band,
+) -> (
+    Result<f64, PcurveCertifyError>,
+    Vec<geom_core::Sign>,
+    Vec<Indeterminate>,
+) {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+    with_session(budget, || {
+        let at = S::from_f64;
+        let c = carrier.fixture_at(geom_core::lift::Stated(at));
+        let frame = geom::Frame::new(
+            Point3::new(at(0.0), at(0.0), at(0.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let radius = geom::Radius::fixture(at(1.0), geom_core::Tol::witness());
+        let s = Surface::Cylinder { frame, radius };
+        let Curve3::Nurbs(n) = &c else {
+            panic!("a spline carrier")
+        };
+        let x = S::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+        let by = match moved {
+            Moved::Together => Vec3::new(x, at(0.0), at(0.0)),
+            Moved::AlongTheAxis => Vec3::new(at(0.0), at(0.0), x),
+        };
+        let carried = Curve3::Nurbs(Arc::new(n.map_points(|p| p + by)));
+        let (image, s) = match moved {
+            Moved::Together => (
+                projected::project(&c, None, &s, band).unwrap(),
+                Surface::Cylinder {
+                    frame: frame.translated(by),
+                    radius,
+                },
+            ),
+            Moved::AlongTheAxis => (projected::project(&carried, None, &s, band).unwrap(), s),
+        };
+        let c = carried;
+        let (read, recorded) = geom_core::k_stats::detached(|| {
+            projected::run_projected_checks(
+                &Pcurve::Projected(Box::new(image)),
+                at(0.0),
+                at(1.0),
+                &c,
+                &s,
+                band,
+                Some(crate::FittedLane::certified()),
+            )
+        });
+        let r = recorded.recorded();
+        let envelope = r
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == EnvelopeRead::Envelope.erased());
+        (
+            read.map(|found| found.certificate().envelope),
+            envelope.map(|v| v.sign).collect(),
+            r.escalations.iter().map(|e| e.source).collect(),
+        )
+    })
+    .0
+}
+
+/// **An envelope past the band is an open question, and no miss**
+/// (`[tolerance.recourse]` (iv)). One shape translated over a box: every
+/// member certifies, so the check passes over a narrow box, and over a
+/// wide one, where the bound outgrows the band, it refuses undecided on
+/// an escalation that a split may settle, with no sign of its envelope on
+/// the record. Red where the bound past the band is decided positive, and
+/// where a bound in the band is called final.
+#[test]
+fn a_pair_translated_over_a_box_is_never_refused_as_a_miss() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        for w in [1e-2, 1e-1, 1e-3] {
+            for x in [0.0, w] {
+                let (read, signs, _) = moved_pair(Moved::Together, &carrier, (x, x + 1e-4), band);
+                assert!(read.is_ok(), "{what} at {x:e} certifies: {read:?}");
+                assert_eq!(signs, [geom_core::Sign::Zero], "{what}, {x:e}: one verdict");
+            }
+            let (read, signs, undecided) = moved_pair(Moved::Together, &carrier, (0.0, w), band);
+            assert!(
+                matches!(read, Err(PcurveCertifyError::Escalated { .. })),
+                "{what} over [0, {w:e}]: {read:?}"
+            );
+            assert!(signs.is_empty(), "{what}, {w:e}: no sign shown: {signs:?}");
+            assert!(
+                undecided.first().is_some_and(|e| {
+                    e.predicate == Some(EnvelopeRead::Envelope.erased()) && !e.terminal_sliver
+                }),
+                "{what}, {w:e}: a split may settle it: {undecided:?}"
+            );
+        }
+    }
+}
+
+/// **The envelope a record holds is an upper end of what its check decided**
+/// (`geom-core` README, DL5.2: a kept bound is read through the read door).
+/// A carrier moved along its cylinder's axis over a box, its stored net
+/// with it: the gap between the net and its twin is zero by identity, and
+/// its own bracket is as wide as the box. Check 4 reads the envelope at the
+/// door, so it certifies at every width, and the record holds its end there,
+/// which is the resting pair's. Red where the arithmetic leaves the pair
+/// for a plain `Interval` (it refuses from `1e-3`), and where the record
+/// reads the bracket (it holds the box's width beside a verdict that
+/// passed).
+#[test]
+fn a_record_holds_the_end_its_check_decided_on() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        let (at_rest, _, _) = moved_pair(Moved::AlongTheAxis, &carrier, (0.0, 0.0), band);
+        let at_rest = at_rest.unwrap_or_else(|e| panic!("{what} at rest certifies: {e:?}"));
+        for w in [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1] {
+            let (read, _, undecided) = moved_pair(Moved::AlongTheAxis, &carrier, (0.0, w), band);
+            let held = read.unwrap_or_else(|e| panic!("{what} over [0, {w:e}]: {e:?}"));
+            assert!(
+                (held - at_rest).abs() <= 1e-9 * at_rest,
+                "{what} over [0, {w:e}] holds {held:e}, at rest {at_rest:e}"
+            );
+            assert!(undecided.is_empty(), "{what}, {w:e}: {undecided:?}");
+        }
+    }
+}
+
+/// The member of [`moved_pair`]'s family at `x`: its carrier, its image and
+/// its chart, at `f64`.
+fn member(
+    moved: Moved,
+    carrier: &Curve3<f64>,
+    x: f64,
+    band: Band,
+) -> (Curve3<f64>, Pcurve<f64>, Surface<f64>) {
+    let Curve3::Nurbs(n) = carrier else {
+        panic!("a spline carrier")
+    };
+    let by = match moved {
+        Moved::Together => Vec3::new(x, 0.0, 0.0),
+        Moved::AlongTheAxis => Vec3::new(0.0, 0.0, x),
+    };
+    let carried = Curve3::Nurbs(Arc::new(n.map_points(|p| p + by)));
+    let Surface::Cylinder { frame, radius } = cylinder() else {
+        unreachable!()
+    };
+    let (image, s) = match moved {
+        Moved::Together => (
+            projected::project(carrier, None, &cylinder(), band).unwrap(),
+            Surface::Cylinder {
+                frame: frame.translated(by),
+                radius,
+            },
+        ),
+        Moved::AlongTheAxis => (
+            projected::project(&carried, None, &cylinder(), band).unwrap(),
+            cylinder(),
+        ),
+    };
+    (carried, Pcurve::Projected(Box::new(image)), s)
+}
+
+/// The most `|S(P(t)) − C(t)|` over a dense sample of the member at `x`.
+fn sampled_miss(moved: Moved, carrier: &Curve3<f64>, x: f64, band: Band) -> f64 {
+    let (c, p, s) = member(moved, carrier, x, band);
+    (0..=400)
+        .map(|k| {
+            let t = f64::from(k) / 400.0;
+            let q = p.eval(t);
+            c.eval(t).distance(s.eval(q.x, q.y))
+        })
+        .fold(0.0, f64::max)
+}
+
+/// `carrier` with every control's radial part scaled by `1 + by`.
+fn puffed(carrier: &Curve3<f64>, by: f64) -> Curve3<f64> {
+    let Curve3::Nurbs(n) = carrier else {
+        panic!("a spline carrier")
+    };
+    Curve3::Nurbs(Arc::new(
+        n.map_points(|p| Point3::new(p.x * (1.0 + by), p.y * (1.0 + by), p.z)),
+    ))
+}
+
+/// **The end that a record holds bounds the residual at every member of
+/// its box**, sampled over the box and along each member. Red where the
+/// record holds a lower end.
+#[test]
+fn a_records_end_holds_at_every_member_of_its_box() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        for (moved, w) in [
+            (Moved::AlongTheAxis, 1e-3),
+            (Moved::AlongTheAxis, 1e-1),
+            (Moved::Together, 1e-5),
+            (Moved::Together, 1e-4),
+        ] {
+            let held = moved_pair(moved, &carrier, (0.0, w), band)
+                .0
+                .unwrap_or_else(|e| panic!("{what} {moved:?} over [0, {w:e}]: {e:?}"));
+            for k in 0..=8 {
+                let x = w * f64::from(k) / 8.0;
+                let miss = sampled_miss(moved, &carrier, x, band);
+                assert!(miss > 1e-6, "{what} {moved:?}: a miss to bound: {miss:e}");
+                assert!(
+                    miss <= held * (1.0 + 1e-9),
+                    "{what} {moved:?} over [0, {w:e}] holds {held:e}, and {x:e} is off by {miss:e}"
+                );
+            }
+        }
+    }
+}
+
+/// **A pair truly off its chart by twice the band's zero never
+/// certifies**, over any box that it is moved along the axis by.
+#[test]
+fn a_pair_off_by_twice_the_band_refuses_over_every_box() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        let off = puffed(&carrier, 2.0 * band.zero());
+        assert!(sampled_miss(Moved::AlongTheAxis, &off, 0.0, band) >= 1.9 * band.zero());
+        for w in [0.0, 1e-6, 1e-4, 1e-2, 1e-1] {
+            let (read, signs, _) = moved_pair(Moved::AlongTheAxis, &off, (0.0, w), band);
+            assert!(read.is_err(), "{what} over [0, {w:e}] certified: {read:?}");
+            assert!(signs.is_empty(), "{what}, {w:e}: {signs:?}");
+        }
+    }
+}
+
+/// **A box wider than its chart is an open question too**
+/// (`[tolerance.recourse]` (iv)): the pair of
+/// [`a_pair_translated_over_a_box_is_never_refused_as_a_miss`], one shape
+/// that certifies at every member, over boxes from a tenth of the
+/// cylinder's radius to four of them. The fidelity term divides by
+/// `r − incidence − d`, a lower bound on a radius that an upper bound on the
+/// incidence goes into, and one below zero shows no miss. Red where that
+/// floor is decided on the side that it does not bound: the check then
+/// answers `ResidualExceeded`, and the floor's definite sign is on the
+/// record.
+#[test]
+fn a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss() {
+    let band = Band::new(1e-3, 1e-2).unwrap();
+    for (what, carrier) in [("quarter", quarter()), ("bulge", bulge(1e-4))] {
+        for w in [0.1, 0.5, 0.6, 1.0, 4.0] {
+            for x in [0.0, 0.5 * w, w] {
+                let (read, _, _) = moved_pair(Moved::Together, &carrier, (x, x), band);
+                assert!(read.is_ok(), "{what} at {x} certifies: {read:?}");
+            }
+            let (read, _, _) = moved_pair(Moved::Together, &carrier, (0.0, w), band);
+            assert!(
+                matches!(read, Err(PcurveCertifyError::Escalated { .. })),
+                "{what} over [0, {w}] is one shape translated: {read:?}"
+            );
+        }
+    }
+}
+
+/// A verdict whose envelope is `envelope`, passed at `band` as a lane
+/// passes one, and its record.
+fn recorded_envelope(
+    envelope: geom_core::Sym<geom_core::Interval>,
+    band: Band,
+) -> PcurveCertificate<geom_core::Sym<geom_core::Interval>> {
+    let passed = hull_verdict(Held::read(envelope), (Real::zero(), Real::zero()), band).unwrap();
+    PcurveVerdict::closed(
+        0,
+        Real::zero(),
+        passed,
+        crate::pcurve_cache::EnvelopeStatement::MapResidualProjected,
+    )
+    .certificate()
+}
+
+/// `|(x + 3)(x − 3) − x² + 9|`: zero by identity, with a bracket and a
+/// first-order enclosure that both widen with the box.
+fn nothing_moving(x: geom_core::Sym<geom_core::Interval>) -> geom_core::Sym<geom_core::Interval> {
+    let three = Real::from_f64(3.0);
+    ((x + three) * (x - three) - x * x + three * three).abs()
+}
+
+/// Runs `f` on a parameter over `[0, w]` at `Sym<Interval>`.
+fn over_a_box<R>(w: f64, f: impl FnOnce(geom_core::Sym<geom_core::Interval>) -> R) -> R {
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 64,
+    };
+    geom_core::sym::with_session(budget, || {
+        let x = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(0.0, w), 0.0, w);
+        f(x)
+    })
+    .0
+}
+
+/// **A record holds its envelope's upper end, and no more than its own
+/// band's zero.** An envelope that moves over the box from nothing to half
+/// the zero is held at its greatest; one that is zero by identity, its
+/// bracket wider than the band, is held within the zero of the band it
+/// passed at. Red where the record holds the lower end, and where it reads
+/// past the band.
+#[test]
+fn a_record_holds_the_upper_end_and_no_more_than_its_bands_zero() {
+    for zero in [1e-9, 1e-3] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let moving = over_a_box(0.5 * zero, |x| recorded_envelope(x, band).envelope);
+        assert!(
+            moving >= 0.5 * zero && moving <= 0.5 * zero * (1.0 + 1e-9),
+            "an envelope up to {:e} is held at {moving:e}",
+            0.5 * zero
+        );
+        let none = over_a_box(0.1, |x| recorded_envelope(nothing_moving(x), band).envelope);
+        assert!(
+            (0.0..=zero).contains(&none),
+            "zero by identity is held at {none:e}, past {zero:e}"
+        );
+    }
+}
+
+/// **A pair that is on its chart by identity is on it for the record's
+/// reader too**: `topo`'s `one_record` adds the envelope to a gap that is
+/// zero by identity (`Margin::of(gap).less(-envelope)`) and decides the sum
+/// at the same band. Red where a zero by identity is stored as the whole
+/// zero of the band, which leaves a reader nothing to add.
+#[test]
+fn an_envelope_zero_by_identity_leaves_its_reader_the_band() {
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    for w in [0.0, 1e-3, 1e-2] {
+        let sum = over_a_box(w, |x| {
+            let nothing = nothing_moving(x);
+            let envelope = recorded_envelope(nothing, band).envelope;
+            decide(
+                EnvelopeRead::Term,
+                Margin::of(nothing).less(-envelope),
+                band,
+            )
+            .map_err(|e| e.erased().margin)
+        });
+        assert_eq!(sum, Ok(geom_core::Sign::Zero), "over [0, {w:e}]");
+    }
 }

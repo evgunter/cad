@@ -177,7 +177,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// carrier's are.
     /// At every other scalar it is de Boor's recurrence over the held
     /// knots and ends, the ratio `α` formed in the scalar and the fixed
-    /// association `x·(1 − α) + y·α` (D9).
+    /// association `x·(1 − α) + y·α` (D9), past degree 28 in the order that
+    /// costs the degree's square (`pieces::convex_row`).
     ///
     /// **Every scalar refuses the same inputs**, read on the `f64`
     /// structure: a window that is not `p + 1` long, an end outside the
@@ -228,6 +229,17 @@ pub trait SpanLocate: sealed::Sealed + Real {
             return windows.map(poison);
         }
         let first = span.first_control();
+        // The levels below cost the degree's cube. The row in its square
+        // is another order of the same convex steps, and reads the ends in
+        // order with room to their right.
+        if p > super::pieces::LEVELS_DEGREE_MAX && ends.0 <= ends.1 && ends.0 < hi {
+            return windows.map(|window| {
+                (window.len() == p + 1)
+                    .then(|| super::pieces::convex_row(window, held, first, held_ends))
+                    .flatten()
+                    .unwrap_or_else(|| poison(window))
+            });
+        }
         let ratios = |u: Self| {
             LevelRatios::of(p, |i, r| {
                 // `first + i + p + 1 − r ≤ index + p`, inside the vector.
@@ -337,23 +349,6 @@ pub trait SpanLocate: sealed::Sealed + Real {
         let ends = self.unasked_ends();
         ends.map(crate::param::bracket_mid)
             .filter(|mid| mid.is_finite())
-    }
-
-    /// **Whether `other` is this value, on the value channel**: both
-    /// one point ([`SpanLocate::point_value`]), the same
-    /// real. A structure two records share where they hold one value (a
-    /// row both nets of a junction hold) is read here, so it is one
-    /// answer at a value scalar and at every wrapper over it; a derivative
-    /// or a symbol a wrapper carries beside the value takes no part.
-    /// `false` at poison, and for any bracket wider than a point: two
-    /// enclosures with the same ends are not proven to hold one real value
-    /// (each is computed on its own), so equal wide enclosures are never
-    /// read as one.
-    fn same_structure(self, other: Self) -> bool {
-        // `==` on the values: neither is NaN, and `−0` is `0`, the one
-        // real both stand for.
-        self.point_value()
-            .is_some_and(|v| other.point_value() == Some(v))
     }
 
     /// **The spans of a carrier whose knots are held in the scalar** and
@@ -513,25 +508,6 @@ mod tests {
 
     fn kv() -> KnotVector {
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap()
-    }
-
-    /// **One value only where both brackets are one point**: equal
-    /// points agree, two equal wide enclosures do not (each may hold a
-    /// different real), and a dual's derivative takes no part.
-    #[test]
-    fn same_structure_reads_one_point_and_no_wide_enclosure() {
-        use crate::Interval;
-        assert!(0.25_f64.same_structure(0.25));
-        assert!(!0.25_f64.same_structure(0.5));
-        let point = Interval::from_bounds(0.25, 0.25);
-        assert!(point.same_structure(Interval::from_bounds(0.25, 0.25)));
-        let wide = Interval::from_bounds(0.25, 0.5);
-        assert!(!wide.same_structure(Interval::from_bounds(0.25, 0.5)));
-        assert!(!wide.same_structure(point));
-        assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
-        assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
-        assert!(!f64::NAN.same_structure(f64::NAN));
-        assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
     }
 
     /// `Span`'s fields are private (that is the point), so the

@@ -73,7 +73,7 @@ fn cone(alpha: f64) -> (Surface<f64>, Vec3<f64>, Vec3<f64>) {
     let radial = (Vec3::unit_x() - axis * axis.x).normalize();
     let surface = Surface::Cone {
         frame: Frame::new(Point3::origin(), axis, radial),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     (surface, axis, radial)
 }
@@ -196,7 +196,7 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
     assert!(
         matches!(
             got,
-            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.key())
+            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.erased())
         ),
         "a start {start:e} in band: {got:?}"
     );
@@ -218,7 +218,7 @@ fn needle(axis: [f64; 3], radial: [f64; 3]) -> Surface<f64> {
             Vec3::new(axis[0], axis[1], axis[2]),
             Vec3::new(radial[0], radial[1], radial[2]),
         ),
-        half_angle: geom::HalfAngle::fixture(1e-4),
+        slope: geom::ConeSlope::fixture_half_angle(1e-4),
     }
 }
 
@@ -260,7 +260,7 @@ fn a_grazing_plane_stated_a_kilometre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.key())),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.erased())),
         "{got:?}"
     );
 }
@@ -297,7 +297,7 @@ fn a_clearing_plane_stated_a_metre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPoint.key())),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPoint.erased())),
         "{got:?}"
     );
 }

@@ -4,7 +4,7 @@ kind: issue
 title: suites that select a rim by a hand-rolled coordinate scan, outside the six homed selectors
 status: open
 opened: 2026-11-29
-priority: P2
+priority: P4
 cost: M
 ---
 
@@ -43,7 +43,7 @@ station (and usually its radius) rather than by a record:
 - `crates/step-import/tests/lamina_annulus_round_trip.rs` — near `:50`.
 - `crates/topo/tests/sphere_twin_rows_interval.rs` — near `:234`.
 - `crates/sweep/tests/blend_band_reach_rows.rs` —
-  `an_open_arc_link_s_reach_is_its_whole_turn`'s `arc_of`: the boss's
+  `an_open_arc_links_reach_is_its_own_arc`'s `arc_of`: the boss's
   open arcs by `edges_with_corners` at `z = 2`, `ρ = 1` and a `Circle`
   carrier filter. A vertex-point scan, so the frame pattern above
   misses it; found by the blend-suite lane's second pass over
@@ -101,3 +101,5 @@ vertices sit rather than by a record:
   read as covering every selected edge.
 
 - 2026-12-23 — moved from STRUT to FIXTURE by `git mv` when STRUT closed (`docs/doc-ledger/strut-leaves-the-tracker.md`), id and body unchanged.
+
+- 2026-12-24 — P4, from P2: it is duplication in test helpers, with no wrong answer behind it (`work/README.md`, Priority: P4).

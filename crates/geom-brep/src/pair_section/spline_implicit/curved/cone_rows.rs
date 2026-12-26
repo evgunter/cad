@@ -16,6 +16,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/ssi.rs",
     "crates/geom-brep/src/ssi/",
     "crates/geom-brep/src/implicit.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::Surface;
@@ -39,7 +41,7 @@ fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, half: f64) -> Surface<f64> {
     };
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, seam),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     }
 }
 
@@ -291,8 +293,9 @@ fn a_wall_resting_on_the_cone_is_one_touch() {
             "{what}: one touch: {c:?}"
         );
         assert!(
-            s.tangency()
-                .is_some_and(|z| z.decision.name() == crate::NurbsSectionRead::CriticalValue.key()),
+            s.tangency().is_some_and(
+                |z| z.decision.name() == crate::NurbsSectionRead::CriticalValue.erased()
+            ),
             "{what}: a tangency decided Zero: {:?}",
             s.tangency()
         );

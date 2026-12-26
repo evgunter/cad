@@ -50,7 +50,7 @@ use pncad::prelude::StableName;
 use pncad::select::{HitTestError, Ray, Resolution};
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
-use viewer::evalseam::{EvalDone, EvalRequest, EvalService, InlineEvaluator};
+use viewer::evalseam::{EvalRequest, EvalSeen, EvalService, InlineEvaluator};
 use viewer::input::{InputMap, PickAction, PointerButton, ViewportEvent, ViewportSize};
 use viewer::narrowing::Narrow;
 use viewer::pickindex::{IdMap, PatchId, PickIndex, PictureKey};
@@ -87,6 +87,7 @@ fn slab(w: f64, h: f64, t: f64, label: &str) -> (Doc<ProfileProgram>, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: len(t),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, _) = common::placed(&doc, extrude, tol());
@@ -1047,7 +1048,7 @@ fn the_event_stream_drives_selection_and_hover_through_typed_ops() {
         session.hover().expect("the hover landed too").name(),
         Some(&first.name)
     );
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
 
     // Hovering elsewhere moves the hover and leaves the selection.
     let op = index
@@ -1185,7 +1186,7 @@ fn the_viewport_and_the_tree_read_one_selection() {
         .expect("no refusal")
         .expect("a hit");
     session.perform(SessionOp::Select(Selection::Face(face)));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     let rows = session.node_rows();
     assert!(
         rows.iter().any(|row| row.id == extrude),
@@ -1197,7 +1198,7 @@ fn the_viewport_and_the_tree_read_one_selection() {
     );
     // The other direction needs no viewport at all.
     session.perform(SessionOp::Select(Selection::Node(extrude)));
-    assert_eq!(session.selection().node(), Some(extrude));
+    assert_eq!(session.selection().node(session.doc()), Some(extrude));
     assert!(!session.slot_rows().is_empty());
 }
 
@@ -1372,7 +1373,7 @@ impl HeldEvaluator {
 
     /// Evaluate the OLDEST outstanding request and answer its result,
     /// for the caller to `land`.
-    fn release_one(&self) -> Option<EvalDone> {
+    fn release_one(&self) -> Option<EvalSeen> {
         let request = {
             let mut queue = self.queue.lock().expect("not poisoned");
             if queue.is_empty() {
@@ -1400,7 +1401,7 @@ impl EvalService for HeldEvaluator {
     /// Never ready: this seam only answers through `release_one`, which
     /// is what lets a row observe the window where the shown document
     /// is ahead of the landed one.
-    fn poll(&mut self) -> Option<EvalDone> {
+    fn poll(&mut self) -> Option<EvalSeen> {
         None
     }
 
@@ -1575,7 +1576,10 @@ fn a_gallery_document_selects_survives_and_recovers_end_to_end() {
     );
 
     // 4. Tree ↔ viewport unity, off the ONE value.
-    let owner = session.selection().node().expect("a face owns a node");
+    let owner = session
+        .selection()
+        .node(session.doc())
+        .expect("a face owns a node");
     assert_eq!(
         owner,
         viewer::world::original_of(session.committed_doc(), face.node),
@@ -1788,6 +1792,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 placed: None,
                 outside: false,
                 stand_in: false,
+                faded: false,
             }],
             delta(),
         );
@@ -1812,6 +1817,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 placed: None,
                 outside: false,
                 stand_in: false,
+                faded: false,
             }],
             delta()
         )

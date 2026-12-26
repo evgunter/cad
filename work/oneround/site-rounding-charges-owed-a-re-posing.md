@@ -44,12 +44,16 @@ re-posing that empties a file lowers or drops its row in the same change.
   `pair_section::gap` and `solid_contain`'s `charged`. Each re-posing
   deletes one helper's site. `ruling`'s `before` is band-derived, not a
   rounding charge.
-- `topo::census`, `pierce_span` / `span_reach` / the curve-clear
-  charges: the pierce parameter `r0 / (r0 − r1)` and its reach, charged
-  through the division by the lever. `span_reach` also charges
-  `rounding_charge(|p₀| + len·|t|)`, a world-origin term that grows with
-  the edge's distance from the origin rather than with what it sums
-  (PR 6638's review).
+- `topo::census`, `gap_from_ends` / `reach_from_end`: a quotient by a
+  decided sine, charged as it reads; the pierce and the span readings
+  beside them are re-posed and charge nothing. These two are not
+  re-posable by reading them plainly
+  (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
+- `profile::seg`'s `on_one_line_charged`: the one-line reading of
+  `gaps_apart` and the collinear arm, charged at the spans' lengths,
+  because `profile` bounds no coordinate by the session box
+  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
+  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
@@ -66,6 +70,11 @@ re-posing that empties a file lowers or drops its row in the same change.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 
+- `topo::cell_region`, `CHART_ROUNDING` (named so on 2026-12-24; it was read
+  through `ADMISSION_FLOOR` before): how far off its trim a spline face's
+  station is held, for the rounding of the trim's cuts at `f64`. Read at
+  `Interval` the door needs none, which is EMBED's
+  `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,
@@ -281,8 +290,10 @@ band. Three have the shape, all precision-headroom gates this row
 already holds: `profile::seg::resolution_headroom`,
 `profile::sugar::offset_circles`' least lever, and
 `topo::census::span_charge` (`pm_census_span_precision`, of the span
-family above, not named there before). Four are near it and are
-scheduled: `census::span_reach` and `pcurve_cache::incidence_at`'s
+family above, not named there before; removed since with the span
+family's re-posing). Four are near it and are
+scheduled: `census::span_reach` (removed since, with `span_charge`) and
+`pcurve_cache::incidence_at`'s
 charge fraction (here), `pair_section::torus_arms::parallel_torus_arm`'s
 neck (here, with `torus_arms`), and `curve_pair::pose::route`'s arm
 `length + 2Kε`, a pinned `Lever::unsourced` of the sibling units. One
@@ -414,8 +425,8 @@ third reader the census does not list, `topo::splitting::classify`
 **Rows on other slates that ask for a charge**, each re-framed by the
 unit named and edited by it: `charttail`'s
 `the-spline-chart-arms-read-an-uncharged-f64-cut` (U2); `cpair`'s
-`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`,
-`germ`'s
+`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`
+(closed as not wanted: `[simple.conditioned]` charges nothing at `f64`), `germ`'s
 `the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged`
 and `inside`'s
 `a-rays-root-rounding-reaches-its-order-but-not-its-trim-test-or-the-blocking-arms`
@@ -469,7 +480,8 @@ charged `rounding/sin spread` (owed a half-angle form from products of
 length differences; its vanishing sine is the tangent pose). And the
 ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
 read the jet at all: it reads the quartic's values off the harmonics
-with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).
+with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`,
+since fixed for the torus by PR 9167 and for the rest by PR 9591).
 
 ## After the first unit landed (2026-12-11, 20:58Z)
 
@@ -540,3 +552,23 @@ terms.
 It is re-posed as a move in metres and holds no charge, no `turning` and
 no `toward_zero`. The lines above that name it (the charges, `e_r1` and
 `e_r2` over `rho`, and its share of U6) have no site left there.
+
+## 2026-12-24: `one_curve_gap`'s charge cannot go while an ellipse is held on its arc
+
+PR 9580's admission floor covers a gap between two conics held at their
+centres. The stored extent bounds their radii, and the chain's own count,
+`15.1u·(m_e + m_f) + 5u·g`, then fits the floor's `32·u·D`. It does not
+cover an ellipse held on its arc: that one is asked its anchor alone
+(`Ellipse::stored_extent`; `session_box.rs`'s row admits one with
+semi-axes twice the bound), and production mints it
+(`geom_brep::mapped::placed_ellipse`). Its offset to its constant rounds
+at its semi-axis, which nothing bounds:
+`the_one_curve_gap_holds_a_derived_centres_rounding` is a pair at 1e9 m
+that the bare gap reads one and that stand over 1e-9 apart. So the charge
+stays.
+
+The charge itself can pass the band, which has its own row:
+`the-one-curve-readings-charge-reads-one-far-ellipse-as-two-curves`.
+
+What does not wait for either: a gap proven zero is one curve, with no
+charge added (`pose::one_curve`).

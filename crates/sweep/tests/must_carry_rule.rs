@@ -138,10 +138,7 @@ fn filleted_block(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("the filleted block is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.into_body())
@@ -168,10 +165,7 @@ fn tangent_strut_prism(free: f64) -> Body<f64> {
     let profile = tangent_strut_profile(free).expect("the tangent-strut prism is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: free / 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(free / 4.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the tangent-strut prism extrudes")
@@ -289,7 +283,7 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
 fn assert_in_band_payload(source: geom_core::Indeterminate) {
     assert_eq!(
         source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.key()),
+        Some(geom_brep::WedgeRead::SecondOrder.erased()),
         "the escalation must name the must-carry rule's one metered predicate"
     );
     let b = band();
@@ -496,7 +490,7 @@ fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
@@ -677,7 +671,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
                 );
                 assert_eq!(
                     escalation.diag().predicate,
-                    Some(geom_brep::WedgeRead::Wedge.key()),
+                    Some(geom_brep::WedgeRead::Wedge.erased()),
                     "{order}: the sliver is the first-order wedge's escalation"
                 );
             }
@@ -734,7 +728,7 @@ fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
             let source = escalation.diag();
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::Arm.key()),
+                Some(geom_brep::WedgeRead::Arm.erased()),
                 "{order}, extent {extent:e}: the escalation is the first-order arm's"
             );
             assert_eq!(
@@ -825,7 +819,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     let count = |samples: Vec<geom_core::k_stats::MarginSample>| {
         samples
             .iter()
-            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+            .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
             .count()
     };
 
@@ -901,8 +895,8 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     // second-order pass read on the smooth pair only.
     let first_order = |samples: &[geom_core::k_stats::MarginSample]| {
         [
-            geom_brep::WedgeRead::Arm.key(),
-            geom_brep::WedgeRead::Wedge.key(),
+            geom_brep::WedgeRead::Arm.erased(),
+            geom_brep::WedgeRead::Wedge.erased(),
         ]
         .map(|name| samples.iter().filter(|s| s.predicate == name).count())
     };
@@ -948,7 +942,7 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
             (
                 after
                     .iter()
-                    .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+                    .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
                     .count(),
                 after.len()
             ),
@@ -992,17 +986,14 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     k_stats::start_recording();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(q),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(q), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the block extrudes")
     .body;
     let metered = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     assert_eq!(
         intrinsic_edges(&body),
@@ -1011,7 +1002,7 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     );
     let finish = crate::contact_edge_must_carry::finish_spend(
         &body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         Tol::witness(),
     );
     assert_eq!(
@@ -1047,7 +1038,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -1056,7 +1047,7 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                half_angle: geom::HalfAngle::fixture(Probe(half_angle.get())),
+                slope: geom::ConeSlope::fixture(Probe(slope.get())),
             }
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),

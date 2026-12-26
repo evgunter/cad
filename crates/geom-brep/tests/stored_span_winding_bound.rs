@@ -51,9 +51,9 @@ const S1: f64 = 0.009;
 const V0: f64 = -0.2;
 const DV: f64 = 0.7;
 
-const RIM_WINDING: &str = geom_brep::RimRead::SpanWinding.key();
-const MERIDIAN_WINDING: &str = geom_brep::MeridianRead::SpanWinding.key();
-const MERIDIAN_FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
+const RIM_WINDING: geom_brep::RimRead = geom_brep::RimRead::SpanWinding;
+const MERIDIAN_WINDING: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanWinding;
+const MERIDIAN_FORWARD: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanForward;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -85,7 +85,7 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
         },
         Kind::Cone => Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(f(HALF)),
+            slope: geom::ConeSlope::fixture_half_angle(f(HALF)),
         },
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
@@ -185,8 +185,11 @@ fn exact_area(kind: Kind, du: f64, (lo, hi): (f64, f64)) -> f64 {
     }
 }
 
-fn refuses_as<V: core::fmt::Debug>(r: &Result<V, PropsError>, name: &str) -> bool {
-    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name)
+fn refuses_as<V: core::fmt::Debug>(
+    r: &Result<V, PropsError>,
+    name: impl geom_core::Decision,
+) -> bool {
+    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name.key())
 }
 
 /// Which half of a span's decide refuses it.
@@ -218,27 +221,29 @@ fn rim_refusal<V: core::fmt::Debug>(
             Err(PropsError::SphereLoop { what })
                 if *what == arc.key()
         ),
-        _ => refuses_as(r, rim.key()),
+        _ => refuses_as(r, rim),
     }
 }
 
 /// The consumers that read a curved face's rim spans, on one loop: the
-/// flux lane, the material sign, the shape door.
-fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> [(&'static str, Result<(), PropsError>); 3] {
+/// flux lane, the shape door, and the material sign but on a torus, whose
+/// loops encode none.
+fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> Vec<(&'static str, Result<(), PropsError>)> {
     let s = surface::<f64>(kind);
     let bd = band();
-    [
+    let mut all = vec![
         (
             "flux lane",
             curved_face(&s, edges, geom_brep::FaceSense::ALONG, bd)
                 .map(|_: FaceContribution<f64>| ()),
         ),
-        (
-            "material sign",
-            boundary_material_sign(&s, edges, bd).map(|_| ()),
-        ),
         ("shape door", require_iso_rectangle(&s, edges, bd)),
-    ]
+    ];
+    if !matches!(kind, Kind::Torus) {
+        let side = boundary_material_sign(&s, edges, bd).map(|_| ());
+        all.push(("material sign", side));
+    }
+    all
 }
 
 // ---------------------------------------------------------------------
@@ -330,7 +335,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING)),
+                if cause.predicate == Some(RIM_WINDING.erased())),
             "{consumer}: {r:?}"
         );
     }
@@ -462,7 +467,7 @@ fn section_arc<T: Real>() -> LoopEdge<T> {
 /// **The cone's vector-area reader decides the circle spans it
 /// integrates, whatever else the loop holds.** Before the decide the
 /// `3π` rectangle plus an ellipse edge answered the `3π` area
-/// (`1.4685e-4` m²) — the ellipse steered `cone_face_closed_form` onto
+/// (`1.4685e-4` m²) — the ellipse steered `cone_face_contribution` onto
 /// a branch that never reached the rim parse, and `loop_vector_area`
 /// reads `R²·(Δt − sin Δt)` — at `f64` and at the interval scalar alike. Every cone
 /// face is now read by the one reader, which decides every span before
@@ -576,7 +581,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING))
+            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -618,7 +623,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING)),
+            if cause.predicate == Some(RIM_WINDING.erased())),
         "mid-band rim: {r:?}"
     );
 }

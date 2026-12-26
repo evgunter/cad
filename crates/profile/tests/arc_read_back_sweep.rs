@@ -185,11 +185,13 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
             ]),
         ),
         (
-            "tangent_arc_to",
+            "arc_to(End)",
             close(vec![
                 Step::At(a),
                 Step::Toward { dx: ux, dy: uy },
-                Step::TangentArcTo(Target::Point(b)),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(b),
+                }),
             ]),
         ),
         (
@@ -287,16 +289,15 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
         PathError::ArcMissesAuthoredPoint { .. } => Some(true),
         PathError::ArcMissBelowSceneResolution { .. } => Some(false),
         PathError::Escalated { source, .. }
-            if source.predicate.is_some_and(|p| {
-                [
-                    profile::Gate::PathArcStartOnCarrier.key(),
-                    profile::Gate::PathArcLanding.key(),
-                    profile::Gate::PathArcThroughPoint.key(),
-                    profile::Gate::PathArcBranch.key(),
-                ]
-                .iter()
-                .any(|read| p.starts_with(read))
-            }) =>
+            if matches!(
+                source.decided::<profile::Gate>(),
+                Some(
+                    profile::Gate::PathArcStartOnCarrier
+                        | profile::Gate::PathArcLanding
+                        | profile::Gate::PathArcThroughPoint
+                        | profile::Gate::PathArcBranch
+                )
+            ) =>
         {
             Some(false)
         }

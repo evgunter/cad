@@ -139,7 +139,7 @@ mod certified {
             assert_eq!(check, geom_brep::CertCheck::MappedSource);
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::CertifyRead::MappedSource.key())
+                Some(geom_brep::CertifyRead::MappedSource.erased())
             );
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 cause.margin.diagnostic_f64_for_error_text()
@@ -182,7 +182,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume,
+            .volume_bracket(),
             16.0 + 2.0 * cap(1.0, 0.5),
             "the poking union",
         );
@@ -207,7 +207,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         encloses(v_cut, 16.0 - cap(r, h), "the pip cavity");
 
         let met = topo::intersect(&a, &b, Tol::witness()).expect("the cap decides at Interval");
@@ -221,7 +221,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         encloses(v_met, cap(r, h), "the cap");
 
         encloses(v_cut + v_met, 16.0, "∖/∩ additivity");

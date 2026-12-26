@@ -16,9 +16,7 @@
 //!   drawn tangent joint as a `TangentIntersection`.
 //! - **A box with its four vertical edges filleted, read on its top**:
 //!   eight joints, each between a wall and a blend, whose contact edge
-//!   the blend stores as a `TangentIntersection`. Over a box of width
-//!   the fillet does not build, so that lane pins its refusal
-//!   (`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`).
+//!   the blend stores as a `TangentIntersection`.
 //! - **A lune drawn with a cusp**: the kiss stores a tangency where the
 //!   fold decides an end, which the read refuses as a cusp.
 
@@ -28,10 +26,11 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::names::{EntityKey, Entry};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
-    VarDecl, VarName, evaluate,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, ProgramArcData, RecipeNodeId,
+    RoleSeg, StableName, VarDecl, VarName,
 };
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};
@@ -77,6 +76,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     )
 }
@@ -151,11 +151,15 @@ fn a_stadium() -> Fixture {
         S::Angle(ang(0.0)),
         S::Line(long.clone()),
         S::Tangent,
-        S::TangentArcTo(ProgramTarget::Point([long.clone(), wide])),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([long.clone(), wide]),
+        }),
         S::Tangent,
         S::Line(long),
         S::Tangent,
-        S::TangentArcTo(ProgramTarget::StartArriving),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::StartArriving,
+        }),
     ]);
     let (doc, node) = extruded(doc, vec![chain], len(1.0));
     Fixture {
@@ -176,9 +180,13 @@ fn a_lune() -> Fixture {
         S::Angle(ang(-FRAC_PI_2)),
         S::Line(len(2.0)),
         S::Turn(ang(FRAC_PI_2)),
-        S::TangentArcTo(ProgramTarget::Point([len(0.0), len(0.0)])),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+        }),
         S::Cusp,
-        S::TangentArcTo(ProgramTarget::Start),
+        S::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
     ]);
     let doc = ProfileDoc::empty_derived("joint-lune", Tol::witness());
     let (doc, node) = extruded(doc, vec![chain], len(1.0));
@@ -216,11 +224,8 @@ fn a_filleted_box() -> Fixture {
     let (doc, node) = insert(doc, Node::fillet(the_box, radius, vertical));
     let face = crate::fixture::table(&f64_run(&doc), node)
         .iter()
-        .find_map(|(n, _)| match n.path.as_slice() {
-            [RoleSeg::From { of, .. }] if *of.name() == top => Some(n.clone()),
-            _ => None,
-        })
-        .expect("the fillet carries the box's top");
+        .find_map(|(n, _)| (*n == top).then(|| n.clone()))
+        .expect("the fillet passes on the box's top");
     Fixture { doc, node, face }
 }
 
@@ -431,18 +436,12 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
     assert_eq!(in_the_replay(&f), filleted_top(), "the replay");
 }
 
-/// **Over a box of width the filleted box builds, and its top reads the
-/// eight stored tangents it reads at `f64`.** Measured at opt-level 1
-/// at the default ε and at opt-level 2 at ε 1e-6, 1e-9 and 1e-12; whether
-/// the hosted nightly reads it so is open
-/// (`work/green/a-filleted-boxs-verdict-over-its-box-depends-on-the-machine.md`).
 #[test]
 fn a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box() {
-    let f = a_filleted_box();
     assert_eq!(
-        over_the_box(&f),
+        over_the_box(&a_filleted_box()),
         filleted_top(),
-        "Sym<Interval> over the box of its lengths"
+        "Sym<Interval> over the box of its sides, height and radius"
     );
 }
 

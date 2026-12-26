@@ -127,6 +127,45 @@ fn the_stretch_arm_carries_a_uniform_scale() {
     );
 }
 
+/// **A box says no gap for good where a member closes.** The column
+/// `u = 1` runs `w` metres along `v`, and the predecessor's exit on it is
+/// half the band's zero over in `v`.
+#[test]
+fn a_joint_whose_members_part_is_undecided_over_their_box() {
+    use super::{ChartPeriods, PinMiss, decide_plain_joint};
+    use geom_core::{Decide, Interval, Point2};
+
+    fn joint<T: Decide>(w: T) -> &'static str {
+        let k = || {
+            geom_core::spline::Knots::from(KnotVector::unit_segment(core::num::NonZeroUsize::MIN))
+                .fixture_at(T::from_f64)
+        };
+        let (z, o) = (T::zero(), T::one());
+        let control = [(z, z), (z, o), (o, z), (o, w)].map(|(x, y)| Point3::new(x, z, y));
+        let surface = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(k(), k(), control.to_vec(), vec![o; 4]).unwrap(),
+        ));
+        let image = geom_brep::Pcurve::iso_line_for_tests([1.0, 0.0], [-1.0, 0.0]).unwrap();
+        match decide_plain_joint(
+            DescribedChart::of(&surface),
+            &image,
+            z,
+            Point2::new(o, T::from_f64(0.5e-9)),
+            Point3::new(o, z, z),
+            ChartPeriods::of(&surface, band()),
+            band(),
+        ) {
+            Ok(_) => "closes",
+            Err(PinMiss::Discontinuity) => "a gap",
+            Err(PinMiss::Escalated(cause, _)) if !cause.terminal_sliver => "undecided",
+            Err(_) => "another refusal",
+        }
+    }
+    assert_eq!(joint(1.0), "closes");
+    assert_eq!(joint(100.0), "a gap");
+    assert_eq!(joint(Interval::from_bounds(1.0, 100.0)), "undecided");
+}
+
 /// **The plane arm is 1 by construction, not by default**, and
 /// stays bit-identical: a plane chart's u and v ARE metres.
 #[test]
@@ -309,7 +348,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
     let read = |out: Result<JointElement, super::PinMiss>| match out {
         Ok(element) => format!("{element:?}"),
         Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-        Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+        Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
         Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
         Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
         Err(super::PinMiss::FitGap) => "FitGap".into(),
@@ -331,7 +370,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     for d in [2.0, 5.0, 10.0, 100.0, 1000.0].map(|m| m * band().escalate()) {
         let vertex = Point3::new(d * alpha.sin(), 0.0, d * alpha.cos());
@@ -454,7 +493,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
     let (zero, esc) = (band().zero(), band().escalate());
@@ -480,7 +519,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             }
             Ok(other) => format!("{other:?}"),
             Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-            Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+            Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
             Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
             Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
             Err(super::PinMiss::FitGap) => "FitGap".into(),
@@ -559,7 +598,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
     ] {
         let gap = turns * tau + side * 0.8 * zero / lever;
         let out = super::lever_periods(
-            "each_branch_row",
+            geom_core::test_support::StandIn::Reading,
             SupSpeed::new(lever),
             gap,
             geom_brep::Period::new(tau),
@@ -568,7 +607,7 @@ fn each_branch_astride_the_walks_mark_is_tried() {
         );
         assert!(
             matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                    if cause.predicate == Some(PcurveJointRead::PoleGap.key())),
+                    if cause.predicate == Some(PcurveJointRead::PoleGap.erased())),
             "gap {turns}τ {side:+}·0.8ε/lever: the nearer branch is in band: {out:?}"
         );
     }
@@ -580,15 +619,25 @@ fn each_branch_astride_the_walks_mark_is_tried() {
 #[test]
 fn first_within_answers_the_first_deferred_cause() {
     let margins = [3e-9, 7e-9];
-    let out = geom_brep::first_within("first_within_row", margins, band(), |&m| Margin::of(m));
-    let want = decide("first_within_row", Margin::of(margins[0]), band());
+    let out = geom_brep::first_within(
+        geom_core::test_support::StandIn::Reading,
+        margins,
+        band(),
+        |&m| Margin::of(m),
+    );
+    let want = decide(
+        geom_core::test_support::StandIn::Reading,
+        Margin::of(margins[0]),
+        band(),
+    )
+    .map_err(geom_core::Escalation::erased);
     let got = out.err().map(|cause| format!("{:?}", cause.margin));
     let first = want.err().map(|cause| format!("{:?}", cause.margin));
     assert!(first.is_some(), "the first margin is in band");
     assert_eq!(got, first, "the first in-band candidate's margin");
     assert!(
         matches!(
-            geom_brep::first_within("first_within_row", [7e-9, 0.0], band(), |&m| Margin::of(m)),
+            geom_brep::first_within(geom_core::test_support::StandIn::Reading, [7e-9, 0.0], band(), |&m| Margin::of(m)),
             Ok(Some(m)) if m == 0.0
         ),
         "an in-band candidate does not stop a later Zero"
@@ -605,7 +654,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     let arm = SupSpeed::new(0.5 * band().zero());
     let tau = std::f64::consts::TAU;
     let out = super::lever_periods(
-        "undecided_mark_row",
+        geom_core::test_support::StandIn::Reading,
         arm,
         2.0 * tau,
         geom_brep::Period::new(tau),
@@ -614,7 +663,7 @@ fn an_undecided_mark_keeps_its_own_cause() {
     );
     assert!(
         matches!(&out, Err(geom_brep::BranchMiss::Undecided(cause))
-                if cause.predicate == Some("undecided_mark_row")),
+                if cause.predicate == Some(geom_core::test_support::StandIn::Reading.erased())),
         "the marks' own escalation: {out:?}"
     );
 }

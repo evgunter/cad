@@ -2,10 +2,13 @@
 id: a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge
 kind: issue
 title: a ray within the band of an edge logs an escalation where it has read the edge
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P1
 cost: H
+pr: 10504
+branch: attempts/band-reading
 ---
 
 
@@ -62,3 +65,23 @@ on it before changing anything.
 `[verdicts]` now opens with the band as a principle: a length is zero up to ε, indeterminate between ε and K·ε, and definite above. Asking which part of the band a length lies in is decided wherever it holds, at whatever scalar it is read. So "this edge is not past K·ε" is a decided reading, and only a straddle of K·ε sets the ray aside. This row is built after the reader door (PR 8457), alongside kinds 2 and 3.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter H, dual**: it changes what
+  counts as a decided reading for every ray, and a wrong cut is a wrong
+  certificate. `scripts/gates/reader-door-catches.counts` is gone (the
+  gate now compares with its base), so the acceptance reads: the
+  `// reader_door:` markers at the edge's gap and at `fold` are gone, and
+  the gate is green with `GATE_BASE` set. The passages row rides along.
+
+## Closed (2026-12-24, PR 10504)
+
+The band reading is `k_stats::decide_past`, and the needle prediction
+held: on main the fixture is refused `SliverTerminal` naming
+`SideAtInfinityRead::Edge`, and it now certifies in one leaf. It is
+`editor-core`'s `a_side_read_past_an_edge_in_band_certifies_interval`.
+
+Two parts of the unit are not in it, with the measurements in their rows:
+the gap asked after the two filters, and `shown` settled as a one-sided
+test (`a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops`);
+and the gap of a curved edge
+(`a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`).

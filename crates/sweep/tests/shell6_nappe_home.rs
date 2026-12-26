@@ -102,7 +102,7 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             let want = geom_brep::offset_surface(&old, nappe.turn(-d), band()).expect("the mint");
             let Surface::Cone {
                 frame: carrier_frame,
-                half_angle: hb,
+                slope: hb,
                 ..
             } = &want
             else {
@@ -112,7 +112,13 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -d);
             let outcome = if door == "per-chart" {
-                topo::replace_faces_offset(&mut work, &faces, -d, tol)
+                topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    -d,
+                    tol,
+                    geom_core::WorkAllowance::ONE,
+                )
             } else {
                 topo::offset_charts_together(&mut work, &moves, band(), tol)
             };
@@ -124,7 +130,7 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             });
             let Surface::Cone {
                 frame: carrier_frame,
-                half_angle: ha,
+                slope: ha,
                 ..
             } = cone_of(&work, cone_faces(&work)[0])
             else {
@@ -201,7 +207,14 @@ fn the_per_chart_doors_reach_is_not_the_rim_tolerance() {
         for mag in [0.5 * threshold, 1e3 * threshold] {
             for signed in [-mag, mag] {
                 let mut work = body.clone();
-                topo::replace_faces_offset(&mut work, &faces, signed, tol).unwrap_or_else(|e| {
+                topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    signed,
+                    tol,
+                    geom_core::WorkAllowance::ONE,
+                )
+                .unwrap_or_else(|e| {
                     panic!(
                         "{what} d={signed:e}: the door builds the moved cone: {e_at}",
                         e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -234,7 +247,13 @@ fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
         let faces = cone_faces(&body);
         for (d, expect_window) in [(-over, true), (-under, false), (over, false)] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &faces, d, Tol::witness());
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &faces,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            );
             match (&got, expect_window) {
                 (
                     Err(ReplaceFaceError::ApexWindow {
@@ -324,7 +343,13 @@ fn a_face_whose_corners_reach_its_apex_refuses_at_both_doors() {
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -T);
             let got = if door == "per-chart" {
-                topo::replace_faces_offset(&mut work, &group, -T, Tol::witness())
+                topo::replace_faces_offset(
+                    &mut work,
+                    &group,
+                    -T,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                )
             } else {
                 topo::offset_charts_together(&mut work, &moves, band(), Tol::witness())
             };
@@ -375,7 +400,13 @@ fn a_chart_whose_faces_disagree_refuses_at_both_doors() {
     ] {
         for d in [-T, T] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &faces, d, Tol::witness());
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &faces,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            );
             let Err(ReplaceFaceError::NappeStraddles { face, what, .. }) = got else {
                 panic!("{order} d={d}: a chart on both nappes must refuse, got {got:?}");
             };
@@ -411,23 +442,20 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         ("widening upward", opening_frustum(), Nappe::Opening),
     ] {
         let face = cone_faces(&body)[0];
-        let Surface::Cone {
-            frame, half_angle, ..
-        } = cone_of(&body, face)
-        else {
+        let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
             panic!("a frustum's wall is a cone");
         };
         let (apex, axis) = (frame.origin(), frame.axis());
         let nappe = topo::face_nappe(&body, face, band()).expect("nappe");
         assert_eq!(nappe, want);
-        let (sin_a, cos_a) = half_angle.sin_cos();
+        let (sin_a, cos_a) = slope.sin_cos();
         for d_face in [-T, T] {
             let action = ConeOffset::new(
                 geom::Line {
                     origin: apex,
                     dir: geom::stated_direction(axis),
                 },
-                half_angle.get(),
+                slope,
                 nappe.turn(d_face),
             );
             for p in corners(&body, face) {
@@ -444,4 +472,63 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
             }
         }
     }
+}
+
+/// **A chart on both sides of its apex is refused wherever its nearest
+/// corner stands**, at both doors and in either order of the faces: at the
+/// apex, in its band and past it. In the band that face's own nappe is left
+/// undecided, and the other face's must not stand for it: the doors would
+/// then turn the offset the wrong way for it, and refuse for what comes of
+/// that (`ApexWindow`, `TogetherEdgeDisagreement`) and not for the chart.
+#[test]
+fn a_chart_across_its_apex_is_refused_wherever_its_corner_stands() {
+    let eps = Tol::witness().eps();
+    let built = revolved(&[
+        (0.0, 0.0),
+        (R_NARROW, 0.0),
+        (R_WIDE, H),
+        (R_WIDE, 2.0 * H),
+        (R_NARROW, 3.0 * H),
+        (0.0, 3.0 * H),
+    ]);
+    let mut answered = Vec::new();
+    for near in [0.0, 0.5, 2.0, 5.0, 30.0].map(|n| n * eps) {
+        let mut body = built.clone();
+        let group = cone_faces(&body);
+        reanchor_cone(&mut body, &group, 2.0 * H - near);
+        for faces in [group.clone(), group.iter().rev().copied().collect()] {
+            let nappe = topo::group_nappe(&body, &faces, band());
+            if let Ok(nappe) = &nappe {
+                answered.push(format!("group at {near:e}: {nappe:?}"));
+            }
+            for d in [-T, T] {
+                let mut work = body.clone();
+                let got = topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    d,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                );
+                match got {
+                    Err(
+                        ReplaceFaceError::NappeStraddles { .. }
+                        | ReplaceFaceError::Escalated { .. },
+                    ) => {}
+                    other => answered.push(format!("door at {near:e}, d={d}: {other:?}")),
+                }
+                let mut work = body.clone();
+                let moves = moves_by(charts(&work), d);
+                let got = topo::offset_charts_together(&mut work, &moves, band(), Tol::witness());
+                if !matches!(
+                    got,
+                    Err(ReplaceFaceError::NappeStraddles { .. }
+                        | ReplaceFaceError::Escalated { .. })
+                ) {
+                    answered.push(format!("axial at {near:e}, d={d}: {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(answered.is_empty(), "{answered:#?}");
 }

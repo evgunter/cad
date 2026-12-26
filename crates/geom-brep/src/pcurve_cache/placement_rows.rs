@@ -51,7 +51,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
@@ -87,7 +87,7 @@ fn arms() -> Vec<Arm> {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -279,7 +279,7 @@ fn line_arms() -> Vec<Arm> {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     vec![
         (
@@ -543,12 +543,12 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
                 .iter()
                 .filter(|d| {
                     [
-                        ChartClosure::UClosed.key(),
-                        ChartClosure::VClosed.key(),
-                        ChartClass::RadialMoving.key(),
-                        ChartClass::Orientation.key(),
-                        PlacementRead::ChartPlacement.key(),
-                        geom::AzimuthCut::Chart.key(),
+                        ChartClosure::UClosed.erased(),
+                        ChartClosure::VClosed.erased(),
+                        ChartClass::RadialMoving.erased(),
+                        ChartClass::Orientation.erased(),
+                        PlacementRead::ChartPlacement.erased(),
+                        geom::AzimuthCut::Chart.erased(),
                     ]
                     .contains(&d.predicate)
                 })
@@ -722,7 +722,7 @@ fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
 fn interval_samples(
     image: &super::Pcurve<geom_core::Interval>,
     (t0, t1): (f64, f64),
-    envelope: geom_core::Interval,
+    envelope: f64,
 ) -> (Vec<(f64, f64)>, f64) {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
@@ -735,7 +735,7 @@ fn interval_samples(
             (mid(p.x), mid(p.y))
         })
         .collect();
-    (points, envelope.hi())
+    (points, envelope)
 }
 
 /// Two starts' samples ([`interval_samples`]) name one image: every
@@ -864,7 +864,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         },
     );
     let lat: f64 = -1.2;

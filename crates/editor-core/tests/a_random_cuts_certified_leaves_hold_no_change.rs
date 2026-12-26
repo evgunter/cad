@@ -182,6 +182,7 @@ impl Cut {
                 Node::Extrude {
                     profile: profile.into(),
                     distance,
+                    slide: editor_core::straight(),
                 },
             )
         };
@@ -204,6 +205,7 @@ impl Cut {
             Node::Extrude {
                 profile: stock.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let q = |i: usize| self.tool[i].map(At::formula);

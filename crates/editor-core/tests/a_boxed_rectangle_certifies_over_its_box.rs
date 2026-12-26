@@ -85,6 +85,7 @@ fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     (r.doc, p)
 }
@@ -160,7 +161,7 @@ fn directors_under(
         ..editor_core::EvalOptions::default()
     };
     geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
-        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::test_support::evaluate(
             doc,
             None,
             &editor_core::CancelToken::new(),

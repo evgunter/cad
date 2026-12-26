@@ -485,7 +485,7 @@ fn clicking_a_die_face_reaches_the_feature_that_made_it() {
     let flat = selection_for(*flats.first().expect("the die has flats"));
     die.session.perform(SessionOp::Select(flat));
     assert_eq!(
-        die.session.selection().node(),
+        die.session.selection().node(die.session.doc()),
         Some(die.cube),
         "the flat's feature is the extrude that swept it"
     );
@@ -499,7 +499,10 @@ fn clicking_a_die_face_reaches_the_feature_that_made_it() {
     // A band: made by the rim fillet, which also happens to draw it.
     let band = selection_for(*bands.first().expect("the die has bands"));
     die.session.perform(SessionOp::Select(band));
-    assert_eq!(die.session.selection().node(), Some(die.composed));
+    assert_eq!(
+        die.session.selection().node(die.session.doc()),
+        Some(die.composed)
+    );
     assert_eq!(
         marks::focus(&index, die.session.doc(), die.session.selection()),
         bands,
@@ -890,6 +893,7 @@ fn a_parts_wall_is_no_wall_of_the_hosts_step_whatever_its_ids() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(DEPTH),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -930,7 +934,7 @@ fn a_parts_wall_is_no_wall_of_the_hosts_step_whatever_its_ids() {
         },
         tol,
     );
-    let eval = pncad::document::evaluate(
+    let eval = editor_core::test_support::evaluate(
         &host,
         None,
         &pncad::document::CancelToken::new(),
@@ -992,6 +996,7 @@ fn a_merged_wall_lights_whole_and_is_counted() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(DEPTH),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -1018,7 +1023,7 @@ fn a_merged_wall_lights_whole_and_is_counted() {
         },
         tol,
     );
-    let eval = pncad::document::evaluate(
+    let eval = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

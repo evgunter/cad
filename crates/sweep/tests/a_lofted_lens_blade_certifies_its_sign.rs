@@ -66,11 +66,17 @@ fn blade(tol: Tol) -> topo::Body<f64> {
         };
         sections.push(lens(w, ridge, keel));
         places.push(SketchPlane::from_frame(
-            RigidMotion::gram_schmidt(p, u * ct + vk * st, vk * ct - u * st, "lens_blade", band)
-                .expect("the station's two directions span a plane"),
+            RigidMotion::gram_schmidt(
+                p,
+                u * ct + vk * st,
+                vk * ct - u * st,
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .expect("the station's two directions span a plane"),
         ));
     }
-    loft_body::<f64>(&sections, &places, 3, tol)
+    loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body
         .into_body()
@@ -107,6 +113,7 @@ fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
     let tube = loft_body::<f64>(
         &[circle(23.4 * s), circle(11.7 * s)],
         &sweep::test_support::stacked_at(&[0.0, 125.0 * s]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     );
@@ -157,8 +164,9 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
         )
     });
     let enclosure = certificate.enclosure();
+    let enclosure_volume = enclosure.volume.expect("a certified volume");
     assert!(
-        enclosure.volume_lo > 0.0,
+        enclosure_volume.lo() > 0.0,
         "the admitted blade's volume enclosure is positive: {enclosure:?}"
     );
     // At ε = 1e-12 the resolution is a thousand times tighter and the
@@ -168,8 +176,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
     match measured.stop {
         topo::Stop::Met => {
             assert!(
-                enclosure.volume_lo <= measured.enclosure.volume
-                    && measured.enclosure.volume <= enclosure.volume_hi,
+                enclosure_volume.lo() <= measured.enclosure.volume
+                    && measured.enclosure.volume <= enclosure_volume.hi(),
                 "the blade's number {} sits in the gate's bracket {enclosure:?}",
                 measured.enclosure.volume
             );
@@ -214,8 +222,9 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     let certificate = topo::validate_geometric_certificate(&body, tol)
         .unwrap_or_else(|e| panic!("check 7 refuses the tube at ε = {:e}: {e:?}", tol.eps()));
     let enclosure = certificate.enclosure();
+    let enclosure_volume = enclosure.volume.expect("a certified volume");
     assert!(
-        enclosure.volume_lo > 0.0,
+        enclosure_volume.lo() > 0.0,
         "the admitted tube's volume enclosure is positive: {enclosure:?}"
     );
     let door = topo::mass_properties(&body, tol, resolution)
@@ -240,12 +249,14 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     // sign settled: strictly narrower than the gate's, so a tighter ε
     // never reads a wider answer.
     let b = continued.enclosure.enclosure();
+    let b_volume = b.volume.expect("a certified volume");
     assert!(
-        b.volume_lo > 0.0 && b.volume_hi - b.volume_lo < enclosure.volume_hi - enclosure.volume_lo,
+        b_volume.lo() > 0.0
+            && b_volume.hi() - b_volume.lo() < enclosure_volume.hi() - enclosure_volume.lo(),
         "the continuation's bracket [{}, {}] is narrower than the gate's [{}, {}]",
-        b.volume_lo,
-        b.volume_hi,
-        enclosure.volume_lo,
-        enclosure.volume_hi
+        b_volume.lo(),
+        b_volume.hi(),
+        enclosure_volume.lo(),
+        enclosure_volume.hi()
     );
 }
