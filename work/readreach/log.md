@@ -120,3 +120,14 @@ PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's 
 
 - Hosted slow set on `20f46413c7`: geom-brep's `a_pair_translated_over_a_box_is_never_refused_as_a_miss` and `a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss` (PR 10933) are red, and green on main alone (`2630c27c99`); run here on both trees. They expect a pair moved with its surface to stay undecided over a wide box, and it now certifies.
 - Asked of the lane: that the certificate holds every member, a new witness for what the rows guard, and the whole slow sets of geom-brep, topo and sweep. **The class**: the lane's selection was its own rows and the fast sets, so rows that main brought in with the merge, slow ones above all, were run by nobody.
+## 2026-12-26: a selection's arm (`readreach/a-selections-arm`)
+
+The door takes a selection's arm where the value is read. Two places did not conform and now do: `min` and `max` over operands whose ranges overlap and whose difference does not, and the remainder that `Real::left_out` made from its bound's own number. E12's *Not yet* on the choice of arm narrows to an arm chosen by a meet of two readings (`an-arm-chosen-by-a-met-value-is-taken-from-its-expression-alone`). A selector that is zero as an expression still leaves its selection without ends, which no verdict was seen to turn on: recorded on `a-selections-value-over-a-box-is-the-hull-of-its-arms`. (selections-arm lane)
+
+## 2026-12-26 20:00Z: both P1 units are on main; the track is handed back (READREACH orchestrator)
+
+- **PR 9980 merged** at `dfb3edf643`. Over the whole slow sets of geom-brep and topo and the slow sweep tests that were run (913 of the full run, then the 841 others the diff can move), every red is main's, with main's figures. Not run on the final head: sweep's `f64`-only slow tests, editor-core's whole slow set, and the slow sets at the other two eps.
+- **PR 11645 merged** at `46ce87ad03`. Its hosted run was green but for a doc link of main's. One repair came after its review: `Sym::left_out`'s `from_f64` carries an `owed` marker, on `from-f64-sites-the-split-left-on-the-bare-door`.
+- **Main's editor-core tests did not compile** when 11645 was to land: two files named `editor_core::Frame`, which was gone. PR 11717 fixed it. I merged it before its workspace check had finished (the disk filled, and the command went on past the failure); the check passed on main straight after.
+- **Two reds of main found by the sweep run had no row**; they are `main-red-a-flare-on-a-cone-reads-alone-at-its-rim` and `main-red-a-corner-twelve-eps-wide-refuses-a-flush-boolean`.
+- **What a successor picks up first**: the two lane rows, which PR 9980 opened.

@@ -21,8 +21,10 @@ an older main, runs the second in 4.0 and 4.3 s and does not have the
 first. That difference was not looked into: whether main got slower at
 the second row since is open.
 
+Main has since given both their slow-set entries (`.config/nextest.toml`),
+so the closure job is no longer red on them.
+
 **To do**: find what the first spends its time on. If that is the import
-and not the row, it is a cost a user pays. Then make both faster, or give
-them their slow-set entries.
+and not the row, it is a cost a user pays.
 
 Signed: (READREACH orchestrator)
