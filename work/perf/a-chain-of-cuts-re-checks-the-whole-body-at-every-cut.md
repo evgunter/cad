@@ -216,3 +216,20 @@ as of PR 10528:
 
 So one pair of fitted section curves that the operation does not reach costs
 each later operation over a second. (SECT orchestrator)
+
+**2026-12-25: a point's side reads what is near it (PR 10657, merged).**
+One more hole costs 380M instructions at 24 holes, 1,440M at 99 and
+2,878M at 199, which is 15% less at each. So it still grows with the
+holes.
+
+**2026-12-26: an operation's other searches start at the same boxes (PR
+11100).** One more hole is 5% cheaper at 24, 99 and 199 holes, 1,356M
+instructions at 99. Next is
+`a-result-boxes-its-operands-unchanged-faces-again`.
+
+**The operation's other searches start at the boxes**
+(`an-operations-other-searches-box-every-face-again`). One more hole costs
+358M instructions at 24 holes, 1,356M at 99 and 2,717M at 199, 5% less at
+each than on main `880b51a8a4e`. None of those searches grows with the
+holes any more. The largest reader left in the boolean's own stage is
+`a-glued-pair-reads-every-ring-of-its-two-faces`.

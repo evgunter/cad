@@ -258,8 +258,8 @@ use crate::real::CertifiedBounds;
 /// for a typo instead of for its subject. That is what each twin is
 /// for: it differs from its block in exactly one respect and it
 /// compiles, so a typo shared by both would redden the twin. The codes
-/// themselves were read off `rustc` directly on each snippet at the
-/// pinned toolchain (1.97.0).
+/// themselves were read off `rustc` directly on each snippet,
+/// 1.97.0.
 #[derive(Clone, Copy)]
 pub struct SplineCoeffs<'a, E: CertifiedBounds> {
     knots: &'a KnotVector,
@@ -767,7 +767,7 @@ impl<'a, E: CertifiedBounds> SplineCoeffs<'a, E> {
         if i + 1 >= coeffs.len() || i + p + 1 >= u.len() {
             return Interval::refused();
         }
-        let du = knot_difference::<Interval>(u[i + 1], u[i + p + 1]);
+        let du = knot_difference(u[i + 1], u[i + p + 1]);
         let dc = Interval::from_certified(coeffs[i + 1]) - Interval::from_certified(coeffs[i]);
         #[allow(clippy::cast_precision_loss)]
         let scale = Interval::point(p as f64);

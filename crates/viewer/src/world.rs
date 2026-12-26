@@ -33,9 +33,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef,
-    VarId, VarKind,
+    BodyRead, Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId,
+    Spell, VarDef, VarId, VarKind,
 };
+
+use pncad::select::SplitHalf;
 
 use crate::seatclass::{self, SeatClass};
 use crate::spaces::Stands;
@@ -59,11 +61,25 @@ impl Covers {
         Self::AllBut(BTreeSet::new())
     }
 
+    /// The bodies covered, of a value of `count`.
+    pub fn within(&self, count: u32) -> BTreeSet<u32> {
+        (0..count).filter(|&body| self.covers(body)).collect()
+    }
+
     /// Whether the body at `body` is covered.
     pub fn covers(&self, body: u32) -> bool {
         match self {
             Self::AllBut(taken) => !taken.contains(&body),
             Self::Only(bodies) => bodies.contains(&body),
+        }
+    }
+
+    /// The bodies covered but those of `out`.
+    #[must_use]
+    pub fn without(&self, out: &BTreeSet<u32>) -> Self {
+        match self {
+            Self::AllBut(but) => Self::AllBut(but | out),
+            Self::Only(bodies) => Self::Only(bodies - out),
         }
     }
 }
@@ -130,6 +146,35 @@ pub struct ReadBody {
     pub piece: Option<pncad::document::Pick>,
 }
 
+/// **A member of a family, by its place in it.** A split of each member
+/// has two bodies for each, so a member's place is no body's index, and has
+/// a type of its own. [`ReadBody::bodies_of`] leads from the one to the
+/// other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct MemberAt(pub(crate) u32);
+
+impl ReadBody {
+    /// The bodies of the family's member `member` that this shows.
+    pub(crate) fn bodies_of(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        MemberAt(member): MemberAt,
+    ) -> BTreeSet<u32> {
+        let of_it = crate::lists::bodies_of_member(doc, self.node, member);
+        let shown = of_it.into_iter().filter(|&body| self.covers.covers(body));
+        shown.collect()
+    }
+
+    /// The whole value of `node`.
+    pub(crate) fn whole(node: RecipeNodeId) -> Self {
+        Self {
+            node,
+            covers: Covers::all(),
+            piece: None,
+        }
+    }
+}
+
 /// **What `var`, read as a body by `reader` with the indices `at`,
 /// shows** ([`ReadBody`]). A read of a split's port shows that half; an
 /// indexed read (`xs[i]`) the members its indices name, over every member
@@ -182,15 +227,30 @@ pub(crate) fn shown_by(
 }
 
 /// **The body index of the half at `port` of a split's member `member`**,
-/// member 0 for a split evaluated once: the member's two halves in turn.
+/// member 0 for a split evaluated once: the member's two halves in turn,
+/// as the kernel orders them ([`SplitHalf::member_body`]).
 pub fn half_body(member: u32, port: u8) -> u32 {
-    member * 2 + u32::from(port)
+    SplitHalf::of_output_body(u32::from(port))
+        .unwrap_or_else(|| unreachable!("a split has two ports"))
+        .member_body(member)
 }
 
 /// **Which member's half `body` of a split is, and its port**: the inverse
 /// of [`half_body`].
 pub fn half_at(body: u32) -> (u32, u8) {
-    (body / 2, u8::from(body % 2 == 1))
+    let (member, half) = SplitHalf::of_member_body(body);
+    (member, half.port())
+}
+
+/// **The member of `node`'s family that its body `body` is of**, by its
+/// place: a split's half is its member's ([`half_at`]), and any other body
+/// is a member itself.
+pub(crate) fn member_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> u32 {
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_at(body).0
+    } else {
+        body
+    }
 }
 
 /// **The port that body `body` of `node` is read by**: for a split its
@@ -204,11 +264,22 @@ fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Opt
     }
 }
 
-/// Whether `covers`, of a split's bodies, covers a half at `port`.
-pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
-    match covers {
-        Covers::Only(bodies) => bodies.iter().any(|&body| half_at(body).1 == port),
-        Covers::AllBut(_) => true,
+/// **The members whose half at `port` `covers` covers**, of a split's
+/// bodies, `of` how many members it has where it is a family: `Some(None)`
+/// for every member's, and `None` where it covers no half at `port`.
+pub(crate) fn halves_covered(
+    covers: &Covers,
+    port: u8,
+    of: Option<u32>,
+) -> Option<Option<BTreeSet<MemberAt>>> {
+    let count = of.unwrap_or(1);
+    let bodies = covers.within(count * 2).into_iter().map(half_at);
+    let at_port = bodies.filter(|&(_, at)| at == port);
+    let members: BTreeSet<MemberAt> = at_port.map(|(member, _)| MemberAt(member)).collect();
+    let every = members.len() == usize::try_from(count).unwrap_or(usize::MAX);
+    match members.is_empty() {
+        true => None,
+        false => Some((!every).then_some(members)),
     }
 }
 
@@ -232,11 +303,64 @@ fn taken_by(
     shown_by(doc, reader, var, at).map(|shown| (shown.node, shown.covers))
 }
 
+/// **What a key names of a family** ([`named_by`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Named {
+    /// The members it covers, by their places: one for a member's own key,
+    /// and for a shorter one every member of its row, which may have none.
+    Members(Vec<u32>),
+    /// No member and no row, though each index has a value: a count came
+    /// down.
+    Gone,
+    /// An index has no value there.
+    Unsaid,
+}
+
+/// **What the key `key` of the family `family` names**, its indices read as
+/// `reader`, one member of what reads them, reads them, or as the document
+/// does for `None`: the members that it covers
+/// ([`pncad::document::key_covers`]).
+pub(crate) fn named_by(
+    doc: &Doc<ProfileProgram>,
+    reader: Option<&KeptMember>,
+    family: RecipeNodeId,
+    key: &[VarId],
+) -> Named {
+    let values = key.iter().map(|&index| doc.count_at(index, reader));
+    let (Some(values), Some(members)) = (values.collect::<Option<Vec<i64>>>(), doc.members(family))
+    else {
+        return Named::Unsaid;
+    };
+    let covers =
+        |member: &KeptMember| pncad::document::key_covers(&values, &member.at, |a, b| a == b);
+    let covered: Vec<u32> = (0u32..)
+        .zip(members)
+        .filter(|(_, member)| covers(member))
+        .map(|(place, _)| place)
+        .collect();
+    let reach = doc.node_reach(family);
+    let chain = reach.chain().unwrap_or_default();
+    // A row with no member in it is there where the outer indices reach it.
+    let there = || {
+        chain.get(..key.len()).is_some_and(|outer| {
+            key.len() < chain.len()
+                && doc
+                    .member_envs::<f64>(outer)
+                    .any(|row| row.is_ok_and(|row| row.at == values))
+        })
+    };
+    if covered.is_empty() && !there() {
+        return Named::Gone;
+    }
+    Named::Members(covered)
+}
+
 /// **The members of the family `family` an indexed read by `reader`
 /// names**, one per member of `reader` in its member order (one for a
 /// reader evaluated once): each member's index values, the read's
 /// indices evaluated in that member's environment, found among the
-/// family's own ([`Doc::members`], the evaluator's enumeration).
+/// family's own ([`named_by`]). A read of one body names one member, by a key
+/// as long as the family's.
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
 pub(crate) fn members_read(
@@ -245,17 +369,10 @@ pub(crate) fn members_read(
     family: RecipeNodeId,
     at: &[VarId],
 ) -> Option<Vec<u32>> {
-    let members = doc.members(family)?;
-    let position = |reader: Option<&KeptMember>| {
-        let values = at
-            .iter()
-            .map(|&index| doc.count_at(index, reader))
-            .collect::<Option<Vec<i64>>>()?;
-        // Members are listed in the order of their index values.
-        let position = members
-            .binary_search_by(|member| member.at.cmp(&values))
-            .ok()?;
-        u32::try_from(position).ok()
+    let rank = doc.node_reach(family).chain()?.len();
+    let position = |reader: Option<&KeptMember>| match named_by(doc, reader, family, at) {
+        Named::Members(members) if at.len() == rank => members.first().copied(),
+        _ => None,
     };
     if doc.node_reach(reader).chain()?.is_empty() {
         return Some(vec![position(None)?]);
@@ -300,10 +417,23 @@ pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeN
 /// not in the result. The one step of every walk that asks what a list or
 /// the product holds ([`crate::lists`]).
 pub fn made_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    reads(doc, id, |seat| !is_tool(seat))
+}
+
+/// **What the subtract `id` cuts away**, one step down: its tools; empty for
+/// any other node. The other half of [`made_of`].
+pub(crate) fn cut_by(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    if matches!(doc.node(id), Some(Node::Subtract { .. })) {
+        reads(doc, id, is_tool)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether `seat` is a subtract's tool.
+fn is_tool(seat: pncad::document::OperandSlot) -> bool {
     use pncad::document::OperandSlot;
-    reads(doc, id, |seat| {
-        !matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
-    })
+    matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
 }
 
 /// The bodies `id` reads at the seats that `of` admits.
@@ -326,11 +456,15 @@ fn reads(
         .into_iter()
         .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material && of(seat))
         .filter_map(|(seat, var)| {
-            let at = node
+            let read = node
                 .body_read(seat)
-                .map(|read| read.at.clone())
-                .unwrap_or_default();
-            shown_by(doc, id, var, &at)
+                .cloned()
+                .unwrap_or_else(|| BodyRead::plain(var));
+            let entry = match node.family_read(seat) {
+                Some(less) => Spell::less(read, less.to_vec()),
+                None => Spell::One(read),
+            };
+            crate::lists::shows(doc, id, &entry)
         })
         .collect()
 }
@@ -349,31 +483,28 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
 /// once. It is drawn whatever reads it: from its value where that
-/// landed, and for a profile that failed, as the loops it wrote
+/// landed, and for a profile or path that failed, as far as it was written
 /// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
-    } else if crate::session::refuse::seat_kind(node)
-        == Some(crate::session::refuse::NodeKindWanted::Profile)
-    {
-        Some(OutlineKind::Profile)
     } else {
-        None
+        node.read_as().map(|_| OutlineKind::Steps)
     }
 }
 
 /// **A kind of committed outline** ([`outline_kind`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutlineKind {
-    /// A profile's loops.
-    Profile,
+    /// The outline written in steps: a profile's loops, or a path's legs.
+    Steps,
     /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
 /// **Whether `node` is drawn as a committed outline**
-/// ([`outline_kind`]): a profile's loops, or a datum's square.
+/// ([`outline_kind`]): a profile's loops, a path's legs, or a datum's
+/// square.
 pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
     outline_kind(node).is_some()
 }
@@ -384,11 +515,12 @@ pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
 /// `[variables.kinds]`), each construction that reads it lifting it into
 /// coordinates of its own, so it stands in no space. Its picture is its
 /// own: DI5 keys a free-move frame by it
-/// ([`crate::display::FrameKey::Profile`]). A profile drawn on a frame is
+/// ([`crate::display::FrameKey::Outline`]). A profile drawn on a frame is
 /// not one, even where its frame reaches no space (its read stranded):
-/// that profile is in no picture a free-move moves.
-pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    matches!(doc.node(node), Some(Node::Profile(program)) if program.on.is_none())
+/// that profile is in no picture a free-move moves. A path is drawn on
+/// no frame ever, and is one.
+pub fn is_free_outline(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
+    crate::sketch::steps_of(doc, node).is_some_and(|(_, program)| program.on.is_none())
 }
 
 /// **Whether the picture draws anything of `node`**: a body
@@ -447,6 +579,16 @@ impl Shown {
     }
 }
 
+/// **Whether `run`, a run as far as it has got, has no result for `node`
+/// yet.** Never of a whole run, which holds one for every node.
+pub fn is_owed(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    // Asks only whether the run got to the node, never why it has no value
+    matches!(
+        run.stand(node),
+        Err(pncad::document::NodeStanding::NotAsked { .. })
+    )
+}
+
 /// **The landed run's standing, as the picture reads it**: the nodes
 /// in that run's order it leaves without a value — failed, poisoned
 /// through a failure, or never reached. A node added since the run is
@@ -457,8 +599,16 @@ impl Shown {
 /// run's generation ([`crate::pickindex::PictureKey`]), names it too.
 /// Shared, so a session hands it to every reader of the picture
 /// cheaply.
+///
+/// A node with no value because it is still being worked out is told from
+/// one that has none and will get none ([`Self::awaits`]): what stands in
+/// the place of the first is no sign of a failure.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RunStanding(std::sync::Arc<BTreeSet<RecipeNodeId>>);
+pub struct RunStanding {
+    lacking: std::sync::Arc<BTreeSet<RecipeNodeId>>,
+    /// Those of `lacking` that are being worked out, or wait to be.
+    awaited: std::sync::Arc<BTreeSet<RecipeNodeId>>,
+}
 
 impl RunStanding {
     /// No node without a value: what the picture reads before any run
@@ -469,7 +619,7 @@ impl RunStanding {
 
     /// The standing `run` reports.
     pub fn of(run: &Evaluation<f64>) -> Self {
-        Self(std::sync::Arc::new(
+        let lacking = std::sync::Arc::new(
             run.order
                 .iter()
                 .copied()
@@ -481,17 +631,67 @@ impl RunStanding {
                 // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
                 .collect(),
-        ))
+        );
+        Self {
+            lacking,
+            ..Self::default()
+        }
     }
 
-    /// Whether the run leaves `node` without a value.
+    /// **The standing of a run of `doc` that goes on**, `run` its settled
+    /// nodes. A node with no result yet lacks no value where the picture
+    /// draws the last body it finished (`pictured`), which is what its
+    /// readers read meanwhile; nor where it draws that of a node that takes
+    /// this one, directly or through others, whose place that is; nor does a
+    /// `⊔`, which is drawn as what it holds, whether it is worked out or
+    /// not. Any other is awaited.
+    pub fn in_part(
+        doc: &Doc<ProfileProgram>,
+        run: &Evaluation<f64>,
+        pictured: impl Fn(RecipeNodeId) -> bool,
+    ) -> Self {
+        let mut standing = Self::of(run);
+        let mut stood: BTreeSet<RecipeNodeId> = BTreeSet::new();
+        // What takes a node comes after it.
+        for &node in run.order.iter().rev().filter(|&&node| is_owed(run, node)) {
+            if stood.contains(&node) || pictured(node) {
+                stood.insert(node);
+                stood.extend(takes(doc, node).into_iter().map(|(taken, _)| taken));
+            } else if matches!(doc.node(node), Some(Node::Assemble { .. })) {
+                stood.insert(node);
+            }
+        }
+        std::sync::Arc::make_mut(&mut standing.lacking)
+            .retain(|node| !(is_owed(run, *node) && stood.contains(node)));
+        let awaited = (standing.lacking.iter().copied()).filter(|&node| is_owed(run, node));
+        standing.awaited = std::sync::Arc::new(awaited.collect());
+        standing
+    }
+
+    /// This, with each of `nodes` awaited as well.
+    #[must_use]
+    pub fn awaiting(mut self, nodes: impl IntoIterator<Item = RecipeNodeId>) -> Self {
+        for node in nodes {
+            std::sync::Arc::make_mut(&mut self.lacking).insert(node);
+            std::sync::Arc::make_mut(&mut self.awaited).insert(node);
+        }
+        self
+    }
+
+    /// Whether the run leaves `node` without a value, for now or for good.
     pub fn lacks(&self, node: RecipeNodeId) -> bool {
-        self.0.contains(&node)
+        self.lacking.contains(&node)
+    }
+
+    /// Whether `node` has no value yet, and is being worked out.
+    pub fn awaits(&self, node: RecipeNodeId) -> bool {
+        self.awaited.contains(&node)
     }
 }
 
 /// **A stand-in** (module docs): body `covers` of `node`, drawn because
-/// `reader`, which has no value, reads it as a body.
+/// `reader`, which has no value, reads it as a body. One whose reader is
+/// being worked out is no stand-in ([`Picture::awaited`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StandIn {
     /// The node whose value is drawn.
@@ -520,6 +720,10 @@ pub struct Picture {
     /// order: a drawn body one covers is a stand-in, and the picture
     /// marks it so.
     pub stand_ins: Vec<StandIn>,
+    /// Every read as a body by a reader that has no value yet
+    /// ([`RunStanding::awaits`]): a drawn body one covers stands until the
+    /// reader's own comes, and is marked as nothing that failed.
+    pub awaited: Vec<StandIn>,
 }
 
 impl Picture {
@@ -562,6 +766,7 @@ impl Picture {
         let mut taken: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut freed: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut stand_ins = Vec::new();
+        let mut awaited = Vec::new();
         for id in doc.ids() {
             let valued = !standing.lacks(id);
             let away = copy_away(id);
@@ -576,10 +781,22 @@ impl Picture {
                 let entry = into.entry(at).or_insert_with(|| Some(BTreeSet::new()));
                 match (&covers, entry.as_mut()) {
                     (Covers::Only(bodies), Some(held)) => held.extend(bodies),
+                    // A family less some of its members.
+                    (Covers::AllBut(but), Some(held)) if !but.is_empty() => {
+                        match body_count(doc, at) {
+                            Some(count) => held.extend(covers.within(count)),
+                            None => *entry = None,
+                        }
+                    }
                     _ => *entry = None,
                 }
                 if !valued {
-                    stand_ins.push(StandIn {
+                    let of = if standing.awaits(id) {
+                        &mut awaited
+                    } else {
+                        &mut stand_ins
+                    };
+                    of.push(StandIn {
                         node: at,
                         covers,
                         reader: id,
@@ -620,6 +837,7 @@ impl Picture {
             drawn,
             product: Vec::new(),
             stand_ins,
+            awaited,
         };
         // The product slot's body is in the picture whatever reads it.
         picture.draw(product.iter().cloned());
@@ -699,8 +917,23 @@ impl Picture {
     }
 
     /// Whether body `body` of `node` is drawn and the product does not
-    /// reach it.
+    /// reach it, nor will, through a reader that has no value yet: such a
+    /// body keeps the shade of what it is drawn for.
     pub fn is_outside(&self, node: RecipeNodeId, body: u32) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut next: Vec<RecipeNodeId> = self.awaited_by(node, body);
+        while let Some(reader) = next.pop() {
+            if self.product.iter().any(|piece| piece.of_node(reader)) {
+                return false;
+            }
+            if seen.insert(reader) {
+                next.extend(
+                    (self.awaited.iter())
+                        .filter(|read| read.node == reader)
+                        .map(|read| read.reader),
+                );
+            }
+        }
         !self.product.iter().any(|piece| piece.draws(node, body))
     }
 
@@ -708,16 +941,13 @@ impl Picture {
     /// in document order, each once; empty for a body no such reader
     /// reads.
     pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
-        let mut readers = Vec::new();
-        for stand_in in &self.stand_ins {
-            if stand_in.node == node
-                && stand_in.covers.covers(body)
-                && !readers.contains(&stand_in.reader)
-            {
-                readers.push(stand_in.reader);
-            }
-        }
-        readers
+        readers_of(&self.stand_ins, node, body)
+    }
+
+    /// **The readers with no value yet that body `body` of `node` is drawn
+    /// for** ([`Self::awaited`]), as [`Self::stands_in_for`].
+    pub fn awaited_by(&self, node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+        readers_of(&self.awaited, node, body)
     }
 
     /// **Which bodies of `node` the drawings cover**, by body index, or
@@ -742,6 +972,17 @@ impl Picture {
         }
         Some(indices.into_iter().collect())
     }
+}
+
+/// The readers in `reads` of body `body` of `node`, each once.
+fn readers_of(reads: &[StandIn], node: RecipeNodeId, body: u32) -> Vec<RecipeNodeId> {
+    let mut readers = Vec::new();
+    for read in reads {
+        if read.node == node && read.covers.covers(body) && !readers.contains(&read.reader) {
+            readers.push(read.reader);
+        }
+    }
+    readers
 }
 
 /// **The bodies the picture draws** ([`Picture::of`]'s drawings).
@@ -890,15 +1131,23 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
         &read.at
     };
     let member = !at.is_empty();
-    let body = if member {
-        let members = members_read(doc, node, operation, at)?;
-        *members
-            .get(usize::try_from(body).ok()?)
-            .or(members.first())?
-    } else if doc.node_reach(operation).is_none() {
+    let body = if !member && doc.node_reach(operation).is_none() {
         u32::from(port)
     } else {
-        body
+        let of = if member {
+            let members = members_read(doc, node, operation, at)?;
+            *members
+                .get(usize::try_from(body).ok()?)
+                .or(members.first())?
+        } else {
+            body
+        };
+        // The member's half that the source reads.
+        if matches!(doc.node(operation), Some(Node::Split { .. })) {
+            half_body(of, port)
+        } else {
+            of
+        }
     };
     Some(Source {
         var: source.read,
@@ -1182,7 +1431,7 @@ pub fn built_on_copy(
 ) -> Option<(RecipeNodeId, RecipeNodeId)> {
     match doc.node(node)? {
         placement if placement.bundle().is_some() => return None,
-        Node::Profile(_) => return copy_downstream_of(doc, node),
+        Node::Profile(_) | Node::Path(_) => return copy_downstream_of(doc, node),
         _ => {}
     }
     copy_of_walk(doc, &built_on(doc, node))
@@ -1227,9 +1476,11 @@ pub fn placement_reading(
     }
     match doc.node(node)? {
         placement if placement.bundle().is_some() => None,
-        Node::Profile(_) => copy_downstream_of(doc, node).map(on_copy).or_else(|| {
-            repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
-        }),
+        Node::Profile(_) | Node::Path(_) => {
+            copy_downstream_of(doc, node).map(on_copy).or_else(|| {
+                repoint_offer_on(doc, standing, node, None, tol).map(PlacementReading::Offer)
+            })
+        }
         _ => {
             let built = built_on(doc, node);
             match copy_of_walk(doc, &built) {
@@ -1494,29 +1745,6 @@ pub fn seat_read(
     (node, port.filter(|_| names_a_port(doc, node)))
 }
 
-/// **Whether something reads a body of `node` along a seen path**: a
-/// copy of one of its bodies ([`Doc::placements_of`]; a pick's copy of
-/// one piece is none), or a list that shows one, a `⊔`'s or the product's,
-/// through a source or a pick as well as itself. An entry reading a member
-/// alone shows that member and not the family, so it is passed over.
-pub fn is_seen(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    let shows = |list, entry: &crate::lists::Stored| {
-        !entry.read().is_indexed()
-            && crate::lists::shows(doc, list, entry).is_some_and(|shown| shown.node == node)
-    };
-    let listed = || {
-        doc.ids().into_iter().any(|id| {
-            matches!(doc.node(id), Some(Node::Assemble { members })
-                if members.entries().iter().any(|entry| shows(id, entry)))
-        })
-    };
-    !doc.placements_of(node).is_empty()
-        || listed()
-        || crate::lists::of_the_product(doc)
-            .iter()
-            .any(|entry| shows(RecipeNodeId::WORLD, &entry.reads))
-}
-
 /// **The member a pick on body `body` of `node` reaches**: the node the
 /// seat reads ([`seat_read`]: a pick on a copy seats the copy) and the
 /// index values of the member of it drawn there ([`members_of`]). `None`
@@ -1527,8 +1755,7 @@ pub fn seat_member(
     body: u32,
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
-    let split = matches!(doc.node(family), Some(Node::Split { .. }));
-    let place = if split { half_at(body).0 } else { body };
+    let place = member_of_body(doc, family, body);
     let at = members_of(doc, family)?
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;
@@ -1740,10 +1967,17 @@ pub fn movable_into_world(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Opti
 }
 
 /// **The world copies of the body `read` names**, in document order:
-/// the copy each world placement reading it defines ([`world_copy`]).
+/// the copy each world placement reading it defines ([`world_copy`]). A copy
+/// of one member of a family is that member's
+/// ([`crate::lists::member_copied`]), and none of the family; one that copies
+/// a member for each of its own, a grid's, copies them all.
 pub fn world_copies_of_read(doc: &Doc<ProfileProgram>, read: &Operand) -> Vec<VarId> {
+    let family = read_var(doc, read).filter(|&var| crate::lists::is_a_family(doc, var));
     placements_of_read(doc, read)
         .into_iter()
+        .filter(|&placement| {
+            family.is_none_or(|var| crate::lists::member_copied(doc, var, placement).is_none())
+        })
         .filter_map(|placement| world_copy(doc, placement))
         .collect()
 }
@@ -1845,7 +2079,7 @@ pub struct Showing {
 /// each once: its own where the picture shows it, else the spaces of
 /// the copies that show it. The key an outline's toggle row, its
 /// space's hide and frame, and a free-move opened on it all read
-/// ([`crate::sketch::CommittedProfile::frame`] is read off one of these).
+/// ([`crate::sketch::CommittedOutline::frame`] is read off one of these).
 pub fn drawn_spaces(
     doc: &Doc<ProfileProgram>,
     shown: &BTreeSet<VarId>,

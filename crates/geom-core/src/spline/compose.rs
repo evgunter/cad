@@ -60,7 +60,7 @@ use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::linalg::Vec3;
 use crate::readable::Readable;
-use std::borrow::Cow;
+use std::sync::Arc;
 
 pub mod patch;
 pub mod tensor;
@@ -339,6 +339,24 @@ impl SplineCoeffs<'_, Interval> {
     pub fn bernstein_spans(self, extra: &[f64]) -> BernsteinSpans {
         to_bezier_spans_extra(self, extra)
     }
+
+    /// The pieces of [`Self::bernstein_spans`] between `lo` and `hi` alone,
+    /// each a break where it lies inside the domain: no other span is formed,
+    /// and no coefficient read that only another one reads.
+    #[must_use]
+    pub fn bernstein_spans_between(self, lo: f64, hi: f64) -> BernsteinSpans {
+        let kv = self.knots();
+        let pieces: Vec<Piece> = pieces_of(kv, &[lo, hi])
+            .into_iter()
+            .filter(|p| lo <= p.ends.0 && p.ends.1 <= hi)
+            .collect();
+        let [spans] = piece_rows(kv, [self.coeffs()], &pieces);
+        BernsteinSpans {
+            degree: kv.degree(),
+            breaks: breaks_of(&pieces),
+            spans,
+        }
+    }
 }
 
 /// Bézier-decomposes one scalar channel: every piece's Bernstein row
@@ -459,34 +477,23 @@ fn piece_rows<const N: usize>(
 // Bernstein algebra (module docs step 3) — fixed association orders
 // ---------------------------------------------------------------------
 
-/// The largest row degree [`binom_row`] serves exactly. The rows are
-/// formed in integers ([`super::pieces::binomial_row`]), so the cap is the
-/// values' own, [`super::pieces::BINOMIAL_EXACT_MAX`] (differentially
-/// pinned against `u128` arithmetic in the tests).
-const BINOM_EXACT_MAX: usize = super::pieces::BINOMIAL_EXACT_MAX;
-
-/// Binomial row `C(n, 0..=n)` at `f64` — exact for `n ≤`
-/// [`BINOM_EXACT_MAX`], which covers every degree this module can
-/// produce from kernel-sized splines (composite degrees are ≤ 4·p).
-/// Beyond the cap the row is **all-NaN**, which refuses every
-/// composite coefficient built from it and fails every `≤ ε`
-/// certification loudly (D4 ¶2) — a rounded weight would instead be a
-/// silently unsound enclosure. (Forming the weights as ring quotients
-/// was considered and rejected: interval arithmetic's products widen outward
-/// unconditionally, which would break the rehearsal's ratified
-/// bit-identity pin for the exact small-degree cases.)
-fn binom_row(n: usize) -> Cow<'static, [f64]> {
-    super::pieces::binomial_row(n).map_or_else(|| Cow::Owned(vec![f64::NAN; n + 1]), Cow::Borrowed)
+/// The binomial row `C(n, 0..=n)` in certification arithmetic: each
+/// entry the point an `f64` holds where one does (every entry of every
+/// row through 56), and the enclosure of the integer where none does
+/// ([`super::pieces::binomial_at`]). So a composite's weights enclose
+/// the exact ones at every degree, and no rounded weight stands as a
+/// point.
+fn binom_row(n: usize) -> Vec<Interval> {
+    super::pieces::binomials(n)
 }
 
 /// Bernstein product of two coefficient rows (degrees from lengths):
 /// `(ab)_k = Σ_{i+j=k} [C(da,i)·C(db,j)/C(da+db,k)] · a_i·b_j`, the
 /// binomial weight formed as a ring quotient. Fixed association (D9):
 /// ascending `k`, ascending `i`, terms exactly as written
-/// (`acc = acc + a_i·b_j·w`). The `f64` numerator product is exact
-/// whenever the output row is served at all: by Vandermonde,
-/// `C(da,i)·C(db,j) ≤ C(da+db, i+j)`, and `da + db >`
-/// [`BINOM_EXACT_MAX`] is already refused through `binom_row`.
+/// (`acc = acc + a_i·b_j·w`). The numerator product is an exact point
+/// wherever the output row is one: by Vandermonde,
+/// `C(da,i)·C(db,j) ≤ C(da+db, i+j)`.
 ///
 /// **`derivative`'s `product` states the same product with the other
 /// association**: exact integer numerators, a division after each
@@ -560,60 +567,111 @@ impl BernWeights {
 /// there is exactly one value per `(da, db, k, i)` for the life of the
 /// process, while the loop that reads it runs once per coefficient
 /// pair of every span of every product. This is a memo, not a second
-/// spelling: each entry is the same two `f64` binomials multiplied and
+/// spelling: each entry is the same two binomials multiplied and
 /// the same ring division, in the same order, bit for bit. Giving the
 /// table a type moves no arithmetic — `lo(k)` is the same
 /// `k.saturating_sub(db)` the loop spelled, read from one place now.
 fn build_bern_weights(da: usize, db: usize) -> BernWeights {
-    let bin_a = binom_row(da);
-    let bin_b = binom_row(db);
+    let pairs: Vec<Interval> = super::pieces::binomial_pairs(da, db);
     let bin_ab = binom_row(da + db);
     let mut out = BernWeights {
         da,
         db,
         rows: Vec::with_capacity(da + db + 1),
     };
-    for (k, bk) in bin_ab.iter().enumerate() {
-        // `point(*bk)` is a pure constructor of the same divisor the
-        // inline loop rebuilt per term; the quotients below are that
-        // loop's, term for term.
-        let den = Interval::point(*bk);
+    for (k, den) in bin_ab.iter().enumerate() {
         let row = (out.lo(k)..=k.min(da))
-            .map(|i| Interval::point(bin_a[i] * bin_b[k - i]) / den)
+            .map(|i| pairs[i * (db + 1) + k - i] / *den)
             .collect();
         out.rows.push(row);
     }
     out
 }
 
+/// The greatest degree of either factor whose weights [`bern_weights`]
+/// keeps for the life of the process: more than any composite of a
+/// kernel-sized spline reaches.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is held in another
+const MEMO_DEGREE_MAX: usize = 56;
+
+/// The most weights [`bern_weights`] keeps at once over the pairs past
+/// [`MEMO_DEGREE_MAX`]: 64 MiB of them. A table that would pass it empties
+/// the store first.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is built again
+const LARGE_WEIGHTS_MAX: usize = 1 << 22;
+
+/// A degree pair's weights as [`bern_weights`] hands them out.
+enum HeldWeights {
+    Kept(&'static BernWeights),
+    Shared(Arc<BernWeights>),
+}
+
+impl core::ops::Deref for HeldWeights {
+    type Target = BernWeights;
+    fn deref(&self) -> &BernWeights {
+        match self {
+            Self::Kept(w) => w,
+            Self::Shared(w) => w,
+        }
+    }
+}
+
 /// [`build_bern_weights`], memoized on the degree pair: the table is
-/// built on first ask and shared thereafter.
+/// built on first ask and shared thereafter, since a patch asks for one
+/// pair on every product of every cell.
 ///
-/// **A refused table is not what the grid excludes.** Every pair with
-/// `da + db >` [`BINOM_EXACT_MAX`] has an all-refused table, and plenty
-/// of those pairs are INSIDE the grid — `(28, 29)` is a slotted pair
-/// whose every entry is `NaN`. That is the correct answer for the pair
-/// and it is memoized like any other. What is served fresh rather than
-/// given a slot is a pair with a SINGLE degree past the cap, and that
-/// is a bound on the grid rather than a statement about the values: no
-/// kernel-sized spline reaches such a degree (composite degrees are
-/// ≤ 4·p), and keeping it out keeps the grid square and bounded
-/// without a second builder.
+/// The slots reach degree [`MEMO_DEGREE_MAX`] on each side; a pair with
+/// a degree past it is in a store of bounded size. That bounds what is
+/// kept and says nothing of the values, which are the builder's either
+/// way.
 ///
-/// **Retained memory**, all of it for the life of the process and
-/// never freed: `(BINOM_EXACT_MAX + 1)² = 57 × 57` `OnceLock` slots,
-/// plus, for each pair actually asked for, that pair's table —
+/// **Retained memory**: `(MEMO_DEGREE_MAX + 1)² = 57 × 57` `OnceLock`
+/// slots, plus, for each pair actually asked for, that pair's table —
 /// `da + db + 1` rows holding `(da + 1)·(db + 1)` certification values in
-/// total. A structural memo of a pure function.
-fn bern_weights(da: usize, db: usize) -> Cow<'static, BernWeights> {
-    const N: usize = BINOM_EXACT_MAX + 1;
+/// total — never freed; and at most [`LARGE_WEIGHTS_MAX`] values past the
+/// slots. A structural memo of a pure function.
+fn bern_weights(da: usize, db: usize) -> HeldWeights {
+    // work-bound: unspendable — no loop: the size of a table
+    const N: usize = MEMO_DEGREE_MAX + 1;
     if da >= N || db >= N {
-        return Cow::Owned(build_bern_weights(da, db));
+        return HeldWeights::Shared(large_weights(da, db));
     }
     static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<BernWeights>>> =
         std::sync::OnceLock::new();
     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
-    Cow::Borrowed(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+    HeldWeights::Kept(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+}
+
+/// [`bern_weights`] past the slots, through the bounded store.
+fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
+    type Store = (
+        usize,
+        std::collections::BTreeMap<(usize, usize), Arc<BernWeights>>,
+    );
+    static STORE: std::sync::Mutex<Store> =
+        std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
+    // A panic elsewhere leaves no half-written entry: every write is one
+    // whole table.
+    let lock = || {
+        STORE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if let Some(held) = lock().1.get(&(da, db)) {
+        return Arc::clone(held);
+    }
+    // Built with the store open to other threads; two that build one pair
+    // build one table.
+    let table = Arc::new(build_bern_weights(da, db));
+    let size = (da + 1) * (db + 1);
+    let mut store = lock();
+    if store.0 + size > LARGE_WEIGHTS_MAX {
+        *store = (0, std::collections::BTreeMap::new());
+    }
+    if size <= LARGE_WEIGHTS_MAX && store.1.insert((da, db), Arc::clone(&table)).is_none() {
+        store.0 += size;
+    }
+    table
 }
 
 /// [`bern_mul_row`] over a weight table the caller already holds —
@@ -2210,6 +2268,12 @@ mod tests {
         assert!(lin.sup_bound() <= 4.0 * worst.max(1.0));
     }
 
+    /// The binomials every one of which is one `f64`, as the retired
+    /// loops read them.
+    pub(super) fn exact_row(n: usize) -> &'static [f64] {
+        crate::spline::pieces::binomial_row(n).expect("a row an f64 holds")
+    }
+
     /// **The convolution this unit replaced, kept verbatim**: the body
     /// [`bern_mul_row`] had before the weight table existed, with the
     /// binomial rows read and interval arithmetic quotient formed inside the
@@ -2221,9 +2285,7 @@ mod tests {
     pub(super) fn bern_mul_row_base(a: &[Interval], b: &[Interval]) -> Vec<Interval> {
         let da = a.len() - 1;
         let db = b.len() - 1;
-        let bin_a = binom_row(da);
-        let bin_b = binom_row(db);
-        let bin_ab = binom_row(da + db);
+        let (bin_a, bin_b, bin_ab) = (exact_row(da), exact_row(db), exact_row(da + db));
         let mut out = Vec::with_capacity(da + db + 1);
         for (k, bk) in bin_ab.iter().enumerate() {
             let mut acc = Interval::zero();
@@ -2261,8 +2323,8 @@ mod tests {
 
     /// **The production weights, read two corners, are the general
     /// product.** Every weight [`bern_weights`] serves for degrees
-    /// `0 ..= BINOM_EXACT_MAX / 2` each (the square whose every pair
-    /// has exact rows, `da + db <=` [`BINOM_EXACT_MAX`]) times operands drawn to provoke ties —
+    /// `0 ..= 28` each (the square whose every pair has exact rows), and
+    /// for pairs past them, times operands drawn to provoke ties —
     /// intervals over dyadic values with few significant bits (whose
     /// products are often exact), random doubles, values near the
     /// 2Prod floor and zeros, both signs — [`Interval::mul_nonneg`]
@@ -2289,19 +2351,18 @@ mod tests {
             }
         };
         let (mut n, mut shortcut) = (0usize, 0usize);
-        for da in 0..=BINOM_EXACT_MAX / 2 {
-            for db in 0..=BINOM_EXACT_MAX / 2 {
-                let table = bern_weights(da, db);
-                for k in 0..table.row_count() {
-                    for &w in table.row(k) {
-                        for _ in 0..4 {
-                            let (x0, x1) = (draw(&mut next), draw(&mut next));
-                            let x = Interval::from_bounds(x0.min(x1), x0.max(x1));
-                            let (got, want) = (x.mul_nonneg(w), x * w);
-                            assert!(same_bits(got, want), "({da}, {db}, {k}): {x:?} * {w:?}");
-                            n += 1;
-                            shortcut += usize::from(w.lo() < w.hi());
-                        }
+        let square = (0..=28).flat_map(|da| (0..=28).map(move |db| (da, db)));
+        for (da, db) in square.chain([(40, 40), (57, 3), (3, 57), (60, 65)]) {
+            let table = bern_weights(da, db);
+            for k in 0..table.row_count() {
+                for &w in table.row(k) {
+                    for _ in 0..4 {
+                        let (x0, x1) = (draw(&mut next), draw(&mut next));
+                        let x = Interval::from_bounds(x0.min(x1), x0.max(x1));
+                        let (got, want) = (x.mul_nonneg(w), x * w);
+                        assert!(same_bits(got, want), "({da}, {db}, {k}): {x:?} * {w:?}");
+                        n += 1;
+                        shortcut += usize::from(w.lo() < w.hi());
                     }
                 }
             }
@@ -2314,9 +2375,9 @@ mod tests {
 
     #[test]
     fn the_memoized_weight_table_is_the_recurrence_it_replaces_bitwise() {
-        // Every degree pair the kernel can produce, and then the
-        // straddle: `da + db` past the exactness cap (all-refused rows)
-        // and a single degree past it (the un-slotted path).
+        // Every degree pair a kernel-sized spline produces, then the
+        // last rows an `f64` holds, then pairs past them, among them a
+        // single degree past the memo's slots.
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         for da in 0..=12 {
             for db in 0..=12 {
@@ -2324,15 +2385,15 @@ mod tests {
             }
         }
         pairs.extend([
-            (BINOM_EXACT_MAX, 0),
-            (BINOM_EXACT_MAX - 1, 1),
+            (56, 0),
+            (55, 1),
             (27, 27),
             (28, 28),
             (28, 29),
-            (BINOM_EXACT_MAX, 1),
-            (BINOM_EXACT_MAX, BINOM_EXACT_MAX),
-            (BINOM_EXACT_MAX + 1, 0),
-            (BINOM_EXACT_MAX + 1, 3),
+            (56, 1),
+            (56, 56),
+            (57, 0),
+            (57, 3),
             (80, 2),
         ]);
         for (da, db) in pairs {
@@ -2341,7 +2402,6 @@ mod tests {
             // the convolution's: `lo(k) = k − db` clamped at zero.
             assert_eq!((table.da, table.db), (da, db), "pair at ({da}, {db})");
             assert_eq!(table.row_count(), da + db + 1, "row count at ({da}, {db})");
-            let refused = da + db > BINOM_EXACT_MAX;
             for k in 0..table.row_count() {
                 let lo = table.lo(k);
                 assert_eq!(lo, k.saturating_sub(db), "lo({k}) at ({da}, {db})");
@@ -2358,13 +2418,12 @@ mod tests {
                         "at({k}, {}) at ({da}, {db})",
                         lo + t
                     );
-                    // Past the cap the row is all-refused, and the memo
-                    // must carry the refusal rather than a rounded
-                    // weight (`binom_row`'s contract).
-                    assert_eq!(
-                        w.lo().is_nan() && w.hi().is_nan(),
-                        refused,
-                        "refusal at ({da}, {db}) k={k} i={}",
+                    assert!(
+                        w.is_certified()
+                            && 0.0 < w.lo()
+                            && w.lo() <= w.hi()
+                            && w.hi() < 1.0 + 1e-14,
+                        "a weight certifies at ({da}, {db}) k={k} i={}: {w:?}",
                         lo + t
                     );
                 }
@@ -2373,7 +2432,13 @@ mod tests {
             // product driven through the memo equals the pre-memo
             // convolution, coefficient for coefficient, bitwise. A
             // memo whose entries were merely re-typed from the builder
-            // would pass every assertion above and fail this one.
+            // would pass every assertion above and fail this one. Past
+            // the rows that loop read, the product's enclosure is
+            // `derivative`'s
+            // `both_bernstein_products_enclose_the_exact_rational_product`.
+            if da + db > 56 {
+                continue;
+            }
             let (a, b) = (sample_row(da, da + 1), sample_row(db, db + 3));
             let (got, want) = (bern_mul_row(&a, &b), bern_mul_row_base(&a, &b));
             assert_eq!(got.len(), want.len(), "row length at ({da}, {db})");
@@ -2382,6 +2447,37 @@ mod tests {
                     same_bits(*g, *w),
                     "memoized product ({da}, {db}) coefficient {k}: {g:?} vs {w:?}"
                 );
+            }
+        }
+    }
+
+    /// **Every weight of the table encloses its exact rational**
+    /// `C(da, i)·C(db, k−i)/C(da+db, k)`, below the binomials an `f64`
+    /// holds and past them, against Pascal's rows in exact integers.
+    #[test]
+    fn every_product_weight_encloses_its_exact_rational() {
+        let row = |n: usize| {
+            let mut row = vec![BigInt::from(1)];
+            for _ in 0..n {
+                let mut next = vec![BigInt::from(1)];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(BigInt::from(1));
+                row = next;
+            }
+            row
+        };
+        for (da, db) in [(5, 4), (28, 28), (30, 29), (57, 3), (64, 63), (90, 90)] {
+            let (a, b, over) = (row(da), row(db), row(da + db));
+            let table = bern_weights(da, db);
+            for (k, den) in over.iter().enumerate() {
+                for (t, w) in table.row(k).iter().enumerate() {
+                    let i = table.lo(k) + t;
+                    let exact = Q::new(&a[i] * &b[k - i], den.clone());
+                    assert!(
+                        exact.cmp_f64(w.lo()).is_ge() && exact.cmp_f64(w.hi()).is_le(),
+                        "({da}, {db}) at k = {k}, i = {i}: {w:?}"
+                    );
+                }
             }
         }
     }
@@ -2469,27 +2565,26 @@ mod tests {
         assert!(form.sup_bound().is_nan());
     }
 
-    /// MINOR-1 pin (adversarial review): the rows are exact through
-    /// `BINOM_EXACT_MAX` (differential vs `u128` integer arithmetic) and
-    /// refuse — all-NaN, never a rounded weight — beyond it. Row 57 is
-    /// the first holding an unrepresentable value, `C(57, 25)`.
+    /// The rows are exact points through 56 (differential vs `u128`
+    /// integer arithmetic) and enclose their integers past it, where a
+    /// rounded point would not. Row 57 is the first holding an
+    /// unrepresentable value, `C(57, 25)`.
     #[test]
-    fn binom_rows_are_exact_through_the_cap_and_nan_beyond_it() {
-        for n in 0..=BINOM_EXACT_MAX {
-            let row = binom_row(n);
+    fn binom_rows_are_points_where_an_f64_holds_them_and_enclosures_beyond() {
+        for n in 0..=125 {
             let mut exact: u128 = 1;
-            for (k, v) in row.iter().enumerate() {
+            for (k, v) in binom_row(n).iter().enumerate() {
                 if k > 0 {
                     exact = exact * (n as u128 - k as u128 + 1) / k as u128;
                 }
-                #[allow(clippy::cast_precision_loss)]
-                let e = exact as f64;
-                assert!(exact < (1u128 << 53), "C({n},{k}) not representable");
-                assert_eq!(v.to_bits(), e.to_bits(), "C({n},{k}): {v} vs {exact}");
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let (lo, hi) = (v.lo() as u128, v.hi() as u128);
+                assert!(lo <= exact && exact <= hi, "C({n},{k}): {v:?} vs {exact}");
+                assert!(n > 56 || lo == hi, "C({n},{k}) is a point: {v:?}");
             }
         }
-        assert!(binom_row(BINOM_EXACT_MAX + 1).iter().all(|v| v.is_nan()));
-        assert!(binom_row(80).iter().all(|v| v.is_nan()));
+        let first = binom_row(57)[25];
+        assert!(first.lo() < first.hi(), "C(57, 25) is no point: {first:?}");
     }
 
     /// **The rows the bounds were pinned on did not move.** Through
@@ -2497,8 +2592,7 @@ mod tests {
     /// multiplicative recurrence it was before the rows were formed in
     /// integers, `(row[k−1]·(n−k+1))/k` in that association. Every
     /// weight [`bern_weights`] builds from them, and so every pin they
-    /// fed, is the old one; the rows the recurrence refused (55 and 56)
-    /// are the only ones that change, from refused to served.
+    /// fed, is the old one.
     #[test]
     fn the_integer_rows_are_the_retired_recurrence_through_its_cap() {
         for n in 0..=54 {
@@ -2508,14 +2602,8 @@ mod tests {
             }
             let new = binom_row(n);
             for k in 0..=n {
-                assert_eq!(new[k].to_bits(), old[k].to_bits(), "C({n},{k})");
+                assert!(same_bits(new[k], Interval::point(old[k])), "C({n},{k})");
             }
-        }
-        for n in [55, 56] {
-            assert!(
-                binom_row(n).iter().all(|v| v.is_finite()),
-                "row {n} is served"
-            );
         }
     }
 

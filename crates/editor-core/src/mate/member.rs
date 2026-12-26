@@ -162,8 +162,9 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             // Not the head yet: no name-carrying edge
             // ([`crate::names::verbatim_edge`]) projects this body. A
             // split's intact pass-through or a mirror's image is a
-            // different body, not this one placed. A drafted body is a
-            // construction, read below at its own identity. (A union is
+            // different body, not this one placed. A drafted body, or
+            // one that an operation continued, is a construction, read
+            // below at its own identity. (A union is
             // the head of every name it carries, so the walk meets it
             // below, at the head.)
             match doc
@@ -178,7 +179,7 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 | None => {
                     return Err(at);
                 }
-                Some(VerbatimEdge::Drafted { .. }) => {}
+                Some(VerbatimEdge::Drafted { .. } | VerbatimEdge::Continued { .. }) => {}
             }
         }
         match doc.node(at) {
@@ -191,7 +192,22 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 let [RoleSeg::From { read, of }] = name.path.as_slice() else {
                     return Err(at);
                 };
-                if !members.reads().any(|m| m.read == *read) {
+                // A member that no entry lists is none of the union's. A
+                // key is read as written; one that is not is taken to
+                // list, and evaluation answers.
+                let named: Option<Vec<u32>> = match of.path.first() {
+                    Some(RoleSeg::Member { at, .. }) => Some(at.iter().map(|&(_, v)| v).collect()),
+                    _ => None,
+                };
+                let lists = |entry: &crate::Spell<crate::VarId>| {
+                    let value = |key: &[crate::VarId]| crate::edit::written_key(doc, key);
+                    named
+                        .as_ref()
+                        .is_none_or(|at| entry.lists(at, value) != Some(false))
+                };
+                if !(members.entries().iter())
+                    .any(|entry| entry.read().read == *read && lists(entry))
+                {
                     return Err(at);
                 }
                 name = of;

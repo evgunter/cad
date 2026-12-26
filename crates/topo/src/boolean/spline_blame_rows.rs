@@ -4,6 +4,8 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use geom_brep::curve_face::{CrossRefusal, CrossWhy, Door, Undecided};
+use geom_brep::curve_pair::MeetFault;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use crate::Body;
@@ -28,6 +30,16 @@ fn refusal(
     net: geom::NurbsCurve3<f64>,
     (y, face, surface): (&Body<f64>, FaceKey, &geom::Surface<f64>),
 ) -> Option<BooleanError> {
+    refusal_of(net, (y, face, surface), None)
+}
+
+/// [`refusal`], with the table's answer replaced by a span whose one window
+/// is refused for `fault`, where one is given.
+fn refusal_of(
+    net: geom::NurbsCurve3<f64>,
+    (y, face, surface): (&Body<f64>, FaceKey, &geom::Surface<f64>),
+    fault: Option<MeetFault>,
+) -> Option<BooleanError> {
     let band = Band::linear(Tol::witness()).unwrap();
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let x = Body::<f64>::new();
@@ -40,47 +52,66 @@ fn refusal(
         band,
     )
     .unwrap();
-    let escalated = |diag| panic!("no reading in band: {diag:?}");
+    let answer = match fault {
+        None => answer,
+        Some(fault) => Err(CrossRefusal {
+            found: Vec::new(),
+            windows: vec![Undecided {
+                window: net.domain(),
+                why: CrossWhy::Method {
+                    door: Door::ConicQuadric,
+                    fault,
+                },
+            }],
+            beside_ends: Vec::new(),
+            open_end: false,
+        }),
+    };
+    let escalated = |_, diag| panic!("no reading in band: {diag:?}");
     match super::spline_verdict(
         edge,
         (y, face, surface),
-        (&carrier, net.domain()),
+        (&carrier, net.domain(), super::EdgeEnds::unnamed()),
         answer,
         band,
-        (&escalated, &escalated),
+        (&escalated, crate::boolean::BooleanDecision::ConeRoots),
     ) {
         Ok(read) => read.refusal,
         Err(e) => Some(e),
     }
 }
 
-/// **A sound spline of a degree the composite does not form is the
-/// frontier's**, not the other operand's fault: a straight line through a
-/// brick's top face, stated at degree 29. At degree 3 it is read.
+/// **A reading the kernel does not have is the frontier's**, not the
+/// other operand's fault: a straight line through a brick's top face, its
+/// answer a window refused for a missing pose. Answered by the table it is
+/// read, at degree 3 and at degree 29 alike.
 ///
 /// Mutant: `MeetFault::Unsupported` mapped to `InvalidInput`, red (`B` is
 /// blamed).
 #[test]
-fn a_straight_spline_of_high_degree_through_a_sound_face_blames_no_operand() {
+fn a_reading_the_kernel_lacks_through_a_sound_face_blames_no_operand() {
     let y = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
     let top = face_facing(&y, 1.0);
     let plane = y.face(top).unwrap().surface().unwrap().clone();
-    let read = |degree| {
+    let read = |degree, fault| {
         let (a, b) = (Point3::new(0.4, 0.5, 0.7), Point3::new(0.6, 0.5, 1.2));
-        refusal(straight(a, b, degree), (&y, top, &plane))
+        refusal_of(straight(a, b, degree), (&y, top, &plane), fault)
     };
-    assert!(read(3).is_none(), "{:?}", read(3));
-    let high = read(29);
+    for degree in [3, 29] {
+        let answered = read(degree, None);
+        assert!(answered.is_none(), "degree {degree}: {answered:?}");
+    }
+    let lacked = read(3, Some(MeetFault::Unsupported { pose: "a pose" }));
     assert!(
         matches!(
-            high,
+            lacked,
             Some(BooleanError::CurvedPierceUnsupported {
                 operand: Operand::A,
                 trim: None,
                 ..
             })
         ),
-        "{high:?}"
+        "{lacked:?}"
     );
 }
 
