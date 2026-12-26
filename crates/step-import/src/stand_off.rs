@@ -37,7 +37,10 @@
 //! **The refinement.** The piece of greatest bound is halved until the two
 //! bounds meet ([`settled`]), the lower one is past the band's zero (a miss
 //! is proved, and no more is asked), or the work allowed is spent
-//! ([`PIECES`], [`TUBES`]), which leaves both bounds as they stand.
+//! ([`PIECES`], [`TUBES`]), which leaves both bounds as they stand. An upper
+//! bound the caller already holds inside the zero stands in for the pieces'
+//! where it is the lesser ([`stand_off_below`]): a sharp one asks only the few
+//! points that prove it sharp.
 //!
 //! The feet name parameters of `B` and certify nothing. Every term of the
 //! bounds is outward at [`Interval`], the carriers entering by the
@@ -131,12 +134,42 @@ pub(crate) fn stand_off(
     window: Option<(f64, f64)>,
     zero: f64,
 ) -> StandOff {
-    within_pieces(
-        (printed, (t0, t1)),
-        built,
-        (window, zero),
-        (PIECES, tubes()),
-    )
+    let asked = Asked {
+        window,
+        known: f64::INFINITY,
+        zero,
+    };
+    within_pieces((printed, (t0, t1)), built, asked, (PIECES, tubes()))
+}
+
+/// [`stand_off`] from the whole of `built`'s locus, where the caller has
+/// certified that no printed point stands farther than `known` (infinite
+/// where it has not). It is read only inside the zero, where the reading is
+/// decided and the pieces are asked how loose it is; past the zero they
+/// decide, as if it were not told.
+pub(crate) fn stand_off_below(
+    printed: Trim<'_>,
+    built: &Curve3<f64>,
+    known: f64,
+    zero: f64,
+) -> StandOff {
+    let known = if known <= zero { known } else { f64::INFINITY };
+    let asked = Asked {
+        window: None,
+        known,
+        zero,
+    };
+    within_pieces(printed, built, asked, (PIECES, tubes()))
+}
+
+/// What one reading asks.
+struct Asked {
+    /// The part of the built curve read; `None` is its whole locus.
+    window: Option<(f64, f64)>,
+    /// A certified bound the caller holds, infinite where it holds none.
+    known: f64,
+    /// The band's zero.
+    zero: f64,
 }
 
 /// [`stand_off`], its trim cut into at most `most` pieces and its feet
@@ -144,12 +177,16 @@ pub(crate) fn stand_off(
 fn within_pieces(
     (printed, (t0, t1)): Trim<'_>,
     built: &Curve3<f64>,
-    (window, zero): (Option<(f64, f64)>, f64),
+    Asked {
+        window,
+        known,
+        zero,
+    }: Asked,
     (most, tubes): (Cap, Counter),
 ) -> StandOff {
     if !(t0 < t1) || !t0.is_finite() || !t1.is_finite() {
         return StandOff {
-            sup: f64::INFINITY,
+            sup: known,
             proved: 0.0,
             ran_out: None,
         };
@@ -190,7 +227,7 @@ fn within_pieces(
             unreachable!("a trim has a piece, and a halved one has two")
         };
         let read = StandOff {
-            sup: top.sup,
+            sup: top.sup.min(known),
             proved: pair.proved,
             ran_out: None,
         };
@@ -548,6 +585,15 @@ mod tests {
         ))
     }
 
+    /// A reading at `zero` of the whole built curve, no bound of it known.
+    fn asked(zero: f64) -> Asked {
+        Asked {
+            window: None,
+            known: f64::INFINITY,
+            zero,
+        }
+    }
+
     /// The farthest of 101 points of the trim from `built`, each at its foot
     /// from the nearest of 41 stations.
     fn dense((printed, (t0, t1)): (&Curve3<f64>, (f64, f64)), built: &Curve3<f64>) -> f64 {
@@ -840,7 +886,7 @@ mod tests {
             let (printed, built, trim) =
                 spline_and_copy(&mut rng, (degree, spans), (step, by), ulps);
             let most = if ulps { few(500) } else { PIECES };
-            let read = within_pieces((&printed, trim), &built, (None, zero), (most, tubes()));
+            let read = within_pieces((&printed, trim), &built, asked(zero), (most, tubes()));
             // What rounding moves a point of either by.
             let gap = by * 3.0_f64.sqrt() + 1e-14;
             assert!(
@@ -849,6 +895,46 @@ mod tests {
                 test_utils::fuzz::replay()
             );
         }
+    }
+
+    /// **A sharp bound the caller holds inside the zero is proved sharp in a
+    /// few pieces, and one past it changes nothing**: an arc moved `0.9` of
+    /// the zero in its plane, which the pieces alone take over a hundred to
+    /// read. Red if the pieces' own bound has to settle too.
+    #[test]
+    fn a_sharp_bound_inside_the_zero_is_read_in_few_pieces() {
+        let zero = 1e-9;
+        let by = 0.9 * zero;
+        let circle = |x: f64| {
+            Curve3::circle(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(0.25),
+                Vec3::unit_x(),
+            )
+        };
+        let (printed, built) = (circle(by), circle(0.0));
+        let trim = (&printed, (0.0, 1.0));
+        let told = |known, most| {
+            let asked = Asked {
+                known,
+                ..asked(zero)
+            };
+            within_pieces(trim, &built, asked, (most, tubes()))
+        };
+        let sharp = told(by * 1.000_001, few(64));
+        assert!(
+            settled(sharp, zero) && sharp.ran_out.is_none() && sharp.sup >= by,
+            "{sharp:?}"
+        );
+        let alone = told(f64::INFINITY, few(64));
+        assert!(!settled(alone, zero), "alone it asks more: {alone:?}");
+        // A bound past the zero is not read: the miss is proved as it is alone.
+        let missed = circle(3.0 * zero);
+        let past = stand_off_below((&missed, (0.0, 1.0)), &built, 4.0 * zero, zero);
+        let none = stand_off((&missed, (0.0, 1.0)), &built, None, zero);
+        assert!(none.proved > zero, "{none:?}");
+        assert_eq!((past.sup, past.proved), (none.sup, none.proved));
     }
 
     /// **A sound copy at the run's least band is settled**: a metre-scale
@@ -879,7 +965,7 @@ mod tests {
         let from = geom::mid_param(lo, hi);
         let trim = (from, from.next_up().next_up());
         let none = Counter::new(Allowed::fixed(few(1)));
-        let read = within_pieces((&printed, trim), &built, (None, 1e-30), (PIECES, none));
+        let read = within_pieces((&printed, trim), &built, asked(1e-30), (PIECES, none));
         assert!(!settled(read, 1e-30) && read.proved == 0.0, "{read:?}");
         assert_eq!(read.ran_out, None, "{read:?}");
     }
@@ -896,7 +982,7 @@ mod tests {
         let read = within_pieces(
             (&printed, (0.0, 3.0)),
             &ellipse,
-            (None, zero),
+            asked(zero),
             (few(24), tubes()),
         );
         assert!(!settled(read, zero), "the budget is spent: {read:?}");
