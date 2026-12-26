@@ -16,8 +16,8 @@ use geom::NurbsSurface;
 use geom_brep::ChartAxis;
 use geom_core::Tol;
 use topo::test_support::{
-    Stored, barrel, barrel_solid_one_face, barrel_volume, finished, pinned_volume,
-    restate_geometry, weighted,
+    Stored, barrel, barrel_solid_one_face, barrel_volume, finished, pinned_len, restate_geometry,
+    volume_at, weighted,
 };
 use topo::{PcurveMintError, ValidationError};
 
@@ -84,7 +84,8 @@ fn a_wall_whose_seam_weights_are_in_proportion_builds() {
             let body = finished(what, body, tol);
             // Weights that differ along `u` move the wall between the rows.
             if others == 1.0 {
-                let read = pinned_volume(what, &body, tol);
+                // A width that `f64` meets on this wall at every tolerance.
+                let read = volume_at(what, &body, tol, pinned_len(tol).max(1e-6));
                 let off = (read.volume - barrel_volume()).abs();
                 assert!(off <= read.volume_pad + 1e-12, "{what}: {off:e} off");
             }

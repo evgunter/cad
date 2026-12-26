@@ -52,7 +52,7 @@ fn file(w: f64) -> String {
 /// imports as a solid.
 #[test]
 fn a_wall_torn_by_its_weights_does_not_import() {
-    let read = |w: f64| import_step(&file(w), &ImportOptions::default(), Tol::witness());
+    let read = |w: f64| import_step(file(w), &ImportOptions::default(), Tol::witness());
     let sound = read(MIDDLE).unwrap_or_else(|e| panic!("the sound barrel: {}", e.render()));
     assert!(matches!(sound, StepImport::Solid { .. }));
     let answers = [3.0, 1.0001].map(|factor| (factor, read(MIDDLE * factor)));
