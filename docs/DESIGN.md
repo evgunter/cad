@@ -363,15 +363,23 @@ listed beside it.
 **Over the region where the answer is used** `[one-way.region]`: a fact
 about two carriers is read over the points that its answer is used for,
 taken from the covers of the cells that use it, and never from where a
-reader stands. A *claim* (every point of these faces is within ε of that
-surface) may be asked again over any region, by its one reading: what
-holds of a region holds of each part of it. A *choice* that a result is
-built from (which curve stands for a section, how many pieces it has) is
-made once for the pair in an operation, over everywhere that the pair's
-faces can meet, and is held; a reader that uses less of it takes its part
-and does not choose again. So whether two faces lie on one surface is
-read over both faces, and how their surfaces meet over where the faces
-can meet. *Not yet*
+reader stands. What may then be read again depends on what the fact is.
+
+- **A claim is about points.** One about every point (each point of these
+  faces is within ε of that surface) holds over any part of its region,
+  and one about some point (somewhere these faces part) over any region
+  that holds that point. So a claim may be asked of another region, by its
+  one reading. The answers may differ, and each is right for its own
+  region: two faces that part over their whole width can lie on one
+  surface over a strip of it.
+- **A choice is what a result is built from**: which curve stands for a
+  section, how many pieces it has. Two choices do not combine, so it is
+  made once for the pair in an operation, over everywhere that the pair's
+  faces can meet, and is held. A reader that uses less of it takes its
+  part and does not choose again.
+
+So whether one surface holds some faces is read over all of those faces,
+and how two surfaces meet over where their faces can meet. *Not yet*
 (`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
 `work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
 
