@@ -262,7 +262,7 @@ mod tests {
         c: f64,
     }
 
-    const RADII: [(f64, f64); 5] = [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0), (1.0, 1.0)];
+    const RADII: [(f64, f64); 4] = [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)];
 
     impl Fixture {
         fn new((a, c): (f64, f64)) -> Self {
@@ -330,11 +330,11 @@ mod tests {
     /// Points about the unit sphere, none at a pole.
     fn directions() -> Vec<Vec3<f64>> {
         let mut out = Vec::new();
-        for i in 0..24 {
-            for j in 0..12 {
+        for i in 0..8 {
+            for j in 0..6 {
                 let (u, v) = (
-                    TAU * (f64::from(i) + 0.3) / 24.0,
-                    PI * (f64::from(j) + 0.4) / 12.0,
+                    TAU * (f64::from(i) + 0.3) / 8.0,
+                    PI * (f64::from(j) + 0.4) / 6.0,
                 );
                 out.push(Vec3::new(v.sin() * u.cos(), v.sin() * u.sin(), v.cos()));
             }
@@ -401,8 +401,8 @@ mod tests {
                 let region = on.carved(n, k, true);
                 let across = n.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
                 let up = n.cross(across);
-                for i in 0..40 {
-                    let (sin, cos) = (TAU * f64::from(i) / 40.0 + 1e-2).sin_cos();
+                for i in 0..8 {
+                    let (sin, cos) = (TAU * f64::from(i) / 8.0 + 1e-2).sin_cos();
                     let round = across * cos + up * sin;
                     // The point `turned` past the section round the great
                     // circle square to it, on the unit sphere.

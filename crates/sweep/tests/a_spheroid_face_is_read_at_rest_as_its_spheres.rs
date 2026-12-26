@@ -111,7 +111,6 @@ fn tier_3_answers_a_spheroids_body_as_its_spheres() {
         ("dome", dome(1.0, tol())),
         ("lantern", lantern(tol())),
         ("hemisphere", wrap_tip::hemisphere()),
-        ("lens", lens()),
         ("two arcs", two_arc_rim()),
     ] {
         let (stood, _) = restated(&body);
@@ -120,6 +119,23 @@ fn tier_3_answers_a_spheroids_body_as_its_spheres() {
         assert_eq!(findings(&body).is_empty(), sound, "{name}: the sphere's");
         let refused = topo::finish(topo::Built::of(stood), tol()).is_err();
         assert_eq!(refused, !sound, "{name}: the finish");
+    }
+}
+
+/// **An edge that runs aslant on a spheroid has no image on its chart yet**,
+/// and tier 3 refuses the lens's rim for that alone, once for each face,
+/// where the sphere's is sound.
+#[test]
+fn an_edge_aslant_on_a_spheroid_is_refused_as_unbuilt() {
+    let lens = lens();
+    assert!(findings(&lens).is_empty(), "the sphere's");
+    let found = findings(&restated(&lens).0);
+    assert_eq!(found.len(), 2, "{found:?}");
+    for said in found {
+        assert!(
+            said.contains("cannot yet map a boundary of a face on a spheroid"),
+            "{said}"
+        );
     }
 }
 
@@ -172,7 +188,7 @@ fn a_spheroids_face_overlaps_itself() {
     for body in [&sphere, &body] {
         let whole = topo::boolean::CarrierRegion::face(body, face);
         let meeting = topo::boolean::region_meeting(whole, whole, band()).unwrap();
-        assert_eq!(meeting.at_least(topo::boolean::RegionMeets::Area), Ok(true));
+        assert!(meeting.at_least(topo::boolean::RegionMeets::Area).unwrap());
         let region = topo::chart_region_overlap(body, face, body, face, band());
         assert!(
             matches!(region, Ok(topo::ChartOverlap::PositiveArea)),
@@ -198,27 +214,29 @@ fn a_spheroids_body_measures_as_its_spheres() {
 }
 
 /// **A point whose rays cross a spheroid's face is refused by the face's
-/// kind**, inside the body and out of it; one whose rays meet nothing is
-/// placed by the volume's sign.
+/// kind**; one with a ray that meets nothing is placed by the volume's sign.
 #[test]
 fn a_ray_across_a_spheroid_refuses_by_its_kind() {
     let (body, _) = restated(&dome(1.0, tol()));
     let placed = |q| topo::point_in_solid(&body, q, band(), tol());
-    for q in [Point3::new(0.0, 0.0, 0.0), Point3::new(0.1, 0.2, 1.2)] {
-        let got = placed(q);
+    let inside = placed(Point3::new(0.0, 0.0, 0.0));
+    assert!(
+        matches!(
+            inside,
+            Err(PointInSolidError::KindUnsupported {
+                kind: SurfaceKind::Spheroid,
+                ..
+            })
+        ),
+        "{inside:?}"
+    );
+    for q in [Point3::new(0.1, 0.2, 1.2), Point3::new(5.0, 0.1, 0.2)] {
+        let out = placed(q);
         assert!(
-            matches!(
-                got,
-                Err(PointInSolidError::KindUnsupported {
-                    kind: SurfaceKind::Spheroid,
-                    ..
-                })
-            ),
-            "{q:?}: {got:?}"
+            matches!(out, Ok(topo::SolidContainment::Out)),
+            "{q:?}: {out:?}"
         );
     }
-    let far = placed(Point3::new(5.0, 0.1, 0.2));
-    assert!(matches!(far, Ok(topo::SolidContainment::Out)), "{far:?}");
 }
 
 /// **A placed or mirrored spheroid is the image of its points**: a motion

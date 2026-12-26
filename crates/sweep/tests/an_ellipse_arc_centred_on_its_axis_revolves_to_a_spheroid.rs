@@ -169,11 +169,30 @@ fn a_spheroids_revolve_is_at_rest_at_a_dual() {
     at_rest_at::<Dual64>("Dual64");
 }
 
-/// [`a_spheroids_revolve_is_at_rest`] at both symbolic lanes.
+/// [`a_spheroids_revolve_is_at_rest`] over symbols.
 #[test]
 fn a_spheroids_revolve_is_at_rest_at_a_symbol() {
     at_rest_at::<Sym<f64>>("Sym<f64>");
+}
+
+/// [`a_spheroids_revolve_is_at_rest`] over symbols of boxes.
+#[test]
+fn a_spheroids_revolve_is_at_rest_at_a_symbol_of_a_box() {
     at_rest_at::<Sym<Interval>>("Sym<Interval>");
+}
+
+/// The two bodies of [`a_spheroids_revolve_is_at_rest`] that hold the most
+/// of it: a whole spheroid, its poles on one meridian's ends, and a wedge
+/// of a bud, a wall of four edges between two cones.
+#[test]
+fn a_whole_spheroid_and_a_wedge_of_a_bud_are_at_rest() {
+    let (whole, bud) = (half::<f64>(0.0, (1.0, 1.5)), zone(0.0, (1.5, 1.0), 0.8));
+    for (what, lp, turn) in [
+        ("whole", whole, Revolution::Full),
+        ("bud", bud, Revolution::Partial(1.0)),
+    ] {
+        at_rest(what, &revolved(what, lp, 0.0, turn));
+    }
 }
 
 /// **A spheroid's body turned and moved is at rest**, so no reading leans on
@@ -191,6 +210,40 @@ fn a_spheroids_body_is_at_rest_in_any_pose() {
         for turn in TURNS {
             let built = revolved(name, lp.clone(), 0.0, turn);
             at_rest(name, &topo::transform_rigid(&built, &to).unwrap());
+        }
+    }
+}
+
+/// Whether every two faces of `body` meet only where they are joined.
+fn embedding(body: &Body<f64>) -> topo::clearance::Embedding {
+    let of = topo::geometric(body, tol()).unwrap();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let faces = body.faces().map(|(face, _)| face).collect();
+    topo::clearance::embedded(&of, faces, geom_core::Band::linear(tol()).unwrap(), budgets).verdict
+}
+
+/// **A spheroid's body is embedded**, each face against itself and against
+/// each other, with a pole on the wall and with none, wherever the body of
+/// a sphere's arc in the same profile is.
+#[test]
+fn a_spheroids_revolve_is_embedded() {
+    let shapes = [("whole", None), ("zone", Some(0.0)), ("bud", Some(0.8))];
+    for (name, cone) in shapes {
+        for turn in TURNS {
+            let read = |radii: (f64, f64)| {
+                let lp = cone.map_or_else(|| half(0.0, radii), |cone| zone(0.0, radii, cone));
+                let what = format!("{name}, {radii:?}, {turn:?}");
+                (embedding(&revolved(&what, lp, 0.0, turn)), what)
+            };
+            let (sphere, what) = read((1.0, 1.0));
+            assert_eq!(sphere, topo::clearance::Embedding::Embedded, "{what}");
+            for radii in [(1.0, 1.5), (1.5, 1.0), (1.0, 4.0), (4.0, 1.0)] {
+                let (got, what) = read(radii);
+                assert_eq!(got, sphere, "{what}");
+            }
         }
     }
 }

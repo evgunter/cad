@@ -105,7 +105,7 @@ fn a_parallels_image_is_certified_on_its_own_spheroid() {
             }
             let off = PcurveCache::certify(image, 0.0, 1.0, &parallel(&sphere(), v), &s, band());
             let past = match &off {
-                Err(PcurveCertifyError::Incidence(refused)) => refused.to_string(),
+                Err(PcurveCertifyError::Incidence(refused)) => refused.why().unwrap_or("no reason"),
                 other => panic!("{v}: {other:?}"),
             };
             assert!(past.contains("not on the spheroid"), "{v}: {past}");
