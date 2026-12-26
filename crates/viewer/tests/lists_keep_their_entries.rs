@@ -1780,6 +1780,75 @@ fn a_half_of_a_member_in_a_group_is_taken_alone() {
     assert_eq!(shown(&session), [0, 1, 2, 3, 4, 5]);
 }
 
+/// **What was taken out of a placed group one by one comes back one by one**,
+/// the last one taken included: the halves of a pattern's members, and its
+/// members each cut, as the pattern itself does. Each press brings that one
+/// and no other, and the other halves stay in the group. Red if the press is
+/// refused as several bodies once the group lists none of them.
+#[test]
+fn halves_and_cut_copies_taken_out_of_a_group_come_back() {
+    let tol = Tol::witness();
+    // A pattern, its members each split, and each cut by a box that takes a
+    // corner of member 0.
+    let made = |how: &str| {
+        let (mut doc, [across, list, beside, copy], tools) = grouped(1);
+        // No other group lists the pattern.
+        for id in [copy, list] {
+            let edit = DocEdit::DeleteNode { id };
+            doc = pncad::document::apply(&doc, &edit, tol).expect("gone").doc;
+        }
+        let mut session = common::inline_without_door(doc, tol);
+        session.pump();
+        let each = match how {
+            "the pattern" => return (session, across, beside),
+            "halves" => EachMember::Split {
+                target: across.into(),
+                plane: common::cut_across(&session, beside, A[2] / 2.0),
+            },
+            _ => EachMember::Subtract {
+                from: across.into(),
+                tool: vec![BodyRead::plain(Operand::from(tools[0]))],
+                relates: Vec::new(),
+            },
+        };
+        let made = session_insert(&mut session, SessionOp::EachMember(each));
+        session.pump();
+        (session, made, beside)
+    };
+    for how in ["the pattern", "halves", "cut copies"] {
+        let (session, node, beside) = made(how);
+        let half = how == "halves";
+        // The first of a member's two halves.
+        let body = |member: u32| if half { 2 * member } else { member };
+        let mut entries: Vec<Entry> = if half {
+            [0, 1].map(|port| all(Operand::output(node, port))).to_vec()
+        } else {
+            vec![all(node)]
+        };
+        entries.push(one(beside));
+        let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries));
+        let (doc, copy) = placed(&doc, list, [0.0, 0.0, 0.3]);
+        let mut session = making(&doc, copy.into());
+        let mut volumes = vec![product_volume(&session, how)];
+        for member in 0..3 {
+            let body = Some(body(member));
+            lands(&mut session, SessionOp::TakeFromProduct { node, body }, how);
+            volumes.push(product_volume(&session, how));
+        }
+        let left = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(left.len(), if half { 2 } else { 1 }, "{how}: none is left");
+        for (back, member) in [(1, 2), (2, 1), (3, 0)] {
+            let body = Some(body(member));
+            lands(&mut session, SessionOp::AddToProduct { node, body }, how);
+            let shown = product_volume(&session, how);
+            let want = volumes[3 - back];
+            assert!(near(shown, want), "{how}, {back} back: {shown}, not {want}");
+        }
+        let after = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(after, left, "{how}: the others stay in the group");
+    }
+}
+
 /// **An entry that reads another member in each of its reader's own is no
 /// one member's to leave**: a list in the family's binder reads the family at
 /// its own index, so it names all three. Red if it goes with one of them.

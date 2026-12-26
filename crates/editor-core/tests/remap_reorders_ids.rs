@@ -221,6 +221,26 @@ fn pair_seam_swapped(
     }
 }
 
+/// The edge that `name`, a piece told by its ends, is of: as its own
+/// body names it, whether the operation that cut it wraps its names or
+/// passes them on.
+fn cut_whole(name: &StableName) -> Option<StableName> {
+    let [
+        head,
+        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_)),
+    ] = name.path.as_slice()
+    else {
+        return None;
+    };
+    Some(match head {
+        RoleSeg::From { of, .. } => StableName::clone(of),
+        _ => StableName {
+            path: vec![head.clone()],
+            ..name.clone()
+        },
+    })
+}
+
 /// Re-maps every name of every op of `blocks`/`ops` from the document
 /// built in id order to the one built in each other order. Answers the
 /// wrong binds, the dangling names, and whether some piece of a union
@@ -282,15 +302,8 @@ fn remap_every_order(blocks: &[B], ops: &[Op]) -> (Vec<String>, Vec<String>, boo
                 );
                 // A piece, named by its ends, of a union seam whose
                 // sides the re-map swapped inside it.
-                if let (
-                    [
-                        RoleSeg::From { of: x, .. },
-                        RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_)),
-                    ],
-                    [RoleSeg::From { of: x2, .. }, _],
-                ) = (n.path.as_slice(), n2.path.as_slice())
-                {
-                    ends_moved |= union_seam_swapped(x, x2, &map, &steps, &reads);
+                if let (Some(x), Some(x2)) = (cut_whole(n), cut_whole(&n2)) {
+                    ends_moved |= union_seam_swapped(&x, &x2, &map, &steps, &reads);
                 }
                 match tab2.lookup(&n2) {
                     None => dangle.push(format!("{order:?}: {n:?} -> {n2:?}")),

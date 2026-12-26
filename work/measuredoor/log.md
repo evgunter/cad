@@ -13,3 +13,9 @@
 - 2026-12-18 — (GREEN, lane B, PR 9576) Filed `the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884` (P2, E): since PR 7884, `mass_properties` reads the resolution over the whole surface and `test_support::mass_properties_one_point` still per face, so sweep's two bit-for-bit one-point rows differ at 1e-9 and 1e-12; they are pinned red on it.
 - 2026-12-18 — (GREEN, lane B, PR 9583) Filed `the-round-0-continuations-partial-resume-has-no-fixture-since-pr-7884` (P2, E): since PR 7884 the round-0 sign walk's continuation on sweep's two tori on a bar resumes none of the far region at 1e-12, so no row reads a continuation that resumes part of a region; `every_door_reads_a_carried_region_about_its_own_point` is re-blessed at `Some(0)`. Also repointed `the-one-point-reading-runs-each-face-...-since-pr-7884` at the test file's moved lines.
 - 2026-12-25 — **From BORDERS:** `borders/tori-are-regions-again` (PR 11213) cuts a shell's quadrature region along its spirics where it is long, each piece read about a point of the planes it is cut along (`topo::props`' `References`, "Cut where an edge states its plane"). Every door reads the same `References`; `region_carries` takes the band.
+
+## 2026-12-25 21:50Z — (BOXFINISH orchestrator) one row taken
+
+BOXFINISH has a lane on `a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread`, and the row moves to
+`work/boxfinish/` with it. The cure is the one that the row states: a member's loop is read as its chart image, and the
+tips that this drops are kept as points that the region holds.

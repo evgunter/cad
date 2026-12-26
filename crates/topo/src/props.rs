@@ -170,7 +170,7 @@ impl<T: AtRestPolicy> MassProperties<T> {
     ///   whose terms are the body's own size wherever it sits.
     /// - **At a dual**, whose lane holds no values, the ends are the
     ///   closed sum's base value; no sign reads them
-    ///   ([`AtRestPolicy::roles_at_base`]).
+    ///   ([`roles_at_base`]).
     #[must_use]
     pub fn enclosure(&self) -> VolumeEnclosure {
         VolumeEnclosure {
@@ -282,7 +282,7 @@ pub enum MassPropsError {
     /// yet: the face has no outline, so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// The body's copy at its base scalar, which a dual reads a volume's
-    /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
+    /// sign on, is refused ([`roles_at_base`]): at a dual no
     /// copy is no role.
     BaseUncopied {
         /// Why the base refused the copy.
@@ -1224,7 +1224,7 @@ impl Told {
 /// re-derivation does not confirm refines on, and where nothing is left to
 /// refine the re-derivation is read once more, since it may decide what
 /// the rounded sum did not. At a dual, whose lane holds no values, the
-/// claim is its base's ([`AtRestPolicy::claim_at_base`]).
+/// claim is its base's ([`AtRestPolicy::at_base`]).
 ///
 /// # Errors
 ///
@@ -1239,17 +1239,18 @@ fn claim_walk<T: AtRestPolicy>(
     let (band, tol) = (certificate.band, certificate.tol);
     let Some(lane) = T::quad_lane() else {
         let faces: Vec<FaceKey> = certificate.runs.iter().map(|run| run.face).collect();
-        let Some(crate::lane_seal::BaseClaim(stop)) = T::claim_at_base(
-            crate::lane_seal::Token(()),
-            certificate.body,
-            &faces,
+        let asked = ClaimAsked {
+            faces: &faces,
             band,
-            tol,
-            crate::lane_seal::BaseClaimed(claim),
-        ) else {
+            claim,
+        };
+        let Some(read) = T::at_base(crate::lane_seal::Token(()), certificate.body, tol, asked)
+        else {
             unreachable!("a scalar with no quadrature lane reads a claim at its base")
         };
-        return stop;
+        return read.map_err(|source| MassPropsError::BaseUncopied {
+            source: Box::new(source),
+        })?;
     };
     let change = lane.boundary_change(
         certificate.body,
@@ -1394,38 +1395,37 @@ fn undetermined(
     }
 }
 
-/// **A claim on the volume read at the base of a dual** (the dual arm of
-/// [`AtRestPolicy::claim_at_base`]): `body` copied out, `faces` read there
-/// from round 0 under the kernel's budget, and the claim walked over them
-/// as the base walks one, its numbers at their base values. A dual's own
-/// walk reads closed forms alone, so its base has nothing the budget could
-/// run out on. Where the base refuses the copy, so is the claim
+/// **A claim on the volume read at the base of a dual**
+/// ([`AtRestPolicy::at_base`]): the copy's `faces` read from round 0 under
+/// the kernel's budget, and the claim walked over them as the base walks
+/// one, its numbers at their base values. A dual's own walk reads closed
+/// forms alone, so its base has nothing the budget could run out on. Where
+/// the base refuses the copy, so is the claim
 /// ([`MassPropsError::BaseUncopied`]).
-fn base_claim<T>(
-    body: &Body<T>,
-    faces: &[FaceKey],
+struct ClaimAsked<'a, T: Real> {
+    faces: &'a [FaceKey],
     band: Band,
-    tol: Tol,
     claim: Claim<T>,
-) -> Result<Stop, MassPropsError>
-where
-    T: AtRestPolicy,
-    T::Value: AtRestPolicy,
-{
-    let base =
-        crate::copy_out::copied_out(body, tol).map_err(|source| MassPropsError::BaseUncopied {
-            source: Box::new(source),
-        })?;
-    let mut certificate = SignCertificate::at_round_zero(
-        &base,
-        faces,
-        band,
-        tol,
-        <T::Value as AtRestPolicy>::quad_lane(),
-        FaceWalk::Mapped,
-        Budget::KERNEL,
-    )?;
-    claim_walk(&mut certificate, claim.read_by(T::without_tangent))
+}
+
+impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for ClaimAsked<'_, T> {
+    type Answer = Result<Stop, MassPropsError>;
+
+    fn ask(self, base: &Body<T::Value>, tol: Tol) -> Self::Answer
+    where
+        T::Value: AtRestPolicy,
+    {
+        let mut certificate = SignCertificate::at_round_zero(
+            base,
+            self.faces,
+            self.band,
+            tol,
+            <T::Value as AtRestPolicy>::quad_lane(),
+            FaceWalk::Mapped,
+            Budget::KERNEL,
+        )?;
+        claim_walk(&mut certificate, self.claim.read_by(T::without_tangent))
+    }
 }
 
 /// **What a set walk's question answers at a round** ([`walk_set`]).
@@ -2065,7 +2065,7 @@ pub(crate) enum VolumeSignRead<L> {
     /// (`f64`, `Sym<f64>`, a probe), whose sums round with no pad to say
     /// so, and whose stored body the re-derivation lifts exactly.
     Rederived(L),
-    /// At the scalar's base ([`AtRestPolicy::roles_at_base`]): a dual,
+    /// At the scalar's base ([`roles_at_base`]): a dual,
     /// whose lane holds no values.
     AtBase,
 }
@@ -3488,6 +3488,8 @@ type TorusCover<T> =
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
     faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+    /// Each seam region whose cover census refused, by its first member.
+    unread: Vec<(FaceKey, PropsError)>,
 }
 
 impl<'b, T: Decide> EnteredFaces<'b, T> {
@@ -3496,7 +3498,19 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         Self {
             body,
             faces: slotmap::SecondaryMap::new(),
+            unread: Vec::new(),
         }
+    }
+
+    /// The seam region first read from `face` has a cover census that
+    /// refused: check 7 reports it where nothing else is wrong.
+    pub(crate) fn unread_census(&mut self, face: FaceKey, refusal: PropsError) {
+        self.unread.push((face, refusal));
+    }
+
+    /// The refusals of [`Self::unread_census`].
+    pub(crate) fn unread(&self) -> impl Iterator<Item = (FaceKey, PropsError)> + '_ {
+        self.unread.iter().cloned()
     }
 
     /// The faces a torus region's census entered, kept.
@@ -8810,7 +8824,7 @@ impl crate::ray_walk::AttemptRefusal for ShellClassifyError {
 
 impl ShellClassifyError {
     /// The copy's refusal, where this role was refused because the base
-    /// refused the body's copy (a dual's role, [`AtRestPolicy::roles_at_base`]),
+    /// refused the body's copy (a dual's role, [`roles_at_base`]),
     /// the rays' corner beside it or not.
     pub(crate) fn base_uncopied(&self) -> Option<&crate::copy_out::CopyOutError> {
         match self {
@@ -9270,7 +9284,7 @@ pub(crate) enum RoleWalkRefusal {
 ///   from;
 /// - at a dual, its own round 0 at the dual and nothing more: the role
 ///   was read at the base on the body copied out
-///   ([`AtRestPolicy::roles_at_base`]), whose certificate is not kept, so
+///   ([`roles_at_base`]), whose certificate is not kept, so
 ///   its enclosure is no evidence for the role. Check 7 at a dual (the
 ///   public `_structural` doors) assembles these round-0 parts into the
 ///   body certificate it hands on, and reads an unresolved sign's bracket
@@ -9320,7 +9334,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 /// refused outright reads that refusal ([`RoleWalkRefusal::Refused`]).
 ///
 /// At a dual no member is walked: each role is its base's
-/// ([`AtRestPolicy::roles_at_base`]).
+/// ([`roles_at_base`]).
 pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
     name: geom_core::Predicate,
@@ -9388,14 +9402,23 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
         .collect()
 }
 
-/// **The roles of `selections` read at the base of a dual** (the dual
-/// arm of [`AtRestPolicy::roles_at_base`]): `body` copied out
-/// ([`crate::copy_out::copied_out`]), each selection's faces read there
-/// from round 0 through the base's quadrature lane under the kernel's
-/// budget, and walked as one set, so each role or refusal is the base's
-/// and nothing of the base's certificates is kept. Where the base
-/// refuses the copy, every selection refuses with the copy's reason
-/// ([`MassPropsError::BaseUncopied`]): at a dual no copy is no role.
+/// **The roles of `selections` of `body` read at its scalar's base**, one
+/// per selection in their order: `None` at a scalar that reads its own,
+/// which is one with a quadrature lane ([`AtRestPolicy::quad_lane`]). At a
+/// dual, whose lane holds no values, a role is its base's read and never
+/// its own ([`AtRestPolicy::at_base`]), a selection resting on certifying
+/// arithmetic at the value scalar (geom-core README, DL5.3). A shell's
+/// volume ([`shell_volume_role`]) and point containment's side at infinity
+/// ask it before any round is read at the dual, and a walk of certificates
+/// already read ([`role_walk_set`]: check 7, a shell classification, a
+/// certificate's continuation) asks it with their faces.
+///
+/// Each selection's faces are read on the copy from round 0 through the
+/// base's quadrature lane under the kernel's budget, and walked as one set,
+/// so each role or refusal is the base's and nothing of the base's
+/// certificates is kept. Where the base refuses the copy, every selection
+/// refuses with the copy's reason ([`MassPropsError::BaseUncopied`]): at a
+/// dual no copy is no role.
 ///
 /// Every selection reads the whole body's copy, so each role read at a
 /// dual re-certifies every edge and chart row of its body for one sign;
@@ -9410,65 +9433,82 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
 /// oriented needle tried, a body it cannot sign (a pending or NaN surface)
 /// does not copy out, and a tilted split of a drum, which would leave a
 /// quadrature face, refuses at both scalars.
-fn base_roles<T>(
+pub(crate) fn roles_at_base<T: AtRestPolicy>(
     body: &Body<T>,
     selections: &[&[FaceKey]],
     band: Band,
     tol: Tol,
     name: geom_core::Predicate,
-) -> Vec<Result<ShellRole, RoleWalkRefusal>>
-where
-    T: AtRestPolicy,
-    T::Value: AtRestPolicy,
-{
-    let base = match crate::copy_out::copied_out(body, tol) {
-        Ok(base) => base,
-        Err(source) => {
-            return selections
-                .iter()
-                .map(|_| {
-                    Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
-                        source: Box::new(source.clone()),
-                    }))
-                })
-                .collect();
-        }
+) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
+    let asked = RolesAsked {
+        selections,
+        band,
+        name,
     };
-    let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = selections
-        .iter()
-        .map(|faces| {
-            SignCertificate::at_round_zero(
-                &base,
-                faces,
-                band,
-                tol,
-                <T::Value as AtRestPolicy>::quad_lane(),
-                FaceWalk::Mapped,
-                Budget::KERNEL,
-            )
-        })
-        .collect();
-    let walked = {
-        let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
-            rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
-        role_walk_set(&mut walking, name)
-    };
-    let mut walked = walked.into_iter();
-    rebuilt
-        .into_iter()
-        .map(|member| match member {
-            Ok(_) => {
-                let Some(role) = walked.next() else {
-                    unreachable!("a sign walk reads every member it is handed")
-                };
-                role
-            }
-            Err(source) => Err(RoleWalkRefusal::Refused(source)),
-        })
-        .collect()
+    let read = T::at_base(crate::lane_seal::Token(()), body, tol, asked)?;
+    Some(read.unwrap_or_else(|source| {
+        selections
+            .iter()
+            .map(|_| {
+                Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
+                    source: Box::new(source.clone()),
+                }))
+            })
+            .collect()
+    }))
 }
 
-/// [`AtRestPolicy::roles_at_base`] of certificates already read: their
+/// [`roles_at_base`]'s question of the copy.
+struct RolesAsked<'a> {
+    selections: &'a [&'a [FaceKey]],
+    band: Band,
+    name: geom_core::Predicate,
+}
+
+impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RolesAsked<'_> {
+    type Answer = Vec<Result<ShellRole, RoleWalkRefusal>>;
+
+    fn ask(self, base: &Body<T::Value>, tol: Tol) -> Self::Answer
+    where
+        T::Value: AtRestPolicy,
+    {
+        let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = self
+            .selections
+            .iter()
+            .map(|faces| {
+                SignCertificate::at_round_zero(
+                    base,
+                    faces,
+                    self.band,
+                    tol,
+                    <T::Value as AtRestPolicy>::quad_lane(),
+                    FaceWalk::Mapped,
+                    Budget::KERNEL,
+                )
+            })
+            .collect();
+        let walked = {
+            let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
+                rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
+            role_walk_set(&mut walking, self.name)
+        };
+        let mut walked = walked.into_iter();
+        rebuilt
+            .into_iter()
+            .map(|member| match member {
+                Ok(_) => {
+                    let Some(role) = walked.next() else {
+                        unreachable!("a sign walk reads every member it is handed")
+                    };
+                    role
+                }
+                Err(source) => Err(RoleWalkRefusal::Refused(source)),
+            })
+            .collect()
+    }
+}
+
+/// [`roles_at_base`] of certificates already read: their
 /// one body and their faces. `None` where their scalar reads its own.
 /// Members on two bodies refuse [`MassPropsError::Corrupt`], every one,
 /// before any copy or walk: the base reads one body's copy, and another
@@ -9498,20 +9538,12 @@ fn members_at_base<T: AtRestPolicy>(
         .map(|m| m.runs.iter().map(|run| run.face).collect())
         .collect();
     let selections: Vec<&[FaceKey]> = faces.iter().map(Vec::as_slice).collect();
-    let crate::lane_seal::BaseRoles(read) = T::roles_at_base(
-        crate::lane_seal::Token(()),
-        first.body,
-        &selections,
-        first.band,
-        first.tol,
-        name,
-    )?;
-    Some(read)
+    roles_at_base(first.body, &selections, first.band, first.tol, name)
 }
 
 /// **The role of `faces`, read before any round of it at `body`'s
 /// scalar** where that scalar reads its roles at its base
-/// ([`AtRestPolicy::roles_at_base`]), so a face the scalar's own round 0
+/// ([`roles_at_base`]), so a face the scalar's own round 0
 /// refuses does not stand between a dual and its base's read. `None`
 /// where the scalar reads its own.
 pub(crate) fn role_at_base<T: AtRestPolicy>(
@@ -9521,8 +9553,7 @@ pub(crate) fn role_at_base<T: AtRestPolicy>(
     tol: Tol,
     name: geom_core::Predicate,
 ) -> Option<Result<ShellRole, RoleWalkRefusal>> {
-    let crate::lane_seal::BaseRoles(mut read) =
-        T::roles_at_base(crate::lane_seal::Token(()), body, &[faces], band, tol, name)?;
+    let mut read = roles_at_base(body, &[faces], band, tol, name)?;
     let (Some(role), true) = (read.pop(), read.is_empty()) else {
         unreachable!("the base reads one role per selection it is handed")
     };
@@ -10750,7 +10781,7 @@ pub trait AtRestPolicy:
     /// door measured with ([`Round::certify`]): no door hands one in. A
     /// dual's holder has no values, so `None` is the only answer its type
     /// has, and its roles are read at its base
-    /// ([`AtRestPolicy::roles_at_base`]). As a measuring lane a door may
+    /// ([`roles_at_base`]). As a measuring lane a door may
     /// pass it or `None` (closed forms only); certification rights, as
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
@@ -10782,49 +10813,22 @@ pub trait AtRestPolicy:
         None
     }
 
-    /// **The roles of `selections` of `body` read at this scalar's
-    /// base**, one per selection in their order: `None` at a scalar that
-    /// reads its own, which is one with a quadrature lane
-    /// ([`Self::quad_lane`]), so a scalar with no lane answers `Some`. At a
-    /// dual, whose lane holds no values, a role is its base's read and
-    /// never its own: `body` is copied out and the selections walked there
-    /// through the base's lane (`base_roles`), a selection resting on
-    /// certifying arithmetic at the value scalar (geom-core README, DL5.3);
-    /// where the base refuses the copy, every selection refuses
-    /// [`MassPropsError::BaseUncopied`]. Sealed by its token, so the
-    /// crate's role reader is its one caller: a shell's volume
-    /// ([`shell_volume_role`]) and point containment's side at infinity ask
-    /// it before any round is read at the dual, and a walk of certificates
-    /// already read ([`role_walk_set`]: check 7, a shell classification, a
-    /// certificate's continuation) asks it with their faces.
+    /// **A question of `body` asked at this scalar's base**, by the base's
+    /// own code and lanes: `None` at a scalar that certifies, which asks
+    /// its own. At a dual, whose lanes hold no values, `body` is copied out
+    /// ([`crate::copy_out::copied_out`]) and the copy asked, so what a dual
+    /// finds of its body is its base's finding, made nowhere else; the
+    /// copy's refusal is the caller's to answer. Sealed by its token, and
+    /// the questions by their trait: a volume's sign
+    /// (`props::roles_at_base`), a claim on one (`props::claim_walk`), and
+    /// whether two faces rest on each other (`census::joined_rest`).
     #[doc(hidden)]
-    fn roles_at_base(
-        seal: crate::lane_seal::Token,
-        body: &Body<Self>,
-        selections: &[&[FaceKey]],
-        band: Band,
-        tol: Tol,
-        name: geom_core::Predicate,
-    ) -> Option<crate::lane_seal::BaseRoles> {
-        let _ = (seal, body, selections, band, tol, name);
-        None
-    }
-
-    /// **A claim on the volume of `faces` of `body` read at this scalar's
-    /// base**, answering why its walk stopped: `None` at a scalar that
-    /// reads its own, which is one with a quadrature lane. At a dual a claim
-    /// is a sign read, so it is the base's as a role is
-    /// ([`Self::roles_at_base`]), on the body copied out (`base_claim`).
-    #[doc(hidden)]
-    fn claim_at_base(
-        seal: crate::lane_seal::Token,
-        body: &Body<Self>,
-        faces: &[FaceKey],
-        band: Band,
-        tol: Tol,
-        claim: crate::lane_seal::BaseClaimed<Self>,
-    ) -> Option<crate::lane_seal::BaseClaim> {
-        let _ = (seal, body, faces, band, tol, claim);
+    fn at_base<Q: crate::lane_seal::AskedAtBase<Self>>(
+        _: crate::lane_seal::Token,
+        _body: &Body<Self>,
+        _tol: Tol,
+        _asked: Q,
+    ) -> Option<Result<Q::Answer, crate::copy_out::CopyOutError>> {
         None
     }
 
@@ -12112,30 +12116,13 @@ where
         )))
     }
 
-    fn roles_at_base(
+    fn at_base<Q: crate::lane_seal::AskedAtBase<Self>>(
         _: crate::lane_seal::Token,
         body: &Body<Self>,
-        selections: &[&[FaceKey]],
-        band: Band,
         tol: Tol,
-        name: geom_core::Predicate,
-    ) -> Option<crate::lane_seal::BaseRoles> {
-        Some(crate::lane_seal::BaseRoles(base_roles(
-            body, selections, band, tol, name,
-        )))
-    }
-
-    fn claim_at_base(
-        _: crate::lane_seal::Token,
-        body: &Body<Self>,
-        faces: &[FaceKey],
-        band: Band,
-        tol: Tol,
-        crate::lane_seal::BaseClaimed(claim): crate::lane_seal::BaseClaimed<Self>,
-    ) -> Option<crate::lane_seal::BaseClaim> {
-        Some(crate::lane_seal::BaseClaim(base_claim(
-            body, faces, band, tol, claim,
-        )))
+        asked: Q,
+    ) -> Option<Result<Q::Answer, crate::copy_out::CopyOutError>> {
+        Some(crate::copy_out::copied_out(body, tol).map(|base| asked.ask(&base, tol)))
     }
 
     type RegionLane = geom_core::NoLane;
