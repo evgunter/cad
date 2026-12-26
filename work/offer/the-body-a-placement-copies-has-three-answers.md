@@ -20,3 +20,20 @@ Where they differ:
 - **A pick's copy.** `copied_node` answers none; the editor's "copy of" answers the placement picked from.
 
 Done when one kernel query answers the body a placement copies, the other two read it, and each case is decided once and pinned. Rows near it: `lands_unplaced::a_copy_of_one_piece_reads_the_placement_and_copies_none_of_it` and `editor-core named_source::a_copy_of_a_named_familys_member_copies_the_body_the_family_reads`.
+
+## Read 2026-12-26 (nothing run)
+
+The first case has changed. For `xs = Row`, `m = xs[1]`, `Place(m)`,
+`copy_source` (`viewer/src/world.rs`) no longer answers `xs`: by reading, it
+answers `None`. `Doc::through_sources(m)` stops at the member read and gives
+`xs` at `[1]`; `copy_source` then asks `doc.defined_by(xs)?`, and
+`VarDef::output` (`editor-core/src/var.rs`) is `None` for a `Source`. So its
+readers (the re-point offer, the placement editor's `on` side) likely treat
+that copy as copying nothing.
+`Doc::copied_node` still answers Row (`copy_chain` goes on to `source_root`),
+and so does `copy_of_row` in `pane/create.rs`, because `operation_of(xs)`
+follows `source_root`. The pick case is as the row says, with `copy_source`
+also answering `None` there.
+The kernel already has a query with the port, `Doc::copied_output`, but it is
+`pub(crate)`. Next step: a test placing `m`, asserting `copy_source` is not
+`None`.

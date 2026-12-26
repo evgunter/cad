@@ -52,3 +52,24 @@ The same reading in the region doors, a leg across an edge's plane, was
 shown wrong on a torus and now holds the edge's stand in the meeting's reach
 (`work/embed/a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus.md`,
 `OnSurface::stand` in `crates/geom-brep/src/curve_pair/on_surface.rs`).
+
+## Read 2026-12-26 (nothing run)
+
+On "whether a door can ask it so", from the callers under `crates/topo/src`:
+
+- `path_parity` has one production route: `CarrierPath::parity`, called by the
+  `read` method in `chord_join.rs` that takes `path.lean` and then the parity
+  over `self.arcs`. Every other call found is in a test row.
+- There the path ends at `q`, a point on one of the arcs it is read against
+  (`arrives_on`), and the crossing at that arrival is dropped. It starts at a
+  point of the face's outer loop (`read_paths`, `outer_references`).
+- So the pose this row needs is an outer-loop reference within a band or so
+  of the island arc's foot, not any point near an edge. The start is not the
+  caller's to choose.
+- `read_paths` asks every outer reference and refuses `SectionInvariant` if
+  two decide differently. A wrong parity from one reference beside a right
+  one from another is likely a refusal, and a wrong winding needs every
+  deciding reference to be wrong together.
+- Next step: look for a body with an outer loop that near an island, first
+  through `boolean/join.rs`'s `ring_run_turn`, which that doc says reads a
+  run before any gate has placed the island in the face.

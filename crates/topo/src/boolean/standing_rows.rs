@@ -37,7 +37,10 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
         (
             "an escalation",
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
+            BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
+                diag(),
+            ),
             Ok(Refusal::Margin(diag())),
         ),
         (
@@ -288,6 +291,16 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         .refusal(),
         Ok(Refusal::Limit),
         "an area self-touch inside one shell, not read yet"
+    );
+    assert_eq!(
+        BooleanError::SolidsOverlap {
+            operand: op,
+            solids: [crate::SolidKey::default(); 2],
+            unread: None,
+        }
+        .refusal(),
+        Ok(Refusal::Limit),
+        "a meet that holds one shell with two pieces, not built yet"
     );
     assert_eq!(
         BooleanError::ToolSeatUnread {

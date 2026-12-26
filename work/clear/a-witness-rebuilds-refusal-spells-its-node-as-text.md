@@ -2,11 +2,12 @@
 id: a-witness-rebuilds-refusal-spells-its-node-as-text
 kind: issue
 title: clearance: the witness rebuild's refusal spells the node it has no value for as text, so the mention is lost
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P3
 cost: C
 refs: [some-spoken-causes-and-reports-are-still-text]
+branch: embedsmooth/quick-smallrefusals
 ---
 
 

@@ -2,11 +2,11 @@
 id: valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main
 kind: issue
 title: The verdict door reads Crosses at d below 3e-15 on valid bodies (the fillet line-arc junction boxes, row 3's six plane pairs), where main of 12-10 refused them Uncertified
-status: open
+status: dispatched
 opened: 2026-12-12
 priority: P1
 cost: M
-branch: embedcorner/crosses-trace
+branch: embedcorner/line-arc-tangent
 ---
 
 

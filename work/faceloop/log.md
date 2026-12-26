@@ -27,3 +27,45 @@ plan's questions 1–3. The filleted box builds and reads at `f64`,
 width, where its finish escalates a blend face's volume: filed on
 BOXFINISH as `a-filleted-box-does-not-finish-over-a-box-of-width`.
 (cross-program sitting)
+
+## 2026-12-26 — picked up; U2's unknowns dispatched
+
+The track is `active`. U2 is the one dispatchable row. Its spec had gone
+stale in three places (the elbow's two kernel refusals are closed, an
+ellipse edge has a profile spelling, and the naming rule for a divided
+edge moved on PR 10510); the row says what holds now. Dispatched at once:
+
+- a probe of first checks 1 and 2 on `faceloop/probe-rim-and-lanes`;
+- two designers on the plan's questions 1 to 3, as one problem, since
+  what a face loop stores decides what can answer for its pieces without
+  the body.
+
+U2's tier, set before any draw: **dual, letter H**, for a persisted form
+and a persisted name variant. (FACELOOP orchestrator)
+
+## 2026-12-26 — U2's first checks are measured
+
+On `faceloop/probe-rim-and-lanes`; the results are in U2's row, and twelve
+tests are kept. What bears on the design: one keyway takes both rim arcs'
+names, the table's record knows where their stretches went (but not past a
+union), and an arc after a smooth joint has to be written about its centre.
+Filed: a merged edge offered twice (REFS), a vertex that the coincidence door
+cannot ask about (COINCIDE, by reading), and a side of a face's loop as a
+revolve's line (here). (FACELOOP orchestrator)
+
+## 2026-12-26 — U2's design is weighed
+
+Two designers, four rounds; they agreed at the end on everything. They crossed
+twice, on what a corner's name cites and on when a wall says its stretch, and
+a case settled the second (a rib that parts a hole, with the hole named by a
+side that it misses). The naming rule and the hole's read go to Ev; the stored
+form, the static doors and the lowering are the build's, in U2's row.
+(FACELOOP orchestrator)
+
+## 2026-12-26 — Ev approved the names and the hole's read (PR 11399)
+
+"cool, this sounds good!", to both questions as recommended. U2 is no longer
+`design`. It stacks on `a-profiles-list-says-which-of-its-loops-are-blocks`,
+which is being built. When a wall says its stretch follows PR 11176, which is
+still open: if Ev takes the alternative there, walls here say theirs always.
+(FACELOOP orchestrator)

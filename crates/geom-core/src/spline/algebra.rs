@@ -1541,7 +1541,7 @@ fn remove_once(
 /// long graded or jittered knot vectors; `5e-11` at degree 25 with a
 /// `1e-9` pair and wide weights. No bound is surfaced: past degree 10
 /// the disagreement is unmeasured by any row and silent
-/// (`work/nurbs/elevation-past-degree-ten-agrees-to-1e-11-with-no-bound`).
+/// (`work/curve/elevation-past-degree-ten-agrees-to-1e-11-with-no-bound`).
 ///
 /// # Errors
 ///

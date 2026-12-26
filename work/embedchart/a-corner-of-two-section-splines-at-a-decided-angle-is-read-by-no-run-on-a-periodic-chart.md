@@ -95,3 +95,23 @@ The angle past a half turn, on the same donut united with the box, is
 `a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`.
 That the exit is this row's is read off `graph_read` and the cells, which close
 on the corner; the exit itself was not logged.
+
+## Read 2026-12-26 (nothing run)
+
+- The exit, read in `graph_read` (`crates/topo/src/injective.rs`), its arm
+  for a curved other edge: the curve is kept alone only where
+  `leaves == Leaves::Face && !th.stops`. A section spline has `th.stops`, so
+  it falls to `!runs_on`, which on a periodic chart returns `None` unless the
+  corner is reflex. `None` there would give the `Local` that the row reports,
+  though the `None` answers above it would too.
+- The same branch answers `Structural` for `Leaves::Reflex`, which fits the
+  spiric corner of the sibling row on 265 to 270 degrees.
+- On the sheared chart: `Presented` can already carry one. `Map::Affine` is
+  what `quadrant` presents in, and `Map` has the chain rule for the jets.
+  But `graph_read` works on a chart axis (`column: Axis`), and `Form::psi`
+  and `rate` read chart axes, so a sheared column is new work in the curve
+  reading, not in the separator. The shear already in the file (the wall
+  test's `ℓ = b − m·a`) reads harmonic charts only.
+- Order of arms: `across_the_line` is asked only when the first readings are
+  both presented and not parted, so a second reading put there also needs
+  the first one opened at the exit above.

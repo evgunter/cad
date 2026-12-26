@@ -15,3 +15,15 @@ Found by the unit `a-whole-face-verdict-is-minted-only-from-the-face` and sent t
 **Wanted.** When PR 7926's rule is built, `SameCarrier::carried` goes: a given pair either carries the deciding reading's token or is read through the face-pair door, whichever the rule says, and the type is left with its one mint.
 
 **Read against main, 2026-12-11** (`origin/main` at `4b4f980aee`). The unit this row waited on is retired as overtaken by main's `[topo.one-record]`, which did not take the door-act: main's glue door proposes, the output merge reads each glued class and acts (PR 8544), and a fold step is still given one-carrier decisions. The restatement stands on main under a new spelling: `SameCarrier::carried` is gone, and `GluedPair::one_carrier_glue` (`crates/topo/src/boolean/mod.rs:1799`) restates a given pair as `OneCarrierGlue::given(aligned)` with no reading in the operation, reached for `GivenDecision::{Rest, Continuation}` at `mod.rs:8588` and by `ops.rs:7000`. What main's rule changes is what the act moves (a class read whole before any face moves); what this row names, a one-carrier glue a step uses over accumulation faces no reading enclosed, is unchanged. Wanted, re-stated for main: a given one-carrier pair either carries the deciding reading or is read in the step, and `OneCarrierGlue` keeps one mint. Moved from ONEROUND to ONEDOOR's slate with the boolean glue it lives in.
+
+## Read 2026-12-26 (nothing run)
+
+The restatement is still on main and has moved: `GluedPair::one_carrier_glue`
+(`topo/src/boolean/mod.rs`) answers `OneCarrierGlue::given` for
+`Origin::Given`. A given glue's use on two faces is now minted by one named
+door, `OneCarrierGlue::unread_use_on` (`carrier_pair/verdict.rs`), against
+`SameCarrier::used_on` for a read one. Outside tests it is called at three
+sites: two in `boolean/mod.rs` and one in `boolean/ops.rs`, each the `None`
+arm beside a held verdict. Those three calls and the
+`GivenDecision::{Rest, Continuation}` arm that fills `verified.one_carrier`
+are the places a fix has to give a reading.
