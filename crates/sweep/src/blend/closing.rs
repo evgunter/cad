@@ -302,8 +302,8 @@ impl<T: Decide + Bounds> Sides<T> {
 
     /// **How far short of crossing the trims of sides `i` and `j` are**, at
     /// the share `k`, less than nothing where they cross; the corner that
-    /// they share is no crossing. Of two straight trims, how far one stands
-    /// to one side of the other's line. With an arc, for each point that their
+    /// they share is no crossing. Of two straight trims, how far they lie
+    /// apart along or across one of them. With an arc, for each point that their
     /// carriers cross at, the further of how far it stands past an end of
     /// either trim, and, for two that share no corner, how far the carriers
     /// themselves are from reaching one another; so two that all but touch are
@@ -350,17 +350,21 @@ impl<T: Decide + Bounds> Sides<T> {
             }
             (Some(c), Some(_)) => Some(past_an_end(c.both()[1])),
             (None, Some(_)) => None,
-            // Two straight trims cross where each has an end on either side
-            // of the other's line, however nearly they run alike.
+            // Two straight trims cross unless they lie apart along or across
+            // one of them, however nearly they run alike.
             (None, None) => {
-                let beside = |line: usize, feet: [Point3<T>; 2]| {
-                    let [a, b] = feet.map(|p| match rims[line] {
-                        SeamRim::Line { origin, out, .. } => (p - origin).dot(out) - w[line],
-                        SeamRim::Circle { .. } => unreachable!("two lines have no crossing"),
-                    });
-                    a.min(b).max(-a.max(b))
+                let apart = |u: Vec3<T>| {
+                    let [[a, b], [c, d]] = feet.map(|f| f.map(|p| (p - vertex).dot(u)));
+                    (a.min(b) - c.max(d)).max(c.min(d) - a.max(b))
                 };
-                Some(beside(0, feet[1]).max(beside(1, feet[0])))
+                let [
+                    SeamRim::Line { dir: d, out: n, .. },
+                    SeamRim::Line { dir: e, out: m, .. },
+                ] = rims
+                else {
+                    unreachable!("only two lines have no crossing over a circle's centre");
+                };
+                Some(apart(d).max(apart(n)).max(apart(e)).max(apart(m)))
             }
         }
     }
@@ -413,8 +417,15 @@ impl<T: Decide + Bounds> Sides<T> {
     }
 }
 
-/// The plane-supporting faces of `chains`, each once.
-fn faces<T: geom_core::Real, B>(chains: &[Chain<T, B>]) -> Vec<FaceKey> {
+/// The requested sides of each support of `chains` that has any to read
+/// ([`Sides::of`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn faces<T: Decide + Bounds, B: Banded<T>>(
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+    band: Band,
+) -> Result<Vec<Sides<T>>, BlendError> {
     let mut faces: Vec<FaceKey> = chains
         .iter()
         .flat_map(Chain::links)
@@ -423,6 +434,9 @@ fn faces<T: geom_core::Real, B>(chains: &[Chain<T, B>]) -> Vec<FaceKey> {
     faces.sort_unstable();
     faces.dedup();
     faces
+        .into_iter()
+        .filter_map(|face| Sides::of(body, chains, face, band).transpose())
+        .collect()
 }
 
 /// **The largest size at which every face's trims go round it**, at most
@@ -442,11 +456,10 @@ pub(super) fn largest<T: Decide + Bounds, B: Banded<T>>(
 ) -> Result<f64, BlendError> {
     let share = (corner / certified_lo(size)).clamp(0.0, 1.0);
     let under = ((share * f64::from(SHARES)) as u32).saturating_sub(1);
+    let read = faces(body, chains, band)?;
     let mut least = corner;
-    for face in faces(chains) {
-        if let Some(sides) = Sides::of(body, chains, face, band)?
-            && !sides.open(under)
-        {
+    for sides in read {
+        if !sides.open(under) {
             least = least.min(sides.largest(size));
         }
     }
@@ -474,10 +487,8 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
     let decision = BlendDecision::FaceTrims;
     let mut first: Option<(f64, UnbuiltEnd)> = None;
     let mut in_band = None;
-    for face in faces(chains) {
-        let Some(sides) = Sides::of(body, chains, face, band)? else {
-            continue;
-        };
+    let read = faces(body, chains, band)?;
+    for sides in read {
         let mut closes = None;
         for (edge, reading) in sides.readings(T::one()) {
             match classify_reported(BlendSite::Chain, decision, Margin::of(reading), band) {
@@ -506,5 +517,35 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
         (Some((_, closes)), _) => Err(unbuilt_end(closes)),
         (None, Some(e)) => Err(e),
         (None, None) => Ok(()),
+    }
+}
+
+/// **Two bands of the request that the reach cannot tell apart, told by the
+/// size at which the face closes** where the trims at `size` say that one
+/// does: bands that meet across a face close it, and that refusal names the
+/// size to go below. Any other refusal is returned as it is.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+pub(super) fn closes_first<T: Decide + Bounds, B: Banded<T>>(
+    refused: BlendError,
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+    size: T,
+    band: Band,
+) -> BlendError {
+    let of_two_bands = match &refused {
+        BlendError::FaceClearance { at, .. } | BlendError::ReachSpent { at, .. } => {
+            matches!(at, EntityId::Edge(_))
+        }
+        // In band it does not say what it read.
+        BlendError::Escalated { decision, .. } => *decision == BlendDecision::FaceClearance,
+        _ => false,
+    };
+    if !of_two_bands {
+        return refused;
+    }
+    match stay_open(body, chains, size, band) {
+        Err(closes @ BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })) => closes,
+        _ => refused,
     }
 }

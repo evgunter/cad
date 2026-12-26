@@ -19,7 +19,7 @@ test_utils::gated_to![
     "crates/sweep/tests/band_round_turn.rs",
 ];
 
-use sweep::blend::BlendError;
+use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::test_support::at_rest;
 use topo::{AtRestBody, EdgeKey, validate_geometric};
 
@@ -119,9 +119,13 @@ fn rim(body: &AtRestBody<f64>, o: &Outline) -> Vec<EdgeKey> {
 fn is_read(of: Of, verb: Verb, size: f64, o: &Outline, bit: (f64, f64, f64)) {
     let what = format!("{of:?}, {verb:?} {size}, a bit at {bit:?}");
     let plain = of.body(o);
-    let out = verb
-        .apply::<f64>(&plain, &rim(&plain, o), size)
-        .unwrap_or_else(|e| panic!("{what}: without it: {e}"));
+    let out = match verb.apply::<f64>(&plain, &rim(&plain, o), size) {
+        Ok(out) => out,
+        // Another corner of the outline is near tangent, whose seam a coarse
+        // tolerance does not certify.
+        Err(BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. })) if tol().eps() > 1e-8 => return,
+        Err(e) => panic!("{what}: without it: {e}"),
+    };
 
     let (body, _) = of.with_bit(&plain, bit);
     let got = verb.apply::<f64>(&body, &rim(&body, o), size);

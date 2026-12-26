@@ -420,6 +420,8 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
+#[path = "a_wall_drilled_through_its_seam.rs"]
+mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
@@ -1722,6 +1724,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
+mod an_op_never_joins_two_pieces_that_rest_on_each_other;
 #[path = "an_opened_face_is_no_wall.rs"]
 mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]

@@ -2,10 +2,12 @@
 id: a-revolved-pipe-with-a-round-cross-hole-on-its-seam-refuses-undecided
 kind: issue
 title: A revolved pipe refuses a round hole through both walls along its sketch plane: where a section runs across a face is undecided
-status: open
+status: closed
 priority: P0
 cost: M
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11206
 ---
 
 ## What a user meets
@@ -33,11 +35,20 @@ It is not
 found beside it: that one is `RingHomingAmbiguous`, and builds a round bore
 at 4 degrees off.
 
-## Not known
+## The cause
 
-Which reading gives the margin, and whether main alone does the same.
+The one of `a-cylinder-with-a-slot-through-it-refuses-when-its-seam-is-in-an-opening`:
+no point on the piece left lies off the new piece, and the paths that are
+left to ask run along the round edge in the tolerance band. The two
+openings are also mirror images across the axis, so from the new piece's
+boundary every path to the middle of an edge grazes the hole or meets a
+corner of it, and a path has to arrive off the middles too (PR 11206).
 
 ## Done when
 
 The pipe builds at every radius of the table, with one volume wherever the
 seam stands, in each member order.
+
+## Done
+
+PR 11206. Rows: `crates/sweep/tests/a_wall_drilled_through_its_seam.rs`.

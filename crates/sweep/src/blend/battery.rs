@@ -3075,6 +3075,20 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
             }));
         }
     }
+    // Each edge's way out of the vertex: its carrier's, from whichever end.
+    let leaves = |l: &Link<T, B>| {
+        let (start, _) = body
+            .edge_vertices(l.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(l.edge()), "a requested edge"))?;
+        let (carrier, t0, t1) = carrier_of(body, l.edge())?;
+        let way = if start == vertex {
+            carrier.ders1(t0).1
+        } else {
+            -carrier.ders1(t1).1
+        };
+        Ok::<_, BlendError>(way.normalize())
+    };
+    let out = [leaves(links[0])?, leaves(links[1])?];
     let ends = [seam.end(e1), seam.end(e2)];
     let decision = BlendDecision::TurnWallsLean;
     let decided = classify_reported(site, decision, Margin::of(ends[0].distance(ends[1])), band)?;
@@ -3088,7 +3102,7 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
         vertex,
         meet: TurnMeet {
             trihedron,
-            out: [r1, r2].map(|r| r.tangent(p, down)),
+            out,
             crossing: seam.start(),
             seam: Some(seam),
         },

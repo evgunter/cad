@@ -32,8 +32,17 @@ on past its edge's end by the run of its section along the wall that it ends
 in (`reach::straight_reach`, `pad`). At a mitre the band ends at the seam,
 well before. The window at a turn with a round rim ends at the edge's own end
 and leaves what lies past it to a region of its own
-(`reach::past_turn_reach`), which is exact. A corner of two lines could take
+(`reach::turn_reach`), which is exact. A corner of two lines could take
 the same.
 
 `band_face_closes::a_blunt_corners_short_side_runs_out` holds the third
 outline to a size under today's refusal and to a refusal past the limit.
+
+**A corner that points in, across from a nearly straight one, meets it too**
+(2026-12-26). The outline (x, y; bulge) `(0.992329, 0.089934; 0.650135)
+(-0.366498, 0.800867; 0) (-0.765194, 0.057641; 0) (-1.042488, -0.634309;
+0.803142) (-0.331212, -0.467844; 0)`, its whole top rim chamfered at 0.1921.
+At the third vertex the rim turns by 6° between two straight sides, so by the
+same reading each band's window runs on far past it, until it meets what the
+two bands at the last vertex take. It built until those were read
+(`a-rounded-rim-builds-over-a-hole-beside-a-turn`).

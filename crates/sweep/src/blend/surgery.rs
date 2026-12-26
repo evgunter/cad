@@ -885,7 +885,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         kind,
         band,
         unclear.asked(ask),
-    )?;
+    )
+    .map_err(|e| super::closing::closes_first(e, source, &verdict.chains, radius.get(), band))?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses
     // (`consume::plan`). ----

@@ -3293,7 +3293,7 @@ mod picked_name {
                 said(&cap(CapEnd::End), boss, 0),
                 said(&cap(CapEnd::End), boss, 1),
                 said(&carried(union), union, 0),
-                said(&carried(subtract), subtract, 0),
+                said(&cap(CapEnd::End), subtract, 0),
             ],
             [
                 format!("the start cap of Extrude {b}, on Place {p}"),
