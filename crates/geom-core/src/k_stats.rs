@@ -2692,12 +2692,40 @@ fn past_by<N: Names>(
 
 /// **What a lower bound on a distance shows** ([`decide_apart`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[must_use]
 pub enum Apart {
     /// Past the band, at this margin: the two are apart.
     Shown(MarginDiag),
     /// Not past it. It says nothing of the geometry: a lower bound never
     /// shows that things touch or overlap.
-    NotShown,
+    NotShown(ShortFloor),
+}
+
+/// **A floor that shows nothing apart** ([`Apart::NotShown`]), kept for a
+/// reader whose question is whether the distance is within ε.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShortFloor {
+    predicate: Predicate,
+    margin: MarginDiag,
+    /// Whether a certifying scalar holds it, and not an `f64` bound.
+    held: bool,
+    band: Band,
+}
+
+impl ShortFloor {
+    /// **Escalates on a floor past ε**: its escalation goes on this thread's
+    /// open frame and is handed back. `None` where the floor may lie at ε or
+    /// under it, which leaves none.
+    ///
+    /// The distance is then past ε as well, so no nearer upper bound shows it
+    /// within: a reader that needs it there refuses on the reading, and not on
+    /// a limit of its own. A reader that asks only whether things are apart has
+    /// its answer, and does not call this.
+    #[must_use]
+    pub fn escalate_past_zero(self) -> Option<Indeterminate> {
+        crate::predicate::OpenSign::of_a_short_floor(self.margin, self.held, self.band)
+            .map(|open| record_escalation(open.named(self.predicate)))
+    }
 }
 
 /// **Whether two things are shown apart** (DESIGN `[verdicts.apart]`): whether
@@ -2742,7 +2770,12 @@ pub fn decide_apart<T: Decide, A: FloorTerms, N: Names>(
         .map_err(|e| name.escalation(e, Mint(())))?;
     Ok(match decided.sign {
         Sign::Positive => Apart::Shown(decided.margin),
-        Sign::Zero | Sign::Negative => Apart::NotShown,
+        Sign::Zero | Sign::Negative => Apart::NotShown(ShortFloor {
+            predicate: name.predicate(),
+            margin: decided.margin,
+            held: A::HELD && T::WITNESS == Witness::Exact,
+            band,
+        }),
     })
 }
 

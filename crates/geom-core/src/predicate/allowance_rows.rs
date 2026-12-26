@@ -1167,6 +1167,36 @@ fn a_floor_shows_apart_or_does_not() {
     rows::<Interval>(Interval::from_f64);
 }
 
+/// **A floor that shows nothing escalates for a reader that needs the distance
+/// within ε, where it lies past ε and nowhere else**: the escalation is the
+/// floor's own, on the record, and not final.
+#[test]
+fn a_short_floor_past_zero_escalates_on_itself() {
+    fn rows<T: Decide>() {
+        for (x, open) in [(5e-9, true), (1e-9, false), (0.0, false), (-5e-9, false)] {
+            let bracket = k_stats::Bracket::open();
+            let floor = DistanceFloor::<T, _>::bound(x);
+            let read = k_stats::decide_apart(AllowanceAsked::AllowanceRows, floor, band());
+            let Ok(k_stats::Apart::NotShown(short)) = read else {
+                panic!("{x}: {read:?}");
+            };
+            let cause = short.escalate_past_zero();
+            let recorded = bracket.finish().escalations.len();
+            assert_eq!(
+                (cause.is_some(), recorded),
+                (open, usize::from(open)),
+                "{x}"
+            );
+            assert!(
+                cause.is_none_or(|c| c.in_band() && !c.terminal_sliver),
+                "{x}"
+            );
+        }
+    }
+    rows::<f64>();
+    rows::<Interval>();
+}
+
 /// **Over a box, a lower bound is undecided only across the band's far
 /// edge**: a smaller box may decide it, so the refusal is not final. Short of
 /// that edge at every member it is not shown, however far below zero it runs,
@@ -1179,7 +1209,10 @@ fn a_floor_over_a_box_is_undecided_only_across_the_far_edge() {
         k_stats::decide_apart(AllowanceAsked::AllowanceRows, floor, band()).map_err(|e| e.erased())
     };
     for (lo, hi) in [(2e-9, 9e-9), (-1e-9, 9e-9), (-1.0, 9e-9), (-1.0, -0.5)] {
-        assert_eq!(read(lo, hi), Ok(k_stats::Apart::NotShown), "[{lo}, {hi}]");
+        assert!(
+            matches!(read(lo, hi), Ok(k_stats::Apart::NotShown(_))),
+            "[{lo}, {hi}]"
+        );
     }
     assert!(matches!(read(1e-7, 1.0), Ok(k_stats::Apart::Shown(_))));
     for (lo, hi) in [(5e-9, 1e-7), (-1.0, 1.0)] {

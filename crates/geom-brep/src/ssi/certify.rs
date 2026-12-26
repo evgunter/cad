@@ -144,7 +144,7 @@ use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, DistanceFloor, Ends,
-    Indeterminate, Interval, Margin, Real, SettledSign, Sign, SpanLocate as _, Vec3,
+    Indeterminate, Interval, Margin, MarginDiag, Real, SettledSign, Sign, SpanLocate as _, Vec3,
 };
 
 use crate::carrier_net::SpanParam;
@@ -665,20 +665,18 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         let station = span.station(i, CERT_SAMPLES).on(carrier);
         let floor = meter.floor(station).ok_or_else(unread)?;
         worst = worst.max(floor);
-        let decided =
-            crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
-        if miss_locatable(&decided) {
+        let missed = floor_read(crate::within_band::MissMeter::<T>::decide(
+            SectionLimbRead::OnLocus,
+            floor,
+            band,
+        ));
+        if miss_locatable(&missed) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
                 at.spans.extend(read.uncleared.iter().copied());
             }
         }
-        miss_verdict(
-            SsiLimb::OnLocus,
-            decided.map_err(Escalation::erased),
-            floor,
-            at,
-        )?;
+        miss_verdict(SsiLimb::OnLocus, missed, floor, at)?;
     }
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
@@ -690,14 +688,9 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
         Offset::Miss { floor, bound } => {
-            let decided = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
+            let missed = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
-            miss_verdict(
-                arm.value_limb,
-                decided.map_err(Escalation::erased),
-                floor,
-                at,
-            )?;
+            miss_verdict(arm.value_limb, floor_read(missed), floor, at)?;
             bound.map_err(offset_refusal)?
         }
     };
@@ -1055,17 +1048,31 @@ fn limb_verdict(
     }
 }
 
-/// A limb's verdict on a floor under its residual: the refusal that a shown
-/// miss is ([`RefusedResidual::Floor`]), and none where the floor shows none.
+/// What a floor under a limb's residual says of it: the margin of a shown miss,
+/// `None` where it shows none, and the escalation of one that shows none and
+/// lies past ε, which no upper bound can answer
+/// ([`geom_core::k_stats::ShortFloor::escalate_past_zero`]).
+fn floor_read<D: Decision>(
+    decided: Result<Apart, Escalation<D>>,
+) -> Result<Option<MarginDiag>, Indeterminate> {
+    match decided.map_err(Escalation::erased)? {
+        Apart::Shown(margin) => Ok(Some(margin)),
+        Apart::NotShown(short) => short.escalate_past_zero().map_or(Ok(None), Err),
+    }
+}
+
+/// A limb's verdict on a floor under its residual ([`floor_read`]): the refusal
+/// that a shown miss is ([`RefusedResidual::Floor`]), and none where the floor
+/// shows none.
 fn miss_verdict(
     limb: SsiLimb,
-    decided: Result<Apart, Indeterminate>,
+    read: Result<Option<MarginDiag>, Indeterminate>,
     floor: f64,
     at: &mut Refused,
 ) -> Result<(), SsiError> {
-    let decided = match decided {
-        Ok(Apart::NotShown) => return Ok(()),
-        Ok(Apart::Shown(margin)) => Ok(SettledSign {
+    let decided = match read {
+        Ok(None) => return Ok(()),
+        Ok(Some(margin)) => Ok(SettledSign {
             sign: Sign::Positive,
             margin,
         }),
@@ -1094,10 +1101,10 @@ fn bound_verdict(
 
 /// Whether a floor's answer is a refusal refinement can locate, as
 /// [`locatable`] says of a limb's residual.
-fn miss_locatable<D: Decision>(decided: &Result<Apart, Escalation<D>>) -> bool {
-    match decided {
-        Ok(miss) => matches!(miss, Apart::Shown(_)),
-        Err(cause) => !cause.source().margin.is_invalid(),
+fn miss_locatable(read: &Result<Option<MarginDiag>, Indeterminate>) -> bool {
+    match read {
+        Ok(miss) => miss.is_some(),
+        Err(cause) => !cause.margin.is_invalid(),
     }
 }
 
@@ -1452,7 +1459,7 @@ pub(crate) fn image_miss(miss: f64, band: Band) -> SsiError {
     match geom_core::k_stats::check_unlogged(SectionLimbRead::WallImageMiss, miss, band, "F56") {
         Ok(_) => SsiError::CertificateLimb {
             limb,
-            margin: geom_core::MarginDiag::value(miss),
+            margin: MarginDiag::value(miss),
         },
         Err(cause) => SsiError::CertificateEscalated {
             limb,
@@ -1513,15 +1520,10 @@ pub(crate) fn hull_limb<T: Decide>(
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
-            let decided = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
+            let missed = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
             hull.uncleared(band, &mut at.spans);
-            miss_verdict(
-                arm.value_limb,
-                decided.map_err(Escalation::erased),
-                floor,
-                at,
-            )?;
+            miss_verdict(arm.value_limb, floor_read(missed), floor, at)?;
             hull
         }
     };

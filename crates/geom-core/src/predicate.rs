@@ -1739,12 +1739,15 @@ mod floor_sealed {
     /// The terms the one classifier reads the floor under.
     pub trait Sealed: Copy {
         type Read: MarginTerms;
+        /// Whether the floor is held in the scalar.
+        const HELD: bool;
         fn read(self) -> Self::Read;
     }
 
     /// A proof that the floor is zero would change nothing: it shows nothing.
     impl Sealed for () {
         type Read = ZeroAsRead;
+        const HELD: bool = true;
         fn read(self) -> ZeroAsRead {
             ZeroAsRead(())
         }
@@ -1752,6 +1755,7 @@ mod floor_sealed {
 
     impl Sealed for BoundRead {
         type Read = Allowance;
+        const HELD: bool = false;
         fn read(self) -> Allowance {
             Allowance(Term::Floor(self.0))
         }
@@ -4240,6 +4244,20 @@ impl OpenSign {
             band,
             predicate: name,
         }
+    }
+
+    /// **The sign of a floor short of `band`'s escalation**, open where the
+    /// whole of `floor` lies past the band's zero, and `None` anywhere else.
+    /// Final as the classifier has it: where a certifying scalar holds the
+    /// floor itself (`held`), and never for one held as an `f64` bound, which
+    /// can rise on a smaller box.
+    pub(crate) fn of_a_short_floor(floor: MarginDiag, held: bool, band: Band) -> Option<Self> {
+        let (lo, hi) = floor.ends()?;
+        (band.zero < lo && hi < band.escalate).then(|| Self {
+            margin: floor,
+            terminal_sliver: held,
+            band,
+        })
     }
 
     /// **An open sign over the two `ends` of one bounded quantity**. A
