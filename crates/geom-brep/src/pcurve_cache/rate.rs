@@ -367,7 +367,7 @@ fn iso_arc_rate_box<T: SpanLocate>(
 /// (a non-positive ratio) poisons both.
 pub(super) fn iso_arc_g_rate<T: Real>(angle: T, spans: usize, ends: &[T]) -> Range<T> {
     let m = T::integer(spans);
-    let skew = ends
+    let skew = super::bending_ends(ends)
         .windows(2)
         .map(|e| {
             let lambda = super::iso_arc_skew(e[0], e[1]);

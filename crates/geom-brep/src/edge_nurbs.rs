@@ -1705,19 +1705,13 @@ fn arc_rim_images<T: SpanLocate>(
         .collect()
 }
 
-/// **A boundary row's end weights**, along the chart's `u`, where they
-/// are not one value ([`Pcurve::IsoArc`]'s `ends`). Empty for a row at
-/// one end weight, and for a row the chart cannot give.
+/// **A boundary row's end weights**, along the chart's `u`
+/// ([`Pcurve::IsoArc`]'s `ends`). Empty for a row the chart cannot give.
 fn row_end_weights<T: SpanLocate>(chart: &NurbsSurface<T>, end: bool) -> Vec<T> {
-    let Ok(row) = crate::nurbs_iso::boundary_iso_v(chart, end) else {
-        return Vec::new();
-    };
-    let ends = crate::pcurve_cache::joint_weights(&row);
-    if crate::pcurve_cache::one_value(&ends) {
-        Vec::new()
-    } else {
-        ends
-    }
+    crate::nurbs_iso::boundary_iso_v(chart, end).map_or_else(
+        |_| Vec::new(),
+        |row| crate::pcurve_cache::joint_weights(&row),
+    )
 }
 
 /// **The `k`-th of `m` uniform breakpoints on `[0, 1]`**, the share

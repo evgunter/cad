@@ -3242,7 +3242,7 @@ impl<T: Decide> PosedRow<T> {
         (t0, t1): (T, T),
         band: Band,
     ) -> Option<Result<Self, Indeterminate>> {
-        use crate::pcurve_cache::{iso_arc_g, iso_arc_skew, iso_arc_spans};
+        use crate::pcurve_cache::{bending_ends, iso_arc_g, iso_arc_skew, iso_arc_spans};
         let place = |t: T| match image {
             crate::Pcurve::IsoLine { at0, rate, .. } => Some(*at0 + *rate * t),
             crate::Pcurve::IsoArc {
@@ -3304,7 +3304,10 @@ impl<T: Decide> PosedRow<T> {
                 let run = Run::Arc {
                     start: *t0,
                     sweep,
-                    skews: ends.windows(2).map(|w| iso_arc_skew(w[0], w[1])).collect(),
+                    skews: bending_ends(ends)
+                        .windows(2)
+                        .map(|w| iso_arc_skew(w[0], w[1]))
+                        .collect(),
                 };
                 (run, on_edge)
             }

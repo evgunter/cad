@@ -445,3 +445,94 @@ fn a_rims_parameter_slacks_are_paid_at_the_walls_stretch() {
         );
     }
 }
+
+/// The images of a wall on `row`, the held weight `k` of its column read
+/// at `weight(k, w)`.
+fn images<T: SpanLocate>(row: &ArcRow, weight: impl Fn(usize, f64) -> T) -> Vec<Pcurve<T>> {
+    let wall = row.wall::<f64>();
+    let wall = wall.spline_chart().unwrap();
+    let chart = NurbsSurface::new(
+        wall.knot_values_u().fixture_at(T::from_f64),
+        wall.knot_values_v().fixture_at(T::from_f64),
+        wall.control().iter().map(|p| p.map(T::from_f64)).collect(),
+        // Two rows, `v` first.
+        (wall.weights().iter().enumerate())
+            .map(|(at, &w)| weight(at / 2, w))
+            .collect(),
+    )
+    .unwrap();
+    crate::arc_rim_candidates(&chart, T::zero(), T::from_f64(row.angle()))
+}
+
+/// **A joint's weight that moves moves the arc rim's map**, whatever the
+/// joints' weights are at the value: on columns whose end weights are one
+/// value and on one whose are not, each held weight moves alone, and each
+/// image's tangent is the central difference of the plain image. The
+/// values are the plain image's bits, and a four-slot image has the
+/// one-slot images' tangents. Red where an image at one end weight keeps
+/// the standard map's tangent.
+#[test]
+fn a_moving_joint_weight_moves_the_arc_rims_map() {
+    use geom_core::{Dual64, Dual64x4, TangentSlot};
+    const H: f64 = 1e-5;
+    let w = FRAC_1_SQRT_2;
+    for row in [
+        ArcRow::quarter(R, [1.0, w, 1.0]),
+        ArcRow::half(R, [0.7, 0.7 * w, 0.7, 0.7 * w, 0.7]),
+        ArcRow::half(R, [1.0, w, 1.0, w * 2.0_f64.sqrt(), 2.0]),
+    ] {
+        let joints = row.ends.len();
+        let plain = images(&row, |_, w| w);
+        let four = images(&row, |k, w| {
+            if k % 2 == 0 {
+                Dual64x4::seeded(w, TangentSlot(k / 2)).unwrap()
+            } else {
+                Dual64x4::still(w)
+            }
+        });
+        assert_eq!(plain.len(), 4);
+        let mut most = 0.0_f64;
+        for (joint, share) in (0..joints).flat_map(|j| [0.1, 0.3, 0.45, 0.8].map(|s| (j, s))) {
+            let t = share * row.angle();
+            let moved = |h: f64| images(&row, |k, w| if k == 2 * joint { w + h } else { w });
+            let one = images(&row, |k, w| {
+                Dual64::new(w, if k == 2 * joint { 1.0 } else { 0.0 })
+            });
+            let (ahead, behind) = (moved(H), moved(-H));
+            for i in 0..4 {
+                let got = one[i].eval(Dual64::constant(t)).x;
+                let fd = (ahead[i].eval(t).x - behind[i].eval(t).x) / (2.0 * H);
+                assert!(
+                    (got.deriv - fd).abs() < 1e-8,
+                    "{row:?}, joint {joint}, t={t}, image {i}: {got:?}, {fd}"
+                );
+                assert_eq!(got.value.to_bits(), plain[i].eval(t).x.to_bits());
+                let slots = four[i].eval(Dual64x4::still(t)).x;
+                assert_eq!(slots.value.to_bits(), got.value.to_bits());
+                let slot = slots.slot(TangentSlot(joint)).unwrap();
+                assert!((slot - got.deriv).abs() < 1e-12, "{slot}, {got:?}");
+                most = most.max(fd.abs());
+            }
+        }
+        assert!(most > 0.05, "{row:?}: {most}");
+    }
+}
+
+/// **The normal weight moves as `w₁/√(w₀·w₂)` does** where its end weights
+/// are one value: `−w₁/2w₀²` in each of them, and `1/w₀` in the interior
+/// one. Red where it moves as `w₁/w₀`.
+#[test]
+fn a_normal_weight_at_one_end_weight_moves_with_both() {
+    use geom_core::Dual64;
+    let held = [0.8, 0.6, 0.8];
+    let by_end = -0.6 / (2.0 * 0.8 * 0.8);
+    for (k, want) in [by_end, 1.0 / 0.8, by_end].into_iter().enumerate() {
+        let at = |j: usize| Dual64::new(held[j], if j == k { 1.0 } else { 0.0 });
+        let got = super::arc_rim_normal_weight(at(0), at(1), at(2));
+        assert_eq!(got.value.to_bits(), (held[1] / held[0]).to_bits());
+        assert!(
+            (got.deriv - want).abs() < 1e-14,
+            "weight {k}: {got:?}, {want}"
+        );
+    }
+}
