@@ -25,7 +25,11 @@ fn leaf_box(p: &Plate, leaf: &pncad::analysis::ParamBox) -> [(f64, f64); 3] {
 }
 
 /// The web and every built body's cells, at `offsets`.
-fn member(p: &Plate, offsets: [f64; 3], tol: Tol) -> (f64, Vec<(usize, usize, usize, Vec<String>)>) {
+fn member(
+    p: &Plate,
+    offsets: [f64; 3],
+    tol: Tol,
+) -> (f64, Vec<(usize, usize, usize, Vec<String>)>) {
     let nominal = [1.55e-3, 1.25e-3, 1.25e-3];
     let mut doc = p.doc.clone();
     for ((n, at), by) in VARS.into_iter().zip(nominal).zip(offsets) {
@@ -40,8 +44,14 @@ fn member(p: &Plate, offsets: [f64; 3], tol: Tol) -> (f64, Vec<(usize, usize, us
         .unwrap()
         .doc;
     }
-    let ev: Evaluation<f64> =
-        evaluate(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).unwrap();
+    let ev: Evaluation<f64> = evaluate(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    )
+    .unwrap();
     let web = ev.reading(&doc, p.web).unwrap_or(f64::NAN);
     let cells = doc
         .ids()
@@ -57,7 +67,12 @@ fn member(p: &Plate, offsets: [f64; 3], tol: Tol) -> (f64, Vec<(usize, usize, us
                 })
                 .collect();
             kinds.sort();
-            Some((body.faces().count(), body.edges().count(), body.vertices().count(), kinds))
+            Some((
+                body.faces().count(),
+                body.edges().count(),
+                body.vertices().count(),
+                kinds,
+            ))
         })
         .collect();
     (web, cells)
@@ -77,7 +92,11 @@ fn study(name: &str, p: &Plate, max_leaves: usize, tol: Tol) -> ParamBoxVerdict 
     let verdict = drive(
         &p.doc,
         &analyzed,
-        &DriveConfig { max_leaves, parallel: max_leaves > 1, ..DriveConfig::default() },
+        &DriveConfig {
+            max_leaves,
+            parallel: max_leaves > 1,
+            ..DriveConfig::default()
+        },
         &Stop::default(),
         tol,
     )
@@ -116,7 +135,10 @@ fn main() {
     }
     let cut = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
     let uncut = plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
-    let (vu, vc) = (study("uncut", &uncut, 512, tol), study("cut", &cut, 512, tol));
+    let (vu, vc) = (
+        study("uncut", &uncut, 512, tol),
+        study("cut", &cut, 512, tol),
+    );
     let boxes = |p: &Plate, v: &ParamBoxVerdict| {
         let mut b: Vec<_> = v
             .certified()
@@ -126,17 +148,38 @@ fn main() {
         b.sort();
         b
     };
-    println!("certified boxes the same set, bit for bit: {}", boxes(&cut, &vc) == boxes(&uncut, &vu));
+    println!(
+        "certified boxes the same set, bit for bit: {}",
+        boxes(&cut, &vc) == boxes(&uncut, &vu)
+    );
     let hull = |p: &Plate, v: &ParamBoxVerdict| {
         let analyzed = analyzed_box(&p.doc, &AnalysisPolicy::default());
-        let r = stackup(&p.doc, p.web, &analyzed, v, None, true, None, &Stop::default(), tol).unwrap();
+        let r = stackup(
+            &p.doc,
+            p.web,
+            &analyzed,
+            v,
+            None,
+            true,
+            None,
+            &Stop::default(),
+            tol,
+        )
+        .unwrap();
         (r.worst_case.lo, r.worst_case.hi)
     };
     let (hc, hu) = (hull(&cut, &vc), hull(&uncut, &vu));
     println!("stackup cut {hc:?} uncut {hu:?}");
     let (_, nominal) = member(&cut, [0.0; 3], tol);
-    println!("nominal cells {:?}", nominal.iter().map(|c| (c.0, c.1, c.2)).collect::<Vec<_>>());
-    let leaves: Vec<[(f64, f64); 3]> = vc.certified().iter().map(|l| leaf_box(&cut, &l.box_)).collect();
+    println!(
+        "nominal cells {:?}",
+        nominal.iter().map(|c| (c.0, c.1, c.2)).collect::<Vec<_>>()
+    );
+    let leaves: Vec<[(f64, f64); 3]> = vc
+        .certified()
+        .iter()
+        .map(|l| leaf_box(&cut, &l.box_))
+        .collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let started = Instant::now();
     let parts: Vec<(usize, usize, usize, f64, f64, f64)> = std::thread::scope(|scope| {
@@ -152,7 +195,11 @@ fn main() {
                         for k in 0..20 {
                             // The eight corners, then draws.
                             let at = core::array::from_fn(|a| {
-                                let t = if k < 8 { f64::from((k >> a) & 1) } else { draw(&mut seed) };
+                                let t = if k < 8 {
+                                    f64::from((k >> a) & 1)
+                                } else {
+                                    draw(&mut seed)
+                                };
                                 b[a].0 + (b[a].1 - b[a].0) * t
                             });
                             let (web, cells) = member(&cut, at, tol);
